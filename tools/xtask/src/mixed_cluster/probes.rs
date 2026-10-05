@@ -1,3 +1,4 @@
+use super::load::is_no_route;
 use crate::protocol::ws_client::WsClient;
 use crate::rooms_cluster::client::{series, Client};
 use crate::rooms_cluster::spawn::Cluster;
@@ -51,10 +52,13 @@ pub fn websocket_push(
             );
             let response =
                 client.request(via, "POST", &format!("/push/{uid}"), Some(body.as_bytes()))?;
+            // 新绑定的 uid 经 presence 同步传到转发进程之前，push 返回 no_route 的 404，在期限内重试。
             ensure!(
-                matches!(response.status, 200 | 503),
-                "push via {via} returned {}",
-                response.status
+                matches!(response.status, 200 | 503)
+                    || (response.status == 404 && is_no_route(&response.body)),
+                "push via {via} returned {}: {}",
+                response.status,
+                String::from_utf8_lossy(&response.body)
             );
             let window = Instant::now() + Duration::from_secs(1);
             while Instant::now() < window {

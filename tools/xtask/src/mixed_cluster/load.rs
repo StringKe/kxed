@@ -271,7 +271,7 @@ fn candidate(body: &[u8]) -> Option<String> {
     }
 }
 
-fn is_no_route(body: &[u8]) -> bool {
+pub(super) fn is_no_route(body: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(body)
         .is_ok_and(|value| value["error"] == "no_route")
 }
