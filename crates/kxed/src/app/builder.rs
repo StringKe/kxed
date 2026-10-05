@@ -1,8 +1,10 @@
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
+#[cfg(doc)]
+use crate::LengthPrefixTcpFramer;
 use crate::{
-    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Events, LengthPrefixTcpFramer, Router,
-    RuntimeConfig, TaskOptions, TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
+    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Events, Router, RuntimeConfig,
+    TaskOptions, TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -33,8 +35,8 @@ use std::time::Duration;
 pub struct App {
     pub(crate) router: Router,
     pub(crate) tcp: Option<TcpFn>,
-    pub(crate) tcp_framer: Arc<dyn TcpFramer>,
-    pub(crate) tcp_default_framer: bool,
+    /// `None` 表示默认的 [`LengthPrefixTcpFramer`]，transport 据此走批量写的快速路径。
+    pub(crate) tcp_framer: Option<Arc<dyn TcpFramer>>,
     pub(crate) udp: Option<UdpFn>,
     pub(crate) events: Events,
     pub(crate) http_addr: Option<SocketAddr>,
@@ -51,6 +53,7 @@ pub struct App {
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
+    pub(crate) startup_errors: Vec<String>,
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -64,8 +67,7 @@ impl App {
         Self {
             router: Router::new(),
             tcp: None,
-            tcp_framer: Arc::new(LengthPrefixTcpFramer),
-            tcp_default_framer: true,
+            tcp_framer: None,
             udp: None,
             events: Events::default(),
             http_addr: None,
@@ -82,6 +84,7 @@ impl App {
             version: None,
             provided: Vec::new(),
             crons: Vec::new(),
+            startup_errors: Vec::new(),
         }
     }
 
@@ -108,9 +111,14 @@ impl App {
     }
 
     /// 应用版本，写进 `kxed_build_info{app_version}` 与就绪日志，通常传 `env!("CARGO_PKG_VERSION")`。
-    /// 超过 64 字节时 `start` 失败。
+    /// 超过 64 字节或重复调用时 `start` 失败。
     pub fn version(mut self, version: impl Into<String>) -> Self {
-        self.version = Some(version.into());
+        set_once(
+            &mut self.version,
+            version.into(),
+            "version",
+            &mut self.startup_errors,
+        );
         self
     }
 
@@ -149,37 +157,44 @@ impl App {
     }
 
     /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
+    /// 每个 App 只有一个 TCP handler，重复调用时 `start` 失败。
     pub fn on_tcp<H, Fut>(mut self, handler: H) -> Self
     where
         H: Fn(Tcp, ConnCtx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
         let handler = Arc::new(handler);
-        self.tcp = Some(Arc::new(move |socket, ctx| Box::pin(handler(socket, ctx))));
+        let handler: TcpFn = Arc::new(move |socket, ctx| Box::pin(handler(socket, ctx)));
+        set_once(&mut self.tcp, handler, "on_tcp", &mut self.startup_errors);
         self
     }
 
+    /// 不调用时使用 [`LengthPrefixTcpFramer`]；重复调用时 `start` 失败。
     pub fn tcp_framer<F>(mut self, framer: F) -> Self
     where
         F: TcpFramer,
     {
-        self.tcp_default_framer =
-            std::any::TypeId::of::<F>() == std::any::TypeId::of::<LengthPrefixTcpFramer>();
-        self.tcp_framer = Arc::new(framer);
+        let framer: Arc<dyn TcpFramer> = Arc::new(framer);
+        set_once(
+            &mut self.tcp_framer,
+            framer,
+            "tcp_framer",
+            &mut self.startup_errors,
+        );
         self
     }
 
     /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
     /// 同时在途超过 256 个时新数据报被丢弃，见 `kxed_udp_drop_total{reason="handler_capacity"}`。
+    /// 每个 App 只有一个 UDP handler，重复调用时 `start` 失败。
     pub fn on_udp<H, Fut>(mut self, handler: H) -> Self
     where
         H: Fn(Datagram, UdpCtx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
         let handler = Arc::new(handler);
-        self.udp = Some(Arc::new(move |datagram, ctx| {
-            Box::pin(handler(datagram, ctx))
-        }));
+        let handler: UdpFn = Arc::new(move |datagram, ctx| Box::pin(handler(datagram, ctx)));
+        set_once(&mut self.udp, handler, "on_udp", &mut self.startup_errors);
         self
     }
 
@@ -188,55 +203,91 @@ impl App {
         self
     }
 
+    /// 覆盖 `server.http.bind`；以下单值 setter 重复调用时 `start` 失败。
     pub fn http_bind(mut self, addr: SocketAddr) -> Self {
-        self.http_addr = Some(addr);
+        set_once(
+            &mut self.http_addr,
+            addr,
+            "http_bind",
+            &mut self.startup_errors,
+        );
         self
     }
 
     pub fn ws_bind(mut self, addr: SocketAddr) -> Self {
-        self.ws_addr = Some(addr);
+        set_once(&mut self.ws_addr, addr, "ws_bind", &mut self.startup_errors);
         self
     }
 
     pub fn tcp_bind(mut self, addr: SocketAddr) -> Self {
-        self.tcp_addr = Some(addr);
+        set_once(
+            &mut self.tcp_addr,
+            addr,
+            "tcp_bind",
+            &mut self.startup_errors,
+        );
         self
     }
 
     pub fn udp_bind(mut self, addr: SocketAddr) -> Self {
-        self.udp_addr = Some(addr);
+        set_once(
+            &mut self.udp_addr,
+            addr,
+            "udp_bind",
+            &mut self.startup_errors,
+        );
         self
     }
 
     pub fn management_bind(mut self, addr: SocketAddr) -> Self {
-        self.management_addr = Some(addr);
+        let slot = &mut self.management_addr;
+        set_once(slot, addr, "management_bind", &mut self.startup_errors);
         self
     }
 
     pub fn runtime_config(mut self, config: RuntimeConfig) -> Self {
-        self.runtime_config = Some(config);
+        let slot = &mut self.runtime_config;
+        set_once(slot, config, "runtime_config", &mut self.startup_errors);
         self
     }
 
     pub fn task_concurrency(mut self, concurrency: usize) -> Self {
-        self.task_concurrency = Some(concurrency);
+        let slot = &mut self.task_concurrency;
+        set_once(
+            slot,
+            concurrency,
+            "task_concurrency",
+            &mut self.startup_errors,
+        );
         self
     }
 
     pub fn task_store(mut self, store: Arc<dyn kxed_task::storage::TaskStore>) -> Self {
-        self.task_store = Some(store);
+        set_once(
+            &mut self.task_store,
+            store,
+            "task_store",
+            &mut self.startup_errors,
+        );
         self
     }
 
     pub fn udp_idle_timeout(mut self, timeout: Duration) -> Self {
-        self.udp_idle_timeout = Some(timeout);
+        let slot = &mut self.udp_idle_timeout;
+        set_once(slot, timeout, "udp_idle_timeout", &mut self.startup_errors);
         self
     }
 
-    /// 固定文本，每次抓取原样追加到核心 `/metrics` 之后。
+    /// 固定文本，每次抓取原样追加到核心 `/metrics` 之后。与 `metrics_renderer` 共用一个槽位，只能调用其中一个一次。
     pub fn metrics_text(mut self, text: impl Into<String>) -> Self {
         let text = Arc::<str>::from(text.into());
-        self.metrics = Some(Arc::new(move || text.to_string()));
+        let render: MetricsRenderer = Arc::new(move || text.to_string());
+        set_once(
+            &mut self.metrics,
+            render,
+            METRICS_SLOT,
+            &mut self.startup_errors,
+        );
         self
     }
 
@@ -246,7 +297,13 @@ impl App {
     where
         F: Fn() -> String + Send + Sync + 'static,
     {
-        self.metrics = Some(Arc::new(render));
+        let render: MetricsRenderer = Arc::new(render);
+        set_once(
+            &mut self.metrics,
+            render,
+            METRICS_SLOT,
+            &mut self.startup_errors,
+        );
         self
     }
 
@@ -267,4 +324,17 @@ impl Default for App {
     fn default() -> Self {
         Self::new()
     }
+}
+
+const METRICS_SLOT: &str = "metrics_text/metrics_renderer";
+
+/// 单值 setter 静默覆盖会让先注册的 handler 或地址无声失效，第二次调用记为启动错误，由 `start` 报告。
+fn set_once<T>(slot: &mut Option<T>, value: T, method: &'static str, errors: &mut Vec<String>) {
+    if slot.is_some() {
+        errors.push(format!(
+            "App::{method} was called more than once; each App takes a single {method}"
+        ));
+        return;
+    }
+    *slot = Some(value);
 }

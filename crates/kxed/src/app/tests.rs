@@ -39,6 +39,84 @@ async fn running_resets_the_fabric_peak() {
     running.shutdown().await.expect("app shutdown");
 }
 
+async fn start_error(app: App) -> String {
+    let app = app.runtime_config(RuntimeConfig::ephemeral().expect("runtime config"));
+    match app.start().await {
+        Ok(running) => {
+            running.shutdown().await.expect("app shutdown");
+            panic!("a repeated single-slot call must fail start");
+        }
+        Err(error) => error.to_string(),
+    }
+}
+
+async fn noop_tcp(_: crate::Tcp, _: crate::ConnCtx) -> std::result::Result<(), crate::AppErr> {
+    Ok(())
+}
+
+async fn noop_udp(_: crate::Datagram, _: crate::UdpCtx) -> std::result::Result<(), crate::AppErr> {
+    Ok(())
+}
+
+async fn noop_ws(_: crate::Ws, _: crate::ConnCtx) -> std::result::Result<(), crate::AppErr> {
+    Ok(())
+}
+
+/// 单值 setter 第二次调用不能静默覆盖第一次，start 报告方法名。
+#[tokio::test]
+async fn repeated_single_slot_calls_fail_start_with_the_method_name() {
+    let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let cases: Vec<(&str, App)> = vec![
+        ("App::on_tcp", App::new().on_tcp(noop_tcp).on_tcp(noop_tcp)),
+        ("App::on_udp", App::new().on_udp(noop_udp).on_udp(noop_udp)),
+        (
+            "App::tcp_framer",
+            App::new()
+                .tcp_framer(crate::LengthPrefixTcpFramer)
+                .tcp_framer(crate::LengthPrefixTcpFramer),
+        ),
+        (
+            "App::metrics_text/metrics_renderer",
+            App::new()
+                .metrics_text("a 1\n")
+                .metrics_renderer(String::new),
+        ),
+        ("App::http_bind", App::new().http_bind(addr).http_bind(addr)),
+        ("App::version", App::new().version("1").version("2")),
+        (
+            "duplicate WebSocket route /chat",
+            App::new().ws("/chat", noop_ws).ws("/chat", noop_ws),
+        ),
+    ];
+    for (expected, app) in cases {
+        let message = start_error(app).await;
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+    let twice = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"));
+    let message = twice.start().await.err().expect("start fails").to_string();
+    assert!(message.contains("App::runtime_config"), "{message}");
+}
+
+#[tokio::test]
+async fn single_calls_of_every_slot_start() {
+    let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .on_tcp(noop_tcp)
+        .on_udp(noop_udp)
+        .tcp_framer(crate::LengthPrefixTcpFramer)
+        .metrics_text("a 1\n")
+        .http_bind(addr)
+        .version("1")
+        .ws("/chat", noop_ws)
+        .start()
+        .await
+        .expect("single calls start");
+    running.shutdown().await.expect("app shutdown");
+}
+
 struct FailFabricAfterReady;
 
 impl Plugin for FailFabricAfterReady {

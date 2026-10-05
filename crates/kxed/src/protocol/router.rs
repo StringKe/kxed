@@ -101,6 +101,11 @@ impl Router {
                 .push(format!("{path} is reserved by kxed"));
             return self;
         }
+        if self.ws.iter().any(|route| route.path == path) {
+            self.startup_errors
+                .push(format!("duplicate WebSocket route {path}"));
+            return self;
+        }
         let handler = Arc::new(handler);
         self.ws.push(WsRoute {
             path: path.to_string(),

@@ -229,9 +229,7 @@ async fn a_connection_refused_by_admission_never_builds_a_decoder() {
     let accept = spawn_tcp_accept(
         listener,
         handler,
-        Arc::new(CountingFramer(built.clone())),
-        false,
-        LengthPrefixTcpFramer.max_frame_len(),
+        Some(Arc::new(CountingFramer(built.clone()))),
         runtime.clone(),
     );
     let _client = tokio::net::TcpStream::connect(address).await.unwrap();
@@ -269,14 +267,7 @@ async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_close
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let accept = spawn_tcp_accept(
-        listener,
-        handler,
-        Arc::new(LengthPrefixTcpFramer),
-        true,
-        LengthPrefixTcpFramer.max_frame_len(),
-        runtime.clone(),
-    );
+    let accept = spawn_tcp_accept(listener, handler, None, runtime.clone());
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     let (ctx, reading) = tokio::time::timeout(Duration::from_secs(5), handed.recv())
         .await

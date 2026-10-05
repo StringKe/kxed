@@ -6,7 +6,7 @@ use crate::protocol::connection::{
 use crate::protocol::linger::linger_close;
 use crate::{
     wait_for_watch, ConnInner, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
-    RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
+    LengthPrefixTcpFramer, RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
 };
 use std::pin::Pin;
 use std::sync::Arc;
@@ -45,11 +45,12 @@ impl Drop for ReturnedRead {
 pub(crate) fn spawn_tcp_accept(
     listener: tokio::net::TcpListener,
     handler: TcpFn,
-    framer: Arc<dyn TcpFramer>,
-    default_framer: bool,
-    max_frame_len: usize,
+    framer: Option<Arc<dyn TcpFramer>>,
     runtime: Arc<Runtime>,
 ) -> JoinHandle<()> {
+    let default_framer = framer.is_none();
+    let framer = framer.unwrap_or_else(|| Arc::new(LengthPrefixTcpFramer));
+    let max_frame_len = framer.max_frame_len();
     let mut shutdown = runtime.shutdown_tx.subscribe();
     let read_timeouts = TcpReadTimeouts {
         first_frame: runtime.limits.tcp_first_frame_timeout,

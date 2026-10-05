@@ -159,16 +159,13 @@ impl TransportPlugin {
     ) -> Option<SocketAddr> {
         let (listener, addr) = listener?;
         let handler = self.tcp.take()?;
-        let max_frame_len = self.tcp_framer.max_frame_len();
         runtime
             .tasks
             .lock()
             .push(RuntimeTask::Plain(spawn_tcp_accept(
                 listener,
                 handler,
-                self.tcp_framer.clone(),
-                self.tcp_default_framer,
-                max_frame_len,
+                self.tcp_framer.take(),
                 runtime.clone(),
             )));
         Some(addr)

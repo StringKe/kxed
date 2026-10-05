@@ -17,6 +17,9 @@ pub(crate) struct AssemblySettings {
 
 impl DefaultAssembly {
     pub(crate) fn validate(app: &App) -> PluginResult {
+        if let Some(error) = app.startup_errors.first() {
+            return Err(error.clone().into());
+        }
         if app
             .version
             .as_ref()

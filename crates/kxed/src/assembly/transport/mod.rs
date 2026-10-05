@@ -10,8 +10,8 @@ use crate::plugin::{
     PluginShutdown, PluginStart,
 };
 use crate::{
-    App, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn, WsRoute, WsRoutes,
-    MAX_TCP_PAYLOAD,
+    App, LengthPrefixTcpFramer, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn,
+    WsRoute, WsRoutes, MAX_TCP_PAYLOAD,
 };
 use bind::PendingTransport;
 use std::net::SocketAddr;
@@ -43,8 +43,7 @@ pub(crate) struct TransportPlugin {
     runtime: Option<Arc<Runtime>>,
     router: Option<Router>,
     pub(super) tcp: Option<TcpFn>,
-    pub(super) tcp_framer: Arc<dyn TcpFramer>,
-    pub(super) tcp_default_framer: bool,
+    pub(super) tcp_framer: Option<Arc<dyn TcpFramer>>,
     pub(super) udp: Option<UdpFn>,
     http_addr: Option<SocketAddr>,
     ws_addr: Option<SocketAddr>,
@@ -69,8 +68,7 @@ impl TransportPlugin {
             runtime: None,
             router: Some(std::mem::take(&mut app.router)),
             tcp: app.tcp.take(),
-            tcp_framer: app.tcp_framer.clone(),
-            tcp_default_framer: app.tcp_default_framer,
+            tcp_framer: app.tcp_framer.take(),
             udp: app.udp.take(),
             http_addr: app.http_addr,
             ws_addr: app.ws_addr,
@@ -107,9 +105,13 @@ impl Plugin for TransportPlugin {
         }
         // 每连接的读缓冲与 framer scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
         // 没有上界时每连接的未计量内存由应用自己声明的值决定。
-        if self.public_enabled
-            && !(1..=MAX_TCP_FRAME_LEN).contains(&self.tcp_framer.max_frame_len())
-        {
+        let max_frame_len = self
+            .tcp_framer
+            .as_ref()
+            .map_or(LengthPrefixTcpFramer.max_frame_len(), |framer| {
+                framer.max_frame_len()
+            });
+        if self.public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
             return Err(
                 format!("TcpFramer::max_frame_len must be within 1..={MAX_TCP_FRAME_LEN}").into(),
             );
