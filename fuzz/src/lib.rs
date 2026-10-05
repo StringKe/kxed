@@ -10,6 +10,7 @@ pub type Entry = fn(&[u8]) -> bool;
 
 pub const TARGETS: &[(&str, Entry)] = &[
     ("app_err_wire", wire::app_err_wire),
+    ("canonical_path", edge::canonical_path),
     ("config_values", text::config_values),
     ("event_frame", wire::event_frame),
     ("fabric_frame", kxed_fabric::fuzz_entry::frame),
@@ -21,6 +22,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("fabric_handshake", kxed_fabric::fuzz_entry::handshake),
     ("fabric_hello", kxed_fabric::fuzz_entry::hello),
     ("fabric_record", kxed_fabric::fuzz_entry::record),
+    ("forwarded_headers", edge::forwarded_headers),
     ("http_headers", edge::http_headers),
     ("livecell_client_message", wire::livecell_client_message),
     (

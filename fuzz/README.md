@@ -1,6 +1,6 @@
 # kxed-fuzz
 
-对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、存储记录、Livecell 浏览器消息与跨节点转发、业务 TCP 切帧、HTTP 请求头和 URL 文本。
+对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、存储记录、Livecell 浏览器消息与跨节点转发、业务 TCP 切帧、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）和 URL 文本。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
 
@@ -26,7 +26,7 @@
 
 ## 不变式
 
-postcard 接受冗长 varint，同一个值有多种字节形式，所以 postcard 类 target 断言「重编码后能解开且编码幂等」，不断言重编码与原输入逐字节相等。每字段都按位校验的格式（Fabric Hello、gossip kv 值）断言逐字节相等。加密层断言伪造或篡改的密文一律被拒绝，重放窗口与参照模型逐条一致。
+postcard 接受冗长 varint，同一个值有多种字节形式，所以 postcard 类 target 断言「重编码后能解开且编码幂等」，不断言重编码与原输入逐字节相等。每字段都按位校验的格式（Fabric Hello、gossip kv 值）断言逐字节相等。加密层断言伪造或篡改的密文一律被拒绝，重放窗口与参照模型逐条一致。`canonical_path` 断言接受的路径斜杠数不变、没有点段与中间空段，不含 `%` 的结果再规范化不变；`forwarded_headers` 断言三个来源头合计超过 2048 bytes 时取不到来源，有 `X-Forwarded-For` 时结果只由最后一个值的最右一项决定。
 
 ## 崩溃处理
 

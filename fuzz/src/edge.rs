@@ -1,5 +1,5 @@
-//! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，以及 HTTP 请求头里的 request id、
-//! traceparent、Bearer 凭据与 Origin。
+//! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，HTTP 请求头里的 request id、
+//! traceparent、Bearer 凭据与 Origin，请求路径规范化，以及可信代理写入的来源地址。
 
 use bytes::{Bytes, BytesMut};
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
@@ -134,6 +134,64 @@ pub fn http_headers(data: &[u8]) -> bool {
     accepted
 }
 
+/// 接受的路径以 `/` 开头、斜杠数与输入相同、没有点段与中间空段。不含 `%` 的结果再规范化不变；
+/// 含 `%` 的结果来自 `%25`，再解码一次会得到别的路径，不要求幂等。
+pub fn canonical_path(data: &[u8]) -> bool {
+    let Ok(raw) = std::str::from_utf8(data) else {
+        return false;
+    };
+    let Some(path) = kxed_core::canonical_path(raw) else {
+        return false;
+    };
+    assert!(path.starts_with('/'));
+    let slashes = |text: &str| text.bytes().filter(|byte| *byte == b'/').count();
+    assert_eq!(slashes(&path), slashes(raw));
+    let segments: Vec<&str> = path[1..].split('/').collect();
+    let (last, inner) = segments.split_last().expect("split yields one segment");
+    assert!(!matches!(*last, "." | ".."));
+    assert!(inner.iter().all(|segment| !matches!(*segment, "" | "." | "..")));
+    if !path.contains('%') {
+        assert_eq!(kxed_core::canonical_path(&path).as_deref(), Some(&*path));
+    }
+    true
+}
+
+const FORWARDED_HEADERS: [&str; 3] = ["x-forwarded-for", "x-real-ip", "forwarded"];
+
+/// 每行首字节对 3 取余选 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded`，其余字节是值。
+/// 三个 header 合计超过预算时取不到来源；有 `X-Forwarded-For` 时结果只由最后一个值的最右一项决定。
+pub fn forwarded_headers(data: &[u8]) -> bool {
+    let mut headers = HeaderMap::new();
+    for line in data.split(|byte| *byte == b'\n') {
+        let Some((kind, value)) = line.split_first() else {
+            continue;
+        };
+        let name = HeaderName::from_static(FORWARDED_HEADERS[usize::from(*kind) % 3]);
+        if let Ok(value) = HeaderValue::from_bytes(value) {
+            headers.append(name, value);
+        }
+    }
+    let client = kxed_core::forwarded_client(&headers);
+    let total: usize = FORWARDED_HEADERS
+        .iter()
+        .flat_map(|name| headers.get_all(*name))
+        .map(|value| value.as_bytes().len())
+        .sum();
+    if total > kxed_core::MAX_FORWARDED_HEADER_BYTES {
+        assert_eq!(client, None);
+        return false;
+    }
+    if let Some(last) = headers.get_all("x-forwarded-for").iter().next_back() {
+        let rightmost = last
+            .to_str()
+            .ok()
+            .and_then(|value| value.rsplit(',').next())
+            .and_then(|item| item.trim().parse().ok());
+        assert_eq!(client, rightmost);
+    }
+    client.is_some()
+}
+
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut stream = vec![2u8, 3, 0, 9, 0];
     for payload in [&b"ping"[..], &b""[..], &[7u8; 300][..]] {
@@ -156,5 +214,23 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         http.extend_from_slice(value.as_bytes());
         http.push(b'\n');
     }
-    vec![("tcp_length_prefix", stream), ("http_headers", http)]
+    let forwarded_lines: [(u8, &str); 3] = [
+        (0, "1.2.3.4, 10.0.0.9"),
+        (1, "198.51.100.5"),
+        (2, "for=\"[2001:db8::1]:4711\""),
+    ];
+    let mut forwarded = Vec::new();
+    for (kind, value) in forwarded_lines {
+        forwarded.push(kind);
+        forwarded.extend_from_slice(value.as_bytes());
+        forwarded.push(b'\n');
+    }
+    vec![
+        ("tcp_length_prefix", stream),
+        ("http_headers", http),
+        ("canonical_path", b"/a/b%20c".to_vec()),
+        ("canonical_path", b"/static/app.js".to_vec()),
+        ("forwarded_headers", forwarded),
+        ("forwarded_headers", b"\x02for=192.0.2.1;proto=https\n".to_vec()),
+    ]
 }
