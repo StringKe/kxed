@@ -18,17 +18,21 @@
 
 ## 启动
 
-需要 Docker Engine 和 Docker Compose v2。每个拓扑从仓库根目录独立启动：
+需要 Docker Engine、Docker Compose v2 与 `openssl`。image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
 
 ```bash
+key_file="$(mktemp)"
+openssl rand -base64 48 | tr -d '\n' >"$key_file"
+export KXED_ACCESS_JWT_KEY_BASE64="$(cat "$key_file")"
+export KXED_SESSION_KEY_BASE64="$(openssl rand 64 | base64 | tr -d '\n')"
 docker compose -f deploy/compose/n1/compose.yaml up --build --wait
-curl --fail http://127.0.0.1:8080/readyz
+curl --fail http://127.0.0.1:9090/readyz
 docker compose -f deploy/compose/n1/compose.yaml down
 ```
 
-将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
+将 `n1` 替换为 `nginx` 或 `caddy` 即可运行相应拓扑；这两个拓扑的入口把 `/readyz` 转到 app 的运维端口，readiness 改用 `curl --fail http://127.0.0.1:8080/readyz` 经入口读取。`split` 与 `full-stack` 不读这两个环境变量，先运行各自的 `prepare-secrets.sh` 生成 secret 文件；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
 
-image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。
+每个应用服务都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`：HTTP 绑 `0.0.0.0` 的进程不带运维端口会拒绝启动，`/healthz`、`/readyz`、`/metrics` 只在 `9090` 应答，业务端口 `8080` 对它们返回 404。healthcheck 打 `9090`；`n1` 与 `split` 把 `9090` 只发布到 host 的 `127.0.0.1`（`KXED_MANAGEMENT_PORT` 可改 host 端口），代理拓扑不发布它，入口只转发 `/readyz`。
 
 - `access.jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，解码后至少 64 字节。image 内的配置不带可用值。
 - `n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
@@ -36,14 +40,9 @@ image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` �
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。
 
-签发调用受保护路由的 token：
+拓扑运行期间，用启动时写下的 `$key_file` 签发调用受保护路由的 token：
 
 ```bash
-key_file="$(mktemp)"
-head -c 48 /dev/urandom | base64 >"$key_file"
-export KXED_ACCESS_JWT_KEY_BASE64="$(cat "$key_file")"
-export KXED_SESSION_KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-docker compose -f deploy/compose/n1/compose.yaml up --build --wait
 curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key-file "$key_file")" \
   -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/broadcast/lobby
 ```
@@ -52,6 +51,7 @@ curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key
 
 ```bash
 KXED_HTTP_PORT=18080 \
+KXED_MANAGEMENT_PORT=19090 \
 KXED_TCP_PORT=19443 \
 KXED_UDP_PORT=19444 \
 docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
@@ -68,13 +68,14 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | 接收业务 HTTP、WebSocket、TCP 和 UDP |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | 执行 Normal Task 与 Map child |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | 扫描持久 Cron 与领取 Map/MapReduce root；持久 Normal 的 At/After 由 execution 实例按到期时间领取 |
-| `server.http.bind` | `KXED__SERVER__HTTP__BIND` | HTTP、health、readiness 和 metrics listener |
+| `server.http.bind` | `KXED__SERVER__HTTP__BIND` | 业务 HTTP 与 WebSocket listener |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | health、readiness 和 metrics listener |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | 业务 TCP listener |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
 
-普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，任一进程失联时 Resident 放置视图 degraded；expected_nodes 让启动期拒绝不是多数派的 quorum，`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
+普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都只设置 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，放置 quorum 由它推出为 `2`，任一进程失联时 Resident 放置视图 degraded；`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它，并拒绝另写 `KXED__FABRIC__PLACEMENT__QUORUM`。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
 
-`split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/etc/kxed/environments/production/fabric.toml`，叠加在 image 的 Fabric 基础配置上；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
+`split` 另外演示 Fabric 认证。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/etc/kxed/environments/production/fabric.toml`，叠加在 image 的 Fabric 基础配置上；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。轮换 PSK 时按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段改 `secrets/fabric_psk` 与可选的 `secrets/fabric_psk_accept`（64 位十六进制），每阶段重新运行 `prepare-secrets.sh` 并逐个重建服务；`fabric_psk_accept` 存在时生成的 `fabric.toml` 带上 `psk_accept`，删掉它即回到单钥。`background` 承载 Resident，在接管门控第一次放行前 `/readyz` 返回 503（`reason: resident takeover pending`），从启动到 healthy 至少要 gossip 汇合加一个接管跨度（默认 7.5s），healthcheck 的 `retries: 12` 与 `interval: 5s` 覆盖这段时间。启动前先生成密钥：
 
 ```bash
 deploy/compose/split/prepare-secrets.sh

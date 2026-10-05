@@ -96,7 +96,7 @@ sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/confi
 
 跨实例执行时，部署方必须向全部实例提供同一共享数据库 URL 和 namespace；数据库不能是每台机器各自的 SQLite 文件。overlay `tasks.toml` 的 `[storage]` 必须设置实际 `url`，建议显式设置 `namespace = "kxed-production"`。URL 由 secret manager 提供，文件以 `root:kxed`、`0640` 安装，不能提交凭据。连接池与超时字段见 [Task 存储合同](../../capabilities/task/STORAGE.md)。
 
-full-backend image 和 binary 已启用 SQLite、PostgreSQL、MySQL、Redis 与 Valkey Task 驱动。自行组合 facade 的应用按数据源选择 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
+full-backend image 和 binary 已启用 SQLite、PostgreSQL、MySQL、Redis 与 Valkey Task 驱动。SQLite Task 驱动始终编译；自行组合 facade 的应用按共享数据源打开 `task-postgres`、`task-mysql` 或 `task-redis` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
 
 distributed preset 的 Fabric 预共享密钥也由运维放进 production overlay，env 文件本身不承载密钥：
 
@@ -105,9 +105,9 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/fabric.toml
 ```
 
-同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+同一执行面的全部实例必须写入同一个 PSK。轮换时在同一个 `fabric.toml` 里另写只用于接收的 `psk_accept`，按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段逐台重启，不必整批停机。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
-三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 改抓这个只在 loopback 的运维端口。Prometheus（含 agent 模式）默认在 `0.0.0.0:9090` 监听自身的 web 端口，同机运行时必须用 `--web.listen-address` 换到其他端口（例如 `127.0.0.1:9091`），否则后启动的一方绑定失败退出。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。load balancer 到不了 loopback，因此公网代理在 `80` 端口转发 `/readyz`：NGINX 先问 `8080`，得到 404 时改问 `9090`；Caddy 按 `KXED_READY_PORT` 选择端口，split public 安装 `caddy-public.env` 把它设为 `9090`。所有 preset 的 target group 因此都用代理的 `/readyz`。
+全部 preset 都设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，`/healthz`、`/readyz`、`/metrics` 只在这个 loopback 运维端口应答，业务端口 `8080` 对它们返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 绑在 loopback 并同样提供这三个路径。本机 Prometheus agent 抓 `9090`。Prometheus（含 agent 模式）默认在 `0.0.0.0:9090` 监听自身的 web 端口，同机运行时必须用 `--web.listen-address` 换到其他端口（例如 `127.0.0.1:9091`），否则后启动的一方绑定失败退出。load balancer 到不了 loopback，因此公网代理在 `80` 端口把 `/readyz` 转到 `127.0.0.1:9090`，所有 preset 的 target group 都用代理的 `/readyz`。
 
 N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作为普通 backend 使用。N>1 文件中的 `10.0.1.10` 必须改为当前实例的私网地址，`kxed-seed.internal` 必须解析到至少一个存活 seed 的私网地址。`KXED__FABRIC__CLUSTER__ADVERTISE` 和 `KXED__FABRIC__GOSSIP__ADVERTISE` 只能发布其他实例可达的私网地址，不能发布 `0.0.0.0`、`127.0.0.1` 或公网反向代理地址。
 
@@ -115,15 +115,15 @@ N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作
 sudo install -o root -g kxed -m 0640 deploy/ec2/kxed-n1-nginx.env /etc/kxed/kxed.env
 sudo systemctl daemon-reload
 sudo systemctl enable --now kxed
-curl --fail http://127.0.0.1:8080/healthz
-curl --fail http://127.0.0.1:8080/readyz
-curl --fail --silent http://127.0.0.1:8080/metrics | grep '^kxed_ready 1$'
+curl --fail http://127.0.0.1:9090/healthz
+curl --fail http://127.0.0.1:9090/readyz
+curl --fail --silent http://127.0.0.1:9090/metrics | grep '^kxed_ready 1$'
 systemctl show kxed -p LimitNOFILE -p TimeoutStopUSec
 systemctl cat kxed | grep '^KillSignal=SIGTERM$'
 systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$'
 ```
 
-`LimitNOFILE` 必须是 `65536`，`TimeoutStopUSec` 必须是 `20s`。替换 binary 时必须在同一次维护操作中安装对应的 `/etc/kxed/kxed.sha256`，再 restart；checksum 门禁失败时保留旧进程或保持服务停止，不能跳过 `ExecStartPre`。主机 Prometheus agent 只抓 loopback metrics：`app` 与 N=1 preset 抓 `8080`，三个拆分角色 preset 抓 `9090`；两个端口都不加入公网 Security Group 或 load balancer target group。
+`LimitNOFILE` 必须是 `65536`，`TimeoutStopUSec` 必须是 `20s`。替换 binary 时必须在同一次维护操作中安装对应的 `/etc/kxed/kxed.sha256`，再 restart；checksum 门禁失败时保留旧进程或保持服务停止，不能跳过 `ExecStartPre`。主机 Prometheus agent 只抓 loopback `9090` 的 metrics；`8080` 与 `9090` 都不加入公网 Security Group 或 load balancer target group。
 
 普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Task executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接，并已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Task 和 Cron。两组仍运行同一个二进制和同一份业务代码。若要把声明了 `#[resident]` 的应用部署为 public preset 并让 Resident 落在该进程，必须同时打开 `tasks.execution`（否则该进程启动即失败），此时应重新评估是否还需要这套拆分。
 
@@ -131,7 +131,14 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
 
-EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-*-nginx.env` 与 `kxed-*-caddy.env` 写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`：接真实流量前必须把 session 切到 `resources.mode=external` 的 Redis store。不对外服务 HTTP 的 `kxed-background.env` 写 `true`。N=1 preset 不加这些键。
+EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并用 `KXED__RESOURCES__MODE=external` 让 full-backend 注册 `RedisPlugin`、`CachePlugin::redis()` 与 `SessionPlugin::redis()`：进程内 session store 在带 seeds 启动的进程里未承认就拒绝启动。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时 `RedisPlugin` 启动失败：
+
+```bash
+printf 'url = "%s"\n' "$KXED_REDIS_URL" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/redis.toml
+```
+
+字段与连接池见 [external 示例](../../examples/full-backend/config/environments/external/redis.toml)。cache 与 session 写进同一个 Redis，cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，按两者的总量设置该 Redis 的 `maxmemory`。淘汰策略二选一：`noeviction` 下内存写满后 cache 与 session 的写入都报错；`volatile-*` 策略淘汰带过期时间的键，会话与缓存一样可能被提前淘汰，用户因此重新登录。不对外服务 HTTP 的 `kxed-background.env` 写 `true` 并保持 `local`。N=1 preset 不加这些键。
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 
@@ -158,7 +165,7 @@ sudo systemctl enable nginx
 sudo systemctl reload-or-restart nginx
 ```
 
-公网端口是 `80/tcp`、`9443/tcp`、`9444/udp`；应用 upstream 是 loopback `8080/tcp`、`19443/tcp`、`19444/udp`。公开 `/metrics` 固定返回 404，主机 Prometheus agent 从 `http://127.0.0.1:8080/metrics` 抓取。示例 NGINX 配置是明文 HTTP 和 L4 passthrough。生产 HTTP TLS 必须在 NGINX 或上游 LB 终止；业务 TCP、UDP 的机密性和认证由业务协议或前置 L4 TLS 设施提供。
+公网端口是 `80/tcp`、`9443/tcp`、`9444/udp`；应用 upstream 是 loopback `8080/tcp`、`19443/tcp`、`19444/udp`。公开 `/metrics` 固定返回 404，主机 Prometheus agent 从 `http://127.0.0.1:9090/metrics` 抓取。示例 NGINX 配置是明文 HTTP 和 L4 passthrough。生产 HTTP TLS 在 NGINX 或上游 LB 终止，或按 [进程内 TLS](../README.md#进程内-tls) 由应用自己终止；业务 TCP、UDP 的机密性和认证由业务协议或前置 L4 TLS 设施提供。
 
 NGINX stream 官方文档：
 
@@ -167,9 +174,7 @@ NGINX stream 官方文档：
 
 ## Stock Caddy：HTTP 和 WebSocket
 
-Stock Caddy 的 `reverse_proxy` 原生支持 WebSocket，但不提供通用 TCP/UDP L4 proxy。本目录不依赖第三方 Caddy module。Caddy route 对公开 `/metrics` 返回 404，监控仍直接抓 loopback 应用端口。`KXED_SITE_ADDRESS` 默认是可本地验证的 `http://localhost`；生产设为真实 DNS 名，例如 `api.example.com`，Caddy 会自动申请和续期 HTTPS 证书。安装 Caddyfile、环境文件和 systemd drop-in 后执行：
-
-N=1 与 app preset 安装 `caddy.env`；split public（`kxed-public-caddy.env`）改装 `caddy-public.env`，否则代理把 `/readyz` 转到 `8080` 得到 404，target group 把实例判为不健康。
+Stock Caddy 的 `reverse_proxy` 原生支持 WebSocket，但不提供通用 TCP/UDP L4 proxy。本目录不依赖第三方 Caddy module。Caddy route 对公开 `/metrics` 返回 404，把 `/readyz` 转到 loopback `9090`，监控仍直接抓 loopback 运维端口。`KXED_SITE_ADDRESS` 默认是可本地验证的 `http://localhost`；生产设为真实 DNS 名，例如 `api.example.com`，Caddy 会自动申请和续期 HTTPS 证书。全部 preset 共用 `caddy.env`。安装 Caddyfile、环境文件和 systemd drop-in 后执行：
 
 ```bash
 sudo install -o root -g caddy -m 0640 deploy/ec2/caddy/caddy.env /etc/caddy/kxed.env
@@ -184,11 +189,11 @@ sudo systemctl reload-or-restart caddy
 
 Caddy 默认无限等待在途请求，Caddyfile 全局 `grace_period 15s` 让它最多等长轮询等在途请求 15s，到期强制关闭剩余连接。stock `caddy.service` 的 `TimeoutStopSec=5s` 短于这个期限，drop-in `kxed.conf` 把它改为 `20s`，与应用的停止窗口相同，Caddy 因此在 systemd 发 SIGKILL 之前自行退出。
 
-Caddy 对唯一的 upstream 既不做 `/readyz` 主动检查，也不做被动检查：Caddy 的被动检查把任何往返错误都计为失败，应用连接数达到上限后「接入即关」时，几次 EOF 就会摘掉唯一的 upstream，本机全部请求回 503；不摘时 loopback 上应用进程不在会立即拒绝连接，Caddy 直接回 502，应用回来后无需重启 Caddy。依赖断连时应用 readiness 转为 503，摘流交给 target group 按代理端口的 `/readyz` 完成；Caddy 若也按 readiness 摘掉唯一的 upstream，本机全部请求都返回 503，不依赖故障数据源的路由也一起失效。NGINX preset 同样不做健康判定：业务 upstream 只有一台 server，`/readyz` 用的 `kxed_ready` 有 8080 与 backup 9090 两台，两台都设 `max_fails=0`，连接失败只用于转到下一台、不把 server 判为不可用，否则重启期间的连接被拒会让应用就绪后 `/readyz` 继续回 502 至多 10s；两种入口行为一致。
+Caddy 对唯一的 upstream 既不做 `/readyz` 主动检查，也不做被动检查：Caddy 的被动检查把任何往返错误都计为失败，应用连接数达到上限后「接入即关」时，几次 EOF 就会摘掉唯一的 upstream，本机全部请求回 503；不摘时 loopback 上应用进程不在会立即拒绝连接，Caddy 直接回 502，应用回来后无需重启 Caddy。依赖断连时应用 readiness 转为 503，摘流交给 target group 按代理端口的 `/readyz` 完成；Caddy 若也按 readiness 摘掉唯一的 upstream，本机全部请求都返回 503，不依赖故障数据源的路由也一起失效。NGINX preset 同样不做健康判定：业务 upstream 只有一台 server，`/readyz` 用的 `kxed_ready` 只有 loopback `9090` 一台并设 `max_fails=0`，连接失败不把它判为不可用，否则重启期间的连接被拒会让应用就绪后 `/readyz` 继续回 502 至多 10s；两种入口行为一致。
 
 Caddy systemd drop-in 同样固定 `LimitNOFILE=65536`，安装后用 `systemctl show caddy -p LimitNOFILE` 确认生效。
 
-使用 `kxed-n1-caddy.env` 或 `kxed-caddy.env` 时，HTTP 只在 loopback 交给 Caddy，业务 TCP `9443/tcp` 和 UDP `9444/udp` 由应用直接监听实例网卡。多实例时把这两个端口放进 AWS Network Load Balancer 的 TCP、UDP target group。UDP target group 的健康检查必须使用 TCP、HTTP 或 HTTPS。`8080` 只绑 loopback，NLB 访问不到；需要 readiness 摘流时用 Caddy 站点端口上的 `/readyz`，只检查端口存活时用业务 TCP `9443`。
+使用 `kxed-n1-caddy.env` 或 `kxed-caddy.env` 时，HTTP 只在 loopback 交给 Caddy，业务 TCP `9443/tcp` 和 UDP `9444/udp` 由应用直接监听实例网卡。多实例时把这两个端口放进 AWS Network Load Balancer 的 TCP、UDP target group。UDP target group 的健康检查必须使用 TCP、HTTP 或 HTTPS。`8080` 与 `9090` 只绑 loopback，NLB 访问不到；需要 readiness 摘流时用 Caddy 站点端口上的 `/readyz`，只检查端口存活时用业务 TCP `9443`。
 
 Caddy WebSocket 行为见 https://caddyserver.com/docs/caddyfile/directives/reverse_proxy 。AWS NLB 的 TCP/UDP target group 见 https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html 。
 
@@ -211,14 +216,14 @@ N=1 环境文件把 `7900/7901` 留在 loopback，不创建这两条入站规则
 先在实例 loopback 验证应用，再验证公开 proxy。NGINX 和默认本地 Caddy 都监听 `80/tcp`，公开 `/metrics` 必须保持 404：
 
 ```bash
-curl --fail http://127.0.0.1:8080/healthz
-curl --fail http://127.0.0.1:8080/readyz
-curl --fail --silent http://127.0.0.1:8080/metrics | grep '^kxed_fabric_live_nodes '
+curl --fail http://127.0.0.1:9090/healthz
+curl --fail http://127.0.0.1:9090/readyz
+curl --fail --silent http://127.0.0.1:9090/metrics | grep '^kxed_fabric_live_nodes '
 test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1/metrics)" = 404
-sudo ss -lntup | grep -E ':(80|7900|7901|9443|9444|19443|19444)[[:space:]]'
+sudo ss -lntup | grep -E ':(80|7900|7901|9090|9443|9444|19443|19444)[[:space:]]'
 ```
 
-NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080`。三个拆分角色 preset 另有 loopback `9090`，上面三条 loopback `curl` 需要相应改用 `http://127.0.0.1:9090`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用代理端口上的 `/readyz`，不能用 `/healthz` 代替 readiness；split public 同样适用，代理会把它转到 `9090`：
+NGINX 形状应看到 public `80/9443/9444` 和 loopback `8080/9090/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080/9090`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用代理端口上的 `/readyz`，不能用 `/healthz` 代替 readiness，代理把它转到 `9090`。承载 Resident 的实例在接管门控第一次放行前 `/readyz` 返回 503，正文原因行是 `reason: resident takeover pending`，启动后至少要过 gossip 汇合加一个接管跨度（默认 7.5s）才进入 target group，健康检查的 healthy 阈值与超时按这个下限留余量，合同见 [`docs/RESIDENT.md`](../../docs/RESIDENT.md)：
 
 ```bash
 curl --fail http://127.0.0.1/readyz
@@ -234,7 +239,7 @@ curl --fail http://127.0.0.1/readyz
 
 - timer 开机 90s 后首次触发，之后每次探测结束 15s 再触发。
 - [`kxed-liveness.sh`](kxed-liveness.sh) 在 `kxed.service` 处于 active 且已运行满 60s 时，向 `/healthz` 请求，单次超时 3s，共 3 次尝试。3 次都失败就执行 `systemctl --job-mode=fail try-restart kxed.service`：探测期间运维已停止 unit 时不会把它重新拉起，排队中的 stop 也不会被重启取消，这时脚本以非零码结束并在 journal 留下记录。启动后的 60s 内不探测，避免慢启动被反复重启。
-- 探测地址取 `KXED__SERVER__MANAGEMENT__BIND`，未设置时取 `KXED__SERVER__HTTP__BIND`，因此 split public 与 background 走 `9090`，其余 preset 走 `8080`。两个变量来自同一个 `/etc/kxed/kxed.env`。
+- 探测地址取 `/etc/kxed/kxed.env` 里的 `KXED__SERVER__MANAGEMENT__BIND`，全部 preset 都是 `127.0.0.1:9090`；变量缺失时脚本报错退出，不改探业务端口。
 - 只探测 `/healthz`，不探测 `/readyz`：依赖故障或放置面降级会让 readiness 变 503，重启进程不能修复它们。
 
 从故障到重启的上限约为 15s 探测间隔加 3 次尝试的 12s，再加 `TimeoutStopSec=20s`。脚本本身不在 `kxed.sha256` 的覆盖范围内，与 unit 一起作为 release artifact 安装：
@@ -274,14 +279,12 @@ N=1 rollback 只缩小执行面，不切换 binary、业务 API 或 feature；�
 
 ```bash
 sudo systemctl restart kxed
-curl --fail http://127.0.0.1:8080/readyz
-curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_live_nodes 1$'
-curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
+curl --fail http://127.0.0.1:9090/readyz
+curl --fail http://127.0.0.1:9090/metrics | grep '^kxed_fabric_live_nodes 1$'
+curl --fail http://127.0.0.1:9090/metrics | grep '^kxed_fabric_sessions 0$'
 ```
 
-扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（3 个 app 实例可容忍停一个，2 个实例没有余量），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。
-
-同一组 env 文件还写出 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，取值是同一执行面的稳态实例总数：`kxed-nginx.env`、`kxed-caddy.env` 为 `3`，`kxed-public-*.env` 与 `kxed-background.env` 为 `4`。框架启动时据此拒绝不是多数派的 quorum，`ec2-env-contract` 要求设置了 seeds 的 preset 写出它且 `2 × quorum > expected_nodes >= quorum`；改实例数时三个值一起改。preset 不写显式的 `fabric.node_id` 与 `fabric.generation`：实例替换后没有稳定身份，也没有严格递增的 generation 来源，每次启动生成新 identity 是正确语义，`kxed_placement_unstable_identity` 为 1 是预期内的。
+扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。N>1 env 文件只写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，取值是同一执行面的稳态实例总数：`kxed-nginx.env`、`kxed-caddy.env` 为 `3`，`kxed-public-*.env` 与 `kxed-background.env` 为 `4`。放置 quorum 由它推出（`expected_nodes / 2 + 1`），分别是 `2` 与 `3`：3 个 app 实例可容忍停一个，2 个实例没有余量；public 与 background 合计 4 到 5 个实例。实例数变化时只改这一个值；`ec2-env-contract` 要求设置了 seeds 的 preset 写出它，显式写出 `KXED__FABRIC__PLACEMENT__QUORUM` 时仍要求 `2 × quorum > expected_nodes >= quorum`。quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。preset 不写显式的 `fabric.node_id` 与 `fabric.generation`：实例替换后没有稳定身份，也没有严格递增的 generation 来源，每次启动生成新 identity 是正确语义，`kxed_placement_unstable_identity` 为 1 是预期内的。
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 

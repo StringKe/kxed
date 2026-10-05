@@ -5,11 +5,11 @@
 - 用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。
 - 运维端口只走私网；所有 overlay 都配置独立运维端口，公开路由不得发布 `/healthz`、`/readyz`。
 - `fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
-- 滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。
-- 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。
+- 滚动策略与放置 quorum 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。quorum 与框架同一规则推出：显式 `KXED__FABRIC__PLACEMENT__QUORUM` 优先，seeds 为空时取 1，否则 `expected_nodes / 2 + 1`；k8s 与 EC2 门禁共用这一个函数。
+- 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；`KXED__FABRIC__PSK_ACCEPT` 同样只能来自 Secret 引用；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。
 - 通过 Rust xtask 的 `ec2-env-contract` 解析 EC2 env preset，验证 proxy fd 上限、YAML、systemd 和 Dockerfile。
 
-`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard，并用 actionlint 校验 `.github/workflows`；`static-manifests.sh` 检查 workflow 的每个 `uses:` 都固定到 40 位 commit SHA、Dependabot 覆盖 github-actions 生态与全部按 digest 固定的镜像、`.github` 与 Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`。
+`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard，并用 actionlint 校验 `.github/workflows`；`static-manifests.sh` 检查 workflow 的每个 `uses:` 都固定到 40 位 commit SHA、Dependabot 覆盖 github-actions 生态与全部按 digest 固定的镜像、`.github` 与 Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。
 
 promtool、kubeconform、actionlint、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走按 digest 固定的容器；shellcheck 与 yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。本机条件都不满足的项输出 SKIP；`CI=true` 时这些项一律 `FAIL`，CI 不允许跳过校验。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
 
@@ -89,14 +89,14 @@ docker build -f examples/full-backend/Dockerfile \
 tests/deploy/container-smoke.sh
 ```
 
-脚本以随机 loopback host port 启动只读、无 Linux capability、禁止 privilege escalation 的容器，验证 HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Task、MapReduce、push 和 core metrics，再抓取 `/metrics`，要求 `deploy/observability/grafana-kxed.json` 与 `prometheus-service.yaml` 引用的每个 `kxed_*` 指标都有 `# TYPE` 行，随后发送 SIGTERM 并要求进程在 20s 内以 code 0 退出。用其他tag时设置`KXED_IMAGE`：
+脚本以随机 loopback host port 启动只读、无 Linux capability、禁止 privilege escalation 的容器，同时发布业务端口 `8080` 与运维端口 `9090`，验证 HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Task、MapReduce、push 和 core metrics，并要求 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404，再从 `9090` 抓取 `/metrics`，要求 `deploy/observability/grafana-kxed.json` 与 `prometheus-service.yaml` 引用的每个 `kxed_*` 指标都有 `# TYPE` 行，随后发送 SIGTERM 并要求进程在 20s 内以 code 0 退出。用其他tag时设置`KXED_IMAGE`：
 
 ```bash
 KXED_IMAGE=kxed-full-backend:ci \
   tests/deploy/container-smoke.sh
 ```
 
-EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Task -> Event push 和应用 SIGTERM。随后用 split public preset 分别启动 NGINX 与 Caddy，要求代理的 `80` 端口从 loopback `9090` 读到 `/readyz`，且业务 HTTP 没有被代理判为不健康：
+EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Task -> Event push 和应用 SIGTERM，readiness 经代理 `80` 端口转到 loopback `9090` 读取。随后用 split public preset（覆盖为空 seeds 与 `KXED__RESOURCES__MODE=local`，不依赖 Redis）分别启动 NGINX 与 Caddy，要求代理的 `80` 端口从 loopback `9090` 读到 `/readyz`，且业务 HTTP 没有被代理判为不健康：
 
 ```bash
 tests/deploy/ec2-proxy-smoke.sh

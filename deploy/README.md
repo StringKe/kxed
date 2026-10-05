@@ -76,7 +76,88 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 
 限流按来源分桶的前提是入口覆盖写入 `X-Forwarded-For`。Compose 的 `nginx`、`caddy`、`full-stack` 和 EC2 的 NGINX、Caddy preset 由同机代理用对端地址覆盖该 header，因此设 `security.trusted_proxy.policy = "forwarded_headers"`，每个客户端地址占一个限流桶；EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。直连拓扑（Compose `n1`、`split`）与 Kubernetes Ingress、Gateway API 保持 `disabled`：前者的 header 由客户端控制，后者的 controller（如 Envoy Gateway 默认行为）会把对端地址追加到客户端带来的该 header 之后，而限流取最左一项，仍可伪造；确认 controller 已改为覆盖写入后才能切换。`disabled` 下 `security.rate_limit` 是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值。
 
-安全约束：运维端口只走私网；`fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
+安全约束：运维端口只走私网；`fabric.psk` 与 `fabric.psk_accept` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
+
+## 运维端口
+
+公开连接开启的进程把 HTTP 或独立 WebSocket 绑在非回环地址（含 `0.0.0.0`、`::`）时，必须同时满足两条，否则启动失败：
+
+- 已注册 `SecurityPlugin`，或设 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。full-backend 注册了 `SecurityPlugin`。
+- 已设 `KXED__SERVER__MANAGEMENT__BIND`。`/healthz`、`/readyz`、`/metrics` 只在这个端口应答，业务端口对它们返回 404。
+
+image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 Kubernetes 的全部 healthcheck、liveness 脚本、探针与 Prometheus 抓取都指向 `9090`；入口代理只把 `/readyz` 转到 `9090` 供负载均衡器判断就绪，不转发 `/healthz` 与 `/metrics`。
+
+## 密钥生成
+
+部署需要的随机密钥都可以用 `openssl` 生成，不依赖本仓库的 xtask。每个执行面的全部实例共用同一份取值，生成后放进 secret manager、Kubernetes Secret 或 production overlay 文件：
+
+| 配置键 | 要求 | 生成 |
+|---|---|---|
+| `access.jwt_key_base64` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` |
+| `session.cookie.protection.key_base64` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
+| `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` |
+| `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` |
+
+PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/FABRIC-TRANSPORT.md#密钥轮换)。
+
+## 进程内 TLS
+
+入口的 NGINX、Caddy、Ingress 或云负载均衡器可以终止 TLS，应用也可以自己终止。进程内 TLS 的部署动作：
+
+1. 构建 image 时给 facade 打开 `tls` feature（aws-lc-rs）或 `tls-ring` feature（ring）。full-backend image 不带这两个 feature，未编入时设 `server.tls.enabled = true` 启动失败。
+2. 设 `KXED__SERVER__TLS__ENABLED=true`、`KXED__SERVER__TLS__CERT_PATH` 与 `KXED__SERVER__TLS__KEY_PATH`。默认对 HTTP 与独立 WebSocket 生效，业务 TCP 需另设 `KXED__SERVER__TLS__LISTENERS__TCP=true`。
+3. 证书与私钥以只读文件挂载。Kubernetes 用 `kubernetes.io/tls` Secret 卷整卷挂载，不用 `subPath`，否则 kubelet 不更新文件；进程每 `server.tls.reload_interval`（默认 `30s`）轮询文件，证书轮换后新连接换用新证书，不重启进程。
+4. management 端口始终是明文 HTTP/1，探针与 Prometheus 抓取保持 `http://`。
+5. Ingress 或 Gateway 在前面时改为 TLS passthrough 或重新加密到 Pod，否则入口仍需要自己的证书。
+
+键的完整取值与指标见 [配置参考](../docs/CONFIGURATION.md)。
+
+## 打包自有应用
+
+本目录的 Compose、EC2 与 Kubernetes 资产都运行 full-backend image。自有应用照同样的布局打包后，替换 image、binary 名与配置目录即可复用这些资产。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM rust:1.98.1-bookworm AS builder
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/src/target \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    cargo build --locked --release --bin my-app \
+    && install -D target/release/my-app /out/my-app
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+COPY --from=builder /out/my-app /usr/local/bin/my-app
+COPY config /etc/my-app
+ENV MALLOC_ARENA_MAX=2 \
+    KXED_ENV=production \
+    KXED_CONFIG_DIR=/etc/my-app \
+    KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
+    KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090
+EXPOSE 8080/tcp 9090/tcp
+USER 10001:10001
+HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
+ENTRYPOINT ["/usr/local/bin/my-app"]
+```
+
+- 应用根 `Cargo.toml` 带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)，并提交 `Cargo.lock`，`--locked` 才能构建。
+- `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
+- 复用 `deploy/k8s` 时改 overlay 的 `images`、容器端口与 env；复用 `deploy/ec2` 时改 unit 的 `ExecStart` 与 env preset。门禁按 full-backend 的取值检查，改动后同样运行上文的验证命令。
+
+## Livecell 多进程
+
+Livecell 应用在 N>1 下部署前逐项确认下列动作，合同与原因见 [LIVECELL.md 第 8 节](../docs/LIVECELL.md#8-多进程与部署)：
+
+- Fabric 配置 PSK 与 seeds，page 状态的跨节点转发依赖它，见 [8.2](../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
+- session 用 `SessionPlugin::redis()` 或其他共享 `SessionBackend`；认证记录用共享库的 `SqlAuthStore`，见 [AUTH.md](../docs/AUTH.md)。
+- `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 的内容在全部实例上一致，或用 `livecell.assets.publish_dir` 加 `livecell.assets.base_url` 发布到共享位置，见 [8.4](../docs/LIVECELL.md#84-部署硬约束)。
+- 负载均衡不需要会话粘性，但要透传 WebSocket upgrade。
+- 入口代理覆盖写入 `X-Forwarded-For` 时设 `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy`，键说明见 [配置参考](../docs/CONFIGURATION.md)。
+- 完整的两进程示例见 [examples/livecell-cluster](../examples/livecell-cluster/README.md)。
 
 ## 内存分配器
 
