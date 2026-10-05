@@ -2832,7 +2832,7 @@ dependencies = [
  "kxed-core",
  "serde",
  "serde_json",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "tokio",
  "tracing",
 ]
@@ -3003,7 +3003,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
