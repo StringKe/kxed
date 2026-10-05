@@ -13,6 +13,9 @@ mod dispatch_attributes;
 #[allow(dead_code, clippy::unused_unit, clippy::let_underscore_future)]
 mod facade_surface;
 
+#[path = "ui/pass/on_once.rs"]
+mod on_once;
+
 #[path = "ui/pass/raw_identifiers.rs"]
 #[allow(dead_code, clippy::let_underscore_future)]
 mod raw_identifiers;

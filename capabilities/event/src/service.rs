@@ -1,5 +1,5 @@
 use crate::codec::event_postcard_bytes;
-use crate::fanout::EventFanout;
+use crate::fanout::{EventFanout, EventRoute};
 use crate::log_gate::RejectLog;
 use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
 use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
@@ -68,10 +68,15 @@ impl EventService {
         // 空 payload 也可能被 identity 信封挤出 frame，帧长判定必须先于任何本机投递。
         let frame_len =
             event_frame_len(identity.len(), version, payload.len()).ok_or(Reject::TooLarge)?;
-        let delivered_locally = self.fanout.route(identity).is_some_and(|route| {
+        let route = self.fanout.route(identity);
+        let delivered_locally = route.as_ref().is_some_and(|route| {
             self.fanout
-                .dispatch_snapshot(identity, route.subscribers, payload.clone())
+                .dispatch_local(identity, route.local(), payload.clone())
         });
+        // 只有 `once` handler 时远端没有接收者：与没有 peer 时一样返回 Ok，本机拒绝已经计入 drop 指标。
+        if route.as_ref().is_some_and(EventRoute::once_only) {
+            return Ok(());
+        }
         let remote = self.fabric.tell_topic_with(
             TopicId(Bytes::from_static(identity.as_bytes())),
             KIND_EVENT,
@@ -120,7 +125,7 @@ impl EventService {
             return Ok(());
         }
         self.fanout
-            .dispatch_remote(identity, route.subscribers, &decoded.payload);
+            .dispatch_remote(identity, route.remote(), &decoded.payload);
         Ok(())
     }
 

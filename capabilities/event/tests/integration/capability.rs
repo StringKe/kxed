@@ -93,6 +93,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Probe::IDENTITY,
         version: Probe::VERSION,
+        delivery: kxed_event::OnDelivery::EachProcess,
         call: probe_on,
     }
 }

@@ -55,6 +55,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Heard::IDENTITY,
         version: Heard::VERSION,
+        delivery: kxed_event::OnDelivery::EachProcess,
         call: heard_on,
     }
 }
@@ -145,6 +146,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Seen::IDENTITY,
         version: Seen::VERSION,
+        delivery: kxed_event::OnDelivery::EachProcess,
         call: seen_on,
     }
 }

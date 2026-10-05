@@ -41,7 +41,8 @@ pub use kxed_core::{
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
 pub use kxed_event::{
-    __event_codec, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnFut,
+    __event_codec, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery,
+    OnFut,
 };
 #[doc(hidden)]
 pub use kxed_event::{event_json_result, postcard_from};

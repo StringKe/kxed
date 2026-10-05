@@ -53,10 +53,20 @@ pub enum EventOnOutcome {
 pub type OnFut = Pin<Box<dyn Future<Output = EventOnOutcome> + Send>>;
 pub type OnCall = fn(Bytes, AppCtx) -> OnFut;
 
+/// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
+/// 远端帧不投递给它，因此副作用次数与进程数无关。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnDelivery {
+    EachProcess,
+    Once,
+}
+
 #[doc(hidden)]
 pub struct EventOn {
     pub identity: &'static str,
     pub version: u32,
+    pub delivery: OnDelivery,
     pub call: OnCall,
 }
 

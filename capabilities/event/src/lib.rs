@@ -34,7 +34,7 @@ pub use codec::{event_json_result, postcard_bytes, postcard_from};
 #[doc(hidden)]
 pub use registry::{
     __event_codec, event_json_from_parts, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome,
-    OnCall, OnFut,
+    OnCall, OnDelivery, OnFut,
 };
 #[doc(hidden)]
 pub use wire::{

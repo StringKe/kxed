@@ -1,21 +1,25 @@
 mod runner;
+mod subscriber;
 
 use crate::metrics::EventMetrics;
-use crate::{Bytes, EventOn};
+use crate::{Bytes, EventOn, OnDelivery};
 use kxed_core::AppCtx;
 use parking_lot::Mutex;
 pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::sync::Arc;
-use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
+use subscriber::{reserve_bytes, EventByteLease, EventSendResult};
+pub(crate) use subscriber::{EventDelivery, EventSubscriber};
+#[cfg(test)]
+use subscriber::{EVENT_QUEUE_CAPACITY, EVENT_SUBSCRIBER_BYTE_CAPACITY};
+#[cfg(test)]
+use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 const EVENT_FANOUT_SHARDS: usize = 64;
-const EVENT_QUEUE_CAPACITY: usize = 256;
-const EVENT_SUBSCRIBER_BYTE_CAPACITY: usize = 1024 * 1024;
 const EVENT_PROCESS_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 
-pub(crate) type EventSubscribers = Arc<[EventSubscriber]>;
 type EventFanoutShard = Mutex<HashMap<&'static str, EventRoute>>;
 
 /// 订阅者与它们声明的 schema version 放在同一条记录里：跨进程 accept 必须在
@@ -23,72 +27,37 @@ type EventFanoutShard = Mutex<HashMap<&'static str, EventRoute>>;
 #[derive(Clone)]
 pub(crate) struct EventRoute {
     pub(crate) version: u32,
-    pub(crate) subscribers: EventSubscribers,
+    /// 每进程订阅者在前、`once` 订阅者在后；远端帧只投递前 `each` 个。
+    subscribers: Arc<[EventSubscriber]>,
+    each: usize,
 }
 
-enum EventByteLease {
-    Exclusive { _permit: OwnedSemaphorePermit },
-    Shared { _permit: Arc<OwnedSemaphorePermit> },
-}
-
-struct EventDelivery {
-    payload: Bytes,
-    process: Option<EventByteLease>,
-    subscriber: Option<OwnedSemaphorePermit>,
-}
-
-impl EventDelivery {
-    fn into_parts(self) -> (Bytes, Option<EventByteLease>, Option<OwnedSemaphorePermit>) {
-        (self.payload, self.process, self.subscriber)
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct EventSubscriber {
-    sender: mpsc::Sender<EventDelivery>,
-    bytes: Arc<Semaphore>,
-}
-
-impl EventSubscriber {
-    fn channel() -> (Self, mpsc::Receiver<EventDelivery>) {
-        let (sender, receiver) = mpsc::channel(EVENT_QUEUE_CAPACITY);
-        (
-            Self {
-                sender,
-                bytes: Arc::new(Semaphore::new(EVENT_SUBSCRIBER_BYTE_CAPACITY)),
-            },
-            receiver,
-        )
+impl EventRoute {
+    fn new(version: u32, mut subscribers: Vec<EventSubscriber>) -> Self {
+        subscribers.sort_by_key(|subscriber| subscriber.delivery == OnDelivery::Once);
+        let each = subscribers
+            .iter()
+            .filter(|subscriber| subscriber.delivery == OnDelivery::EachProcess)
+            .count();
+        Self {
+            version,
+            subscribers: Arc::from(subscribers),
+            each,
+        }
     }
 
-    fn try_send(&self, payload: Bytes, process: Option<EventByteLease>) -> EventSendResult {
-        let Some(subscriber) = reserve_bytes(&self.bytes, payload.len()) else {
-            return EventSendResult::SubscriberBytes;
-        };
-        self.sender
-            .try_send(EventDelivery {
-                payload,
-                process,
-                subscriber,
-            })
-            .map(|_| EventSendResult::Sent)
-            .unwrap_or_else(|error| match error {
-                mpsc::error::TrySendError::Full(_) => EventSendResult::SubscriberItems,
-                mpsc::error::TrySendError::Closed(_) => EventSendResult::Closed,
-            })
+    pub(crate) fn local(&self) -> &[EventSubscriber] {
+        &self.subscribers
     }
 
-    fn is_closed(&self) -> bool {
-        self.sender.is_closed()
+    pub(crate) fn remote(&self) -> &[EventSubscriber] {
+        &self.subscribers[..self.each]
     }
-}
 
-#[derive(Clone, Copy)]
-enum EventSendResult {
-    Sent,
-    SubscriberItems,
-    SubscriberBytes,
-    Closed,
+    /// 全部订阅者都是 `once` 时远端没有人会处理这一帧，emit 不再广播。
+    pub(crate) fn once_only(&self) -> bool {
+        self.each == 0 && !self.subscribers.is_empty()
+    }
 }
 
 #[derive(Clone)]
@@ -112,7 +81,7 @@ impl EventFanout {
         let mut subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)> = HashMap::new();
         let mut runners = Vec::new();
         for handler in handlers {
-            let (subscriber, receiver) = EventSubscriber::channel();
+            let (subscriber, receiver) = EventSubscriber::channel(handler.delivery);
             subscribers
                 .entry(handler.identity)
                 .or_insert_with(|| (handler.version, Vec::new()))
@@ -138,13 +107,9 @@ impl EventFanout {
             .collect();
         for (identity, (version, subscribers)) in subscribers {
             let index = hash.hash_one(identity) as usize % shards.len();
-            shards[index].lock().insert(
-                identity,
-                EventRoute {
-                    version,
-                    subscribers: Arc::from(subscribers),
-                },
-            );
+            shards[index]
+                .lock()
+                .insert(identity, EventRoute::new(version, subscribers));
         }
         Self {
             inner: Arc::new(EventFanoutRegistry {
@@ -161,10 +126,10 @@ impl EventFanout {
     }
 
     /// 返回是否至少一个 subscriber 接纳了这次投递。
-    pub(crate) fn dispatch_snapshot(
+    pub(crate) fn dispatch_local(
         &self,
         identity: &str,
-        subscribers: EventSubscribers,
+        subscribers: &[EventSubscriber],
         payload: Bytes,
     ) -> bool {
         if subscribers.is_empty() {
@@ -173,7 +138,7 @@ impl EventFanout {
         let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
             return false;
         };
-        self.deliver(identity, &subscribers, payload, process)
+        self.deliver(identity, subscribers, payload, process)
     }
 
     /// 跨进程帧的 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而预算只计 payload 长度；
@@ -182,7 +147,7 @@ impl EventFanout {
     pub(crate) fn dispatch_remote(
         &self,
         identity: &str,
-        subscribers: EventSubscribers,
+        subscribers: &[EventSubscriber],
         payload: &[u8],
     ) -> bool {
         if subscribers.is_empty() {
@@ -192,7 +157,7 @@ impl EventFanout {
             return false;
         };
         let payload = Bytes::copy_from_slice(payload);
-        self.deliver(identity, &subscribers, payload, process)
+        self.deliver(identity, subscribers, payload, process)
     }
 
     fn reserve_process(
@@ -308,13 +273,7 @@ impl EventFanout {
         if live.is_empty() {
             shard.remove(identity);
         } else if live.len() != current.subscribers.len() {
-            shard.insert(
-                key,
-                EventRoute {
-                    version,
-                    subscribers: Arc::from(live),
-                },
-            );
+            shard.insert(key, EventRoute::new(version, live));
         }
     }
 
@@ -324,13 +283,7 @@ impl EventFanout {
     }
 }
 
-fn reserve_bytes(budget: &Arc<Semaphore>, bytes: usize) -> Option<Option<OwnedSemaphorePermit>> {
-    if bytes == 0 {
-        return Some(None);
-    }
-    let bytes = u32::try_from(bytes).ok()?;
-    budget.clone().try_acquire_many_owned(bytes).ok().map(Some)
-}
-
+#[cfg(test)]
+mod once_tests;
 #[cfg(test)]
 mod tests;

@@ -60,6 +60,8 @@ async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
 
 发布从 `AppCtx` 发起：`ctx.emit(event)`（`AppCtxEvents`），返回 `Result<(), Reject>`；`AppState` 里没有 `EventService`、启动屏障之前或 drain 之后返回 `Reject::Closed`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
 
+`#[on(T)]` 在每个进程各执行一次：emit 所在进程本机派发，其余进程经 `KIND_EVENT` 收到后再派发，N 个进程就有 N 次副作用。`#[on(T, once)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同。某个事件只有 `once` handler 时，emit 不发跨进程帧。`once` 与 Event 的其余部分一样是 at-most-once：emit 所在进程在派发前崩溃或订阅者队列已满，这次副作用就丢失；必须执行的业务由 emit 方直接提交 Task。生成的 `EventOn` 用 `delivery: OnDelivery::{EachProcess, Once}` 区分两者。
+
 `#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
 
 `Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `module_path!()` 与类型名拼接。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
@@ -80,7 +82,7 @@ payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多
 
 跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。每个 `#[event]` 另登记一条 wire 形状指纹（`kxed_core::wire_shapes()`），规则见 [kxed-macros](../../crates/macros/README.md)。
 
-订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。
+订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。同一记录里每进程订阅者在前、`once` 订阅者在后，`accept` 只投递前一段。
 
 ## 边界
 

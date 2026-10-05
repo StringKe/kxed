@@ -44,6 +44,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Remote::IDENTITY,
         version: Remote::VERSION,
+        delivery: kxed_event::OnDelivery::EachProcess,
         call: remote_on,
     }
 }

@@ -28,11 +28,13 @@ fn validation_rejects_duplicate_declarations_and_unknown_handlers() {
     let unknown = EventOn {
         identity: "crate::Unknown",
         version: 2,
+        delivery: OnDelivery::EachProcess,
         call,
     };
     let stale = EventOn {
         identity: "crate::Known",
         version: 1,
+        delivery: OnDelivery::EachProcess,
         call,
     };
     assert!(validate_inventory(
@@ -65,6 +67,7 @@ fn validation_rejects_duplicate_declarations_and_unknown_handlers() {
         [&EventOn {
             identity: "crate::Known",
             version: 2,
+            delivery: OnDelivery::Once,
             call,
         }]
         .into_iter(),

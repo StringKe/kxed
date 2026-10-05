@@ -2,7 +2,7 @@ use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::{
     __event_codec, __inventory, AppCtx, Bytes, EventCodecReg, EventJsonError, EventOn,
-    EventOnOutcome, EventService, OnFut, Reject,
+    EventOnOutcome, EventService, OnDelivery, OnFut, Reject,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -52,7 +52,7 @@ macro_rules! subscriber {
             EventCodecReg { identity: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
         }
         __inventory::submit! {
-            EventOn { identity: $identity, version: VERSION, call: $call }
+            EventOn { identity: $identity, version: VERSION, delivery: OnDelivery::EachProcess, call: $call }
         }
     };
 }

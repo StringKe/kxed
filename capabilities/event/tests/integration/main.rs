@@ -3,6 +3,7 @@ mod codec_rejection;
 mod frame_preflight;
 mod lifecycle_boundary;
 mod log_capture;
+mod once_delivery;
 mod panic_scope;
 mod partial_busy;
 mod reject_log;

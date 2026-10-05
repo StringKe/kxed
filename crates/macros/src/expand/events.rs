@@ -111,9 +111,14 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error,
     };
     let event = &capability.tokens;
-    let ev: syn::Path = match syn::parse(attr) {
-        Ok(event) => event,
+    let (ev, once) = match parse_on_args(attr) {
+        Ok(args) => args,
         Err(error) => return error.to_compile_error().into(),
+    };
+    let delivery = if once {
+        quote!(#event::OnDelivery::Once)
+    } else {
+        quote!(#event::OnDelivery::EachProcess)
     };
     let input = parse_macro_input!(item as ItemFn);
     if input.sig.asyncness.is_none() {
@@ -177,9 +182,40 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
             #event::EventOn {
                 identity: <#ev as #event::Event>::IDENTITY,
                 version: <#ev as #event::Event>::VERSION,
+                delivery: #delivery,
                 call: #reg_fn,
             }
         }
     };
     expanded.into()
+}
+
+/// `#[on(Event)]` 或 `#[on(Event, once)]`；事件路径先按 `Path` 解析，非标识符的诊断与单参数形式一致。
+fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, bool)> {
+    let parser = |input: syn::parse::ParseStream| {
+        let event: syn::Path = input.parse()?;
+        let mut once = false;
+        while !input.is_empty() {
+            input.parse::<syn::Token![,]>()?;
+            if input.is_empty() {
+                break;
+            }
+            let argument = input.call(syn::Ident::parse_any)?;
+            if argument != "once" {
+                return Err(syn::Error::new(
+                    argument.span(),
+                    "unsupported #[on] argument; expected `once`",
+                ));
+            }
+            if once {
+                return Err(syn::Error::new(
+                    argument.span(),
+                    "duplicate #[on] argument `once`",
+                ));
+            }
+            once = true;
+        }
+        Ok((event, once))
+    };
+    syn::parse::Parser::parse(parser, attr)
 }

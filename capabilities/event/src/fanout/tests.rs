@@ -35,12 +35,12 @@ fn dispatch(fanout: &EventFanout, identity: &str, payload: Bytes) {
     let Some(route) = fanout.route(identity) else {
         return;
     };
-    fanout.dispatch_snapshot(identity, route.subscribers, payload);
+    fanout.dispatch_local(identity, route.local(), payload);
 }
 
 #[tokio::test]
 async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
-    let (subscriber, receiver) = EventSubscriber::channel();
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, mut registrations, _) = fanout(vec![("event::one", subscriber, receiver)]);
     let (_, subscriber, mut receiver) = registrations.pop().unwrap();
     let payload = Bytes::from(vec![7_u8; 64]);
@@ -65,8 +65,8 @@ async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
 
 #[tokio::test]
 async fn multiple_subscribers_share_payload_and_one_process_lease() {
-    let (first, first_receiver) = EventSubscriber::channel();
-    let (second, second_receiver) = EventSubscriber::channel();
+    let (first, first_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, mut registrations, _) = fanout(vec![
         ("event::many", first, first_receiver),
         ("event::many", second, second_receiver),
@@ -91,8 +91,8 @@ async fn multiple_subscribers_share_payload_and_one_process_lease() {
 
 #[test]
 fn item_and_subscriber_byte_limits_drop_only_rejected_delivery() {
-    let (item_subscriber, item_receiver) = EventSubscriber::channel();
-    let (byte_subscriber, byte_receiver) = EventSubscriber::channel();
+    let (item_subscriber, item_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (byte_subscriber, byte_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, _registrations, metrics) = fanout(vec![
         ("event::items", item_subscriber, item_receiver),
         ("event::bytes", byte_subscriber, byte_receiver),
@@ -116,10 +116,10 @@ fn process_budget_is_shared_and_hard_bounded() {
     let mut registrations = Vec::new();
     for index in 0..64 {
         let identity = Box::leak(format!("event::budget::{index}").into_boxed_str());
-        let (subscriber, receiver) = EventSubscriber::channel();
+        let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
         registrations.push((identity as &'static str, subscriber, receiver));
     }
-    let (second, second_receiver) = EventSubscriber::channel();
+    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let shared = registrations[0].0;
     registrations.push((shared, second, second_receiver));
     let (fanout, _registrations, metrics) = fanout(registrations);
@@ -145,7 +145,7 @@ fn process_budget_is_shared_and_hard_bounded() {
 
 #[test]
 fn closed_subscriber_is_counted_and_pruned() {
-    let (subscriber, receiver) = EventSubscriber::channel();
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, _registrations, metrics) = fanout(vec![("event::closed", subscriber, receiver)]);
     drop(_registrations);
 
@@ -157,7 +157,7 @@ fn closed_subscriber_is_counted_and_pruned() {
 
 #[tokio::test]
 async fn remote_payload_is_queued_in_its_own_allocation() {
-    let (subscriber, receiver) = EventSubscriber::channel();
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, mut registrations, _) = fanout(vec![("event::remote", subscriber, receiver)]);
     let (_, _, mut receiver) = registrations.pop().unwrap();
     let read_buffer = Bytes::from(vec![5_u8; 64 * 1024]);
@@ -165,7 +165,7 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
     let buffer = read_buffer.as_ptr_range();
 
     let route = fanout.route("event::remote").unwrap();
-    assert!(fanout.dispatch_remote("event::remote", route.subscribers, &frame));
+    assert!(fanout.dispatch_remote("event::remote", route.remote(), &frame));
     let delivery = receiver.recv().await.unwrap();
 
     assert_eq!(delivery.payload, frame);
@@ -198,7 +198,7 @@ static ALLOCATOR: ProbeAllocator = ProbeAllocator;
 
 #[test]
 fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
-    let (subscriber, receiver) = EventSubscriber::channel();
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
     let (fanout, _registrations, metrics) = fanout(vec![("event::full", subscriber, receiver)]);
     let held = fanout
         .inner
@@ -210,7 +210,7 @@ fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
     let route = fanout.route("event::full").unwrap();
     let before = PROBE_ALLOCS.load(SeqCst);
 
-    assert!(!fanout.dispatch_remote("event::full", route.subscribers, &frame));
+    assert!(!fanout.dispatch_remote("event::full", route.remote(), &frame));
 
     assert_eq!(PROBE_ALLOCS.load(SeqCst), before, "被拒绝的帧不得先被复制");
     assert_eq!(metrics.snapshot(0).process_byte_reject_total, 1);
@@ -236,6 +236,7 @@ fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
 static SLOW: EventOn = EventOn {
     identity: "event::timed::slow",
     version: TEST_VERSION,
+    delivery: OnDelivery::EachProcess,
     call: slow,
 };
 
@@ -278,12 +279,14 @@ fn hang(_payload: Bytes, _app: AppCtx) -> OnFut {
 static QUEUED: EventOn = EventOn {
     identity: "event::abandon::queued",
     version: TEST_VERSION,
+    delivery: OnDelivery::EachProcess,
     call: count_queued,
 };
 
 static HANG: EventOn = EventOn {
     identity: "event::abandon::hang",
     version: TEST_VERSION,
+    delivery: OnDelivery::EachProcess,
     call: hang,
 };
 
