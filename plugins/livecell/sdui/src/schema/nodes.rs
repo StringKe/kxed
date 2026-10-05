@@ -250,7 +250,7 @@ mod tests {
             .component(Label("one"))
             .component(Label("two"));
         assert_eq!(
-            schema.render(&ClosureCtx::new("group", None)).as_str(),
+            schema.render(&ClosureCtx::new("group", None)).__rendered(),
             "group:onegroup:two"
         );
     }

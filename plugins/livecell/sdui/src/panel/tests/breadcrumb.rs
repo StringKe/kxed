@@ -12,7 +12,7 @@ fn breadcrumb_last_segment_is_never_a_link() {
     assert!(html.contains("href=\"/shop\""));
     assert!(!html.contains("href=\"/shop/orders\""));
     assert!(html.contains("aria-current=\"page\""));
-    assert!(Breadcrumb::new().render().as_str().is_empty());
+    assert!(Breadcrumb::new().render().__rendered().is_empty());
 }
 
 #[test]

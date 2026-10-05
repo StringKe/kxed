@@ -75,7 +75,7 @@ async fn the_markdown_preview_follows_the_value_the_browser_wrote() {
     let runtime = LivecellRuntime::default();
     let viewer = Viewer::anonymous();
     let page = mounted(&runtime, &viewer).await;
-    let first = page.html.as_str();
+    let first = page.html.__rendered();
     assert!(
         first.contains("<div class=\"kxed-markdown-preview\"></div>"),
         "{first}"

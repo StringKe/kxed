@@ -72,7 +72,7 @@ async fn static_route_wins_and_mount_exposes_actual_route_state() {
         .await
         .unwrap();
 
-    assert!(mounted.html.as_str().contains("static"));
+    assert!(mounted.html.rendered().contains("static"));
     assert!(dynamic.lock().unwrap().is_none());
     assert_eq!(
         exact.lock().unwrap().clone().unwrap(),

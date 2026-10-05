@@ -274,7 +274,7 @@ impl LivecellRuntime {
         let mut assets = mounted.assets.clone();
         assets.extend(rendered.assets());
         self.inner
-            .check_html(rendered.as_str())
+            .check_html(rendered.rendered())
             .and_then(|()| self.inner.check_assets(&assets.descriptors()))?;
         drop(state);
         self.inner

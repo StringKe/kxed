@@ -9,7 +9,7 @@ pub(crate) fn json_script(store: &serde_json::Value, max_bytes: usize) -> Option
         return None;
     }
     let body = escape_raw_text(&json);
-    Some(Html::trusted(format!(
+    Some(Html::dangerously_from_raw(format!(
         "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">{body}</script>"
     )))
 }
@@ -49,7 +49,7 @@ mod tests {
     fn renders_store_script_with_stable_morph_key() {
         let html = json_script(&json!({"name": "alice"}), 1024).unwrap();
         assert_eq!(
-            html.as_str(),
+            html.rendered(),
             "<script type=\"application/json\" data-livecell-store data-livecell-key=\"lc-store\">{\"name\":\"alice\"}</script>"
         );
     }
@@ -61,7 +61,7 @@ mod tests {
             4096,
         )
         .unwrap();
-        let body = html.as_str();
+        let body = html.rendered();
         assert!(body.contains("\\u003c/script>alert(1)"));
         assert!(body.contains("\\u003c!-- injected"));
         assert!(!body.contains("</script>alert"));

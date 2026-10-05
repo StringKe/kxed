@@ -29,10 +29,12 @@ async fn denied_mounts_do_not_expose_records_or_run_form_side_effects() {
             .await
             .unwrap();
         assert!(
-            page.html.as_str().contains("This operation is not allowed"),
+            page.html
+                .__rendered()
+                .contains("This operation is not allowed"),
             "{path}"
         );
-        assert!(!page.html.as_str().contains("First note"), "{path}");
+        assert!(!page.html.__rendered().contains("First note"), "{path}");
         let response = runtime
             .handle(
                 message(
@@ -144,7 +146,7 @@ async fn read_only_access_hides_mutations_and_blocks_forged_calls() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = list.html.as_str();
+    let html = list.html.__rendered();
     assert!(html.contains("First note"));
     assert!(!html.contains("/notes/create"));
     assert!(!html.contains("/notes/1/edit"));
@@ -167,8 +169,8 @@ async fn read_only_access_hides_mutations_and_blocks_forged_calls() {
         .mount("/notes/1", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(view.html.as_str().contains("First note"));
-    assert!(!view.html.as_str().contains("/notes/1/edit"));
+    assert!(view.html.__rendered().contains("First note"));
+    assert!(!view.html.__rendered().contains("/notes/1/edit"));
 }
 
 #[tokio::test]
@@ -180,8 +182,8 @@ async fn record_permissions_are_distinct_and_rechecked_for_forged_ids() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(page.html.as_str().contains("/notes/1/edit"));
-    assert!(!page.html.as_str().contains("/notes/2/edit"));
+    assert!(page.html.__rendered().contains("/notes/1/edit"));
+    assert!(!page.html.__rendered().contains("/notes/2/edit"));
     let denied = runtime
         .handle(
             message(
@@ -220,7 +222,7 @@ async fn list_rows_are_authorized_concurrently_not_one_after_another() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(page.html.as_str().contains("/notes/2/edit"));
+    assert!(page.html.__rendered().contains("/notes/2/edit"));
     assert_eq!(notes.access_peak(), 2);
 }
 
@@ -232,7 +234,7 @@ async fn a_full_page_keeps_row_and_action_authorization_within_the_concurrency_b
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(page.html.as_str().contains("/notes/25/edit"));
+    assert!(page.html.__rendered().contains("/notes/25/edit"));
     assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
     assert_eq!(notes.action_peak(), AUTHORIZE_CONCURRENCY);
 }
@@ -291,12 +293,12 @@ async fn trusted_viewer_reaches_data_operations_and_form_hooks() {
         .unwrap();
     assert_eq!(notes.titles(), ["First note", "Second note", "Third note"]);
     let list = runtime.mount("/notes", None, viewer.clone()).await.unwrap();
-    assert!(list.html.as_str().contains("Third note"));
+    assert!(list.html.__rendered().contains("Third note"));
     let view = runtime
         .mount("/notes/3", None, viewer.clone())
         .await
         .unwrap();
-    assert!(view.html.as_str().contains("Third note"));
+    assert!(view.html.__rendered().contains("Third note"));
     let edit = runtime
         .mount("/notes/3/edit", None, viewer.clone())
         .await
@@ -340,6 +342,6 @@ async fn trusted_viewer_reaches_data_operations_and_form_hooks() {
         )
         .await
         .unwrap();
-    assert!(!denied.html.as_str().contains("First note"));
-    assert!(denied.html.as_str().contains("Viewer scope mismatch"));
+    assert!(!denied.html.__rendered().contains("First note"));
+    assert!(denied.html.__rendered().contains("Viewer scope mismatch"));
 }

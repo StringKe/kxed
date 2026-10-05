@@ -27,7 +27,7 @@ impl LiveComponent for FormPage {
     }
 
     fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
-        crate::Html::trusted("<input name=\"name\"><input name=\"note\">".to_string())
+        crate::Html::dangerously_from_raw("<input name=\"name\"><input name=\"note\">".to_string())
     }
 }
 
@@ -45,7 +45,9 @@ impl LiveComponent for SecretPage {
 
     fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
         crate::store::sensitive::mark("password");
-        crate::Html::trusted("<input name=\"name\"><input name=\"password\">".to_string())
+        crate::Html::dangerously_from_raw(
+            "<input name=\"name\"><input name=\"password\">".to_string(),
+        )
     }
 }
 

@@ -290,12 +290,14 @@ impl AccountPage {
         .into_iter()
         .flatten()
         {
-            head = head.child(HtmlStyle::new().child(Html::trusted(css)));
+            head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
         }
         for style in self.styles {
             head = match style.source {
                 AssetSource::Remote(url) => head.child(HtmlLink::new().rel("stylesheet").href(url)),
-                source => head.child(HtmlStyle::new().child(Html::trusted(source.content()))),
+                source => {
+                    head.child(HtmlStyle::new().child(Html::dangerously_from_raw(source.content())))
+                }
             };
         }
         let body = HtmlDiv::new()
@@ -306,6 +308,6 @@ impl AccountPage {
             .child(head)
             .child(HtmlBody::new().attr("style", "margin:0").child(body))
             .to_html();
-        format!("<!doctype html>{}", html.as_str())
+        format!("<!doctype html>{}", html.__rendered())
     }
 }

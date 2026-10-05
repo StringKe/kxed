@@ -272,7 +272,7 @@ fn toggle_buttons_take_color_icon_and_tooltip_per_option_value() {
                 ToggleButtonOption::new("shut", "Shut"),
             ])
             .colors([("open", Color::Success)])
-            .icons([("open", Html::trusted("<svg></svg>"))])
+            .icons([("open", Html::dangerously_from_raw("<svg></svg>"))])
             .tooltips([("open", "Currently open")])
             .hidden_button_labels()
             .grouped()
@@ -309,8 +309,8 @@ fn toggle_state_icons_follow_the_input_and_track_colors_become_custom_properties
     let html = render(
         json!({}),
         Toggle::make("alerts")
-            .on_icon(Html::trusted("<svg></svg>"))
-            .off_icon(Html::trusted("<svg></svg>"))
+            .on_icon(Html::dangerously_from_raw("<svg></svg>"))
+            .off_icon(Html::dangerously_from_raw("<svg></svg>"))
             .on_color(Color::Success)
             .off_color(Color::Gray),
     );

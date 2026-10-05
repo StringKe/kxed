@@ -57,7 +57,11 @@ fn skeleton_blocks_clamp_widths_and_loaded_skeleton_renders_its_content() {
         .into_string();
     assert!(!loaded.contains("kxed-skeleton"));
     assert!(loaded.contains("name=\"name\""), "{loaded}");
-    assert!(Skeleton::make().loading(false).render().as_str().is_empty());
+    assert!(Skeleton::make()
+        .loading(false)
+        .render()
+        .__rendered()
+        .is_empty());
 }
 
 #[test]
@@ -89,7 +93,11 @@ fn spin_follows_server_state_or_the_runtime_in_flight_state() {
     let spinning = Spin::make().tip("Saving").render().into_string();
     assert_eq!(attribute(&spinning, "role"), Some("status"));
     assert!(spinning.contains("<span class=\"kxed-spin-tip\">Saving</span>"));
-    assert!(Spin::make().spinning(false).render().as_str().is_empty());
+    assert!(Spin::make()
+        .spinning(false)
+        .render()
+        .__rendered()
+        .is_empty());
 
     let in_flight = Spin::make()
         .while_loading(["save", "publish"])
@@ -143,7 +151,7 @@ fn loading_overlay_covers_its_content_and_can_follow_in_flight_commands() {
     assert!(LoadingOverlay::make()
         .visible(false)
         .render()
-        .as_str()
+        .__rendered()
         .is_empty());
 }
 

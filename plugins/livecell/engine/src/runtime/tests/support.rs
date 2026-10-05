@@ -42,7 +42,7 @@ impl LiveComponent for Counter {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        Html::trusted(format!(
+        Html::dangerously_from_raw(format!(
             "<p>{}</p><div data-livecell-id=\"{}\">{}</div>",
             escape_text(context.validation_error("name").unwrap_or_default()),
             escape_text(context.component_id()),

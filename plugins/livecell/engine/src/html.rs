@@ -8,7 +8,9 @@ pub struct Html {
 }
 
 impl Html {
-    pub fn trusted(value: impl Into<String>) -> Self {
+    /// 原样输出，不做任何转义：内容含用户输入时就是 XSS。
+    /// 只用于框架生成或常量标记；用户文本走 [`Html::text`] 或类型化元素。
+    pub fn dangerously_from_raw(value: impl Into<String>) -> Self {
         Self {
             content: value.into(),
             assets: Assets::default(),
@@ -16,14 +18,14 @@ impl Html {
     }
 
     pub fn text(value: &str) -> Self {
-        Self::trusted(escape_text(value))
+        Self::dangerously_from_raw(escape_text(value))
     }
 
     pub fn fragment(children: impl IntoIterator<Item = Html>) -> Self {
         let mut output = String::new();
         let mut assets = Assets::default();
         for child in children {
-            output.push_str(child.as_str());
+            output.push_str(child.rendered());
             assets.extend(child.assets());
         }
         Self {
@@ -51,7 +53,13 @@ impl Html {
         &self.assets
     }
 
-    pub fn as_str(&self) -> &str {
+    pub(crate) fn rendered(&self) -> &str {
+        &self.content
+    }
+
+    /// SDUI 与 host adapter 拼接已渲染片段用；应用代码经 `Display` 或 `into_string` 取输出。
+    #[doc(hidden)]
+    pub fn __rendered(&self) -> &str {
         &self.content
     }
 

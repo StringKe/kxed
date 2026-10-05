@@ -26,7 +26,7 @@ async fn a_lagging_session_channel_reaches_the_local_socket_as_realtime_lagged()
             .realtime(
                 "public:fanout",
                 "#clock",
-                Html::trusted(format!("<span>BURST-{index}</span>")),
+                Html::dangerously_from_raw(format!("<span>BURST-{index}</span>")),
             )
             .await
             .unwrap();

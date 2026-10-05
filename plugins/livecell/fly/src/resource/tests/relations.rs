@@ -39,9 +39,9 @@ async fn related_crud_keeps_the_owner_in_service_operations_and_navigation() {
         .mount("/projects/10/notes", None, viewer.clone())
         .await
         .unwrap();
-    assert!(list.html.as_str().contains("/projects/10/notes/create"));
-    assert!(list.html.as_str().contains("/projects/10/notes/2/edit"));
-    assert!(!list.html.as_str().contains("href=\"/notes/"));
+    assert!(list.html.__rendered().contains("/projects/10/notes/create"));
+    assert!(list.html.__rendered().contains("/projects/10/notes/2/edit"));
+    assert!(!list.html.__rendered().contains("href=\"/notes/"));
 
     let edit = runtime
         .mount("/projects/10/notes/2/edit", None, viewer.clone())
@@ -71,8 +71,8 @@ async fn related_crud_keeps_the_owner_in_service_operations_and_navigation() {
         .mount("/projects/10/notes/2", None, viewer.clone())
         .await
         .unwrap();
-    assert!(view.html.as_str().contains("Owned by ten"));
-    assert!(view.html.as_str().contains("/projects/10/notes/2/edit"));
+    assert!(view.html.__rendered().contains("Owned by ten"));
+    assert!(view.html.__rendered().contains("/projects/10/notes/2/edit"));
     let create = runtime
         .mount("/projects/10/notes/create", None, viewer.clone())
         .await
@@ -134,10 +134,10 @@ async fn related_pages_recheck_revoked_owner_access_on_events_and_remount() {
         .mount("/projects/20/notes/2/edit", None, viewer.clone())
         .await
         .unwrap();
-    assert!(!denied.html.as_str().contains("Second note"));
+    assert!(!denied.html.__rendered().contains("Second note"));
     assert!(denied
         .html
-        .as_str()
+        .__rendered()
         .contains("This operation is not allowed"));
 
     first.set_access(ResourceAccess::none());
@@ -218,11 +218,11 @@ async fn binding_encodes_each_parent_parameter_and_uses_the_related_id_parameter
             .mount(&format!("{base}{suffix}"), None, Viewer::anonymous())
             .await
             .unwrap();
-        assert!(page.html.as_str().contains(base));
-        assert!(!page.html.as_str().contains("{tenant}"));
-        assert!(!page.html.as_str().contains("{project}"));
+        assert!(page.html.__rendered().contains(base));
+        assert!(!page.html.__rendered().contains("{tenant}"));
+        assert!(!page.html.__rendered().contains("{project}"));
         if suffix.starts_with("/2") {
-            assert!(page.html.as_str().contains("Second note"));
+            assert!(page.html.__rendered().contains("Second note"));
         }
     }
 }
@@ -247,7 +247,7 @@ async fn malformed_owner_never_constructs_a_service_or_dispatches_mutations() {
         .mount("/projects/no-number/notes/create", None, viewer.clone())
         .await
         .unwrap();
-    assert!(page.html.as_str().contains("Record id is missing"));
+    assert!(page.html.__rendered().contains("Record id is missing"));
     runtime
         .handle(
             message(

@@ -196,8 +196,8 @@ fn heterogeneous_schema_propagates_context_through_nested_layouts() {
     let homogeneous = Fieldset::make("Metadata")
         .schema([Hidden::make("first"), Hidden::make("second")])
         .render();
-    assert!(homogeneous.as_str().contains("name=\"first\""));
-    assert!(homogeneous.as_str().contains("name=\"second\""));
+    assert!(homogeneous.__rendered().contains("name=\"first\""));
+    assert!(homogeneous.__rendered().contains("name=\"second\""));
 }
 
 #[test]
@@ -225,12 +225,12 @@ fn specialized_fields_only_apply_supported_chrome() {
     assert!(Hidden::make("token")
         .visible(false)
         .render()
-        .as_str()
+        .__rendered()
         .is_empty());
 
     let placeholder = Placeholder::make("summary")
         .label("Summary")
-        .content_html(Html::trusted("<strong>Ready</strong>"))
+        .content_html(Html::dangerously_from_raw("<strong>Ready</strong>"))
         .class("summary-content")
         .extra_content_attribute("data-summary", "ready")
         .alpine("x-show", "open")

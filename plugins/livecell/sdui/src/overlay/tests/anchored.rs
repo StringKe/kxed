@@ -113,7 +113,7 @@ fn tooltip_describes_the_target_root_element_on_the_server() {
 fn tooltip_makes_plain_targets_focusable_only_on_request_and_escapes_text() {
     let icon = Tooltip::html(
         "<b>Help</b>",
-        Html::trusted("<span class=\"icon\">?</span>"),
+        Html::dangerously_from_raw("<span class=\"icon\">?</span>"),
     )
     .key("help")
     .focusable()

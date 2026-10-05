@@ -8,7 +8,7 @@ fn mounted() -> MountedPage {
         session: "session".to_string(),
         guard: Some("admin".to_string()),
         revision: 3,
-        html: Html::trusted("<div>body</div>"),
+        html: Html::dangerously_from_raw("<div>body</div>"),
         topics: Vec::new(),
         assets: Assets::default(),
         chrome: crate::PageChrome::default(),

@@ -15,7 +15,7 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
         .unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.rendered();
     assert!(!html.contains("data-livecell-store"));
 
     let event = crate::ClientMessage {
@@ -64,7 +64,7 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
     // mount 时 field_store 为空对象：store 块只在有客户端写入后才出现。
-    assert!(!mounted.html.as_str().contains("data-livecell-store"));
+    assert!(!mounted.html.rendered().contains("data-livecell-store"));
 
     let event = crate::ClientMessage {
         version: crate::PROTOCOL_VERSION,

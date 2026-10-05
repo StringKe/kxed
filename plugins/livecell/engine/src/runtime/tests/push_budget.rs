@@ -43,7 +43,9 @@ async fn an_unread_session_channel_switches_to_a_lagged_marker_at_the_byte_budge
         &viewer,
     )
     .await;
-    let morph = |label: &str| Html::trusted(format!("<div>{label}{}</div>", "x".repeat(30 * 1024)));
+    let morph = |label: &str| {
+        Html::dangerously_from_raw(format!("<div>{label}{}</div>", "x".repeat(30 * 1024)))
+    };
     for label in ["first", "second", "third"] {
         runtime
             .realtime("public:counters", "region", morph(label))
@@ -96,7 +98,7 @@ async fn an_empty_session_channel_always_admits_one_push_over_the_budget() {
         &viewer,
     )
     .await;
-    let html = Html::trusted(format!("<div>{}</div>", "x".repeat(4096)));
+    let html = Html::dangerously_from_raw(format!("<div>{}</div>", "x".repeat(4096)));
     runtime
         .realtime("public:counters", "region", html)
         .await

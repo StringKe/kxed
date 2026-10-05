@@ -3,12 +3,16 @@ use crate::{Html, HtmlHtml};
 use std::collections::BTreeMap;
 
 fn main_slot() -> Slot {
-    Slot::new(Document::MAIN_SLOT, "main", Html::trusted("<p>body</p>"))
-        .attribute("data-livecell-page", "page")
-        .attribute("data-livecell-connection", "connection")
-        .attribute("data-livecell-csrf", "csrf")
-        .attribute("data-livecell-revision", "0")
-        .attribute("data-livecell-endpoint", "/_livecell")
+    Slot::new(
+        Document::MAIN_SLOT,
+        "main",
+        Html::dangerously_from_raw("<p>body</p>"),
+    )
+    .attribute("data-livecell-page", "page")
+    .attribute("data-livecell-connection", "connection")
+    .attribute("data-livecell-csrf", "csrf")
+    .attribute("data-livecell-revision", "0")
+    .attribute("data-livecell-endpoint", "/_livecell")
 }
 
 fn document() -> Document {
@@ -114,11 +118,19 @@ fn putting_a_slot_twice_replaces_it_in_place() {
     let mut document = document();
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(Document::TOPBAR_SLOT, "header", Html::trusted("<b>one</b>")),
+        Slot::new(
+            Document::TOPBAR_SLOT,
+            "header",
+            Html::dangerously_from_raw("<b>one</b>"),
+        ),
     );
     document.put_slot_before(
         Document::MAIN_SLOT,
-        Slot::new(Document::TOPBAR_SLOT, "header", Html::trusted("<b>two</b>")),
+        Slot::new(
+            Document::TOPBAR_SLOT,
+            "header",
+            Html::dangerously_from_raw("<b>two</b>"),
+        ),
     );
     assert_eq!(document.body.len(), 2);
     let rendered = document.to_html().unwrap();
@@ -174,7 +186,7 @@ fn chrome_slots_render_their_content_and_stay_optional() {
         Slot::new(
             Document::SIDEBAR_SLOT,
             "aside",
-            Html::trusted("<a href=\"/orders\">Orders</a>"),
+            Html::dangerously_from_raw("<a href=\"/orders\">Orders</a>"),
         )
         .attribute("aria-label", "Navigation"),
     );
@@ -183,7 +195,7 @@ fn chrome_slots_render_their_content_and_stay_optional() {
         Slot::new(
             Document::TOPBAR_SLOT,
             "header",
-            Html::trusted("<button>Menu</button>"),
+            Html::dangerously_from_raw("<button>Menu</button>"),
         ),
     );
     document.put_slot_before(
@@ -191,7 +203,7 @@ fn chrome_slots_render_their_content_and_stay_optional() {
         Slot::new(
             Document::BREADCRUMB_SLOT,
             "nav",
-            Html::trusted("<ol><li>Shop</li></ol>"),
+            Html::dangerously_from_raw("<ol><li>Shop</li></ol>"),
         ),
     );
     document.set_body_attribute("data-kxed-panel", "admin");

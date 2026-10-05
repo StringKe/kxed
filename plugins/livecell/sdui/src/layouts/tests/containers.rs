@@ -14,7 +14,7 @@ fn group_keeps_schema_nodes_and_visibility_until_render() {
         .into_string();
     assert!(visible.contains("class=\"kxed-group\""));
     assert!(visible.contains("name=\"name\""));
-    assert_eq!(Group::make().visible(false).render().as_str(), "");
+    assert_eq!(Group::make().visible(false).render().__rendered(), "");
 }
 
 #[test]
@@ -146,5 +146,5 @@ fn fused_group_only_adds_a_wrapper_and_never_touches_its_children() {
     assert!(html.contains("aria-label=\"Amount\""));
     assert!(html.contains("--kxed-span:2"));
     assert!(html.contains("class=\"kxed-field\""));
-    assert_eq!(FusedGroup::make().visible(false).render().as_str(), "");
+    assert_eq!(FusedGroup::make().visible(false).render().__rendered(), "");
 }

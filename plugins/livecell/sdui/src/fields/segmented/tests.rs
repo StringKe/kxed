@@ -44,7 +44,8 @@ fn renders_one_radio_per_option_inside_a_shared_label() {
 fn icons_are_hidden_from_assistive_technology() {
     let html = render(
         &SegmentedControl::make("view")
-            .options([SegmentedOption::new("grid", "Grid").icon(Html::trusted("<svg></svg>"))]),
+            .options([SegmentedOption::new("grid", "Grid")
+                .icon(Html::dangerously_from_raw("<svg></svg>"))]),
         json!({}),
     );
     assert!(html.contains("kxed-segmented-icon"), "{html}");

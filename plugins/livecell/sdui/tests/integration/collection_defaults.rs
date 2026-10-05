@@ -73,7 +73,7 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
         .mount("/defaults", None, viewer.clone())
         .await
         .unwrap();
-    let first = mounted.html.as_str();
+    let first = mounted.html.__rendered();
     assert_eq!(
         first.matches("data-livecell-key=\"tag:labels:").count(),
         2,

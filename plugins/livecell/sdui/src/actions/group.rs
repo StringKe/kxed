@@ -174,7 +174,7 @@ impl ActionGroup {
         let mut folded = Vec::new();
         for action in &self.actions {
             let html = action.render_with_context(ctx);
-            if html.as_str().is_empty() {
+            if html.__rendered().is_empty() {
                 continue;
             }
             if inline.len() < visible {

@@ -31,7 +31,7 @@ impl LiveComponent for Feed {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<div id=\"feed\"></div>")
+        Html::dangerously_from_raw("<div id=\"feed\"></div>")
     }
 }
 
@@ -82,7 +82,7 @@ pub(in crate::drivers) async fn session_push(window: Duration) -> Result<Report,
         }
     }
     let stalled = Arc::new(Mutex::new(stalled));
-    let html = Html::trusted(format!("<div>{}</div>", "x".repeat(PUSH_BYTES)));
+    let html = Html::dangerously_from_raw(format!("<div>{}</div>", "x".repeat(PUSH_BYTES)));
     let load = {
         let runtime = runtime.clone();
         move || -> LoadFuture {
@@ -111,7 +111,11 @@ pub(in crate::drivers) async fn session_push(window: Duration) -> Result<Report,
                 while !matches!(page.receiver.try_recv(), Err(TryRecvError::Empty)) {}
             }
             runtime
-                .realtime(TOPIC, "feed", Html::trusted("<div>probe</div>"))
+                .realtime(
+                    TOPIC,
+                    "feed",
+                    Html::dangerously_from_raw("<div>probe</div>"),
+                )
                 .await
                 .map_err(|error| format!("probe push: {error:?}"))?;
             for page in &mut pages {

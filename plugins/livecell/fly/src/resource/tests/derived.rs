@@ -139,7 +139,7 @@ async fn edit_keeps_non_form_keys_of_the_record_after_saving() {
         .mount("/draft-notes/1/edit", None, viewer.clone())
         .await
         .unwrap();
-    assert!(mounted.html.as_str().contains("Edit Plan by owner-7"));
+    assert!(mounted.html.__rendered().contains("Edit Plan by owner-7"));
     let reply = runtime
         .handle(
             message(
@@ -226,7 +226,7 @@ async fn the_default_list_table_has_a_column_per_form_field() {
         .mount("/draft-notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert!(
         html.contains(">Title<") && html.contains(">Status<"),
         "{html}"

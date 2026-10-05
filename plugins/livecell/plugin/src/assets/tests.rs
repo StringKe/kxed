@@ -62,7 +62,7 @@ fn mounted_with(assets: Assets) -> MountedPage {
         session: "session".to_string(),
         guard: None,
         revision: 1,
-        html: Html::trusted("<div>body</div>"),
+        html: Html::dangerously_from_raw("<div>body</div>"),
         topics: Vec::new(),
         assets,
         chrome: kxed_livecell::PageChrome::default(),

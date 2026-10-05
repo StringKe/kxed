@@ -122,7 +122,7 @@ impl Slot {
         output.push_str(&self.tag);
         write_attributes(output, &self.attributes);
         output.push('>');
-        output.push_str(self.content.as_str());
+        output.push_str(self.content.rendered());
         output.push_str("</");
         output.push_str(&self.tag);
         output.push('>');

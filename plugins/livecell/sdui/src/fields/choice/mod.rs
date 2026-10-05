@@ -137,7 +137,7 @@ impl<'a> OptionText<'a> {
 
     fn markup(&self, text: &str) -> Html {
         if self.html {
-            Html::trusted(crate::sanitize_html(text))
+            Html::dangerously_from_raw(crate::sanitize_html(text))
         } else {
             Html::text(text)
         }

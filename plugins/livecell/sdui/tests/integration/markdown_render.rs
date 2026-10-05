@@ -174,15 +174,15 @@ fn code_keeps_its_content_as_text_in_both_block_and_span_form() {
 fn the_read_only_body_wraps_rendered_markdown_and_carries_its_stylesheet() {
     let body = markdown_body("# Title");
     assert!(
-        body.as_str()
+        body.__rendered()
             .starts_with("<div class=\"kxed-markdown-body\">"),
         "{}",
-        body.as_str()
+        body.__rendered()
     );
     assert!(
-        body.as_str().contains("<h1>Title</h1>"),
+        body.__rendered().contains("<h1>Title</h1>"),
         "{}",
-        body.as_str()
+        body.__rendered()
     );
     let keys: Vec<String> = body
         .assets()
@@ -196,5 +196,5 @@ fn the_read_only_body_wraps_rendered_markdown_and_carries_its_stylesheet() {
     );
 
     // 空源不进 DOM，外层的 `:empty` 规则因此仍然成立。
-    assert!(markdown_body("   ").as_str().is_empty());
+    assert!(markdown_body("   ").__rendered().is_empty());
 }

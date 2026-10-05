@@ -77,7 +77,7 @@ impl PanelLayout {
             .as_ref()
             .map(|brand| brand.render_with_context(ctx));
         let extra = slots(&self.sidebar_header, ctx);
-        if brand.is_some() || !extra.as_str().is_empty() {
+        if brand.is_some() || !extra.__rendered().is_empty() {
             aside = aside.child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_SIDEBAR_HEADER.default_classes())
@@ -92,7 +92,7 @@ impl PanelLayout {
                 .to_html(),
         );
         let footer = slots(&self.sidebar_footer, ctx);
-        if !footer.as_str().is_empty() {
+        if !footer.__rendered().is_empty() {
             aside = aside.child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_SIDEBAR_FOOTER.default_classes())
@@ -201,7 +201,7 @@ impl PanelLayout {
                 .to_html()
         });
         let actions = slots(&self.header_actions, ctx);
-        if heading.is_none() && subheading.is_none() && actions.as_str().is_empty() {
+        if heading.is_none() && subheading.is_none() && actions.__rendered().is_empty() {
             return None;
         }
         let titles = HtmlDiv::new()
@@ -210,7 +210,7 @@ impl PanelLayout {
         let mut header = HtmlHeader::new()
             .class(ElementKind::PANEL_HEADER.default_classes())
             .child(titles);
-        if !actions.as_str().is_empty() {
+        if !actions.__rendered().is_empty() {
             header = header.child(
                 HtmlDiv::new()
                     .class(ElementKind::PANEL_HEADER_ACTIONS.default_classes())

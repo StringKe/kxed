@@ -46,7 +46,7 @@ fn unauthorized_and_hidden_actions_render_nothing_at_all() {
 #[test]
 fn chrome_decorations_reach_button_and_link_alike() {
     let button = Button::make("Delete")
-        .icon(Html::trusted("<svg></svg>"))
+        .icon(Html::dangerously_from_raw("<svg></svg>"))
         .badge("3")
         .badge_color(Color::Danger)
         .tooltip("Remove the record")
@@ -61,7 +61,7 @@ fn chrome_decorations_reach_button_and_link_alike() {
     assert!(button.contains("data-analytics=\"delete\""));
 
     let link = Link::make("Docs", "/docs")
-        .icon(Html::trusted("<svg></svg>"))
+        .icon(Html::dangerously_from_raw("<svg></svg>"))
         .icon_position(IconPosition::After)
         .render()
         .into_string();
@@ -76,7 +76,7 @@ fn chrome_decorations_reach_button_and_link_alike() {
 fn hidden_label_keeps_an_accessible_name_without_visible_text() {
     let html = Button::make("Delete")
         .hidden_label()
-        .icon(Html::trusted("<svg></svg>"))
+        .icon(Html::dangerously_from_raw("<svg></svg>"))
         .render()
         .into_string();
     assert!(html.contains("aria-label=\"Delete\""));

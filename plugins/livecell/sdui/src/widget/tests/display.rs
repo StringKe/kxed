@@ -119,7 +119,7 @@ fn remaining_time_and_deadlines_format_without_a_clock_dependency() {
 #[test]
 fn kbd_nests_keys_of_a_combination() {
     assert_eq!(
-        Kbd::make("Esc").render().as_str(),
+        Kbd::make("Esc").render().__rendered(),
         "<kbd class=\"kxed-kbd\">Esc</kbd>"
     );
     let combo = Kbd::keys(["Ctrl", "<K>"]).render().into_string();

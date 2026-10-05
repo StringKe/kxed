@@ -21,7 +21,7 @@ fn typed_actions_render_distinct_native_event_attributes() {
     let html = input.to_html();
     for event in events {
         assert!(html
-            .as_str()
+            .rendered()
             .contains(&format!("data-livecell-on-{}=", event.as_str())));
     }
 }
@@ -52,8 +52,11 @@ fn action_arguments_and_modifiers_are_structured_and_the_last_binding_wins() {
                 .on(DomEvent::Input, action.debounce(250)),
         )
         .to_html();
-    assert_eq!(html.as_str().matches("data-livecell-on-input=").count(), 1);
-    assert!(!html.as_str().contains("old"));
-    assert!(!html.as_str().contains("<script>"));
-    assert!(html.as_str().contains("&lt;script&gt;"));
+    assert_eq!(
+        html.rendered().matches("data-livecell-on-input=").count(),
+        1
+    );
+    assert!(!html.rendered().contains("old"));
+    assert!(!html.rendered().contains("<script>"));
+    assert!(html.rendered().contains("&lt;script&gt;"));
 }

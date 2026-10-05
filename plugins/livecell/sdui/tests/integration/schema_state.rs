@@ -48,6 +48,6 @@ async fn component_schema_state_identity_and_operation_reach_product_closures() 
         .mount("/schema", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    assert!(mounted.html.as_str().contains("alice:mount"));
-    assert!(mounted.html.as_str().contains("name=\"company\""));
+    assert!(mounted.html.__rendered().contains("alice:mount"));
+    assert!(mounted.html.__rendered().contains("name=\"company\""));
 }

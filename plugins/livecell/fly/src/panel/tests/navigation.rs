@@ -31,9 +31,9 @@ async fn a_denied_resource_hides_its_entry_without_failing_other_pages() {
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    assert!(page.html.as_str().contains("Protected workbench"));
-    assert!(page.html.as_str().contains("href=\"/admin/work\""));
-    assert!(!page.html.as_str().contains("href=\"/admin/notes\""));
+    assert!(page.html.__rendered().contains("Protected workbench"));
+    assert!(page.html.__rendered().contains("href=\"/admin/work\""));
+    assert!(!page.html.__rendered().contains("href=\"/admin/notes\""));
 }
 
 #[tokio::test]
@@ -70,7 +70,7 @@ async fn a_failed_panel_access_query_is_a_retryable_unavailable_mount() {
     ));
     assert_eq!(runtime.stats().pages, 0);
     let page = runtime.mount("/admin/work", None, viewer).await.unwrap();
-    assert!(page.html.as_str().contains("Protected workbench"));
+    assert!(page.html.__rendered().contains("Protected workbench"));
 }
 
 #[tokio::test]
@@ -82,7 +82,7 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
         .mount("/admin/notes", None, alice.clone())
         .await
         .unwrap();
-    let list = list.html.as_str();
+    let list = list.html.__rendered();
     assert!(!list.contains("class=\"kxed-breadcrumbs\""), "{list}");
     for (path, current) in [
         ("/admin/notes/1", "First note"),
@@ -90,7 +90,7 @@ async fn record_pages_extend_the_breadcrumb_back_to_their_list() {
         ("/admin/notes/create", "New Note"),
     ] {
         let page = runtime.mount(path, None, alice.clone()).await.unwrap();
-        let html = page.html.as_str();
+        let html = page.html.__rendered();
         let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
         let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
         let owner = trail.find("href=\"/admin/notes\"").expect("list link");
@@ -184,7 +184,7 @@ async fn a_missing_record_keeps_the_breadcrumb_free_of_a_duplicate_tail_segment(
         .mount("/admin/widgets/99", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
-    let html = page.html.as_str();
+    let html = page.html.__rendered();
     let start = html.find("class=\"kxed-breadcrumbs\"").expect("breadcrumb");
     let trail = &html[start..start + html[start..].find("</ol>").expect("breadcrumb end")];
     assert_eq!(trail.matches("Widget").count(), 1, "{trail}");

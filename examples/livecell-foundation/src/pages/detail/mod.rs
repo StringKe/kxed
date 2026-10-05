@@ -72,7 +72,7 @@ impl DetailPage {
             )
             .entry(
                 IconEntry::make("status")
-                    .icon("shipped", Html::trusted(SHIPPED_ICON))
+                    .icon("shipped", Html::dangerously_from_raw(SHIPPED_ICON))
                     .color("shipped", "#16a34a")
                     .fallback(Html::text("pending"))
                     .inline(),

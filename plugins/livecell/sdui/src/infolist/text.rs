@@ -75,7 +75,7 @@ impl InfolistEntry for TextEntry {
             return prepared.placeholder();
         }
         if self.html {
-            return Html::trusted(sanitize_html(&text));
+            return Html::dangerously_from_raw(sanitize_html(&text));
         }
         if let Some(limit) = self.limit {
             text = truncate(&text, limit);

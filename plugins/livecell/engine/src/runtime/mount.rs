@@ -160,7 +160,7 @@ impl LivecellRuntime {
         let descriptors = assets.descriptors();
         if let Err(error) = self
             .inner
-            .check_html(html.as_str())
+            .check_html(html.rendered())
             .and_then(|()| self.inner.check_assets(&descriptors))
         {
             self.inner.discard_rejected(&page, component, path).await;

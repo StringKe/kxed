@@ -101,7 +101,7 @@ fn load_failure_offers_a_retry_action_only_when_declared() {
     assert!(!StatusView::make(ViewState::Empty)
         .retry("reloadOrders")
         .render()
-        .as_str()
+        .__rendered()
         .contains("reloadOrders"));
 }
 
@@ -132,6 +132,6 @@ fn replacements_take_over_and_state_is_evaluated_at_render_time() {
     }));
     assert!(dynamic
         .render_schema(&context)
-        .as_str()
+        .__rendered()
         .contains("kxed-skeleton"));
 }

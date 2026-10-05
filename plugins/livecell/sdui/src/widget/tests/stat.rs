@@ -12,7 +12,7 @@ fn stat_renders_label_value_description_icon_and_semantic_color() {
     let rendered = markup(
         Stat::make("Signups", "1,204")
             .description("+12% vs last week")
-            .icon(Html::trusted("<svg></svg>"))
+            .icon(Html::dangerously_from_raw("<svg></svg>"))
             .color(Color::Success),
     );
 

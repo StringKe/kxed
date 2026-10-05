@@ -15,7 +15,7 @@ async fn mount(notes: &Notes, path: &str, query: Option<&str>) -> String {
         .await
         .expect("mount page")
         .html
-        .as_str()
+        .__rendered()
         .to_string()
 }
 

@@ -118,7 +118,7 @@ fn text_key(text: &str) -> String {
 /// 在目标根元素的开始标签里补 `aria-describedby`。目标是服务端渲染出的受信 HTML，第一个字符就是
 /// 根元素的 `<`；不是元素（纯文本或空）时包一层 span 承载关联。
 fn describe(target: Html, id: &str, focusable: bool) -> Html {
-    let markup = target.as_str();
+    let markup = target.__rendered();
     let tag_end = markup
         .strip_prefix('<')
         .and_then(|rest| {
@@ -147,5 +147,5 @@ fn describe(target: Html, id: &str, focusable: bool) -> Html {
     output.push_str(&markup[..end]);
     output.push_str(&injected);
     output.push_str(&markup[end..]);
-    Html::trusted(output).with_assets(target.assets())
+    Html::dangerously_from_raw(output).with_assets(target.assets())
 }

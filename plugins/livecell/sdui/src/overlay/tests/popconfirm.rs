@@ -106,7 +106,11 @@ fn panel_closes_only_after_the_matching_action_completes_successfully() {
 
 #[test]
 fn authorization_hides_the_whole_popconfirm_and_primary_confirmation_is_supported() {
-    assert!(delete_row(1).authorize(false).render().as_str().is_empty());
+    assert!(delete_row(1)
+        .authorize(false)
+        .render()
+        .__rendered()
+        .is_empty());
     let html = Popconfirm::make("publish")
         .confirm_color(Color::Primary)
         .render()

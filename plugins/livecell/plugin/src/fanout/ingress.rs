@@ -94,7 +94,7 @@ async fn deliver_relayed(
                     target: selector,
                     html,
                 } => {
-                    let html = Html::trusted(html).with_assets(&assets);
+                    let html = Html::dangerously_from_raw(html).with_assets(&assets);
                     runtime.realtime(&topic, selector, html).await
                 }
                 effect => runtime.push(&topic, effect).await,

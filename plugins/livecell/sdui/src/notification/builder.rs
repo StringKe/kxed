@@ -68,7 +68,7 @@ impl Notification {
 
     /// 图标是调用方给出的 `Html`，通常是一段 inline SVG，渲染时挂 `aria-hidden`。
     pub fn icon(mut self, icon: Html) -> Self {
-        self.payload.icon = Some(icon.as_str().to_string());
+        self.payload.icon = Some(icon.__rendered().to_string());
         self
     }
 
@@ -165,8 +165,8 @@ impl Notification {
     }
 
     fn push_html(&mut self, html: Html) {
-        if !html.as_str().is_empty() {
-            self.payload.actions.push(html.as_str().to_string());
+        if !html.__rendered().is_empty() {
+            self.payload.actions.push(html.__rendered().to_string());
         }
     }
 

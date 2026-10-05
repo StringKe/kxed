@@ -41,7 +41,7 @@ async fn mount_event_render_and_drop_share_one_component() {
         .unwrap();
 
     assert_eq!(mounted.topics, ["public:counters"]);
-    assert!(mounted.html.as_str().contains(">0</div>"));
+    assert!(mounted.html.rendered().contains(">0</div>"));
     let response = runtime.handle(message(&mounted), &viewer).await.unwrap();
     assert_eq!(response.revision, 1);
     assert!(

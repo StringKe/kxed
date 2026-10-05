@@ -136,7 +136,7 @@ async fn collection_calls_act_on_the_declared_items_the_page_rendered() {
     runtime.page("/edit", || RecordForm).unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
-    let first = mounted.html.as_str();
+    let first = mounted.html.rendered();
     assert!(first.contains("labels=a+b"), "{first}");
 
     let mut remove = batch(&mounted, 0);

@@ -76,7 +76,7 @@ async fn list_page_renders_records_and_resource_links() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .expect("mount list");
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert!(html.contains("kxed-resource-page-heading"));
     assert!(html.contains("Notes"));
     assert!(html.contains("First note") && html.contains("Second note"));
@@ -204,7 +204,7 @@ async fn edit_page_loads_the_record_and_saves_changes() {
         .mount("/notes/2/edit", None, Viewer::anonymous())
         .await
         .expect("mount edit");
-    assert!(mounted.html.as_str().contains("Second note"));
+    assert!(mounted.html.__rendered().contains("Second note"));
     let saved = runtime
         .handle(
             message(
@@ -230,7 +230,7 @@ async fn view_page_renders_the_infolist_and_edit_link() {
         .mount("/notes/1", None, Viewer::anonymous())
         .await
         .expect("mount view");
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert!(html.contains("kxed-infolist"));
     assert!(html.contains("First note"));
     assert!(html.contains("/notes/1/edit"));
@@ -254,7 +254,7 @@ async fn every_resource_page_declares_its_own_title_and_heading() {
             .mount(path, None, viewer.clone())
             .await
             .expect("mount resource page");
-        let html = mounted.html.as_str();
+        let html = mounted.html.__rendered();
         assert!(
             html.contains(&format!("data-kxed-title=\"{title}\"")),
             "{path} 没有写出 {title}: {html}"

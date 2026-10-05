@@ -28,7 +28,7 @@ pub fn markdown_body(source: &str) -> Html {
     }
     HtmlDiv::new()
         .class(ElementKind::MARKDOWN_BODY.default_classes())
-        .child(Html::trusted(body))
+        .child(Html::dangerously_from_raw(body))
         .to_html()
         .style(crate::style!(file: "assets/markdown.css"))
 }

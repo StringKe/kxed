@@ -105,7 +105,10 @@ fn invalid_ids_are_rejected_with_their_children() {
     let empty = Anchor::make("Contents")
         .link(AnchorLink::new(" ", "Blank"))
         .render();
-    assert!(empty.as_str().is_empty(), "no valid link renders nothing");
+    assert!(
+        empty.__rendered().is_empty(),
+        "no valid link renders nothing"
+    );
 }
 
 #[test]

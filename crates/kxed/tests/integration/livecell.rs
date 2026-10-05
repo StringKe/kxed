@@ -133,11 +133,11 @@ impl LiveComponent for Counter {
             .required()
             .live()
             .render();
-        Html::trusted(format!(
+        Html::dangerously_from_raw(format!(
             "<section data-livecell-id=\"{}\" x-data=\"{{open:true}}\"><button data-livecell-click=\"increment\">{}</button>{}</section>",
             context.component_id(),
             self.value,
-            input.as_str()
+            input
         ))
     }
 

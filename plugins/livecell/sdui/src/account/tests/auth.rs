@@ -73,7 +73,7 @@ fn setup() -> TotpSetup {
         "otpauth://totp/kxed:ada?secret=JBSWY3DPEHPK3PXP",
     )
     .recovery_codes(["aaa-111", "bbb-222"])
-    .qr(Html::trusted("<svg role=\"img\"></svg>"))
+    .qr(Html::dangerously_from_raw("<svg role=\"img\"></svg>"))
 }
 
 #[test]

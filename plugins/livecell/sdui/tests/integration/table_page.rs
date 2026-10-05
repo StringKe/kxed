@@ -142,7 +142,7 @@ async fn mounting_a_paged_url_renders_that_page() {
         .mount("/users", Some("users_page=2"), viewer)
         .await
         .unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
 
     assert_eq!(rendered_rows(html), ["row 4", "row 5", "row 6"]);
     assert!(html.contains("<caption>Users</caption>"));
@@ -158,7 +158,7 @@ async fn navigating_to_a_sorted_url_reloads_the_records_behind_it() {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/users", None, viewer.clone()).await.unwrap();
     assert_eq!(
-        rendered_rows(mounted.html.as_str()),
+        rendered_rows(mounted.html.__rendered()),
         ["row 1", "row 2", "row 3"]
     );
 
@@ -212,7 +212,7 @@ async fn remounting_a_full_url_on_a_fresh_incarnation_returns_the_same_page() {
         .mount(path, Some(query), viewer.clone())
         .await
         .unwrap();
-    let before = rendered_rows(mounted.html.as_str());
+    let before = rendered_rows(mounted.html.__rendered());
     assert_eq!(before, ["row 3", "row 2", "row 1"]);
 
     // owner 消失：换一个 runtime incarnation 重挂，只带浏览器持有的完整 URL 与旧 page token。
@@ -254,7 +254,7 @@ async fn undeclared_query_keys_from_the_url_and_the_wire_are_dropped() {
         .mount("/users", Some(probe), viewer.clone())
         .await
         .unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert_eq!(rendered_rows(html), ["row 1", "row 2", "row 3"]);
     assert!(!html.contains("users_f_status"));
     assert!(!html.contains("users_s_team.name"));

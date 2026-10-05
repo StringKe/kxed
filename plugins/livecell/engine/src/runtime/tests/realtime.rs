@@ -85,7 +85,7 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
             .realtime(
                 "public:counters",
                 "counter-region",
-                Html::trusted("<div>live</div>")
+                Html::dangerously_from_raw("<div>live</div>")
             )
             .await
             .unwrap(),
@@ -142,7 +142,7 @@ impl LiveComponent for Broadcaster {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<div></div>")
+        Html::dangerously_from_raw("<div></div>")
     }
 }
 

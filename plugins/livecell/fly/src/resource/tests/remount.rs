@@ -111,7 +111,7 @@ async fn edit_page_reloads_the_record_on_remount() {
         .mount("/notes/2/edit", None, viewer.clone())
         .await
         .expect("mount edit");
-    assert!(mounted.html.as_str().contains("Second note"));
+    assert!(mounted.html.__rendered().contains("Second note"));
     assert_eq!(notes.drafts(), 1);
 
     let remounted = runtime

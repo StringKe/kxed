@@ -19,7 +19,9 @@ fn styled(html: &crate::Html) -> bool {
 #[test]
 fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
     let html = descriptions(|infolist| infolist);
-    assert!(html.as_str().starts_with("<dl class=\"kxed-infolist\">"));
+    assert!(html
+        .__rendered()
+        .starts_with("<dl class=\"kxed-infolist\">"));
     assert!(!styled(&html));
     assert!(!styled(&descriptions(|infolist| infolist
         .size(Size::Medium)
@@ -29,11 +31,11 @@ fn the_default_infolist_keeps_its_plain_markup_and_asset_set() {
 #[test]
 fn bordered_horizontal_and_sized_forms_are_classes_on_the_list() {
     let html = descriptions(|infolist| infolist.bordered().horizontal().size(Size::Small));
-    assert!(html.as_str().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal kxed-infolist-sm\">"));
-    assert!(html.as_str().contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
+    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-bordered kxed-infolist-horizontal kxed-infolist-sm\">"));
+    assert!(html.__rendered().contains("<dt class=\"kxed-infolist-entry-label\">Name</dt><dd class=\"kxed-infolist-entry-value\">kxed</dd>"));
     assert!(styled(&html));
     assert!(descriptions(|infolist| infolist.size(Size::Large))
-        .as_str()
+        .__rendered()
         .starts_with("<dl class=\"kxed-infolist kxed-infolist-lg\">"));
 }
 
@@ -46,15 +48,15 @@ fn breakpoint_columns_and_label_width_become_css_variables() {
             .horizontal()
             .label_width("10rem")
     });
-    assert!(html.as_str().starts_with("<dl class=\"kxed-infolist kxed-infolist-horizontal kxed-infolist-columns\" style=\"--kxed-cols:1;--kxed-cols-md:3;--kxed-infolist-label-width:10rem\">"));
+    assert!(html.__rendered().starts_with("<dl class=\"kxed-infolist kxed-infolist-horizontal kxed-infolist-columns\" style=\"--kxed-cols:1;--kxed-cols-md:3;--kxed-infolist-label-width:10rem\">"));
     assert!(styled(&html));
 }
 
 #[test]
 fn an_unsafe_label_width_is_dropped() {
     let html = descriptions(|infolist| infolist.label_width("10rem;background:url(x)"));
-    assert!(!html.as_str().contains("style="));
-    assert!(!html.as_str().contains("url("));
+    assert!(!html.__rendered().contains("style="));
+    assert!(!html.__rendered().contains("url("));
     assert!(!styled(&html));
 }
 

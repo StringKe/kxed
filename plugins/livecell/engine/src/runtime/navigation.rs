@@ -270,7 +270,7 @@ pub(super) fn navigation_response(
     let mut effects = vec![
         Effect::Morph {
             target: old_page.to_string(),
-            html: mounted.html.as_str().to_string(),
+            html: mounted.html.rendered().to_string(),
         },
         notification.effect.clone(),
         Effect::Navigate {

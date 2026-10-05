@@ -183,8 +183,8 @@ async fn expanding_a_lazy_node_loads_its_children_in_the_event() {
     let runtime = runtime(calls.clone());
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/files", None, viewer.clone()).await.unwrap();
-    assert!(item_tag(mounted.html.as_str(), "src").contains("aria-expanded=\"false\""));
-    assert!(!mounted.html.as_str().contains("main.rs"));
+    assert!(item_tag(mounted.html.__rendered(), "src").contains("aria-expanded=\"false\""));
+    assert!(!mounted.html.__rendered().contains("main.rs"));
 
     let expanded = runtime
         .handle(

@@ -49,9 +49,9 @@ async fn action_permission_failure_clears_a_loaded_record_and_form_state() {
         .unwrap();
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("Action permissions unavailable"));
-    assert!(!mounted.html.as_str().contains("First note"));
+    assert!(!mounted.html.__rendered().contains("First note"));
 }
 
 #[tokio::test]
@@ -276,7 +276,7 @@ async fn an_invalid_cursor_is_a_table_error_the_page_can_recover_from() {
         .unwrap();
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("Invalid cursor for this query"));
     let reset = runtime
         .handle(

@@ -13,7 +13,7 @@ async fn recovery_off_keeps_restore_markers_out_of_the_output() {
         .unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert!(!html.contains("data-livecell-restore"));
     assert!(!html.contains("data-livecell-value=\"array\""));
 
@@ -29,7 +29,7 @@ async fn recovery_on_renders_restore_markers_and_combobox_shape() {
     let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
-    let html = mounted.html.as_str();
+    let html = mounted.html.__rendered();
     assert!(html.contains("data-livecell-restore=\"field:name\""));
     assert!(html.contains("data-livecell-restore=\"field:note\""));
     assert!(html.contains("data-livecell-value=\"array\""));
@@ -49,16 +49,16 @@ async fn sensitive_fields_stay_out_of_the_store_snapshot_and_carry_no_restore_ma
         .unwrap();
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-restore=\"field:name\""));
     assert!(!mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-restore=\"field:password\""));
     // restorable() 撤销敏感标记，password 类型本身不再决定恢复行为。
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-restore=\"field:pin\""));
 
     runtime

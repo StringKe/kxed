@@ -43,7 +43,7 @@ fn a_success_notification_carries_title_body_level_and_semantic_color() {
     let html = render_one(
         &Notification::success("Saved")
             .body("The profile is up to date.")
-            .icon(Html::trusted("<svg></svg>")),
+            .icon(Html::dangerously_from_raw("<svg></svg>")),
     );
     assert!(html.contains("data-level=\"success\""));
     assert!(html.contains("kxed-color-success"));
@@ -244,7 +244,7 @@ fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
 
     let genuine = render_one(
         &Notification::make("Saved")
-            .icon(Html::trusted("<svg></svg>"))
+            .icon(Html::dangerously_from_raw("<svg></svg>"))
             .action_html(Button::make("Undo").render()),
     );
     assert!(genuine.contains("<svg></svg>"));
@@ -315,7 +315,7 @@ fn an_action_keeps_its_chrome_inside_the_notification() {
         &Notification::warning("Record archived").action(
             &Action::make("undo")
                 .label("Undo")
-                .icon(Html::trusted("<svg></svg>"))
+                .icon(Html::dangerously_from_raw("<svg></svg>"))
                 .color(Color::Danger)
                 .tooltip("撤销归档"),
         ),

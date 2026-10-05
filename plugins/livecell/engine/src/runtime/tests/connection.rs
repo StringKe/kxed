@@ -30,7 +30,7 @@ impl LiveComponent for Page {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<div></div>")
+        Html::dangerously_from_raw("<div></div>")
     }
 }
 
@@ -51,7 +51,7 @@ impl LiveComponent for DroppedPage {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<div></div>")
+        Html::dangerously_from_raw("<div></div>")
     }
 
     fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {

@@ -150,7 +150,7 @@ impl MenuItem {
             Kind::Link(link) => link.render_with_context(ctx),
             Kind::Popconfirm(popconfirm) => popconfirm.render_schema(ctx),
         };
-        (!html.as_str().is_empty()).then(|| Piece::Row(self.row(html, ctx)))
+        (!html.__rendered().is_empty()).then(|| Piece::Row(self.row(html, ctx)))
     }
 
     fn row(&self, item: Html, ctx: &ClosureCtx<'_>) -> Html {

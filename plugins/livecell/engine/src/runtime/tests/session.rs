@@ -24,7 +24,7 @@ impl LiveComponent for Subscribed {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<div></div>")
+        Html::dangerously_from_raw("<div></div>")
     }
 }
 
@@ -179,7 +179,7 @@ async fn private_topics_use_the_configured_identity_authorizer() {
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
-            Html::trusted("<div></div>")
+            Html::dangerously_from_raw("<div></div>")
         }
     }
     let runtime = LivecellRuntime::default();
@@ -217,7 +217,7 @@ async fn authenticated_viewers_can_use_private_topics_by_default() {
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
-            Html::trusted("<div></div>")
+            Html::dangerously_from_raw("<div></div>")
         }
     }
     let runtime = LivecellRuntime::default();
@@ -232,7 +232,7 @@ async fn authenticated_viewers_can_use_private_topics_by_default() {
 async fn custom_notification_renderer_owns_the_server_html() {
     let runtime = LivecellRuntime::default();
     runtime.notification_renderer(crate::NotificationRenderer::new(|notifications| {
-        Html::trusted(format!(
+        Html::dangerously_from_raw(format!(
             "<aside data-livecell-id=\"livecell-notifications\">custom:{}</aside>",
             notifications[0].message
         ))

@@ -13,7 +13,7 @@ fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String
 
 fn hero() -> BuilderType {
     BuilderType::new("hero", "Hero")
-        .icon(Html::trusted("<svg></svg>"))
+        .icon(Html::dangerously_from_raw("<svg></svg>"))
         .schema(Schema::new().component(TextInput::make("headline")))
         .preview(|ctx: &ClosureCtx<'_>| {
             Html::text(

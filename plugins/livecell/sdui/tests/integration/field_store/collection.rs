@@ -11,18 +11,18 @@ async fn collection_select_and_wizard_persist_across_render_event_render() {
     let mounted = runtime.mount("/owned", None, viewer.clone()).await.unwrap();
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-click=\"$field.add\""));
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-click=\"$field.select\""));
     assert!(mounted
         .html
-        .as_str()
+        .__rendered()
         .contains("data-livecell-wizard=\"onboarding\""));
-    assert!(mounted.html.as_str().contains("name=\"name\""));
-    assert!(!mounted.html.as_str().contains("name=\"role\""));
+    assert!(mounted.html.__rendered().contains("name=\"name\""));
+    assert!(!mounted.html.__rendered().contains("name=\"role\""));
 
     let mut add = call(&mounted, "add-1", FIELD_ADD, vec![json!("members")]);
     add.revision = 0;

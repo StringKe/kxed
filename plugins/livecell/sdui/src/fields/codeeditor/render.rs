@@ -84,7 +84,7 @@ fn textarea(prepared: &PreparedField<'_>, value: &str, rows: u16) -> Html {
         .attr("x-on:input", "paint()")
         .attr("x-on:scroll", "follow()")
         .attr("x-on:keydown.tab", "indent($event)")
-        .child(Html::trusted("\n"))
+        .child(Html::dangerously_from_raw("\n"))
         .child(Html::text(value))
         .to_html()
 }

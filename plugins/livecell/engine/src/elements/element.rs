@@ -225,13 +225,13 @@ pub(crate) fn render_container(tag: &str, attributes: &HtmlAttributes, children:
     attributes.write(&mut output);
     output.push('>');
     for child in children {
-        output.push_str(child.as_str());
+        output.push_str(child.rendered());
         assets.extend(child.assets());
     }
     output.push_str("</");
     output.push_str(tag);
     output.push('>');
-    Html::trusted(output).with_assets(&assets)
+    Html::dangerously_from_raw(output).with_assets(&assets)
 }
 
 pub(crate) fn render_void(tag: &str, attributes: &HtmlAttributes) -> Html {
@@ -240,7 +240,7 @@ pub(crate) fn render_void(tag: &str, attributes: &HtmlAttributes) -> Html {
     output.push_str(tag);
     attributes.write(&mut output);
     output.push('>');
-    Html::trusted(output)
+    Html::dangerously_from_raw(output)
 }
 
 pub(crate) use boolean_attribute;

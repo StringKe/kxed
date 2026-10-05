@@ -161,7 +161,7 @@ fn content(payload: &NotificationPayload) -> Html {
     if !payload.actions.is_empty() {
         let mut actions = HtmlDiv::new().class(ElementKind::NOTIFICATION_ACTIONS.default_classes());
         for action in &payload.actions {
-            actions = actions.child(Html::trusted(action));
+            actions = actions.child(Html::dangerously_from_raw(action));
         }
         text = text.child(actions.to_html());
     }
@@ -171,7 +171,7 @@ fn content(payload: &NotificationPayload) -> Html {
             HtmlSpan::new()
                 .class(ElementKind::NOTIFICATION_ICON.default_classes())
                 .aria("hidden", "true")
-                .child(Html::trusted(icon))
+                .child(Html::dangerously_from_raw(icon))
                 .to_html(),
         );
     }

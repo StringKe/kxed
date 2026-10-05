@@ -99,8 +99,8 @@ async fn denied_panel_and_wrong_tenant_never_construct_the_page() {
     ));
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     let page = runtime.mount("/t/alpha/work", None, viewer).await.unwrap();
-    assert!(page.html.as_str().contains("Protected workbench"));
-    assert!(page.html.as_str().contains("kxed-fly"));
+    assert!(page.html.__rendered().contains("Protected workbench"));
+    assert!(page.html.__rendered().contains("kxed-fly"));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
@@ -251,7 +251,7 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
         .mount("/t/alpha/notes", None, viewer.clone())
         .await
         .unwrap();
-    assert!(list.html.as_str().contains("/t/alpha/notes/1/edit"));
+    assert!(list.html.__rendered().contains("/t/alpha/notes/1/edit"));
     let create = runtime
         .mount("/t/alpha/notes/create", None, viewer.clone())
         .await
@@ -272,8 +272,8 @@ async fn resource_routes_and_writes_retain_the_panel_tenant() {
     assert_eq!(notes.titles(), ["First note", "Second note", "Scoped note"]);
     notes.set_access(ResourceAccess::none());
     let denied = runtime.mount("/t/alpha/notes", None, viewer).await.unwrap();
-    assert!(!denied.html.as_str().contains("Scoped note"));
-    assert!(!denied.html.as_str().contains("href=\"/t/alpha/notes\""));
+    assert!(!denied.html.__rendered().contains("Scoped note"));
+    assert!(!denied.html.__rendered().contains("href=\"/t/alpha/notes\""));
 }
 
 /// 记录每次 `allows_paths` 收到的路径数；单条 `allows` 被调用说明页面绕过了批量裁决。

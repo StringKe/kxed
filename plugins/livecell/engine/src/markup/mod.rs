@@ -5,7 +5,7 @@ pub(crate) use json_script::json_script;
 
 #[doc(hidden)]
 pub fn append_html(output: &mut String, html: &Html) {
-    output.push_str(html.as_str());
+    output.push_str(html.rendered());
 }
 
 #[macro_export]
@@ -14,7 +14,7 @@ macro_rules! html {
         let mut output = String::new();
         let assets = &mut $crate::Assets::default();
         $crate::__kxed_html_parts!(output, assets; $($tokens)*);
-        $crate::Html::trusted(output).with_assets(assets)
+        $crate::Html::dangerously_from_raw(output).with_assets(assets)
     }};
 }
 
@@ -49,10 +49,10 @@ mod tests {
     #[test]
     fn html_macro_keeps_authored_markup_and_escapes_dynamic_text() {
         let name = "<Admin>";
-        let child = Html::trusted("<strong>child</strong>");
+        let child = Html::dangerously_from_raw("<strong>child</strong>");
         let html = crate::html!("<div>", @text name, @html child, "</div>");
         assert_eq!(
-            html.as_str(),
+            html.rendered(),
             "<div>&lt;Admin&gt;<strong>child</strong></div>"
         );
     }
@@ -62,7 +62,7 @@ mod tests {
         let title = "a\" onclick=\"x' <b>";
         let html = crate::html!("<p title=\"", @attr title, "\">", @text "ok", "</p>");
         assert_eq!(
-            html.as_str(),
+            html.rendered(),
             "<p title=\"a&quot; onclick=&quot;x&#39; &lt;b&gt;\">ok</p>"
         );
     }

@@ -70,7 +70,9 @@ fn menu_links_trigger_and_panel_with_menu_button_semantics() {
 #[test]
 fn custom_trigger_node_is_named_by_the_menu_label() {
     let html = Menu::make("Account")
-        .trigger(Html::trusted("<span class=\"avatar\">AL</span>"))
+        .trigger(Html::dangerously_from_raw(
+            "<span class=\"avatar\">AL</span>",
+        ))
         .action(Action::make("logout").label("Sign out"))
         .render()
         .into_string();

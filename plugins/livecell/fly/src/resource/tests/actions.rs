@@ -27,7 +27,10 @@ async fn ungranted_custom_actions_are_hidden_and_direct_calls_are_denied() {
     let runtime = runtime_for(&notes);
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/notes", None, viewer.clone()).await.unwrap();
-    assert!(!mounted.html.as_str().contains("$resource.action.rename"));
+    assert!(!mounted
+        .html
+        .__rendered()
+        .contains("$resource.action.rename"));
     let reply = runtime
         .handle(
             message(
@@ -53,8 +56,11 @@ async fn row_action_validates_its_modal_and_preserves_other_action_values() {
     let runtime = runtime_for(&notes);
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/notes", None, viewer.clone()).await.unwrap();
-    assert!(mounted.html.as_str().contains("$resource.action.rename"));
-    assert!(mounted.html.as_str().contains("$resource.delete"));
+    assert!(mounted
+        .html
+        .__rendered()
+        .contains("$resource.action.rename"));
+    assert!(mounted.html.__rendered().contains("$resource.delete"));
     let rejected = runtime
         .handle(
             message(

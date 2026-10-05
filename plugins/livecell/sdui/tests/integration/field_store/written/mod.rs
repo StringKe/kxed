@@ -139,7 +139,10 @@ async fn read_then_write_fields_build_on_the_merged_value() {
         let name = row.name;
         let mut revision = mounted.revision;
         let mut response = None;
-        for (step, act) in (row.actions)(mounted.html.as_str()).into_iter().enumerate() {
+        for (step, act) in (row.actions)(mounted.html.__rendered())
+            .into_iter()
+            .enumerate()
+        {
             let id = format!("{name} {step}");
             let message = match act {
                 Act::Click((method, params)) => {

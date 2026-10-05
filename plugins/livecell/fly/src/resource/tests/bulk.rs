@@ -107,7 +107,7 @@ async fn selected_rows_show_bulk_actions_inside_the_action_bar() {
         .mount("/notes", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(!page.html.as_str().contains("role=\"toolbar\""));
+    assert!(!page.html.__rendered().contains("role=\"toolbar\""));
     let selected = vec![update(SELECTED, json!(["1", "2"]))];
     let reply = runtime
         .handle(

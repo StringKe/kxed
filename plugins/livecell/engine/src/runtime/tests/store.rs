@@ -14,7 +14,7 @@ impl LiveComponent for Form {
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
-        Html::trusted("<form></form>")
+        Html::dangerously_from_raw("<form></form>")
     }
 }
 

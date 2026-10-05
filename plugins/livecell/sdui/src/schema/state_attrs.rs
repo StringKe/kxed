@@ -177,7 +177,7 @@ mod tests {
             .target("publish")
             .toggle_class("is-busy has-spinner")
             .indicator(Html::text("Saving"));
-        let markup = html.as_str();
+        let markup = html.__rendered();
         assert!(markup.contains(" data-livecell-loading=\"\""));
         assert!(markup.contains(" data-livecell-target=\"save,publish\""));
         assert!(markup.contains(" data-livecell-class=\"is-busy has-spinner\""));
@@ -190,8 +190,8 @@ mod tests {
     fn dirty_state_without_targets_omits_the_target_attribute() {
         let attributes = StateAttrs::dirty().apply(HtmlAttributes::new());
         let markup = HtmlSpan::new().with_attributes(attributes).to_html();
-        assert!(markup.as_str().contains(" data-livecell-dirty=\"\""));
-        assert!(!markup.as_str().contains("data-livecell-target"));
+        assert!(markup.__rendered().contains(" data-livecell-dirty=\"\""));
+        assert!(!markup.__rendered().contains("data-livecell-target"));
     }
 
     #[test]
