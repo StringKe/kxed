@@ -37,7 +37,7 @@ toml = "1"
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
 # 必须与 axum 内部 tokio-tungstenite 用的 tungstenite 同版本，否则 transport/ws 对 axum::Error source 的 downcast 落空。
-tungstenite = { version = "0.29", default-features = false }
+tungstenite = { version = "0.30", default-features = false }
 uuid = "1"
 walkdir = "2"
 
