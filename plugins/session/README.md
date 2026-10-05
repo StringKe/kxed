@@ -38,7 +38,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
-| `session.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 store 发降级告警 |
+| `session.allow_process_local_in_cluster` | `false` | `true` 承认 N>1 下每进程一份 session：集群中启动不再失败，运行期加入也不 warn、不置 gauge |
 
 时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 
@@ -87,9 +87,18 @@ Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推
 
 SessionPlugin 不探测 backend，也不改 readiness：`SessionPlugin::redis()` 的连接由 RedisPlugin 的 readiness 覆盖，`with_backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
 
-## N>1 下的降级判定
+## N>1 下的进程内 store
 
-Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_backend()` 是 `CallerDefined`。只有 `ProcessLocal` 且框架注入的 `ProcessTopology` 为 clustered、且 `session.allow_process_local_in_cluster` 为 `false` 时 `is_degraded()` 才为 `true`，并发出一条 `tracing::warn`，说明请求落到别的进程会拿到空 session。改用集群可读 store，或把该开关置 `true` 承认每进程 session 是有意为之。
+Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_backend()` 是 `CallerDefined`，框架只判定 `ProcessLocal`。
+
+| 时机 | `ProcessLocal` 且 `session.allow_process_local_in_cluster = false` 时 |
+| --- | --- |
+| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `SessionPlugin::redis()`、共享 `with_backend` 与该开关 |
+| start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_session_store_degraded` 变为 1 |
+
+运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
+
+自定义 backend 实现 `SessionBackend` 时用 `kxed_plugin_session::async_trait::async_trait`（facade 为 `kxed::plugins::session::async_trait`），应用不必单独依赖 async-trait。
 
 ## Ownership 与 lifecycle
 

@@ -99,7 +99,8 @@ impl Plugin for SessionPlugin {
         Box::pin(async move {
             let config = ctx.config::<SessionConfig>()?;
             let topology = ctx.require_state::<ProcessTopology>()?;
-            let locality = self.source.locality();
+            let scope =
+                SessionStoreScope::evaluate(&topology, self.source.locality(), config.as_ref())?;
             let installed = match &mut self.source {
                 StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
                     kxed_core::plugin::PluginError::message(
@@ -111,11 +112,7 @@ impl Plugin for SessionPlugin {
             };
             ctx.provide(installed.handle)?;
             ctx.provide(installed.metrics)?;
-            ctx.provide(SessionStoreScope::evaluate(
-                &topology,
-                locality,
-                config.as_ref(),
-            ))?;
+            ctx.provide(scope)?;
             ctx.http_transform(HttpStage::Session, installed.transform)
         })
     }

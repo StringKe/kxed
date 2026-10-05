@@ -2,29 +2,40 @@ use crate::{MokaStore, SessionConfig, SessionPlugin, SessionStoreLocality, Sessi
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
 
-async fn boot_scope(
+async fn try_boot_scope(
     plugin: SessionPlugin,
     topology: ProcessTopology,
     acknowledged: bool,
-) -> SessionStoreScope {
+) -> Result<SessionStoreScope, String> {
     let mut running = PluginHarness::new()
         .config_override("session.allow_process_local_in_cluster", acknowledged)
         .topology(topology)
         .plugin(plugin)
         .boot()
         .await
-        .unwrap();
+        .map_err(|error| error.to_string())?;
     let scope = running
         .require_state::<SessionStoreScope>()
         .unwrap()
         .as_ref()
         .clone();
     running.shutdown().await.unwrap();
-    scope
+    Ok(scope)
 }
 
+async fn boot_scope(
+    plugin: SessionPlugin,
+    topology: ProcessTopology,
+    acknowledged: bool,
+) -> SessionStoreScope {
+    try_boot_scope(plugin, topology, acknowledged)
+        .await
+        .unwrap()
+}
+
+/// 启动时已在集群里且未承认：start 失败，错误给出出路；承认后正常启动且不判降级。
 #[tokio::test]
-async fn a_process_local_store_reports_degraded_only_in_an_unacknowledged_cluster() {
+async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
     let single = boot_scope(
         SessionPlugin::new(),
         ProcessTopology::single_process(),
@@ -33,24 +44,38 @@ async fn a_process_local_store_reports_degraded_only_in_an_unacknowledged_cluste
     .await;
     assert_eq!(single.locality(), SessionStoreLocality::ProcessLocal);
     assert!(!single.is_degraded());
+    assert!(single
+        .render_metrics()
+        .contains("kxed_session_store_degraded 0\n"));
 
-    let clustered = boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), false).await;
-    assert_eq!(clustered.locality(), SessionStoreLocality::ProcessLocal);
-    assert!(clustered.is_degraded());
+    let error = try_boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), false)
+        .await
+        .err()
+        .expect("must fail closed");
+    assert!(
+        error.contains("SessionPlugin::redis()")
+            && error.contains("allow_process_local_in_cluster"),
+        "{error}"
+    );
 
     let acknowledged = boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), true).await;
     assert!(acknowledged.acknowledged());
     assert!(!acknowledged.is_degraded());
 }
 
+/// 运行期被远端加入不关掉正在运行的进程：只判降级并置 gauge。
 #[tokio::test]
-async fn a_member_joining_after_start_turns_a_process_local_store_degraded() {
+async fn a_member_joining_after_start_degrades_without_failing() {
     let topology = ProcessTopology::single_process();
     let scope = boot_scope(SessionPlugin::new(), topology.clone(), false).await;
     assert!(!scope.is_degraded());
     topology.mark_clustered();
     assert!(scope.clustered());
     assert!(scope.is_degraded());
+    assert!(scope
+        .render_metrics()
+        .contains("kxed_session_store_degraded 1\n"));
+    assert!(SessionStoreScope::idle_metrics().contains("kxed_session_store_degraded 0\n"));
 }
 
 #[tokio::test]
