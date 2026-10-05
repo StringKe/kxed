@@ -20,6 +20,7 @@ const DEFAULTS: [(&str, &str); 2] = [
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
+    let _logs = kxed::logging::init().map_err(text)?;
     let mut loader = ConfigLoader::new()
         .with_default("search.sync.enabled", true)
         .map_err(text)?;

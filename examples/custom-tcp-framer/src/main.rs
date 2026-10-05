@@ -59,6 +59,7 @@ impl TcpDecoder for NewlineDecoder {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
     App::new()
         .routes(|router| {
             router.route("/", get(|| async { "newline-framed TCP backend\n" }));

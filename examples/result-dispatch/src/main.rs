@@ -16,6 +16,7 @@ const BACKOFF: Duration = Duration::from_millis(100);
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
+    let _logs = kxed::logging::init().map_err(text)?;
     app(ConfigLoader::new())?.run().await.map_err(text)
 }
 

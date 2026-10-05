@@ -15,6 +15,7 @@ const DEFAULT_DATABASE: &str = "sqlite://resident-sql.sqlite?mode=rwc";
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
+    let _logs = kxed::logging::init().map_err(text)?;
     let loader = ConfigLoader::new()
         .with_default("database.url", DEFAULT_DATABASE)
         .map_err(text)?;

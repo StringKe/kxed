@@ -6,6 +6,7 @@ use plugins::{AuditPlugin, LifecycleState, StatePlugin, WorkAdmission, WorkContr
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
     App::new()
         .routes(|router| {
             router

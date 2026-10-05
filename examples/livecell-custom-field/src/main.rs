@@ -14,6 +14,7 @@ const HTTP_BIND: &str = "127.0.0.1:18081";
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
     App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
         .http_bind(HTTP_BIND.parse()?)
