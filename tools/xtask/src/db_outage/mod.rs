@@ -28,8 +28,8 @@ const STARTUP: Duration = Duration::from_secs(90);
 /// 提供 `iptables` 的本地镜像；未设置时黑洞故障不运行，结果记 UNKNOWN。
 const NETFILTER_IMAGE: &str = "KXED_DB_OUTAGE_NETFILTER_IMAGE";
 
-/// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 只承载 session；
-/// KV 格子里 Task 与 session 共用 Redis/Valkey，SeaORM 连 PostgreSQL。
+/// `tasks_on_sql` 决定故障主体：SQL 格子里 SeaORM 与 Task 共用 SQL 容器，Redis 承载 session 与共享限流；
+/// KV 格子里 Task、session 与共享限流共用 Redis/Valkey，SeaORM 连 PostgreSQL。
 struct Cell {
     name: &'static str,
     sql: Kind,
@@ -244,9 +244,9 @@ fn scenario(
     } else {
         stores.kv
     };
-    run.outage(primary, fault, true)?;
+    run.outage(primary, fault)?;
     if cell.tasks_on_sql && matches!(fault, Fault::Stop) {
-        run.outage(stores.kv, Fault::Stop, false)?;
+        run.outage(stores.kv, Fault::Stop)?;
     }
     Ok(())
 }

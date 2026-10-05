@@ -1,8 +1,8 @@
 use super::bounds;
-use super::client::{sleep_path, task_id, Probe};
+use super::client::{sleep_path, Probe};
 use super::docker::Container;
 use super::observe::Observed;
-use super::run::{Run, Task};
+use super::run::Run;
 use crate::support::idempotent::{classify, Submitted, Unconfirmed};
 use anyhow::{anyhow, ensure, Result};
 use std::time::{Duration, Instant};
@@ -60,22 +60,12 @@ impl Fault<'_> {
 }
 
 impl Run<'_> {
-    /// `tasks_on_store` 为真时故障的是 Task 存储：故障前提交一批跨越故障的任务，故障中的提交必须 503，
-    /// 语句已发出后失败时为带 TaskId 的 504，挂到 handler 期限时为不带 TaskId 的 504（不进对账）；
-    /// 否则故障不涉及 Task，故障中的提交必须照常成功。
-    pub fn outage(
-        &mut self,
-        store: &Container,
-        fault: Fault<'_>,
-        tasks_on_store: bool,
-    ) -> Result<()> {
+    /// 故障前提交一批跨越故障的任务；故障中的提交必须 503（Task 存储或共享限流的 Redis 不可用），
+    /// 语句已发出后失败时为带 TaskId 的 504，挂到 handler 期限时为不带 TaskId 的 504（不进对账）。
+    pub fn outage(&mut self, store: &Container, fault: Fault<'_>) -> Result<()> {
         let scene = format!("C4 {} {}-{}", self.label, fault.name(), store.kind.name());
         let before = self.started()?;
-        let mut tasks = if tasks_on_store {
-            self.submit_batch()?
-        } else {
-            Vec::new()
-        };
+        let mut tasks = self.submit_batch()?;
         fault.inject(store)?;
         let injected = Instant::now();
         let mut worst = Duration::ZERO;
@@ -89,29 +79,21 @@ impl Run<'_> {
             );
             self.visits.record(&plugins, node)?;
             worst = worst.max(plugins.elapsed);
-            if tasks_on_store {
-                let rejected = submit.unavailable()
-                    || submit.commit_unknown()
-                    || (fault.hangs() && submit.timed_out());
-                ensure!(
-                    rejected,
-                    "{scene}: task submission on node {node}: {}",
-                    submit.describe()
-                );
-                worst = worst.max(submit.elapsed);
-                let outcome = classify(submit.status, &submit.body);
-                if let Submitted::CommitUnknown(candidate) = outcome {
-                    unconfirmed.push(Unconfirmed {
-                        key,
-                        path: sleep_path(PROBE_MS),
-                        candidate,
-                    });
-                }
-            } else {
-                let id = task_id(&submit)?;
-                tasks.push(Task {
-                    id,
-                    millis: PROBE_MS,
+            let rejected = submit.unavailable()
+                || submit.commit_unknown()
+                || (fault.hangs() && submit.timed_out());
+            ensure!(
+                rejected,
+                "{scene}: task submission on node {node}: {}",
+                submit.describe()
+            );
+            worst = worst.max(submit.elapsed);
+            let outcome = classify(submit.status, &submit.body);
+            if let Submitted::CommitUnknown(candidate) = outcome {
+                unconfirmed.push(Unconfirmed {
+                    key,
+                    path: sleep_path(PROBE_MS),
+                    candidate,
                 });
             }
         }

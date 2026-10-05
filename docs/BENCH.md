@@ -284,7 +284,7 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 
 C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_ENV=external` 的真实 full-backend 进程。harness 为每个格子和每个进程数新建专用容器：名字带 `kxed-c4-` 前缀，连接地址由 harness 选定，密码每轮随机，结束或失败时连同匿名卷删除，不操作其他容器。Redis 与 Valkey 使用 AOF `always` 和 `noeviction`。TiDB 使用官方镜像的单进程 unistore 模式，无密码 root 连自带的 `test` 库，数据留在容器文件系统里，stop 后仍在。五个格子如下，每格 N=1 与 N=3 各跑一次：
 
-| 格子 | SeaORM | Task 存储 | Redis plugin 与 session | 故障主体 |
+| 格子 | SeaORM | Task 存储 | Redis plugin、session 与共享限流 | 故障主体 |
 |---|---|---|---|---|
 | postgres | PostgreSQL | 同一 PostgreSQL | Redis | PostgreSQL |
 | mysql | MySQL | 同一 MySQL | Redis | MySQL |
@@ -297,7 +297,7 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
-4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复；这时故障中的 Task 提交必须照常成功。
+4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external 模式用 `SecurityPlugin::redis()` 共享限流，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
 
 连接地址有两种。默认是宿主 127.0.0.1 上 harness 选定的发布端口。设置 `KXED_DB_OUTAGE_DOCKER_NETWORK=<docker 网络名>` 时，容器接入该网络并用 `--ip` 固定地址（从网段第 64 个主机地址起递增分配，不复用；`docker start` 会给未固定地址的容器换 IP），进程直接连容器地址与服务端口，不经端口代理与 DNAT。直连模式要求 harness 运行在能路由到该网络的 Linux network namespace 里，例如 Docker 主机或 VM 的 host 网络。
 
