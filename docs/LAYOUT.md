@@ -174,7 +174,9 @@ crates/core/src/
   execution.rs             ExecutionOrigin 执行来源标记
   http_limit.rs            HttpBodyLimit：facade 注入的核心 HTTP 请求体上限，供 plugin 做启动期校验
   kind.rs                  跨 crate kind 识别 helper
+  push_error.rs            PushError：AppCtxPush::push 的失败分类
   topology.rs              ProcessTopology：本进程是否处于集群，只升不降，供进程内状态做 N>1 自诊断
+  trace.rs                 TraceContext 跨进程 trace 上下文与 facade 注入的 current/instrument hook
   wire.rs                  Uid 与 Reject 投递基元
   wire_shape.rs            WireShape 登记表：宏为 Task、dispatch、Event、Resident 登记的 identity、version 与形状指纹
   lib.rs                   curated public exports
@@ -334,6 +336,7 @@ crates/kxed/src/
   events.rs                Event websocket frame、push 与 broadcast 适配
   fuzz_entry.rs            `fuzz` feature 下转调入站 request id 与 traceparent 解析
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
+  limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
   logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
   plugins.rs               official plugin package 的 feature-gated re-export
