@@ -8,14 +8,7 @@ pub(super) fn record_error<T>(
     result: &Result<Result<T, TaskStoreError>, Elapsed>,
 ) -> Option<TaskStoreError> {
     match result {
-        Ok(Err(error))
-            if !matches!(
-                error,
-                TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-            ) =>
-        {
-            Some(*error)
-        }
+        Ok(Err(error)) if !error.is_transient() => Some(*error),
         _ => None,
     }
 }

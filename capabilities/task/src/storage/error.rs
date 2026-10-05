@@ -46,4 +46,9 @@ impl TaskStoreError {
     pub fn may_have_committed(&self) -> bool {
         matches!(self, Self::CommitUnknown(_) | Self::CronCommitUnknown(_))
     }
+
+    /// 后台循环按退避重试、不归到单条记录的结果：可重试错误加上 Task 写入的确认丢失。
+    pub(crate) fn is_transient(&self) -> bool {
+        self.is_retryable() || matches!(self, Self::CommitUnknown(_))
+    }
 }

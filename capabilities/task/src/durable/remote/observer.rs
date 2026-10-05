@@ -1,7 +1,7 @@
 use crate::durable::envelope::Envelope;
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
-use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError};
+use crate::storage::{TaskLease, TaskLeaseSnapshot, TaskStore};
 use crate::{RemoteExecuteRequest, TaskMode, TaskStatus};
 use std::future::{poll_fn, Future};
 use std::sync::{Arc, Mutex};
@@ -51,10 +51,8 @@ impl RemoteLease {
                     .record_storage_error(StorageOperation::Inspect);
                 // 记录损坏或配置错误重读也不会变：当作租约已失，交还同一 attempt 只会让同一接收端反复失败。
                 return match response {
-                    Err(_)
-                    | Ok(Err(TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_))) => {
-                        Observed::Unknown
-                    }
+                    Err(_) => Observed::Unknown,
+                    Ok(Err(error)) if error.is_transient() => Observed::Unknown,
                     _ => Observed::Lost,
                 };
             }

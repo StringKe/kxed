@@ -46,7 +46,7 @@ impl SqlTaskStore {
                 return settle(
                     batch
                         .into_iter()
-                        .map(|write| rejected(write, error.clone()))
+                        .map(|write| rejected(write, error))
                         .collect(),
                     Commit::RolledBack,
                 );

@@ -168,14 +168,15 @@ async fn wait_for_eligible_remotes(fabric: &FabricHandle, min_remote: usize, tim
     }
 }
 
-/// 读取失败不产生 Task outcome。单次读取超时返回的 `Unavailable` 按合同重读，持续失败由调用方的总时限暴露。
+/// 读取失败不产生 Task outcome。单次读取超时返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
 async fn settled<T: kxed_task::TaskSpec>(
     handle: &kxed_task::TaskHandle<T>,
 ) -> kxed_task::TaskResult<T> {
+    use kxed_task::storage::TaskStoreError;
     loop {
         match handle.result().await {
             Err(kxed_task::ResultReadError::Storage(
-                kxed_task::storage::TaskStoreError::Unavailable,
+                TaskStoreError::Unavailable | TaskStoreError::Overloaded,
             )) => {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }

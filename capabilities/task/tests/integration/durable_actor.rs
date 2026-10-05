@@ -17,7 +17,10 @@ async fn first_occurrence<T: TaskSpec>(handle: &kxed_task::CronHandle<T>) -> Cro
         loop {
             match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
                 Ok(mut records) if !records.is_empty() => return records.remove(0),
-                Ok(_) | Err(CronReadError::Storage(TaskStoreError::Unavailable)) => {}
+                Ok(_)
+                | Err(CronReadError::Storage(
+                    TaskStoreError::Unavailable | TaskStoreError::Overloaded,
+                )) => {}
                 Err(error) => panic!("{error:?}"),
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

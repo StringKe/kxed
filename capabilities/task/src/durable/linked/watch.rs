@@ -197,8 +197,9 @@ fn retry(
     error: TaskStoreError,
 ) -> Result<(), TaskStoreError> {
     shared.metrics.record_storage_error(operation);
-    match error {
-        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => Ok(()),
-        other => Err(other),
+    if error.is_transient() {
+        Ok(())
+    } else {
+        Err(error)
     }
 }

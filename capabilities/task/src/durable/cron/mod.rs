@@ -70,7 +70,11 @@ pub(super) async fn tick(
         )
         .await
         {
-            Err(error @ (TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_))) => {
+            Err(
+                error @ (TaskStoreError::Unavailable
+                | TaskStoreError::Overloaded
+                | TaskStoreError::CronCommitUnknown(_)),
+            ) => {
                 transient.get_or_insert(error);
                 consecutive += 1;
                 if consecutive >= 2 {

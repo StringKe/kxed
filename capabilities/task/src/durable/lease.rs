@@ -114,10 +114,7 @@ impl ExecutionLease {
 
     fn record_failure<T>(&self, result: &Result<T, TaskStoreError>) {
         if let Err(error) = result {
-            if !matches!(
-                error,
-                TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-            ) {
+            if !error.is_transient() {
                 *self
                     .failure
                     .lock()
@@ -141,13 +138,10 @@ impl ExecutionLease {
         if !matches!(response, Ok(Ok(_))) {
             self.metrics.record_storage_error(StorageOperation::Renew);
         }
-        let transient = matches!(
-            response,
-            Err(_)
-                | Ok(Err(
-                    TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-                ))
-        );
+        let transient = match &response {
+            Err(_) => true,
+            Ok(result) => result.as_ref().is_err_and(TaskStoreError::is_transient),
+        };
         if matches!(response, Ok(Ok(true))) && self.is_live() {
             *self
                 .deadline
@@ -270,13 +264,10 @@ impl ExecutionLease {
                 *locked(&self.envelope) = next;
                 return true;
             }
-            let transient = matches!(
-                response,
-                Err(_)
-                    | Ok(Err(
-                        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-                    ))
-            );
+            let transient = match &response {
+                Err(_) => true,
+                Ok(result) => result.as_ref().is_err_and(TaskStoreError::is_transient),
+            };
             uncertain |= transient || matches!(response, Ok(Ok(true)));
             if !transient || self.revoked.is_cancelled() {
                 break;

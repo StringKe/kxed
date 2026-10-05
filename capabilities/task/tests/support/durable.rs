@@ -77,7 +77,9 @@ pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             match handle.result().await {
-                Err(ResultReadError::Storage(TaskStoreError::Unavailable)) => {
+                Err(ResultReadError::Storage(
+                    TaskStoreError::Unavailable | TaskStoreError::Overloaded,
+                )) => {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
                 result => return result,

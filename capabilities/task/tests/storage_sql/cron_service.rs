@@ -37,7 +37,10 @@ pub(super) async fn wait_occurrences<T: TaskSpec>(
         loop {
             match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
                 Ok(records) if records.len() >= count => return records,
-                Ok(_) | Err(CronReadError::Storage(TaskStoreError::Unavailable)) => {}
+                Ok(_)
+                | Err(CronReadError::Storage(
+                    TaskStoreError::Unavailable | TaskStoreError::Overloaded,
+                )) => {}
                 Err(error) => panic!("{error:?}"),
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

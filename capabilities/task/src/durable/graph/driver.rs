@@ -116,7 +116,7 @@ async fn execute(
         },
         completed = root.lease.guard(root.clone().execute()) => match completed {
             Some(Ok(outcome)) => Ok(Some(outcome)),
-            Some(Err(TaskStoreError::Unavailable)) | None => Ok(None),
+            Some(Err(TaskStoreError::Unavailable | TaskStoreError::Overloaded)) | None => Ok(None),
             Some(Err(error)) => Err(error),
         },
     }
@@ -194,10 +194,7 @@ fn storage_error<T>(
 ) -> Result<(), TaskStoreError> {
     root.shared.metrics.record_storage_error(operation);
     if let Ok(Err(error)) = result {
-        if !matches!(
-            error,
-            TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-        ) {
+        if !error.is_transient() {
             return Err(error);
         }
     }

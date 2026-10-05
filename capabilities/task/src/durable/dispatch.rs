@@ -213,7 +213,7 @@ pub(super) async fn run(
                             },
                             Err(error) => {
                                 shared.metrics.record_storage_error(StorageOperation::Claim);
-                                if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
+                                if !error.is_transient() {
                                     tracing::error!(%error, graph, "durable Task claim failed on a non-transient storage error; the dispatcher stops");
                                     drop(pending);
                                     held.release().await;
@@ -243,7 +243,7 @@ pub(super) async fn run(
                                 rejections.warn(id, error);
                             },
                             // 检查点在整段租期内只得到瞬时失败，记录已释放：立即重领只会再次失败，这条 lane 按存储退避。
-                            Err(TaskStoreError::Unavailable) => {
+                            Err(TaskStoreError::Unavailable | TaskStoreError::Overloaded) => {
                                 let lane = usize::from(graph);
                                 backoff_until[lane] = Instant::now() + shared.settings.storage_retry_backoff();
                                 next_claim[lane] = backoff_until[lane];
@@ -261,7 +261,7 @@ pub(super) async fn run(
                             shared.metrics.record_storage_error(StorageOperation::Prune);
                         }
                         if let Err(error) = &result {
-                            if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
+                            if !error.is_transient() {
                                 let error = *error;
                                 drop(pending);
                                 held.release().await;
@@ -280,7 +280,7 @@ pub(super) async fn run(
                         next_cron = Instant::now() + shared.settings.storage_poll_interval;
                         if let Err(error) = result {
                             shared.metrics.record_storage_error(StorageOperation::Cron);
-                            next_cron = Instant::now() + if matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
+                            next_cron = Instant::now() + if matches!(error, TaskStoreError::Unavailable | TaskStoreError::Overloaded | TaskStoreError::CronCommitUnknown(_)) {
                                 shared.settings.storage_retry_backoff()
                             } else {
                                 // 能读出 (id, incarnation) 的损坏行已由 store 按行上报；到这里的错误定位不到单条计划，本机 Cron 按租期退避后重扫。

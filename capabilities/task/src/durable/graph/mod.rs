@@ -119,10 +119,7 @@ impl GraphExecution {
                     self.shared
                         .metrics
                         .record_storage_error(StorageOperation::Graph);
-                    if !matches!(
-                        error,
-                        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
-                    ) {
+                    if !error.is_transient() {
                         return Err(self.fail(error));
                     }
                 }
