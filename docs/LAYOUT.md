@@ -344,7 +344,11 @@ crates/kxed/src/
   lib.rs                   facade public surface
 ```
 
-HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
+HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。
+
+`protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
+
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
 `kxed::prelude` 导出 `TaskContext`（Task handler 上下文）、`CallFailure`、`FailureClass`、`CallRetry`、`DispatchError`，并匿名引入从上下文发起跨能力调用的四个扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`，具名路径仍在 `kxed::` 根下），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 

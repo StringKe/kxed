@@ -129,7 +129,11 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 
 ## 验证与依据
 
-真实后端验证使用独立测试实例，设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`。容器名必须以 `kxed-task-` 开头；测试会 SIGKILL 并重启该容器以验证 AOF，必须串行运行。本机由仓库根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮先 `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` 重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。黑洞用例还需要 `KXED_TEST_NETFILTER_IMAGE`（提供 `iptables` 的本地镜像，用 `docker compose --profile tools build netfilter` 构建 `kxed-test-netfilter:local`），墙钟前跳用例需要 `KXED_TEST_VALKEY_FAKETIME_IMAGE`（`docker compose --profile tools build valkey-faketime` 构建 `kxed-test-valkey-faketime:local`）；变量缺失时用例失败，不打印 UNKNOWN 后通过，`cargo xtask services rounds --kv <redis|valkey>` 开跑前核对两个镜像都已构建。黑洞用例让辅助容器共享该容器的网络命名空间、丢弃 6379 入站包，断言故障中的调用在 `connect_timeout` 加 2s 内失败、规则撤销后同一个 store 在 30s 内恢复。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器同样适用；经 macOS 宿主端口代理连接时，客户端内核看到的是代理而不是丢包，`TCP_USER_TIMEOUT` 路径只在 Linux 宿主直连容器时被覆盖。
+真实后端验证使用独立测试实例，设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER`。容器名必须以 `kxed-task-` 开头；测试会 SIGKILL 并重启该容器以验证 AOF，必须串行运行。本机由仓库根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮先 `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` 重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。
+
+黑洞用例还需要 `KXED_TEST_NETFILTER_IMAGE`（提供 `iptables` 的本地镜像，用 `docker compose --profile tools build netfilter` 构建 `kxed-test-netfilter:local`），墙钟前跳用例需要 `KXED_TEST_VALKEY_FAKETIME_IMAGE`（`docker compose --profile tools build valkey-faketime` 构建 `kxed-test-valkey-faketime:local`）；变量缺失时用例失败，不打印 UNKNOWN 后通过，`cargo xtask services rounds --kv <redis|valkey>` 开跑前核对两个镜像都已构建。
+
+黑洞用例让辅助容器共享该容器的网络命名空间、丢弃 6379 入站包，断言故障中的调用在 `connect_timeout` 加 2s 内失败、规则撤销后同一个 store 在 30s 内恢复。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器同样适用；经 macOS 宿主端口代理连接时，客户端内核看到的是代理而不是丢包，`TCP_USER_TIMEOUT` 路径只在 Linux 宿主直连容器时被覆盖。
 
 ```bash
 cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1
