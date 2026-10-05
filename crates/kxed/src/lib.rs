@@ -10,6 +10,7 @@ pub use metrics;
 pub use serde;
 pub use serde_json;
 pub use tower_http;
+pub use tracing;
 
 /// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：
 /// 只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`。
