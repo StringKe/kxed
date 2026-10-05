@@ -125,7 +125,7 @@
 - `Plugin` 的 `start`、`ready`、`begin_drain`、`drain`、`shutdown` 改为 `-> impl Future<Output = PluginResult> + Send`，实现方写 `async fn`；`PluginFuture` 从 `kxed_core::plugin` 与 `kxed::plugin` 删除。迁移：`fn start<'a>(&'a mut self, ctx) -> PluginFuture<'a> { Box::pin(async move { .. }) }` 改为 `async fn start(&mut self, ctx) -> PluginResult { .. }`。
 - `Running::app_ctx()` 与 `RunningPluginHarness::app_ctx()` 改为 `app() -> &AppCtx`。
 - 删除 `App::events` 与 `kxed::Events`：`#[event]` 与 `#[on]` 声明即校验。`EventPlugin::new()` 与 `EventPlugin::validate()` 不再接收参数。迁移：删去 `.events(|events| { events.register::<E>(); })`。
-- full-backend 示例 `GameRoom` 改为三种消息并把 `version` 抬到 4；external 模式改用 `SecurityPlugin::redis()`（facade feature `security-redis`），限流配额在进程间共享。
+- full-backend 示例 `GameRoom` 改为三种消息并把 `version` 抬到 4。
 - 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（含 `0.0.0.0`、`[::]`）时，在绑定之前做两项检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有配置 `server.management.bind` 时启动失败，后者没有承认键。原先的两条启动 warn 删除，设了承认键时仍记一条 warn。`server.public.enabled = false` 的进程不受影响。迁移：公网监听的进程注册 `SecurityPlugin`（facade feature `security`）或显式设承认键，并把 `server.management.bind` 配到单独端口，健康检查改打 management 端口。
 - `App` 的单值 setter（`on_tcp`、`on_udp`、`tcp_framer`、`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`tcp_bind`、`udp_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）重复调用不再静默覆盖，`start` 返回 `App::<方法> was called more than once`；`metrics_text` 与 `metrics_renderer` 共用一个槽位。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。迁移：每个单值 setter 只调用一次。
 - 依赖 kxed 的应用的根 `[patch.crates-io]` 要多一项 `chitchat = { git = "https://github.com/StringKe/kxed.git" }`，与 `fred`、`sqlx-core` 一起照抄 README「快速开始」；不加时 chitchat 0.13.0 取自 crates.io，多字节字符开头的 gossip key 会让 chitchat task panic。
@@ -266,7 +266,7 @@
 - Auth：jsonwebtoken 改用 plugin 内的 ring `CryptoProvider`（`kxed_plugin_auth::RING_PROVIDER`、`install_crypto_provider()`），`auth`、`auth-session`、`authz` 与 `livecell-fly` 不再编译 aws-lc-rs，构建不再需要 cmake。`kxed_plugin_auth::jsonwebtoken` 的 `encode` 与 `decode` 先安装该后端；直接依赖 jsonwebtoken、在 AuthPlugin 启动前签发 JWT 的应用先调用 `install_crypto_provider()`。
 - 部署：production 下 session cookie 为 `Secure`；代理拓扑的 `server.connections.max_per_source` 设为 4096；EC2 binary 按 revision 安装；nginx、caddy、redis 与 debian 镜像升级。
 - 示例 full-backend 与 plugin-stack 删除手写的提交结局包装，Task 提交错误直接经框架转换成 `AppErr`。504 `commit_unknown` 正文多一个 `message` 字段，`error` 与 `task_id` 不变。
-- 示例 full-backend 的心跳 Cron 改用 `App::cron`，`main` 回到 `App::run()`。
+- 示例 full-backend 的心跳 Cron 改用 `App::cron`，`main` 回到 `App::run()`；external 模式改用 `SecurityPlugin::redis()`（facade feature `security-redis`），限流配额在进程间共享，多进程拓扑上不再触发 `KxedRateLimitProcessLocal`。
 - Fabric writer 把一个批次拷贝进连续缓冲加密后一次 `write_all` 写出，不再使用零拷贝 vectored write。
 - Task：`kxed_task_result_read_total{outcome="expired"}` 也由持久存储路径计数；Redis 回复错位写 error 日志 `Redis reply does not belong to this call`，带 `operation` 与 `expected_nonce`，读返回 `Unavailable`，写返回 `CommitUnknown`。
 - Livecell：事件阶段的 `Unavailable` 不自动重发；mount、只读 query 与 `authorize_query` 的 `Unavailable` 回带 `Retry-After` 的 503。`LiveComponent::query` 的默认实现由 422 改为 404 `component_not_found`。WebSocket 上 Navigate 的目标组件拒绝挂载时只否定这次命令，连接保持。
