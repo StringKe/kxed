@@ -125,6 +125,8 @@ impl Cluster {
             .env("KXED__TASKS__STORAGE__URL", storage)
             .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
             .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")
+            .env("KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
+            .env("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
             .env(
                 "KXED__SERVER__HTTP__BIND",
                 format!("127.0.0.1:{}", node.http),
