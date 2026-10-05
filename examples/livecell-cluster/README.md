@@ -45,7 +45,7 @@ KXED__SERVER__UDP__BIND=127.0.0.1:18187 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18191 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18193 \
 KXED__FABRIC__SEEDS=127.0.0.1:18194 \
-KXED__FABRIC__PLACEMENT__QUORUM=2 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
   target/debug/kxed-example-livecell-cluster
 ```
 
@@ -59,7 +59,7 @@ KXED__SERVER__UDP__BIND=127.0.0.1:18188 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18192 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18194 \
 KXED__FABRIC__SEEDS=127.0.0.1:18193 \
-KXED__FABRIC__PLACEMENT__QUORUM=2 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
   target/debug/kxed-example-livecell-cluster
 ```
 
@@ -68,7 +68,7 @@ KXED__FABRIC__PLACEMENT__QUORUM=2 \
 - `KXED_EXAMPLE_SHARED_DIR` 没有默认值。`src/main.rs` 读不到它就直接退出。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库。
 - 三个 `SERVER` 绑定的默认值是 `127.0.0.1:8080`、`127.0.0.1:9443` 与 `127.0.0.1:9444`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。
 - 两个 `FABRIC` 绑定与 `KXED__FABRIC__SEEDS` 互指，让两个进程发现彼此。
-- `KXED__FABRIC__PLACEMENT__QUORUM=2` 是硬性要求：`fabric.seeds` 非空时 quorum 必须不小于 2，否则被隔离的进程会继续自认 owner，框架在启动期 fail-closed 拒绝。
+- `KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2` 是硬性要求：`fabric.seeds` 非空时必须声明集群规模，放置 quorum 取 `expected_nodes / 2 + 1`，这里是 2；缺它时启动失败，因为 quorum 为 1 时被隔离的进程会继续自认 owner。
 
 浏览器打开 `http://127.0.0.1:18181/` 或 `http://127.0.0.1:18182/` 都能得到一个可用页面，各自由打开它的那个进程持有。
 
