@@ -158,6 +158,29 @@ async fn admissions_wake_only_their_claim_lane_and_frames_without_lanes_wake_all
 }
 
 #[tokio::test]
+async fn relays_forward_the_lane_hint_without_waking_local_claims() {
+    let (signals, mut outbound) = Signals::new();
+    signals.relay(lane(TaskMode::MapReduce));
+    for admitted in &signals.admitted {
+        assert!(!woken(admitted).await);
+    }
+    let recorder = Arc::new(Recorder::default());
+    let producers_done = CancellationToken::new();
+    producers_done.cancel();
+    assert!(matches!(outbound.try_recv(), Ok(Signal::Admitted(1))));
+    signals.relay(lane(TaskMode::MapReduce));
+    forward(outbound, recorder.clone(), producers_done)
+        .await
+        .unwrap();
+    let frames = recorder.0.lock().unwrap().clone();
+    assert_eq!(frames.len(), 1);
+    let (destination, _) = Signals::new();
+    destination.receive(&frames[0]).unwrap();
+    assert!(woken(&destination.admitted[lane(TaskMode::MapReduce)]).await);
+    assert!(!woken(&destination.admitted[lane(TaskMode::Normal)]).await);
+}
+
+#[tokio::test]
 async fn admissions_due_later_do_not_wake_claims() {
     let (signals, mut outbound) = Signals::new();
     let now = crate::durable::envelope::unix_millis(std::time::SystemTime::now()).unwrap();

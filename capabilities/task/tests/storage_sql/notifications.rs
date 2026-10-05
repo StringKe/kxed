@@ -6,6 +6,7 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_task::{
     InstanceTrigger, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
     TaskControlFuture, TaskControlOp, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService,
+    TaskSettings,
 };
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -39,16 +40,29 @@ impl TaskControlAdapter for Link {
     }
 }
 
+fn host_settings(poll: Duration) -> TaskSettings {
+    let mut settings = settings();
+    settings.storage_poll_interval = poll;
+    settings.storage_lease_duration = Duration::from_secs(30);
+    settings.scheduling_enabled = false;
+    settings
+}
+
 async fn host(
     fixture: &DatabaseFixture,
     id: u32,
     link: Arc<Link>,
     poll: Duration,
 ) -> RunningPluginHarness {
-    let mut settings = settings();
-    settings.storage_poll_interval = poll;
-    settings.storage_lease_duration = Duration::from_secs(30);
-    settings.scheduling_enabled = false;
+    host_with(fixture, id, link, host_settings(poll)).await
+}
+
+async fn host_with(
+    fixture: &DatabaseFixture,
+    id: u32,
+    link: Arc<Link>,
+    settings: TaskSettings,
+) -> RunningPluginHarness {
     let mut plugin = TaskPlugin::new(settings)
         .with_storage(Arc::new(fixture.store.clone()))
         .with_control_adapter(link);
@@ -129,6 +143,67 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
         .is_empty());
     source.shutdown().await.unwrap();
     destination.shutdown().await.unwrap();
+}
+
+/// 一条接纳提示只唤醒一个进程；它领满一批后把提示接力给下一个进程，积压不必等存储轮询才被第三个进程领到。
+#[tokio::test]
+async fn full_claims_relay_the_admission_hint_to_the_next_process() {
+    let fixture = DatabaseFixture::new().await;
+    let poll = Duration::from_secs(5);
+    let links: Vec<Arc<Link>> = (0..3).map(|_| Arc::new(Link::default())).collect();
+    let mut hosts = Vec::new();
+    for (id, link) in (1..).zip(&links) {
+        hosts.push(relay_host(&fixture, id, link.clone(), poll).await);
+    }
+    let services: Vec<_> = hosts
+        .iter()
+        .map(|host| host.require_state::<TaskService>().unwrap())
+        .collect();
+    for _ in 0..3 * RELAY_CONCURRENCY {
+        let probe = Probe {
+            wait: true,
+            failures: 0,
+        };
+        services[0]
+            .submit(probe, InstanceTrigger::Now, options())
+            .await
+            .unwrap();
+    }
+    let hint = links[0].captured.lock().unwrap().last().unwrap().clone();
+    *links[1].destination.lock().unwrap() = Arc::downgrade(&services[2]);
+    *links[2].destination.lock().unwrap() = Arc::downgrade(&services[1]);
+    services[1].accept_storage_notification(&hint).unwrap();
+    let states: Vec<_> = hosts
+        .iter()
+        .map(|host| host.require_state::<ProbeState>().unwrap())
+        .collect();
+    tokio::time::timeout(
+        Duration::from_secs(1),
+        until(|| !states[2].attempts.lock().unwrap().is_empty()),
+    )
+    .await
+    .expect("the relayed hint wakes the third process before its storage poll");
+    assert_eq!(states[1].attempts.lock().unwrap().len(), RELAY_CONCURRENCY);
+    for state in &states {
+        state.gate.add_permits(3 * RELAY_CONCURRENCY);
+    }
+    for mut host in hosts {
+        host.shutdown().await.unwrap();
+    }
+}
+
+const RELAY_CONCURRENCY: usize = 4;
+
+async fn relay_host(
+    fixture: &DatabaseFixture,
+    id: u32,
+    link: Arc<Link>,
+    poll: Duration,
+) -> RunningPluginHarness {
+    let mut settings = host_settings(poll);
+    settings.running_concurrency = RELAY_CONCURRENCY;
+    settings.graph_per_root_in_flight = RELAY_CONCURRENCY;
+    host_with(fixture, id, link, settings).await
 }
 
 #[tokio::test]

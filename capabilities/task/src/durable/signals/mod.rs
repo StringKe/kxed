@@ -62,6 +62,12 @@ impl Signals {
         let _ = self.outbound.try_send(Signal::Admitted(lane));
     }
 
+    /// 满批领取后把接纳提示转给下一个进程；被唤醒的进程领满时继续接力，提示条数与积压量成正比。
+    /// 本机已经立即再领，这里不唤醒本机。
+    pub fn relay(&self, lane: usize) {
+        let _ = self.outbound.try_send(Signal::Admitted(lane));
+    }
+
     /// 未到期的任务此刻领取不到，唤醒只会多一次空领取；到期后由存储轮询领取。
     pub fn admitted_due(&self, mode: TaskMode, due_unix_millis: i64) {
         if super::envelope::unix_millis(SystemTime::now()).is_ok_and(|now| due_unix_millis <= now) {
