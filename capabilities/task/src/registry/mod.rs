@@ -1,4 +1,3 @@
-use crate::codec::{decode_bounded, encode_bounded};
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
@@ -7,7 +6,6 @@ use crate::{
     REQUEST_ENVELOPE_OVERHEAD,
 };
 use bytes::Bytes;
-use kxed_core::audit::as_actor;
 use std::any::TypeId;
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -15,12 +13,15 @@ use std::sync::{Arc, RwLock};
 
 mod error;
 mod graph;
+mod normal;
 mod scope;
 mod stored;
 #[cfg(test)]
 mod tests;
 pub use error::TaskRegistrationError;
 use graph::{MapReduceRunner, MapRunner};
+pub(crate) use normal::encode_result;
+use normal::NormalRunner;
 pub(crate) use scope::{ChildSpec, GraphScope};
 
 pub(crate) trait ErasedRunner: Send + Sync {
@@ -83,6 +84,7 @@ struct Registration {
     mode: TaskMode,
     max_input_bytes: usize,
     max_result_bytes: usize,
+    dead_letter: bool,
     runner: Arc<dyn ErasedRunner>,
 }
 
@@ -95,6 +97,7 @@ pub(crate) struct CronTarget {
     pub type_id: TypeId,
     pub max_input_bytes: usize,
     pub max_result_bytes: usize,
+    pub dead_letter: bool,
 }
 
 #[derive(Default)]
@@ -159,6 +162,9 @@ impl Registry {
         {
             return Err(TaskRegistrationError::ChildTypeMismatch { kind: C::KIND });
         }
+        if entry.dead_letter {
+            return Err(TaskRegistrationError::DeadLetterNotNormal { kind: C::KIND });
+        }
         Ok(entry.runner.clone())
     }
 
@@ -196,6 +202,7 @@ impl Registry {
                 mode: expected,
                 max_input_bytes: T::MAX_ENCODED_INPUT_BYTES,
                 max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
+                dead_letter: T::DEAD_LETTER,
                 runner,
             },
         );
@@ -222,6 +229,7 @@ impl Registry {
             type_id: entry.type_id,
             max_input_bytes: entry.max_input_bytes,
             max_result_bytes: entry.max_result_bytes,
+            dead_letter: entry.dead_letter,
         })
     }
 
@@ -277,60 +285,9 @@ fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
     {
         return Err(TaskRegistrationError::InvalidResultLimit { kind: T::KIND });
     }
+    // child 由图生命周期结算并计入图报告，不进死信；图 root 只有一次 attempt。
+    if T::DEAD_LETTER && T::MODE != TaskMode::Normal {
+        return Err(TaskRegistrationError::DeadLetterNotNormal { kind: T::KIND });
+    }
     Ok(())
-}
-
-struct NormalRunner<T>(PhantomData<T>);
-
-impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
-    fn mode(&self) -> TaskMode {
-        TaskMode::Normal
-    }
-
-    fn identity(&self) -> &'static str {
-        T::IDENTITY
-    }
-
-    fn version(&self) -> u32 {
-        T::VERSION
-    }
-
-    /// 解不开的错误交给 `RetryPolicy` 决定，不凭猜测把它标成永久失败。
-    fn business_retryable(&self, error: &[u8]) -> bool {
-        match decode_bounded::<T::Error>(error) {
-            Ok(error) => T::is_retryable(&error),
-            Err(_) => true,
-        }
-    }
-
-    fn execute_normal(
-        &self,
-        payload: Bytes,
-        context: TaskContext,
-        result_limit: usize,
-    ) -> TaskFuture<'static, Execution> {
-        Box::pin(async move {
-            let task: T = match decode_bounded(&payload) {
-                Ok(task) => task,
-                Err(_) => return Execution::Codec,
-            };
-            let actor = context.actor().clone();
-            match as_actor(actor, async move { task.run(context).await }).await {
-                Ok(output) => encode_result(&output, result_limit, Execution::Success),
-                Err(error) => encode_result(&error, result_limit, Execution::Business),
-            }
-        })
-    }
-}
-
-pub(crate) fn encode_result<T: serde::Serialize>(
-    value: &T,
-    limit: usize,
-    success: impl FnOnce(Bytes) -> Execution,
-) -> Execution {
-    match encode_bounded(value, limit) {
-        Ok(bytes) => success(bytes),
-        Err(postcard::Error::SerializeBufferFull) => Execution::ResultTooLarge,
-        Err(_) => Execution::Codec,
-    }
 }

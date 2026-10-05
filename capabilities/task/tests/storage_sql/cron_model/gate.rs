@@ -1,11 +1,12 @@
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
-    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
-    GraphMapCheckpoint, GraphProgress, GraphStore, Inspection, StoredCronOccurrence,
-    StoredCronSchedule, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
-    TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore, DeadLetterScan,
+    DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery,
+    GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore, Inspection,
+    StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph, StoredGraphChild,
+    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore,
+    TaskStoreError,
 };
 use kxed_task::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use std::sync::{Arc, Mutex};
@@ -250,5 +251,28 @@ impl TaskStore for GateStore {
     }
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         self.inner.clock()
+    }
+}
+
+impl DeadLetterStore for GateStore {
+    fn list_dead(
+        &self,
+        scan: DeadLetterScan,
+    ) -> TaskFuture<'_, Result<Vec<StoredDeadLetter>, TaskStoreError>> {
+        self.inner.list_dead(scan)
+    }
+    fn requeue_dead(
+        &self,
+        id: TaskId,
+        replacement: TaskAdmission,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.requeue_dead(id, replacement)
+    }
+    fn purge_dead(
+        &self,
+        ids: Vec<TaskId>,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        self.inner.purge_dead(ids, actor)
     }
 }

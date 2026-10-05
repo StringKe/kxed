@@ -2,6 +2,7 @@ use super::Ran;
 use crate::codec::encode_bounded;
 use crate::durable::envelope::MAX_UNEXPLAINED_CLAIMS;
 use crate::durable::failure::record_error;
+use crate::durable::finish::persisted;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
@@ -15,6 +16,7 @@ pub(super) async fn record(
     store: &dyn TaskStore,
     token: TaskLease,
     task_type: &StoredTaskType,
+    dead_letter: bool,
 ) -> Result<Ran, TaskStoreError> {
     let deadline = shared.settings.control_deadline;
     let held = tokio::time::timeout(deadline, store.hold_unexplained(token)).await;
@@ -33,7 +35,8 @@ pub(super) async fn record(
     };
     let wire = encode_bounded(&unreadable, MIN_ENCODED_RESULT_BYTES)
         .map_err(|_| TaskStoreError::CorruptRecord)?;
-    let finish = store.finish(token, TaskStatus::Failed, wire, shared.settings.result_ttl);
+    let (status, retention) = persisted(TaskStatus::Failed, dead_letter, &shared.settings);
+    let finish = store.finish(token, status, wire, retention);
     let result = tokio::time::timeout(deadline, finish).await;
     match result {
         Ok(Ok(true)) => {

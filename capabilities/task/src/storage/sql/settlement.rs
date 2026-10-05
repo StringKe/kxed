@@ -31,7 +31,7 @@ impl SqlTaskStore {
         if !status.is_terminal() || result.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::InvalidRecord);
         }
-        Ok(Query::update()
+        let mut statement = Query::update()
             .table(TABLE)
             .value("state", record::code(status))
             .value("result", result.to_vec())
@@ -39,7 +39,11 @@ impl SqlTaskStore {
             .value("lease_until", 0_i64)
             .value("expires", self.now().add(retention))
             .values(self.audit.updated(by))
-            .to_owned())
+            .to_owned();
+        if status == TaskStatus::Dead {
+            statement.value("dead_unix_millis", self.now());
+        }
+        Ok(statement)
     }
 
     pub(super) async fn finish_record(
@@ -226,7 +230,7 @@ impl SqlTaskStore {
         let expired = self
             .scope()
             .add(Expr::col("format_version").eq(FORMAT))
-            .add(Expr::col("state").is_in(6_i64..11))
+            .add(Expr::col("state").is_in(record::TERMINAL_STATES))
             .add(Expr::col("expires").lte(self.now().sub(grace)))
             .add(Expr::cust(RETAINED))
             .add(Expr::exists(self.graph_child_link()).not());

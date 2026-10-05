@@ -216,6 +216,7 @@ pub(super) fn status(code: u8) -> Result<TaskStatus, TaskStoreError> {
         8 => Ok(TaskStatus::Cancelled),
         9 => Ok(TaskStatus::DeadlineExceeded),
         10 => Ok(TaskStatus::Lost),
+        11 => Ok(TaskStatus::Dead),
         _ => Err(TaskStoreError::CorruptRecord),
     }
 }
@@ -233,6 +234,7 @@ pub(super) fn code(status: TaskStatus) -> u8 {
         TaskStatus::Cancelled => 8,
         TaskStatus::DeadlineExceeded => 9,
         TaskStatus::Lost => 10,
+        TaskStatus::Dead => 11,
     }
 }
 

@@ -12,6 +12,7 @@ mod config;
 mod connection;
 mod cron;
 mod cron_record;
+mod dead;
 mod graph;
 mod graph_record;
 mod inspection;

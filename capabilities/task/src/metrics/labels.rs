@@ -7,12 +7,13 @@ use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 
 pub(super) const MODES: [&str; 3] = ["normal", "map", "map_reduce"];
 pub(super) const TRIGGERS: [&str; 4] = ["now", "at", "after", "cron"];
-pub(super) const TERMINALS: [&str; 5] = [
+pub(super) const TERMINALS: [&str; 6] = [
     "succeeded",
     "failed",
     "cancelled",
     "deadline_exceeded",
     "lost",
+    "dead",
 ];
 pub(super) const REJECT_REASONS: [&str; 14] = [
     "closed",
@@ -67,6 +68,7 @@ pub(super) fn status_index(status: TaskStatus) -> Option<usize> {
         TaskStatus::Cancelled => 2,
         TaskStatus::DeadlineExceeded => 3,
         TaskStatus::Lost => 4,
+        TaskStatus::Dead => 5,
         _ => return None,
     })
 }

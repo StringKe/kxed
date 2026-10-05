@@ -183,8 +183,9 @@ fn cron_and_outcome_wire_contracts_are_separate_and_bounded() {
         TaskStatus::Cancelled,
         TaskStatus::DeadlineExceeded,
         TaskStatus::Lost,
+        TaskStatus::Dead,
     ];
-    assert_eq!(statuses.len(), 11);
+    assert_eq!(statuses.len(), 12);
 }
 
 macro_rules! spec {

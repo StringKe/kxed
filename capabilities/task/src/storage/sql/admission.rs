@@ -76,7 +76,7 @@ impl SqlTaskStore {
         let expired = Cond::all()
             .add(self.scope())
             .add(Expr::col("format_version").eq(FORMAT))
-            .add(Expr::col("state").is_in(6_i64..11))
+            .add(Expr::col("state").is_in(super::record::TERMINAL_STATES))
             .add(Expr::col("expires").lte(self.now()))
             .add(Expr::exists(self.graph_child_link()).not());
         if let Some(key) = task.idempotency {

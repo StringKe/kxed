@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 mod error;
+mod validate;
 pub use error::{TaskSettingRule, TaskSettingsError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,6 +20,8 @@ pub struct TaskSettings {
     pub result_items: usize,
     pub result_bytes: usize,
     pub result_ttl: Duration,
+    /// 死信记录的保留期，到期后由与终态结果相同的回收路径删除。
+    pub dead_letter_retention: Duration,
     pub idempotency_items: usize,
     pub idempotency_key_bytes: usize,
     pub cron_schedules: usize,
@@ -70,6 +73,7 @@ impl Default for TaskSettings {
             result_items: 4_096,
             result_bytes: 128 * 1_024 * 1_024,
             result_ttl: Duration::from_secs(5 * 60),
+            dead_letter_retention: Duration::from_secs(7 * 24 * 60 * 60),
             idempotency_items: 4_096,
             idempotency_key_bytes: 1_024 * 1_024,
             cron_schedules: 1_024,
@@ -103,203 +107,4 @@ impl TaskSettings {
     pub(crate) fn storage_retry_backoff(&self) -> Duration {
         self.storage_poll_interval.min(self.control_deadline)
     }
-
-    pub fn validate(&self) -> Result<(), TaskSettingsError> {
-        for (field, value) in [
-            ("ready_items", self.ready_items),
-            ("ready_bytes", self.ready_bytes),
-            ("scheduled_items", self.scheduled_items),
-            ("scheduled_bytes", self.scheduled_bytes),
-            ("running_concurrency", self.running_concurrency),
-            ("result_items", self.result_items),
-            ("result_bytes", self.result_bytes),
-            ("idempotency_items", self.idempotency_items),
-            ("idempotency_key_bytes", self.idempotency_key_bytes),
-            ("cron_schedules", self.cron_schedules),
-            ("cron_occurrences", self.cron_occurrences),
-            ("graph_child_items", self.graph_child_items),
-            ("graph_child_payload_bytes", self.graph_child_payload_bytes),
-            ("graph_child_result_items", self.graph_child_result_items),
-            ("graph_child_result_bytes", self.graph_child_result_bytes),
-            ("graph_per_root_children", self.graph_per_root_children),
-            ("graph_per_root_in_flight", self.graph_per_root_in_flight),
-            ("graph_per_root_bytes", self.graph_per_root_bytes),
-            ("graph_total_bytes", self.graph_total_bytes),
-            ("graph_reorder_window", self.graph_reorder_window),
-        ] {
-            if value == 0
-                || value > tokio::sync::Semaphore::MAX_PERMITS
-                || value > u32::MAX as usize
-            {
-                return Err(TaskSettingsError::bound(field, PERMIT_RANGE));
-            }
-        }
-        if self.remote_running_concurrency.is_some_and(|value| {
-            value == 0 || value > tokio::sync::Semaphore::MAX_PERMITS || value > u32::MAX as usize
-        }) {
-            return Err(TaskSettingsError::bound(
-                "remote_running_concurrency",
-                PERMIT_RANGE,
-            ));
-        }
-        for (field, value) in [
-            ("cron_schedules", self.cron_schedules),
-            ("cron_occurrences", self.cron_occurrences),
-        ] {
-            if value > 1_024 {
-                return Err(TaskSettingsError::bound(field, "must not exceed 1024"));
-            }
-        }
-        for (field, value) in [
-            ("cron_scan_limit", self.cron_scan_limit),
-            ("cron_catch_up_limit", self.cron_catch_up_limit),
-            ("cron_transfer_limit", self.cron_transfer_limit),
-        ] {
-            if !(1..=32).contains(&value) {
-                return Err(TaskSettingsError::bound(field, "must be in 1..=32"));
-            }
-        }
-        self.validate_durations()?;
-        self.validate_relationships()
-    }
-
-    fn validate_durations(&self) -> Result<(), TaskSettingsError> {
-        let now = std::time::Instant::now();
-        for (field, value) in [
-            ("scheduled_horizon", self.scheduled_horizon),
-            ("result_ttl", self.result_ttl),
-            ("admission_deadline", self.admission_deadline),
-            ("control_deadline", self.control_deadline),
-            ("cron_resume_fence", self.cron_resume_fence),
-            ("remote_execute_deadline", self.remote_execute_deadline),
-            ("storage_lease_duration", self.storage_lease_duration),
-            ("storage_poll_interval", self.storage_poll_interval),
-            ("storage_startup_deadline", self.storage_startup_deadline),
-        ] {
-            if value.is_zero() || now.checked_add(value).is_none() {
-                return Err(TaskSettingsError::bound(field, DEADLINE_RANGE));
-            }
-        }
-        if std::time::SystemTime::now()
-            .checked_add(self.scheduled_horizon)
-            .is_none()
-        {
-            return Err(TaskSettingsError::bound(
-                "scheduled_horizon",
-                DEADLINE_RANGE,
-            ));
-        }
-        const DAY: Duration = Duration::from_secs(24 * 60 * 60);
-        for (field, value, limit, text) in [
-            (
-                "storage_startup_deadline",
-                self.storage_startup_deadline,
-                Duration::from_secs(300),
-                "must not exceed 300s",
-            ),
-            ("result_ttl", self.result_ttl, DAY, "must not exceed 24h"),
-            (
-                "remote_execute_deadline",
-                self.remote_execute_deadline,
-                DAY,
-                "must not exceed 24h",
-            ),
-            (
-                "storage_lease_duration",
-                self.storage_lease_duration,
-                DAY,
-                "must not exceed 24h",
-            ),
-        ] {
-            if value > limit {
-                return Err(TaskSettingsError::bound(field, text));
-            }
-        }
-        if self.cron_resume_fence < Duration::from_secs(1) {
-            return Err(TaskSettingsError::bound(
-                "cron_resume_fence",
-                "must be at least 1s",
-            ));
-        }
-        if self.storage_lease_duration.as_millis() == 0 {
-            return Err(TaskSettingsError::bound(
-                "storage_lease_duration",
-                "must be at least 1ms",
-            ));
-        }
-        if self.storage_poll_interval > self.storage_lease_duration / 3 {
-            return Err(TaskSettingsError::related(
-                "storage_poll_interval",
-                TaskSettingRule::NotAboveThirdOf("storage_lease_duration"),
-            ));
-        }
-        Ok(())
-    }
-
-    fn validate_relationships(&self) -> Result<(), TaskSettingsError> {
-        use TaskSettingRule::{NotAbove, NotBelow};
-        for (holds, field, rule) in [
-            (
-                self.graph_per_root_children <= self.graph_child_items,
-                "graph_per_root_children",
-                NotAbove("graph_child_items"),
-            ),
-            (
-                self.graph_per_root_in_flight <= self.graph_per_root_children,
-                "graph_per_root_in_flight",
-                NotAbove("graph_per_root_children"),
-            ),
-            (
-                self.graph_per_root_in_flight <= self.running_concurrency,
-                "graph_per_root_in_flight",
-                NotAbove("running_concurrency"),
-            ),
-            (
-                self.graph_reorder_window >= self.graph_per_root_in_flight,
-                "graph_reorder_window",
-                NotBelow("graph_per_root_in_flight"),
-            ),
-            (
-                self.graph_reorder_window <= self.graph_per_root_children,
-                "graph_reorder_window",
-                NotAbove("graph_per_root_children"),
-            ),
-            (
-                self.graph_per_root_bytes <= self.graph_total_bytes,
-                "graph_per_root_bytes",
-                NotAbove("graph_total_bytes"),
-            ),
-            (
-                self.graph_child_payload_bytes <= self.graph_total_bytes,
-                "graph_child_payload_bytes",
-                NotAbove("graph_total_bytes"),
-            ),
-            (
-                self.graph_child_result_bytes <= self.graph_total_bytes,
-                "graph_child_result_bytes",
-                NotAbove("graph_total_bytes"),
-            ),
-        ] {
-            if !holds {
-                return Err(TaskSettingsError::related(field, rule));
-            }
-        }
-        Ok(())
-    }
-
-    /// 持久存储额外要求：单次控制操作必须在 lease 的三分之一内结束，否则续租来不及就会被别的进程领走。
-    /// 带持久存储启动的宿主应在读取配置时一并调用，把错误留在配置阶段。
-    pub fn validate_durable(&self) -> Result<(), TaskSettingsError> {
-        self.validate()?;
-        if self.control_deadline > self.storage_lease_duration / 3 {
-            return Err(TaskSettingsError::related(
-                "control_deadline",
-                TaskSettingRule::NotAboveThirdOf("storage_lease_duration"),
-            ));
-        }
-        Ok(())
-    }
 }
-
-const PERMIT_RANGE: &str = "must be in 1..=u32::MAX";
-const DEADLINE_RANGE: &str = "must be non-zero and representable as a deadline";

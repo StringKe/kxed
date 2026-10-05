@@ -1,5 +1,6 @@
 use super::envelope::{due_instant, system_instant, Envelope, MAX_TAKEOVERS};
 use super::failure::{record_error, release};
+use super::finish::persisted;
 use super::ExecutionLease;
 use crate::codec::encode_bounded;
 use crate::entry::{StoredOutcome, StoredResult};
@@ -40,7 +41,10 @@ pub(super) fn run(
         let interpreted = match interpret(&registry, &record) {
             Err(TaskStoreError::CorruptRecord) => {
                 let task_type = &record.admission.task_type;
-                return unexplained::record(&shared, &*store, token, task_type).await;
+                let dead_letter = registry
+                    .cron_target(task_type.kind, &task_type.identity, task_type.version)
+                    .is_some_and(|target| target.dead_letter);
+                return unexplained::record(&shared, &*store, token, task_type, dead_letter).await;
             }
             interpreted => interpreted?,
         };
@@ -153,7 +157,9 @@ impl Job {
                 outcome: StoredOutcome::Lost,
             };
             let wire = encode_bounded(&lost, envelope.result_limit).unwrap_or_default();
-            let finish = store.finish(token, TaskStatus::Lost, wire, shared.settings.result_ttl);
+            let (status, retention) =
+                persisted(TaskStatus::Lost, target.dead_letter, &shared.settings);
+            let finish = store.finish(token, status, wire, retention);
             lease.revoke();
             let result = tokio::time::timeout(shared.settings.control_deadline, finish).await;
             return match result {
@@ -161,7 +167,7 @@ impl Job {
                     let mode = envelope.mode;
                     shared
                         .metrics
-                        .record_settled(mode, TaskStatus::Lost, claimed_at.elapsed());
+                        .record_settled(mode, status, claimed_at.elapsed());
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                     Ok(Ran::Settled)
                 }
@@ -187,6 +193,7 @@ impl Job {
             .await;
         }
         let attempt = envelope.attempt;
+        let dead_letter = target.dead_letter;
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
             kind: declaration.kind,
@@ -218,6 +225,7 @@ impl Job {
             shared,
             entry: admitted.entry,
             lease,
+            dead_letter,
         };
         settle(&owned, &signals).await
     }

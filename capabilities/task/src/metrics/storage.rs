@@ -16,10 +16,11 @@ pub(crate) enum StorageOperation {
     Graph,
     Cancel,
     Health,
+    DeadLetter,
     Record,
 }
 
-const OPERATIONS: [&str; 12] = [
+const OPERATIONS: [&str; 13] = [
     "claim",
     "renew",
     "checkpoint",
@@ -31,6 +32,7 @@ const OPERATIONS: [&str; 12] = [
     "graph",
     "cancel",
     "health",
+    "dead_letter",
     "record",
 ];
 
@@ -41,9 +43,9 @@ const DIRECTIONS: [&str; 2] = ["forward", "backward"];
 
 #[derive(Default)]
 pub(super) struct StorageMetrics {
-    errors: [AtomicU64; 12],
-    successes: [AtomicU64; 12],
-    nanos: [AtomicU64; 12],
+    errors: [AtomicU64; OPERATIONS.len()],
+    successes: [AtomicU64; OPERATIONS.len()],
+    nanos: [AtomicU64; OPERATIONS.len()],
     unexplained: [AtomicU64; 2],
     clock_jumps: [AtomicU64; 2],
     clock_offset_millis: AtomicI64,

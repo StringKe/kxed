@@ -29,7 +29,10 @@ impl SqlTaskStore {
             .cond_where(
                 Cond::any()
                     .add(Expr::col(("graph_root", "format_version")).ne(super::super::FORMAT))
-                    .add(Expr::col(("graph_root", "state")).is_not_in(6_i64..11))
+                    .add(
+                        Expr::col(("graph_root", "state"))
+                            .is_not_in(super::super::record::TERMINAL_STATES),
+                    )
                     .add(Expr::col(("graph_root", "expires")).gt(self.now())),
             )
             .to_owned()

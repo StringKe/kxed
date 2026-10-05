@@ -36,8 +36,17 @@ const FORMAT_INDEX: Index = Index {
     ..Index::new("kxed_task_other_format", "namespace")
 };
 
+/// 死信列表按死信时刻翻页；部分索引只收录死信行，不支持部分索引的数据库靠前导 `state` 列定位。
+const DEAD_INDEX: Index = Index {
+    only: Some(DEAD),
+    ..Index::new("kxed_task_dead", "namespace, state, dead_unix_millis, id")
+};
+
+/// 字面量须与死信状态码相同；死信查询带上这条字面谓词才能使用死信索引。
+pub(super) const DEAD: &str = "state = 11";
+
 /// 晚于其余索引加入的索引，在已有表上逐个补建。
-const ADDED_INDEXES: [&Index; 2] = [&LEASE_INDEX, &FORMAT_INDEX];
+const ADDED_INDEXES: [&Index; 3] = [&LEASE_INDEX, &FORMAT_INDEX, &DEAD_INDEX];
 
 fn builds(driver: &dyn Driver, index: &Index) -> bool {
     !index.partial_only || driver.partial_indexes()
@@ -53,10 +62,11 @@ pub(super) async fn initialize(
     if catalog.complete() {
         return Ok(());
     }
+    // 后加索引可能建在后加列上，缺列时索引留给迁移事务在补列之后建。
     if catalog.objects
+        && catalog.missing.is_empty()
         && !catalog.indexes.is_empty()
         && concurrent::add(database, driver, kind).await?
-        && catalog.missing.is_empty()
     {
         return Ok(());
     }
@@ -85,7 +95,7 @@ pub(super) async fn initialize(
     transaction
         .commit()
         .await
-        .map_err(crate::storage::backend::unavailable)
+        .map_err(|error| super::acquire::acquire_or_unavailable(database, error))
 }
 
 async fn execute(transaction: &DatabaseTransaction, statement: &str) -> Result<(), TaskStoreError> {
@@ -109,12 +119,13 @@ async fn migrate_all(
         migrate(database, driver, kind).await?;
         super::cron::schema::migrate(database, driver, kind).await?;
         super::graph::schema::migrate(database, driver, kind).await?;
+        columns::add(database, driver, kind, &catalog.missing).await?;
     } else {
+        columns::add(database, driver, kind, &catalog.missing).await?;
         for index in &catalog.indexes {
             add_index(database, driver, kind, index).await?;
         }
     }
-    columns::add(database, driver, kind, &catalog.missing).await?;
     if catalog::inspect(database, driver, kind).await?.complete() {
         Ok(())
     } else {
@@ -149,6 +160,7 @@ async fn migrate(
         },
         LEASE_INDEX,
         FORMAT_INDEX,
+        DEAD_INDEX,
     ]
     .into_iter()
     .filter(|index| builds(driver, index))
@@ -178,6 +190,7 @@ async fn migrate(
             cp_attempt BIGINT NOT NULL DEFAULT 0,
             cp_sequence BIGINT NOT NULL DEFAULT 0,
             unexplained BIGINT NOT NULL DEFAULT 0,
+            dead_unix_millis BIGINT NOT NULL DEFAULT 0,
             {audit},
             PRIMARY KEY (id, namespace){indexes}
         ){options}"

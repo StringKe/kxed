@@ -54,7 +54,7 @@ pub(in crate::storage::sql) fn decode_rows(
     rows: Result<Vec<QueryResult>, DbErr>,
     store: &SqlTaskStore,
 ) -> Result<Vec<ClaimCandidate>, TaskStoreError> {
-    let rows = rows.map_err(crate::storage::backend::unavailable)?;
+    let rows = rows.map_err(|error| store.acquire_or_unavailable(error))?;
     let mut candidates = Vec::with_capacity(rows.len());
     for row in rows {
         let key = row

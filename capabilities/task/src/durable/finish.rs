@@ -4,6 +4,20 @@ use bytes::Bytes;
 use std::time::Duration;
 use tokio::time::error::Elapsed;
 
+/// 落库的终态与保留期：声明了死信的类型最终失败或丢失时写成 `Dead`，按死信保留期回收。
+pub(crate) fn persisted(
+    status: TaskStatus,
+    dead_letter: bool,
+    settings: &crate::TaskSettings,
+) -> (TaskStatus, Duration) {
+    match status {
+        TaskStatus::Failed | TaskStatus::Lost if dead_letter => {
+            (TaskStatus::Dead, settings.dead_letter_retention)
+        }
+        status => (status, settings.result_ttl),
+    }
+}
+
 /// 终态提交的重试记录：结果不明的一次可能已经生效，租约随之消耗，之后的重试只会回 false。
 #[derive(Default)]
 pub(super) struct FinishAttempts {

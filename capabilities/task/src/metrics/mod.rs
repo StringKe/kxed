@@ -18,7 +18,7 @@ pub(crate) use storage::{StorageOperation, StorageTimer};
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
     started: [AtomicU64; 12],
-    terminal: [AtomicU64; 15],
+    terminal: [AtomicU64; labels::MODES.len() * labels::TERMINALS.len()],
     reject: [AtomicU64; 14],
     attempt: [AtomicU64; 8],
     ignored: [AtomicU64; 3],

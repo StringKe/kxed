@@ -64,6 +64,7 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
                     mode: TaskMode::Normal,
                     max_input_bytes: 64,
                     max_result_bytes: 64,
+                    dead_letter: false,
                     runner: Arc::new(NormalRunner::<Last>(PhantomData)),
                 },
             );

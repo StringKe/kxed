@@ -1,6 +1,6 @@
 use super::Ran;
 use crate::durable::failure::{record_error, release};
-use crate::durable::finish::FinishAttempts;
+use crate::durable::finish::{persisted, FinishAttempts};
 use crate::durable::{ExecutionLease, Renewal};
 use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::StorageOperation;
@@ -15,6 +15,7 @@ pub(super) struct OwnedEntry {
     pub shared: Arc<RuntimeShared>,
     pub entry: Arc<Entry>,
     pub lease: Arc<ExecutionLease>,
+    pub dead_letter: bool,
 }
 
 impl Drop for OwnedEntry {
@@ -66,22 +67,22 @@ pub(super) async fn settle(
             if matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
                 break;
             }
-            let finish = owned.lease.store.finish(
-                owned.lease.token,
-                *status,
-                wire.clone(),
-                settings.result_ttl,
-            );
+            let (status, retention) = persisted(*status, owned.dead_letter, settings);
+            let finish =
+                owned
+                    .lease
+                    .store
+                    .finish(owned.lease.token, status, wire.clone(), retention);
             match tokio::time::timeout(settings.control_deadline, finish).await {
                 Ok(Ok(won)) => {
                     let store = &*owned.lease.store;
-                    let committed = (*status, wire);
+                    let committed = (status, wire);
                     let limit = settings.control_deadline;
                     if finishes
                         .won(won, store, owned.entry.id, committed, limit)
                         .await
                     {
-                        owned.shared.record_settled(&owned.entry, *status);
+                        owned.shared.record_settled(&owned.entry, status);
                         return Ok(Ran::Settled);
                     }
                     return Ok(Ran::Released);
@@ -127,8 +128,8 @@ pub(super) async fn settle(
             if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
                 in_hand = true;
                 let store = &*owned.lease.store;
-                let finish =
-                    store.finish(owned.lease.token, status, wire.clone(), settings.result_ttl);
+                let (status, retention) = persisted(status, owned.dead_letter, settings);
+                let finish = store.finish(owned.lease.token, status, wire.clone(), retention);
                 match tokio::time::timeout(settings.control_deadline, finish).await {
                     Ok(Ok(won)) => {
                         let (id, limit) = (owned.entry.id, settings.control_deadline);

@@ -38,6 +38,7 @@ fn public_key(field: &'static str) -> &'static str {
         "result_items" => "results.items",
         "result_bytes" => "results.bytes",
         "result_ttl" => "results.ttl",
+        "dead_letter_retention" => "dead_letter_retention",
         "idempotency_items" => "idempotency.items",
         "idempotency_key_bytes" => "idempotency.key_bytes",
         "cron_schedules" => "cron.schedules",

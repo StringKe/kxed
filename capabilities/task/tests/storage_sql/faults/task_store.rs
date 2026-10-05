@@ -3,8 +3,8 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, Inspection, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
-    TaskStore, TaskStoreError,
+    ClaimedTasks, DeadLetterScan, DeadLetterStore, Inspection, StoredDeadLetter, StoredTask,
+    TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore, TaskStoreError,
 };
 use kxed_task::{TaskFuture, TaskId, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -215,5 +215,28 @@ impl TaskStore for FaultStore {
             let offset = self.clock_offset_millis.load(Ordering::Acquire);
             Ok(self.inner.clock().await? + offset)
         })
+    }
+}
+
+impl DeadLetterStore for FaultStore {
+    fn list_dead(
+        &self,
+        scan: DeadLetterScan,
+    ) -> TaskFuture<'_, Result<Vec<StoredDeadLetter>, TaskStoreError>> {
+        self.inner.list_dead(scan)
+    }
+    fn requeue_dead(
+        &self,
+        id: TaskId,
+        replacement: TaskAdmission,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.requeue_dead(id, replacement)
+    }
+    fn purge_dead(
+        &self,
+        ids: Vec<TaskId>,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        self.inner.purge_dead(ids, actor)
     }
 }

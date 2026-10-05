@@ -33,4 +33,8 @@ pub enum TaskRegistrationError {
         crate::storage::MAX_STORE_DECLARATIONS
     )]
     TooManyDeclarations { kind: u16 },
+    #[error("Task kind {kind} declares dead_letter, which requires durable Task storage")]
+    DeadLetterRequiresDurable { kind: u16 },
+    #[error("Task kind {kind} declares dead_letter, which only applies to normal Tasks that are not graph children")]
+    DeadLetterNotNormal { kind: u16 },
 }

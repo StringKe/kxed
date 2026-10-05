@@ -194,6 +194,10 @@ local function delete_task(record)
     redis.call('DEL', task_key(record.id))
     redis.call('ZREM', base .. ':ready:' .. record.type_hash, record.id)
     redis.call('ZREM', base .. ':expires', 'task:' .. record.id)
+    if record.state == 11 then
+        redis.call('ZREM', base .. ':dead', record.id)
+        redis.call('ZREM', base .. ':dead:' .. record.identity, record.id)
+    end
 end
 
 local function insert_task(record, input)
@@ -209,6 +213,11 @@ local function settle(record, status, result, expires, audit)
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)
     redis.call('ZADD', base .. ':expires', tonumber(expires), 'task:' .. record.id)
+    -- 死信按进入时刻排序：全部死信一个集合，按声明 identity 再分一个集合供过滤翻页。
+    if status == 11 then
+        redis.call('ZADD', base .. ':dead', now, record.id)
+        redis.call('ZADD', base .. ':dead:' .. record.identity, now, record.id)
+    end
     if record.parent then
         local key = graph_key(record.parent)
         redis.call('ZREM', key .. ':pending', record.id)

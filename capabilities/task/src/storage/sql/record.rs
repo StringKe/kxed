@@ -156,7 +156,7 @@ fn snapshot_row(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
     })
 }
 
-fn task_id(row: &QueryResult) -> Result<TaskId, TaskStoreError> {
+pub(super) fn task_id(row: &QueryResult) -> Result<TaskId, TaskStoreError> {
     row.try_get::<String>("", "id")
         .map_err(|_| TaskStoreError::CorruptRecord)?
         .parse()
@@ -169,6 +169,9 @@ pub(super) fn incarnation(row: &QueryResult) -> Result<[u8; 16], TaskStoreError>
         .map_err(|_| TaskStoreError::CorruptRecord)?;
     const_hex::decode_to_array(value).map_err(|_| TaskStoreError::CorruptRecord)
 }
+
+/// 终态的状态码区间，含死信 11。
+pub(super) const TERMINAL_STATES: std::ops::Range<i64> = 6..12;
 
 pub(super) fn code(status: TaskStatus) -> i64 {
     match status {
@@ -183,6 +186,7 @@ pub(super) fn code(status: TaskStatus) -> i64 {
         TaskStatus::Cancelled => 8,
         TaskStatus::DeadlineExceeded => 9,
         TaskStatus::Lost => 10,
+        TaskStatus::Dead => 11,
     }
 }
 
@@ -199,6 +203,7 @@ pub(super) fn status(code: i64) -> Result<TaskStatus, TaskStoreError> {
         8 => Ok(TaskStatus::Cancelled),
         9 => Ok(TaskStatus::DeadlineExceeded),
         10 => Ok(TaskStatus::Lost),
+        11 => Ok(TaskStatus::Dead),
         _ => Err(TaskStoreError::CorruptRecord),
     }
 }

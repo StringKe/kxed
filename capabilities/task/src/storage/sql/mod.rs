@@ -17,6 +17,7 @@ mod claim;
 mod condition;
 mod connection;
 mod cron;
+mod dead;
 mod driver;
 mod gate;
 mod graph;

@@ -18,6 +18,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const MAX_ENCODED_INPUT_BYTES: usize;
     /// 结果上限覆盖 terminal ledger envelope，保证声明容量与实际 wire 所有权一致。
     const MAX_ENCODED_RESULT_BYTES: usize;
+    /// 只对持久存储下的 Normal Task 生效：最终失败或丢失时进入 `TaskStatus::Dead`。
+    const DEAD_LETTER: bool = false;
 }
 
 /// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；

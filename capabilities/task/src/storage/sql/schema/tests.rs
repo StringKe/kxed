@@ -1,4 +1,4 @@
-use super::{catalog, columns};
+use super::{catalog, columns, DEAD_INDEX};
 use crate::storage::sql::claim::{ClaimCandidate, WindowKey};
 use crate::storage::sql::driver::{self, Dialect, Driver};
 use crate::storage::sql::{SqlTaskStore, TABLE};
@@ -141,8 +141,13 @@ async fn under_a_migration_lock_a_failed_alter_is_returned_without_rechecking() 
 }
 
 #[tokio::test]
-async fn a_table_without_the_checkpoint_and_unexplained_columns_is_completed_at_startup() {
+async fn a_table_without_the_later_columns_and_their_index_is_completed_at_startup() {
     let legacy = Legacy::new().await;
+    legacy
+        .database
+        .execute_unprepared(&format!("DROP INDEX {}", DEAD_INDEX.name))
+        .await
+        .unwrap();
     for column in catalog::RECORD_COLUMNS {
         legacy
             .database
@@ -163,4 +168,8 @@ async fn a_table_without_the_checkpoint_and_unexplained_columns_is_completed_at_
         .await
         .unwrap();
     assert!(legacy.missing().await.is_empty());
+    let catalog = catalog::inspect(&legacy.database, legacy.driver.as_ref(), KIND)
+        .await
+        .unwrap();
+    assert!(catalog.complete());
 }

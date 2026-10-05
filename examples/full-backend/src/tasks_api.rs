@@ -162,5 +162,6 @@ pub(super) const fn status_name(status: TaskStatus) -> &'static str {
         TaskStatus::Cancelled => "cancelled",
         TaskStatus::DeadlineExceeded => "deadline_exceeded",
         TaskStatus::Lost => "lost",
+        TaskStatus::Dead => "dead",
     }
 }

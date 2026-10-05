@@ -16,6 +16,7 @@ use tokio::task::JoinHandle;
 mod admission;
 mod control;
 mod cron;
+mod dead;
 mod lifecycle;
 #[cfg(feature = "storage-sql")]
 mod outbox;
@@ -24,6 +25,7 @@ mod remote;
 use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
+pub use dead::{DeadLetter, DeadLetterPage, DeadLetterQuery};
 pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]
@@ -40,6 +42,8 @@ pub(super) struct ServiceInner {
     control: Arc<dyn TaskControlAdapter>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
     durable: OnceLock<DurableRuntime>,
+    /// 声明在 `durable` 启动前安装，死信声明靠它在注册时判定存储模式。
+    durable_storage: bool,
     /// 只有自建或经 `with_sql_storage` 传入的 SQL 存储能加入调用方事务。
     #[cfg(feature = "storage-sql")]
     sql: OnceLock<crate::storage::SqlTaskStore>,
@@ -138,6 +142,7 @@ impl TaskService {
                 control,
                 scheduler: Mutex::new(None),
                 durable: OnceLock::new(),
+                durable_storage: store.is_some(),
                 #[cfg(feature = "storage-sql")]
                 sql: OnceLock::new(),
                 store_scope: OnceLock::new(),
@@ -200,6 +205,9 @@ impl TaskService {
     }
 
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
+        if T::DEAD_LETTER && !self.inner.durable_storage {
+            return Err(TaskRegistrationError::DeadLetterRequiresDurable { kind: T::KIND });
+        }
         self.inner.registry.register_normal::<T>()
     }
 

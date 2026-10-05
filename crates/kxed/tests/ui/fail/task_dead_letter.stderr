@@ -1,0 +1,19 @@
+error: #[task] does not accept dead_letter for map mode; remove dead_letter or change mode
+  --> tests/ui/fail/task_dead_letter.rs:14:1
+   |
+14 | #[task(mode = "map", child = Declared, error = String, max_input = 64, max_result = 64, dead_letter)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: #[task] dead_letter takes no value; write dead_letter
+  --> tests/ui/fail/task_dead_letter.rs:17:87
+   |
+17 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter = true)]
+   |                                                                                       ^^^^^^^^^^^
+
+error: duplicate #[task] argument `dead_letter`; keep a single `dead_letter = ..`
+  --> tests/ui/fail/task_dead_letter.rs:20:100
+   |
+20 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, dead_letter)]
+   |                                                                                                    ^^^^^^^^^^^

@@ -159,14 +159,14 @@ pub use kxed_task::storage as task_storage;
 pub use kxed_task::{
     task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
     CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
-    CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
-    IdempotencyKey, InstanceTrigger, MapContext, MapEmitError, MapReduceTask, MapReport, MapTask,
-    NormalTask, ReduceContext, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
-    TaskContext, TaskControlError, TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId,
-    TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome,
-    TaskRegistrationError, TaskRegistryError, TaskService, TaskServiceError, TaskSettings,
-    TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES,
-    MAX_AFFINITY_NAMESPACE_BYTES,
+    CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId, DeadLetter,
+    DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapContext,
+    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
+    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError, TaskDeclaration,
+    TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions,
+    TaskOptionsError, TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError,
+    TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
+    TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
 };
 #[cfg(test)]
 use plugin::Plugin;

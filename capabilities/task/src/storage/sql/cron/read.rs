@@ -81,7 +81,10 @@ impl SqlTaskStore {
             .cond_where(
                 Cond::any()
                     .add(Expr::col(("task", "format_version")).ne(FORMAT))
-                    .add(Expr::col(("task", "state")).is_not_in(6_i64..11))
+                    .add(
+                        Expr::col(("task", "state"))
+                            .is_not_in(super::super::record::TERMINAL_STATES),
+                    )
                     .add(Expr::col(("task", "expires")).gt(self.now())),
             )
             .to_owned()

@@ -84,7 +84,7 @@ error: duplicate #[task] argument `mode`; keep a single `mode = ..`
 33 | #[task(mode = "normal", mode = "map", output = (), error = String, max_input = 64, max_result = 64)]
    |                         ^^^^^^^^^^^^
 
-error: unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version or identity
+error: unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity or dead_letter
   --> tests/ui/fail/task_arguments.rs:36:87
    |
 36 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retries = 3)]

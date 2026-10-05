@@ -15,6 +15,11 @@ pub use cron::{
     CronStore, StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
 };
 
+mod dead;
+pub use dead::{
+    DeadLetterCursor, DeadLetterScan, DeadLetterStore, StoredDeadLetter, MAX_DEAD_LETTER_PAGE,
+};
+
 mod graph;
 pub use graph::{
     GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildEntry, GraphChildrenQuery,
@@ -198,7 +203,7 @@ pub fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
 /// 审计操作者只取 `TaskAdmission.actor` 与方法参数：领取与批量提交在 spawn 中执行，读不到提交方的 `current_actor()`。
-pub trait TaskStore: CronStore + GraphStore {
+pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     /// 在 `deadline` 前完成接纳。到期时默认返回 `CommitUnknown`；实现方能确定写入尚未开始时应返回 `Overloaded`。
     fn admit_within(
