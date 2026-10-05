@@ -131,7 +131,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
 
-EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并用 `KXED__RESOURCES__MODE=external` 让 full-backend 注册 `RedisPlugin`、`CachePlugin::redis()` 与 `SessionPlugin::redis()`：进程内 session store 在带 seeds 启动的进程里未承认就拒绝启动。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时 `RedisPlugin` 启动失败：
+EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并用 `KXED__RESOURCES__MODE=external` 让 full-backend 注册 `RedisPlugin`、`CachePlugin::redis()`、`SessionPlugin::redis()` 与 `SecurityPlugin::redis()`，限流计数全集群共用：进程内 session store 在带 seeds 启动的进程里未承认就拒绝启动。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时 `RedisPlugin` 启动失败：
 
 ```bash
 printf 'url = "%s"\n' "$KXED_REDIS_URL" \

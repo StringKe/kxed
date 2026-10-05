@@ -218,7 +218,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
 
-`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 的 `resources.mode = "external"` 让 full-backend 注册 `SessionPlugin::redis()` 与 `CachePlugin::redis()`，session 与 cache 都在共享 Redis 里。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，换成进程内 cache 的自定义镜像只损失命中率。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 的 `resources.mode = "external"` 让 full-backend 注册 `SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()`，session、cache 与限流计数都在共享 Redis 里。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，换成进程内 cache 的自定义镜像只损失命中率。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
 
 `startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。
 

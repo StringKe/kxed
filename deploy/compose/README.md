@@ -102,7 +102,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 ## Full stack
 
-`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
+`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL，Cache 与限流计数也改用同一个 Redis；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
 
 `prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 
