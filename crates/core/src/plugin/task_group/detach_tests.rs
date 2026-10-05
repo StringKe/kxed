@@ -1,5 +1,5 @@
 use super::PluginTaskAborted;
-use crate::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginStart, PluginTasks};
+use crate::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginRun, PluginTasks};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +9,7 @@ use std::time::Duration;
 struct Scope;
 
 impl Plugin for Scope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

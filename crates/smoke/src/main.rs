@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginError, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginError, PluginResult, PluginRun, PluginStop};
 use kxed::prelude::*;
 
 /// 进程测试用它把启动或停机卡在一个 hook 里，或在 ready 之后注入终局失败，验证这些阶段的退出行为。
@@ -7,7 +7,7 @@ struct Stall {
 }
 
 impl Plugin for Stall {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         if self.phase == "start" {
             stall("start").await;
         }
@@ -21,7 +21,7 @@ impl Plugin for Stall {
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         if self.phase.ends_with("drain") {
             stall("drain").await;
         }
@@ -37,7 +37,7 @@ async fn stall(phase: &str) {
 /// 只在 `fabric-failure` feature 下编译，默认构建的 binary 没有这条注入路径。
 #[cfg(feature = "fabric-failure")]
 mod fabric_failure {
-    use kxed::plugin::{Plugin, PluginReady, PluginResult};
+    use kxed::plugin::{Plugin, PluginResult, PluginRun};
     use kxed_fabric::FabricHandle;
     use std::time::Duration;
 
@@ -48,7 +48,7 @@ mod fabric_failure {
     }
 
     impl Plugin for InjectFabricFailure {
-        async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
             let fabric = ctx.require_state::<FabricHandle>()?;
             let message = std::mem::take(&mut self.message);
             tokio::spawn(async move {

@@ -2,8 +2,8 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::{
-    HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginManager, PluginReady,
-    PluginRegistry, PluginResult, PluginStart, PublicHttpGraphs, SealedHttpPipeline,
+    HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDeclaration, PluginManager,
+    PluginRegistry, PluginResult, PluginRun, PublicHttpGraphs, SealedHttpPipeline,
 };
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -25,7 +25,7 @@ impl Plugin for StatePlugin {
 struct RoutePlugin;
 
 impl Plugin for RoutePlugin {
-    async fn start(&mut self, context: PluginStart) -> PluginResult {
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
         context.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.map_main(|router| {
                 router.route("/plugin", get(|| async { StatusCode::NO_CONTENT }))
@@ -39,11 +39,11 @@ struct HostPlugin {
 }
 
 impl Plugin for HostPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<RoutePlugin>();
     }
 
-    async fn ready(&mut self, context: PluginReady) -> PluginResult {
+    async fn ready(&mut self, context: PluginRun) -> PluginResult {
         *self.pipeline.lock().unwrap() = Some(context.seal_http_pipeline()?);
         Ok(())
     }

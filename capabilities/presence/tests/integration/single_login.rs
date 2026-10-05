@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginResult, PluginStart};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_presence::{PresencePlugin, PresenceService};
@@ -45,11 +45,11 @@ impl Subscriber for Warnings {
 struct EnableByCode;
 
 impl Plugin for EnableByCode {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<PresencePlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<PresenceService>()?
             .runtime()
             .set_single_connection(true);

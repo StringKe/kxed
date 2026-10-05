@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDependencies, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::{App, RuntimeConfig};
 use kxed_presence::{PresencePlugin, PresenceService};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,11 +9,11 @@ struct PresenceConsumer {
 }
 
 impl Plugin for PresenceConsumer {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<PresencePlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let service = ctx.require_state::<PresenceService>()?;
         self.observed
             .store(service.runtime().fabric.is_running(), Ordering::Release);

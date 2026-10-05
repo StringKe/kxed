@@ -1,7 +1,5 @@
 use futures_util::FutureExt;
-use kxed_core::plugin::{
-    Plugin, PluginManager, PluginReady, PluginResult, PluginShutdown, PluginStart,
-};
+use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginRun, PluginStop};
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,7 +26,7 @@ struct Owner {
 }
 
 impl Plugin for Owner {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(Resource)?;
         let resource = ServiceResource(self.observed.clone());
         let stop = ctx.stop_token();
@@ -39,7 +37,7 @@ impl Plugin for Owner {
         })
     }
 
-    async fn ready(&mut self, _: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _: PluginRun) -> PluginResult {
         if self.fail_ready {
             Err("injected readiness failure".into())
         } else {
@@ -47,7 +45,7 @@ impl Plugin for Owner {
         }
     }
 
-    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _: PluginStop) -> PluginResult {
         self.observed.shutdown_after_service.store(
             self.observed.service_released.load(Ordering::Acquire),
             Ordering::Release,

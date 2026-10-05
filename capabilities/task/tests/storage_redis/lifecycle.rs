@@ -1,6 +1,6 @@
 use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
 use super::support::Fixture;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_task::storage::TaskStore;
 use kxed_task::{TaskOutcome, TaskPlugin, TaskService};
 use std::sync::Arc;
@@ -8,10 +8,10 @@ use std::time::Duration;
 
 struct FailReadiness;
 impl Plugin for FailReadiness {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<TaskPlugin>();
     }
-    async fn ready(&mut self, _: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _: PluginRun) -> PluginResult {
         Err("readiness probe".into())
     }
 }

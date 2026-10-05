@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDependencies, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
 use kxed::plugins::livecell::sdui::LivecellRuntime;
 use kxed::plugins::livecell::{Effect, Html, LivecellPlugin};
@@ -18,11 +18,11 @@ impl ClockPlugin {
 }
 
 impl Plugin for ClockPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<LivecellPlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = self.runtime.clone();
         let stop = ctx.stop_token();
         ctx.spawn("livecell-clock", async move {

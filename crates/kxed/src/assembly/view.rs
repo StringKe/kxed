@@ -1,6 +1,6 @@
 use super::{EventPlugin, PresencePlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginLifecycle, PluginReadiness, PluginResult, PluginStart,
+    Plugin, PluginDeclaration, PluginLifecycle, PluginReadiness, PluginResult, PluginRun,
     PluginStopToken,
 };
 use crate::{
@@ -66,14 +66,14 @@ async fn publish_queue_depth(
 }
 
 impl Plugin for RuntimeViewPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies
             .require::<PresencePlugin>()
             .require::<EventPlugin>()
             .after::<kxed_task::TaskPlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let kernel = ctx.require_state::<FabricState>()?;
         let presence = ctx.require_state::<PresenceService>()?;
         let events = ctx.require_state::<EventService>()?;

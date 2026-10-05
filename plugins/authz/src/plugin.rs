@@ -2,7 +2,7 @@ use crate::layer::transform;
 use crate::{AuthorizationConfig, AuthorizationMetrics, AuthorizationService};
 use kxed_core::access::GuardAccessRegistry;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginResult, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
 };
 use kxed_plugin_auth::{AuthCapability, AuthConfig, AuthGuards};
 
@@ -20,13 +20,13 @@ impl AuthorizationPlugin {
 }
 
 impl Plugin for AuthorizationPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies
             .require_capability::<AuthCapability>()
             .provide_capability::<AuthorizationCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<AuthorizationConfig>()?;
         let auth = ctx.config::<AuthConfig>()?;
         // 其他认证 plugin 提供 AuthCapability 时没有 AuthGuards，只能沿用 auth 配置的默认 guard。

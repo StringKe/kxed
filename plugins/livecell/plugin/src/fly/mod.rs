@@ -10,7 +10,7 @@ pub use config::FlyAccountConfig;
 pub use session::FlyAccounts;
 
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDependencies, PluginResult, PluginShutdown, PluginStart,
+    HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
 use kxed_plugin_auth::{AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
@@ -27,12 +27,12 @@ impl FlyAccountPlugin {
 }
 
 impl Plugin for FlyAccountPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
     }
 
-    async fn start(&mut self, context: PluginStart) -> PluginResult {
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self
@@ -68,7 +68,7 @@ impl Plugin for FlyAccountPlugin {
         result
     }
 
-    async fn shutdown(&mut self, _context: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
         self.accounts
             .uninstall()
             .map_err(|error| error.to_string())?;

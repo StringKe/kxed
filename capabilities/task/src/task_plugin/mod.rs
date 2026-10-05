@@ -155,13 +155,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
 
     /// handler 必须在所有 plugin 进入 shutdown 前退出，否则业务服务可能先关闭连接池。
     /// drain 自己限制等待窗口，外层不能在 abort 与 join 之间丢弃清理 future。
-    fn cleanup_barrier(&self) -> kxed_core::plugin::CleanupBarrier {
-        kxed_core::plugin::CleanupBarrier::Drain
+    fn declare(&self, declaration: &mut kxed_core::plugin::PluginDeclaration) {
+        declaration.completion_barrier(kxed_core::plugin::CleanupBarrier::Drain);
     }
 
     async fn start(
         &mut self,
-        ctx: kxed_core::plugin::PluginStart,
+        ctx: kxed_core::plugin::PluginRun,
     ) -> kxed_core::plugin::PluginResult {
         #[cfg(feature = "storage-sql")]
         if let Some(config) = &mut self.sql {
@@ -226,7 +226,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
 
     async fn begin_drain(
         &mut self,
-        _ctx: kxed_core::plugin::PluginDrain,
+        _ctx: kxed_core::plugin::PluginStop,
     ) -> kxed_core::plugin::PluginResult {
         self.supervisor_draining.cancel();
         Ok(())
@@ -234,7 +234,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
 
     async fn drain(
         &mut self,
-        ctx: kxed_core::plugin::PluginDrain,
+        ctx: kxed_core::plugin::PluginStop,
     ) -> kxed_core::plugin::PluginResult {
         if let Some(service) = &self.service {
             // drain 超时后仍为一次 release 往返留出预留，并为其后 plugin 留出四分之一总窗口（至少 1s）；
@@ -263,7 +263,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
 
     async fn shutdown(
         &mut self,
-        ctx: kxed_core::plugin::PluginShutdown,
+        ctx: kxed_core::plugin::PluginStop,
     ) -> kxed_core::plugin::PluginResult {
         let result = if let Some(service) = self.service.take() {
             service

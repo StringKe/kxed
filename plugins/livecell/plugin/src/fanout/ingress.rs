@@ -9,14 +9,11 @@ use crate::forward::{
 use crate::mesh::OwnerId;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
-use kxed_core::plugin::{PluginResult, PluginStart};
+use kxed_core::plugin::{PluginResult, PluginRun};
 use kxed_livecell::{Effect, Html, Viewer};
 use std::sync::Arc;
 
-pub(crate) fn spawn_relay_ingress(
-    ctx: &PluginStart,
-    forward: Arc<LivecellForward>,
-) -> PluginResult {
+pub(crate) fn spawn_relay_ingress(ctx: &PluginRun, forward: Arc<LivecellForward>) -> PluginResult {
     let Some(mut receiver) = forward.take_relay_rx() else {
         return Ok(());
     };

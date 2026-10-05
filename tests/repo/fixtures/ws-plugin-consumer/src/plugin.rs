@@ -4,8 +4,8 @@ use axum::routing::get;
 use axum::Router;
 use bytes::Bytes;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild,  PluginReady, PluginResult, PluginShutdown,
-    PluginStart,
+    HttpStage, Plugin, PluginBuild,  PluginRun, PluginResult, PluginStop,
+    PluginRun,
 };
 use kxed_core::{AppCtx, AppErr, RequestContext, Uid, Ws, WsRoutes, RESERVED_HTTP_PATHS};
 use std::sync::{Arc, Mutex};
@@ -75,7 +75,7 @@ impl Plugin for ChatPlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(http_routes())
         })?;
@@ -83,13 +83,13 @@ impl Plugin for ChatPlugin {
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<Greeting>()?;
         self.log.record("ready");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.log.record("shutdown");
         Ok(())
     }

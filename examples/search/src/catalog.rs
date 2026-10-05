@@ -1,5 +1,5 @@
 use crate::article::{ensure_table, Article};
-use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed::plugins::search::sync::ImportOptions;
 use kxed::plugins::search::{Search, SearchBackend, SearchPlugin};
@@ -8,11 +8,11 @@ use kxed::plugins::search::{Search, SearchBackend, SearchPlugin};
 pub(crate) struct CatalogPlugin;
 
 impl Plugin for CatalogPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<SearchPlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
         ensure_table(&*db).await.map_err(|error| {
             PluginError::message(format!("articles table setup failed: {error}"))

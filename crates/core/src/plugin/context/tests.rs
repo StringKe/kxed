@@ -1,20 +1,26 @@
 use super::*;
-use crate::plugin::PluginStopSignal;
+use crate::plugin::{AppState, PluginPhase, PluginStopSignal};
+use std::time::Instant;
 
 const TOTAL: Duration = Duration::from_secs(12);
 const QUARTER: Duration = Duration::from_secs(3);
 const FLOOR: Duration = Duration::from_millis(250);
 
-fn drain_context(remaining: Duration) -> PluginDrain {
+fn stop_context(remaining: Duration, total: Duration, phase: PluginPhase) -> PluginStop {
     let (_signal, stop) = PluginStopSignal::new();
     let deadline = Instant::now() + remaining;
-    PluginDrain::new(AppState::default(), stop, deadline, TOTAL)
+    PluginStop::new(
+        AppState::default(),
+        stop,
+        deadline,
+        total,
+        phase,
+        Vec::new().into(),
+    )
 }
 
-fn shutdown_context(remaining: Duration) -> PluginShutdown {
-    let (_signal, stop) = PluginStopSignal::new();
-    let deadline = Instant::now() + remaining;
-    PluginShutdown::new(AppState::default(), stop, deadline, TOTAL)
+fn drain_context(remaining: Duration) -> PluginStop {
+    stop_context(remaining, TOTAL, PluginPhase::Drain)
 }
 
 #[test]
@@ -22,8 +28,8 @@ fn a_slice_is_a_fraction_of_the_total_budget() {
     let context = drain_context(TOTAL);
     assert_eq!(context.total_budget(), TOTAL);
     assert_eq!(context.slice(0.25, FLOOR), QUARTER);
-    assert_eq!(shutdown_context(TOTAL).total_budget(), TOTAL);
-    assert_eq!(shutdown_context(TOTAL).slice(0.25, FLOOR), QUARTER);
+    assert_eq!(context.phase(), PluginPhase::Drain);
+    assert!(context.abandoned().is_empty());
 }
 
 #[test]
@@ -46,8 +52,6 @@ fn an_exhausted_budget_slices_to_zero() {
     let context = drain_context(Duration::ZERO);
     assert_eq!(context.remaining(), Duration::ZERO);
     assert_eq!(context.slice(0.5, FLOOR), Duration::ZERO);
-    let shutdown = shutdown_context(Duration::ZERO);
-    assert_eq!(shutdown.slice(0.5, FLOOR), Duration::ZERO);
 }
 
 #[test]
@@ -60,27 +64,18 @@ fn a_floor_larger_than_the_remaining_budget_is_truncated() {
 
 #[test]
 fn a_large_total_budget_cannot_overflow_a_bounded_cleanup_slice() {
-    let (_signal, stop) = PluginStopSignal::new();
     let remaining = Duration::from_secs(2);
-    let deadline = Instant::now() + remaining;
-    let drain = PluginDrain::new(AppState::default(), stop.clone(), deadline, Duration::MAX);
-    let shutdown = PluginShutdown::new(AppState::default(), stop, deadline, Duration::MAX);
+    let context = stop_context(remaining, Duration::MAX, PluginPhase::Shutdown);
     for fraction in [1.0, 4.0, f32::INFINITY] {
-        for slice in [
-            drain.slice(fraction, Duration::ZERO),
-            shutdown.slice(fraction, Duration::ZERO),
-        ] {
-            assert!(slice <= remaining);
-            assert!(slice > Duration::from_secs(1));
-        }
+        let slice = context.slice(fraction, Duration::ZERO);
+        assert!(slice <= remaining);
+        assert!(slice > Duration::from_secs(1));
     }
 }
 
 #[test]
 fn a_whole_budget_slice_preserves_representable_subsecond_precision() {
-    let (_signal, stop) = PluginStopSignal::new();
     let total = Duration::new(86_400, 1);
-    let deadline = Instant::now() + Duration::from_secs(172_800);
-    let context = PluginDrain::new(AppState::default(), stop, deadline, total);
+    let context = stop_context(Duration::from_secs(172_800), total, PluginPhase::Drain);
     assert_eq!(context.slice(1.0, Duration::ZERO), total);
 }

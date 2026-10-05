@@ -1,7 +1,7 @@
 //! 进程级 blocking 队列由整个进程共享，填满它会拖垮同进程里并行的其他验证，所以单独成一个测试进程。
 
 use argon2::{Argon2, PasswordHasher as _};
-use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginStart, PluginTasks};
+use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginRun, PluginTasks};
 use kxed_core::{ConfigLoader, SecretString};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier, PasswordVerifyError};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +13,7 @@ const MANAGED_TASK_CAPACITY: usize = 1024;
 struct Scope;
 
 impl Plugin for Scope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

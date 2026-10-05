@@ -1,10 +1,10 @@
-use kxed::plugin::{Plugin, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::{App, ConfigLoader, RuntimeConfig};
 
 struct RefuseStart;
 
 impl Plugin for RefuseStart {
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         Err("start refused".into())
     }
 }

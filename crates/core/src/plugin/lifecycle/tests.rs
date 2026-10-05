@@ -1,6 +1,6 @@
 use crate::plugin::{
-    LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginManager,
-    PluginReady, PluginResult, PluginShutdown, PluginStart,
+    LifecyclePhase, Plugin, PluginBuild, PluginDeclaration, PluginManager, PluginResult, PluginRun,
+    PluginStop,
 };
 use std::sync::{Arc, Mutex};
 
@@ -18,22 +18,22 @@ impl Plugin for ReadyBase {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "base.start");
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "base.ready");
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "base.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "base.shutdown");
         Ok(())
     }
@@ -42,26 +42,26 @@ impl Plugin for ReadyBase {
 struct ReadyFailure(Log);
 
 impl Plugin for ReadyFailure {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<ReadyBase>();
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "failure.start");
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "failure.ready");
         Err("ready failed".into())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "failure.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "failure.shutdown");
         Ok(())
     }
@@ -97,17 +97,17 @@ async fn ready_failure_rolls_back_every_started_plugin_in_reverse_order() {
 struct StartupTaskFailure(Log);
 
 impl Plugin for StartupTaskFailure {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         record(&self.0, "task.start");
         ctx.spawn("startup-failure", async { Err("service failed".into()) })
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "task.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "task.shutdown");
         Ok(())
     }
@@ -151,7 +151,7 @@ impl FlappingHealth {
 }
 
 impl Plugin for FlappingHealth {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let health = ctx.health();
         let stop = self.stop.clone();
         let spinning = Arc::new(std::sync::Barrier::new(2));
@@ -167,7 +167,7 @@ impl Plugin for FlappingHealth {
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         self.stop();
         Ok(())
     }
@@ -195,7 +195,7 @@ async fn a_health_probe_racing_admission_activation_reports_an_error_instead_of_
 struct BlockingDrain;
 
 impl Plugin for BlockingDrain {
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         Ok(())
     }
@@ -233,7 +233,7 @@ enum ReadyMark {
 struct MarksHealthInReady(ReadyMark);
 
 impl Plugin for MarksHealthInReady {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let health = ctx.health();
         match self.0 {
             ReadyMark::Soft => health.not_ready_soft("probe flapped"),
@@ -267,7 +267,7 @@ async fn only_a_terminal_failure_inside_the_ready_hook_rolls_back_boot() {
 struct WarmsInService;
 
 impl Plugin for WarmsInService {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let health = ctx.health();
         let stop = ctx.stop_token();
         ctx.spawn("warm-cache", async move {

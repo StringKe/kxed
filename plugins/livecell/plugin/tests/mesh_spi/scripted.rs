@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginResult, PluginShutdown, PluginStart,
+    Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::Reject;
 use kxed_plugin_livecell::mesh::{
@@ -175,12 +175,12 @@ impl Plugin for Neighbour {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         self.0.lock().expect("timeline").push("neighbour.start");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.0.lock().expect("timeline").push("neighbour.shutdown");
         Ok(())
     }
@@ -191,11 +191,11 @@ impl Plugin for Neighbour {
 pub struct FailAfterLivecell;
 
 impl Plugin for FailAfterLivecell {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<LivecellPlugin>();
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         Err("scripted start failure".into())
     }
 }

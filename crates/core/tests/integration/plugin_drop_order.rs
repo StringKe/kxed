@@ -1,6 +1,5 @@
 use kxed_core::plugin::{
-    Plugin, PluginActivation, PluginDependencies, PluginDrain, PluginManager, PluginResult,
-    PluginStart,
+    Plugin, PluginActivation, PluginDeclaration, PluginManager, PluginResult, PluginRun, PluginStop,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +11,7 @@ struct Pool {
 }
 
 impl Plugin for Pool {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let stop = ctx.stop_token();
         let released = self.released.clone();
         ctx.spawn("pool", async move {
@@ -31,11 +30,11 @@ struct Consumer {
 }
 
 impl Plugin for Consumer {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<Pool>();
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         let available = !self.released.load(Ordering::Acquire);
         self.pool_during_drain.store(available, Ordering::Release);
         self.drained.notify_one();
@@ -76,7 +75,7 @@ async fn dropping_a_running_manager_drains_dependents_before_stopping_their_depe
 struct ActivationProbe(Arc<Mutex<Option<PluginActivation>>>);
 
 impl Plugin for ActivationProbe {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         *self.0.lock().unwrap() = Some(ctx.activation());
         Ok(())
     }

@@ -10,8 +10,7 @@ use fred::interfaces::EventInterface;
 use fred::prelude::{ClientLike, Config};
 use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginReady, PluginResult,
-    PluginShutdown, PluginStart,
+    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -59,11 +58,11 @@ impl Drop for RedisPlugin {
 }
 
 impl Plugin for RedisPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<RedisCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
         let deadline = Instant::now() + config.startup_timeout;
         let client = config.client_config().await?;
@@ -90,7 +89,7 @@ impl Plugin for RedisPlugin {
         }
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
         let client = self
             .client
@@ -116,7 +115,7 @@ impl Plugin for RedisPlugin {
         ctx.spawn("redis-health", watch.run())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let tasks = self.connections.take();
         let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
         match self.pool.take() {

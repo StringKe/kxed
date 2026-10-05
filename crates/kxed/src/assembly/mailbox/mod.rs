@@ -1,7 +1,6 @@
 use super::{RuntimeViewPlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginError, PluginId, PluginResult, PluginShutdown,
-    PluginStart,
+    Plugin, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun, PluginStop,
 };
 use crate::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
@@ -82,18 +81,16 @@ impl MailboxPlugin {
 }
 
 impl Plugin for MailboxPlugin {
-    fn cleanup_barrier(&self) -> crate::plugin::CleanupBarrier {
-        crate::plugin::CleanupBarrier::Drain
-    }
-
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
-        dependencies.require::<RuntimeViewPlugin>();
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies
+            .require::<RuntimeViewPlugin>()
+            .completion_barrier(crate::plugin::CleanupBarrier::Drain);
         for plugin in &self.after {
             dependencies.after_id(*plugin);
         }
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let kernel = ctx.require_state::<FabricState>()?;
         let view = ctx.require_state::<RuntimeViewState>()?;
         let router = build_mailbox_router(&view)?;
@@ -105,7 +102,7 @@ impl Plugin for MailboxPlugin {
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let tasks = barrier::run_task_barrier(&ctx).await;
         if let Some(router) = &self.router {
             router.open.store(false, Ordering::Release);
@@ -129,7 +126,7 @@ impl Plugin for MailboxPlugin {
         }
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<FabricState>()?.handler.close();
         self.router.take();
         Ok(())

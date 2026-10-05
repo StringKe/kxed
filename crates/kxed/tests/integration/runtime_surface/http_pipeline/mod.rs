@@ -5,7 +5,7 @@ use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::axum::routing::get;
-use kxed::plugin::{HttpStage, Plugin, PluginHealth, PluginResult, PluginStart, PublicHttpGraphs};
+use kxed::plugin::{HttpStage, Plugin, PluginHealth, PluginResult, PluginRun, PublicHttpGraphs};
 use std::sync::{Arc, Mutex};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
@@ -47,7 +47,7 @@ fn recorded_layer(
 }
 
 impl Plugin for AuthPipeline {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let log = self.0.clone();
         ctx.http_transform(HttpStage::Security, move |graphs| {
             graphs.layer_all(kxed::axum::middleware::from_fn(
@@ -80,7 +80,7 @@ impl Plugin for AuthPipeline {
 struct MainRoutePlugin;
 
 impl Plugin for MainRoutePlugin {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(
                 kxed::AxumRouter::new().route("/plugin-only", get(|| async { "plugin-main" })),
@@ -92,7 +92,7 @@ impl Plugin for MainRoutePlugin {
 struct HealthControl(Arc<Mutex<Option<PluginHealth>>>);
 
 impl Plugin for HealthControl {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         *self.0.lock().unwrap() = Some(ctx.health());
         Ok(())
     }

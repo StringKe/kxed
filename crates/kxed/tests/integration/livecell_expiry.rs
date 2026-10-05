@@ -1,7 +1,7 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
-use kxed::plugin::{HttpStage, Plugin, PluginStart};
+use kxed::plugin::{HttpStage, Plugin, PluginRun};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
     LivecellPlugin, RenderContext, Viewer,
@@ -171,7 +171,7 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
 struct ExpiringCredential(Duration);
 
 impl Plugin for ExpiringCredential {
-    async fn start(&mut self, ctx: PluginStart) -> kxed::plugin::PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> kxed::plugin::PluginResult {
         let lifetime = self.0;
         ctx.http_transform(HttpStage::Authentication, move |graphs| {
             graphs.layer_all(kxed::axum::middleware::from_fn(

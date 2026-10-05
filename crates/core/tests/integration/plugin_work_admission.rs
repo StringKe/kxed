@@ -1,5 +1,5 @@
 use kxed_core::plugin::{
-    Plugin, PluginDrain, PluginHealth, PluginManager, PluginResult, PluginStart, PluginTasks,
+    Plugin, PluginHealth, PluginManager, PluginResult, PluginRun, PluginStop, PluginTasks,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -7,7 +7,7 @@ use std::time::Duration;
 struct Worker;
 
 impl Plugin for Worker {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         ctx.provide(ctx.health())?;
         Ok(())
@@ -100,17 +100,17 @@ impl DrainingWorker {
 }
 
 impl Plugin for DrainingWorker {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         self.tasks = Some(ctx.tasks()?);
         Ok(())
     }
 
-    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
         self.try_spawn("begin_drain");
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         self.try_spawn("drain");
         Ok(())
     }

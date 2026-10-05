@@ -5,8 +5,8 @@ use crate::memory::{self, is_sqlite_memory, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
 use kxed_core::plugin::{
-    HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDependencies, PluginError,
-    PluginReady, PluginResult, PluginShutdown, PluginStart,
+    HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
+    PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};
@@ -19,7 +19,7 @@ const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 
 /// 关池要等在途的归还检查让出名额，它们最迟在 `release` 后被硬关闭；泄漏的连接只让关池等到这个上界，
 /// 剩余期限留给其后 plugin 的 shutdown。
-pub fn close_budget(ctx: &PluginShutdown, release: Duration) -> Duration {
+pub fn close_budget(ctx: &PluginStop, release: Duration) -> Duration {
     ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR)
         .max(release + CLOSE_FLOOR)
         .min(ctx.remaining())
@@ -52,11 +52,11 @@ impl SeaOrmPlugin {
 }
 
 impl Plugin for SeaOrmPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<DatabaseCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
         let config = ctx.config::<DatabaseConfig>()?;
         let started = Instant::now();
@@ -123,7 +123,7 @@ impl Plugin for SeaOrmPlugin {
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<DatabaseConfig>()?;
         let connection = ctx.require_state::<DatabaseConnection>()?;
         let fallback = Database::connect(config.probe_connect_options())
@@ -181,7 +181,7 @@ impl Plugin for SeaOrmPlugin {
         })
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         if self.probe.is_none() && self.connection.is_none() {
             return Ok(());
         }

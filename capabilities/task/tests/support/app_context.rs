@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginResult, PluginStart};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::ConfigSection;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
@@ -28,11 +28,11 @@ pub struct BusinessService {
 pub struct BusinessPlugin(pub u32);
 
 impl Plugin for BusinessPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<TaskPlugin>();
     }
 
-    async fn start(&mut self, context: PluginStart) -> PluginResult {
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
         context.provide(BusinessService {
             host: self.0,
             stages: Mutex::new(Vec::new()),

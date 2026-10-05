@@ -8,7 +8,7 @@ impl PluginCapability for Database {}
 struct DatabasePlugin;
 
 impl Plugin for DatabasePlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<Database>();
     }
 }
@@ -16,7 +16,7 @@ impl Plugin for DatabasePlugin {
 struct AlternateDatabasePlugin;
 
 impl Plugin for AlternateDatabasePlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<Database>();
     }
 }
@@ -24,7 +24,7 @@ impl Plugin for AlternateDatabasePlugin {
 struct RepositoryPlugin;
 
 impl Plugin for RepositoryPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<Database>();
     }
 }
@@ -32,8 +32,8 @@ impl Plugin for RepositoryPlugin {
 #[test]
 fn capability_provider_orders_a_different_concrete_plugin() {
     let plugins = vec![
-        RegisteredPlugin::new(RepositoryPlugin).unwrap(),
-        RegisteredPlugin::new(DatabasePlugin).unwrap(),
+        RegisteredPlugin::new(RepositoryPlugin, None).unwrap(),
+        RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
     ];
 
     assert_eq!(resolve_graph(&plugins).unwrap(), vec![1, 0]);
@@ -41,7 +41,7 @@ fn capability_provider_orders_a_different_concrete_plugin() {
 
 #[test]
 fn missing_capability_is_rejected_before_lifecycle_hooks() {
-    let plugins = vec![RegisteredPlugin::new(RepositoryPlugin).unwrap()];
+    let plugins = vec![RegisteredPlugin::new(RepositoryPlugin, None).unwrap()];
 
     assert!(matches!(
         resolve_graph(&plugins),
@@ -52,8 +52,8 @@ fn missing_capability_is_rejected_before_lifecycle_hooks() {
 #[test]
 fn duplicate_capability_provider_is_rejected() {
     let plugins = vec![
-        RegisteredPlugin::new(DatabasePlugin).unwrap(),
-        RegisteredPlugin::new(AlternateDatabasePlugin).unwrap(),
+        RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
+        RegisteredPlugin::new(AlternateDatabasePlugin, None).unwrap(),
     ];
 
     assert!(matches!(

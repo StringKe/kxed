@@ -1,5 +1,5 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginStart, PluginTasks};
+use kxed::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginRun, PluginTasks};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ const QUEUE_LIMIT: &str = "blocking executor reached its 1024 queued task limit"
 struct Scope;
 
 impl Plugin for Scope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

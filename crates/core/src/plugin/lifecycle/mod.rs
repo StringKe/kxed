@@ -2,13 +2,14 @@ mod api;
 mod cleanup;
 mod drop_guard;
 
+use super::context::RunParts;
 use super::graph::{resolve_graph, PluginRegistry, RegisteredPlugin};
 use super::health::{PluginHealth, PluginReadiness};
 use super::task_group::TaskGroup;
 use super::trace::{catch_sync, hook_finished, hook_started, run_hook};
 use super::{
-    AppState, LifecyclePhase, PluginBuild, PluginError, PluginLifecycle, PluginPhase, PluginReady,
-    PluginResult, PluginStart,
+    AppState, LifecyclePhase, PluginBuild, PluginError, PluginLifecycle, PluginPhase, PluginResult,
+    PluginRun,
 };
 use crate::request::HttpPipelineRegistry;
 use std::time::Duration;
@@ -21,6 +22,8 @@ pub(super) struct PluginNode {
     pub(super) registration: RegisteredPlugin,
     pub(super) health: PluginHealth,
     pub(super) tasks: TaskGroup,
+    /// 超时并在宽限后被丢弃的停止阶段，交给之后的 `shutdown` 经 `PluginStop::abandoned` 补做。
+    pub(super) abandoned: Vec<PluginPhase>,
 }
 
 impl PluginNode {
@@ -35,6 +38,7 @@ impl PluginNode {
             registration,
             health,
             tasks,
+            abandoned: Vec::new(),
         }
     }
 }
@@ -156,14 +160,8 @@ impl PluginManager {
         for (rank, position) in self.order.clone().into_iter().enumerate() {
             self.started.push(position);
             let name = self.nodes[position].registration.id.name();
-            let (context, gate) = PluginStart::new(
-                name,
-                rank,
-                self.app_state.clone(),
-                self.nodes[position].health.clone(),
-                self.nodes[position].tasks.clone(),
-                self.http.clone(),
-            );
+            let (context, gate) =
+                PluginRun::new(PluginPhase::Start, self.run_parts(rank, position));
             hook_started(name, PluginPhase::Start);
             let result = run_hook(|| self.nodes[position].registration.plugin.start(context)).await;
             gate.close();
@@ -182,14 +180,8 @@ impl PluginManager {
         self.ensure(ManagerState::Started, "mark ready")?;
         for (rank, position) in self.order.clone().into_iter().enumerate() {
             let name = self.nodes[position].registration.id.name();
-            let (context, gate) = PluginReady::new(
-                name,
-                rank,
-                self.app_state.clone(),
-                self.nodes[position].health.clone(),
-                self.nodes[position].tasks.clone(),
-                self.http.clone(),
-            );
+            let (context, gate) =
+                PluginRun::new(PluginPhase::Ready, self.run_parts(rank, position));
             hook_started(name, PluginPhase::Ready);
             let result = run_hook(|| self.nodes[position].registration.plugin.ready(context)).await;
             gate.close();
@@ -235,6 +227,18 @@ impl PluginManager {
         self.state = ManagerState::Ready;
         self.lifecycle.set(LifecyclePhase::Ready);
         Ok(())
+    }
+
+    fn run_parts(&self, rank: usize, position: usize) -> RunParts {
+        let node = &self.nodes[position];
+        RunParts {
+            plugin: node.registration.id.name(),
+            rank,
+            state: self.app_state.clone(),
+            health: node.health.clone(),
+            tasks: node.tasks.clone(),
+            http: self.http.clone(),
+        }
     }
 
     pub async fn boot(&mut self) -> PluginResult {
@@ -296,5 +300,7 @@ fn unready_reason(health: &PluginHealth) -> PluginError {
     )
 }
 
+#[cfg(test)]
+mod phase_tests;
 #[cfg(test)]
 mod tests;

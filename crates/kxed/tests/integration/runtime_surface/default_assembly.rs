@@ -6,22 +6,22 @@ struct DefaultLifecycleProbe {
 }
 
 impl kxed::plugin::Plugin for DefaultLifecycleProbe {
-    async fn start(&mut self, _ctx: kxed::plugin::PluginStart) -> kxed::plugin::PluginResult {
+    async fn start(&mut self, _ctx: kxed::plugin::PluginRun) -> kxed::plugin::PluginResult {
         self.phases.lock().unwrap().push("start");
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: kxed::plugin::PluginReady) -> kxed::plugin::PluginResult {
+    async fn ready(&mut self, _ctx: kxed::plugin::PluginRun) -> kxed::plugin::PluginResult {
         self.phases.lock().unwrap().push("ready");
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginResult {
+    async fn drain(&mut self, _ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
         self.phases.lock().unwrap().push("drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: kxed::plugin::PluginShutdown) -> kxed::plugin::PluginResult {
+    async fn shutdown(&mut self, _ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
         self.phases.lock().unwrap().push("shutdown");
         Ok(())
     }
@@ -101,7 +101,7 @@ struct TaskBarrierProbe {
 }
 
 impl kxed::plugin::Plugin for TaskBarrierProbe {
-    async fn drain(&mut self, ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginResult {
+    async fn drain(&mut self, ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
         ctx.require_state::<TaskService>()?;
         let submitted = AppCtx::new(ctx.app_state())
             .submit(DrainOrderTask(1), TaskOptions::new(64).unwrap())

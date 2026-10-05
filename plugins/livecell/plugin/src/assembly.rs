@@ -5,7 +5,7 @@ use super::config::LivecellSection;
 use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
 use kxed_core::audit::{as_actor, Actor};
-use kxed_core::plugin::{AppState, PluginResult, PluginStart};
+use kxed_core::plugin::{AppState, PluginResult, PluginRun};
 use kxed_core::{AppErr, Identity, ProcessTopology, RequestContext};
 use kxed_livecell::Viewer;
 use std::sync::Arc;
@@ -37,7 +37,7 @@ pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivecellMesh) -> 
 /// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）
 /// 的清理都由这个周期任务执行，间隔取 connection_ttl 的三分之一。
 pub(crate) fn spawn_attach_reaper(
-    ctx: &PluginStart,
+    ctx: &PluginRun,
     attachments: Arc<LivecellAttachments>,
     connection_ttl: std::time::Duration,
 ) -> PluginResult {

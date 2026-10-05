@@ -5,7 +5,7 @@ use axum::http::Request;
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult, PublicHttpGraphs,
+    Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
 };
 use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
@@ -18,11 +18,11 @@ type PipelineSlot = Arc<Mutex<Option<SealedHttpPipeline>>>;
 struct SealPipeline(PipelineSlot);
 
 impl Plugin for SealPipeline {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<SecurityPlugin>();
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
         Ok(())
     }

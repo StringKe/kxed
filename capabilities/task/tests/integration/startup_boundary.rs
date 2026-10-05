@@ -1,7 +1,7 @@
 use crate::support;
 
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_task::{
     CronSchedule, CronScheduleError, InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest,
     RemoteRejection, TaskId, TaskOptions, TaskOrigin, TaskOutcome, TaskPlugin, TaskService,
@@ -53,11 +53,11 @@ async fn root_and_cron_rejected(service: &TaskService) -> bool {
 struct FailingReady;
 
 impl Plugin for FailingReady {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<TaskPlugin>();
     }
 
-    async fn ready(&mut self, _: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _: PluginRun) -> PluginResult {
         Err("injected readiness failure".into())
     }
 }
@@ -99,11 +99,11 @@ async fn uncommitted_task_service_rejects_local_cron_and_remote_work() {
 struct FailingService(Arc<AtomicBool>);
 
 impl Plugin for FailingService {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<TaskPlugin>();
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let service = ctx.require_state::<TaskService>()?;
         service.register_normal::<CountingTask>().unwrap();
         let rejected = self.0.clone();

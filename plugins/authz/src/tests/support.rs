@@ -8,7 +8,7 @@ use axum::routing::{any, get};
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
-use kxed_core::plugin::{HttpStage, Plugin, PluginDependencies, PluginResult, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_plugin_auth::{AuthCapability, AuthConfig};
@@ -22,11 +22,11 @@ pub(super) const GUARD: HeaderName = HeaderName::from_static("x-test-guard");
 pub(super) struct TestAuthentication;
 
 impl Plugin for TestAuthentication {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let limit = ctx
             .config::<AuthConfig>()?
             .stateful_for("admin")

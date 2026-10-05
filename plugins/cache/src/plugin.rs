@@ -1,8 +1,8 @@
 use crate::handle::{Backend, LocalCache};
 use crate::{Cache, CacheConfig, CacheLocality, CacheScope};
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginResult, PluginShutdown,
-    PluginStart, PluginStopToken,
+    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
+    PluginStopToken,
 };
 use kxed_core::ProcessTopology;
 use std::sync::Arc;
@@ -80,7 +80,7 @@ impl Default for CachePlugin {
 }
 
 impl Plugin for CachePlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<CacheCapability>();
         #[cfg(feature = "redis")]
         if matches!(self.source, CacheSource::Redis) {
@@ -88,7 +88,7 @@ impl Plugin for CachePlugin {
         }
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
         let topology = ctx.require_state::<ProcessTopology>()?;
         let scope = CacheScope::evaluate(
@@ -118,7 +118,7 @@ impl Plugin for CachePlugin {
     }
 
     /// Redis 后端不清数据：共享 key 属于整个集群，单个进程退出不能清空它。
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let Some(cache) = self.local.take() else {
             return Ok(());
         };
@@ -134,10 +134,7 @@ impl Plugin for CachePlugin {
 }
 
 #[cfg(feature = "redis")]
-fn redis_backend(
-    ctx: &PluginStart,
-    config: &CacheConfig,
-) -> PluginResult<crate::redis::RedisCache> {
+fn redis_backend(ctx: &PluginRun, config: &CacheConfig) -> PluginResult<crate::redis::RedisCache> {
     use crate::redis::{Expire, RedisCache};
     if config.time_to_live.is_none() && config.time_to_idle.is_none() {
         return Err(PluginError::message(

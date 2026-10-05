@@ -3,7 +3,7 @@ mod touch;
 
 use crate::logged;
 use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
-use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed::IdempotencyKey;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
@@ -23,11 +23,11 @@ const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 pub(crate) struct NotesPlugin;
 
 impl Plugin for NotesPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<SeaOrmPlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
         ensure_table(&db).await.map_err(|error| {
             tracing::error!(error = %error, "notes table creation failed");

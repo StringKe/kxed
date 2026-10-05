@@ -8,7 +8,7 @@ use crate::forward::{LivecellForward, ViewerCheck};
 use crate::mesh::LivecellMesh;
 use crate::socket::ForwardSlot;
 use crate::{fanout, notify};
-use kxed_core::plugin::{PluginResult, PluginStart, PluginTasks};
+use kxed_core::plugin::{PluginResult, PluginRun, PluginTasks};
 use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
 
@@ -21,7 +21,7 @@ pub(crate) struct ClusterInputs<'a> {
     pub tasks: &'a PluginTasks,
 }
 
-pub(crate) fn assemble(ctx: &PluginStart, inputs: ClusterInputs<'_>) -> PluginResult {
+pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResult {
     let ClusterInputs {
         runtime,
         layout,
@@ -89,7 +89,7 @@ pub(crate) fn assemble(ctx: &PluginStart, inputs: ClusterInputs<'_>) -> PluginRe
 
 /// forward 不随 membership 激活时，`auto` 的 recovery 单独等首次观察到集群成员。
 fn spawn_recovery(
-    ctx: &PluginStart,
+    ctx: &PluginRun,
     runtime: &Arc<LivecellRuntime>,
     mesh: Arc<dyn LivecellMesh>,
     pending: bool,
@@ -137,7 +137,7 @@ impl Activation {
 /// 首次观察到集群成员时执行一次。service task 在 drain 之前返回会让 plugin health 失败，
 /// 所以激活后与 membership 通道关闭后都等到停机才返回。
 fn spawn_activation(
-    ctx: &PluginStart,
+    ctx: &PluginRun,
     mesh: Arc<dyn LivecellMesh>,
     activate: impl FnOnce() + Send + 'static,
 ) -> PluginResult {

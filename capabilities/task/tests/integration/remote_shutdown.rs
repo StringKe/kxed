@@ -1,7 +1,5 @@
 use bytes::Bytes;
-use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult, PluginShutdown,
-};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginStop};
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
     TaskContext, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService, TaskSettings,
@@ -28,11 +26,11 @@ fn reset_observers() {
 struct BusinessResource;
 
 impl Plugin for BusinessResource {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<TaskPlugin>();
     }
 
-    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _: PluginStop) -> PluginResult {
         CLOSED_AFTER_HANDLER.store(DROPPED.load(Ordering::Acquire), Ordering::Release);
         Ok(())
     }
@@ -44,7 +42,7 @@ static LATER_DRAIN_BUDGET: std::sync::Mutex<Option<Duration>> = std::sync::Mutex
 struct LaterDrain;
 
 impl Plugin for LaterDrain {
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         *LATER_DRAIN_BUDGET.lock().unwrap() = Some(ctx.remaining());
         Ok(())
     }

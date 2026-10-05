@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginStart};
+use kxed_core::plugin::{Plugin, PluginManager, PluginResult, PluginRun};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -9,7 +9,7 @@ struct Consumer {
 }
 
 impl Plugin for Consumer {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let mut receiver = self.receiver.take().unwrap();
         let completed = self.completed.clone();
         ctx.spawn("consumer", async move {

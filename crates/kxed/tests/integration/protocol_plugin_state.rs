@@ -1,7 +1,7 @@
 //! 业务 TCP 与 UDP handler 必须和 HTTP、WebSocket 一样拿到 plugin 提供的 state，
 //! UDP 还要能 push 给别的协议上绑定的 uid，并向别的协议上加入的 topic 广播。
 
-use kxed::plugin::{Plugin, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::prelude::*;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -17,7 +17,7 @@ struct Greeting(&'static str);
 struct GreetingPlugin;
 
 impl Plugin for GreetingPlugin {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(Greeting("hello-from-plugin"))?;
         Ok(())
     }

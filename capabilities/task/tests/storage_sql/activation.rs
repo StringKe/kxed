@@ -2,7 +2,7 @@ use super::service_support::{options, settings, settled, Host, Probe, ProbeState
 use super::support::DatabaseFixture;
 use futures_util::FutureExt;
 use kxed_core::plugin::{
-    AppState, Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult,
+    AppState, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun,
 };
 use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_task::{TaskOutcome, TaskPlugin, TaskService, TaskServiceError, TaskStatus};
@@ -19,11 +19,11 @@ fn configuration() -> kxed_core::ConfigRepository {
 struct FailReadiness;
 
 impl Plugin for FailReadiness {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<TaskPlugin>();
     }
 
-    async fn ready(&mut self, _: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _: PluginRun) -> PluginResult {
         Err("readiness probe".into())
     }
 }

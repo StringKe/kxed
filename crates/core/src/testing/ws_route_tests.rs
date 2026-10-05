@@ -1,5 +1,5 @@
 use super::PluginHarness;
-use crate::plugin::{Plugin, PluginBuild, PluginReady, PluginResult, PluginShutdown, PluginStart};
+use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
 use crate::WsRoutes;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -34,7 +34,7 @@ async fn harness_boots_a_plugin_that_registers_websocket_routes() {
 struct StartRoute;
 
 impl Plugin for StartRoute {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<WsRoutes>()?
             .ws("/_start", |_socket| async { Ok(()) })
     }
@@ -54,7 +54,7 @@ async fn harness_accepts_websocket_routes_registered_in_start() {
 struct ReadyRoute;
 
 impl Plugin for ReadyRoute {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<WsRoutes>()?
             .ws("/_ready", |_socket| async { Ok(()) })
     }
@@ -75,11 +75,11 @@ async fn harness_rejects_websocket_routes_registered_in_ready() {
 struct EarlySeal(Arc<AtomicBool>);
 
 impl Plugin for EarlySeal {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<WsRoutes>()?.seal().map(|_| ())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.0.store(true, Ordering::SeqCst);
         Ok(())
     }

@@ -15,7 +15,7 @@ struct KernelOwnershipProbe {
 }
 
 impl Plugin for KernelOwnershipProbe {
-    async fn start(&mut self, ctx: plugin::PluginStart) -> plugin::PluginResult {
+    async fn start(&mut self, ctx: plugin::PluginRun) -> plugin::PluginResult {
         let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
         self.fabric = Some(fabric.clone());
         if let Some(sender) = self.sender.take() {
@@ -28,7 +28,7 @@ impl Plugin for KernelOwnershipProbe {
         }
     }
 
-    async fn shutdown(&mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginResult {
+    async fn shutdown(&mut self, _ctx: plugin::PluginStop) -> plugin::PluginResult {
         let fabric_running = self.fabric.as_ref().is_some_and(FabricHandle::is_running);
         self.shutdown_saw_running
             .store(fabric_running, Ordering::Release);

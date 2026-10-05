@@ -1,5 +1,5 @@
 use crate::{handle_detached, remount_detached, CommandTasks};
-use kxed_core::plugin::{Plugin, PluginResult, PluginStart, PluginTasks};
+use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext, Html,
@@ -65,7 +65,7 @@ impl LiveComponent for Gate {
 pub(super) struct TaskScope;
 
 impl Plugin for TaskScope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

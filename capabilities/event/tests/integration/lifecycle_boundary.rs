@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_core::AppCtx;
 use kxed_event::{
     encode_event_frame, event, on, postcard_bytes, AppCtxEvents, Event, EventPlugin, EventService,
@@ -53,11 +53,11 @@ fn rejects_local_and_remote(app: &AppCtx, service: &EventService) -> bool {
 }
 
 impl Plugin for EmitBeforeStartupFailure {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<EventPlugin>();
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let service = ctx.require_state::<EventService>()?;
         let app = AppCtx::new(ctx.app_state());
         let rejected = self.rejected.clone();

@@ -1,12 +1,10 @@
-use crate::plugin::api::HookFuture;
-use crate::plugin::lifecycle::{ManagerState, PluginManager};
-use crate::plugin::trace::{hook_failed, hook_finished, hook_started};
+mod hook;
+
+use crate::plugin::lifecycle::{ManagerState, PluginManager, PluginNode};
 use crate::plugin::{
-    CleanupBarrier, LifecyclePhase, PluginDrain, PluginError, PluginPhase, PluginResult,
-    PluginShutdown,
+    AppState, CleanupBarrier, LifecyclePhase, PluginError, PluginPhase, PluginResult, PluginStop,
 };
-use futures_util::FutureExt;
-use std::panic::AssertUnwindSafe;
+use hook::{bounded_hook, completion_barrier_hook, HookOutcome};
 use std::time::{Duration, Instant};
 
 /// begin_drain 只负责停止接纳，把它限制在总窗口的一小段，剩下的留给真正的收尾。
@@ -73,25 +71,14 @@ impl PluginManager {
             .mul_f32(BEGIN_DRAIN_SHARE);
         let share = round / count;
         for position in self.started.iter().rev().copied() {
-            let node = &mut self.nodes[position];
-            let name = node.registration.id.name();
             // 单体预算按本轮 plugin 数均分并被总 deadline 夹住，卡死的 plugin 吃不掉 drain 的窗口；
             // hook 看到的 deadline 就是它被截断的时刻，按 `remaining()` 规划的工作不会越过上限。
             let bound = deadline.min(Instant::now() + share);
-            let context = PluginDrain::new(
-                self.app_state.clone(),
-                node.tasks.token(),
-                bound,
-                self.shutdown_timeout,
-            );
-            let result = bounded_hook(bound, name, PluginPhase::BeginDrain, || {
-                node.registration.plugin.begin_drain(context)
-            })
-            .await;
-            if let Err(error) = result {
-                node.health.fail(format!("begin_drain: {error}"));
-                errors.push(error);
-            }
+            let total = self.shutdown_timeout;
+            let state = self.app_state.clone();
+            let node = &mut self.nodes[position];
+            let outcome = run_stop_hook(node, state, bound, total, PluginPhase::BeginDrain).await;
+            record(node, PluginPhase::BeginDrain, outcome, &mut errors);
         }
         errors
     }
@@ -102,34 +89,15 @@ impl PluginManager {
         self.readiness.set_draining();
         let mut errors = self.begin_drain_nodes(deadline).await;
         for position in self.started.iter().rev().copied() {
+            let total = self.shutdown_timeout;
+            let state = self.app_state.clone();
             let node = &mut self.nodes[position];
-            let name = node.registration.id.name();
             node.tasks.request_stop();
             node.health.not_ready_soft("plugin is draining");
-            let context = PluginDrain::new(
-                self.app_state.clone(),
-                node.tasks.token(),
-                deadline,
-                self.shutdown_timeout,
-            );
-            let completion_barrier = node.registration.cleanup == CleanupBarrier::Drain;
-            let result = if completion_barrier {
-                completion_barrier_hook(name, PluginPhase::Drain, || {
-                    node.registration.plugin.drain(context)
-                })
-                .await
-            } else {
-                bounded_hook(deadline, name, PluginPhase::Drain, || {
-                    node.registration.plugin.drain(context)
-                })
-                .await
-            };
-            if let Err(error) = result {
-                node.health.fail(format!("drain: {error}"));
-                errors.push(error);
-            }
+            let outcome = run_stop_hook(node, state, deadline, total, PluginPhase::Drain).await;
+            record(node, PluginPhase::Drain, outcome, &mut errors);
             let remaining = deadline.saturating_duration_since(Instant::now());
-            let budget = node.tasks.drain_budget(self.shutdown_timeout, remaining);
+            let budget = node.tasks.drain_budget(total, remaining);
             errors.extend(node.tasks.finish(budget).await);
         }
         errors
@@ -138,32 +106,72 @@ impl PluginManager {
     async fn shutdown_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
         let mut errors = Vec::new();
         for position in self.started.iter().rev().copied() {
+            let total = self.shutdown_timeout;
+            let state = self.app_state.clone();
             let node = &mut self.nodes[position];
-            let name = node.registration.id.name();
-            let context = PluginShutdown::new(
-                self.app_state.clone(),
-                node.tasks.token(),
-                deadline,
-                self.shutdown_timeout,
-            );
-            let completion_barrier = node.registration.cleanup == CleanupBarrier::Shutdown;
-            let result = if completion_barrier {
-                completion_barrier_hook(name, PluginPhase::Shutdown, || {
-                    node.registration.plugin.shutdown(context)
-                })
-                .await
-            } else {
-                bounded_hook(deadline, name, PluginPhase::Shutdown, || {
-                    node.registration.plugin.shutdown(context)
-                })
-                .await
-            };
-            if let Err(error) = result {
-                node.health.fail(format!("shutdown: {error}"));
-                errors.push(error);
-            }
+            let outcome = run_stop_hook(node, state, deadline, total, PluginPhase::Shutdown).await;
+            record(node, PluginPhase::Shutdown, outcome, &mut errors);
         }
         errors
+    }
+}
+
+async fn run_stop_hook(
+    node: &mut PluginNode,
+    state: AppState,
+    deadline: Instant,
+    total: Duration,
+    phase: PluginPhase,
+) -> HookOutcome {
+    let name = node.registration.id.name();
+    let context = PluginStop::new(
+        state,
+        node.tasks.token(),
+        deadline,
+        total,
+        phase,
+        node.abandoned.clone().into(),
+    );
+    let barrier = match phase {
+        PluginPhase::Drain => CleanupBarrier::Drain,
+        PluginPhase::Shutdown => CleanupBarrier::Shutdown,
+        _ => CleanupBarrier::None,
+    };
+    let plugin = &mut node.registration.plugin;
+    if barrier != CleanupBarrier::None && node.registration.cleanup == barrier {
+        return completion_barrier_hook(name, phase, || match phase {
+            PluginPhase::Drain => plugin.drain(context),
+            _ => plugin.shutdown(context),
+        })
+        .await;
+    }
+    let tasks = node.tasks.clone();
+    bounded_hook(
+        deadline,
+        name,
+        phase,
+        move || tasks.request_stop(),
+        || match phase {
+            PluginPhase::BeginDrain => plugin.begin_drain(context),
+            PluginPhase::Drain => plugin.drain(context),
+            _ => plugin.shutdown(context),
+        },
+    )
+    .await
+}
+
+fn record(
+    node: &mut PluginNode,
+    phase: PluginPhase,
+    outcome: HookOutcome,
+    errors: &mut Vec<PluginError>,
+) {
+    if outcome.abandoned && !node.abandoned.contains(&phase) {
+        node.abandoned.push(phase);
+    }
+    if let Err(error) = outcome.result {
+        node.health.fail(format!("{phase}: {error}"));
+        errors.push(error);
     }
 }
 
@@ -174,77 +182,6 @@ fn cleanup_deadline(timeout: Duration) -> Instant {
     })
 }
 
-async fn bounded_hook<'a>(
-    deadline: Instant,
-    plugin: &'static str,
-    phase: PluginPhase,
-    factory: impl FnOnce() -> HookFuture<'a>,
-) -> PluginResult {
-    let timeout = deadline.saturating_duration_since(Instant::now());
-    hook_started(plugin, phase);
-    let hook = crate::plugin::trace::run_hook(factory);
-    tokio::pin!(hook);
-    let deadline = tokio::time::sleep_until(deadline.into());
-    tokio::pin!(deadline);
-    let guarded = AssertUnwindSafe(async {
-        tokio::select! {
-            biased;
-            result = &mut hook => Ok(result),
-            _ = &mut deadline => Err(()),
-        }
-    })
-    .catch_unwind()
-    .await;
-    match guarded {
-        Ok(Ok(result)) => {
-            hook_finished(plugin, phase, &result);
-            result.map_err(|source| PluginError::lifecycle(plugin, phase, source))
-        }
-        Ok(Err(_)) => {
-            let error = PluginError::LifecycleTimeout {
-                plugin,
-                phase,
-                timeout,
-            };
-            // hook future 在当前 await 点被直接丢弃，plugin 收不到取消回调，未完成的清理也不会重试。
-            tracing::warn!(
-                plugin,
-                phase = %phase,
-                "plugin lifecycle hook exceeded the shutdown deadline and was cancelled; unfinished cleanup is not retried"
-            );
-            hook_failed(plugin, phase, &error);
-            Err(error)
-        }
-        Err(_) => {
-            let source = PluginError::message("plugin lifecycle hook panicked");
-            hook_failed(plugin, phase, &source);
-            Err(PluginError::lifecycle(plugin, phase, source))
-        }
-    }
-}
-
-async fn completion_barrier_hook<'a>(
-    plugin: &'static str,
-    phase: PluginPhase,
-    factory: impl FnOnce() -> HookFuture<'a>,
-) -> PluginResult {
-    hook_started(plugin, phase);
-    let guarded = AssertUnwindSafe(crate::plugin::trace::run_hook(factory))
-        .catch_unwind()
-        .await;
-    match guarded {
-        Ok(result) => {
-            hook_finished(plugin, phase, &result);
-            result.map_err(|source| PluginError::lifecycle(plugin, phase, source))
-        }
-        Err(_) => {
-            let source = PluginError::message("plugin lifecycle hook panicked");
-            hook_failed(plugin, phase, &source);
-            Err(PluginError::lifecycle(plugin, phase, source))
-        }
-    }
-}
-
 fn aggregate(errors: Vec<PluginError>) -> PluginResult {
     if errors.is_empty() {
         Ok(())
@@ -253,6 +190,8 @@ fn aggregate(errors: Vec<PluginError>) -> PluginResult {
     }
 }
 
+#[cfg(test)]
+mod abandon_tests;
 #[cfg(test)]
 mod rerun_tests;
 #[cfg(test)]

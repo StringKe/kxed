@@ -1,7 +1,6 @@
 use futures_util::FutureExt;
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult,
-    PluginShutdown, PluginStart,
+    LifecyclePhase, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PluginStop,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,7 +22,7 @@ struct OwnedService {
 }
 
 impl Plugin for OwnedService {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let entered = self.entered.clone();
         let guard = DropSignal(self.stopped.clone());
         ctx.spawn("held-service", async move {
@@ -34,7 +33,7 @@ impl Plugin for OwnedService {
         Ok(())
     }
 
-    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _: PluginStop) -> PluginResult {
         self.observed_shutdown
             .store(self.stopped.load(Ordering::Acquire), Ordering::Release);
         Ok(())
@@ -88,21 +87,21 @@ type HookLog = Arc<Mutex<Vec<&'static str>>>;
 struct CountingDependent(HookLog);
 
 impl Plugin for CountingDependent {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<OwnedService>();
     }
 
-    async fn begin_drain(&mut self, _: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push("dependent.begin_drain");
         Ok(())
     }
 
-    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push("dependent.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push("dependent.shutdown");
         Ok(())
     }

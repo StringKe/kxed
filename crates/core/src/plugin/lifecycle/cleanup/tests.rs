@@ -1,5 +1,5 @@
 use super::*;
-use crate::plugin::{Plugin, PluginDependencies};
+use crate::plugin::{Plugin, PluginDeclaration};
 use std::sync::{Arc, Mutex};
 
 type DrainLog = Arc<Mutex<Vec<String>>>;
@@ -12,11 +12,11 @@ macro_rules! phased_plugin {
         }
 
         impl Plugin for $name {
-            fn dependencies(&self, _dependencies: &mut PluginDependencies) {
+            fn declare(&self, _dependencies: &mut PluginDeclaration) {
                 $( _dependencies.require::<$dependency>(); )?
             }
 
-            async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+            async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
                 self.log.lock().unwrap().push(format!("{}.begin_drain", $label));
                 if self.fails {
                     let failure = format!("{} stopped accepting", $label);
@@ -25,7 +25,7 @@ macro_rules! phased_plugin {
                 Ok(())
             }
 
-            async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+            async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
                 self.log.lock().unwrap().push(format!("{}.drain", $label));
                 Ok(())
             }
@@ -83,7 +83,7 @@ struct ObservingDrain {
 }
 
 impl Plugin for ObservingDrain {
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         *self.accepting.lock().unwrap() = Some(self.readiness.is_ready());
         Ok(())
     }
@@ -92,11 +92,11 @@ impl Plugin for ObservingDrain {
 struct FailingDrain;
 
 impl Plugin for FailingDrain {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<ObservingDrain>();
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         Err(PluginError::message("transport drain timed out"))
     }
 }
@@ -124,17 +124,17 @@ async fn a_failed_drain_keeps_admission_open_for_the_remaining_drains() {
 struct StopObserver(Arc<Mutex<Vec<bool>>>);
 
 impl Plugin for StopObserver {
-    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
         ctx.stop_token().cancelled().await;
         Ok(())
@@ -169,12 +169,12 @@ async fn a_failed_begin_drain_still_runs_every_remaining_hook() {
 struct BudgetObserver(Arc<Mutex<Vec<Duration>>>);
 
 impl Plugin for BudgetObserver {
-    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push(ctx.remaining());
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.0.lock().unwrap().push(ctx.remaining());
         Ok(())
     }

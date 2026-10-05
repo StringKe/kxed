@@ -1,5 +1,5 @@
 use super::PluginHarness;
-use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginShutdown};
+use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginStop};
 use crate::WsRoutes;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
@@ -23,7 +23,7 @@ impl Plugin for Routes {
         )
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.0.store(true, Ordering::SeqCst);
         Ok(())
     }

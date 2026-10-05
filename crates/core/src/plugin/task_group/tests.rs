@@ -1,5 +1,5 @@
 use super::MANAGED_TASK_CAPACITY;
-use crate::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginStart, PluginTasks};
+use crate::plugin::{Plugin, PluginError, PluginManager, PluginResult, PluginRun, PluginTasks};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -64,7 +64,7 @@ impl Subscriber for Logs {
 struct Exploding;
 
 impl Plugin for Exploding {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.spawn("ticker", async {
             tokio::task::yield_now().await;
             panic!("ticker exploded");
@@ -106,7 +106,7 @@ async fn a_failed_managed_task_is_logged_with_its_plugin_task_and_panic_message(
 struct Stuck;
 
 impl Plugin for Stuck {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.spawn("stuck-poller", async {
             loop {
                 tokio::time::sleep(Duration::from_millis(5)).await;
@@ -138,7 +138,7 @@ async fn a_shutdown_timeout_names_the_managed_tasks_that_were_still_running() {
 struct Scope;
 
 impl Plugin for Scope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

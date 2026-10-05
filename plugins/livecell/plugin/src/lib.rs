@@ -35,8 +35,7 @@ pub mod sdui {
 use axum::extract::Json;
 use axum::response::IntoResponse;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginResult, PluginShutdown,
-    PluginStart,
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::WsRoutes;
 use std::sync::Arc;
@@ -162,7 +161,7 @@ impl Default for LivecellPlugin {
 impl Plugin for LivecellPlugin {
     /// 官方 HTTP 加固策略先于 Livecell 生效：CSP 与 body limit 的交叉校验必须
     /// 读到已解析的策略，顺序反了就只能读到默认值。
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         #[cfg(feature = "security")]
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
         // navigate/remount 的目标路径要按 AuthorizationPlugin 的策略重新裁决，
@@ -227,7 +226,7 @@ impl Plugin for LivecellPlugin {
         )
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = ctx.require_state::<LivecellRuntime>()?;
         hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
         hardening::validate_http_hardening(
@@ -287,7 +286,7 @@ impl Plugin for LivecellPlugin {
 
     /// transport 在 begin_drain 停止接纳、到自己的 drain 才关连接并等满窗口；Livecell 必须同一轮停止接纳，
     /// 否则这段窗口里经 mesh 转发的首屏、重挂与握手仍会在本机建新 page。已有 page 照常服务到 drain。
-    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.runtime.begin_drain();
         if let Ok(forward) = ctx.require_state::<LivecellForward>() {
             forward.attachments().close();
@@ -295,7 +294,7 @@ impl Plugin for LivecellPlugin {
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
         // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
         if let Ok(forward) = ctx.require_state::<LivecellForward>() {
@@ -304,7 +303,7 @@ impl Plugin for LivecellPlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         shutdown::run(&self.runtime, ctx)
             .await
             .map_err(|error| error.to_string().into())

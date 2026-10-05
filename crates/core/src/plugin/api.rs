@@ -1,6 +1,6 @@
-use super::context::{PluginBuild, PluginDrain, PluginReady, PluginShutdown, PluginStart};
+use super::context::{PluginBuild, PluginRun, PluginStop};
 use super::error::PluginError;
-use super::{PluginCapability, PluginCapabilityId};
+use super::{CleanupBarrier, PluginCapability, PluginCapabilityId};
 use std::any::{type_name, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
@@ -35,15 +35,25 @@ impl Debug for PluginId {
     }
 }
 
+/// 注册期一次性声明：依赖、顺序、能力与 cleanup completion barrier。
 #[derive(Default)]
-pub struct PluginDependencies {
+pub struct PluginDeclaration {
     required: Vec<PluginId>,
     ordered_after: Vec<PluginId>,
     required_capabilities: Vec<PluginCapabilityId>,
     provided_capabilities: Vec<PluginCapabilityId>,
+    cleanup: CleanupBarrier,
 }
 
-impl PluginDependencies {
+pub(crate) struct DeclarationParts {
+    pub(crate) required: Vec<PluginId>,
+    pub(crate) ordered_after: Vec<PluginId>,
+    pub(crate) required_capabilities: Vec<PluginCapabilityId>,
+    pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
+    pub(crate) cleanup: CleanupBarrier,
+}
+
+impl PluginDeclaration {
     pub fn require<P: Plugin>(&mut self) -> &mut Self {
         let dependency = PluginId::of::<P>();
         if !self.required.contains(&dependency) {
@@ -72,6 +82,13 @@ impl PluginDependencies {
         self
     }
 
+    /// 自带绝对 deadline 的 cleanup hook 声明为 completion barrier：manager 不再用外层超时
+    /// 丢弃它的 future，否则 owned task 的 abort 与 join 会在半途被打断而无人补做。
+    pub fn completion_barrier(&mut self, barrier: CleanupBarrier) -> &mut Self {
+        self.cleanup = barrier;
+        self
+    }
+
     #[doc(hidden)]
     pub fn after_id(&mut self, dependency: PluginId) -> &mut Self {
         if !self.ordered_after.contains(&dependency) {
@@ -80,59 +97,48 @@ impl PluginDependencies {
         self
     }
 
-    pub(crate) fn into_parts(
-        self,
-    ) -> (
-        Vec<PluginId>,
-        Vec<PluginId>,
-        Vec<PluginCapabilityId>,
-        Vec<PluginCapabilityId>,
-    ) {
-        (
-            self.required,
-            self.ordered_after,
-            self.required_capabilities,
-            self.provided_capabilities,
-        )
+    pub(crate) fn into_parts(self) -> DeclarationParts {
+        DeclarationParts {
+            required: self.required,
+            ordered_after: self.ordered_after,
+            required_capabilities: self.required_capabilities,
+            provided_capabilities: self.provided_capabilities,
+            cleanup: self.cleanup,
+        }
     }
 }
 
+/// 7 个方法、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，
+/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]。实现方直接写 `async fn`，future 必须是 `Send`。
 pub trait Plugin: Send + 'static {
-    fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
-
-    /// 自带绝对 deadline 的 cleanup hook 声明为 completion barrier：manager 不再用外层超时
-    /// 丢弃它的 future，否则 owned task 的 abort 与 join 会在半途被打断而无人补做。
-    fn cleanup_barrier(&self) -> super::CleanupBarrier {
-        super::CleanupBarrier::None
-    }
+    fn declare(&self, _declaration: &mut PluginDeclaration) {}
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
         Ok(())
     }
 
-    /// 实现方直接写 `async fn start(&mut self, ctx: PluginStart) -> PluginResult`；future 必须是 `Send`。
-    /// 超时或回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。
-    fn start(&mut self, _ctx: PluginStart) -> impl Future<Output = PluginResult> + Send {
+    /// 回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。
+    fn start(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send {
         async { Ok(()) }
     }
 
-    fn ready(&mut self, _ctx: PluginReady) -> impl Future<Output = PluginResult> + Send {
+    fn ready(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send {
         async { Ok(()) }
     }
 
-    /// drain 的第一步：整个进程的全部 plugin 先按逆拓扑顺序各跑一遍 `begin_drain`，全部返回之后才开始跑第一个 `drain`。
-    /// transport 在这里停止接纳新连接与新请求，已建立的连接保持可写到它自己的 `drain`；
-    /// 需要给对端发最后一帧的 plugin 在自己的 `begin_drain` 里发，`drain` 时连接已经关闭。
-    fn begin_drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send {
+    /// drain 第一轮：全部 plugin 按逆拓扑顺序先跑完 `begin_drain`，才开始第一个 `drain`。transport 在这里停止接纳，
+    /// 连接保持可写到它自己的 `drain`；需要给对端发最后一帧的 plugin 在这里发。
+    fn begin_drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send {
         async { Ok(()) }
     }
 
-    /// cleanup hook（`begin_drain`、`drain`、`shutdown`）超时被丢弃后不会回调；同一 hook 可能在回滚与停机里各跑一次，必须幂等。
-    fn drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send {
+    /// 超时时先取消 `ctx.stop_token()`，宽限后丢弃 future；被丢弃的阶段经 `shutdown` 的 `ctx.abandoned()` 报告。
+    /// 同一 hook 可能在回滚与停机里各跑一次，必须幂等。
+    fn drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send {
         async { Ok(()) }
     }
 
-    fn shutdown(&mut self, _ctx: PluginShutdown) -> impl Future<Output = PluginResult> + Send {
+    fn shutdown(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send {
         async { Ok(()) }
     }
 }

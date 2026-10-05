@@ -1,4 +1,4 @@
-use crate::plugin::{Plugin, PluginReady, PluginResult};
+use crate::plugin::{Plugin, PluginResult, PluginRun};
 use crate::{App, FabricHandle, RuntimeConfig};
 use std::time::Duration;
 
@@ -120,7 +120,7 @@ async fn single_calls_of_every_slot_start() {
 struct FailFabricAfterReady;
 
 impl Plugin for FailFabricAfterReady {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let fabric = ctx.require_state::<FabricHandle>()?;
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(200)).await;

@@ -1,5 +1,5 @@
 use kxed::axum::routing::get;
-use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginStart};
+use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed::{App, ConfigLoader, RuntimeConfig};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct ReservedPathThief;
 
 impl Plugin for ReservedPathThief {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.map_main(|router| router.route("/metrics", get(|| async { "stolen" })))
         })?;

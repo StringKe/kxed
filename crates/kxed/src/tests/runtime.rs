@@ -239,7 +239,7 @@ struct RuntimeBarrierProbe {
 }
 
 impl Plugin for RuntimeBarrierProbe {
-    async fn start(&mut self, ctx: plugin::PluginStart) -> plugin::PluginResult {
+    async fn start(&mut self, ctx: plugin::PluginRun) -> plugin::PluginResult {
         let state = ctx.require_state::<FabricState>()?;
         state
             .handler
@@ -264,7 +264,7 @@ impl Plugin for RuntimeBarrierProbe {
         }
     }
 
-    async fn shutdown(&mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginResult {
+    async fn shutdown(&mut self, _ctx: plugin::PluginStop) -> plugin::PluginResult {
         self.shutdown_polled.store(true, Ordering::Release);
         Ok(())
     }

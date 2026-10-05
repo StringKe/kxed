@@ -2,7 +2,7 @@
 //! 在逆拓扑里紧跟其后、排在任何 `drain` 之前，业务在那里给客户端发最后一帧，此刻
 //! 连接必须还在；关闭动作留在 transport 自己的 `drain`。
 
-use kxed::plugin::{Plugin, PluginDrain, PluginResult};
+use kxed::plugin::{Plugin, PluginResult, PluginStop};
 use kxed::prelude::*;
 use kxed::{App, RuntimeConfig};
 use std::net::SocketAddr;
@@ -29,7 +29,7 @@ type Shared = Arc<Mutex<Observed>>;
 struct ObserveDuringBeginDrain(Shared);
 
 impl Plugin for ObserveDuringBeginDrain {
-    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
         let (tcp_addr, http_addr, connection) = {
             let shared = self.0.lock().unwrap();
             (

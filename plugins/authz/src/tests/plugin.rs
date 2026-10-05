@@ -1,7 +1,7 @@
 use super::support::{config, harness, policy, TestAuthentication};
 use crate::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDependencies, PluginError, PluginResult, PluginStart,
+    HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 use kxed_core::testing::{PluginHarness, PluginHarnessError};
 use kxed_core::Identity;
@@ -10,11 +10,11 @@ use serde_json::json;
 struct ConflictingAuthorization;
 
 impl Plugin for ConflictingAuthorization {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<AuthorizationPlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::Authorization, |graphs| graphs)
     }
 }

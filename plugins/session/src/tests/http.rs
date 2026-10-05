@@ -4,14 +4,14 @@ use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
-use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::testing::PluginHarness;
 use tower::ServiceExt;
 
 struct ConflictingSessionStage;
 
 impl Plugin for ConflictingSessionStage {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::Session, |graphs| graphs)
     }
 }

@@ -3,10 +3,10 @@
 //! 守卫把这个偏差变成显式错误日志。
 
 use crate::mesh::LivecellMesh;
-use kxed_core::plugin::{PluginResult, PluginStart};
+use kxed_core::plugin::{PluginResult, PluginRun};
 use std::sync::Arc;
 
-pub(crate) fn spawn_cluster_guard(ctx: &PluginStart, mesh: Arc<dyn LivecellMesh>) -> PluginResult {
+pub(crate) fn spawn_cluster_guard(ctx: &PluginRun, mesh: Arc<dyn LivecellMesh>) -> PluginResult {
     let stop = ctx.stop_token();
     ctx.spawn("livecell-cluster-guard", async move {
         let mut membership = mesh.subscribe_membership();

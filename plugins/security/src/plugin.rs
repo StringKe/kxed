@@ -2,7 +2,7 @@ use crate::layer::{build_transform, RateStage};
 use crate::rate::ClientKey;
 use crate::{SecurityConfig, SecurityMetrics};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginError, PluginResult, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 use kxed_core::ProcessTopology;
 
@@ -37,7 +37,7 @@ impl SecurityPlugin {
     #[cfg_attr(not(feature = "redis"), allow(unused_variables))]
     fn rate_stage(
         &self,
-        ctx: &PluginStart,
+        ctx: &PluginRun,
         config: &SecurityConfig,
         key: ClientKey,
         metrics: SecurityMetrics,
@@ -68,7 +68,7 @@ impl SecurityPlugin {
 }
 
 impl Plugin for SecurityPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<SecurityCapability>();
         #[cfg(feature = "redis")]
         if self.shared_rate_limit {
@@ -76,7 +76,7 @@ impl Plugin for SecurityPlugin {
         }
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         let metrics = SecurityMetrics::default();
         let key = ClientKey::new(&config.trusted_proxy);

@@ -65,6 +65,13 @@ pub enum PluginError {
         plugin: &'static str,
         phase: PluginPhase,
     },
+    /// `PluginRun` 由 `start` 与 `ready` 共用，只属于其中一个阶段的操作在另一个阶段调用。
+    WrongPhase {
+        plugin: &'static str,
+        operation: &'static str,
+        phase: PluginPhase,
+        expected: PluginPhase,
+    },
     DuplicateHttpStage {
         stage: HttpStage,
         first: &'static str,
@@ -182,6 +189,15 @@ impl Display for PluginError {
                     "plugin {plugin} {phase} context is no longer active"
                 )
             }
+            Self::WrongPhase {
+                plugin,
+                operation,
+                phase,
+                expected,
+            } => write!(
+                formatter,
+                "plugin {plugin} called {operation} during {phase}; it is only allowed during {expected}"
+            ),
             Self::DuplicateHttpStage {
                 stage,
                 first,

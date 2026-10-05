@@ -1,7 +1,7 @@
 //! Livecell 的 shutdown 窗口是按 `ctx.slice` 取的子预算，drain 等在途命令时先为它和其后的 plugin 留出预留：
 //! 卡住的命令与卡住的 `drop_component` 都只影响 Livecell 自己，排在后面的 plugin（如关连接池的 SeaORM）仍有预算。
 
-use kxed_core::plugin::PluginShutdown;
+use kxed_core::plugin::PluginStop;
 use kxed_livecell::{LivecellRuntime, RuntimeError};
 use std::time::Duration;
 
@@ -11,10 +11,7 @@ const WINDOW_FLOOR: Duration = Duration::from_millis(500);
 pub(crate) const DRAIN_RESERVE_FRACTION: f32 = 2.0 * WINDOW_FRACTION;
 pub(crate) const DRAIN_RESERVE_FLOOR: Duration = Duration::from_secs(1);
 
-pub(crate) async fn run(
-    runtime: &LivecellRuntime,
-    ctx: PluginShutdown,
-) -> Result<(), RuntimeError> {
+pub(crate) async fn run(runtime: &LivecellRuntime, ctx: PluginStop) -> Result<(), RuntimeError> {
     let window = tokio::time::sleep(ctx.slice(WINDOW_FRACTION, WINDOW_FLOOR));
     runtime.shutdown_until(window).await
 }
@@ -59,7 +56,7 @@ mod tests {
     struct Downstream(Arc<Mutex<Option<Instant>>>);
 
     impl Plugin for Downstream {
-        async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
             let started = Instant::now();
             tokio::time::sleep(Duration::from_millis(10)).await;
             *self.0.lock().unwrap() = Some(started);

@@ -12,9 +12,9 @@ mod tasks;
 mod trace;
 
 pub use crate::request::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
-pub use api::{Plugin, PluginDependencies, PluginId, PluginResult};
+pub use api::{Plugin, PluginDeclaration, PluginId, PluginResult};
 pub use capability::{PluginCapability, PluginCapabilityId};
-pub use context::{PluginBuild, PluginDrain, PluginReady, PluginShutdown, PluginStart};
+pub use context::{PluginBuild, PluginRun, PluginStop};
 pub use error::{PluginError, PluginPhase};
 pub use graph::{CleanupBarrier, PluginRegistry};
 pub use health::{

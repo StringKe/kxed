@@ -2,8 +2,7 @@ mod erased;
 
 use super::trace::catch_sync;
 use super::{
-    Plugin, PluginCapabilityId, PluginDependencies, PluginError, PluginId, PluginPhase,
-    PluginResult,
+    Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase, PluginResult,
 };
 use erased::ErasedPlugin;
 use std::collections::{BTreeSet, HashMap};
@@ -19,29 +18,22 @@ pub(crate) struct RegisteredPlugin {
 }
 
 impl RegisteredPlugin {
-    #[cfg(test)]
-    fn new<P: Plugin>(plugin: P) -> PluginResult<Self> {
-        let cleanup = plugin.cleanup_barrier();
-        Self::with_cleanup(plugin, cleanup)
-    }
-
-    fn with_cleanup<P: Plugin>(plugin: P, cleanup: CleanupBarrier) -> PluginResult<Self> {
+    fn new<P: Plugin>(plugin: P, cleanup: Option<CleanupBarrier>) -> PluginResult<Self> {
         let id = PluginId::of::<P>();
-        let mut dependencies = PluginDependencies::default();
+        let mut declaration = PluginDeclaration::default();
         catch_sync(|| {
-            plugin.dependencies(&mut dependencies);
+            plugin.declare(&mut declaration);
             Ok(())
         })
         .map_err(|source| PluginError::lifecycle(id.name(), PluginPhase::Register, source))?;
-        let (required, ordered_after, required_capabilities, provided_capabilities) =
-            dependencies.into_parts();
+        let parts = declaration.into_parts();
         Ok(Self {
             id,
-            required,
-            ordered_after,
-            required_capabilities,
-            provided_capabilities,
-            cleanup,
+            required: parts.required,
+            ordered_after: parts.ordered_after,
+            required_capabilities: parts.required_capabilities,
+            provided_capabilities: parts.provided_capabilities,
+            cleanup: cleanup.unwrap_or(parts.cleanup),
             plugin: Box::new(plugin),
         })
     }
@@ -81,17 +73,20 @@ impl PluginRegistry {
 
     /// 注册 Plugin，并立即返回同步 registration error。
     pub fn try_register<P: Plugin>(&mut self, plugin: P) -> PluginResult<&mut Self> {
-        let cleanup = plugin.cleanup_barrier();
-        self.try_register_with_cleanup(plugin, cleanup)
+        self.push(RegisteredPlugin::new(plugin, None)?)
     }
 
+    /// 覆盖 plugin 自己在 `declare` 里声明的 completion barrier。
     #[doc(hidden)]
     pub fn try_register_with_cleanup<P: Plugin>(
         &mut self,
         plugin: P,
         cleanup: CleanupBarrier,
     ) -> PluginResult<&mut Self> {
-        let entry = RegisteredPlugin::with_cleanup(plugin, cleanup)?;
+        self.push(RegisteredPlugin::new(plugin, Some(cleanup))?)
+    }
+
+    fn push(&mut self, entry: RegisteredPlugin) -> PluginResult<&mut Self> {
         if self.entries.iter().any(|current| current.id == entry.id) {
             return Err(PluginError::DuplicatePlugin {
                 plugin: entry.id.name(),

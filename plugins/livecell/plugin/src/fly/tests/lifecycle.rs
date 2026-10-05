@@ -1,7 +1,7 @@
 use super::service::Directory;
 use crate::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
 use kxed_core::{
-    plugin::{HttpStage, Plugin, PluginDependencies, PluginResult, PluginStart},
+    plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun},
     testing::PluginHarness,
 };
 use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
@@ -103,12 +103,12 @@ async fn account_configuration_has_defaults_precedence_and_bounded_credentials()
 struct ConflictingAuthentication;
 
 impl Plugin for ConflictingAuthentication {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<kxed_plugin_auth::AuthCapability>();
         dependencies.require::<FlyAccountPlugin>();
     }
 
-    async fn start(&mut self, context: PluginStart) -> PluginResult {
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
         context.http_transform(HttpStage::Authentication, |graphs| graphs)
     }
 }

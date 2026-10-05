@@ -1,5 +1,5 @@
 use super::*;
-use crate::plugin::{PluginBuild, PluginDrain, PluginShutdown, PluginStart, PluginTasks};
+use crate::plugin::{PluginBuild, PluginRun, PluginStop, PluginTasks};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -16,22 +16,22 @@ impl Plugin for First {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "first.start");
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: crate::plugin::PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: crate::plugin::PluginRun) -> PluginResult {
         record(&self.0, "first.ready");
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "first.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "first.shutdown");
         Ok(())
     }
@@ -40,7 +40,7 @@ impl Plugin for First {
 struct Second(Arc<Mutex<Vec<&'static str>>>);
 
 impl Plugin for Second {
-    fn dependencies(&self, dependencies: &mut crate::plugin::PluginDependencies) {
+    fn declare(&self, dependencies: &mut crate::plugin::PluginDeclaration) {
         dependencies.require::<First>();
     }
 
@@ -49,22 +49,22 @@ impl Plugin for Second {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         record(&self.0, "second.start");
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: crate::plugin::PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: crate::plugin::PluginRun) -> PluginResult {
         record(&self.0, "second.ready");
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "second.drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         record(&self.0, "second.shutdown");
         Ok(())
     }
@@ -103,11 +103,11 @@ async fn lifecycle_respects_dependency_order_and_reverse_cleanup() {
 struct StartFailure;
 
 impl Plugin for StartFailure {
-    fn dependencies(&self, dependencies: &mut crate::plugin::PluginDependencies) {
+    fn declare(&self, dependencies: &mut crate::plugin::PluginDeclaration) {
         dependencies.require::<First>();
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         Err("start failed".into())
     }
 }
@@ -150,7 +150,7 @@ async fn failed_start_rolls_back_but_keeps_the_app_guard_for_the_caller() {
 struct SlowDrain(Arc<AtomicBool>);
 
 impl Plugin for SlowDrain {
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         tokio::time::sleep(Duration::from_millis(5)).await;
         self.0.store(true, Ordering::Release);
         Ok(())
@@ -192,7 +192,7 @@ impl Drop for DropSignal {
 }
 
 impl Plugin for OwnedService {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let entered = self.entered.take().unwrap();
         let signal = DropSignal(self.stopped.clone());
         ctx.spawn("owned", async move {
@@ -233,7 +233,7 @@ async fn manager_stops_and_joins_plugin_owned_services() {
 struct BlockingScope;
 
 impl Plugin for BlockingScope {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.provide(ctx.tasks()?)?;
         Ok(())
     }

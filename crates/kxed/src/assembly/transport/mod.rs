@@ -5,10 +5,7 @@ mod startup_log;
 mod supervisor;
 
 use super::{MailboxPlugin, RuntimeViewState};
-use crate::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginReady, PluginResult,
-    PluginShutdown, PluginStart,
-};
+use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop};
 use crate::runtime::HttpServeConfig;
 use crate::{
     App, LengthPrefixTcpFramer, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn,
@@ -103,7 +100,7 @@ impl TransportPlugin {
 }
 
 impl Plugin for TransportPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<MailboxPlugin>();
         for plugin in &self.after {
             dependencies.after_id(*plugin);
@@ -134,7 +131,7 @@ impl Plugin for TransportPlugin {
         exposure::check_exposure(&self.exposure())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
         let routes = ctx.require_state::<WsRoutes>()?.seal()?;
         self.router
@@ -150,7 +147,7 @@ impl Plugin for TransportPlugin {
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
         let mut pending = self
             .pending
@@ -177,14 +174,14 @@ impl Plugin for TransportPlugin {
 
     /// 停止接纳与关连接必须分开：其余 plugin 的 `begin_drain` 排在这里之后、任何 `drain`
     /// 之前，业务在那里给客户端发最后一帧，此刻连接必须还在。这里只关准入，关闭留给 `drain`。
-    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         Self::runtime(&ctx)?.stop_admission();
         Ok(())
     }
 
     /// 在途 HTTP 请求的等待放在这里而不是 begin_drain：begin_drain 的单体上限只有
     /// 剩余窗口 25% 按 plugin 数均分，Transport 是 completion barrier，drain 不被它截断。
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
         let http_window =
             std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
@@ -195,7 +192,7 @@ impl Plugin for TransportPlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
         self.pending.take();
         let errors = std::mem::take(&mut *runtime.task_errors.lock());
@@ -222,10 +219,8 @@ macro_rules! runtime_context {
     };
 }
 
-runtime_context!(PluginStart);
-runtime_context!(PluginReady);
-runtime_context!(PluginDrain);
-runtime_context!(PluginShutdown);
+runtime_context!(PluginRun);
+runtime_context!(PluginStop);
 
 impl Drop for TransportPlugin {
     fn drop(&mut self) {

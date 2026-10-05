@@ -3,8 +3,8 @@ use crate::metrics::EventMetrics;
 use crate::registry::validate_events;
 use crate::{EventOn, EventService};
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
-    PluginReady, PluginResult, PluginShutdown, PluginStart,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop,
 };
 use kxed_core::AppCtx;
 use kxed_fabric::FabricHandle;
@@ -60,7 +60,7 @@ impl Default for EventPlugin {
 }
 
 impl Plugin for EventPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<EventCapability>();
     }
 
@@ -68,7 +68,7 @@ impl Plugin for EventPlugin {
         validate_events()
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let fabric = ctx.require_state::<FabricHandle>()?;
         let metrics = Arc::new(EventMetrics::with_identities(
             inventory::iter::<EventOn>
@@ -95,12 +95,12 @@ impl Plugin for EventPlugin {
         Ok(())
     }
 
-    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: PluginRun) -> PluginResult {
         self.service()?.activate();
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         // 前面的 plugin 已用掉大半窗口时，slice 会退化成全部剩余；最多取一半，Presence 的最终快照仍有时间发出。
         let grace = ctx
             .slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR)
@@ -113,7 +113,7 @@ impl Plugin for EventPlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.close();
         Ok(())
     }

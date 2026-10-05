@@ -1,8 +1,7 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
 use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, SearchConfig};
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginError, PluginResult,
-    PluginShutdown, PluginStart,
+    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::sea_orm::{Database, DatabaseConnection};
@@ -43,13 +42,13 @@ impl SearchPlugin {
 }
 
 impl Plugin for SearchPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies
             .require::<SeaOrmPlugin>()
             .provide_capability::<SearchCapability>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SearchConfig>()?;
         let db = ctx.require_state::<DatabaseConnection>()?;
         let registry = match (config.sync.enabled, self.registry.clone()) {
@@ -138,7 +137,7 @@ impl Plugin for SearchPlugin {
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         if let Some(relay) = self.relay.take() {
             let reserve = ctx.slice(SURRENDER_FRACTION, SURRENDER_FLOOR);
             let round = ctx.slice(ROUND_FRACTION, ROUND_FLOOR);
@@ -150,7 +149,7 @@ impl Plugin for SearchPlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let Some(analytics) = self.analytics.take() else {
             return Ok(());
         };

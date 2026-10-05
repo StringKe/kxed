@@ -1,9 +1,7 @@
 use crate::config::{check_single_connection, PresenceConfig};
 use crate::types::SHUTDOWN_LIMIT;
 use crate::PresenceRuntime;
-use kxed_core::plugin::{
-    Plugin, PluginDrain, PluginReady, PluginResult, PluginShutdown, PluginStart,
-};
+use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed_core::ProcessTopology;
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
@@ -33,7 +31,7 @@ impl PresencePlugin {
 }
 
 impl Plugin for PresencePlugin {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<PresenceConfig>()?;
         let fabric = ctx.require_state::<FabricHandle>()?;
         let runtime =
@@ -62,7 +60,7 @@ impl Plugin for PresencePlugin {
 
     /// 业务 plugin 在自己的 `start` 里调用 `set_single_connection`，晚于本 plugin 的 `start`，
     /// 所以单登录的拓扑判定放在 `ready`。
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         if let Some(service) = &self.service {
             let topology = ctx.require_state::<ProcessTopology>()?;
             check_single_connection(
@@ -74,7 +72,7 @@ impl Plugin for PresencePlugin {
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         if let Some(service) = &self.service {
             service
                 .runtime
@@ -85,7 +83,7 @@ impl Plugin for PresencePlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let Some(service) = self.service.clone() else {
             return Ok(());
         };

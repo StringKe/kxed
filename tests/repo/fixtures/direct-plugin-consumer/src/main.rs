@@ -1,5 +1,5 @@
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginResult, PluginDependencies,  PluginManager, PluginStart,
+    LifecyclePhase, Plugin, PluginResult, PluginDeclaration,  PluginManager, PluginRun,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
@@ -47,11 +47,11 @@ impl LiveComponent for DirectPage {
 }
 
 impl Plugin for ConsumerPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<CachePlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let cache = ctx.require_state::<Cache>()?;
         ctx.provide(ConsumerState { cache })?;
         Ok(())

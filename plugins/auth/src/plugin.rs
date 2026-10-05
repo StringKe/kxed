@@ -8,8 +8,7 @@ use crate::{
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginReady,
-    PluginResult, PluginShutdown, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::GuardName;
 use std::collections::BTreeMap;
@@ -114,7 +113,7 @@ impl AuthPlugin {
 }
 
 impl Plugin for AuthPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
         #[cfg(feature = "session")]
         if self.uses_sessions() {
@@ -122,7 +121,7 @@ impl Plugin for AuthPlugin {
         }
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<AuthConfig>()?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
         let declared = self.declared(&config)?;
@@ -223,14 +222,14 @@ impl Plugin for AuthPlugin {
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         if let Some(password) = self.password.take() {
             password.close();
         }
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let guards = ctx.require_state::<AuthGuards>()?;
         let config = ctx.config::<AuthConfig>()?;
         let Some(mut janitor) = Janitor::new(&guards, &config) else {
@@ -263,7 +262,7 @@ impl Plugin for AuthPlugin {
         )
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         if let Some(password) = &self.password {
             password.close();
         }

@@ -5,7 +5,7 @@ use crate::scripted::{plugin, ScriptedMesh};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginDrain, PluginResult, PluginShutdown};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginStop};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
 use kxed_plugin_livecell::mesh::{MeshInbound, OwnerId};
@@ -154,11 +154,11 @@ struct DrainProbe {
 }
 
 impl Plugin for DrainProbe {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.after::<LivecellPlugin>();
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         let taken = self.inbound.lock().unwrap().take();
         if let Some((inbound, connect)) = taken {
             let existing = ask(&inbound, LOCAL, "Message", 5, json!({})).await;
@@ -229,7 +229,7 @@ struct BeginDrainProbe {
 }
 
 impl Plugin for BeginDrainProbe {
-    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
         let taken = self.inputs.lock().unwrap().take();
         if let Some(inputs) = taken {
             let render = json!({"path": "/probe", "query": null, "session": null});

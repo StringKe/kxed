@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginReady, PluginResult};
+use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::{
     task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService,
     TaskSubmitError,
@@ -86,7 +86,7 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
 struct StopTaskAfterReady;
 
 impl Plugin for StopTaskAfterReady {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let service = ctx.require_state::<TaskService>()?;
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(200)).await;
@@ -115,7 +115,7 @@ async fn app_run_exits_with_an_error_after_a_plugin_fails_terminally() {
 struct StopTaskDuringReady;
 
 impl Plugin for StopTaskDuringReady {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<TaskService>()?
             .shutdown()
             .await

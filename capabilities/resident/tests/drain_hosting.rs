@@ -1,7 +1,7 @@
 //! 经 `ResidentPlugin` 的 drain 顺序验证已激活实体的服务窗口。独立测试二进制：
 //! `install_active` 是进程级单例，与其他走 plugin 启动的用例同进程并行会互相抢占。
 
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult};
+use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginStop};
 use kxed_fabric::{CountingHandler, FabricConfig, FabricHandle};
 use kxed_resident::{
     Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentService, ResidentSettings,
@@ -60,11 +60,11 @@ struct DrainCaller {
 }
 
 impl Plugin for DrainCaller {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<ResidentPlugin>();
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let service = ctx.require_state::<ResidentService>()?;
         // 超过数个 lease_tick：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
         tokio::time::sleep(Duration::from_millis(250)).await;

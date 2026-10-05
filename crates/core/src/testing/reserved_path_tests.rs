@@ -1,5 +1,5 @@
 use super::PluginHarness;
-use crate::plugin::{HttpStage, Plugin, PluginResult, PluginShutdown, PluginStart};
+use crate::plugin::{HttpStage, Plugin, PluginResult, PluginRun, PluginStop};
 use axum::routing::get;
 use axum::Router;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,13 +8,13 @@ use std::sync::Arc;
 struct MetricsThief(Arc<AtomicBool>);
 
 impl Plugin for MetricsThief {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(Router::new().route("/metrics", get(|| async { "stolen" })))
         })
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.0.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -37,7 +37,7 @@ async fn http_harness_rejects_a_transform_that_claims_a_reserved_path() {
 struct DuplicateOrders;
 
 impl Plugin for DuplicateOrders {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(Router::new().route("/orders", get(|| async { "plugin" })))
         })

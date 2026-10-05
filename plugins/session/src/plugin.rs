@@ -2,7 +2,7 @@ use crate::layer::{build_transform, InstalledStore};
 use crate::SessionBackend;
 use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginResult, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
 };
 use kxed_core::ProcessTopology;
 
@@ -87,7 +87,7 @@ impl Default for SessionPlugin {
 }
 
 impl Plugin for SessionPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<SessionCapability>();
         #[cfg(feature = "redis")]
         if matches!(self.source, StoreSource::Redis) {
@@ -95,7 +95,7 @@ impl Plugin for SessionPlugin {
         }
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SessionConfig>()?;
         let topology = ctx.require_state::<ProcessTopology>()?;
         let scope =
@@ -118,7 +118,7 @@ impl Plugin for SessionPlugin {
 
 #[cfg(feature = "redis")]
 fn redis_transform(
-    ctx: &PluginStart,
+    ctx: &PluginRun,
     config: &SessionConfig,
 ) -> kxed_core::plugin::PluginResult<InstalledStore> {
     let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;

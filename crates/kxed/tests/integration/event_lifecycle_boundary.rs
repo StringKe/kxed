@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginReady, PluginResult, PluginShutdown};
+use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::{event, on, App, AppCtx, AppCtxEvents, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,7 +40,7 @@ async fn observe(event: LifecycleEvent) {
 struct EmitBeforeStartupFailure(Arc<AtomicBool>);
 
 impl Plugin for EmitBeforeStartupFailure {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let emitted = AppCtx::new(ctx.app_state()).emit(LifecycleEvent { held: false });
         self.0
             .store(emitted == Err(Reject::Closed), Ordering::Release);
@@ -85,12 +85,12 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
 }
 
 impl Plugin for BusinessDependency {
-    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _: PluginStop) -> PluginResult {
         RELEASE.notify_one();
         Ok(())
     }
 
-    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _: PluginStop) -> PluginResult {
         self.0
             .store(HANDLER_RELEASED.load(Ordering::Acquire), Ordering::Release);
         DEPENDENCY_CLOSED.store(true, Ordering::Release);

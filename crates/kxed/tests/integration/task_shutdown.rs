@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginResult, PluginStart};
+use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -21,7 +21,7 @@ struct Service {
 struct Dependency(Arc<Observed>);
 
 impl Plugin for Dependency {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let (requests, mut receiver) = mpsc::channel::<oneshot::Sender<()>>(1);
         ctx.provide(Service {
             requests,
@@ -40,7 +40,7 @@ impl Plugin for Dependency {
         Ok(())
     }
 
-    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _: PluginStop) -> PluginResult {
         self.0
             .drained_while_task_active
             .store(self.0.active.load(Ordering::Acquire) > 0, Ordering::Release);

@@ -1,7 +1,7 @@
 use super::*;
 use crate::handle::{Backend, LocalCache};
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginError, PluginManager, PluginResult, PluginStart,
+    Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun, PluginStop,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use std::sync::Mutex;
@@ -32,11 +32,11 @@ fn manager() -> PluginManager {
 struct FailAfterCache(Arc<Mutex<Option<Cache>>>);
 
 impl Plugin for FailAfterCache {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<CachePlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let cache = ctx.require_state::<Cache>()?;
         cache.insert("rollback", &b"value"[..]).await.unwrap();
         assert_eq!(cache.local_usage().await.unwrap().entries, 1);
@@ -49,11 +49,11 @@ impl Plugin for FailAfterCache {
 struct HangAfterCache(Arc<Mutex<Option<Cache>>>);
 
 impl Plugin for HangAfterCache {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<CachePlugin>();
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let cache = ctx.require_state::<Cache>()?;
         cache.insert("cancelled", &b"value"[..]).await.unwrap();
         *self.0.lock().unwrap() = Some(cache.as_ref().clone());
@@ -67,7 +67,7 @@ struct DrainProbe(Arc<Mutex<Vec<&'static str>>>);
 impl DrainProbe {
     async fn probe(
         &self,
-        ctx: &PluginDrain,
+        ctx: &PluginStop,
         round: &'static str,
     ) -> kxed_core::plugin::PluginResult {
         let cache = ctx.require_state::<Cache>()?;
@@ -82,15 +82,15 @@ impl DrainProbe {
 }
 
 impl Plugin for DrainProbe {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<CachePlugin>();
     }
 
-    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.probe(&ctx, "begin_drain").await
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         self.probe(&ctx, "drain").await
     }
 }

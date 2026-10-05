@@ -26,17 +26,17 @@ impl Rerun {
 }
 
 impl Plugin for Rerun {
-    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
         self.enter(0, None).await;
         Ok(())
     }
 
-    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
         self.enter(1, Some(Stall::Drain)).await;
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.enter(2, Some(Stall::Shutdown)).await;
         Ok(())
     }

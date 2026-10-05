@@ -1,6 +1,6 @@
 use kxed::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginReady, PluginResult,
-    PluginShutdown, PluginStart, PluginStopToken, PluginTasks,
+    Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop, PluginStopToken,
+    PluginTasks,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -133,22 +133,22 @@ impl Plugin for StatePlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("state:start");
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("state:ready");
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("state:drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<LifecycleState>()?
             .record("state:shutdown");
         Ok(())
@@ -158,7 +158,7 @@ impl Plugin for StatePlugin {
 pub struct AuditPlugin;
 
 impl Plugin for AuditPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<StatePlugin>();
     }
 
@@ -167,22 +167,22 @@ impl Plugin for AuditPlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("audit:start");
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("audit:ready");
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<LifecycleState>()?.record("audit:drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<LifecycleState>()?
             .record("audit:shutdown");
         Ok(())
@@ -192,7 +192,7 @@ impl Plugin for AuditPlugin {
 pub struct WorkPlugin;
 
 impl Plugin for WorkPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<StatePlugin>().after::<AuditPlugin>();
     }
 
@@ -201,7 +201,7 @@ impl Plugin for WorkPlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let state = ctx.require_state::<LifecycleState>()?;
         state.record("work:start");
         ctx.provide(WorkControl::new(ctx.tasks()?, ctx.stop_token()))?;
@@ -222,7 +222,7 @@ impl Plugin for WorkPlugin {
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.require_state::<WorkControl>()?;
         let state = ctx.require_state::<LifecycleState>()?;
         state.set_ready(true);
@@ -230,14 +230,14 @@ impl Plugin for WorkPlugin {
         Ok(())
     }
 
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let state = ctx.require_state::<LifecycleState>()?;
         state.set_ready(false);
         state.record("work:drain");
         Ok(())
     }
 
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         ctx.require_state::<LifecycleState>()?
             .record("work:shutdown");
         Ok(())

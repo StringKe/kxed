@@ -1,7 +1,5 @@
 use super::*;
-use crate::plugin::{
-    LifecyclePhase, Plugin, PluginBuild, PluginHealth, PluginReady, PluginShutdown, PluginStart,
-};
+use crate::plugin::{LifecyclePhase, Plugin, PluginBuild, PluginHealth, PluginRun, PluginStop};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -49,18 +47,18 @@ impl Plugin for ProbePlugin {
         Ok(())
     }
 
-    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         self.events.lock().unwrap().push("start");
         Ok(())
     }
 
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         self.events.lock().unwrap().push("ready");
         *self.health.lock().unwrap() = Some(ctx.health());
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.events.lock().unwrap().push("shutdown");
         Ok(())
     }
@@ -136,7 +134,7 @@ impl Drop for ServiceDrop {
 }
 
 impl Plugin for ServicePlugin {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let dropped = ServiceDrop(self.0.clone());
         let stop = ctx.stop_token();
         ctx.spawn("test-service", async move {
@@ -192,7 +190,7 @@ impl Plugin for HttpHookPlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(crate::plugin::HttpStage::ApplicationHooks, |graphs| {
             graphs.layer_all(axum::middleware::from_fn(
                 |request: axum::extract::Request, next: axum::middleware::Next| async move {
@@ -252,12 +250,12 @@ async fn http_harness_applies_plugin_hooks_and_shared_request_context() {
 struct PresealedPipeline(Arc<AtomicBool>);
 
 impl Plugin for PresealedPipeline {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let _pipeline = ctx.seal_http_pipeline()?;
         Ok(())
     }
 
-    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
         self.0.store(true, Ordering::Release);
         Ok(())
     }

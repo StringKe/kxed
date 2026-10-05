@@ -6,8 +6,8 @@ use crate::declaration::{validate_residents, ResidentDecl};
 use crate::placement::{handover, watch};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
-    CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain,
-    PluginError, PluginReady, PluginResult, PluginShutdown, PluginStart,
+    CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError,
+    PluginResult, PluginRun, PluginStop,
 };
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
@@ -64,15 +64,13 @@ impl Default for ResidentPlugin {
 }
 
 impl Plugin for ResidentPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
-        dependencies.provide_capability::<ResidentCapability>();
-    }
-
     /// `shutdown` 要 abort 并 join 每实体一条的 actor task。外层超时丢掉这个
     /// future 只会让 join 中途消失，业务状态重新变成「被进程退出丢弃」；hook
     /// 自己按 `ctx.remaining()` 与 `ABORT_JOIN_FLOOR` 保持有界。
-    fn cleanup_barrier(&self) -> CleanupBarrier {
-        CleanupBarrier::Shutdown
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies
+            .provide_capability::<ResidentCapability>()
+            .completion_barrier(CleanupBarrier::Shutdown);
     }
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
@@ -82,7 +80,7 @@ impl Plugin for ResidentPlugin {
         validate_residents().map_err(|error| PluginError::message(error.to_string()))
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         if !Self::has_declarations() {
             return Ok(());
         }
@@ -109,7 +107,7 @@ impl Plugin for ResidentPlugin {
         })
     }
 
-    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, _ctx: PluginRun) -> PluginResult {
         let (Some(service), Some(fabric)) = (&self.service, &self.fabric) else {
             return Ok(());
         };
@@ -136,7 +134,7 @@ impl Plugin for ResidentPlugin {
 
     /// 停止接纳新的冷激活与新的接管握手，但不动已激活实体：它们要继续服务到
     /// `drain` 真正开始停用为止。hosting 留到 `drain` 才撤：撤掉即退出候选集，已激活实体的调用随视图变化被拒。
-    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+    async fn begin_drain(&mut self, _ctx: PluginStop) -> PluginResult {
         if let Some(service) = &self.service {
             service.begin_drain();
         }
@@ -146,7 +144,7 @@ impl Plugin for ResidentPlugin {
     /// Transport 在依赖图上排在 Resident 之后 start，因此先 drain：`deactivate`
     /// 运行时客户端连接已经全部关闭，业务不得在其中依赖向自己的客户端推送，
     /// 告别帧必须由业务在 Transport drain 之前自己发（见 `docs/RESIDENT.md`）。
-    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         if let Some(fabric) = &self.fabric {
             fabric.set_resident_hosting(false);
         }
@@ -208,7 +206,7 @@ impl Plugin for ResidentPlugin {
 
     /// abort 排在任何 await 之前：先让全部 actor future 处于「下一次 poll 即析构」
     /// 的状态，再有界 join。反过来做的话，join 会先等满预算才轮到 abort。
-    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+    async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
         let service = self.service.clone();
         if let Some(service) = &service {
             service.drain();
