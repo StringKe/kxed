@@ -48,6 +48,10 @@ impl Browser {
         if !self.cookies.is_empty() {
             head.push_str(&format!("Cookie: {}\r\n", self.cookie_header()));
         }
+        // 与浏览器一致：非安全方法带同源 Origin，带 Cookie 却缺 Origin 的写请求会被 CSRF 判定拒绝。
+        if !matches!(method, "GET" | "HEAD") {
+            head.push_str("Origin: http://127.0.0.1\r\n");
+        }
         if !body.is_empty() {
             head.push_str(&format!(
                 "Content-Type: {content_type}\r\nContent-Length: {}\r\n",

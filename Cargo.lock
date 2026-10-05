@@ -2581,10 +2581,8 @@ dependencies = [
 name = "kxed-example-fly-tenant"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "kxed",
- "serde_json",
- "tracing",
+ "tempfile",
 ]
 
 [[package]]

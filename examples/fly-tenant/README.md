@@ -22,7 +22,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 | `carol` | globex | admin | 无 |
 | `dave` | acme | member | TOTP，固定种子 `DAVE_TOTP_SECRET` |
 
-四个账户的密码都来自 `FLY_TENANT_SEED_PASSWORD`，长度至少 12 个字符。源码里没有密码，门禁每轮随机生成一个。
+四个账户的密码都来自 `fly_tenant.seed_password`（环境变量 `KXED__FLY_TENANT__SEED_PASSWORD`），长度至少 12 个字符。源码里没有密码，门禁每轮随机生成一个。
 
 dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他账户在账户页启用 TOTP 时由 `begin_totp` 随机生成密钥与 8 个恢复码，恢复码格式为 `xxxxx-xxxxx-xxxxx-xxxxx`。
 
@@ -36,17 +36,19 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 - admin 可以改删本租户的全部订单。
 - 任何人都看不到别的租户的行。按 id 访问别的租户的订单时返回 `Record not found`，与订单不存在的结果相同。
 
-改与删的 SQL 本身带有「创建者本人或本租户 admin」条件。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。
+订单是 SeaORM 实体 `fly_orders`（`src/orders/entity.rs`）。新建、修改与删除走 `SeaOrmStore`：新建的 `DataScope` 固定租户与创建者，改删的 `DataScope` 在租户条件上再 `restrict`「创建者本人或本租户 admin」，admin 判定是写语句里的 `EXISTS` 子查询。先查权限再写的中间窗口里即使成员关系被撤销，写入也不会越权落地。列表与详情用同一实体按租户过滤，并经 `find_also_related` 带出创建者的显示名。
 
 `reference` 是业务幂等键。同一个人用同样内容重提一次，会拿回原来的 id，不会写第二行。用不同内容占用同一个 reference 返回冲突。换进程重挂后的重放、超时重试与 SIGSTOP 期间的重提都依赖这条规则。
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `SeaOrmAccountService::migrate` 建账户表，再建订单与 session 表。
+- 启动时用 `DatabaseConfig::connect` 建连接池，在同一个 `IMMEDIATE` 事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator::up` 建订单与 session 表（`src/db/`）。几个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已经记录。
 - 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 
-TOTP 密钥来自 `FLY_TENANT_TOTP_KEY`，验证器 App 里显示的服务名是 `kxed-fly-tenant`。
+cookie session 由 `src/sessions.rs` 的 `SessionBackend` 存进实体 `fly_sessions`，读取时只按长度判定超限 record，内容不出数据库。
+
+TOTP 密钥来自 `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`），验证器 App 里显示的服务名是 `kxed-fly-tenant`。
 
 ## 门禁
 
@@ -60,19 +62,19 @@ cargo xtask fly-cluster
 
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
-FLY_TENANT_DATABASE_URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
-FLY_TENANT_SEED_PASSWORD='<至少 12 个字符的本地密码>' \
-FLY_TENANT_TOTP_KEY="$(openssl rand -hex 32)" \
+KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
+KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' \
+KXED__FLY_TENANT__TOTP_KEY="$(openssl rand -hex 32)" \
   target/debug/kxed-fly-tenant
 ```
 
-`FLY_TENANT_TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
-多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__QUORUM` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`FLY_TENANT_DATABASE_URL` 指向同一个文件，`FLY_TENANT_TOTP_KEY` 取同一个值。
+多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__QUORUM` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。
 
-三个变量都没有默认值，缺失或格式不对时进程直接退出：
+三个值都没有默认值，缺失或格式不对时进程直接退出，报错不回显配置值：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。

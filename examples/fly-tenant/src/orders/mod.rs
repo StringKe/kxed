@@ -1,6 +1,7 @@
 //! 租户内订单。租户只取自认证 session，URL 与表单里的任何字段都不参与租户判定；
 //! 成员可建单、只能改删自己的单，admin 可改删本租户全部订单，跨租户的行对任何人都不存在。
 
+pub mod entity;
 mod form;
 mod store;
 #[cfg(test)]
@@ -16,19 +17,22 @@ use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Infolist, Record, RecordError, RecordPage, RecordSource, Schema,
     Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::sync::Arc;
-use store::{failed, Scope};
+use store::{failed, Scope, Store};
 
 #[derive(Clone)]
 pub struct Orders {
-    db: Db,
+    store: Store,
     accounts: Arc<SeaOrmAccountService>,
 }
 
 impl Orders {
-    pub fn new(db: Db, accounts: Arc<SeaOrmAccountService>) -> Self {
-        Self { db, accounts }
+    pub fn new(db: Db, accounts: Arc<SeaOrmAccountService>) -> Result<Self, ResourceError> {
+        Ok(Self {
+            store: Store::new(db, accounts.clone())?,
+            accounts,
+        })
     }
 
     async fn scope(&self, viewer: &Viewer) -> Result<Scope, ResourceError> {
@@ -38,8 +42,11 @@ impl Orders {
     }
 
     /// 条件写入没有命中时区分两种终局：本租户里有这行是无权，没有就是不存在。
-    async fn refusal(&self, scope: &Scope, id: i64) -> ResourceError {
-        match store::creator(&self.db, scope, id).await {
+    async fn refusal(&self, scope: &Scope, id: i64, error: ResourceError) -> ResourceError {
+        if !error.is_not_found() {
+            return error;
+        }
+        match self.store.creator(scope, id).await {
             Ok(Some(_)) => {
                 ResourceError::denied("Only the creator or a tenant admin can change this order")
             }
@@ -122,10 +129,7 @@ impl ResourceContract for Orders {
                     .allow(ResourceOperation::List)
                     .allow(ResourceOperation::Create));
             };
-            match store::creator(&self.db, &scope, *id)
-                .await
-                .map_err(failed)?
-            {
+            match self.store.creator(&scope, *id).await.map_err(failed)? {
                 Some(creator) => Ok(row_access(&scope, creator)),
                 None => Err(ResourceError::not_found("Order not found")),
             }
@@ -136,13 +140,14 @@ impl ResourceContract for Orders {
         let orders = self.clone();
         let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {
-            let Orders { db, accounts } = orders.clone();
+            let Orders { store, accounts } = orders.clone();
             let viewer = viewer.clone();
             async move {
                 let scope = store::scope(&accounts, &viewer)
                     .await?
                     .ok_or_else(|| RecordError::denied("Select a tenant you belong to"))?;
-                let (rows, total) = store::page(&db, &scope, query.offset(), query.per_page())
+                let (rows, total) = store
+                    .page(&scope, query.offset(), query.per_page())
                     .await
                     .map_err(failed)?;
                 let more = query.offset() + (rows.len() as u64) < total;
@@ -163,7 +168,8 @@ impl ResourceContract for Orders {
     fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, Value> {
         Box::pin(async move {
             let scope = self.scope(viewer).await?;
-            store::find(&self.db, &scope, *id)
+            self.store
+                .find(&scope, *id)
                 .await
                 .map_err(failed)?
                 .ok_or_else(|| ResourceError::not_found("Order not found"))
@@ -174,9 +180,7 @@ impl ResourceContract for Orders {
         Box::pin(async move {
             let scope = self.scope(viewer).await?;
             let draft = draft(data)?;
-            store::create(&self.db, &scope, &draft)
-                .await
-                .map_err(failed)?
+            self.store.create(viewer, &scope, &draft).await
         })
     }
 
@@ -189,23 +193,20 @@ impl ResourceContract for Orders {
         Box::pin(async move {
             let scope = self.scope(viewer).await?;
             let draft = draft(data)?;
-            let changed = store::update(&self.db, &scope, *id, &draft.title, draft.amount)
-                .await
-                .map_err(failed)?;
-            if changed == 1 {
-                return Ok(());
+            match self.store.update(viewer, *id, &draft).await {
+                Ok(()) => Ok(()),
+                Err(error) => Err(self.refusal(&scope, *id, error).await),
             }
-            Err(self.refusal(&scope, *id).await)
         })
     }
 
     fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, ()> {
         Box::pin(async move {
             let scope = self.scope(viewer).await?;
-            if store::delete(&self.db, &scope, *id).await.map_err(failed)? == 1 {
-                return Ok(());
+            match self.store.delete(viewer, *id).await {
+                Ok(()) => Ok(()),
+                Err(error) => Err(self.refusal(&scope, *id, error).await),
             }
-            Err(self.refusal(&scope, *id).await)
         })
     }
 }

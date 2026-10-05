@@ -25,7 +25,7 @@
 
 `livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录。自动 smoke 负责创建和清理自己的 fixture。
 
-`fly-tenant` 的账户、cookie session、认证记录与订单都在 `FLY_TENANT_DATABASE_URL` 指向的同一个 SQLite 文件里，种子账户密码只从 `FLY_TENANT_SEED_PASSWORD` 读取。
+`fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取。
 
 `resident-sql` 与 `search` 默认把数据写进当前目录的 SQLite 文件（`resident-sql.sqlite`、`search.sqlite`），多进程时把 `KXED__DATABASE__URL` 指向共享的 PostgreSQL。`search` 默认的内存引擎只用于单进程。
 

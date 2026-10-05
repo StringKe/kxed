@@ -1,0 +1,3 @@
+# url 没有默认值，由 KXED__DATABASE__URL 给出；所有进程指向同一个 SQLite 文件。
+max_connections = 8
+sqlite_journal_mode = "wal"

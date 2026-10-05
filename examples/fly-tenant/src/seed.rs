@@ -5,8 +5,6 @@ use kxed::plugins::livecell::fly::account::AccountError;
 use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, MIN_PASSWORD_CHARS};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 
-pub const SEED_PASSWORD_ENV: &str = "FLY_TENANT_SEED_PASSWORD";
-
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
 
@@ -23,7 +21,7 @@ pub const USERS: [(&str, &str, &str, &str); 4] = [
 pub async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxed::Result<()> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(format!(
-            "{SEED_PASSWORD_ENV} must be at least {MIN_PASSWORD_CHARS} characters"
+            "fly_tenant.seed_password must be at least {MIN_PASSWORD_CHARS} characters"
         )
         .into());
     }
@@ -79,7 +77,7 @@ mod tests {
             .build()
             .expect("test runtime")
             .block_on(async {
-                let db = crate::db::connect("sqlite::memory:", 1).await.unwrap();
+                let db = crate::db::memory().await;
                 let key = TotpKey::from_hex(TOTP_KEY).unwrap();
                 let params = PasswordParams::new(8, 1, 1, None).unwrap();
                 let accounts = SeaOrmAccountService::new(db, key, "kxed-fly-tenant")

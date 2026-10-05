@@ -1,7 +1,7 @@
 use super::store::Draft;
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::sdui::{cell_text, Rule, TextInput};
-use serde_json::Value;
+use kxed::serde_json::Value;
 
 const MAX_TITLE_CHARS: usize = 120;
 const MAX_REFERENCE_CHARS: usize = 40;

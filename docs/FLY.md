@@ -94,7 +94,7 @@ service 必须承担以下持久化与并发合同：
 
 接线分三步：
 
-1. 启动时调用 `SeaOrmAccountService::migrate(&connection)` 建表。已存在的表与索引保持不动。首次建表要串行执行（部署步骤或单个进程）：PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。fly-tenant 把它放进 SQLite 的 IMMEDIATE 事务串行化。
+1. 启动时调用 `SeaOrmAccountService::migrate(&connection)` 建表。已存在的表与索引保持不动。首次建表要串行执行（部署步骤或单个进程）：PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。fly-tenant 用 `DatabaseConfig::connect` 建连接池后，把它与业务表的 `Migrator::up` 放进同一个 SQLite IMMEDIATE 事务串行化。
 2. 用 `SeaOrmAccountService::new(connection, totp_key, issuer)` 构造。`totp_key` 是 `TotpKey::from_hex` 读入的 32 字节密钥，全部进程用同一把；`issuer` 是验证器 App 里显示的服务名。
 3. 把 `Arc` 包好的 service 交给 `FlyAccounts::new`。业务 service 每次操作用 `role(user, tenant)` 重新读取成员角色。
 

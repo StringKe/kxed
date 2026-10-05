@@ -121,8 +121,7 @@ impl Cluster {
         command
             .current_dir(&self.directory)
             .env_clear()
-            .env("KXED_ENV", "testing")
-            .env("FLY_TENANT_DATABASE_URL", database)
+            .env("KXED__DATABASE__URL", database)
             .env(
                 "KXED__SERVER__HTTP__BIND",
                 format!("127.0.0.1:{}", node.http),

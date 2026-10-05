@@ -4,7 +4,7 @@ use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, PasswordParams, 
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{TableQuery, Viewer};
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -20,9 +20,7 @@ const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b
 
 /// 订单规则只依赖成员角色；最小 argon2 参数让建账户不拖慢用例。
 async fn fixture() -> (Orders, People) {
-    let db: Db = db::connect("sqlite::memory:", 1)
-        .await
-        .expect("in-memory database");
+    let db: Db = db::memory().await;
     let key = TotpKey::from_hex(TOTP_KEY).unwrap();
     let params = PasswordParams::new(8, 1, 1, None).unwrap();
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-tenant")
@@ -55,7 +53,7 @@ async fn fixture() -> (Orders, People) {
         carol,
         erin,
     };
-    (Orders::new(db, Arc::new(accounts)), people)
+    (Orders::new(db, Arc::new(accounts)).unwrap(), people)
 }
 
 struct People {
