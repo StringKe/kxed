@@ -124,7 +124,7 @@ async fn readiness(node: &Node, degraded_since: Instant) -> Result<(), String> {
     let wait = (degraded_since + READINESS_GRACE + Duration::from_secs(2))
         .saturating_duration_since(Instant::now());
     tokio::time::sleep(wait).await;
-    match http::ready_status(node.http).await {
+    match http::ready_status(node.ops).await {
         Some(503) => {}
         other => {
             return Err(format!(

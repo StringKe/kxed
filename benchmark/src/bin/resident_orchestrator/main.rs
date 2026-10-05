@@ -70,8 +70,8 @@ async fn wait_converged(nodes: &[Node], live: usize, timeout: Duration) -> Resul
     let deadline = Instant::now() + timeout;
     for node in nodes {
         loop {
-            if http::ready(node.http).await {
-                if let Some(text) = http::metrics(node.http).await {
+            if http::ready(node.ops).await {
+                if let Some(text) = http::metrics(node.ops).await {
                     let live_ok =
                         http::metric(&text, "kxed_fabric_live_nodes") == Some(live as f64);
                     let placement_ok = http::metric(&text, "kxed_placement_degraded") == Some(0.0);

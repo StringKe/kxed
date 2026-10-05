@@ -8,8 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+/// docker 放置下 HTTP 绑定实例 IP，非回环绑定必须带 management 端口，`/readyz` 与 `/metrics` 只在这里应答。
+const MANAGEMENT_PORT: u16 = 9090;
+
 pub(super) struct Ports {
     pub http: SocketAddr,
+    pub management: SocketAddr,
     pub tcp: SocketAddr,
     pub udp: SocketAddr,
     pub cluster: SocketAddr,
@@ -18,10 +22,11 @@ pub(super) struct Ports {
 }
 
 impl Ports {
-    /// 五个预留一直占位到 `start` 拉起进程前，否则 local 模式的内核会把刚释放的端口再分给下一次 bind(0)。
+    /// 全部预留一直占位到 `start` 拉起进程前，否则 local 模式的内核会把刚释放的端口再分给下一次 bind(0)。
     pub fn reserve(launcher: &Launcher, index: usize) -> Result<Self, String> {
         let held = vec![
             launcher.reserve_tcp(index, ports::HTTP)?,
+            launcher.reserve_tcp(index, MANAGEMENT_PORT)?,
             launcher.reserve_tcp(index, ports::TCP)?,
             launcher.reserve_udp(index, ports::UDP)?,
             launcher.reserve_tcp(index, ports::CLUSTER)?,
@@ -29,10 +34,11 @@ impl Ports {
         ];
         Ok(Self {
             http: held[0].address,
-            tcp: held[1].address,
-            udp: held[2].address,
-            cluster: held[3].address,
-            gossip: held[4].address,
+            management: held[1].address,
+            tcp: held[2].address,
+            udp: held[3].address,
+            cluster: held[4].address,
+            gossip: held[5].address,
             held,
         })
     }
@@ -41,6 +47,8 @@ impl Ports {
 pub(super) struct Node {
     pub index: usize,
     pub http: SocketAddr,
+    /// `/readyz` 与 `/metrics` 的地址；业务路由仍走 `http`。
+    pub ops: SocketAddr,
     node_id: String,
     generation: u64,
     ports: Ports,
@@ -134,6 +142,7 @@ pub(super) fn spawn(
     let mut node = Node {
         index,
         http: ports.http,
+        ops: ports.management,
         node_id: node_id_of(index),
         generation: kxed_bench::epoch_ms(),
         ports,
@@ -155,6 +164,7 @@ pub(super) fn respawn(
     let ports = Ports::reserve(settings.launcher, index)?;
     let node = &mut nodes[index];
     node.http = ports.http;
+    node.ops = ports.management;
     node.ports = ports;
     node.generation += 1;
     reseed(nodes);
@@ -186,6 +196,11 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
         .workdir(settings.store)
         .env("KXED_RESIDENT_STORE", settings.store.join("store"))
         .env("KXED__SERVER__HTTP__BIND", ports.http.to_string())
+        .env(
+            "KXED__SERVER__MANAGEMENT__BIND",
+            ports.management.to_string(),
+        )
+        .env("KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY", "true")
         .env("KXED__SERVER__TCP__BIND", ports.tcp.to_string())
         .env("KXED__SERVER__UDP__BIND", ports.udp.to_string())
         .env("KXED__FABRIC__CLUSTER__BIND", ports.cluster.to_string())

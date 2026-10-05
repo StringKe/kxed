@@ -27,7 +27,7 @@ pub(super) const CLAIM_SERIES: [&str; 3] = [CLAIM_RELEASED, CLAIM_ABSENT, CLAIM_
 pub(super) const TEARDOWN_SERIES: [&str; 2] = [LEASE_TEARDOWN, RELOCATED];
 
 pub(super) async fn value(node: &Node, series: &str) -> Result<f64, String> {
-    let text = http::metrics(node.http)
+    let text = http::metrics(node.ops)
         .await
         .ok_or_else(|| format!("node {} did not serve /metrics", node.index))?;
     http::metric(&text, series)
@@ -36,7 +36,7 @@ pub(super) async fn value(node: &Node, series: &str) -> Result<f64, String> {
 
 /// 阶段基线：一次抓取里同时取多条 series，避免逐条 scrape 之间被后台推进。
 pub(super) async fn baseline(node: &Node, series: &[&str]) -> Result<Vec<f64>, String> {
-    let text = http::metrics(node.http)
+    let text = http::metrics(node.ops)
         .await
         .ok_or_else(|| format!("node {} did not serve /metrics", node.index))?;
     series
