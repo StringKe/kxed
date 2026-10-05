@@ -12,5 +12,5 @@ http-body-util = "0.1"
 kxed-core = { version = "=0.1.0", features = ["testing"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
-tokio-tungstenite = "0.29"
+tokio-tungstenite = "0.30"
 tower = { version = "0.5", features = ["util"] }

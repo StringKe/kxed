@@ -131,7 +131,7 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
             "#[resident] requires a non-generic impl block; implement Resident for a concrete type",
         ));
     }
-    let Some((_, path, _)) = &input.trait_ else {
+    let Some((path, _)) = &input.trait_ else {
         return Err(syn::Error::new_spanned(
             input,
             "#[resident] must be applied to `impl Resident for Type { .. }`",

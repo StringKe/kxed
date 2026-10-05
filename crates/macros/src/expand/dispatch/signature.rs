@@ -27,7 +27,7 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         ));
     }
     if sig.constness.is_some()
-        || sig.unsafety.is_some()
+        || matches!(sig.safety, syn::Safety::Unsafe(_))
         || sig.abi.is_some()
         || sig.variadic.is_some()
     {

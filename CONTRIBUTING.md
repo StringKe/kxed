@@ -77,7 +77,7 @@ cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
 cargo xtask docs-check
-tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235 && cargo audit --file fuzz/Cargo.lock
+cargo audit --file Cargo.lock && cargo audit --file fuzz/Cargo.lock && cargo audit --file <target>/advisory/third-party.lock
 cargo xtask fuzz check
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
@@ -161,15 +161,12 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 依赖门禁是 gate 的 `advisory` 步骤，可用 `cargo xtask gate --only advisory` 单独运行。它需要 `cargo install cargo-audit --locked`，工具缺失时该步骤为 `FAIL`。步骤固定为：
 
 ```bash
-tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
-cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
-cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46 --manifest-path fuzz/Cargo.toml
+cargo audit --file Cargo.lock
 cargo audit --file fuzz/Cargo.lock
+cargo audit --file <target>/advisory/third-party.lock
 ```
 
-`fuzz/Cargo.lock` 不含 `rkyv@0.7.46` 时第三条报 `did not match any packages`，审计不带 ignore；包含时同样要求输出为空才带 `--ignore RUSTSEC-2026-0235`。这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。`cargo tree` 只有退出 0 且 stdout 为空才算不可达：spec 不再匹配任何 package 时步骤 `FAIL` 并要求删除 ignore，其他 `cargo tree` 错误同样 `FAIL`。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
-
-除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
+第三条审计 `third_party/` 的补丁副本：它们以 path 包进入依赖图，lockfile 里没有 registry source，`cargo audit` 会跳过，所以 xtask 按补丁的上游名与版本合成一份只含 crates.io source 的 lockfile 写到 target 目录下的 `advisory/third-party.lock`。三次审计都不带 `--ignore`，任何 vulnerability 都是 `FAIL`。依据见 [`SECURITY.md`](SECURITY.md)。
 
 `fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，不编译，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
 
