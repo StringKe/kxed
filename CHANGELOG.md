@@ -104,6 +104,15 @@
 - Fabric：`fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）是只用于接收的第二把钥，PSK 可以按三阶段滚动重启轮换，不必整批重启；新增指标 `kxed_fabric_psk_accepted_total{key}`、`kxed_fabric_gossip_accepted_total{key}` 与 gauge `kxed_fabric_psk_accept_configured`。流程与判据见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。wire 格式与 `HELLO_VERSION` 不变。
 - benchmark：`kxed-event-orchestrator` 支持 `KXED_EVENT_BENCH_PAYLOADS`（逗号分隔的 64、1024、16384），只跑所列载荷的健康轮次并跳过计算与故障阶段，供配对对照使用。
 
+- 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（含 `0.0.0.0`、`[::]`）时，在绑定之前做两项检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有配置 `server.management.bind` 时启动失败，后者没有承认键。原先的两条启动 warn 删除，设了承认键时仍记一条 warn。`server.public.enabled = false` 的进程不受影响。迁移：公网监听的进程注册 `SecurityPlugin`（facade feature `security`）或显式设承认键，并把 `server.management.bind` 配到单独端口，健康检查改打 management 端口。
+- `App` 的单值 setter（`on_tcp`、`on_udp`、`tcp_framer`、`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`tcp_bind`、`udp_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）重复调用不再静默覆盖，`start` 返回 `App::<方法> was called more than once`；`metrics_text` 与 `metrics_renderer` 共用一个槽位。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。迁移：每个单值 setter 只调用一次。
+
+### 新增
+
+- 进程内 TLS 终止（facade feature `tls` 用 aws-lc-rs，`tls-ring` 用 ring，两者同开时固定 aws-lc-rs）：`server.tls.{enabled, cert_path, key_path, reload_interval, handshake_timeout, min_version, listeners.{http, websocket, tcp}}`，默认关闭，`listeners.tcp` 默认 false，management 端口始终明文。证书与私钥在绑定监听时加载，读不到、解析失败或不匹配时启动失败，错误只含键名与路径；之后按 `reload_interval` 轮询文件内容，新文件有效时新连接换用新证书，无效时继续用旧证书。握手在连接 task 内完成，受 `handshake_timeout` 约束，业务 TCP 另受 `server.tcp.first_frame_timeout` 约束。新指标 `kxed_tls_certificate_not_after_seconds`、`kxed_tls_reload_total{result}`、`kxed_tls_handshake_failures_total{listener}`。未编入 feature 却设 `server.tls.enabled = true` 时启动失败。
+- HTTP/2（facade feature `http2`）：`server.http.h2.{enabled, h2c, max_concurrent_streams, max_header_list_size, initial_stream_window_size, max_send_buf_size, keep_alive_interval, keep_alive_timeout, idle_timeout}`，默认关闭。TLS 下按 ALPN 选 h2，明文需 `h2c = true` 且客户端用 prior knowledge（不支持 `Upgrade: h2c`）。只在公网 HTTP 端口启用，独立 WebSocket 与 management 端口保持 HTTP/1，WebSocket 仍走 HTTP/1 upgrade。h2 stream 计入同一个连接 tracker，drain 截止时与 HTTP/1 请求一起取消；在途 stream 归零持续 `idle_timeout` 后发 GOAWAY。单条 h2 连接可并发 `max_concurrent_streams` 个请求，`server.connections.max_per_source` 不再间接限制单来源并发请求，由 `server.http.max_in_flight` 与 SecurityPlugin 限流约束。
+- `server.http.allow_without_security`（默认 false）：见破坏性变化中的公网绑定检查。
+- `kxed::tracing` 再导出 `tracing`，应用不必再单独依赖它。
 - 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。`/readyz` 不等这道门控，两进程冷启动后约一个接管跨度（默认 7.5s）内 Resident 调用可能返回 503 `resident_unavailable`。
 - 告警 `KxedSecurityRateBackendFailing`、`KxedPresenceAdmissionSaturated`、`KxedListenerErrors`、`KxedLivecellUploadStoreProcessLocal` 及 promtool 单测。
 - `cargo xtask services rounds` 新增 `security-shared` 轮次，跑 Security 共享限流的真实 Redis 用例。
