@@ -91,7 +91,9 @@ impl Envelope {
         }
         let envelope: Self =
             crate::codec::decode_optional_tail(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if envelope.format != 2 || envelope.attempt >= envelope.retry.max_attempts() + MAX_TAKEOVERS
+        // 此时 retry 还没经过 validate，损坏记录里的 max_attempts 可能接近 u32::MAX。
+        if envelope.format != 2
+            || envelope.attempt >= envelope.retry.max_attempts().saturating_add(MAX_TAKEOVERS)
         {
             return Err(TaskStoreError::CorruptRecord);
         }
@@ -161,6 +163,18 @@ mod tests {
         let before = Envelope::decode(&current[..current.len() - 1]).unwrap();
         assert_eq!(before.handoffs, 0);
         assert_eq!(before.payload, envelope.payload);
+    }
+
+    #[test]
+    fn a_record_with_max_attempts_near_the_integer_limit_is_corrupt_not_a_panic() {
+        let record = [
+            0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x0f, 0x0d, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x26, 0x0d, 0x00,
+        ];
+        assert!(matches!(
+            Envelope::decode(&record),
+            Err(TaskStoreError::CorruptRecord)
+        ));
     }
 
     proptest::proptest! {

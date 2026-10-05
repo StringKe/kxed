@@ -79,6 +79,13 @@ impl CronSchedule {
                 })
             }
         };
+        // 持久模板可能保存规范化形式并在读取时重新 parse，规范化后变长的表达式也必须在上限内。
+        if normalized.len() > MAX_CRON_EXPRESSION_BYTES {
+            return Err(TriggerError::CronTooLong {
+                bytes: normalized.len(),
+                limit: MAX_CRON_EXPRESSION_BYTES,
+            });
+        }
         Schedule::from_str(&normalized)
             .map_err(|error| TriggerError::CronSyntax(error.to_string()))?;
         Ok(Self {

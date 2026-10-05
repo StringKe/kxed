@@ -79,6 +79,14 @@ fn configurable_limits_apply_to_the_whole_message_and_operation_batch() {
 }
 
 #[test]
+fn payload_floats_with_large_exponents_survive_a_reencode() {
+    let input = br#"{"version":1,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"event","target":"root","calls":[{"method":"refresh","params":[35555555655555555555555555555555555555555555555555555]}]}"#;
+    let message = ClientMessage::decode(input).unwrap();
+    let again = ClientMessage::decode(&serde_json::to_vec(&message).unwrap()).unwrap();
+    assert_eq!(again, message);
+}
+
+#[test]
 fn decodes_structured_updates_and_calls() {
     let input = br#"{"version":1,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"event","target":"root","updates":[{"path":"field:query","value":"rust"}],"calls":[{"method":"save","params":[1],"metadata":{"source":"button"}}]}"#;
     let message = ClientMessage::decode(input).unwrap();

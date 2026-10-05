@@ -1,5 +1,14 @@
-use super::{ForwardWireError, LcHeader, LcOp, LC_VIEWER_FIELD_BYTES};
+use super::{ForwardWireError, LcHeader, LcOp, LcRelayBody, LC_VIEWER_FIELD_BYTES};
 use kxed_livecell::Viewer;
+
+#[test]
+fn relay_effects_keep_large_exponent_floats_across_nodes() {
+    let body = br#"{"inline":{"target":{"topic":"orders"},"delivery":{"effect":{"kind":"morph","total":4111111111055555555555},"assets":[]},"seq":0}}"#;
+    let first = serde_json::to_vec(&serde_json::from_slice::<LcRelayBody>(body).unwrap()).unwrap();
+    let again =
+        serde_json::to_vec(&serde_json::from_slice::<LcRelayBody>(&first).unwrap()).unwrap();
+    assert_eq!(again, first);
+}
 
 #[test]
 fn mesh_round_trip_preserves_authenticated_session_without_debug_disclosure() {

@@ -35,7 +35,7 @@ kxed-plugin-authz = { version = "0.1.0", path = "../../authz", optional = true }
 kxed-plugin-security = { version = "0.1.0", path = "../../security", optional = true }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["raw_value"] }
+serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
 subtle = { version = "2", optional = true }
 time = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }

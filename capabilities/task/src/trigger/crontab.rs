@@ -149,4 +149,26 @@ mod tests {
         }
         assert_eq!(weekdays("0 0 */2 * 1", 1).len(), 1);
     }
+
+    #[test]
+    fn expressions_whose_normalized_form_exceeds_the_limit_are_rejected() {
+        let six_fields = |seconds: usize| format!("{} 0 0 1 1 *", vec!["0"; seconds].join(","));
+        let longest = six_fields(507);
+        assert_eq!(longest.len(), 1023);
+        assert!(matches!(
+            CronSchedule::parse(longest),
+            Err(TriggerError::CronTooLong {
+                bytes: 1025,
+                limit: 1024
+            })
+        ));
+        let accepted = CronSchedule::parse(six_fields(506)).unwrap();
+        assert_eq!(
+            CronSchedule::parse(accepted.normalized())
+                .unwrap()
+                .normalized(),
+            accepted.normalized()
+        );
+        CronSchedule::parse(accepted.persisted().as_str()).unwrap();
+    }
 }

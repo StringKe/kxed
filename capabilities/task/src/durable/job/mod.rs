@@ -146,7 +146,7 @@ impl Job {
             TaskMode::Normal => envelope.retry.max_attempts(),
             TaskMode::Map | TaskMode::MapReduce => 1,
         };
-        if takeover && envelope.attempt >= attempts + MAX_TAKEOVERS {
+        if takeover && envelope.attempt >= attempts.saturating_add(MAX_TAKEOVERS) {
             let lost = StoredResult {
                 kind: declaration.kind,
                 version: declaration.version,
