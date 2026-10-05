@@ -24,3 +24,23 @@ async fn main() -> kxed::Result<()> {
 框架提供有界 queue、明确的 `Reject`、Prometheus metrics、SIGINT/SIGTERM graceful shutdown，以及 NGINX、Caddy、EC2、Kubernetes Gateway API 和 Ingress 部署资产。完整规格、示例、性能门禁和部署清单随源码仓库交付。
 
 `App::new()` 绑定 facade 私有默认 assembly。Presence、Event、Resident、唯一的 Task capability、runtime view、Mailbox 和 Transport 始终进入同一个 `PluginManager`；typed config 只改变 execution、scheduling 和公开连接 capability，不关闭当前 binary 的 declaration validation。只需共享一个业务对象时用 `App::provide(value)`，handler 与 plugin 按类型读取；需要管理数据库连接池、缓存或常驻 service 的生命周期时，可以使用 `kxed::plugin` 中的 custom `Plugin`、per-App typed state 和 managed task，也可以直接依赖 `kxed-core`、capability crate 与独立 plugin package 建立组合。依赖按拓扑顺序 build、start、ready，退出时按逆拓扑 drain、shutdown；async service/work task 必须 abort 并 join，显式 blocking operation 服从公开的不可抢占边界。
+
+facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed::axum`，应用只依赖 `kxed` 就能写日志、JSON 与 handler。
+
+## HTTP 层可选 feature
+
+下列 feature 默认关闭，配置键与取值范围见 [配置参考](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md)。没有编入 feature 却在配置里打开时启动失败。
+
+| feature | 用途 |
+|---|---|
+| `tls`、`tls-ring` | 进程内 TLS 终止，`server.tls.*`；`tls` 用 aws-lc-rs，`tls-ring` 用 ring，两者同开时固定 aws-lc-rs；证书按内容轮询热加载 |
+| `http2` | 公网 HTTP 端口的 HTTP/2，`server.http.h2.*`；TLS 下按 ALPN 协商，明文需 `h2c = true` |
+| `compression` | 业务路由的响应压缩（gzip、br、zstd），`server.http.compression.*` |
+| `static-files` | 静态目录挂载，`static_files.mounts[]` |
+| `multipart` | `kxed::extract::Multipart` 与 `MultipartError` |
+| `otel` | 经 OTLP/HTTP 导出 traces 与两项 HTTP 指标，`telemetry.*` |
+| `testing` | `kxed::testing::{PluginHarness, TestApp, TestWs}` 与 `kxed::testing::reqwest` |
+
+multipart 的 handler 参数写 `kxed::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
+
+`otel` 构建下 `kxed::logging::init()` 自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry` 段，配置错误返回 `LoggingError::Config`，exporter 构建失败返回 `LoggingError::Exporter`。用自定义 `ConfigLoader` 的应用先 load，再调用 `Logging::from_env()?.telemetry(&repository)?.init()`，日志与 App 读同一份配置。`LogGuard` 要活到 `main` 结束，析构时刷出 trace 与指标。

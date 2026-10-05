@@ -22,6 +22,8 @@
 
 `access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__ACCESS__JWT_KEY_BASE64`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `access.toml`、`session.toml` 提供。
 
+资源后端由 `resources.mode` 选择。local 模式注册进程内的 `SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()`；external 模式注册 `RedisPlugin`，并改用 `SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()`，cache key 写进同一个 Redis，形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/security.toml` 设了 `rate_limit.per_process_in_cluster = true`：local 模式没有 Redis，集群中整体限流上限是配置值乘以进程数；external 模式的 `SecurityPlugin::redis()` 忽略这个键，全集群共用一个上限。`KXED__RESOURCES__MODE=external` 也能在不换环境的情况下切换。
+
 `KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
 ```bash

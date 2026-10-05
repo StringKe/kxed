@@ -8,24 +8,26 @@
 | --- | --- | --- |
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
-| [kxed-plugin-cache](cache/README.md) | `cache` | Moka 有界本地 cache |
+| [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄：`new()` 是 Moka 有界本地 cache，`cache-redis` 下 `redis()` 经 Redis 全集群共享 |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查 |
-| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | SeaORM 连接池与生命周期 |
+| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security-redis` 把限流计数放进 Redis 全集群共用 |
 | [kxed-plugin-session](session/README.md) | `session-memory`、`session-redis` | Tower Sessions 与 cookie |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell` | 页面 HTTP/WebSocket、身份、mesh 和资产路由 |
 
-`authz` 隐含 `auth`，`session-redis` 与 `security-redis` 隐含 `redis`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
+`authz` 隐含 `auth`，`session-redis`、`security-redis` 与 `cache-redis` 隐含 `redis`，`cache-redis` 另隐含 `cache`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
 
 部分 feature 会带进密码学后端，构建环境与供应链审计要按它准备：
 
 | facade feature | 密码学后端 | 说明 |
 | --- | --- | --- |
 | `auth`、`auth-session`、`authz`、`livecell-fly` | ring | Auth plugin 给 jsonwebtoken 安装的 ring `CryptoProvider`，与 TLS 共用一份 ring，见 [Auth README](auth/README.md#feature-与密码学后端) |
-| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider；是唯一带进 aws-lc-rs 的 feature，只要 ring 时改用 `redis-rustls-ring` |
+| `redis-rustls` | aws-lc-rs | rustls 的 crypto provider；只要 ring 时改用 `redis-rustls-ring` |
 | `redis-rustls-ring` | ring | rustls 的 crypto provider；与 `redis-rustls` 同时开启时用 ring |
 | `seaorm-*` | ring | 经 sea-orm 的 TLS 依赖固定编入 |
+| `tls` | aws-lc-rs | 进程内 TLS 终止的 rustls provider；与 `tls-ring` 同开时仍用 aws-lc-rs |
+| `tls-ring` | ring | 进程内 TLS 终止只用 ring |
 
 Redis plugin 建立 TLS 配置时显式传入所选 provider，不安装、也不依赖进程级默认 `CryptoProvider`，两种后端同时出现在依赖图里时 start 不会 panic。应用其他组件若依赖进程级默认 provider，由应用自己安装。
 

@@ -74,7 +74,7 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | --- | --- | --- | --- | --- | --- |
 | `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
 | `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
-| `TaskStoreError::Overloaded` | SQLite 写入队列满，或 PostgreSQL、MySQL 接纳在取得许可、连接、BEGIN 前到期 | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_overloaded` | `kxed_task_reject_total{reason="overload"}` | true |
+| `TaskStoreError::Overloaded` | SQLite 写入队列满；PostgreSQL、MySQL 接纳在取得许可、连接、BEGIN 前到期；SQL 连接池已满且没有空闲连接时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期），数据库黑洞期间连接被挂住的语句占满也算。池未满时的超时来自新建连接失败，仍是 `Unavailable` | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_overloaded` | `kxed_task_reject_total{reason="overload"}` | true |
 | 远端执行 `Busy`（内部应答） | 接收端 ready、result 或 running 额度不足 | 不等 | 不出现在 HTTP，协调者回落本机或交给 `RetryPolicy` | `kxed_task_remote_execute_total{outcome="fallback"}` 或 `{outcome="affinity_unavailable"}` | - |
 | Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | `kxed_resident_activate_reject_total`、`kxed_resident_mailbox_reject_total` | true |
 | dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | - | true |
@@ -98,7 +98,9 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。
 
-提交、读取与控制错误都带 `is_retryable()`：只有确定没生效、稍后原样重试可能成功的错误返回 true。`TaskSubmitError::may_have_executed()` 只对存储确认丢失（`CommitUnknown`）返回 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
+
+提交、读取与控制错误都实现 `CallFailure::class()`，`is_retryable()` 由它推出：只有确定没生效、稍后原样重试可能成功的错误（`FailureClass::NotExecuted`，含存储 `Overloaded`）返回 true。`TaskSubmitError::may_have_executed()` 只对存储确认丢失（`CommitUnknown`）返回 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 
 ## 事务内提交
 
@@ -106,7 +108,11 @@ SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把�
 
 ## 多进程下的存储位置
 
-`TaskPlugin` 启动时按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果，此时写一条 warn 并把 `kxed_task_storage_degraded` 置 1。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 不降级；确实需要按进程分裂时设 `tasks.storage.allow_process_local_in_cluster = true`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
+`TaskPlugin` 按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果。启动时已在集群中（配置了 `fabric.seeds`）的进程在 build 阶段拒绝启动，此时尚未连接存储；单进程启动后才被加入集群的进程写一条 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。显式内存模式经 Fabric 路由与 owner 查询，结果跨进程可见，不受这条约束。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 与绝对路径的 SQLite 文件不判分裂；确实需要按进程分裂时设 `tasks.storage.allow_process_local_in_cluster = true`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
+
+## 死信、优先级与队列
+
+`#[task(dead_letter)]`、`#[task(priority = "..")]` 与 `#[task(queue = "..")]` 的合同见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)，存储侧的死信记录、优先级领取顺序与队列 lane 见 [STORAGE.md](STORAGE.md) 的「死信」「优先级与队列」两节，Redis 的 ready 与 dead 键布局见 [REDIS.md](REDIS.md)。
 
 ## 单进程调度上限
 

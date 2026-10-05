@@ -2,7 +2,7 @@
 
 `kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。应用用 `#[event]` 声明事件类型，用 `#[on(T)]` 声明订阅者，用 `EventPlugin` 组装能力。它可以在提供 `FabricHandle` 后直接注册到 `PluginManager`（见下文独立组装），`kxed` facade 的默认 assembly 也安装同一个 `EventPlugin`。
 
-typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就丢弃对应投递；best-effort 指只尝试接纳，不重试、不落盘，不保证所有订阅者收到通知。subscriber queue 满时只丢弃并计数，`emit` 的 `Ok` 不证明本机或远端送达。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列。
+typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就丢弃对应投递；best-effort 指只尝试接纳，不重试、不落盘，不保证所有订阅者收到通知。subscriber queue 满时只丢弃并计数，`emit` 的 `Ok` 不证明本机或远端送达。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列；Event 历史与离线补收不做，取舍见 [SPEC 第 1.1 节](../../docs/SPEC.md#11-能力边界)。
 
 ```toml
 kxed-event = "0.1"
@@ -64,9 +64,9 @@ async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
 
 `#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
 
-`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `module_path!()` 与类型名拼接。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `<crate 名>::类型名`，移动同一 crate 内的 module 不改变它。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
 
-`EventCodecReg` 登记 identity、kind、version、codec 与 JSON 函数。`EventPlugin` build 时检查整个二进制的全部登记，不只是 `Events` 显式声明的事件：两个 module 里同名的 `#[event]` 类型 kind 相同，启动失败，错误给出两个 identity，改法是给其中一个写 `#[event(name = "..")]`。
+`EventCodecReg` 登记 identity、kind、version、codec 与 JSON 函数。`EventPlugin::new()` 不带参数，build 时检查整个二进制里全部 `#[event]` 与 `#[on]` 登记：两个 module 里同名的 `#[event]` 类型 kind 相同，启动失败，错误给出两个 identity 与两处声明位置，改法是给其中一个写 `#[event(name = "..")]`；同一 crate 里 identity 相同的两个声明同样启动失败，改法是写显式 `identity`。
 
 payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多出字节时，例如新版本追加了字段而没有抬升 version，接收方按解码失败处理，计入 `kxed_event_decode_reject_total`，不丢掉尾部继续执行。`#[event]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期被拒绝：postcard 按位置编解码，这两种写法要到运行时才失败。
 
