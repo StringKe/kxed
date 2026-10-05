@@ -1,5 +1,6 @@
 use super::slug::{slug, Slugger};
-use super::{check, links, Tracked};
+use super::{check, features, links, patches, Tracked};
+use std::collections::BTreeSet;
 use tempfile::TempDir;
 
 fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
@@ -15,7 +16,69 @@ fn repository(files: &[(&str, &str)]) -> (TempDir, Tracked) {
 
 fn failures(files: &[(&str, &str)]) -> Vec<String> {
     let (directory, tracked) = repository(files);
-    check(directory.path(), &tracked).unwrap()
+    check(directory.path(), &tracked, &BTreeSet::new()).unwrap()
+}
+
+const ROOT_MANIFEST: &str = "[workspace]\nmembers = []\n\n[patch.crates-io]\nchitchat = { path = \"third_party/chitchat\" }\nfred = { path = \"third_party/fred\" }\nsqlx-core = { path = \"third_party/sqlx-core\" }\n";
+
+fn readme(patched: &[&str], rows: &[&str]) -> String {
+    let fence: String = patched
+        .iter()
+        .map(|name| format!("{name} = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n"))
+        .collect();
+    let table: String = rows
+        .iter()
+        .map(|name| format!("| `{name}` | 0.1 | fix |\n"))
+        .collect();
+    format!("# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n\n[patch.crates-io]\n{fence}```\n\n## 依赖补丁\n\n| crate | 版本 | 修复 |\n|---|---|---|\n{table}\n## 其他\n\n| `extra` | x | y |\n|---|---|---|\n")
+}
+
+#[test]
+fn the_readme_patch_block_must_match_the_root_manifest() {
+    let all = ["chitchat", "fred", "sqlx-core"];
+    assert_eq!(patches::check(ROOT_MANIFEST, &readme(&all, &all)), Vec::<String>::new());
+    let missing = patches::check(ROOT_MANIFEST, &readme(&["fred", "sqlx-core"], &all));
+    assert_eq!(missing.len(), 1, "{missing:#?}");
+    assert!(missing[0].contains("omits `chitchat`"), "{missing:#?}");
+    let extra = patches::check(ROOT_MANIFEST, &readme(&["chitchat", "fred", "sqlx-core", "tokio"], &all));
+    assert!(extra.iter().any(|line| line.contains("lists `tokio`")), "{extra:#?}");
+}
+
+#[test]
+fn the_patch_table_must_have_a_row_for_every_patched_crate() {
+    let all = ["chitchat", "fred", "sqlx-core"];
+    let found = patches::check(ROOT_MANIFEST, &readme(&all, &["fred", "sqlx-core"]));
+    assert_eq!(
+        found,
+        vec!["README.md section 依赖补丁 has no row for patched crate `chitchat`"]
+    );
+}
+
+#[test]
+fn a_patch_entry_must_point_at_the_kxed_repository() {
+    let wrong = readme(&["chitchat", "fred", "sqlx-core"], &["chitchat", "fred", "sqlx-core"])
+        .replacen("chitchat = { git = \"https://github.com/StringKe/kxed.git\" }", "chitchat = \"0.13\"", 1);
+    let found = patches::check(ROOT_MANIFEST, &wrong);
+    assert!(found.iter().any(|line| line.contains("`chitchat` must be")), "{found:#?}");
+}
+
+#[test]
+fn documented_feature_names_must_exist() {
+    let known = BTreeSet::from(["task-postgres".to_owned(), "storage-sqlite".to_owned()]);
+    let prose = "选择 `task-sqlite` 或 `task-postgres` feature。\n\n`task-kv` 轮次与 `storage-sqlite`，`task-*` 与 `storage-*` feature。\n";
+    assert_eq!(
+        features::check("a.md", prose, &known),
+        vec!["a.md:1: unknown feature task-sqlite"]
+    );
+    let fence = "\n```toml\n[dependencies]\nkxed = { version = \"0.1\", features = [\"nope\", \"dep:x\", \"a/b\"] }\n```\n";
+    assert_eq!(
+        features::check("b.md", fence, &known),
+        vec!["b.md:2: unknown feature nope"]
+    );
+    assert_eq!(
+        features::check("c.md", "```toml\nnot = [valid\n```\n", &known),
+        Vec::<String>::new()
+    );
 }
 
 #[test]

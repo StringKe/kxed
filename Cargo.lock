@@ -6505,6 +6505,7 @@ dependencies = [
  "sha2 0.10.9",
  "tar",
  "tempfile",
+ "toml",
  "tungstenite 0.30.0",
 ]
 

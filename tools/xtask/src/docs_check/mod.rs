@@ -1,5 +1,7 @@
+mod features;
 mod layout;
 mod links;
+mod patches;
 mod slug;
 #[cfg(test)]
 mod tests;
@@ -17,10 +19,11 @@ const SKIPPED_PREFIXES: &[&str] = &["third_party/", ".agents/", ".claude/", ".co
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
     let tracked = Tracked::from_git(&root)?;
-    let failures = check(&root, &tracked)?;
+    let known = features::known(&root)?;
+    let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree and every relative Markdown link and anchor resolves"
+            "PASS: {LAYOUT} matches the tree, every relative Markdown link and anchor resolves, the README patch table covers the root manifest and every documented feature exists"
         );
         return Ok(());
     }
@@ -30,11 +33,17 @@ pub fn run() -> Result<()> {
     bail!("docs check found {} problems", failures.len())
 }
 
-fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
     let mut failures = Vec::new();
     if tracked.is_file(LAYOUT) {
         let source = read(root, LAYOUT)?;
         failures.extend(layout::check(LAYOUT, &source, tracked));
+    }
+    if tracked.is_file(patches::MANIFEST) && tracked.is_file(patches::README) {
+        failures.extend(patches::check(
+            &read(root, patches::MANIFEST)?,
+            &read(root, patches::README)?,
+        ));
     }
     let mut anchors = links::Anchors::default();
     for document in tracked.markdown() {
@@ -46,6 +55,7 @@ fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
             tracked,
             &mut anchors,
         )?);
+        failures.extend(features::check(document, &source, known));
     }
     Ok(failures)
 }
