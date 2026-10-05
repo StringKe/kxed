@@ -212,7 +212,7 @@ impl ExactLocal {
             let execution = pin!(Some(as_actor(actor, async move {
                 match call(args).await {
                     // `DispatchReply::Ok` 的变体号占 1 字节。
-                    Ok(value) if 1 + value.wire_len() <= kxed_fabric::MAX_PAYLOAD => {
+                    Ok(value) if value.wire_len() < kxed_fabric::MAX_PAYLOAD => {
                         Ok(Exact::Ok(value))
                     }
                     Ok(_) => Err(AskHandlerError::TooLarge),

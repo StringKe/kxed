@@ -49,7 +49,7 @@ fn install(table: &ResidentTable, index: u16) -> Installed {
 
 /// `install` 把序号编进 `kind`，因此 fence 与 kind 是同一个序号。
 fn fence_of(installed: &Installed) -> u64 {
-    u64::from(installed.key.kind - 40_000)
+    installed.key.kind - 40_000
 }
 
 fn digests(batch: SweepBatch) -> HashSet<[u8; 16]> {

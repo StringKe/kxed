@@ -14,7 +14,7 @@ pub struct TraceContext {
 }
 
 impl TraceContext {
-    pub fn to_bytes(&self) -> [u8; TRACE_CONTEXT_LEN] {
+    pub fn to_bytes(self) -> [u8; TRACE_CONTEXT_LEN] {
         let mut bytes = [0_u8; TRACE_CONTEXT_LEN];
         bytes[..16].copy_from_slice(&self.trace_id);
         bytes[16..24].copy_from_slice(&self.span_id);

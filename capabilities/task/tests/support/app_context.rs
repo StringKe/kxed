@@ -84,7 +84,7 @@ impl TaskSpec for ReadBusiness {
 
 impl NormalTask for ReadBusiness {
     async fn run(self, context: &TaskCtx) -> Result<Snapshot, String> {
-        observe(&context, "normal").await
+        observe(context, "normal").await
     }
 }
 
