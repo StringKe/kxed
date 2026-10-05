@@ -1,7 +1,7 @@
 use super::support::repository;
 use crate::{SecurityConfig, SecurityPlugin, TrustedProxyPolicy};
 use kxed_core::plugin::PluginManager;
-use kxed_core::ConfigRepository;
+use kxed_core::{ConfigLoader, ConfigRepository};
 use serde_json::json;
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ fn defaults_are_closed_and_valid() {
     assert!(config.cors.enforce_websocket_origin);
     assert!(config.csrf.enabled);
     assert!(config.rate_limit.routes.is_empty());
+    assert!(!config.rate_limit.per_process_in_cluster);
 }
 
 #[test]
@@ -209,6 +210,44 @@ fn redis_timeout_reads_a_humantime_duration() {
     let repository = repository(&[("security.rate_limit.redis_timeout", json!("2s"))]);
     let config = repository.section::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.redis_timeout, Duration::from_secs(2));
+}
+
+#[test]
+fn per_process_in_cluster_layers_defaults_file_and_env() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/security.toml"),
+        "[rate_limit]\nper_process_in_cluster = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__SECURITY__RATE_LIMIT__PER_PROCESS_IN_CLUSTER=false\n",
+    )
+    .unwrap();
+    let acknowledged = |loader: ConfigLoader| {
+        let config = loader.load().unwrap().section::<SecurityConfig>().unwrap();
+        config.rate_limit.per_process_in_cluster
+    };
+    let loader = || ConfigLoader::testing().root(root.path());
+    assert!(!acknowledged(loader()));
+    assert!(acknowledged(loader().read_files(true)));
+    assert!(!acknowledged(loader().read_files(true).read_dotenv(true)));
+}
+
+#[test]
+fn non_boolean_per_process_in_cluster_fails_closed_without_echoing_the_value() {
+    let error = repository(&[(
+        "security.rate_limit.per_process_in_cluster",
+        json!("secret-yes"),
+    )])
+    .section::<SecurityConfig>()
+    .err()
+    .expect("a non-boolean acknowledgement must fail");
+    let message = error.to_string();
+    assert!(message.contains("security"), "{message}");
+    assert!(!message.contains("secret-yes"), "{message}");
 }
 
 #[tokio::test]

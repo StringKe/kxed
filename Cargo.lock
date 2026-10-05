@@ -2880,6 +2880,7 @@ dependencies = [
  "kxed-plugin-redis",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-tungstenite",
  "tower",

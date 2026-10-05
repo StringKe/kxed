@@ -3,6 +3,8 @@ body_limit_bytes = 1048576
 [rate_limit]
 requests_per_second = 100
 burst = 200
+# Local 模式没有 Redis，示例在集群中承认按进程计数，整体上限是配置值乘以进程数。
+per_process_in_cluster = true
 
 [cors]
 allow_origins = []

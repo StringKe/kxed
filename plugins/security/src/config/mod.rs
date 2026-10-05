@@ -23,7 +23,7 @@ pub struct SecurityConfig {
     pub trusted_proxy: TrustedProxyConfig,
 }
 
-/// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时放行非浏览器客户端。
+/// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时只放行不带 `Cookie` 的请求。
 #[derive(Clone, Deserialize)]
 pub struct CsrfConfig {
     pub enabled: bool,
@@ -39,7 +39,8 @@ impl ConfigSection for SecurityConfig {
                 "requests_per_second": 100,
                 "burst": 200,
                 "routes": [],
-                "redis_timeout": "100ms"
+                "redis_timeout": "100ms",
+                "per_process_in_cluster": false
             },
             "cors": {
                 "allow_origins": [],

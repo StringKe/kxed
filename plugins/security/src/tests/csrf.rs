@@ -91,7 +91,26 @@ async fn same_origin_listed_and_non_browser_writes_pass() {
         &[("origin", EVIL), ("sec-fetch-site", "cross-site")],
     );
     assert_eq!(status(&app, read).await, StatusCode::OK);
+    let cookie_read = request(Method::GET, &[("cookie", "id=x")]);
+    assert_eq!(status(&app, cookie_read).await, StatusCode::OK);
+    let same_origin_cookie = request(
+        Method::POST,
+        &[("cookie", "id=x"), ("origin", same_origin.as_str())],
+    );
+    assert_eq!(status(&app, same_origin_cookie).await, StatusCode::OK);
     assert_eq!(csrf_rejects(&app), 0);
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cookie_writes_without_origin_or_fetch_metadata_are_rejected() {
+    let mut app = app(&[]).await;
+    let cookie_write = request(Method::POST, &[("cookie", "id=x")]);
+    assert_eq!(status(&app, cookie_write).await, StatusCode::FORBIDDEN);
+    assert_eq!(csrf_rejects(&app), 1);
+    let bearer_write = request(Method::POST, &[("authorization", "Bearer token")]);
+    assert_eq!(status(&app, bearer_write).await, StatusCode::OK);
+    assert_eq!(csrf_rejects(&app), 1);
     app.manager.shutdown().await.unwrap();
 }
 
@@ -119,6 +138,8 @@ async fn disabling_csrf_lets_cross_site_writes_through() {
         &[("origin", EVIL), ("sec-fetch-site", "cross-site")],
     );
     assert_eq!(status(&app, evil).await, StatusCode::OK);
+    let cookie_write = request(Method::POST, &[("cookie", "id=x")]);
+    assert_eq!(status(&app, cookie_write).await, StatusCode::OK);
     assert_eq!(csrf_rejects(&app), 0);
     app.manager.shutdown().await.unwrap();
 }

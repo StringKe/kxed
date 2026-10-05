@@ -2,13 +2,16 @@ use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Response};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use tower_governor::GovernorError;
 
 const REJECT_METRIC: &str = "kxed_security_reject_total";
 const REJECT_HELP: &str =
     "Requests rejected by the security plugin before reaching a handler, by reason.";
+const CLUSTERED_METRIC: &str = "kxed_security_rate_limit_process_local_clustered";
+const CLUSTERED_HELP: &str =
+    "1 when SecurityPlugin::new() counts rate limits per process in a clustered process.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 6;
 
@@ -49,23 +52,43 @@ impl SecurityReject {
 
 /// 拒绝随流量放大，只计数不逐条写日志；plugin start 时发布到 `AppState`，由 host 的固定 renderer 输出。
 #[derive(Clone, Debug, Default)]
-pub struct SecurityMetrics(Arc<[AtomicU64; REASONS]>);
+pub struct SecurityMetrics(Arc<Counters>);
+
+#[derive(Debug, Default)]
+struct Counters {
+    rejects: [AtomicU64; REASONS],
+    process_local_clustered: AtomicBool,
+}
 
 impl SecurityMetrics {
     pub(crate) fn record(&self, reason: SecurityReject) {
-        self.0[reason as usize].fetch_add(1, Ordering::Relaxed);
+        self.0.rejects[reason as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn mark_process_local_clustered(&self) {
+        self.0
+            .process_local_clustered
+            .store(true, Ordering::Relaxed);
     }
 
     pub fn rejects(&self, reason: SecurityReject) -> u64 {
-        self.0[reason as usize].load(Ordering::Relaxed)
+        self.0.rejects[reason as usize].load(Ordering::Relaxed)
+    }
+
+    /// 进程内限流计数所在的进程已加入集群，整体上限按进程数放大。
+    pub fn process_local_clustered(&self) -> bool {
+        self.0.process_local_clustered.load(Ordering::Relaxed)
     }
 
     pub fn render_metrics(&self) -> String {
-        render(|reason| self.rejects(reason))
+        render(
+            |reason| self.rejects(reason),
+            self.process_local_clustered(),
+        )
     }
 
     pub fn idle_metrics() -> String {
-        render(|_| 0)
+        render(|_| 0, false)
     }
 
     // forwarded 来源 key 取不到时 extractor 返回 Other；对端 key 从不失败。
@@ -103,7 +126,7 @@ fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorErr
     }
 }
 
-fn render(value: impl Fn(SecurityReject) -> u64) -> String {
+fn render(value: impl Fn(SecurityReject) -> u64, process_local_clustered: bool) -> String {
     let mut output =
         format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
     for reason in SecurityReject::ALL {
@@ -114,5 +137,10 @@ fn render(value: impl Fn(SecurityReject) -> u64) -> String {
             value(reason)
         );
     }
+    let _ = writeln!(
+        output,
+        "# HELP {CLUSTERED_METRIC} {CLUSTERED_HELP}\n# TYPE {CLUSTERED_METRIC} gauge\n{CLUSTERED_METRIC} {}",
+        u8::from(process_local_clustered)
+    );
     output
 }

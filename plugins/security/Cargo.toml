@@ -37,7 +37,8 @@ url = "2"
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tempfile = "3"
+tokio ={ version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }
 

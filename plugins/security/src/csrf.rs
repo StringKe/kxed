@@ -1,7 +1,7 @@
 use crate::same_origin::{listed, same_origin};
 use crate::{SecurityMetrics, SecurityReject};
 use axum::extract::Request;
-use axum::http::header::ORIGIN;
+use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::{Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -9,7 +9,8 @@ use std::sync::Arc;
 
 const SEC_FETCH_SITE: &str = "sec-fetch-site";
 
-/// 无状态的 Fetch Metadata 加 Origin 判定：浏览器发起的跨站写请求一定带其中之一，非浏览器客户端两者都不带。
+/// 无状态的 Fetch Metadata 加 Origin 判定。两者都缺时只放行不带 Cookie 的请求：
+/// 会话 cookie 名由各 plugin 决定，按名单判定会漏，而带 cookie 的非浏览器客户端可以补发同源 Origin。
 pub(crate) async fn guard(
     allowed: Arc<Vec<String>>,
     metrics: SecurityMetrics,
@@ -41,7 +42,7 @@ fn permitted(request: &Request, allowed: &[String]) -> bool {
             || listed_origin;
     }
     let Some(origin) = origin else {
-        return true;
+        return !headers.contains_key(COOKIE);
     };
     listed_origin || same_origin(origin, headers, request.uri())
 }
