@@ -62,12 +62,16 @@ pub(super) fn install(app: App, mode: ResourceMode) -> App {
         .routes(|router| {
             router.route("/plugins", get(status));
         })
-        .plugin(SecurityPlugin::new())
         .plugin(SeaOrmPlugin::new());
+    // external 模式的限流计数放进同一个 Redis，多个进程共享一份配额。
     match mode {
-        ResourceMode::Local => app.plugin(CachePlugin::new()).plugin(SessionPlugin::new()),
+        ResourceMode::Local => app
+            .plugin(SecurityPlugin::new())
+            .plugin(CachePlugin::new())
+            .plugin(SessionPlugin::new()),
         ResourceMode::External => app
             .plugin(RedisPlugin::new())
+            .plugin(SecurityPlugin::redis())
             .plugin(CachePlugin::redis())
             .plugin(SessionPlugin::redis()),
     }

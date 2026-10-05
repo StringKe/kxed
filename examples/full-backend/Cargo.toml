@@ -17,7 +17,7 @@ kxed = { path = "../../crates/kxed", features = [
     "seaorm-mysql",
     "seaorm-postgres",
     "seaorm-sqlite",
-    "security",
+    "security-redis",
     "session-memory",
     "session-redis",
     "task-redis",
