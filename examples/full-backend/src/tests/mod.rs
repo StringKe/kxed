@@ -1,23 +1,77 @@
-mod client;
+mod frame;
 mod token;
 
 use super::{access, build_app, resources};
-use client::{get, post_json, read_frame, upgrade, write_frame};
+use frame::{read_frame, write_frame};
 use kxed::prelude::*;
-use kxed::tokio::net::TcpStream;
-use kxed::Running;
+use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use kxed::testing::TestApp;
 use std::future::Future;
 use std::time::Duration;
 
-fn run<F: Future<Output = ()>>(scenario: impl FnOnce(Running) -> F) {
+fn run<F: Future<Output = ()>>(scenario: impl FnOnce(TestApp) -> F) {
     kxed::tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async move {
-            let running = build_app(runtime_config()).unwrap().start().await.unwrap();
+            let running = TestApp::start(build_app(runtime_config()).unwrap())
+                .await
+                .unwrap();
             scenario(running).await;
         });
+}
+
+struct Response {
+    status: u16,
+    body: String,
+}
+
+async fn post_json(app: &TestApp, path: &str, body: &str, token: Option<&str>) -> Response {
+    let request = app
+        .post(path)
+        .header(CONTENT_TYPE, "application/json")
+        .body(body.to_owned());
+    send(authorized(request, token)).await
+}
+
+async fn get(app: &TestApp, path: &str, token: Option<&str>) -> Response {
+    send(authorized(app.get(path), token)).await
+}
+
+fn authorized(
+    request: kxed::testing::reqwest::RequestBuilder,
+    token: Option<&str>,
+) -> kxed::testing::reqwest::RequestBuilder {
+    match token {
+        Some(token) => request.bearer_auth(token),
+        None => request,
+    }
+}
+
+async fn send(request: kxed::testing::reqwest::RequestBuilder) -> Response {
+    let response = request.send().await.unwrap();
+    Response {
+        status: response.status().as_u16(),
+        body: response.text().await.unwrap(),
+    }
+}
+
+/// 握手成功返回 101 并交回连接：升级后的连接要保持打开，推送才有接收方。
+async fn upgrade(
+    app: &TestApp,
+    path: &str,
+    token: Option<&str>,
+) -> (u16, Option<kxed::testing::TestWs>) {
+    let mut headers = HeaderMap::new();
+    if let Some(token) = token {
+        let value = HeaderValue::from_str(&format!("Bearer {token}")).unwrap();
+        headers.insert(AUTHORIZATION, value);
+    }
+    match app.ws_with(path, headers).await {
+        Ok(socket) => (101, Some(socket)),
+        Err(error) => (error.status().expect("handshake response").as_u16(), None),
+    }
 }
 
 fn runtime_config() -> RuntimeConfig {
@@ -48,13 +102,7 @@ fn text_body(text: &str) -> String {
 fn assert_compute_serves(input: String, expected: String) {
     run(|running| async move {
         let operator = token::operator();
-        let response = post_json(
-            running.http_addr(),
-            "/compute",
-            &text_body(&input),
-            Some(&operator),
-        )
-        .await;
+        let response = post_json(&running, "/compute", &text_body(&input), Some(&operator)).await;
         assert_eq!(response.status, 200, "{}", response.body);
         assert_eq!(response.body, format!("{expected}\n"));
         running.shutdown().await.unwrap();
@@ -87,7 +135,7 @@ fn compute_trims_padding_before_uppercasing_eszett() {
 #[test]
 fn compute_rejects_input_over_the_documented_budget_with_413() {
     run(|running| async move {
-        let address = running.http_addr();
+        let address = &running;
         let operator = token::operator();
         for input in ["a".repeat(1025), "汉".repeat(3000), "a".repeat(5000)] {
             let response =
@@ -101,7 +149,7 @@ fn compute_rejects_input_over_the_documented_budget_with_413() {
 #[test]
 fn jobs_map_permanent_client_errors_to_4xx() {
     run(|running| async move {
-        let address = running.http_addr();
+        let address = &running;
         let operator = token::operator();
         let report = text_body("report");
         let queued = post_json(address, "/jobs/alice?delay_ms=1", &report, Some(&operator)).await;
@@ -125,7 +173,7 @@ fn jobs_map_permanent_client_errors_to_4xx() {
 #[test]
 fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
-        let address = running.http_addr();
+        let address = &running;
         let operator = token::operator();
         for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12 fence=")] {
             let body = format!(r#"{{"points":{points}}}"#);
@@ -163,7 +211,7 @@ const PROTECTED_POSTS: [&str; 8] = [
 #[test]
 fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
     run(|running| async move {
-        let address = running.http_addr();
+        let address = &running;
         let body = text_body("anonymous");
         for path in PROTECTED_POSTS {
             let response = post_json(address, path, &body, None).await;
@@ -180,7 +228,7 @@ fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
 #[test]
 fn user_tokens_bind_only_their_subject_and_cannot_operate() {
     run(|running| async move {
-        let address = running.http_addr();
+        let address = &running;
         let user = token::user("1001");
         let body = text_body("not an operator");
         for path in PROTECTED_POSTS {
@@ -214,15 +262,13 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
 #[test]
 fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
     run(|running| async move {
-        let mut tcp = TcpStream::connect(running.tcp_addr().unwrap())
-            .await
-            .unwrap();
+        let mut tcp = running.tcp().await.unwrap();
         write_frame(&mut tcp, b"mallory").await;
         write_frame(&mut tcp, b"ready").await;
         assert_eq!(read_frame(&mut tcp).await, b"ready");
         let operator = token::operator();
         let broadcast = post_json(
-            running.http_addr(),
+            &running,
             "/broadcast/lobby",
             &text_body("operator only"),
             Some(&operator),
@@ -261,12 +307,13 @@ fn startup_fails_closed_without_the_signing_key() {
 #[test]
 fn concurrent_plugin_probes_all_succeed() {
     run(|running| async move {
-        let address = running.http_addr();
-        let probes = (0..64)
-            .map(|_| kxed::tokio::spawn(async move { get(address, "/plugins", None).await }));
+        let probes = (0..64).map(|_| {
+            let request = running.get("/plugins");
+            kxed::tokio::spawn(async move { send(request).await })
+        });
         for probe in probes.collect::<Vec<_>>() {
             let response = probe.await.unwrap();
-            assert_eq!(response.status, 200, "{}\n{}", response.head, response.body);
+            assert_eq!(response.status, 200, "{}", response.body);
         }
         running.shutdown().await.unwrap();
     });

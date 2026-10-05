@@ -328,6 +328,7 @@ crates/kxed/src/
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
+  testing/                 PluginHarness 再导出与在临时端口启动整个应用、自带 HTTP、WebSocket、TCP 客户端的 TestApp
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot
   api.rs                   framework Result 与 kxed-core AppErr re-export
@@ -340,7 +341,6 @@ crates/kxed/src/
   plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskContext、AppCtx 扩展 trait、InstanceTrigger、CronSchedule
   serialization.rs         postcard bytes 编码 helper
-  testing.rs               PluginHarness 再导出与在临时端口启动整个应用的 TestApp
   lib.rs                   facade public surface
 ```
 
