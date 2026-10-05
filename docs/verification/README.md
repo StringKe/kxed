@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-05 本机 6050e0b5 定向](2026-10-05-6050e0b5-local.md) | `6050e0b5`，另列 binary 摘要 | 本机 gates、N=10 orchestrator、MySQL 持久 Task、S12、S12b、S24、L13、L37，OrbStack docker 放置 Resident R0-R11 一次，db-outage 五种后端含黑洞 36 格；MySQL 持久 Task 两次 FAIL，与 `43b2dbe8` 同族，其余 PASS |
 | [2026-10-05 MySQL 持久 Task 判别试验](2026-10-05-mysql-task-probe.md) | `fix/S2` 分支 `ce6e9835` 与 `3328651a` 的 release binary | 专用 MySQL 容器上 N=4 的提交 fsync 开关对照、10ms 与 100ms 轮询对照与行锁等待采样：admission 延迟与 FAIL 以提交 fsync 为主因，轮询间隔已排除；候选加锁锁住已被别的进程领走的行是次要串行点，加锁前重读后行锁等待减半；默认 fsync 下的扩容倍率 UNKNOWN |
 | [2026-10-04 本机 43b2dbe8](2026-10-04-43b2dbe8-local.md) | `43b2dbe8`，另列 binary 摘要 | Noise 加密 Fabric 下本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，并与 `629ed117` 的明文 Fabric 对比；gates、orchestrator、Resident、Event、PostgreSQL/Redis/Valkey Task 与 browser PASS；MySQL Task 5 次 FAIL（`629ed117` 对照 2 次也 FAIL）、S12、S12b、L37 FAIL，L13、L17、L49-search、S24 间歇 FAIL；S21 UNKNOWN |
 | [2026-10-04 B645 持久 Task 过期与 Redis 回复错位](2026-10-04-b645-task-storage.md) | `eec81694`（db-outage 循环）、`1c9013de`、`4dc9d542`、`ccfe14c6` | P1 至 P4 四个候选机制都已证实能产生 404，都已排除为 B645 的原因，并且都有防护与检测；libfaketime 墙钟前跳在新旧逻辑上对照；fred 形似 pubsub 帧的回复错位已复现并打补丁；db-outage valkey 20 轮、redis 5 轮（含黑洞）全部 PASS，`reply_mismatch`、`read_not_found` 与时钟跳变计数均为 0 |
