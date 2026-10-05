@@ -7,12 +7,13 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 目的 | 文档 |
 | --- | --- |
 | 了解功能并运行最小 HTTP 应用 | [仓库 README](../README.md) |
-| 逐步编写 HTTP、WebSocket、Task、Cron 和 Resident | [上手教程](GUIDE.md) |
+| 逐步编写 HTTP、WebSocket、Task、Cron、Resident 与登录 | [上手教程](GUIDE.md) |
 | 理解请求、任务、事件和有状态实体的区别 | [运行模型](MODEL.md) |
 | 配置进程、Task 数据源和框架容量 | [配置参考](CONFIGURATION.md) |
 | 运行完整应用或单项示例 | [示例目录](../examples/README.md) |
 | 查术语 | [术语表](GLOSSARY.md) |
-| 查看各版本的行为变化与迁移方式 | [变更记录](../CHANGELOG.md) |
+| 查看用户可见的行为变化与迁移方式 | [变更记录](../CHANGELOG.md) |
+| 选型前确认哪些能力内置、可选或不做 | [产品规格第 1.1 节](SPEC.md#11-能力边界) |
 
 ## 功能合同
 
