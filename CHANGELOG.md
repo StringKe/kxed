@@ -112,6 +112,16 @@
 - Task SQL 存储：`kxed_task_records` 新增 `dead_unix_millis` 与 `priority` 列（已有表启动时自动补列，默认 Normal）与死信索引 `kxed_task_dead`；新建表的 `kxed_task_due` 改为 `(namespace, state, priority, due_unix_millis, id)`，已有表保留旧列序，领取结果相同。回退到旧 binary 前先清理死信。
 - Task Redis 存储：ready 集合改为每个（声明, 优先级）一个 `:ready:<声明摘要>:<码>`，旧布局下排队中的记录不会被领取。迁移：升级前让 namespace 里的待执行任务跑完，或换新 namespace。
 - Task：`TaskOptionsError` 新增 `CronPriority`；`schedule_cron` 的 options 指定与声明不同的优先级时拒绝调度。
+- `AppErr::message` 改名为 `AppErr::internal(detail)`：状态 500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`（按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数）。`From<String>` 与 `From<&str>` for `AppErr` 同样不再把字符串写进响应体，`String` 业务错误经 `ResidentCallError` 转出的 `AppErr` 也只剩 `internal error`。`Router::into_axum` 的错误类型改为 `String`。迁移：需要把文案给客户端的 500 写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, msg)`，业务错误用带状态码的 `AppErr` 或自定义错误枚举。
+- `CallFailure` 改为必须实现 `class() -> FailureClass { NotExecuted, Indeterminate, Settled }`，`is_retryable` 与 `may_have_executed` 成为由分类推导的默认方法（已执行的业务错误是 `Settled` 并覆盖 `may_have_executed`）。迁移：自定义实现删去两个 bool 方法，改写 `class`。
+- `#[dispatch]` 的框架错误改为 `kxed::DispatchError`，函数错误类型的约束由 `From<AppErr>` 改为 `From<DispatchError>`（`E = AppErr` 仍可用，HTTP 状态与 code 不变）；新增 `dispatch_decode`（执行侧解不开参数）与 `dispatch_reply_encode`（应答无法编码）两个 code，原 `dispatch busy/closed/peer is unavailable/overloaded/schema mismatch` 文案统一为 `dispatch unavailable`。
+- `#[dispatch]` 函数必须以 `ctx: &AppCtx` 为首参（参数名任意，类型可用别名），公开签名与声明一致，调用仍写 `f(&ctx, a, b)`；函数体内首参是执行进程的上下文。删除「按类型名识别 `AppCtx` 参数」与「参数不能命名为 `app`」两条规则。迁移：`async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)`，原先声明的 `ctx: AppCtx` 参数移到首位并改为引用。
+- `#[task]`、`#[event]`、`#[dispatch]` 的缺省 identity 由 `module_path!()::名字` 改为 `<crate 名>::名字`，派生 kind 随之变化；移动 module 不再改变 identity。同一 crate 不同 module 的同名声明启动失败，错误给出两处声明位置（`TaskRegistryError::DuplicateIdentity` 字段改为 `identity`、`first_source`、`second_source`）。迁移：已落库的持久 Task 若依赖旧缺省 identity，给声明写显式 `identity`；同名声明给其中一条写显式 `identity`。
+- `#[resident]` 的 `call`、`reply` 参数改为 `messages = [Message => Reply, ..]`，每种消息实现一个 `Handles<Message>`；`Resident::Call`、`Reply` 与分派入口由宏生成。`ResidentRef::call`、`call_until`、`notify` 按消息类型泛型并直接返回该消息的 reply。帧格式、kind 与上限不变，形状指纹按消息清单计算。迁移：把单一 Call 枚举拆成消息类型（或把原枚举整体列为一种消息），`handle` 移进 `impl Handles<M>`，抬 `version`。
+- `Plugin` 的 `start`、`ready`、`begin_drain`、`drain`、`shutdown` 改为 `-> impl Future<Output = PluginResult> + Send`，实现方写 `async fn`；`PluginFuture` 从 `kxed_core::plugin` 与 `kxed::plugin` 删除。迁移：`fn start<'a>(&'a mut self, ctx) -> PluginFuture<'a> { Box::pin(async move { .. }) }` 改为 `async fn start(&mut self, ctx) -> PluginResult { .. }`。
+- `Running::app_ctx()` 与 `RunningPluginHarness::app_ctx()` 改为 `app() -> &AppCtx`。prelude 以匿名方式引入 `AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`（具名路径 `kxed::AppCtxTasks` 等保留）。
+- 删除 `App::events` 与 `kxed::Events`：`#[event]` 与 `#[on]` 声明即校验。`EventPlugin::new()` 与 `EventPlugin::validate()` 不再接收参数。迁移：删去 `.events(|events| { events.register::<E>(); })`。
+- full-backend 示例 `GameRoom` 改为三种消息并把 `version` 抬到 4；external 模式改用 `SecurityPlugin::redis()`（facade feature `security-redis`），限流配额在进程间共享。
 
 ### 新增
 
@@ -131,6 +141,10 @@
 - 可观测性：`prometheus-service.yaml` 新增 `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal`，分别在 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_security_rate_limit_process_local_clustered` 为 1 持续 5 分钟时告警。
 - 部署文档：`deploy/README.md` 新增运维端口、`openssl` 密钥生成、进程内 TLS、打包自有应用与 Livecell 多进程清单；Compose 启动步骤先生成密钥再 `up`；Kubernetes 与 EC2 写明承载 Resident 的进程首次 `/readyz` 200 要等接管门控放行（默认约 7.5s 加 gossip 汇合）。
 - xtask：`protocol` 的本机请求（`request_within`，`db-outage` 使用）默认带同源 `Origin: http://127.0.0.1`，带 cookie 的写请求不再被 CSRF 拒绝。`kxed-resident-orchestrator` 为每个节点预留 management 端口并从它读 `/readyz` 与 `/metrics`，docker 放置下的非回环 HTTP 绑定满足启动检查。
+- `kxed::CallRetry` 与 `Retried`：`CallRetry::new(attempts).backoff(d).idempotent(b).run(|| call())` 按 `FailureClass` 重发，`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。result-dispatch 示例改用它，响应体的 `retry` 字段输出分类。
+- `#[task]` 最简只写在类型上：省略 `mode` 时按 `child` 与 `output` 推出，`error` 缺省 `String`，normal 的 `output` 缺省 `()`，`max_input` 与 `max_result` 缺省 `DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`（16 KiB）；省略与显式写缺省值的形状指纹相同。
+- `Handles<M>` 与按消息类型的 Resident 调用面，见破坏性变化。
+- `ConnCtx`、`UdpCtx`、`ResidentCtx`、`TaskContext`、`MapContext`、`ReduceContext` 实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 后直接调用 `submit`、`emit`、`resident`、`push`；`MapContext` 与 `ReduceContext` 新增 `app()`。`AppCtx` 实现 `Debug`，`#[tracing::instrument]` 可直接用在 `#[dispatch]` 函数上。
 
 - 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（含 `0.0.0.0`、`[::]`）时，在绑定之前做两项检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有配置 `server.management.bind` 时启动失败，后者没有承认键。原先的两条启动 warn 删除，设了承认键时仍记一条 warn。`server.public.enabled = false` 的进程不受影响。迁移：公网监听的进程注册 `SecurityPlugin`（facade feature `security`）或显式设承认键，并把 `server.management.bind` 配到单独端口，健康检查改打 management 端口。
 - `App` 的单值 setter（`on_tcp`、`on_udp`、`tcp_framer`、`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`tcp_bind`、`udp_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）重复调用不再静默覆盖，`start` 返回 `App::<方法> was called more than once`；`metrics_text` 与 `metrics_renderer` 共用一个槽位。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。迁移：每个单值 setter 只调用一次。
