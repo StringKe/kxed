@@ -1,5 +1,10 @@
 #![allow(clippy::type_complexity)]
 #![allow(clippy::derive_partial_eq_without_eq)]
+#![forbid(unsafe_code)]
+
+// kxed patch: kxed-fabric 在编译期引用这个常量，根 Cargo.toml 的 [patch.crates-io] 漏掉本副本时会解析到上游原版而编译失败。
+#[doc(hidden)]
+pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();
 
 mod configuration;
 mod delta;
