@@ -38,22 +38,22 @@ struct Counter {
 
 #[kxed::resident(
     namespace = "kxed.bench.counter",
-    messages = [CounterCall => CounterReply],
     error = CounterError,
     max_call = 64,
     max_reply = 128,
     idle = "0s",
 )]
 impl Resident for Counter {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, CounterError> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, CounterError> {
         // fencing 写在读之前：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
         match store::fence_and_read(ctx.id().as_str(), ctx.fence()).map_err(CounterError)? {
             Some(value) => Ok(Counter { value }),
-            None => Err(stale(&ctx)),
+            None => Err(stale(ctx)),
         }
     }
 }
 
+#[handles]
 impl Handles<CounterCall> for Counter {
     type Reply = CounterReply;
 

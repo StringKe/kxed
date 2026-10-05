@@ -34,7 +34,7 @@ fn heard_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Heard::KIND, &event)
 }
 
-fn heard_on(_bytes: Bytes, _app: kxed_core::AppCtx) -> OnFut {
+fn heard_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
     Box::pin(async {
         HANDLED.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -56,6 +56,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Heard::IDENTITY,
         version: Heard::VERSION,
+        handler: "partial_busy::handler",
         delivery: kxed_event::OnDelivery::EachProcess,
         call: heard_on,
     }
@@ -124,7 +125,7 @@ fn seen_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Seen::KIND, &event)
 }
 
-fn seen_on(_bytes: Bytes, _app: kxed_core::AppCtx) -> OnFut {
+fn seen_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
     Box::pin(async {
         SEEN.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -146,6 +147,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Seen::IDENTITY,
         version: Seen::VERSION,
+        handler: "partial_busy::handler",
         delivery: kxed_event::OnDelivery::EachProcess,
         call: seen_on,
     }

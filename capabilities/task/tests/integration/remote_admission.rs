@@ -24,7 +24,7 @@ fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
     let mut payload = postcard::to_allocvec(task).unwrap();
     payload.extend(std::iter::repeat_n(0_u8, payload_padding));
     let request = RemoteExecuteRequest {
-        kind: T::KIND,
+        kind: T::KEY,
         identity: T::IDENTITY.to_owned(),
         version: T::VERSION,
         task_id: TaskId::from_bytes([3; 16]),
@@ -165,7 +165,7 @@ async fn a_remote_execution_without_capacity_is_rejected_immediately() {
 #[derive(serde::Serialize)]
 struct ControlRequest {
     task_id: TaskId,
-    kind: u16,
+    kind: u64,
     identity: String,
     version: u32,
     wait_millis: u32,
@@ -192,7 +192,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
     let wire = Bytes::from(
         postcard::to_allocvec(&ControlRequest {
             task_id: handle.id(),
-            kind: GateTask::KIND,
+            kind: GateTask::KEY,
             identity: GateTask::IDENTITY.to_owned(),
             version: GateTask::VERSION,
             wait_millis: 5_000,

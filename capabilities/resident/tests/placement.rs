@@ -34,13 +34,13 @@ impl Resident for Counter {
     type Reply = Reply;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.placement-counter";
-    const KIND: u16 = 40_300;
+    const KEY: u64 = 40_300;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Error> {
         Ok(Counter { count: 0 })
     }
 
@@ -59,7 +59,7 @@ impl Resident for Counter {
 // 泛型分发，`erased` 字段只在有远端入站帧时才被 `service/inbound.rs` 用到。
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Counter::KIND,
+        key: Counter::KEY,
         namespace: Counter::NAMESPACE,
         type_path: concat!(module_path!(), "::Counter"),
         version: Counter::VERSION,

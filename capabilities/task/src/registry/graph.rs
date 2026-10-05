@@ -2,7 +2,7 @@ use super::{encode_result, ChildSpec, ErasedReducer, ErasedRunner, GraphScope};
 use crate::codec::decode_bounded;
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
-use crate::{MapContext, MapReduceTask, MapTask, ReduceContext, TaskContext, TaskFuture, TaskMode};
+use crate::{MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskCtx, TaskFuture, TaskMode};
 use bytes::Bytes;
 use kxed_core::audit::as_actor;
 use std::marker::PhantomData;
@@ -46,7 +46,7 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
     fn execute_mapper(
         &self,
         payload: Bytes,
-        context: TaskContext,
+        context: TaskCtx,
         scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, MapperExecution> {
@@ -58,7 +58,7 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
             };
             let emitter = scope.emitter::<T::Child>(child);
             let actor = context.actor().clone();
-            let mapped = async move { task.map(MapContext::new(context, emitter)).await };
+            let mapped = async move { task.map(&MapCtx::new(context, emitter)).await };
             match as_actor(actor, mapped).await {
                 Ok(()) => MapperExecution::Mapped,
                 Err(error) => stage_error(&error, result_limit),
@@ -109,7 +109,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     fn execute_mapper(
         &self,
         payload: Bytes,
-        context: TaskContext,
+        context: TaskCtx,
         scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, MapperExecution> {
@@ -121,7 +121,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
             };
             let emitter = scope.emitter::<T::Child>(child);
             let actor = context.actor().clone();
-            let mapped = async { task.map(MapContext::new(context, emitter)).await };
+            let mapped = async { task.map(&MapCtx::new(context, emitter)).await };
             match as_actor(actor, mapped).await {
                 Ok(()) => MapperExecution::Reducer(Box::new(TypedReducer(task))),
                 Err(error) => stage_error(&error, result_limit),
@@ -139,7 +139,7 @@ impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
 
     fn execute(
         self: Box<Self>,
-        context: TaskContext,
+        context: TaskCtx,
         scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
@@ -147,7 +147,7 @@ impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
             let task = self.0;
             let source = scope.source::<T::Child>();
             let actor = context.actor().clone();
-            let reduced = async move { task.reduce(ReduceContext::new(context, source)).await };
+            let reduced = async move { task.reduce(&ReduceCtx::new(context, source)).await };
             match as_actor(actor, reduced).await {
                 Ok(output) => encode_result(&output, result_limit, Execution::Success),
                 Err(error) => encode_result(&error, result_limit, Execution::Reduce),

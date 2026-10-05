@@ -45,21 +45,16 @@ pub(super) struct RoomSnapshot {
     fence: u64,
 }
 
-// KIND 手工与本 example 的 Task 编号连号：默认由 NAMESPACE 派生的值可能落进
-// 6100..6107，启动期的 kind 冲突检查会直接拒绝启动。
-#[kxed::resident(
+#[resident(
     namespace = "full_backend.game_room",
-    messages = [Score => (), Settled => (), Snapshot => RoomSnapshot],
-    error = String,
     max_call = 256,
     max_reply = 256,
     idle = "10m",
     tick = "1s",
-    kind = 6110,
-    version = 4,
+    version = 4
 )]
 impl Resident for GameRoom {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(GameRoom {
             room: ctx.id().as_str().to_owned(),
             ledger: RoomLedger::new(ctx.fence()),
@@ -68,7 +63,7 @@ impl Resident for GameRoom {
 
     /// 周期封盘与消息处理走同一条 actor loop，天然独占 `&mut self`，
     /// 也只在当前 owner 上触发，因此一个回合在整个集群里只会被封一次。
-    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), String> {
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
         let overdue = self.ledger.advance();
         if let Some(settlement) = self.ledger.seal() {
             submit_settlement(ctx, &self.room, settlement).await?;
@@ -81,28 +76,31 @@ impl Resident for GameRoom {
     }
 }
 
+#[handles]
 impl Handles<Score> for GameRoom {
     type Reply = ();
 
-    async fn handle(&mut self, Score(points): Score, _ctx: &ResidentCtx) -> Result<(), String> {
+    async fn handle(&mut self, Score(points): Score, _ctx: &ResidentCtx) -> Result<(), AppErr> {
         self.ledger.score(points);
         Ok(())
     }
 }
 
+#[handles]
 impl Handles<Settled> for GameRoom {
     type Reply = ();
 
-    async fn handle(&mut self, settled: Settled, _ctx: &ResidentCtx) -> Result<(), String> {
+    async fn handle(&mut self, settled: Settled, _ctx: &ResidentCtx) -> Result<(), AppErr> {
         self.ledger.settle(settled.fence, settled.round);
         Ok(())
     }
 }
 
+#[handles]
 impl Handles<Snapshot> for GameRoom {
     type Reply = RoomSnapshot;
 
-    async fn handle(&mut self, _: Snapshot, ctx: &ResidentCtx) -> Result<RoomSnapshot, String> {
+    async fn handle(&mut self, _: Snapshot, ctx: &ResidentCtx) -> Result<RoomSnapshot, AppErr> {
         let (round, pending, settled) = self.ledger.snapshot();
         Ok(RoomSnapshot {
             round,
@@ -117,7 +115,7 @@ async fn submit_settlement(
     ctx: &ResidentCtx,
     room: &str,
     settlement: Settlement,
-) -> Result<(), String> {
+) -> Result<(), AppErr> {
     let task = SettleRoom {
         room: room.to_owned(),
         fence: settlement.fence,
@@ -126,19 +124,11 @@ async fn submit_settlement(
     };
     ctx.app()
         .submit(task, settle_options(room, settlement)?)
-        .await
-        .map_err(text)?;
+        .await?;
     Ok(())
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 512,
-    max_result = 256,
-    kind = 6105
-)]
+#[task(output = (), max_input = 512, max_result = 256)]
 pub(super) struct SettleRoom {
     room: String,
     fence: u64,
@@ -147,8 +137,8 @@ pub(super) struct SettleRoom {
 }
 
 impl NormalTask for SettleRoom {
-    async fn run(self, ctx: TaskContext) -> Result<(), String> {
-        let room = room_ref(ctx.app(), &self.room).map_err(text)?;
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let room = room_ref(ctx.app(), &self.room)?;
         // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
         // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
         room.call(Settled {
@@ -156,27 +146,27 @@ impl NormalTask for SettleRoom {
             round: self.round,
             amount: self.amount,
         })
-        .await
-        .map_err(text)?;
-        ctx.app()
-            .broadcast(
-                "lobby",
-                ServerMessage {
-                    message_type: ServerMessageType::RoomSettled,
-                    text: format!("{} round {} +{}", self.room, self.round, self.amount),
-                },
-            )
-            .map_err(text)
+        .await?;
+        ctx.app().broadcast(
+            "lobby",
+            ServerMessage {
+                message_type: ServerMessageType::RoomSettled,
+                text: format!("{} round {} +{}", self.room, self.round, self.amount),
+            },
+        )?;
+        Ok(())
     }
 }
 
 /// affinity 的 namespace 取 `GameRoom::NAMESPACE`、key 取房间 id，于是这个 Task 与
 /// 房间实体用同一份 HRW 判据落到同一个进程；放置面不可用时框架退化到本机执行。
 /// 幂等键带 fence，重交同一回合复用已提交的那次，新激活从 1 重来的回合号不撞旧记录。
-fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, String> {
-    let affinity = TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned()).map_err(text)?;
+fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, AppErr> {
+    let affinity =
+        TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned()).map_err(AppErr::internal)?;
     let Settlement { fence, round, .. } = settlement;
-    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}")).map_err(text)?;
+    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}"))
+        .map_err(AppErr::internal)?;
     // 回写房间的 call 失败是业务错误，默认策略只重试确定未执行的 attempt，这里显式选入。
     let retry = RetryPolicy::fixed(5, Duration::from_secs(1))
         .and_then(|retry| {
@@ -185,9 +175,9 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, Str
                 RetryableFailure::Business,
             ])
         })
-        .map_err(text)?;
+        .map_err(AppErr::internal)?;
     Ok(TaskOptions::new(256)
-        .map_err(text)?
+        .map_err(AppErr::internal)?
         .with_affinity(affinity)
         .with_idempotency_key(key)
         .with_retry(retry))
@@ -199,7 +189,7 @@ pub(super) async fn score(
     Path(room): Path<String>,
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
-    let room = room_ref(&ctx, &room).map_err(bad_request)?;
+    let room = room_ref(&ctx, &room)?;
     room.call(Score(request.points)).await?;
     Ok("accepted\n")
 }
@@ -209,7 +199,7 @@ pub(super) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<String, AppErr> {
-    let room = room_ref(&ctx, &room).map_err(bad_request)?;
+    let room = room_ref(&ctx, &room)?;
     let RoomSnapshot {
         round,
         pending,
@@ -226,18 +216,16 @@ pub(super) struct ScoreRequest {
     points: u64,
 }
 
-fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, String> {
+fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, AppErr> {
     if room.len() > MAX_ROOM_BYTES {
-        return Err(format!("room id exceeds {MAX_ROOM_BYTES} bytes"));
+        return Err(bad_request(format!(
+            "room id exceeds {MAX_ROOM_BYTES} bytes"
+        )));
     }
-    let id = ResidentId::new(room).map_err(text)?;
-    ctx.resident::<GameRoom>(id).map_err(text)
+    let id = ResidentId::new(room).map_err(|error| bad_request(error.to_string()))?;
+    Ok(ctx.resident::<GameRoom>(id)?)
 }
 
 fn bad_request(message: String) -> AppErr {
     AppErr::new(StatusCode::BAD_REQUEST, message)
-}
-
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }

@@ -17,7 +17,7 @@ impl ChildSpec {
     pub fn of<C: NormalTask>() -> Self {
         Self {
             declaration: StoredTaskType {
-                kind: C::KIND,
+                kind: C::KEY,
                 identity: C::IDENTITY.to_owned(),
                 version: C::VERSION,
             },

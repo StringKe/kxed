@@ -5,8 +5,7 @@ use crate::service_support::{options, settings, settled, until, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronOccurrenceQuery, CronStore, TaskStore};
 use kxed_task::{
-    InstanceTrigger, NormalTask, TaskContext, TaskHandle, TaskMode, TaskOptions, TaskOutcome,
-    TaskSpec,
+    InstanceTrigger, NormalTask, TaskCtx, TaskHandle, TaskMode, TaskOptions, TaskOutcome, TaskSpec,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
@@ -27,7 +26,7 @@ macro_rules! release {
         impl TaskSpec for $task {
             type Output = ();
             type Error = String;
-            const KIND: u16 = 44_330;
+            const KEY: u64 = 44_330;
             const IDENTITY: &'static str = "test.stored-upgrade";
             const VERSION: u32 = 1;
             const MODE: TaskMode = TaskMode::Normal;
@@ -36,7 +35,7 @@ macro_rules! release {
         }
 
         impl NormalTask for $task {
-            async fn run(self, _: TaskContext) -> Result<(), String> {
+            async fn run(self, _: &TaskCtx) -> Result<(), String> {
                 Ok(())
             }
         }

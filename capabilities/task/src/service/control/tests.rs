@@ -87,7 +87,7 @@ struct LookupProbe;
 impl crate::TaskSpec for LookupProbe {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 45_211;
+    const KEY: u64 = 45_211;
     const IDENTITY: &'static str = "test.control-lookup-probe";
     const VERSION: u32 = 1;
     const MODE: crate::TaskMode = crate::TaskMode::Normal;

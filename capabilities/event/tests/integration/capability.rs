@@ -55,7 +55,7 @@ fn probe_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Probe::KIND, &event)
 }
 
-fn probe_on(bytes: Bytes, _app: AppCtx) -> OnFut {
+fn probe_on(bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
     Box::pin(async move {
         let Some(event) = postcard_from::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
@@ -94,6 +94,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Probe::IDENTITY,
         version: Probe::VERSION,
+        handler: "capability::probe_on",
         delivery: kxed_event::OnDelivery::EachProcess,
         call: probe_on,
     }

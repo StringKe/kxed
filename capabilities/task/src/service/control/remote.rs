@@ -199,9 +199,9 @@ fn decode_status(bytes: Bytes) -> Result<TaskStatusReply, TaskControlUnreachable
 
 /// 对端只回传 identity 是否匹配，类型不符时不能推断实际声明名称。
 fn mismatch_error<T: TaskSpec>(found: TaskControlMismatch) -> TaskLookupError {
-    if found.actual_kind != T::KIND || found.identity_differs {
+    if found.actual_kind != T::KEY || found.identity_differs {
         return TaskLookupError::TypeMismatch {
-            expected_kind: T::KIND,
+            expected_kind: T::KEY,
             actual_kind: found.actual_kind,
         };
     }

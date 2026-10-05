@@ -35,13 +35,13 @@ impl Resident for Pace {
     type Reply = u64;
     type Error = String;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-saturation";
-    const KIND: u16 = 41_100;
+    const KEY: u64 = 41_100;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 16;
     const MAX_ENCODED_REPLY_BYTES: usize = 16;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Pace)
     }
 
@@ -53,7 +53,7 @@ impl Resident for Pace {
 
 inventory::submit! {
     ResidentDecl {
-        kind: Pace::KIND,
+        key: Pace::KEY,
         namespace: Pace::NAMESPACE,
         type_path: concat!(module_path!(), "::Pace"),
         version: Pace::VERSION,
@@ -164,7 +164,7 @@ fn remote_call(
     millis: u64,
 ) -> impl Future<Output = Result<ResidentCallReply, AskErr>> + Send + 'static {
     let frame = ResidentCallFrame {
-        kind: Pace::KIND,
+        kind: Pace::KEY,
         version: Pace::VERSION,
         id: id.clone(),
         call: encode_bounded(&millis, WIRE_MAX_PAYLOAD).unwrap(),
@@ -258,7 +258,7 @@ async fn a_slow_entity_neither_blocks_other_entities_nor_the_release_handshake()
     tokio::time::sleep(Duration::from_millis(200)).await;
     let foreign = ids_owned_by(caller_id, owner_id).next().unwrap();
     let release = ResidentReleaseFrame {
-        kind: Pace::KIND,
+        kind: Pace::KEY,
         id: foreign,
     };
     let payload = encode_bounded(&release, WIRE_MAX_PAYLOAD).unwrap();

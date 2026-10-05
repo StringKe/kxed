@@ -44,7 +44,7 @@ error: duplicate #[task] argument `mode`; keep a single `mode = ..`
 18 | #[task(mode = "normal", mode = "map", output = (), error = String, max_input = 64, max_result = 64)]
    |                         ^^^^^^^^^^^^
 
-error: unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter, priority or queue
+error: unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, version, identity, aliases, dead_letter, priority or queue
   --> tests/ui/fail/task_arguments.rs:21:87
    |
 21 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retries = 3)]
@@ -56,11 +56,11 @@ error: task mode must be normal, map, or map_reduce; write mode = "normal", "map
 24 | #[task(mode = "stream", output = (), error = String, max_input = 64, max_result = 64)]
    |               ^^^^^^^^
 
-error: invalid #[task] kind; use an integer in 32..=65535 or omit kind to derive it
-  --> tests/ui/fail/task_arguments.rs:27:97
+error: invalid #[task] max_input integer; write an unsigned decimal that fits in usize
+  --> tests/ui/fail/task_arguments.rs:27:66
    |
-27 | #[task(mode = "normal", output = (), error = String, max_input = 70000, max_result = 64, kind = 70000)]
-   |                                                                                                 ^^^^^
+27 | #[task(mode = "normal", output = (), error = String, max_input = -1, max_result = 64)]
+   |                                                                  ^
 
 error: #[task] requires a non-generic struct declaration; move the type parameter into a concrete field type
   --> tests/ui/fail/task_arguments.rs:31:15

@@ -4,7 +4,7 @@ fn json(_bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     Ok(Bytes::new())
 }
 
-fn call(_bytes: Bytes, _ctx: AppCtx) -> OnFut {
+fn call(_bytes: Bytes, _ctx: &AppCtx) -> OnFut<'_> {
     Box::pin(async { EventOnOutcome::Handled })
 }
 
@@ -23,6 +23,7 @@ fn handler(identity: &'static str, version: u32, delivery: OnDelivery) -> EventO
     EventOn {
         identity,
         version,
+        handler: identity,
         delivery,
         call,
     }

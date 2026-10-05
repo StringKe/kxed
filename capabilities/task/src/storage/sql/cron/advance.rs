@@ -79,7 +79,11 @@ impl SqlTaskStore {
             .and_where(Expr::col("incarnation").eq(const_hex::encode(advance.incarnation)))
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").eq(0_i64))
-            .and_where(Expr::col("kind").eq(i64::from(advance.task.task_type.kind)))
+            .and_where(
+                Expr::col("kind").eq(crate::storage::sql::condition::key_column(
+                    advance.task.task_type.kind,
+                )),
+            )
             .and_where(Expr::col("identity").eq(advance.task.task_type.identity.clone()))
             .and_where(Expr::col("version").eq(i64::from(advance.task.task_type.version)))
             .and_where(Expr::col("next_due").eq(advance.scheduled_unix_millis))

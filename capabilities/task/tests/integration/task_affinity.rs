@@ -217,7 +217,7 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
 #[test]
 fn a_remote_request_round_trips_its_affinity() {
     let request = RemoteExecuteRequest {
-        kind: EchoTask::KIND,
+        kind: EchoTask::KEY,
         identity: EchoTask::IDENTITY.to_owned(),
         version: EchoTask::VERSION,
         task_id: TaskId::from_bytes([5; 16]),
@@ -252,7 +252,7 @@ async fn an_inbound_frame_without_affinity_still_executes() {
         cooperative: false,
     };
     let legacy = LegacyRequest {
-        kind: GateTask::KIND,
+        kind: GateTask::KEY,
         identity: GateTask::IDENTITY.to_owned(),
         version: GateTask::VERSION,
         task_id: TaskId::from_bytes([6; 16]),
@@ -281,7 +281,7 @@ async fn an_inbound_frame_without_affinity_still_executes() {
 /// affinity 之前的 `RemoteExecuteRequest` 布局，用来生成真实的旧帧字节。
 #[derive(Serialize)]
 struct LegacyRequest {
-    kind: u16,
+    kind: u64,
     identity: String,
     version: u32,
     task_id: TaskId,

@@ -9,7 +9,7 @@ pub mod graph;
 pub mod logs;
 pub mod metrics;
 
-use kxed_task::{NormalTask, TaskContext, TaskMode, TaskOptions, TaskSpec, TaskStatus};
+use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOptions, TaskSpec, TaskStatus};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -38,7 +38,7 @@ impl TaskSpec for GateTask {
     type Output = usize;
     type Error = String;
 
-    const KIND: u16 = 41_001;
+    const KEY: u64 = 41_001;
     const IDENTITY: &'static str = "test.gate";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -47,7 +47,7 @@ impl TaskSpec for GateTask {
 }
 
 impl NormalTask for GateTask {
-    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         let signal = gate(self.id);
         if !self.cooperative {
             signal.notified().await;
@@ -76,7 +76,7 @@ impl TaskSpec for EchoTask {
     type Output = Vec<u8>;
     type Error = String;
 
-    const KIND: u16 = 41_002;
+    const KEY: u64 = 41_002;
     const IDENTITY: &'static str = "test.echo";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -85,7 +85,7 @@ impl TaskSpec for EchoTask {
 }
 
 impl NormalTask for EchoTask {
-    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0)
     }
 }
@@ -97,7 +97,7 @@ impl TaskSpec for PanicTask {
     type Output = u8;
     type Error = String;
 
-    const KIND: u16 = 41_003;
+    const KEY: u64 = 41_003;
     const IDENTITY: &'static str = "test.panic";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -106,7 +106,7 @@ impl TaskSpec for PanicTask {
 }
 
 impl NormalTask for PanicTask {
-    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         panic!("intentional Task panic")
     }
 }
@@ -142,7 +142,7 @@ impl TaskSpec for CountingTask {
     type Output = u8;
     type Error = String;
 
-    const KIND: u16 = 41_004;
+    const KEY: u64 = 41_004;
     const IDENTITY: &'static str = "test.counting";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -151,7 +151,7 @@ impl TaskSpec for CountingTask {
 }
 
 impl NormalTask for CountingTask {
-    async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         COUNTING_RUNS.fetch_add(1, Ordering::AcqRel);
         Ok(self.0)
     }
@@ -164,7 +164,7 @@ impl TaskSpec for OriginTask {
     type Output = kxed_task::TaskOrigin;
     type Error = String;
 
-    const KIND: u16 = 41_005;
+    const KEY: u64 = 41_005;
     const IDENTITY: &'static str = "test.origin";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -173,7 +173,7 @@ impl TaskSpec for OriginTask {
 }
 
 impl NormalTask for OriginTask {
-    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(context.origin().clone())
     }
 }
@@ -222,7 +222,7 @@ pub struct BadOutputTask;
 impl TaskSpec for BadOutputTask {
     type Output = BadOutput;
     type Error = String;
-    const KIND: u16 = 42_001;
+    const KEY: u64 = 42_001;
     const IDENTITY: &'static str = "test.bad-output";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -231,7 +231,7 @@ impl TaskSpec for BadOutputTask {
 }
 
 impl NormalTask for BadOutputTask {
-    async fn run(self, _context: TaskContext) -> Result<BadOutput, String> {
+    async fn run(self, _context: &TaskCtx) -> Result<BadOutput, String> {
         Ok(BadOutput)
     }
 }
@@ -244,7 +244,7 @@ pub struct FlakyTask {
 impl TaskSpec for FlakyTask {
     type Output = u32;
     type Error = String;
-    const KIND: u16 = 42_002;
+    const KEY: u64 = 42_002;
     const IDENTITY: &'static str = "test.flaky";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -253,7 +253,7 @@ impl TaskSpec for FlakyTask {
 }
 
 impl NormalTask for FlakyTask {
-    async fn run(self, context: TaskContext) -> Result<u32, String> {
+    async fn run(self, context: &TaskCtx) -> Result<u32, String> {
         if context.attempt() < self.fail_before {
             Err(format!("attempt {}", context.attempt()))
         } else {
@@ -270,7 +270,7 @@ pub struct TimeoutTask;
 impl TaskSpec for TimeoutTask {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 42_003;
+    const KEY: u64 = 42_003;
     const IDENTITY: &'static str = "test.timeout";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -279,13 +279,13 @@ impl TaskSpec for TimeoutTask {
 }
 
 impl NormalTask for TimeoutTask {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         TIMEOUT_STARTS.fetch_add(1, Ordering::AcqRel);
         std::future::pending().await
     }
 }
 
-/// 把 `TaskContext` 的 identity 原样带回结果，用来断言同一 handler 在 N=1 与
+/// 把 `TaskCtx` 的 identity 原样带回结果，用来断言同一 handler 在 N=1 与
 /// N>1 下观测到的 TaskId、attempt、origin、deadline 与幂等 key 完全一致。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObservedContext {
@@ -302,7 +302,7 @@ pub struct IdentityTask;
 impl TaskSpec for IdentityTask {
     type Output = ObservedContext;
     type Error = String;
-    const KIND: u16 = 42_004;
+    const KEY: u64 = 42_004;
     const IDENTITY: &'static str = "test.identity";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -311,7 +311,7 @@ impl TaskSpec for IdentityTask {
 }
 
 impl NormalTask for IdentityTask {
-    async fn run(self, context: TaskContext) -> Result<ObservedContext, String> {
+    async fn run(self, context: &TaskCtx) -> Result<ObservedContext, String> {
         Ok(ObservedContext {
             id: context.id().to_string(),
             attempt: context.attempt(),

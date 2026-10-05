@@ -2,8 +2,8 @@ use super::super::service_support::{until, Probe, ProbeState};
 use super::super::support::DatabaseFixture;
 use super::support::{result, single_slot, Host, Stages};
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapContext, MapEmitError, MapReduceTask,
-    ReduceContext, TaskMode, TaskOptions, TaskOutcome, TaskSpec,
+    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapEmitError, MapReduceTask, ReduceCtx,
+    TaskMode, TaskOptions, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -32,7 +32,7 @@ impl Spread {
 impl TaskSpec for Spread {
     type Output = Vec<String>;
     type Error = String;
-    const KIND: u16 = 44_314;
+    const KEY: u64 = 44_314;
     const IDENTITY: &'static str = "test.stored-spread";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -43,7 +43,7 @@ impl TaskSpec for Spread {
 impl MapReduceTask for Spread {
     type Child = Probe;
 
-    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
         let stages = context.task().app().state::<Stages>().unwrap();
         let host = context.task().app().state::<ProbeState>().unwrap().host;
         stages.maps.fetch_add(1, Ordering::AcqRel);
@@ -82,7 +82,7 @@ impl MapReduceTask for Spread {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<Probe>>,
+        context: &ReduceCtx<ChildOutcomeOf<Probe>>,
     ) -> Result<Vec<String>, String> {
         let mut keys = Vec::new();
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {

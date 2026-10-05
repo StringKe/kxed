@@ -10,17 +10,18 @@ pub struct RoomCall;
 #[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
 pub struct RoomReply;
 
-#[resident(messages = [RoomCall => RoomReply], error = String, max_call = 64, max_reply = 64)]
+#[resident(max_call = 64, max_reply = 64)]
 impl Resident for game::Room {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(game::Room)
     }
 }
 
+#[handles]
 impl Handles<RoomCall> for game::Room {
     type Reply = RoomReply;
 
-    async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
+    async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, AppErr> {
         Ok(RoomReply)
     }
 }
@@ -28,4 +29,5 @@ impl Handles<RoomCall> for game::Room {
 #[test]
 fn compiles_and_runs() {
     assert_eq!(<game::Room as Resident>::NAMESPACE, "Room");
+    assert_eq!(<game::Room as Resident>::KEY, kxed::key_of("Room"));
 }

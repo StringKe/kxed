@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use kxed_task::{
-    InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity,
-    TaskContext, TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskRoute, TaskRouteAdapter,
-    TaskService, TaskSettings, TaskSpec,
+    InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskCtx,
+    TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService,
+    TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,7 +19,7 @@ struct CountedTask(u8);
 impl TaskSpec for CountedTask {
     type Output = u8;
     type Error = String;
-    const KIND: u16 = 41_701;
+    const KEY: u64 = 41_701;
     const IDENTITY: &'static str = "test.remote-counted";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -28,7 +28,7 @@ impl TaskSpec for CountedTask {
 }
 
 impl NormalTask for CountedTask {
-    async fn run(self, _context: TaskContext) -> Result<u8, String> {
+    async fn run(self, _context: &TaskCtx) -> Result<u8, String> {
         LOCAL_RUNS.fetch_add(1, Ordering::AcqRel);
         Ok(self.0)
     }

@@ -24,7 +24,7 @@ fn remote_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Remote::KIND, &event)
 }
 
-fn remote_on(bytes: Bytes, _app: kxed_core::AppCtx) -> OnFut {
+fn remote_on(bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
     RECEIVED_AT.store(bytes.as_ptr() as usize, Ordering::Release);
     Box::pin(async { EventOnOutcome::Handled })
 }
@@ -44,6 +44,7 @@ kxed_event::__inventory::submit! {
     EventOn {
         identity: Remote::IDENTITY,
         version: Remote::VERSION,
+        handler: "remote_copy::remote_on",
         delivery: kxed_event::OnDelivery::EachProcess,
         call: remote_on,
     }

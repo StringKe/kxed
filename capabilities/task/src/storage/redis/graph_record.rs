@@ -14,7 +14,8 @@ pub(super) struct GraphRecord {
     root_incarnation: String,
     definition_hash: String,
     mode: u8,
-    child_kind: u16,
+    #[serde(with = "super::record::key_text")]
+    child_kind: u64,
     child_identity: String,
     child_version: u32,
     child_type_hash: String,

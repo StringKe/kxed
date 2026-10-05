@@ -5,7 +5,7 @@ use kxed::{TaskPriority, TaskSpec};
 struct Urgent;
 
 impl NormalTask for Urgent {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
@@ -14,7 +14,7 @@ impl NormalTask for Urgent {
 struct Ordinary;
 
 impl NormalTask for Ordinary {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }

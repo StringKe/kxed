@@ -1,6 +1,8 @@
 use super::dispatch::{local_handler_error, DispatchError, DispatchRoute};
 use super::dispatch_guard::run_local_until;
-use super::dispatch_wire::{encode_argument_into, encode_reply_into, varint_len, DispatchReply};
+use super::dispatch_wire::{
+    encode_argument_into, encode_reply_into, varint_len, DispatchReply, DISPATCH_KEY_BYTES,
+};
 use crate::{AskHandlerError, Bytes};
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use serde::de::DeserializeOwned;
@@ -77,12 +79,18 @@ fn local_request_payload<A: Serialize + ?Sized>(
     Ok((payload, actor))
 }
 
-/// 与 `dispatch_request_bytes` 编出的信封等长：str 与 bytes 是 varint 长度加正文，u32 是 varint，
+/// 与 `dispatch_request_bytes` 编出的帧等长：键头之后，str 与 bytes 是 varint 长度加正文，u32 是 varint，
 /// 操作者按 `actor_wire` 编为 `Some((type, Option<id>))`。
-fn envelope_len(identity: &str, version: u32, payload_len: usize, actor: &Actor) -> usize {
+pub(super) fn envelope_len(
+    identity: &str,
+    version: u32,
+    payload_len: usize,
+    actor: &Actor,
+) -> usize {
     let prefixed = |len: usize| varint_len(len) + len;
     let id = actor.id().map_or(1, |id| 1 + prefixed(id.len()));
-    prefixed(identity.len())
+    DISPATCH_KEY_BYTES
+        + prefixed(identity.len())
         + varint_len(version as usize)
         + prefixed(payload_len)
         + 1
@@ -90,14 +98,14 @@ fn envelope_len(identity: &str, version: u32, payload_len: usize, actor: &Actor)
         + id
 }
 
-fn decode_recycled<T: DeserializeOwned>(buffer: Vec<u8>) -> Option<T> {
+pub(super) fn decode_recycled<T: DeserializeOwned>(buffer: Vec<u8>) -> Option<T> {
     let decoded = crate::postcard_from::<T>(&buffer);
     recycle(buffer);
     decoded
 }
 
 /// 取走而不是借用：同一线程上嵌套或交错的调用拿不到这块时各自分配，不会共用一块缓冲区。
-fn take_buffer() -> Vec<u8> {
+pub(super) fn take_buffer() -> Vec<u8> {
     SPARE_BUFFER
         .try_with(Cell::take)
         .ok()
@@ -135,7 +143,7 @@ mod tests {
                     for len in lengths {
                         let payload = crate::Bytes::from(vec![0; len]);
                         let frame = as_actor(actor.clone(), async {
-                            crate::dispatch_request_bytes(identity, version, payload)
+                            super::super::dispatch_request_bytes(7, identity, version, payload)
                                 .expect("envelope under the frame limit")
                         })
                         .await;

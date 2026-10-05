@@ -11,7 +11,7 @@ mod relocated {
     }
 
     impl NormalTask for Minimal {
-        async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
             let _ = self.value;
             Ok(())
         }
@@ -29,13 +29,13 @@ mod relocated {
 mod explicit {
     use kxed::prelude::*;
 
-    #[task(mode = "normal", output = (), error = String, max_input = 16384, max_result = 16384, identity = "contract.explicit-minimal")]
+    #[task(mode = "normal", output = (), error = AppErr, max_input = 16384, max_result = 16384, identity = "contract.explicit-minimal")]
     pub struct Minimal {
         pub value: u32,
     }
 
     impl NormalTask for Minimal {
-        async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+        async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
             let _ = self.value;
             Ok(())
         }
@@ -48,7 +48,7 @@ fn default_identities_are_the_crate_name_and_the_declared_name() {
     use relocated::{Minimal, Moved};
     let identity = "declaration_defaults::Minimal";
     assert_eq!(<Minimal as TaskSpec>::IDENTITY, identity);
-    assert_eq!(<Minimal as TaskSpec>::KIND, kxed::__task_kind_of(identity));
+    assert_eq!(<Minimal as TaskSpec>::KEY, kxed::key_of(identity));
     assert_eq!(
         <Moved as kxed::Event>::IDENTITY,
         "declaration_defaults::Moved"
@@ -61,7 +61,7 @@ fn default_identities_are_the_crate_name_and_the_declared_name() {
         declaration.source,
         "declaration_defaults::relocated::Minimal"
     );
-    let dispatch = kxed::__inventory::iter::<kxed::DispatchReg>
+    let dispatch = kxed::__inventory::iter::<kxed::__private::DispatchReg>
         .into_iter()
         .find(|registration| registration.name == "declaration_defaults::relocated_call")
         .expect("dispatch registration");
@@ -71,7 +71,7 @@ fn default_identities_are_the_crate_name_and_the_declared_name() {
     );
 }
 
-/// `#[task]` 只写在类型上：normal、输出 `()`、错误 `String`、输入与结果上限取缺省值，指纹与显式写出缺省值时相同。
+/// `#[task]` 只写在类型上：normal、输出 `()`、错误 `AppErr`、输入与结果上限取缺省值，指纹与显式写出缺省值时相同。
 #[test]
 fn a_bare_task_declaration_takes_the_documented_defaults() {
     use relocated::Minimal;

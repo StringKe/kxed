@@ -12,13 +12,13 @@ async fn graph_registration_requires_an_exact_registered_normal_child() {
     assert_eq!(
         service.register_map::<MapPlan>(),
         Err(TaskRegistrationError::ChildNotRegistered {
-            kind: GraphChild::KIND,
+            key: GraphChild::KEY,
         })
     );
     assert_eq!(
         service.register_map_reduce::<ReducePlan>(),
         Err(TaskRegistrationError::ChildNotRegistered {
-            kind: GraphChild::KIND,
+            key: GraphChild::KEY,
         })
     );
     service.register_normal::<GraphChild>().unwrap();

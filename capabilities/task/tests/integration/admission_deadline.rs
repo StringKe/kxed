@@ -155,7 +155,7 @@ async fn expired_cron_admission_cannot_create_a_schedule_when_a_slot_is_released
 
 fn wire<T: TaskSpec>(task: &T, id: u8) -> Bytes {
     let request = RemoteExecuteRequest {
-        kind: T::KIND,
+        kind: T::KEY,
         identity: T::IDENTITY.to_owned(),
         version: T::VERSION,
         task_id: TaskId::from_bytes([id; 16]),

@@ -23,13 +23,13 @@ impl Resident for Unset {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.idle-unset";
-    const KIND: u16 = 40_600;
+    const KEY: u64 = 40_600;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = IDLE_TIMEOUT_UNSET;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Unset)
     }
 
@@ -46,13 +46,13 @@ impl Resident for Resident0 {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.idle-declared";
-    const KIND: u16 = 40_601;
+    const KEY: u64 = 40_601;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Resident0)
     }
 

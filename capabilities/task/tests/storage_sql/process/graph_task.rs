@@ -1,7 +1,6 @@
 use super::worker::{append, HostState, ProcessTask};
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, ReduceContext, TaskMode, TaskOutcome,
-    TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskMode, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -44,7 +43,7 @@ pub struct Summary {
 impl TaskSpec for ProcessFold {
     type Output = Summary;
     type Error = String;
-    const KIND: u16 = 44_312;
+    const KEY: u64 = 44_312;
     const IDENTITY: &'static str = "test.stored-process-fold";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -55,7 +54,7 @@ impl TaskSpec for ProcessFold {
 impl MapReduceTask for ProcessFold {
     type Child = ProcessTask;
 
-    async fn map(&mut self, context: MapContext<ProcessTask>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<ProcessTask>) -> Result<(), String> {
         let state = context.task().app().state::<HostState>().unwrap();
         append(&state.log, &format!("map:{}", context.task().id()));
         if matches!(self.pause, Pause::Hang) {
@@ -83,7 +82,7 @@ impl MapReduceTask for ProcessFold {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<ProcessTask>>,
+        context: &ReduceCtx<ChildOutcomeOf<ProcessTask>>,
     ) -> Result<Summary, String> {
         let state = context.task().app().state::<HostState>().unwrap();
         append(&state.log, &format!("reduce:{}", context.task().id()));

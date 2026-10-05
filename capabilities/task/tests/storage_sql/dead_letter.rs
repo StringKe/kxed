@@ -4,7 +4,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_task::storage::{Inspection, TaskStore};
 use kxed_task::{
     DeadLetterQuery, IdempotencyKey, InstanceTrigger, NormalTask, RetryPolicy, RetryableFailure,
-    TaskContext, TaskControlError, TaskFailure, TaskHandle, TaskMode, TaskOutcome,
+    TaskControlError, TaskCtx, TaskFailure, TaskHandle, TaskMode, TaskOutcome,
     TaskRegistrationError, TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ struct Doomed;
 impl TaskSpec for Doomed {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 44_401;
+    const KEY: u64 = 44_401;
     const IDENTITY: &'static str = "test.dead-letter.doomed";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -31,7 +31,7 @@ impl TaskSpec for Doomed {
 }
 
 impl NormalTask for Doomed {
-    async fn run(self, context: TaskContext) -> Result<(), String> {
+    async fn run(self, context: &TaskCtx) -> Result<(), String> {
         let cure = context.app().state::<Cure>().expect("cure state");
         if cure.0.load(Ordering::Acquire) {
             return Ok(());
@@ -46,7 +46,7 @@ struct Plain;
 impl TaskSpec for Plain {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 44_402;
+    const KEY: u64 = 44_402;
     const IDENTITY: &'static str = "test.dead-letter.plain";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -55,7 +55,7 @@ impl TaskSpec for Plain {
 }
 
 impl NormalTask for Plain {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         Err("plain".to_owned())
     }
 }
@@ -165,7 +165,7 @@ async fn dead_letter_declarations_require_durable_storage() {
     let service = TaskService::new(settings()).unwrap();
     assert_eq!(
         service.register_normal::<Doomed>(),
-        Err(TaskRegistrationError::DeadLetterRequiresDurable { kind: Doomed::KIND })
+        Err(TaskRegistrationError::DeadLetterRequiresDurable { key: Doomed::KEY })
     );
     service.register_normal::<Plain>().unwrap();
     assert!(service

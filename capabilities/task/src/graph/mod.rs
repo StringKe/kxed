@@ -3,8 +3,8 @@ use crate::entry::{Entry, WorkItem};
 use crate::registry::ErasedReducer;
 use crate::runtime::RuntimeShared;
 use crate::{
-    ChildKey, IdempotencyKey, MapReport, RetryPolicy, TaskAffinity, TaskContext, TaskMode,
-    TaskOrigin, TaskStatus,
+    ChildKey, IdempotencyKey, MapReport, RetryPolicy, TaskAffinity, TaskCtx, TaskMode, TaskOrigin,
+    TaskStatus,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, Weak};
@@ -140,8 +140,8 @@ impl GraphRoot {
         (root, job)
     }
 
-    pub fn task_context(&self, mode: TaskMode, attempt: u32) -> TaskContext {
-        TaskContext {
+    pub fn task_context(&self, mode: TaskMode, attempt: u32) -> TaskCtx {
+        TaskCtx {
             id: self.entry.id,
             attempt,
             mode,

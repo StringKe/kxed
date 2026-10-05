@@ -40,13 +40,13 @@ impl Resident for WedgedActivate {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.teardown-activate";
-    const KIND: u16 = 41_600;
+    const KEY: u64 = 41_600;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         std::future::pending().await
     }
 
@@ -103,13 +103,13 @@ impl Resident for Stuck {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.teardown-stuck";
-    const KIND: u16 = 41_601;
+    const KEY: u64 = 41_601;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         *STUCK_OWNERSHIP.lock().unwrap() = Some(ctx.ownership());
         Ok(Stuck)
     }
@@ -177,13 +177,13 @@ impl Resident for Hung {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.teardown-hung";
-    const KIND: u16 = 41_603;
+    const KEY: u64 = 41_603;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Hung)
     }
 
@@ -259,13 +259,13 @@ impl Resident for Wedged {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.teardown-wedged";
-    const KIND: u16 = 41_602;
+    const KEY: u64 = 41_602;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Wedged)
     }
 
@@ -280,7 +280,7 @@ impl Resident for Wedged {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Wedged::KIND,
+        key: Wedged::KEY,
         namespace: Wedged::NAMESPACE,
         type_path: concat!(module_path!(), "::Wedged"),
         version: Wedged::VERSION,

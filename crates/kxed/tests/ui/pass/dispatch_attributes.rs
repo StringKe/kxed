@@ -19,11 +19,9 @@ pub async fn sort_items(
     Ok(items)
 }
 
-type Ctx = AppCtx;
-
-/// 首参类型按编译器校验，别名与完整路径都可以；参数名任意。
+/// 首参写 `&AppCtx` 或完整路径都可以；参数名任意。
 #[dispatch]
-pub async fn through_alias(context: &Ctx, value: u32) -> std::result::Result<u32, AppErr> {
+pub async fn through_name(context: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
     Ok(value + u32::from(context.state::<u32>().is_some()))
 }
 
@@ -38,6 +36,6 @@ fn compiles_and_runs() {
     #[allow(deprecated)]
     let _ = legacy_call(&ctx, 1);
     let _ = sort_items(&ctx, vec![2, 1]);
-    let _ = through_alias(&ctx, 1);
+    let _ = through_name(&ctx, 1);
     let _ = through_path(&ctx);
 }

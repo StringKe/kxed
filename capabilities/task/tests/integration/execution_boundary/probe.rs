@@ -1,6 +1,6 @@
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, NormalTask, ReduceContext, TaskContext,
-    TaskMode, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -39,7 +39,7 @@ pub struct Probe {
 impl TaskSpec for Probe {
     type Output = u64;
     type Error = String;
-    const KIND: u16 = 45_206;
+    const KEY: u64 = 45_206;
     const IDENTITY: &'static str = "test.execution-deadline.probe";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -48,7 +48,7 @@ impl TaskSpec for Probe {
 }
 
 impl NormalTask for Probe {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         if self.wait {
             observed(self.id).wait_then_apply().await;
         } else if self.record {
@@ -74,7 +74,7 @@ pub struct GraphProbe {
 impl TaskSpec for GraphProbe {
     type Output = u64;
     type Error = String;
-    const KIND: u16 = 45_207;
+    const KEY: u64 = 45_207;
     const IDENTITY: &'static str = "test.execution-deadline.graph";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -85,7 +85,7 @@ impl TaskSpec for GraphProbe {
 impl MapReduceTask for GraphProbe {
     type Child = Probe;
 
-    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
         if self.stage == Stage::Mapper {
             observed(self.id).wait_then_apply().await;
         }
@@ -103,7 +103,7 @@ impl MapReduceTask for GraphProbe {
         context.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(self, _: ReduceContext<ChildOutcomeOf<Probe>>) -> Result<u64, String> {
+    async fn reduce(self, _: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u64, String> {
         if self.stage == Stage::Reducer {
             observed(self.id).wait_then_apply().await;
         }

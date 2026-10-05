@@ -25,7 +25,7 @@ fn no_json(_body: &[u8]) -> Result<Bytes, EventJsonError> {
 }
 
 /// 超限窗口内每条投递占住 subscriber 20ms，队列与字节预算持续满载；窗口外立即完成。
-fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
+fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
     Box::pin(async {
         if SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(HANDLER_DELAY).await;
@@ -36,7 +36,7 @@ fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
 }
 
 /// 窗口内不消费：它的 1MiB 一旦占满，进程预算有空位时的投递只能被 subscriber 字节上限拒绝。
-fn stalled(_payload: Bytes, _app: AppCtx) -> OnFut {
+fn stalled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
     Box::pin(async {
         while SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -52,7 +52,7 @@ macro_rules! subscriber {
             EventCodecReg { identity: $identity, source: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
         }
         __inventory::submit! {
-            EventOn { identity: $identity, version: VERSION, delivery: OnDelivery::EachProcess, call: $call }
+            EventOn { identity: $identity, version: VERSION, handler: $identity, delivery: OnDelivery::EachProcess, call: $call }
         }
     };
 }

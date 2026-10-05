@@ -1,16 +1,16 @@
-//! `ResidentDecl` 类型擦除声明、启动期校验，与「按 wire kind 找到具体
+//! `ResidentDecl` 类型擦除声明、启动期校验，与「按 64 位键找到具体
 //! `Resident` 类型」的擦除入口（docs/RESIDENT.md 第 2 节）。
 
 use crate::service::inbound::ErasedResident;
 use crate::{ResidentIdentity, ResidentRegistrationError};
-use kxed_fabric::{KIND_RESERVED, MAX_PAYLOAD};
+use kxed_fabric::MAX_PAYLOAD;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 const MAX_NAMESPACE_BYTES: usize = 256;
 
-/// wire 帧头（kind + version + `ResidentId` + `reply_limit`）的预留字节：
+/// wire 帧头（key + version + `ResidentId` + `reply_limit`）的预留字节：
 /// `Resident::MAX_ENCODED_CALL_BYTES` / `MAX_ENCODED_REPLY_BYTES` 必须留出
 /// 这部分空间，否则一个刚好顶格的业务 payload 会让整帧超过 `MAX_PAYLOAD`。
 const WIRE_HEADER_RESERVE: usize = 512;
@@ -21,9 +21,9 @@ const MAX_DECLARED_BYTES: usize = MAX_PAYLOAD - WIRE_HEADER_RESERVE;
 /// 不知道具体 `Self` 类型的情况下解码、投递、编码回复。
 #[doc(hidden)]
 pub struct ResidentDecl {
-    pub kind: u16,
+    pub key: u64,
     pub namespace: &'static str,
-    /// 声明处的 `module_path!()::TypeName`；只用于把重复 kind / namespace 的
+    /// 声明处的 `module_path!()::TypeName`；只用于把重复 key / namespace 的
     /// 启动期错误定位到具体那两处代码。
     pub type_path: &'static str,
     pub version: u32,
@@ -40,7 +40,7 @@ impl ResidentDecl {
         ResidentIdentity {
             type_path: self.type_path,
             namespace: self.namespace,
-            kind: self.kind,
+            key: self.key,
         }
     }
 }
@@ -52,15 +52,16 @@ pub(crate) struct RegisteredResident {
     pub erased: Arc<dyn ErasedResident>,
 }
 
-type Registry = HashMap<u16, RegisteredResident>;
+type Registry = HashMap<u64, RegisteredResident>;
 
 static REGISTRY: LazyLock<Result<Registry, ResidentRegistrationError>> = LazyLock::new(|| {
     validate(inventory::iter::<ResidentDecl>)?;
+    crate::message::validate_handlers()?;
     Ok(inventory::iter::<ResidentDecl>
         .into_iter()
         .map(|decl| {
             (
-                decl.kind,
+                decl.key,
                 RegisteredResident {
                     decl,
                     erased: (decl.erased)(),
@@ -70,33 +71,33 @@ static REGISTRY: LazyLock<Result<Registry, ResidentRegistrationError>> = LazyLoc
         .collect())
 });
 
-/// 校验全部 `#[resident]` 声明的 kind、namespace 与字节上限；结果被缓存，
+/// 校验全部 `#[resident]` 声明的键、namespace、字节上限与消息登记；结果被缓存，
 /// 多次调用返回同一结论，不重复扫描 inventory。
 pub fn validate_residents() -> Result<(), ResidentRegistrationError> {
     REGISTRY.as_ref().map(drop).map_err(Clone::clone)
 }
 
-/// `service/inbound.rs` 的 kind 分发入口：校验失败时返回 `None`，与「kind
+/// `service/inbound.rs` 的键分发入口：校验失败时返回 `None`，与「键
 /// 未注册」在效果上等价——两者都应该让调用方收到 `NotRegistered` 并重试到
 /// 别的路径，而不是把启动期配置错误泄漏成运行期 panic。
-pub(crate) fn lookup(kind: u16) -> Option<&'static RegisteredResident> {
+pub(crate) fn lookup(key: u64) -> Option<&'static RegisteredResident> {
     REGISTRY
         .as_ref()
         .ok()
-        .and_then(|registry| registry.get(&kind))
+        .and_then(|registry| registry.get(&key))
 }
 
 fn validate(
     declarations: impl IntoIterator<Item = &'static ResidentDecl>,
 ) -> Result<(), ResidentRegistrationError> {
-    let mut by_kind: HashMap<u16, ResidentIdentity> = HashMap::new();
+    let mut by_key: HashMap<u64, ResidentIdentity> = HashMap::new();
     let mut by_namespace: HashMap<&'static str, ResidentIdentity> = HashMap::new();
     for decl in declarations {
         validate_one(decl)?;
         let identity = decl.identity();
-        if let Some(first) = by_kind.insert(decl.kind, identity) {
-            return Err(ResidentRegistrationError::DuplicateKind {
-                kind: decl.kind,
+        if let Some(first) = by_key.insert(decl.key, identity) {
+            return Err(ResidentRegistrationError::DuplicateKey {
+                key: decl.key,
                 first,
                 second: identity,
             });
@@ -113,15 +114,9 @@ fn validate(
 }
 
 fn validate_one(decl: &ResidentDecl) -> Result<(), ResidentRegistrationError> {
-    if decl.kind <= KIND_RESERVED {
-        return Err(ResidentRegistrationError::ReservedKind {
-            kind: decl.kind,
-            namespace: decl.namespace,
-        });
-    }
     if !valid_namespace(decl.namespace) {
         return Err(ResidentRegistrationError::InvalidNamespace {
-            kind: decl.kind,
+            key: decl.key,
             namespace: decl.namespace,
         });
     }

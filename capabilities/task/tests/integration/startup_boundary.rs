@@ -22,7 +22,7 @@ fn schedule() -> CronSchedule {
 fn remote_request() -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
-            kind: CountingTask::KIND,
+            kind: CountingTask::KEY,
             identity: CountingTask::IDENTITY.to_owned(),
             version: CountingTask::VERSION,
             task_id: TaskId::from_bytes([17; 16]),

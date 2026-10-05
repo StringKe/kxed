@@ -32,13 +32,13 @@ impl Resident for Gated {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.actor-gated";
-    const KIND: u16 = 40_800;
+    const KEY: u64 = 40_800;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Gated)
     }
 
@@ -120,13 +120,13 @@ impl Resident for Busy {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.actor-busy";
-    const KIND: u16 = 40_804;
+    const KEY: u64 = 40_804;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Busy)
     }
 
@@ -177,13 +177,13 @@ impl Resident for Plain {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.actor-plain";
-    const KIND: u16 = 40_803;
+    const KEY: u64 = 40_803;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Plain)
     }
 
@@ -250,13 +250,13 @@ impl Resident for Retried {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.actor-retried";
-    const KIND: u16 = 40_805;
+    const KEY: u64 = 40_805;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         RETRIED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
         Ok(Retried)
     }

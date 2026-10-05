@@ -105,7 +105,7 @@ impl TaskService {
         let id = super::next_id();
         let origin = TaskOrigin::Instance(timing.trigger.clone());
         let fingerprint = Fingerprint::from_parts(
-            T::KIND,
+            T::KEY,
             T::VERSION,
             T::MODE,
             &payload,
@@ -126,7 +126,7 @@ impl TaskService {
         Ok(TaskAdmission {
             id,
             task_type: StoredTaskType {
-                kind: T::KIND,
+                kind: T::KEY,
                 identity: T::IDENTITY.to_owned(),
                 version: T::VERSION,
             },

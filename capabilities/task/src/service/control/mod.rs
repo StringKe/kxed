@@ -136,7 +136,7 @@ pub(super) fn decode_typed<T: TaskSpec>(wire: &[u8]) -> TaskResult<T> {
 
 fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, ResultReadError> {
     let stored = decode_bounded::<StoredResult>(wire).codec()?;
-    if stored.kind != T::KIND || stored.version != T::VERSION {
+    if stored.kind != T::KEY || stored.version != T::VERSION {
         return Err(ResultReadError::Codec);
     }
     let stored = stored.outcome;

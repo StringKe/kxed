@@ -70,7 +70,7 @@ fn fenced<R: DeserializeOwned>(wire: &[u8]) -> Result<(R, TaskLease), TaskSubmit
 
 #[derive(serde::Deserialize)]
 struct RequestV1 {
-    kind: u16,
+    kind: u64,
     identity: String,
     version: u32,
     task_id: TaskId,
@@ -85,7 +85,7 @@ struct RequestV1 {
 
 #[derive(serde::Deserialize)]
 struct RequestV2 {
-    kind: u16,
+    kind: u64,
     identity: String,
     version: u32,
     task_id: TaskId,

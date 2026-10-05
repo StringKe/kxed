@@ -21,7 +21,7 @@ pub(crate) async fn accept_release<R: Resident>(
     id: ResidentId,
 ) -> ResidentReleaseReply {
     let key = ResidentKey {
-        kind: R::KIND,
+        kind: R::KEY,
         id: id.clone(),
     };
     let digest = id.digest::<R>();

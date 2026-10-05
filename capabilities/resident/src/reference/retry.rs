@@ -189,13 +189,13 @@ mod tests {
             type Reply = u8;
             type Error = String;
             const NAMESPACE: &'static str = "kxed.resident.tests.retry-entropy";
-            const KIND: u16 = 40_787;
+            const KEY: u64 = 40_787;
             const VERSION: u32 = 1;
             const MAX_ENCODED_CALL_BYTES: usize = 16;
             const MAX_ENCODED_REPLY_BYTES: usize = 16;
             const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-            async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+            async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
                 Ok(Room)
             }
 

@@ -1,7 +1,7 @@
 use super::ErasedRunner;
 use crate::codec::{decode_bounded, encode_bounded};
 use crate::runtime::Execution;
-use crate::{NormalTask, TaskContext, TaskFuture, TaskMode};
+use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode};
 use bytes::Bytes;
 use kxed_core::audit::as_actor;
 use std::marker::PhantomData;
@@ -40,7 +40,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
     fn execute_normal(
         &self,
         payload: Bytes,
-        context: TaskContext,
+        context: TaskCtx,
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async move {
@@ -49,7 +49,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
                 Err(_) => return Execution::Codec,
             };
             let actor = context.actor().clone();
-            match as_actor(actor, async move { task.run(context).await }).await {
+            match as_actor(actor, async move { task.run(&context).await }).await {
                 Ok(output) => encode_result(&output, result_limit, Execution::Success),
                 Err(error) => encode_result(&error, result_limit, Execution::Business),
             }

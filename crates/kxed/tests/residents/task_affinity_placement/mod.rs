@@ -5,7 +5,7 @@
 use bytes::Bytes;
 use kxed::{
     resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
-    TaskAffinity, TaskContext, TaskOptions, TaskOutcome, TaskService,
+    TaskAffinity, TaskCtx, TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
@@ -28,13 +28,12 @@ pub(crate) mod storage;
     output = u32,
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 64111
+    max_result = 64
 )]
 struct AffineTask(u32);
 
 impl NormalTask for AffineTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0 + 1)
     }
 }
@@ -51,7 +50,6 @@ struct AffineRoom;
 /// `resident_hosting`，本机就不会出现在 `resident_hosts()` 里。
 #[resident(
     namespace = "kxed.tests.affine_room",
-    messages = [RoomCall => RoomReply],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -59,11 +57,12 @@ struct AffineRoom;
     version = 1,
 )]
 impl Resident for AffineRoom {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(AffineRoom)
     }
 }
 
+#[kxed::handles]
 impl kxed::Handles<RoomCall> for AffineRoom {
     type Reply = RoomReply;
 

@@ -139,7 +139,7 @@ async fn a_corrupt_queued_row_is_isolated_while_later_tasks_still_run() {
     let fixture = DatabaseFixture::new().await;
     let mut corrupt = super::super::support::admission();
     corrupt.task_type = StoredTaskType {
-        kind: Probe::KIND,
+        kind: Probe::KEY,
         identity: Probe::IDENTITY.into(),
         version: Probe::VERSION,
     };

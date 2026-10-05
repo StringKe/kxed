@@ -46,20 +46,20 @@ fn only_once_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(OnlyOnce::KIND, &event)
 }
 
-fn counter(counter: &'static AtomicU64) -> OnFut {
+fn counter(counter: &'static AtomicU64) -> OnFut<'static> {
     counter.fetch_add(1, Ordering::Relaxed);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
-fn on_each(_bytes: Bytes, _app: AppCtx) -> OnFut {
+fn on_each(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
     counter(&EACH)
 }
 
-fn on_once(_bytes: Bytes, _app: AppCtx) -> OnFut {
+fn on_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
     counter(&ONCE)
 }
 
-fn on_only_once(_bytes: Bytes, _app: AppCtx) -> OnFut {
+fn on_only_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
     counter(&ONLY_ONCE)
 }
 
@@ -70,13 +70,13 @@ kxed_event::__inventory::submit! {
     EventCodecReg { identity: OnlyOnce::IDENTITY, source: OnlyOnce::IDENTITY, kind: OnlyOnce::KIND, version: OnlyOnce::VERSION, codec: kxed_event::__event_codec(OnlyOnce::IDENTITY), json: only_once_json }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, delivery: OnDelivery::EachProcess, call: on_each }
+    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_each", delivery: OnDelivery::EachProcess, call: on_each }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, delivery: OnDelivery::Once, call: on_once }
+    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_once", delivery: OnDelivery::Once, call: on_once }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: OnlyOnce::IDENTITY, version: OnlyOnce::VERSION, delivery: OnDelivery::Once, call: on_only_once }
+    EventOn { identity: OnlyOnce::IDENTITY, version: OnlyOnce::VERSION, handler: "once_delivery::on_only_once", delivery: OnDelivery::Once, call: on_only_once }
 }
 
 /// 模拟 facade mailbox：Event topic 帧交给本进程的 EventService，并按 identity 记下收到的帧。

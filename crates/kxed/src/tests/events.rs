@@ -5,13 +5,12 @@ use super::*;
     output = (),
     error = String,
     max_input = 32,
-    max_result = 64,
-    kind = 62001
+    max_result = 64
 )]
 struct EventScopeTask;
 
 impl NormalTask for EventScopeTask {
-    async fn run(self, _ctx: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _ctx: &TaskCtx) -> std::result::Result<(), String> {
         Ok(())
     }
 }

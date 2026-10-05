@@ -9,7 +9,7 @@ struct Echo {
     sequence: u64,
 }
 
-#[dispatch(kind = 64131)]
+#[dispatch]
 async fn s15_echo(_ctx: &AppCtx, echo: Echo) -> Result<Echo, AppErr> {
     Ok(echo)
 }

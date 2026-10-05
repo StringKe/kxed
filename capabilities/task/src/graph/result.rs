@@ -49,7 +49,7 @@ impl super::GraphRoot {
 }
 
 pub(crate) struct ChildResultInput {
-    pub kind: u16,
+    pub kind: u64,
     pub version: u32,
     pub key: ChildKey,
     pub attempts: u32,
@@ -116,7 +116,7 @@ pub(crate) fn store(input: ChildResultInput) -> (TaskStatus, ChildResult) {
 }
 
 pub(crate) fn encode(
-    kind: u16,
+    kind: u64,
     version: u32,
     status: TaskStatus,
     outcome: StoredOutcome,
@@ -158,7 +158,7 @@ pub(crate) fn decode<C: NormalTask>(
     wire: &[u8],
 ) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
     let stored = decode_bounded::<StoredResult>(wire).codec()?;
-    if stored.kind != C::KIND || stored.version != C::VERSION {
+    if stored.kind != C::KEY || stored.version != C::VERSION {
         return Err(TaskControlError::OwnerUnavailable);
     }
     decode_outcome::<C>(stored.outcome)

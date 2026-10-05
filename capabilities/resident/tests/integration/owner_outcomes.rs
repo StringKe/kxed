@@ -37,13 +37,13 @@ impl Resident for Probe {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.owner-outcomes";
-    const KIND: u16 = 41_700;
+    const KEY: u64 = 41_700;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         if ctx.id().as_str() == "refuse" {
             Err(Unit)
         } else {

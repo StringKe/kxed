@@ -85,13 +85,12 @@ fn status_position(names: &[&'static str], expected: &'static str) -> usize {
     output = u32,
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 63501
+    max_result = 64
 )]
 struct DrainOrderTask(u32);
 
 impl NormalTask for DrainOrderTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &kxed::TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0)
     }
 }

@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::{
     App, AppCtx, AppCtxTasks, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity,
-    TaskContext, TaskOptions, TaskOutcome, TaskService,
+    TaskCtx, TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
@@ -26,19 +26,18 @@ const NAMESPACE: &str = "kxed.tests.drain_withdrawal";
     output = u32,
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 64141
+    max_result = 64
 )]
 struct DrainAffineTask(u32);
 
 impl NormalTask for DrainAffineTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0 + 1)
     }
 }
 
 /// 本机执行时稍作停顿，让并发调用抬高本机负载，选路才会把一部分调用派给对端。
-#[kxed::dispatch(kind = 64142)]
+#[kxed::dispatch]
 async fn drain_probe(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     tokio::time::sleep(Duration::from_millis(30)).await;
     Ok(value + 1)

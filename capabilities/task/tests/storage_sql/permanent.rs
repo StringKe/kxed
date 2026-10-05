@@ -2,8 +2,7 @@ use super::service_support::{settled, Host};
 use super::support::{retrying, DatabaseFixture};
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    InstanceTrigger, NormalTask, TaskContext, TaskFailure, TaskMode, TaskOutcome, TaskSpec,
-    TaskStatus,
+    InstanceTrigger, NormalTask, TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskSpec, TaskStatus,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -17,7 +16,7 @@ struct Fatal;
 impl TaskSpec for Fatal {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 44_391;
+    const KEY: u64 = 44_391;
     const IDENTITY: &'static str = "test.stored-fatal";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -26,7 +25,7 @@ impl TaskSpec for Fatal {
 }
 
 impl NormalTask for Fatal {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         FATAL_RUNS.fetch_add(1, Ordering::AcqRel);
         Err("fatal".to_owned())
     }

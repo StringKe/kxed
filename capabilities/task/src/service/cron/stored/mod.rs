@@ -40,7 +40,7 @@ impl TaskService {
         let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
         let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
         let task_type = StoredTaskType {
-            kind: T::KIND,
+            kind: T::KEY,
             identity: T::IDENTITY.to_owned(),
             version: T::VERSION,
         };
@@ -163,9 +163,9 @@ impl TaskService {
         .map_err(|_| CronLookupError::Storage(TaskStoreError::Unavailable))?
         .map_err(CronLookupError::Storage)?
         .ok_or(CronLookupError::NotFound)?;
-        if record.admission.task_type.kind != T::KIND {
+        if record.admission.task_type.kind != T::KEY {
             return Err(CronLookupError::TypeMismatch {
-                expected_kind: T::KIND,
+                expected_kind: T::KEY,
                 actual_kind: record.admission.task_type.kind,
             });
         }

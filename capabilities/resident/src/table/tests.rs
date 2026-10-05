@@ -17,7 +17,7 @@ fn install(table: &ResidentTable, index: u16) -> Installed {
     let id = ResidentId::new(format!("room-{index}")).expect("valid id");
     let digest = ResidentTable::digest_of("kxed.resident.tests.table", id.as_str());
     let key = ResidentKey {
-        kind: 40_000 + index,
+        kind: 40_000 + u64::from(index),
         id,
     };
     let (instance, id_bytes) = table.try_reserve(8).expect("capacity");

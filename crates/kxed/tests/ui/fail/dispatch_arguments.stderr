@@ -1,4 +1,4 @@
-error: unsupported #[dispatch] argument; expected kind, version or identity
+error: unsupported #[dispatch] argument; expected version or identity
  --> tests/ui/fail/dispatch_arguments.rs:3:12
   |
 3 | #[dispatch(unexpected)]

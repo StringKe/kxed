@@ -13,10 +13,9 @@ struct Observed {
 }
 
 static OBSERVED: LazyLock<[Observed; 4]> = LazyLock::new(Default::default);
-const KIND: u16 = 64_125;
 const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "controlled_dispatch");
 
-#[dispatch(kind = 64_125)]
+#[dispatch]
 async fn controlled_dispatch(_ctx: &kxed::AppCtx, id: u8, wait: bool) -> Result<(), AppErr> {
     let observed = &OBSERVED[usize::from(id)];
     if wait {
@@ -34,13 +33,17 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
         .start()
         .await
         .unwrap();
-    let route = kxed::dispatch_route(running.app()).unwrap();
+    let route = kxed::__private::dispatch_route(running.app()).unwrap();
     assert!(route.is_local());
-    let payload =
-        kxed::dispatch_request_bytes(IDENTITY, 1, kxed::postcard_bytes(&(0u8, false)).unwrap())
-            .unwrap();
+    let payload = kxed::__private::dispatch_request_bytes(
+        kxed::key_of(IDENTITY),
+        IDENTITY,
+        1,
+        kxed::__private::postcard_bytes(&(0u8, false)).unwrap(),
+    )
+    .unwrap();
     let result =
-        kxed::dispatch_remote_until(route, KIND, payload, tokio::time::Instant::now()).await;
+        kxed::__private::dispatch_remote_until(route, payload, tokio::time::Instant::now()).await;
     let effects = OBSERVED[0].effects.load(Ordering::Relaxed);
     running.shutdown().await.unwrap();
 

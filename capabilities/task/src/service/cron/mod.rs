@@ -67,7 +67,7 @@ impl TaskService {
         }
         let inserted = self
             .insert_cron_template(CronTemplateInput {
-                kind: T::KIND,
+                kind: T::KEY,
                 identity: T::IDENTITY,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),
@@ -101,9 +101,9 @@ impl TaskService {
             .cron
             .lookup(id)
             .ok_or(CronLookupError::NotFound)?;
-        if record.kind != T::KIND || record.type_id != TypeId::of::<T>() {
+        if record.kind != T::KEY || record.type_id != TypeId::of::<T>() {
             return Err(CronLookupError::TypeMismatch {
-                expected_kind: T::KIND,
+                expected_kind: T::KEY,
                 actual_kind: record.kind,
             });
         }

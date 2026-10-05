@@ -9,7 +9,7 @@ use kxed_core::plugin::AppState;
 use kxed_fabric::{CountingHandler, FabricHandle};
 use std::time::Duration;
 
-const KIND: u16 = 40_503;
+const KEY: u64 = 40_503;
 
 fn one_task_settings() -> ResidentSettings {
     ResidentSettings {
@@ -22,7 +22,7 @@ fn one_task_settings() -> ResidentSettings {
 
 fn frame(id: &str) -> ResidentCallFrame {
     ResidentCallFrame {
-        kind: KIND,
+        kind: KEY,
         version: 1,
         id: ResidentId::new(id).expect("valid id"),
         call: Bytes::from_static(b"\x00"),

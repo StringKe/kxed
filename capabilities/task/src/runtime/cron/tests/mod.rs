@@ -223,7 +223,7 @@ struct InsertProbe;
 impl crate::TaskSpec for InsertProbe {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 45_101;
+    const KEY: u64 = 45_101;
     const IDENTITY: &'static str = "test.cron-insert-probe";
     const VERSION: u32 = 1;
     const MODE: crate::TaskMode = crate::TaskMode::Normal;
@@ -232,7 +232,7 @@ impl crate::TaskSpec for InsertProbe {
 }
 
 impl crate::NormalTask for InsertProbe {
-    async fn run(self, _context: crate::TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &crate::TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
@@ -248,7 +248,7 @@ async fn new_record(
     let (next_system, next_due) = initial_occurrence(&schedule).unwrap();
     NewCronRecord {
         id: CronScheduleId::from_bytes([5; 16]),
-        kind: InsertProbe::KIND,
+        kind: InsertProbe::KEY,
         identity: "test.cron-insert-probe",
         version: 1,
         type_id: TypeId::of::<InsertProbe>(),

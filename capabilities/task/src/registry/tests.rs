@@ -1,6 +1,6 @@
 use super::{NormalRunner, Registration, Registry, TaskRegistrationError};
 use crate::storage::MAX_STORE_DECLARATIONS;
-use crate::{NormalTask, TaskContext, TaskMode, TaskSpec};
+use crate::{NormalTask, TaskCtx, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::any::TypeId;
 use std::marker::PhantomData;
@@ -12,7 +12,7 @@ struct Last;
 impl TaskSpec for Last {
     type Output = ();
     type Error = ();
-    const KIND: u16 = 60_000;
+    const KEY: u64 = 60_000;
     const IDENTITY: &'static str = "test.registry.last";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -21,7 +21,7 @@ impl TaskSpec for Last {
 }
 
 impl NormalTask for Last {
-    async fn run(self, _context: TaskContext) -> Result<(), ()> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
         Ok(())
     }
 }
@@ -32,7 +32,7 @@ struct Overflow;
 impl TaskSpec for Overflow {
     type Output = ();
     type Error = ();
-    const KIND: u16 = 60_001;
+    const KEY: u64 = 60_001;
     const IDENTITY: &'static str = "test.registry.overflow";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -41,7 +41,28 @@ impl TaskSpec for Overflow {
 }
 
 impl NormalTask for Overflow {
-    async fn run(self, _context: TaskContext) -> Result<(), ()> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Renamed;
+
+impl TaskSpec for Renamed {
+    type Output = ();
+    type Error = ();
+    const KEY: u64 = crate::key_of("test.registry.renamed");
+    const IDENTITY: &'static str = "test.registry.renamed";
+    const ALIASES: &'static [&'static str] = &["test.registry.previous"];
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 64;
+}
+
+impl NormalTask for Renamed {
+    async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
         Ok(())
     }
 }
@@ -52,14 +73,16 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
     let registry = Registry::default();
     {
         let mut entries = registry.0.write().unwrap();
-        for kind in 0..MAX_STORE_DECLARATIONS - 1 {
-            let kind = 1_000 + kind as u16;
-            let identity: &'static str = Box::leak(format!("test.filler.{kind}").into_boxed_str());
+        for index in 0..MAX_STORE_DECLARATIONS - 1 {
+            let key = 1_000 + index as u64;
+            let identity: &'static str = Box::leak(format!("test.filler.{key}").into_boxed_str());
             entries.insert(
-                kind,
+                key,
                 Registration {
                     type_id: TypeId::of::<Last>(),
                     identity,
+                    primary: identity,
+                    primary_key: key,
                     version: 1,
                     mode: TaskMode::Normal,
                     max_input_bytes: 64,
@@ -77,9 +100,27 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
     );
     assert_eq!(
         registry.register_normal::<Overflow>(),
-        Err(TaskRegistrationError::TooManyDeclarations {
-            kind: Overflow::KIND
-        })
+        Err(TaskRegistrationError::TooManyDeclarations { key: Overflow::KEY })
     );
     assert!(registry.runner::<Overflow>().is_none());
+}
+
+/// 改名前写下的记录带旧 identity 与旧键：别名条目让它们仍能被领取，执行时落到改名后的主声明。
+#[test]
+fn an_alias_is_claimable_under_its_old_key_and_resolves_to_the_primary() {
+    let registry = Registry::default();
+    registry.register_normal::<Renamed>().unwrap();
+    let declared = registry.stored_declarations(None);
+    let old_key = crate::key_of("test.registry.previous");
+    assert!(declared
+        .iter()
+        .any(|stored| stored.kind == old_key && stored.identity == "test.registry.previous"));
+    let target = registry
+        .cron_target(old_key, "test.registry.previous", 1)
+        .expect("alias resolves");
+    assert_eq!(target.identity, "test.registry.renamed");
+    assert_eq!(target.kind, Renamed::KEY);
+    assert!(registry
+        .normal_runner_for(old_key, "test.registry.previous", 1, 8, 64)
+        .is_ok());
 }

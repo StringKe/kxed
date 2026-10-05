@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    CancelOutcome, InstanceTrigger, NormalTask, ResultReadError, TaskContext, TaskControlError,
-    TaskControlOp, TaskId, TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag, TaskService,
+    CancelOutcome, InstanceTrigger, NormalTask, ResultReadError, TaskControlError, TaskControlOp,
+    TaskCtx, TaskId, TaskLookupError, TaskMode, TaskOutcome, TaskOwnerTag, TaskService,
     TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
 };
 use serde::{Deserialize, Serialize};
@@ -135,8 +135,8 @@ async fn lookup_rejects_type_and_schema_mismatch_across_processes() {
     assert_eq!(
         wrong_type,
         TaskLookupError::TypeMismatch {
-            expected_kind: PanicTask::KIND,
-            actual_kind: EchoTask::KIND,
+            expected_kind: PanicTask::KEY,
+            actual_kind: EchoTask::KEY,
         }
     );
     let id = versioned.id();
@@ -286,7 +286,7 @@ impl TaskSpec for DelayTask {
     type Output = u64;
     type Error = String;
 
-    const KIND: u16 = 41_501;
+    const KEY: u64 = 41_501;
     const IDENTITY: &'static str = "test.remote-delay";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -295,7 +295,7 @@ impl TaskSpec for DelayTask {
 }
 
 impl NormalTask for DelayTask {
-    async fn run(self, _context: TaskContext) -> Result<u64, String> {
+    async fn run(self, _context: &TaskCtx) -> Result<u64, String> {
         tokio::time::sleep(Duration::from_millis(self.millis)).await;
         Ok(self.millis)
     }
@@ -313,7 +313,7 @@ impl TaskSpec for SchemaV1 {
     type Output = u8;
     type Error = String;
 
-    const KIND: u16 = 41_502;
+    const KEY: u64 = 41_502;
     const IDENTITY: &'static str = "test.remote-schema";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -322,7 +322,7 @@ impl TaskSpec for SchemaV1 {
 }
 
 impl NormalTask for SchemaV1 {
-    async fn run(self, _context: TaskContext) -> Result<u8, String> {
+    async fn run(self, _context: &TaskCtx) -> Result<u8, String> {
         Ok(1)
     }
 }
@@ -331,7 +331,7 @@ impl TaskSpec for SchemaV2 {
     type Output = u8;
     type Error = String;
 
-    const KIND: u16 = 41_502;
+    const KEY: u64 = 41_502;
     const IDENTITY: &'static str = "test.remote-schema";
     const VERSION: u32 = 2;
     const MODE: TaskMode = TaskMode::Normal;

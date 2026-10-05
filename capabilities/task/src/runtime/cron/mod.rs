@@ -66,7 +66,7 @@ struct OccurrenceOwnership {
 
 pub(crate) struct CronRecord {
     pub id: CronScheduleId,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,
@@ -129,7 +129,7 @@ pub(crate) struct OccurrenceRef {
 
 pub(crate) struct NewCronRecord {
     pub id: CronScheduleId,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,

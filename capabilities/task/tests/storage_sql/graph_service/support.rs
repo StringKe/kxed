@@ -2,8 +2,8 @@ use super::super::service_support::{settings, settled, Probe, ProbeState};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, ReduceContext,
-    TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, ReduceCtx, TaskMode,
+    TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -59,7 +59,7 @@ pub struct Summary {
 impl TaskSpec for Fold {
     type Output = Summary;
     type Error = String;
-    const KIND: u16 = 44_310;
+    const KEY: u64 = 44_310;
     const IDENTITY: &'static str = "test.stored-fold";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -70,7 +70,7 @@ impl TaskSpec for Fold {
 impl MapReduceTask for Fold {
     type Child = Probe;
 
-    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
         let stages = context.task().app().state::<Stages>().unwrap();
         let host = context.task().app().state::<ProbeState>().unwrap().host;
         stages.maps.fetch_add(1, Ordering::AcqRel);
@@ -103,10 +103,7 @@ impl MapReduceTask for Fold {
         Ok(())
     }
 
-    async fn reduce(
-        self,
-        mut context: ReduceContext<ChildOutcomeOf<Probe>>,
-    ) -> Result<Summary, String> {
+    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<Summary, String> {
         let stages = context.task().app().state::<Stages>().unwrap();
         let host = context.task().app().state::<ProbeState>().unwrap().host;
         stages.reducers.fetch_add(1, Ordering::AcqRel);
@@ -138,7 +135,7 @@ pub struct Batch {
 impl TaskSpec for Batch {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_311;
+    const KEY: u64 = 44_311;
     const IDENTITY: &'static str = "test.stored-batch";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -149,7 +146,7 @@ impl TaskSpec for Batch {
 impl MapTask for Batch {
     type Child = Probe;
 
-    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
         for child in 0..self.children {
             context
                 .emit(

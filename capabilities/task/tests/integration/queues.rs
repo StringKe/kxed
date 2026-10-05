@@ -1,6 +1,6 @@
 use crate::support::{options, EchoTask};
 use kxed_task::{
-    InstanceTrigger, NormalTask, QueueSettings, TaskContext, TaskMode, TaskOutcome,
+    InstanceTrigger, NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome,
     TaskRegistrationError, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,7 @@ struct Report;
 impl TaskSpec for Report {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 41_311;
+    const KEY: u64 = 41_311;
     const IDENTITY: &'static str = "test.queues.report";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -28,7 +28,7 @@ impl TaskSpec for Report {
 }
 
 impl NormalTask for Report {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         let running = RUNNING.fetch_add(1, Ordering::AcqRel) + 1;
         PEAK.fetch_max(running, Ordering::AcqRel);
         RELEASE.acquire().await.unwrap().forget();
@@ -84,7 +84,7 @@ async fn a_declaration_in_an_unconfigured_queue_is_rejected() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     assert_eq!(
         service.register_normal::<Report>(),
-        Err(TaskRegistrationError::UnknownQueue { kind: Report::KIND })
+        Err(TaskRegistrationError::UnknownQueue { key: Report::KEY })
     );
     service.shutdown().await.unwrap();
 }

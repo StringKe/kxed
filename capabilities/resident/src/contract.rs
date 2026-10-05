@@ -47,11 +47,11 @@ pub enum DeactivateReason {
 }
 
 /// 业务实现的有状态长期实体。同一实体的消息处理严格串行执行。
-/// `#[resident(messages = [..])]` 补齐常量、生成消息分派并注册声明，每种消息由一个 [`Handles`](crate::Handles) 实现处理；
+/// `#[resident]` 补齐常量与消息分派并注册声明，每种消息由一个标了 `#[handles]` 的 [`Handles`](crate::Handles) 实现处理；
 /// 调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
 /// ```no_run
-/// use kxed_core::AppCtx;
-/// use kxed_resident::{resident, AppCtxResidents, Handles, Resident, ResidentCtx, ResidentId};
+/// use kxed_core::{AppCtx, AppErr};
+/// use kxed_resident::{handles, resident, AppCtxResidents, Handles, Resident, ResidentCtx, ResidentId};
 /// use serde::{Deserialize, Serialize};
 ///
 /// struct Counter {
@@ -64,26 +64,28 @@ pub enum DeactivateReason {
 /// #[derive(Serialize, Deserialize)]
 /// struct Get;
 ///
-/// #[resident(namespace = "demo.counter", messages = [Add => u64, Get => u64], error = String, max_call = 64, max_reply = 64, idle = "5m")]
+/// #[resident(namespace = "demo.counter", max_call = 64, max_reply = 64, idle = "5m")]
 /// impl Resident for Counter {
-///     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+///     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
 ///         Ok(Counter { value: 0 })
 ///     }
 /// }
 ///
+/// #[handles]
 /// impl Handles<Add> for Counter {
 ///     type Reply = u64;
 ///
-///     async fn handle(&mut self, Add(amount): Add, _ctx: &ResidentCtx) -> Result<u64, String> {
+///     async fn handle(&mut self, Add(amount): Add, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
 ///         self.value += amount;
 ///         Ok(self.value)
 ///     }
 /// }
 ///
+/// #[handles]
 /// impl Handles<Get> for Counter {
 ///     type Reply = u64;
 ///
-///     async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<u64, String> {
+///     async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
 ///         Ok(self.value)
 ///     }
 /// }
@@ -95,7 +97,7 @@ pub enum DeactivateReason {
 /// # fn main() {}
 /// ```
 pub trait Resident: Sized + Send + 'static {
-    /// wire 上的调用枚举，由 `#[resident]` 按 `messages` 生成。
+    /// wire 上的调用，`#[resident]` 生成为消息键加消息体。
     #[doc(hidden)]
     type Call: Serialize + DeserializeOwned + Send + 'static;
     #[doc(hidden)]
@@ -105,8 +107,8 @@ pub trait Resident: Sized + Send + 'static {
 
     /// 全局唯一 ASCII 命名空间，参与放置 key digest；改名等于换一类实体。
     const NAMESPACE: &'static str;
-    /// wire kind，必须大于 `kxed_fabric::KIND_RESERVED`。
-    const KIND: u16;
+    /// `NAMESPACE` 派生的 64 位键，wire 帧按它找到实体类型。
+    const KEY: u64;
     /// 声明版本；owner 侧版本不匹配时调用方收到 `NotRegistered`。
     const VERSION: u32;
     /// `Call` 编码后的字节上限，超过直接在调用方本地拒绝。
@@ -121,7 +123,7 @@ pub trait Resident: Sized + Send + 'static {
     const TICK_INTERVAL: Duration = Duration::ZERO;
 
     /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
-    fn activate(ctx: ResidentCtx) -> impl Future<Output = Result<Self, Self::Error>> + Send;
+    fn activate(ctx: &ResidentCtx) -> impl Future<Output = Result<Self, Self::Error>> + Send;
 
     /// 把一次调用分派给对应的 `Handles<M>`，由 `#[resident]` 生成；`&mut self` 的独占性由「每实体一个 task 一个 inbox」保证。
     #[doc(hidden)]
@@ -130,6 +132,12 @@ pub trait Resident: Sized + Send + 'static {
         call: Self::Call,
         ctx: &ResidentCtx,
     ) -> impl Future<Output = Result<Self::Reply, Self::Error>> + Send;
+
+    /// 入站帧进 mailbox 之前的核对：本机登记了这种消息且消息体能解码。`#[resident]` 生成。
+    #[doc(hidden)]
+    fn accepts(_call: &Self::Call) -> bool {
+        true
+    }
 
     /// 周期回调。与 `handle` 走同一个 actor loop，因此天然独占 `&mut self`，
     /// 不会与调用并发；失去归属或进入 deactivate 后立刻不再触发。
@@ -154,9 +162,9 @@ pub(crate) struct ExitRequest {
     wake: Notify,
 }
 
-/// 传给 `Resident::activate` / `Resident::handle` 的运行期上下文；全部公开
-/// 方法的返回类型闭包在 `&ResidentId` / `&'static str` / `u64` / `bool` 之
-/// 内，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
+/// `activate`、`handle` 与 `tick` 按引用拿到的运行期上下文，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
+/// 要移进后台任务时 `clone`，克隆与原件共享同一次激活的停用请求。
+#[derive(Clone)]
 pub struct ResidentCtx {
     id: ResidentId,
     namespace: &'static str,

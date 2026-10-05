@@ -35,14 +35,13 @@ pub(super) struct Account;
 
 #[kxed::resident(
     namespace = "kxed.bench.account",
-    messages = [Ping => AccountReply],
     error = AccountError,
     max_call = 16,
     max_reply = 128,
     idle = "0s",
 )]
 impl Resident for Account {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, AccountError> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AccountError> {
         let upstream = *UPSTREAM
             .get()
             .ok_or_else(|| AccountError("KXED_ACCOUNT_UPSTREAM is not set".into()))?;
@@ -64,6 +63,7 @@ impl Resident for Account {
     }
 }
 
+#[handles]
 impl Handles<Ping> for Account {
     type Reply = AccountReply;
 

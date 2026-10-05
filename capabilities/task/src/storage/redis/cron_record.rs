@@ -18,7 +18,8 @@ struct CronAudit {
 pub(super) struct CronRecord {
     format: u8,
     id: String,
-    kind: u16,
+    #[serde(with = "super::record::key_text")]
+    kind: u64,
     identity: String,
     version: u32,
     type_hash: String,

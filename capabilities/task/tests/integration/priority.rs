@@ -1,6 +1,6 @@
 use crate::support::{gate, options, wait_for, GateTask};
 use kxed_task::{
-    CronSchedule, CronScheduleError, InstanceTrigger, NormalTask, TaskContext, TaskMode,
+    CronSchedule, CronScheduleError, InstanceTrigger, NormalTask, TaskCtx, TaskMode,
     TaskOptionsError, TaskPriority, TaskService, TaskSettings, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ struct Recorded(u8);
 impl TaskSpec for Recorded {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 41_301;
+    const KEY: u64 = 41_301;
     const IDENTITY: &'static str = "test.priority.recorded";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -24,7 +24,7 @@ impl TaskSpec for Recorded {
 }
 
 impl NormalTask for Recorded {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         ORDER.lock().unwrap().push(self.0);
         Ok(())
     }

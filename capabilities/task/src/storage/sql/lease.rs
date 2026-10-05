@@ -44,8 +44,9 @@ impl SqlTaskStore {
         Ok(Some(TaskLeaseSnapshot {
             remaining: Duration::from_millis(remaining as u64),
             task_type: crate::storage::StoredTaskType {
-                kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
-                    .map_err(|_| TaskStoreError::CorruptRecord)?,
+                kind: super::condition::key_from_column(
+                    row.try_get::<i64>("", "kind").map_err(corrupt)?,
+                ),
                 identity: row.try_get("", "identity").map_err(corrupt)?,
                 version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
                     .map_err(|_| TaskStoreError::CorruptRecord)?,

@@ -120,7 +120,7 @@ impl<T: TaskSpec> StoredControl<T> {
             return Ok(cancel_outcome(snapshot.status));
         }
         let result = StoredResult {
-            kind: T::KIND,
+            kind: T::KEY,
             version: T::VERSION,
             outcome: StoredOutcome::Cancelled,
         };
@@ -177,9 +177,9 @@ pub(in crate::service) async fn inspect<T: TaskSpec>(
         Inspection::Expired { .. } => return Err(TaskLookupError::Expired),
         Inspection::Absent => return Err(TaskLookupError::NotFound),
     };
-    if snapshot.task_type.kind != T::KIND {
+    if snapshot.task_type.kind != T::KEY {
         return Err(TaskLookupError::TypeMismatch {
-            expected_kind: T::KIND,
+            expected_kind: T::KEY,
             actual_kind: snapshot.task_type.kind,
         });
     }

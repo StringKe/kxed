@@ -4,10 +4,11 @@ fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
     Ok(())
 }
 
-fn declaration(kind: u16, identity: &'static str, mode: TaskMode) -> TaskDeclaration {
+fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclaration {
     TaskDeclaration {
-        kind,
+        key,
         identity,
+        aliases: &[],
         source: identity,
         version: 1,
         mode,
@@ -15,20 +16,16 @@ fn declaration(kind: u16, identity: &'static str, mode: TaskMode) -> TaskDeclara
     }
 }
 
+fn leak(declaration: TaskDeclaration) -> &'static TaskDeclaration {
+    Box::leak(Box::new(declaration))
+}
+
 #[test]
 fn declarations_are_ordered_independently_of_link_order() {
-    let map = Box::leak(Box::new(declaration(5002, "tests::Map", TaskMode::Map)));
-    let normal = Box::leak(Box::new(declaration(
-        5001,
-        "tests::Normal",
-        TaskMode::Normal,
-    )));
-    let reduce = Box::leak(Box::new(declaration(
-        5003,
-        "tests::Reduce",
-        TaskMode::MapReduce,
-    )));
-    let tasks = Tasks::build([map as &_, normal as &_, reduce as &_]).unwrap();
+    let map = leak(declaration(5002, "tests::Map", TaskMode::Map));
+    let normal = leak(declaration(5001, "tests::Normal", TaskMode::Normal));
+    let reduce = leak(declaration(5003, "tests::Reduce", TaskMode::MapReduce));
+    let tasks = Tasks::build([map, normal, reduce]).unwrap();
     let modes = tasks.iter().map(|item| item.mode).collect::<Vec<_>>();
     assert_eq!(
         modes,
@@ -39,27 +36,58 @@ fn declarations_are_ordered_independently_of_link_order() {
         Some("tests::Normal")
     );
     assert_eq!(
-        tasks.get_by_identity("tests::Reduce").map(|item| item.kind),
+        tasks.get_by_identity("tests::Reduce").map(|item| item.key),
         Some(5003)
     );
 }
 
 #[test]
-fn duplicate_kind_reports_both_identities() {
-    let first = Box::leak(Box::new(declaration(
-        5001,
-        "tests::First",
+fn an_alias_resolves_by_its_own_key_and_identity() {
+    let renamed = leak(TaskDeclaration {
+        aliases: &["tests::OldName"],
+        ..declaration(key_of("tests::NewName"), "tests::NewName", TaskMode::Normal)
+    });
+    let tasks = Tasks::build([renamed]).unwrap();
+    assert_eq!(
+        tasks
+            .get(key_of("tests::OldName"))
+            .map(|item| item.identity),
+        Some("tests::NewName")
+    );
+    assert_eq!(
+        tasks.get_by_identity("tests::OldName").map(|item| item.key),
+        Some(key_of("tests::NewName"))
+    );
+}
+
+#[test]
+fn an_alias_that_collides_with_another_identity_is_rejected() {
+    let first = leak(declaration(
+        key_of("tests::A"),
+        "tests::A",
         TaskMode::Normal,
-    )));
-    let second = Box::leak(Box::new(declaration(
-        5001,
-        "tests::Second",
-        TaskMode::Normal,
-    )));
+    ));
+    let second = leak(TaskDeclaration {
+        aliases: &["tests::A"],
+        ..declaration(key_of("tests::B"), "tests::B", TaskMode::Normal)
+    });
     assert!(matches!(
-        Tasks::build([first as &_, second as &_]),
-        Err(TaskRegistryError::DuplicateKind {
-            kind: 5001,
+        Tasks::build([first, second]),
+        Err(TaskRegistryError::DuplicateIdentity {
+            identity: "tests::A",
+            ..
+        })
+    ));
+}
+
+#[test]
+fn duplicate_key_reports_both_identities() {
+    let first = leak(declaration(5001, "tests::First", TaskMode::Normal));
+    let second = leak(declaration(5001, "tests::Second", TaskMode::Normal));
+    assert!(matches!(
+        Tasks::build([first, second]),
+        Err(TaskRegistryError::DuplicateKey {
+            key: 5001,
             first: "tests::First",
             second: "tests::Second",
         })
@@ -68,38 +96,30 @@ fn duplicate_kind_reports_both_identities() {
 
 #[test]
 fn invalid_metadata_fails_before_installation() {
-    let reserved = Box::leak(Box::new(declaration(
-        31,
-        "tests::Reserved",
-        TaskMode::Normal,
-    )));
+    let reserved = leak(declaration(31, "tests::Reserved", TaskMode::Normal));
     assert!(matches!(
-        Tasks::build([reserved as &_]),
-        Err(TaskRegistryError::ReservedKind { .. })
+        Tasks::build([reserved]),
+        Err(TaskRegistryError::ReservedKey { .. })
     ));
-    let invalid = Box::leak(Box::new(declaration(
-        5001,
-        "tests invalid",
-        TaskMode::Normal,
-    )));
+    let invalid = leak(declaration(5001, "tests invalid", TaskMode::Normal));
     assert!(matches!(
-        Tasks::build([invalid as &_]),
+        Tasks::build([invalid]),
         Err(TaskRegistryError::InvalidIdentity { .. })
     ));
 }
 
-/// 两个 module 里的同名类型得到同一个缺省 identity：报错要指出两处声明，而不是把同一个 identity 报成 kind 冲突。
+/// 两个 module 里的同名类型得到同一个缺省 identity：报错要指出两处声明，而不是把同一个 identity 报成键冲突。
 #[test]
 fn duplicate_identity_names_both_declaration_sources() {
-    let first = Box::leak(Box::new(TaskDeclaration {
+    let first = leak(TaskDeclaration {
         source: "app::billing::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
-    }));
-    let second = Box::leak(Box::new(TaskDeclaration {
+    });
+    let second = leak(TaskDeclaration {
         source: "app::reports::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
-    }));
-    let error = Tasks::build([first as &_, second as &_])
+    });
+    let error = Tasks::build([first, second])
         .err()
         .expect("duplicate identity");
     assert_eq!(

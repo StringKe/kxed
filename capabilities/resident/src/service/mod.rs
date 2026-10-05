@@ -244,7 +244,7 @@ impl ResidentService {
     /// 「实体存在但需要停用」。
     pub(crate) fn find<R: Resident>(&self, id: &ResidentId) -> Option<ResidentHandle> {
         let key = ResidentKey {
-            kind: R::KIND,
+            kind: R::KEY,
             id: id.clone(),
         };
         let digest = id.digest::<R>();

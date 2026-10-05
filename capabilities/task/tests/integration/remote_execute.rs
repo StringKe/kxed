@@ -91,7 +91,7 @@ impl kxed_task::TaskSpec for EchoV2 {
     type Output = Vec<u8>;
     type Error = String;
 
-    const KIND: u16 = 41_002;
+    const KEY: u64 = 41_002;
     const IDENTITY: &'static str = "test.echo";
     const VERSION: u32 = 2;
     const MODE: kxed_task::TaskMode = kxed_task::TaskMode::Normal;
@@ -100,7 +100,7 @@ impl kxed_task::TaskSpec for EchoV2 {
 }
 
 impl kxed_task::NormalTask for EchoV2 {
-    async fn run(self, _context: kxed_task::TaskContext) -> Result<Vec<u8>, String> {
+    async fn run(self, _context: &kxed_task::TaskCtx) -> Result<Vec<u8>, String> {
         V2_RUNS.fetch_add(1, Ordering::AcqRel);
         Ok(self.0)
     }

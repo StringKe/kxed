@@ -9,7 +9,7 @@ struct FacadeEvent {
 }
 
 #[on(FacadeEvent)]
-async fn consume(_event: FacadeEvent, _ctx: backend::AppCtx) {}
+async fn consume(_ctx: &backend::AppCtx, _event: FacadeEvent) {}
 
 #[backend::tokio::main(flavor = "current_thread")]
 async fn main() {

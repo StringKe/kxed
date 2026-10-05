@@ -22,15 +22,14 @@ static DELAYED_SUM: AtomicU64 = AtomicU64::new(0);
     output = (),
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 61_000
+    max_result = 64
 )]
 pub(super) struct ImmediateBench {
     sequence: u64,
 }
 
 impl NormalTask for ImmediateBench {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         IMMEDIATE_SUM.fetch_add(self.sequence, Ordering::Relaxed);
         IMMEDIATE_COMPLETED.fetch_add(1, Ordering::Release);
         Ok(())
@@ -42,15 +41,14 @@ impl NormalTask for ImmediateBench {
     output = (),
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 61_001
+    max_result = 64
 )]
 pub(super) struct DelayedBench {
     token: u64,
 }
 
 impl NormalTask for DelayedBench {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         DELAYED_SUM.fetch_add(self.token, Ordering::Relaxed);
         DELAYED_COMPLETED.fetch_add(1, Ordering::Release);
         Ok(())

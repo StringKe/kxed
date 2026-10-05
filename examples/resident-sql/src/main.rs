@@ -52,7 +52,7 @@ fn counter(ctx: &AppCtx, id: &str) -> Result<ResidentRef<Counter>, AppErr> {
     Ok(ctx.resident::<Counter>(id)?)
 }
 
-fn call_failed(error: ResidentCallError<String>) -> AppErr {
+fn call_failed(error: ResidentCallError<AppErr>) -> AppErr {
     match error {
         // 激活失败时 handler 没有运行、没有写入，调用方退避重试即由新激活从库里重读；
         // 框架把它当业务错误给 500，这里改成可重试的 503。

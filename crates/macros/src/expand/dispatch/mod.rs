@@ -6,10 +6,9 @@ use crate::support::shape::{fingerprint, return_text, type_text};
 use crate::support::wire::{declaration_source, default_identity};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
-use quote::{format_ident, quote, quote_spanned};
+use quote::{format_ident, quote};
 use signature::classify;
 use syn::ext::IdentExt;
-use syn::spanned::Spanned;
 use syn::{parse_macro_input, FnArg, ItemFn, Pat};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -22,6 +21,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error,
     };
     let kxed = &facade.tokens;
+    let private = quote! { #kxed::__private };
     let input = parse_macro_input!(item as ItemFn);
     let vis = &input.vis;
     let sig = &input.sig;
@@ -33,10 +33,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let version = args.version;
     let identity = default_identity(args.identity.as_ref(), name);
     let source = declaration_source(name);
-    let kind = match args.kind {
-        Some(kind) => quote! { #kind },
-        None => quote! { #kxed::__task_kind_of(#identity) },
-    };
     let shape = fingerprint(
         "dispatch",
         &format!(
@@ -54,7 +50,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let local_name = format_ident!("__kxed_local_{bare}");
     let reg_fn = format_ident!("__kxed_dispatch_{bare}");
     let upper = bare.to_string().to_uppercase();
-    let kind_const = format_ident!("__KXED_DISPATCH_KIND_{upper}");
+    let key_const = format_ident!("__KXED_DISPATCH_KEY_{upper}");
     let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
     let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");
     let shape_const = format_ident!("__KXED_DISPATCH_SHAPE_{upper}");
@@ -67,20 +63,21 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
     let mut public_sig = sig.clone();
-    for argument in &mut public_sig.inputs {
+    for (position, argument) in public_sig.inputs.iter_mut().enumerate() {
         if let FnArg::Typed(argument) = argument {
             if let Pat::Ident(binding) = &mut *argument.pat {
                 binding.mutability = None;
                 binding.by_ref = None;
             }
+            // 调用方可以传 `&AppCtx`、`&Ws`、`&TaskCtx` 等任何持有应用上下文的值。
+            if position == 0 {
+                argument.ty = Box::new(syn::parse_quote! {
+                    &impl ::core::convert::AsRef<#private::AppCtx>
+                });
+            }
         }
     }
     let caller = &signature.ctx;
-    // 别名与完整路径都能通过；类型不对时错误落在首参类型上。
-    let caller_check = quote_spanned! {signature.ctx_ty.span()=>
-        let __kxed_caller: &#kxed::AppCtx = #caller;
-    };
-
     let arg_names: Vec<&syn::Ident> = signature.wire.iter().map(|(ident, _)| ident).collect();
     let arg_ty = match signature.wire.as_slice() {
         [] => quote! { () },
@@ -100,36 +97,50 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         let #decoded_pattern = decoded;
         #local_name(&__kxed_app, #(#arg_names),*).await
     }};
-    // 本机执行不构造信封，但参数与应答仍经 postcard 往返，帧上限和操作者作用域与远端相同。
+    let local_run = match signature.ok {
+        // 参数与成功值都可精确算出编码长度时免 postcard 往返，否则仍经 postcard，结局与远端相同。
+        Some(ok) => quote! {
+            {
+                #[allow(unused_imports)]
+                use #private::{SelectExact as _, SelectPostcard as _};
+                (&#private::DispatchProbe::<#arg_ty, #ok>::new()).select()
+            }
+            .run(__kxed_route, #identity_const, #version_const, #payload_expr, __kxed_deadline, __kxed_call)
+            .await
+        },
+        None => quote! {
+            #private::dispatch_local_until(__kxed_route, #identity_const, #version_const, &#payload_expr, __kxed_deadline, __kxed_call).await
+        },
+    };
     let expanded = quote! {
-        const #kind_const: u16 = #kind;
+        const #key_const: u64 = #private::key_of(#identity);
         const #version_const: u32 = #version;
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
         #local_fn
-        fn #reg_fn(__kxed_app: #kxed::AppCtx, bytes: #kxed::Bytes) ->::std::pin::Pin<Box<dyn ::std::future::Future<Output = ::std::result::Result<#kxed::Bytes, #kxed::AskHandlerError>> + Send>> {
+        fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFut {
             Box::pin(async move {
-                let decoded = #kxed::postcard_from::<#arg_ty>(&bytes)
-                    .ok_or_else(|| #kxed::AskHandlerError::from(#kxed::Bytes::from_static(b"decode")))?;
+                let decoded = #private::postcard_from::<#arg_ty>(&bytes)
+                    .ok_or_else(|| #private::AskHandlerError::from(#private::Bytes::from_static(b"decode")))?;
                 let reply = match #remote_call {
-                    Ok(value) => #kxed::DispatchReply::Ok(value),
-                    Err(error) => #kxed::DispatchReply::BusinessErr(error),
+                    Ok(value) => #private::DispatchReply::Ok(value),
+                    Err(error) => #private::DispatchReply::BusinessErr(error),
                 };
-                #kxed::dispatch_reply_bytes(#identity_const, &reply)
+                #private::dispatch_reply_bytes(#identity_const, &reply)
             })
         }
-        #kxed::__inventory::submit! {
-            #kxed::DispatchReg {
-                kind: #kind_const,
+        #private::inventory::submit! {
+            #private::DispatchReg {
+                key: #key_const,
                 name: #identity_const,
                 source: #source,
                 version: #version_const,
                 call: #reg_fn,
             }
         }
-        #kxed::__inventory::submit! {
-            #kxed::__WireShape {
-                surface: #kxed::__WireSurface::Dispatch,
+        #private::inventory::submit! {
+            #private::WireShape {
+                surface: #private::WireSurface::Dispatch,
                 identity: #identity_const,
                 version: #version_const,
                 shape: #shape_const,
@@ -137,8 +148,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         #(#public_attrs)*
         #vis #public_sig {
-            #caller_check
-            let __kxed_route = match #kxed::dispatch_route(__kxed_caller) {
+            let __kxed_caller: &#private::AppCtx = ::core::convert::AsRef::as_ref(#caller);
+            let __kxed_route = match #private::dispatch_route(__kxed_caller) {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
@@ -147,20 +158,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 let __kxed_state = __kxed_caller.app_state();
                 #[allow(unused_variables)]
                 let __kxed_call = move |decoded: #arg_ty| async move {
-                    let __kxed_app = #kxed::AppCtx::new(__kxed_state);
+                    let __kxed_app = #private::AppCtx::new(__kxed_state);
                     #remote_call
                 };
-                return #kxed::dispatch_local_until(__kxed_route, #identity_const, #version_const, &#payload_expr, __kxed_deadline, __kxed_call).await;
+                return #local_run;
             }
-            let __kxed_payload = match #kxed::dispatch_request(#identity_const, #version_const, &#payload_expr) {
+            let __kxed_payload = match #private::dispatch_request(#key_const, #identity_const, #version_const, &#payload_expr) {
                 Ok(payload) => payload,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
-            match #kxed::dispatch_remote_until(__kxed_route, #kind_const, __kxed_payload, __kxed_deadline).await {
-                Ok(b) => match #kxed::postcard_from::<#kxed::DispatchReply<_, _>>(&b) {
-                    Some(#kxed::DispatchReply::Ok(value)) => Ok(value),
-                    Some(#kxed::DispatchReply::BusinessErr(error)) => Err(error),
-                    None => Err(::std::convert::From::from(#kxed::DispatchError::ReplyUndecodable)),
+            match #private::dispatch_remote_until(__kxed_route, __kxed_payload, __kxed_deadline).await {
+                Ok(b) => match #private::postcard_from::<#private::DispatchReply<_, _>>(&b) {
+                    Some(#private::DispatchReply::Ok(value)) => Ok(value),
+                    Some(#private::DispatchReply::BusinessErr(error)) => Err(error),
+                    None => Err(::std::convert::From::from(#private::DispatchError::ReplyUndecodable)),
                 },
                 Err(e) => Err(::std::convert::From::from(e)),
             }

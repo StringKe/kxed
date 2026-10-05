@@ -26,12 +26,21 @@ pub(in crate::storage::sql) fn balanced(mut terms: Vec<Cond>, join: fn() -> Cond
     terms.pop().unwrap_or_else(join)
 }
 
+/// 64 位 Task 键按位存进 BIGINT：数据库没有无符号 64 位整数，按位转换往返无损，比较与索引照常工作。
+pub(in crate::storage::sql) const fn key_column(key: u64) -> i64 {
+    i64::from_ne_bytes(key.to_ne_bytes())
+}
+
+pub(in crate::storage::sql) const fn key_from_column(value: i64) -> u64 {
+    u64::from_ne_bytes(value.to_ne_bytes())
+}
+
 pub(in crate::storage::sql) fn declared(declarations: Vec<StoredTaskType>) -> Cond {
     let terms = declarations
         .into_iter()
         .map(|declaration| {
             Cond::all()
-                .add(Expr::col("kind").eq(i64::from(declaration.kind)))
+                .add(Expr::col("kind").eq(key_column(declaration.kind)))
                 .add(Expr::col("identity").eq(declaration.identity))
                 .add(Expr::col("version").eq(i64::from(declaration.version)))
         })

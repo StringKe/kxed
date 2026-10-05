@@ -22,13 +22,13 @@ impl Resident for Limited {
     type Reply = usize;
     type Error = String;
     const NAMESPACE: &'static str = "test.resident.inbound-limits";
-    const KIND: u16 = 45_205;
+    const KEY: u64 = 45_205;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         let observed = ctx.app().state::<Observed>().unwrap();
         observed.activated.fetch_add(1, Ordering::Relaxed);
         Ok(Self(observed))
@@ -42,7 +42,7 @@ impl Resident for Limited {
 
 inventory::submit! {
     ResidentDecl {
-        kind: Limited::KIND,
+        key: Limited::KEY,
         namespace: Limited::NAMESPACE,
         type_path: concat!(module_path!(), "::Limited"),
         version: Limited::VERSION,
@@ -64,7 +64,7 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
 
 fn frame(id: &ResidentId, call: Vec<u8>) -> Bytes {
     let frame = ResidentCallFrame {
-        kind: Limited::KIND,
+        kind: Limited::KEY,
         version: Limited::VERSION,
         id: id.clone(),
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),

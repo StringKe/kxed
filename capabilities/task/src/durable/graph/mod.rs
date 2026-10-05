@@ -5,7 +5,7 @@ use crate::metrics::StorageOperation;
 use crate::registry::{ChildSpec, CronTarget};
 use crate::runtime::RuntimeShared;
 use crate::storage::{GraphDefinition, TaskStoreError};
-use crate::{ChildKey, TaskContext, TaskFuture};
+use crate::{ChildKey, TaskCtx, TaskFuture};
 use kxed_core::audit::Actor;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -71,8 +71,8 @@ pub(super) async fn run(
 }
 
 impl GraphExecution {
-    fn context(&self) -> TaskContext {
-        TaskContext {
+    fn context(&self) -> TaskCtx {
+        TaskCtx {
             id: self.lease.token.id,
             attempt: self.envelope.attempt,
             mode: self.envelope.mode,

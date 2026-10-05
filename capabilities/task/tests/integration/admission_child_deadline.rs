@@ -1,7 +1,7 @@
 use crate::support;
 
 use kxed_task::{
-    task, ChildKey, InstanceTrigger, MapContext, MapEmitError, MapTask, NormalTask, TaskContext,
+    task, ChildKey, InstanceTrigger, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx,
     TaskOptions, TaskService, TaskSettings,
 };
 use std::future::Future;
@@ -11,18 +11,18 @@ use std::task::{Context, Waker};
 use std::time::Duration;
 use tokio::sync::Notify;
 
-static CONTEXT: Mutex<Option<MapContext<BoundaryChild>>> = Mutex::new(None);
+static CONTEXT: Mutex<Option<MapCtx<BoundaryChild>>> = Mutex::new(None);
 static CONTEXT_READY: Notify = Notify::const_new();
 static CHILD_STARTED: Notify = Notify::const_new();
 static CHILD_COMPLETED: Notify = Notify::const_new();
 static RELEASE: Notify = Notify::const_new();
 static LAST_COMPLETED: AtomicU8 = AtomicU8::new(0);
 
-#[task(mode = "normal", output = u8, error = String, max_input = 64, max_result = 64, kind = 64_127)]
+#[task(mode = "normal", output = u8, error = String, max_input = 64, max_result = 64)]
 struct BoundaryChild(u8);
 
 impl NormalTask for BoundaryChild {
-    async fn run(self, _: TaskContext) -> Result<u8, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u8, String> {
         if self.0 == 0 {
             CHILD_STARTED.notify_one();
             RELEASE.notified().await;
@@ -33,14 +33,14 @@ impl NormalTask for BoundaryChild {
     }
 }
 
-#[task(mode = "map", child = BoundaryChild, error = String, max_input = 64, max_result = 512, kind = 64_128)]
+#[task(mode = "map", child = BoundaryChild, error = String, max_input = 64, max_result = 512)]
 struct OpenMap;
 
 impl MapTask for OpenMap {
     type Child = BoundaryChild;
 
-    async fn map(self, context: MapContext<Self::Child>) -> Result<(), String> {
-        *CONTEXT.lock().unwrap() = Some(context);
+    async fn map(self, ctx: &MapCtx<Self::Child>) -> Result<(), String> {
+        *CONTEXT.lock().unwrap() = Some(ctx.clone());
         CONTEXT_READY.notify_one();
         std::future::pending().await
     }

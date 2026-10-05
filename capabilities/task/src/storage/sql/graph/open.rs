@@ -43,7 +43,7 @@ impl SqlTaskStore {
                 2_i64
             }
             .into(),
-            i64::from(definition.child_type.kind).into(),
+            crate::storage::sql::condition::key_column(definition.child_type.kind).into(),
             definition.child_type.identity.clone().into(),
             i64::from(definition.child_type.version).into(),
             (definition.child_result_bytes as i64).into(),

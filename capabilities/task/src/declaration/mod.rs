@@ -1,4 +1,4 @@
-use crate::identity::RESERVED_TASK_KIND_MAX;
+use crate::identity::{key_of, RESERVED_TASK_KEY_MAX};
 use crate::{TaskMode, TaskRegistrationError, TaskService};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -8,8 +8,10 @@ pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
 
 #[doc(hidden)]
 pub struct TaskDeclaration {
-    pub kind: u16,
+    pub key: u64,
     pub identity: &'static str,
+    /// 改名前的 identity；每个别名派生的键都指向这条声明。
+    pub aliases: &'static [&'static str],
     /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
     pub source: &'static str,
     pub version: u32,
@@ -19,9 +21,17 @@ pub struct TaskDeclaration {
 
 inventory::collect!(TaskDeclaration);
 
+impl TaskDeclaration {
+    /// 主 identity 与全部别名，各带派生键。
+    pub fn names(&self) -> impl Iterator<Item = (u64, &'static str)> + '_ {
+        std::iter::once((self.key, self.identity))
+            .chain(self.aliases.iter().map(|alias| (key_of(alias), *alias)))
+    }
+}
+
 pub struct Tasks {
     ordered: Vec<&'static TaskDeclaration>,
-    by_kind: HashMap<u16, &'static TaskDeclaration>,
+    by_key: HashMap<u64, &'static TaskDeclaration>,
     by_identity: HashMap<&'static str, &'static TaskDeclaration>,
 }
 
@@ -30,37 +40,40 @@ impl Tasks {
         declarations: impl IntoIterator<Item = &'static TaskDeclaration>,
     ) -> Result<Self, TaskRegistryError> {
         let mut ordered = Vec::new();
-        let mut by_kind = HashMap::new();
+        let mut by_key = HashMap::new();
         let mut by_identity = HashMap::new();
         for declaration in declarations {
             validate(declaration)?;
-            // 同 identity 必然派生同 kind，先查 identity 才能报出两处声明的位置。
-            if let Some(first) = by_identity.insert(declaration.identity, declaration) {
-                return Err(TaskRegistryError::DuplicateIdentity {
-                    identity: declaration.identity,
-                    first_source: first.source,
-                    second_source: declaration.source,
-                });
-            }
-            if let Some(first) = by_kind.insert(declaration.kind, declaration) {
-                return Err(TaskRegistryError::DuplicateKind {
-                    kind: declaration.kind,
-                    first: first.identity,
-                    second: declaration.identity,
-                });
+            for (key, identity) in declaration.names() {
+                // 同 identity 必然派生同键，先查 identity 才能报出两处声明的位置。
+                if let Some(first) = by_identity.insert(identity, declaration) {
+                    return Err(TaskRegistryError::DuplicateIdentity {
+                        identity,
+                        first_source: first.source,
+                        second_source: declaration.source,
+                    });
+                }
+                if let Some(first) = by_key.insert(key, declaration) {
+                    return Err(TaskRegistryError::DuplicateKey {
+                        key,
+                        first: first.identity,
+                        second: identity,
+                    });
+                }
             }
             ordered.push(declaration);
         }
         ordered.sort_unstable_by_key(|declaration| (phase(declaration.mode), declaration.identity));
         Ok(Self {
             ordered,
-            by_kind,
+            by_key,
             by_identity,
         })
     }
 
-    pub fn get(&self, kind: u16) -> Option<&'static TaskDeclaration> {
-        self.by_kind.get(&kind).copied()
+    /// 按主键或别名键查找。
+    pub fn get(&self, key: u64) -> Option<&'static TaskDeclaration> {
+        self.by_key.get(&key).copied()
     }
 
     pub fn get_by_identity(&self, identity: &str) -> Option<&'static TaskDeclaration> {
@@ -90,29 +103,25 @@ impl Tasks {
     }
 }
 
+fn valid_identity(identity: &str) -> bool {
+    !identity.is_empty()
+        && identity.len() <= 256
+        && identity.is_ascii()
+        && !identity.bytes().any(|byte| byte.is_ascii_whitespace())
+}
+
 fn validate(declaration: &TaskDeclaration) -> Result<(), TaskRegistryError> {
-    if declaration.kind <= RESERVED_TASK_KIND_MAX {
-        return Err(TaskRegistryError::ReservedKind {
-            kind: declaration.kind,
-            identity: declaration.identity,
-        });
-    }
-    if declaration.identity.is_empty()
-        || declaration.identity.len() > 256
-        || !declaration.identity.is_ascii()
-        || declaration
-            .identity
-            .bytes()
-            .any(|byte| byte.is_ascii_whitespace())
-    {
-        return Err(TaskRegistryError::InvalidIdentity {
-            kind: declaration.kind,
-            identity: declaration.identity,
-        });
+    for (key, identity) in declaration.names() {
+        if key <= RESERVED_TASK_KEY_MAX {
+            return Err(TaskRegistryError::ReservedKey { key, identity });
+        }
+        if !valid_identity(identity) {
+            return Err(TaskRegistryError::InvalidIdentity { key, identity });
+        }
     }
     if declaration.version == 0 {
         return Err(TaskRegistryError::InvalidVersion {
-            kind: declaration.kind,
+            key: declaration.key,
             identity: declaration.identity,
         });
     }
@@ -136,13 +145,11 @@ pub fn validate_registry() -> Result<&'static Tasks, TaskRegistryError> {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskRegistryError {
-    #[error(
-        "Task kind {kind} for {identity} is reserved; specify a distinct non-reserved #[task] kind"
-    )]
-    ReservedKind { kind: u16, identity: &'static str },
-    #[error("Task kind {kind} is declared by both {first} and {second}; specify a distinct non-reserved #[task] kind")]
-    DuplicateKind {
-        kind: u16,
+    #[error("Task key {key} for {identity} is reserved; give the #[task] a different identity")]
+    ReservedKey { key: u64, identity: &'static str },
+    #[error("Task key {key} is derived by both {first} and {second}; give one of them a different identity")]
+    DuplicateKey {
+        key: u64,
         first: &'static str,
         second: &'static str,
     },
@@ -152,10 +159,10 @@ pub enum TaskRegistryError {
         first_source: &'static str,
         second_source: &'static str,
     },
-    #[error("Task kind {kind} has invalid identity {identity}")]
-    InvalidIdentity { kind: u16, identity: &'static str },
-    #[error("Task kind {kind} for {identity} has version zero")]
-    InvalidVersion { kind: u16, identity: &'static str },
+    #[error("Task key {key} has invalid identity {identity}")]
+    InvalidIdentity { key: u64, identity: &'static str },
+    #[error("Task key {key} for {identity} has version zero")]
+    InvalidVersion { key: u64, identity: &'static str },
     #[error("Task declaration {identity} cannot be installed: {source}")]
     Registration {
         identity: &'static str,

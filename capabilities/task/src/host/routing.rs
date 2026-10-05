@@ -39,7 +39,7 @@ pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
     + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
 
 /// 输入必须给 identity、上下文、亲和 key、审计操作者、attempt 期限与持久租约留下完整帧空间。
-pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
+pub const REQUEST_ENVELOPE_OVERHEAD: usize = 10
     + (2 + 256)
     + 5
     + 16
@@ -55,11 +55,11 @@ pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
     + 60;
 
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
-/// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskContext`；
+/// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskCtx`；
 /// `identity` / `version` 让远端在滚动升级期 fail-closed，而不是让 postcard 错解 payload。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoteExecuteRequest {
-    pub kind: u16,
+    pub kind: u64,
     pub identity: String,
     pub version: u32,
     pub task_id: TaskId,

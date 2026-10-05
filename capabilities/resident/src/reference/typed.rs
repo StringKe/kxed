@@ -23,7 +23,8 @@ impl<R: Resident> ResidentRef<R> {
         message: M,
         deadline: Duration,
     ) -> Result<M::Reply, ResidentCallError<R::Error>> {
-        let reply = self.call_until_raw(message.into_call(), deadline).await?;
+        let call = message.into_call().ok_or(ResidentCallError::Codec)?;
+        let reply = self.call_until_raw(call, deadline).await?;
         M::from_reply(reply).ok_or(ResidentCallError::Codec)
     }
 
@@ -34,6 +35,7 @@ impl<R: Resident> ResidentRef<R> {
         &self,
         message: M,
     ) -> Result<(), ResidentCallError<R::Error>> {
-        self.notify_raw(message.into_call()).await
+        self.notify_raw(message.into_call().ok_or(ResidentCallError::Codec)?)
+            .await
     }
 }

@@ -6,7 +6,7 @@ const PAYLOAD_DIGEST_DOMAIN: &str = "kxed.task.idempotency.payload.v1";
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Fingerprint {
-    kind: u16,
+    kind: u64,
     version: u32,
     mode: TaskMode,
     payload_digest: [u8; 32],
@@ -21,7 +21,7 @@ pub(crate) struct Fingerprint {
 
 impl Fingerprint {
     pub fn from_parts(
-        kind: u16,
+        kind: u64,
         version: u32,
         mode: TaskMode,
         payload: &Bytes,

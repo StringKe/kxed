@@ -2,7 +2,7 @@ use super::service_support::{options, settings, settled, STORAGE_SETTLE};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
 use kxed_task::{
-    InstanceTrigger, NormalTask, QueueSettings, TaskContext, TaskMode, TaskOutcome, TaskService,
+    InstanceTrigger, NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskService,
     TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -34,7 +34,7 @@ struct Report;
 impl TaskSpec for Report {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 44_411;
+    const KEY: u64 = 44_411;
     const IDENTITY: &'static str = "test.storage-queues.report";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -44,7 +44,7 @@ impl TaskSpec for Report {
 }
 
 impl NormalTask for Report {
-    async fn run(self, context: TaskContext) -> Result<(), String> {
+    async fn run(self, context: &TaskCtx) -> Result<(), String> {
         let counters = context.app().state::<Counters>().expect("counters");
         counters.reports.fetch_add(1, Ordering::AcqRel);
         let running = counters.running.fetch_add(1, Ordering::AcqRel) + 1;
@@ -61,7 +61,7 @@ struct Plain;
 impl TaskSpec for Plain {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 44_412;
+    const KEY: u64 = 44_412;
     const IDENTITY: &'static str = "test.storage-queues.plain";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -70,7 +70,7 @@ impl TaskSpec for Plain {
 }
 
 impl NormalTask for Plain {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }

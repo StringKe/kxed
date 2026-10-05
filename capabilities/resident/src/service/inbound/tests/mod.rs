@@ -29,13 +29,13 @@ impl Resident for Fast {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-fast";
-    const KIND: u16 = 40_500;
+    const KEY: u64 = 40_500;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Fast)
     }
 
@@ -53,13 +53,13 @@ impl Resident for SlowDeactivate {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-slow";
-    const KIND: u16 = 40_501;
+    const KEY: u64 = 40_501;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(SlowDeactivate)
     }
 
@@ -224,13 +224,13 @@ impl Resident for SlowHandler {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-slow-handler";
-    const KIND: u16 = 40_502;
+    const KEY: u64 = 40_502;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(SlowHandler)
     }
 

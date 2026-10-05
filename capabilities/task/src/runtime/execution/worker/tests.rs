@@ -23,7 +23,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
     let runner = registry.runner::<RetryProbe>().unwrap();
     let root = EncodedRoot {
         fixed_id: None,
-        kind: RetryProbe::KIND,
+        kind: RetryProbe::KEY,
         identity: RetryProbe::IDENTITY,
         version: RetryProbe::VERSION,
         type_id: TypeId::of::<RetryProbe>(),
@@ -143,7 +143,7 @@ struct RetryProbe;
 impl crate::TaskSpec for RetryProbe {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 45_102;
+    const KEY: u64 = 45_102;
     const IDENTITY: &'static str = "test.worker-retry-probe";
     const VERSION: u32 = 1;
     const MODE: crate::TaskMode = crate::TaskMode::Normal;
@@ -152,7 +152,7 @@ impl crate::TaskSpec for RetryProbe {
 }
 
 impl crate::NormalTask for RetryProbe {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         Err("boom".to_owned())
     }
 

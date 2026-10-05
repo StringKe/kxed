@@ -3,7 +3,7 @@ use crate::context::Cancellation;
 use crate::durable::remote::{Guarded, RemoteLease};
 use crate::registry::ErasedRunner;
 use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
-use crate::{CancellationToken, TaskContext, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
+use crate::{CancellationToken, TaskCtx, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use crate::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use bytes::Bytes;
 use kxed_core::catch_handler_panic;
@@ -24,7 +24,7 @@ impl Drop for CancelOnDrop {
 impl TaskService {
     /// `KIND_TASK_EXECUTE` 的接收端：先按 wire identity fail-closed 解析 runner，
     /// 再走本机 Task admission（ready + result + running 三项预算），
-    /// 最后按源端给出的 identity 重建 `TaskContext` 执行。
+    /// 最后按源端给出的 identity 重建 `TaskCtx` 执行。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
         self.accept_remote_execution_checked(wire, |_, _| true)
             .await
@@ -115,7 +115,7 @@ impl TaskService {
 struct RemoteExecution {
     runner: Arc<dyn ErasedRunner>,
     payload: Bytes,
-    context: TaskContext,
+    context: TaskCtx,
     result_limit: usize,
     admission: RemoteAdmission,
     budget: Duration,
@@ -213,8 +213,8 @@ fn remote_context(
     request: &RemoteExecuteRequest,
     token: CancellationToken,
     app: kxed_core::AppCtx,
-) -> TaskContext {
-    TaskContext {
+) -> TaskCtx {
+    TaskCtx {
         id: request.task_id,
         attempt: request.attempt,
         mode: crate::TaskMode::Normal,

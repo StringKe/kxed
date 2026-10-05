@@ -1,7 +1,7 @@
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, IdempotencyKey, InstanceTrigger, MapContext, MapReduceTask,
-    MapReport, MapTask, NormalTask, ReduceContext, RetryPolicy, RetryableFailure, TaskContext,
-    TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSpec,
+    ChildKey, ChildOutcomeOf, IdempotencyKey, InstanceTrigger, MapCtx, MapReduceTask, MapReport,
+    MapTask, NormalTask, ReduceCtx, RetryPolicy, RetryableFailure, TaskCtx, TaskFailure, TaskMode,
+    TaskOptions, TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -15,7 +15,7 @@ struct Child {
 impl TaskSpec for Child {
     type Output = u8;
     type Error = String;
-    const KIND: u16 = 44_321;
+    const KEY: u64 = 44_321;
     const IDENTITY: &'static str = "test.observed-child";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -24,7 +24,7 @@ impl TaskSpec for Child {
 }
 
 impl NormalTask for Child {
-    async fn run(self, context: TaskContext) -> Result<u8, String> {
+    async fn run(self, context: &TaskCtx) -> Result<u8, String> {
         assert!(
             context.attempt() >= self.failures,
             "intentional child panic"
@@ -49,7 +49,7 @@ struct Graph(PanicAt);
 impl TaskSpec for Graph {
     type Output = u8;
     type Error = String;
-    const KIND: u16 = 44_322;
+    const KEY: u64 = 44_322;
     const IDENTITY: &'static str = "test.observed-graph";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -60,10 +60,7 @@ impl TaskSpec for Graph {
 impl MapReduceTask for Graph {
     type Child = Child;
 
-    fn map(
-        &mut self,
-        context: MapContext<Child>,
-    ) -> impl Future<Output = Result<(), String>> + Send {
+    fn map(&mut self, context: &MapCtx<Child>) -> impl Future<Output = Result<(), String>> + Send {
         assert!(
             self.0 != PanicAt::MapConstruction,
             "intentional map construction panic"
@@ -85,7 +82,7 @@ impl MapReduceTask for Graph {
 
     fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<Child>>,
+        context: &ReduceCtx<ChildOutcomeOf<Child>>,
     ) -> impl Future<Output = Result<u8, String>> + Send {
         assert!(
             self.0 != PanicAt::ReduceConstruction,
@@ -114,7 +111,7 @@ struct MapOnly;
 impl TaskSpec for MapOnly {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_323;
+    const KEY: u64 = 44_323;
     const IDENTITY: &'static str = "test.observed-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -126,7 +123,7 @@ impl MapTask for MapOnly {
     type Child = Child;
 
     #[allow(unreachable_code)]
-    fn map(self, _: MapContext<Child>) -> impl Future<Output = Result<(), String>> + Send {
+    fn map(self, _: &MapCtx<Child>) -> impl Future<Output = Result<(), String>> + Send {
         panic!("intentional map-only construction panic");
         std::future::pending()
     }

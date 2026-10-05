@@ -1,9 +1,8 @@
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
-    MapReduceTask, MapTask, NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec,
-    MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES, REPLY_ENVELOPE_OVERHEAD,
-    REQUEST_ENVELOPE_OVERHEAD,
+    MapReduceTask, MapTask, NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec,
+    MIN_ENCODED_RESULT_BYTES,
 };
 use bytes::Bytes;
 use std::any::TypeId;
@@ -18,17 +17,19 @@ mod scope;
 mod stored;
 #[cfg(test)]
 mod tests;
+mod validate;
 pub use error::TaskRegistrationError;
 use graph::{MapReduceRunner, MapRunner};
 pub(crate) use normal::encode_result;
 use normal::NormalRunner;
 pub(crate) use scope::{ChildSpec, GraphScope};
+use validate::validate_spec;
 
 pub(crate) trait ErasedRunner: Send + Sync {
     fn mode(&self) -> TaskMode;
 
     /// 跨进程执行请求要携带声明 identity 与 VERSION，远端才能 fail-closed 拒绝
-    /// schema 分叉；runner 是唯一同时知道 kind 与这两项的地方。
+    /// schema 分叉；runner 是唯一同时知道键与这两项的地方。
     fn identity(&self) -> &'static str;
 
     fn version(&self) -> u32;
@@ -45,7 +46,7 @@ pub(crate) trait ErasedRunner: Send + Sync {
         None
     }
 
-    /// 远端执行回来的业务错误也由 coordinator 本地同 kind 的声明判定，wire 不带这一位。
+    /// 远端执行回来的业务错误也由 coordinator 本地同键的声明判定，wire 不带这一位。
     fn business_retryable(&self, _error: &[u8]) -> bool {
         true
     }
@@ -57,7 +58,7 @@ pub(crate) trait ErasedRunner: Send + Sync {
     fn execute_normal(
         &self,
         _payload: Bytes,
-        _context: TaskContext,
+        _context: TaskCtx,
         _result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async { Execution::Codec })
@@ -66,7 +67,7 @@ pub(crate) trait ErasedRunner: Send + Sync {
     fn execute_mapper(
         &self,
         _payload: Bytes,
-        _context: TaskContext,
+        _context: TaskCtx,
         _scope: GraphScope,
         _result_limit: usize,
     ) -> TaskFuture<'static, MapperExecution> {
@@ -79,15 +80,19 @@ pub(crate) trait ErasedReducer: Send {
 
     fn execute(
         self: Box<Self>,
-        context: TaskContext,
+        context: TaskCtx,
         scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, Execution>;
 }
 
+/// 主 identity 与每个别名各占一条，共享同一个 runner；别名条目让改名前写下的持久记录仍能被领取和执行。
+#[derive(Clone)]
 struct Registration {
     type_id: TypeId,
     identity: &'static str,
+    primary: &'static str,
+    primary_key: u64,
     version: u32,
     mode: TaskMode,
     max_input_bytes: usize,
@@ -96,10 +101,10 @@ struct Registration {
     runner: Arc<dyn ErasedRunner>,
 }
 
-/// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带 kind、identity 与
+/// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带键、identity 与
 /// VERSION，其余（TypeId 与两个上限）必须由接收侧自己的注册表提供。
 pub(crate) struct CronTarget {
-    pub kind: u16,
+    pub kind: u64,
     pub runner: Arc<dyn ErasedRunner>,
     pub identity: &'static str,
     pub type_id: TypeId,
@@ -109,7 +114,7 @@ pub(crate) struct CronTarget {
 }
 
 #[derive(Default)]
-pub(crate) struct Registry(RwLock<HashMap<u16, Registration>>);
+pub(crate) struct Registry(RwLock<HashMap<u64, Registration>>);
 
 impl Registry {
     pub(crate) fn stored_declarations(
@@ -154,13 +159,14 @@ impl Registry {
     }
 
     fn checked_child<C: NormalTask>(&self) -> Result<Arc<dyn ErasedRunner>, TaskRegistrationError> {
+        let key = C::KEY;
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
-        let Some(entry) = entries.get(&C::KIND) else {
-            return Err(TaskRegistrationError::ChildNotRegistered { kind: C::KIND });
+        let Some(entry) = entries.get(&key) else {
+            return Err(TaskRegistrationError::ChildNotRegistered { key });
         };
         if entry.mode != TaskMode::Normal {
             return Err(TaskRegistrationError::ChildModeMismatch {
-                kind: C::KIND,
+                key,
                 declared: entry.mode,
             });
         }
@@ -168,10 +174,10 @@ impl Registry {
             || entry.identity != C::IDENTITY
             || entry.version != C::VERSION
         {
-            return Err(TaskRegistrationError::ChildTypeMismatch { kind: C::KIND });
+            return Err(TaskRegistrationError::ChildTypeMismatch { key });
         }
         if entry.dead_letter {
-            return Err(TaskRegistrationError::DeadLetterNotNormal { kind: C::KIND });
+            return Err(TaskRegistrationError::DeadLetterNotNormal { key });
         }
         Ok(entry.runner.clone())
     }
@@ -181,45 +187,63 @@ impl Registry {
         expected: TaskMode,
         runner: Arc<dyn ErasedRunner>,
     ) -> Result<(), TaskRegistrationError> {
+        let key = T::KEY;
         if T::MODE != expected {
             return Err(TaskRegistrationError::ModeMismatch {
-                kind: T::KIND,
+                key,
                 declared: T::MODE,
             });
         }
         let mut entries = self.0.write().unwrap_or_else(|error| error.into_inner());
-        if entries.contains_key(&T::KIND) {
-            return Err(TaskRegistrationError::DuplicateKind(T::KIND));
-        }
-        if entries.values().any(|entry| entry.identity == T::IDENTITY) {
-            return Err(TaskRegistrationError::DuplicateIdentity {
-                identity: T::IDENTITY,
-                version: T::VERSION,
-            });
+        let names = std::iter::once((key, T::IDENTITY))
+            .chain(
+                T::ALIASES
+                    .iter()
+                    .map(|alias| (crate::key_of(alias), *alias)),
+            )
+            .collect::<Vec<_>>();
+        for (name_key, identity) in &names {
+            if entries.contains_key(name_key) {
+                return Err(TaskRegistrationError::DuplicateKey(*name_key));
+            }
+            if entries.values().any(|entry| entry.identity == *identity) {
+                return Err(TaskRegistrationError::DuplicateIdentity {
+                    identity,
+                    version: T::VERSION,
+                });
+            }
         }
         // 领取与 Cron 扫描一次携带全部声明，超出存储请求上限的注册必须在启动前拒绝。
-        if entries.len() >= crate::storage::MAX_STORE_DECLARATIONS {
-            return Err(TaskRegistrationError::TooManyDeclarations { kind: T::KIND });
+        if entries.len() + names.len() > crate::storage::MAX_STORE_DECLARATIONS {
+            return Err(TaskRegistrationError::TooManyDeclarations { key });
         }
-        entries.insert(
-            T::KIND,
-            Registration {
-                type_id: TypeId::of::<T>(),
-                identity: T::IDENTITY,
-                version: T::VERSION,
-                mode: expected,
-                max_input_bytes: T::MAX_ENCODED_INPUT_BYTES,
-                max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
-                dead_letter: T::DEAD_LETTER,
-                runner,
-            },
-        );
+        let registration = Registration {
+            type_id: TypeId::of::<T>(),
+            identity: T::IDENTITY,
+            primary: T::IDENTITY,
+            primary_key: key,
+            version: T::VERSION,
+            mode: expected,
+            max_input_bytes: T::MAX_ENCODED_INPUT_BYTES,
+            max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
+            dead_letter: T::DEAD_LETTER,
+            runner,
+        };
+        for (name_key, identity) in names {
+            entries.insert(
+                name_key,
+                Registration {
+                    identity,
+                    ..registration.clone()
+                },
+            );
+        }
         Ok(())
     }
 
     pub fn runner<T: TaskSpec>(&self) -> Option<Arc<dyn ErasedRunner>> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
-        let entry = entries.get(&T::KIND)?;
+        let entry = entries.get(&T::KEY)?;
         (entry.type_id == TypeId::of::<T>()
             && entry.identity == T::IDENTITY
             && entry.version == T::VERSION
@@ -227,13 +251,14 @@ impl Registry {
             .then(|| entry.runner.clone())
     }
 
-    pub fn cron_target(&self, kind: u16, identity: &str, version: u32) -> Option<CronTarget> {
+    /// `identity` 可以是别名：返回的 identity 是主 identity，新写入的记录不再使用旧名。
+    pub fn cron_target(&self, kind: u64, identity: &str, version: u32) -> Option<CronTarget> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&kind)?;
         (entry.identity == identity && entry.version == version).then(|| CronTarget {
-            kind,
+            kind: entry.primary_key,
             runner: entry.runner.clone(),
-            identity: entry.identity,
+            identity: entry.primary,
             type_id: entry.type_id,
             max_input_bytes: entry.max_input_bytes,
             max_result_bytes: entry.max_result_bytes,
@@ -244,7 +269,7 @@ impl Registry {
     /// 远端执行也服从接收端声明的 schema 和容量，不能只依赖 coordinator 校验。
     pub fn normal_runner_for(
         &self,
-        kind: u16,
+        kind: u64,
         identity: &str,
         version: u32,
         payload_bytes: usize,
@@ -264,41 +289,4 @@ impl Registry {
         }
         Ok(entry.runner.clone())
     }
-}
-
-fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
-    if T::KIND <= 31 {
-        return Err(TaskRegistrationError::ReservedKind { kind: T::KIND });
-    }
-    if T::IDENTITY.is_empty()
-        || T::IDENTITY.len() > 256
-        || !T::IDENTITY.is_ascii()
-        || T::IDENTITY.bytes().any(|byte| byte.is_ascii_whitespace())
-    {
-        return Err(TaskRegistrationError::InvalidIdentity { kind: T::KIND });
-    }
-    if T::VERSION == 0 {
-        return Err(TaskRegistrationError::InvalidVersion { kind: T::KIND });
-    }
-    // N=1 与 N>1 共用声明上限，输入与完整执行信封必须能够装进同一帧。
-    if T::MAX_ENCODED_INPUT_BYTES == 0
-        || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD
-    {
-        return Err(TaskRegistrationError::InvalidInputLimit { kind: T::KIND });
-    }
-    // 结果还要再套一层 RemoteExecuteReply：满额声明必须留出信封开销，
-    // 否则远端编不出应答，coordinator 只能按「未尝试」处置。
-    if T::MAX_ENCODED_RESULT_BYTES < MIN_ENCODED_RESULT_BYTES
-        || T::MAX_ENCODED_RESULT_BYTES > MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD
-    {
-        return Err(TaskRegistrationError::InvalidResultLimit { kind: T::KIND });
-    }
-    // child 由图生命周期结算并计入图报告，不进死信；图 root 只有一次 attempt。
-    if T::DEAD_LETTER && T::MODE != TaskMode::Normal {
-        return Err(TaskRegistrationError::DeadLetterNotNormal { kind: T::KIND });
-    }
-    if T::QUEUE != crate::DEFAULT_TASK_QUEUE && T::MODE != TaskMode::Normal {
-        return Err(TaskRegistrationError::QueueNotNormal { kind: T::KIND });
-    }
-    Ok(())
 }

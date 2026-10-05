@@ -37,13 +37,13 @@ impl Resident for Socket {
     type Reply = Unit;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.ownership-socket";
-    const KIND: u16 = 40_800;
+    const KEY: u64 = 40_800;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Error> {
         let token = ctx.ownership();
         let watching = token.clone();
         tokio::spawn(async move {
@@ -103,13 +103,13 @@ impl Resident for Slow {
     type Reply = Unit;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.ownership-slow";
-    const KIND: u16 = 40_801;
+    const KEY: u64 = 40_801;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Error> {
         Ok(Slow)
     }
 
@@ -154,13 +154,13 @@ impl Resident for Exploding {
     type Reply = Unit;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.ownership-exploding";
-    const KIND: u16 = 40_802;
+    const KEY: u64 = 40_802;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Error> {
         Ok(Exploding)
     }
 

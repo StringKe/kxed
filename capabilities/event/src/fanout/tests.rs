@@ -225,7 +225,7 @@ fn app() -> AppCtx {
     AppCtx::new(kxed_core::plugin::AppState::default())
 }
 
-fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
+fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
     SLOW_STARTED.store(true, SeqCst);
     Box::pin(async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -236,6 +236,7 @@ fn slow(_payload: Bytes, _app: AppCtx) -> OnFut {
 static SLOW: EventOn = EventOn {
     identity: "event::timed::slow",
     version: TEST_VERSION,
+    handler: "kxed_event::tests::handler",
     delivery: OnDelivery::EachProcess,
     call: slow,
 };
@@ -266,12 +267,12 @@ async fn handler_duration_and_in_flight_are_reported_per_identity() {
     assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 0"#));
 }
 
-fn count_queued(_payload: Bytes, _app: AppCtx) -> OnFut {
+fn count_queued(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
     QUEUED_CALLS.fetch_add(1, SeqCst);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
-fn hang(_payload: Bytes, _app: AppCtx) -> OnFut {
+fn hang(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
     HANG_STARTED.store(true, SeqCst);
     Box::pin(std::future::pending())
 }
@@ -279,6 +280,7 @@ fn hang(_payload: Bytes, _app: AppCtx) -> OnFut {
 static QUEUED: EventOn = EventOn {
     identity: "event::abandon::queued",
     version: TEST_VERSION,
+    handler: "kxed_event::tests::handler",
     delivery: OnDelivery::EachProcess,
     call: count_queued,
 };
@@ -286,6 +288,7 @@ static QUEUED: EventOn = EventOn {
 static HANG: EventOn = EventOn {
     identity: "event::abandon::hang",
     version: TEST_VERSION,
+    handler: "kxed_event::tests::handler",
     delivery: OnDelivery::EachProcess,
     call: hang,
 };

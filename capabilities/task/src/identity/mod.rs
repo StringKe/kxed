@@ -6,8 +6,8 @@ pub use affinity::{
     TaskAffinity, AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
 };
 pub use key::{ChildKey, TaskKeyError, MAX_TASK_KEY_BYTES};
-pub use kind::kind_of;
-pub(crate) use kind::RESERVED_TASK_KIND_MAX;
+pub use kind::key_of;
+pub(crate) use kind::RESERVED_TASK_KEY_MAX;
 
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;

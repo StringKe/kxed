@@ -1,7 +1,6 @@
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapContext, MapReduceTask, NormalTask,
-    ReduceContext, TaskContext, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSettings,
-    TaskSpec,
+    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapReduceTask, NormalTask, ReduceCtx,
+    TaskCtx, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +12,7 @@ struct IdProbe;
 impl TaskSpec for IdProbe {
     type Output = String;
     type Error = String;
-    const KIND: u16 = 46_001;
+    const KEY: u64 = 46_001;
     const IDENTITY: &'static str = "test.id-probe";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -22,7 +21,7 @@ impl TaskSpec for IdProbe {
 }
 
 impl NormalTask for IdProbe {
-    async fn run(self, context: TaskContext) -> Result<String, String> {
+    async fn run(self, context: &TaskCtx) -> Result<String, String> {
         Ok(context.id().to_string())
     }
 }
@@ -33,7 +32,7 @@ struct IdMap(u32);
 impl TaskSpec for IdMap {
     type Output = Vec<String>;
     type Error = String;
-    const KIND: u16 = 46_002;
+    const KEY: u64 = 46_002;
     const IDENTITY: &'static str = "test.id-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -44,7 +43,7 @@ impl TaskSpec for IdMap {
 impl MapReduceTask for IdMap {
     type Child = IdProbe;
 
-    async fn map(&mut self, context: MapContext<IdProbe>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<IdProbe>) -> Result<(), String> {
         for ordinal in 0..self.0 {
             context
                 .emit(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
@@ -56,7 +55,7 @@ impl MapReduceTask for IdMap {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<IdProbe>>,
+        context: &ReduceCtx<ChildOutcomeOf<IdProbe>>,
     ) -> Result<Vec<String>, String> {
         let mut ids = Vec::new();
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {

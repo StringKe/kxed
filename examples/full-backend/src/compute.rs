@@ -27,14 +27,7 @@ struct ComputeResult {
     pids: usize,
 }
 
-#[task(
-    mode = "normal",
-    output = ComputeOutput,
-    error = String,
-    max_input = 256,
-    max_result = 256,
-    kind = 6102
-)]
+#[task(output = ComputeOutput, max_input = 256, max_result = 256)]
 #[derive(Debug)]
 struct ComputeChild {
     sequence: usize,
@@ -42,7 +35,7 @@ struct ComputeChild {
 }
 
 impl NormalTask for ComputeChild {
-    async fn run(self, _: TaskContext) -> std::result::Result<ComputeOutput, String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<ComputeOutput, AppErr> {
         tokio::time::sleep(MAPPER_DELAY).await;
         Ok(ComputeOutput {
             sequence: self.sequence,
@@ -55,14 +48,7 @@ impl NormalTask for ComputeChild {
     }
 }
 
-#[task(
-    mode = "map",
-    child = ComputeChild,
-    error = String,
-    max_input = 8192,
-    max_result = 256,
-    kind = 6103
-)]
+#[task(child = ComputeChild, max_input = 8192, max_result = 256)]
 struct ComputeFanout {
     text: String,
 }
@@ -70,19 +56,16 @@ struct ComputeFanout {
 impl MapTask for ComputeFanout {
     type Child = ComputeChild;
 
-    async fn map(self, context: MapContext<Self::Child>) -> std::result::Result<(), String> {
-        emit_partitions(&context, &self.text).await
+    async fn map(self, ctx: &MapCtx<Self::Child>) -> std::result::Result<(), AppErr> {
+        emit_partitions(ctx, &self.text).await
     }
 }
 
 #[task(
-    mode = "map_reduce",
     child = ComputeChild,
     output = ComputeResult,
-    error = String,
     max_input = 8192,
-    max_result = 8192,
-    kind = 6104
+    max_result = 8192
 )]
 struct ComputeJob {
     text: String,
@@ -91,17 +74,17 @@ struct ComputeJob {
 impl MapReduceTask for ComputeJob {
     type Child = ComputeChild;
 
-    async fn map(&mut self, context: MapContext<Self::Child>) -> std::result::Result<(), String> {
-        emit_partitions(&context, &self.text).await
+    async fn map(&mut self, ctx: &MapCtx<Self::Child>) -> std::result::Result<(), AppErr> {
+        emit_partitions(ctx, &self.text).await
     }
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<Self::Child>>,
-    ) -> std::result::Result<ComputeResult, String> {
+        ctx: &ReduceCtx<ChildOutcomeOf<Self::Child>>,
+    ) -> std::result::Result<ComputeResult, AppErr> {
         let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
         let mut pids = BTreeSet::new();
-        while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+        while let Some(child) = ctx.next().await.map_err(AppErr::internal)? {
             match child.outcome.as_ref() {
                 TaskOutcome::Succeeded(output) => {
                     pids.insert(output.pid);
@@ -110,7 +93,7 @@ impl MapReduceTask for ComputeJob {
                     }
                     slots[output.sequence] = Some(output.clone());
                 }
-                other => return Err(format!("compute child failed: {other:?}")),
+                other => return Err(AppErr::internal(format!("compute child failed: {other:?}"))),
             }
         }
         let mut text = String::new();
@@ -157,19 +140,16 @@ pub(super) async fn compute_report(
 }
 
 async fn emit_partitions(
-    context: &MapContext<ComputeChild>,
+    ctx: &MapCtx<ComputeChild>,
     text: &str,
-) -> std::result::Result<(), String> {
+) -> std::result::Result<(), AppErr> {
     let mut children = Vec::with_capacity(MIN_PARTITIONS);
-    for child in partitions(text).map_err(|error| error.to_string())? {
-        let key = ChildKey::new(child.sequence.to_string()).map_err(|error| error.to_string())?;
+    for child in partitions(text)? {
+        let key = ChildKey::new(child.sequence.to_string()).map_err(AppErr::internal)?;
         children.push((key, child));
     }
-    context
-        .emit_all(children)
-        .await
-        .map_err(|error| error.to_string())?;
-    context.seal().await.map_err(|error| error.to_string())
+    ctx.emit_all(children).await.map_err(AppErr::internal)?;
+    ctx.seal().await.map_err(AppErr::internal)
 }
 
 /// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。

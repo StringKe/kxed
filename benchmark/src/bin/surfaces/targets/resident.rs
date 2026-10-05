@@ -21,18 +21,18 @@ struct Counter {
 
 #[kxed::resident(
     namespace = "kxed.surfaces.counter",
-    messages = [Bump => Count],
     error = CounterError,
     max_call = 64,
     max_reply = 64,
     idle = "0s",
 )]
 impl kxed::Resident for Counter {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, CounterError> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, CounterError> {
         Ok(Counter { value: 0 })
     }
 }
 
+#[kxed::handles]
 impl kxed::Handles<Bump> for Counter {
     type Reply = Count;
 

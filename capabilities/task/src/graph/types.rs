@@ -74,7 +74,7 @@ pub(crate) struct ReducerJob {
 pub(crate) struct ChildWork {
     pub id: ChildId,
     pub key: ChildKey,
-    pub kind: u16,
+    pub kind: u64,
     pub version: u32,
     pub runner: Arc<dyn ErasedRunner>,
     pub payload: Bytes,

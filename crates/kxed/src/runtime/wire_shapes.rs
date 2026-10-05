@@ -1,15 +1,13 @@
-use crate::DispatchReg;
 use kxed_core::{fnv1a64, wire_shapes, WireShape, WireSurface};
 use std::collections::BTreeMap;
 
-/// `#[dispatch]` 用自己的 Fabric kind 作 id，由 Fabric 在发送与入站时直接执行；
-/// Task、Event、Resident 共用 Fabric kind，按 (surface, identity, version) 落在宿主命名空间，
-/// 最高字节放 surface，保证落在 `u16::MAX` 之上且各面互不重叠。
+/// 各面都共用 Fabric kind，按 (surface, identity, version) 落在宿主命名空间，
+/// 最高字节放 surface，保证落在 `u16::MAX` 之上且各面互不重叠；接收侧按这个 id 比对对端形状。
 pub(crate) fn declared() -> Vec<kxed_fabric::WireShape> {
     let mut table = BTreeMap::new();
     for shape in wire_shapes() {
-        let Some(id) = shape_id(shape) else { continue };
-        table.entry(id).or_insert(shape.shape);
+        let id = shape_id(shape);
+        table.entry(id).or_insert_with(|| effective_shape(shape));
     }
     table
         .into_iter()
@@ -22,14 +20,16 @@ pub(crate) fn host_id(surface: WireSurface, identity: &str, version: u32) -> u64
     ((surface as u64) << 56) | (digest & 0x00FF_FFFF_FFFF_FFFF)
 }
 
-fn shape_id(shape: &WireShape) -> Option<u64> {
+/// Resident 的消息由各自的 `#[handles]` 登记，宏展开 `#[resident]` 时还看不到，形状在这里按命名空间拼上消息表。
+fn effective_shape(shape: &WireShape) -> u64 {
     match shape.surface {
-        WireSurface::Dispatch => inventory::iter::<DispatchReg>
-            .into_iter()
-            .find(|reg| reg.name == shape.identity && reg.version == shape.version)
-            .map(|reg| u64::from(reg.kind)),
-        surface => Some(host_id(surface, shape.identity, shape.version)),
+        WireSurface::Resident => kxed_resident::resident_wire_shape(shape.identity, shape.shape),
+        _ => shape.shape,
     }
+}
+
+fn shape_id(shape: &WireShape) -> u64 {
+    host_id(shape.surface, shape.identity, shape.version)
 }
 
 #[cfg(test)]

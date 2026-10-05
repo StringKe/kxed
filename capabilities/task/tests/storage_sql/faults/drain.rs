@@ -6,7 +6,7 @@ use crate::support::DatabaseFixture;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
     TaskPlugin, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -21,7 +21,7 @@ struct Gated;
 impl TaskSpec for Gated {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_340;
+    const KEY: u64 = 44_340;
     const IDENTITY: &'static str = "test.stored-gated";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -32,7 +32,7 @@ impl TaskSpec for Gated {
 impl MapTask for Gated {
     type Child = Probe;
 
-    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
         for child in 0..3 {
             let probe = Probe {
                 wait: true,

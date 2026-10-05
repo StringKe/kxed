@@ -28,13 +28,13 @@ impl Resident for Gated {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.callback-gated";
-    const KIND: u16 = 40_821;
+    const KEY: u64 = 40_821;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         let gates = ctx.app().state::<Gates>().unwrap();
         gates.pass().await;
         Ok(Self(gates))
@@ -123,13 +123,13 @@ impl Resident for Panicking {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.callback-panicking";
-    const KIND: u16 = 40_822;
+    const KEY: u64 = 40_822;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Panicking)
     }
 

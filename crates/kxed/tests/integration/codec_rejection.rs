@@ -44,11 +44,11 @@ async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
 #[test]
 fn prefixed_encoding_keeps_codec_and_size_rejections_distinct() {
     assert_eq!(
-        kxed::postcard_bytes_prefixed(&InvalidEvent { value: 1 }, b"tag"),
+        kxed::__private::postcard_bytes_prefixed(&InvalidEvent { value: 1 }, b"tag"),
         Err(Reject::Encode)
     );
     assert_eq!(
-        kxed::postcard_bytes_prefixed(&1_u8, &vec![0; kxed::limits::MAX_TCP_PAYLOAD]),
+        kxed::__private::postcard_bytes_prefixed(&1_u8, &vec![0; kxed::limits::MAX_TCP_PAYLOAD]),
         Err(Reject::TooLarge)
     );
 }

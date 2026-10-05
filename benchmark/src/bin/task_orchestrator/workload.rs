@@ -20,13 +20,13 @@ pub struct Measurement {
     pub phases: Vec<[u64; 4]>,
 }
 
-#[task(mode = "normal", output = (u64, u64, u32, u64, u64), error = String, max_input = 64, max_result = 64, kind = 62_010)]
+#[task(mode = "normal", output = (u64, u64, u32, u64, u64), error = String, max_input = 64, max_result = 64)]
 pub struct Compute {
     sequence: u64,
 }
 
 impl NormalTask for Compute {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, String> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, String> {
         let started = now_micros();
         let value = kxed_bench::cpu::run(self.sequence).await;
         Ok((
@@ -39,7 +39,7 @@ impl NormalTask for Compute {
     }
 }
 
-#[task(mode = "map_reduce", child = Compute, output = (u64, Vec<(u32, u64)>), error = String, max_input = 64, max_result = 4096, kind = 62_011)]
+#[task(mode = "map_reduce", child = Compute, output = (u64, Vec<(u32, u64)>), error = String, max_input = 64, max_result = 4096)]
 pub struct Fold {
     first: u64,
 }
@@ -47,7 +47,7 @@ pub struct Fold {
 impl MapReduceTask for Fold {
     type Child = Compute;
 
-    async fn map(&mut self, context: MapContext<Compute>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Compute>) -> Result<(), String> {
         let children = (self.first..self.first + CHILDREN)
             .map(|sequence| {
                 let key = ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?;
@@ -72,7 +72,7 @@ impl MapReduceTask for Fold {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<Compute>>,
+        context: &ReduceCtx<ChildOutcomeOf<Compute>>,
     ) -> Result<Self::Output, String> {
         let mut expected = self.first;
         let mut checksum = 0_u64;

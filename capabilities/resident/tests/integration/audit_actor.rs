@@ -22,13 +22,13 @@ impl Resident for Recorder {
     type Reply = Touch;
     type Error = String;
     const NAMESPACE: &'static str = "kxed.resident.tests.audit-actor";
-    const KIND: u16 = 41_500;
+    const KEY: u64 = 41_500;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         SEEN.lock().unwrap().push(("activate", current_actor()));
         Ok(Recorder)
     }

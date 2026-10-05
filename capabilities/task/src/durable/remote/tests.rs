@@ -4,7 +4,7 @@ use kxed_core::audit::{Actor, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 
 fn request() -> RemoteExecuteRequest {
     RemoteExecuteRequest {
-        kind: u16::MAX,
+        kind: u64::MAX,
         identity: "x".repeat(256),
         version: u32::MAX,
         task_id: TaskId::from_bytes([255; 16]),
@@ -204,7 +204,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
     ];
     let identity = (
         "\\PC{1,32}",
-        any::<u16>(),
+        any::<u64>(),
         any::<u32>(),
         any::<[u8; 16]>(),
         any::<u32>(),

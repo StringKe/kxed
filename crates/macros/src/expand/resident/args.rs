@@ -1,37 +1,21 @@
-use crate::support::wire::parse_kind;
+use crate::support::wire::removed_kind;
 use crate::support::{parse_integer, parse_version, set_once};
 use proc_macro::TokenStream;
 use syn::ext::IdentExt;
-use syn::parse::Parse;
 use syn::{LitStr, Type};
-
-/// `messages = [Message => Reply, ..]` 的一项。
-pub(super) struct MessageArm {
-    pub(super) message: Type,
-    pub(super) reply: Type,
-}
-
-impl syn::parse::Parse for MessageArm {
-    fn parse(input: syn::parse::ParseStream<'_>) -> syn::Result<Self> {
-        let message = input.parse()?;
-        input.parse::<syn::Token![=>]>()?;
-        let reply = input.parse()?;
-        Ok(Self { message, reply })
-    }
-}
 
 #[derive(Default)]
 pub(super) struct Arguments {
     pub(super) namespace: Option<LitStr>,
-    pub(super) messages: Option<Vec<MessageArm>>,
     pub(super) error: Option<Type>,
     pub(super) max_call: Option<usize>,
     pub(super) max_reply: Option<usize>,
     pub(super) idle: Option<LitStr>,
     pub(super) tick: Option<LitStr>,
     pub(super) version: Option<u32>,
-    pub(super) kind: Option<u16>,
 }
+
+const MESSAGES_REMOVED: &str = "#[resident] no longer lists messages; annotate each `impl Handles<Message> for Type` with #[kxed::handles]";
 
 pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let mut arguments = Arguments::default();
@@ -39,19 +23,11 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         if meta.path.is_ident("namespace") {
             let value = meta.value()?.parse()?;
             set_once("resident", &mut arguments.namespace, value, &meta)
-        } else if meta.path.is_ident("messages") {
-            let value = meta.value()?;
-            let content;
-            syn::bracketed!(content in value);
-            let arms = content.parse_terminated(MessageArm::parse, syn::Token![,])?;
-            set_once(
-                "resident",
-                &mut arguments.messages,
-                arms.into_iter().collect(),
-                &meta,
-            )
-        } else if meta.path.is_ident("call") || meta.path.is_ident("reply") {
-            Err(meta.error("#[resident] takes messages instead of call and reply; use messages = [Message => Reply, ..] and implement Handles<Message>"))
+        } else if meta.path.is_ident("messages")
+            || meta.path.is_ident("call")
+            || meta.path.is_ident("reply")
+        {
+            Err(meta.error(MESSAGES_REMOVED))
         } else if meta.path.is_ident("error") {
             let value = meta.value()?.parse()?;
             set_once("resident", &mut arguments.error, value, &meta)
@@ -71,10 +47,9 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_version("resident", &meta)?;
             set_once("resident", &mut arguments.version, value, &meta)
         } else if meta.path.is_ident("kind") {
-            let value = parse_kind("resident", &meta)?;
-            set_once("resident", &mut arguments.kind, value, &meta)
+            Err(removed_kind("resident", &meta))
         } else {
-            Err(meta.error("unsupported #[resident] argument; expected namespace, messages, error, max_call, max_reply, idle, tick, version or kind"))
+            Err(meta.error("unsupported #[resident] argument; expected namespace, error, max_call, max_reply, idle, tick or version"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;

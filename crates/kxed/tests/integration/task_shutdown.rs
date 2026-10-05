@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions};
+use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskCtx, TaskOptions};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,11 +56,11 @@ impl Drop for ActiveTask {
     }
 }
 
-#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128, kind = 63008)]
+#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128)]
 struct UsesService;
 
 impl NormalTask for UsesService {
-    async fn run(self, ctx: TaskContext) -> Result<u32, String> {
+    async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         let service = ctx.app().state::<Service>().unwrap();
         service.observed.active.fetch_add(1, Ordering::AcqRel);
         let _active = ActiveTask(service.observed.clone());

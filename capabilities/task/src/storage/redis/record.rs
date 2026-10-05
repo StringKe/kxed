@@ -9,11 +9,26 @@ use fred::types::Value;
 use kxed_core::audit::ActorIdKind;
 use serde::{Deserialize, Serialize};
 
+/// Task 键是 64 位整数，Lua 的 cjson 把 JSON 数字解成 double，改写记录时会丢精度；与 `due`、`generation` 一样按十进制文本存。
+pub(super) mod key_text {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(key: &u64, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(key)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u64, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Record {
     pub format: u8,
     pub id: String,
-    pub kind: u16,
+    #[serde(with = "key_text")]
+    pub kind: u64,
     pub identity: String,
     pub version: u32,
     pub type_hash: String,

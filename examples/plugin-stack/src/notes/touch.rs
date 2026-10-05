@@ -2,23 +2,16 @@ use super::entity;
 use kxed::prelude::*;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, DatabaseConnection, IntoActiveModel};
 
-/// 写入发生在 Task handler 内：runtime 以提交时的操作者（`TaskContext::actor()`）为作用域运行 handler，
+/// 写入发生在 Task handler 内：runtime 以提交时的操作者（`TaskCtx::actor()`）为作用域运行 handler，
 /// `before_save` 因此把 updated_* 记为发起请求的用户，而不是领取任务的 scheduler。
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 256,
-    kind = 7100
-)]
+#[task(output = (), error = String, max_input = 64, max_result = 256)]
 pub(crate) struct TouchNote {
     pub(crate) id: i64,
 }
 
 impl NormalTask for TouchNote {
-    async fn run(self, context: TaskContext) -> Result<(), String> {
-        let db = context
+    async fn run(self, ctx: &TaskCtx) -> Result<(), String> {
+        let db = ctx
             .app()
             .state::<DatabaseConnection>()
             .ok_or_else(|| "database unavailable".to_owned())?;

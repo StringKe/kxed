@@ -104,20 +104,22 @@ fn parse_args(attr: TokenStream) -> syn::Result<EventArgs> {
     Ok(args)
 }
 
+const ON_SIGNATURE: &str = "#[on(Event)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Event)` or `async fn handler(event: Event)`";
+
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
         Ok(path) => path,
         Err(error) => return error,
     };
     let event = &capability.tokens;
-    let (ev, once) = match parse_on_args(attr) {
+    let (ev, delivery) = match parse_on_args(attr) {
         Ok(args) => args,
         Err(error) => return error.to_compile_error().into(),
     };
-    let delivery = if once {
-        quote!(#event::OnDelivery::Once)
-    } else {
-        quote!(#event::OnDelivery::EachProcess)
+    let delivery = match delivery {
+        Delivery::EachProcess => quote!(#event::OnDelivery::EachProcess),
+        Delivery::Once => quote!(#event::OnDelivery::Once),
+        Delivery::Durable => quote!(#event::OnDelivery::Durable),
     };
     let input = parse_macro_input!(item as ItemFn);
     if input.sig.asyncness.is_none() {
@@ -136,43 +138,70 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
             .iter()
             .any(|argument| !matches!(argument, FnArg::Typed(_)))
     {
-        return syn::Error::new_spanned(
-            &input.sig.inputs,
-            "#[on(Event)] takes the event and an optional AppCtx: `async fn handler(event: Event)` or `async fn handler(event: Event, ctx: AppCtx)`",
-        )
-        .to_compile_error()
-        .into();
+        return syn::Error::new_spanned(&input.sig.inputs, ON_SIGNATURE)
+            .to_compile_error()
+            .into();
+    }
+    if arguments == 2 {
+        if let Some(FnArg::Typed(first)) = input.sig.inputs.first() {
+            if !matches!(&*first.ty, syn::Type::Reference(reference) if reference.mutability.is_none())
+            {
+                return syn::Error::new_spanned(&first.ty, ON_SIGNATURE)
+                    .to_compile_error()
+                    .into();
+            }
+        }
     }
     let returns_unit = match &input.sig.output {
         syn::ReturnType::Default => true,
-        syn::ReturnType::Type(_, output) => {
-            matches!(&**output, syn::Type::Tuple(tuple) if tuple.elems.is_empty())
-        }
+        syn::ReturnType::Type(_, output) => match &**output {
+            syn::Type::Tuple(tuple) if tuple.elems.is_empty() => true,
+            syn::Type::Path(path)
+                if path
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|segment| segment.ident == "Result") =>
+            {
+                false
+            }
+            other => {
+                return syn::Error::new_spanned(
+                    other,
+                    "#[on(Event)] handler must return `()` or `Result<(), E>`",
+                )
+                .to_compile_error()
+                .into();
+            }
+        },
     };
-    if !returns_unit {
-        return syn::Error::new_spanned(
-            &input.sig.output,
-            "#[on(Event)] handler must return `()`; omit the return type or use `-> ()`",
-        )
-        .to_compile_error()
-        .into();
-    }
     let fname = &input.sig.ident;
     let reg_fn = format_ident!("__kxed_on_{}", fname.unraw(), span = fname.span());
-    let (ctx_param, call) = if arguments == 2 {
-        (quote!(__kxed_ctx), quote!(#fname(event, __kxed_ctx).await))
+    let call = if arguments == 2 {
+        quote!(#fname(__kxed_ctx, event).await)
     } else {
-        (quote!(_), quote!(#fname(event).await))
+        quote!(#fname(event).await)
+    };
+    // 返回 `Result` 的 handler 把 `Err` 报告为 `Failed`，durable 订阅据此重试；返回 `()` 的总是 `Handled`。
+    let outcome = if returns_unit {
+        quote! {{ #call; #event::EventOnOutcome::Handled }}
+    } else {
+        quote! {
+            match #call {
+                ::core::result::Result::Ok(()) => #event::EventOnOutcome::Handled,
+                ::core::result::Result::Err(error) => {
+                    #event::EventOnOutcome::Failed(::std::string::ToString::to_string(&error))
+                }
+            }
+        }
     };
     let expanded = quote! {
         #input
-        fn #reg_fn(bytes: #event::Bytes, #ctx_param: #event::__AppCtx) -> #event::OnFut {
+        fn #reg_fn<'a>(bytes: #event::Bytes, __kxed_ctx: &'a #event::__AppCtx) -> #event::OnFut<'a> {
             Box::pin(async move {
+                let _ = __kxed_ctx;
                 match #event::postcard_from::<#ev>(&bytes) {
-                    Some(event) => {
-                        #call;
-                        #event::EventOnOutcome::Handled
-                    }
+                    Some(event) => #outcome,
                     None => #event::EventOnOutcome::DecodeRejected,
                 }
             })
@@ -181,6 +210,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
             #event::EventOn {
                 identity: <#ev as #event::Event>::IDENTITY,
                 version: <#ev as #event::Event>::VERSION,
+                handler: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#fname)),
                 delivery: #delivery,
                 call: #reg_fn,
             }
@@ -189,32 +219,49 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expanded.into()
 }
 
-/// `#[on(Event)]` 或 `#[on(Event, once)]`；事件路径先按 `Path` 解析，非标识符的诊断与单参数形式一致。
-fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, bool)> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Delivery {
+    EachProcess,
+    Once,
+    Durable,
+}
+
+/// `#[on(Event)]`、`#[on(Event, once)]` 或 `#[on(Event, durable)]`；事件路径先按 `Path` 解析，非标识符的诊断与单参数形式一致。
+fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, Delivery)> {
     let parser = |input: syn::parse::ParseStream| {
         let event: syn::Path = input.parse()?;
-        let mut once = false;
+        let mut delivery = Delivery::EachProcess;
         while !input.is_empty() {
             input.parse::<syn::Token![,]>()?;
             if input.is_empty() {
                 break;
             }
             let argument = input.call(syn::Ident::parse_any)?;
-            if argument != "once" {
+            let requested = match argument.to_string().as_str() {
+                "once" => Delivery::Once,
+                "durable" => Delivery::Durable,
+                _ => {
+                    return Err(syn::Error::new(
+                        argument.span(),
+                        "unsupported #[on] argument; expected `once` or `durable`",
+                    ))
+                }
+            };
+            if delivery == requested {
                 return Err(syn::Error::new(
                     argument.span(),
-                    "unsupported #[on] argument; expected `once`",
+                    format!("duplicate #[on] argument `{argument}`"),
                 ));
             }
-            if once {
+            if delivery != Delivery::EachProcess {
                 return Err(syn::Error::new(
                     argument.span(),
-                    "duplicate #[on] argument `once`",
+                    "`once` and `durable` are mutually exclusive",
                 ));
             }
-            once = true;
+            delivery = requested;
         }
-        Ok((event, once))
+        Ok((event, delivery))
     };
     syn::parse::Parser::parse(parser, attr)
 }

@@ -18,20 +18,13 @@ struct PreludeSerde {
     value: u32,
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 5000
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 struct Work {
     value: u32,
 }
 
 impl NormalTask for Work {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
         Ok(())
     }
 }
@@ -51,14 +44,20 @@ async fn scale(ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
 async fn observe(_event: Ping) -> () {}
 
 #[on(Ping)]
-async fn observe_with_context(_event: Ping, _ctx: AppCtx) {}
+async fn observe_with_context(_ctx: &AppCtx, _event: Ping) {}
+
+/// 返回 `Err` 的投递记为失败结局，durable 订阅据此重试。
+#[on(Ping)]
+async fn observe_fallibly(_event: Ping) -> std::result::Result<(), AppErr> {
+    Ok(())
+}
 
 #[test]
 fn compiles_and_runs() {
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = ctx.emit(Ping { value: 1 });
     let _ = ctx.submit(Work { value: 1 }, TaskOptions::default());
-    let _ = add;
+    let _ = add(&ctx, 1, 2);
     let _ = scale(&ctx, 1);
     let _ = ExplicitSerde { value: 1 };
     let _ = PreludeSerde { value: 1 };

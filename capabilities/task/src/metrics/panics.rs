@@ -44,7 +44,7 @@ impl TaskMetrics {
         stage: PanicStage,
         mode: TaskMode,
         id: TaskId,
-        kind: u16,
+        kind: u64,
         identity: &'static str,
         panic: &CaughtPanic,
     ) {

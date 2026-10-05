@@ -34,13 +34,13 @@ impl Resident for Room {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.notify-room";
-    const KIND: u16 = 41_100;
+    const KEY: u64 = 41_100;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Room)
     }
 
@@ -51,7 +51,7 @@ impl Resident for Room {
 
 inventory::submit! {
     ResidentDecl {
-        kind: Room::KIND,
+        key: Room::KEY,
         namespace: Room::NAMESPACE,
         type_path: concat!(module_path!(), "::Room"),
         version: Room::VERSION,
@@ -122,7 +122,7 @@ fn id_favoring(winner: NodeId, other: NodeId) -> ResidentId {
     unreachable!("HRW must favor the winner for some id")
 }
 
-fn frame(id: &ResidentId, kind: u16, hops: u8) -> Bytes {
+fn frame(id: &ResidentId, kind: u64, hops: u8) -> Bytes {
     let frame = ResidentCallFrame {
         kind,
         version: Room::VERSION,
@@ -186,7 +186,7 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     .await;
 
     let foreign_id = id_favoring(owner_fabric.local_id(), local_fabric.local_id());
-    dispatch_notify(service.clone(), frame(&foreign_id, Room::KIND, 0)).expect("first hop");
+    dispatch_notify(service.clone(), frame(&foreign_id, Room::KEY, 0)).expect("first hop");
     wait_until(
         || !recorder.frames.lock().unwrap().is_empty(),
         Duration::from_secs(10),
@@ -204,7 +204,7 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     .await;
 
     // 第二跳仍然不是 owner：不再转发，丢弃并计数。
-    let relocated = dispatch_notify(service.clone(), frame(&foreign_id, Room::KIND, 1));
+    let relocated = dispatch_notify(service.clone(), frame(&foreign_id, Room::KEY, 1));
     assert!(relocated.is_err());
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.notify_dropped_relocated, 1);

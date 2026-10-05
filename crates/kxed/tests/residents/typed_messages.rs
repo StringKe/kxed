@@ -20,18 +20,18 @@ struct ChatRoom {
 
 #[kxed::resident(
     namespace = "kxed.tests.typed-chat",
-    messages = [Say => u64, Snapshot => RoomSnapshot],
     error = String,
     max_call = 256,
     max_reply = 1024,
     idle = "0s",
 )]
 impl Resident for ChatRoom {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(ChatRoom { lines: Vec::new() })
     }
 }
 
+#[kxed::handles]
 impl Handles<Say> for ChatRoom {
     type Reply = u64;
 
@@ -44,6 +44,7 @@ impl Handles<Say> for ChatRoom {
     }
 }
 
+#[kxed::handles]
 impl Handles<Snapshot> for ChatRoom {
     type Reply = RoomSnapshot;
 

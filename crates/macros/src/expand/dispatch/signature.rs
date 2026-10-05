@@ -1,16 +1,56 @@
 use crate::support::postcard::{reject_self_describing, reject_self_describing_return};
-use syn::spanned::Spanned;
-use syn::{FnArg, Ident, Pat, Signature, Type};
+use quote::ToTokens;
+use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signature, Type};
 
 const MISSING_CONTEXT: &str =
-    "#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx";
+    "#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx";
 
-/// 首参是上下文引用：调用方传自己的 `&AppCtx` 用于选路，函数体内它指执行进程的上下文。
+/// 首参是上下文引用：调用方传任何 `AsRef<AppCtx>` 用于选路，函数体内它指执行进程的上下文。
 /// 其余参数按声明顺序进入 wire payload。
 pub(super) struct DispatchSignature<'a> {
     pub(super) ctx: Ident,
-    pub(super) ctx_ty: &'a Type,
     pub(super) wire: Vec<(Ident, &'a Type)>,
+    /// `Result<T, E>` 的 `T`；返回类型不是字面的 `Result<T, E>` 时为 `None`，本机执行只走 postcard。
+    pub(super) ok: Option<&'a Type>,
+}
+
+/// 只接受字面的 `&AppCtx`：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
+fn is_app_ctx(ty: &Type) -> bool {
+    let Type::Reference(reference) = ty else {
+        return false;
+    };
+    if reference.mutability.is_some() {
+        return false;
+    }
+    let Type::Path(path) = &*reference.elem else {
+        return false;
+    };
+    path.qself.is_none()
+        && path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "AppCtx" && segment.arguments.is_none())
+}
+
+fn ok_type(output: &ReturnType) -> Option<&Type> {
+    let ReturnType::Type(_, ty) = output else {
+        return None;
+    };
+    let Type::Path(path) = &**ty else {
+        return None;
+    };
+    let segment = path.path.segments.last()?;
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    if segment.ident != "Result" || arguments.args.len() != 2 {
+        return None;
+    }
+    match arguments.args.first()? {
+        GenericArgument::Type(ok) => Some(ok),
+        _ => None,
+    }
 }
 
 pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
@@ -59,11 +99,17 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         arguments.push((ident, &*typed.ty));
     }
     let mut arguments = arguments.into_iter();
-    let (ctx, ctx_ty) = match arguments.next() {
-        Some((ident, ty @ Type::Reference(reference))) if reference.mutability.is_none() => {
-            (ident, ty)
+    let ctx = match arguments.next() {
+        Some((ident, ty)) if is_app_ctx(ty) => ident,
+        Some((_, ty)) => {
+            return Err(syn::Error::new_spanned(
+                ty,
+                format!(
+                    "#[dispatch] first parameter must be `&AppCtx`, found `{}`",
+                    ty.to_token_stream().to_string().replace("& ", "&")
+                ),
+            ))
         }
-        Some((_, ty)) => return Err(syn::Error::new(ty.span(), MISSING_CONTEXT)),
         None => return Err(syn::Error::new(sig.ident.span(), MISSING_CONTEXT)),
     };
     let wire: Vec<_> = arguments.collect();
@@ -71,5 +117,9 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         reject_self_describing(ty, "#[dispatch] arguments")?;
     }
     reject_self_describing_return(&sig.output, "#[dispatch] return types")?;
-    Ok(DispatchSignature { ctx, ctx_ty, wire })
+    Ok(DispatchSignature {
+        ctx,
+        wire,
+        ok: ok_type(&sig.output),
+    })
 }

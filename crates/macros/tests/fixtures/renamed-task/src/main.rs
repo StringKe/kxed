@@ -1,26 +1,18 @@
 use task_runtime::{
-    task, NormalTask, TaskContext, TaskDeclaration, TaskOptions, TaskOutcome, TaskSpec,
+    task, NormalTask, TaskCtx, TaskDeclaration, TaskOptions, TaskOutcome, TaskSpec,
 };
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 128,
-    max_result = 128,
-    kind = 62001
-)]
+#[task(output = u32, max_input = 128, max_result = 128)]
 struct RenamedTask(u32);
 
 impl NormalTask for RenamedTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0 + 1)
     }
 }
 
 /// 显式 identity 让持久记录在移动 module 后仍能被认领。
 #[task(
-    mode = "normal",
     output = (),
     error = String,
     max_input = 128,
@@ -30,7 +22,7 @@ impl NormalTask for RenamedTask {
 struct StableTask;
 
 impl NormalTask for StableTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(())
     }
 }
@@ -41,7 +33,7 @@ async fn main() {
     assert!(task_runtime::__inventory::iter::<TaskDeclaration>
         .into_iter()
         .any(|declaration| declaration.identity == "renamed.stable"
-            && declaration.kind == task_runtime::__task_kind_of("renamed.stable")));
+            && declaration.key == task_runtime::key_of("renamed.stable")));
     assert!(task_runtime::__inventory::iter::<task_runtime::__WireShape>
         .into_iter()
         .any(|shape| shape.surface == task_runtime::__WireSurface::Task

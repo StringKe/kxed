@@ -3,7 +3,7 @@
 use bytes::Bytes;
 use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
-    task, App, ConfigLoader, InstanceTrigger, NormalTask, RuntimeConfig, TaskContext, TaskOptions,
+    task, App, ConfigLoader, InstanceTrigger, NormalTask, RuntimeConfig, TaskCtx, TaskOptions,
     TaskOutcome, TaskService, TaskStatus,
 };
 use kxed_fabric::{
@@ -22,13 +22,12 @@ use std::time::Duration;
     output = u32,
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 64101
+    max_result = 64
 )]
 struct RemoteRouteTask(u32);
 
 impl NormalTask for RemoteRouteTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0 + 1)
     }
 }
@@ -254,13 +253,12 @@ static SCHEDULING_ONLY_RAN_LOCALLY: AtomicBool = AtomicBool::new(false);
     output = u32,
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 64102
+    max_result = 64
 )]
 struct SchedulingOnlyTask(u32);
 
 impl NormalTask for SchedulingOnlyTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         SCHEDULING_ONLY_RAN_LOCALLY.store(true, Ordering::Release);
         Ok(self.0)
     }

@@ -189,7 +189,7 @@ struct Stalled;
 impl kxed_fabric::MailboxHandler for Stalled {
     fn on_tell(&self, _envelope: kxed_fabric::Envelope) {}
 
-    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::DispatchFut {
+    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::__private::DispatchFut {
         Box::pin(std::future::pending())
     }
 }

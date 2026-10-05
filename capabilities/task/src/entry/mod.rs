@@ -42,7 +42,7 @@ pub(crate) struct Entry {
     pub id: TaskId,
     /// 接纳时刻，终态时写入 `kxed_task_duration_seconds` 直方图。
     pub admitted_at: Instant,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,
@@ -93,7 +93,7 @@ impl Entry {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: TaskId,
-        kind: u16,
+        kind: u64,
         identity: &'static str,
         version: u32,
         type_id: TypeId,

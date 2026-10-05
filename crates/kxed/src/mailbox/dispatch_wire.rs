@@ -46,31 +46,45 @@ const MISMATCH_REASONS: [&str; 3] = ["decode", "identity", "version"];
 static DISPATCH_SCHEMA_MISMATCH: [AtomicU64; 3] =
     [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
+/// 全部 dispatch 共用一个 Fabric kind，帧头 8 字节小端是函数的 64 位键，其后是信封。
+pub(crate) const DISPATCH_KEY_BYTES: usize = 8;
+
+/// 拆出帧头的键与信封；帧短于键长时返回 `None`。
+pub(crate) fn split_key(frame: &Bytes) -> Option<(u64, Bytes)> {
+    let head: [u8; DISPATCH_KEY_BYTES] = frame.get(..DISPATCH_KEY_BYTES)?.try_into().ok()?;
+    Some((u64::from_le_bytes(head), frame.slice(DISPATCH_KEY_BYTES..)))
+}
+
 /// 信封携带编码时的 `current_actor()`，执行侧据此恢复操作者，本机与远端执行写出同一审计列。
 #[doc(hidden)]
 pub fn dispatch_request_bytes(
+    key: u64,
     identity: &'static str,
     version: u32,
     payload: Bytes,
 ) -> std::result::Result<Bytes, Reject> {
-    crate::postcard_bytes(&DispatchRequestRef {
-        identity,
-        version,
-        payload: &payload,
-        actor: Some(current_actor()),
-    })
+    crate::postcard_bytes_prefixed(
+        &DispatchRequestRef {
+            identity,
+            version,
+            payload: &payload,
+            actor: Some(current_actor()),
+        },
+        &key.to_le_bytes(),
+    )
 }
 
 /// `#[dispatch]` 调用方的编码入口。超出帧上限是 413，类型本身无法用 postcard 编码是 500。
 #[doc(hidden)]
 pub fn dispatch_request<A: Serialize + ?Sized>(
+    key: u64,
     identity: &'static str,
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, DispatchError> {
     let payload = crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, &error))?;
-    dispatch_request_bytes(identity, version, payload).map_err(dispatch_error_from_reject)
+    dispatch_request_bytes(key, identity, version, payload).map_err(dispatch_error_from_reject)
 }
 
 /// 本机选路的参数编码，结局与 `dispatch_request` 的参数编码相同，只是写进复用的缓冲区。

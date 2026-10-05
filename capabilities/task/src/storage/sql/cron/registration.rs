@@ -44,7 +44,7 @@ impl SqlTaskStore {
             schedule.id.to_string().into(),
             const_hex::encode(incarnation).into(),
             FORMAT.into(),
-            i64::from(schedule.task_type.kind).into(),
+            crate::storage::sql::condition::key_column(schedule.task_type.kind).into(),
             schedule.task_type.identity.clone().into(),
             i64::from(schedule.task_type.version).into(),
             schedule.input.to_vec().into(),
@@ -144,7 +144,11 @@ impl SqlTaskStore {
             .cond_where(self.cron_by_id(schedule.id))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(previous)))
             .and_where(Expr::col("format_version").eq(FORMAT))
-            .and_where(Expr::col("kind").eq(i64::from(schedule.task_type.kind)))
+            .and_where(
+                Expr::col("kind").eq(crate::storage::sql::condition::key_column(
+                    schedule.task_type.kind,
+                )),
+            )
             .and_where(Expr::col("identity").eq(schedule.task_type.identity.clone()))
             .and_where(Expr::col("version").eq(i64::from(schedule.task_type.version)))
             .and_where(Expr::col("state").is_in([0_i64, 2_i64]))

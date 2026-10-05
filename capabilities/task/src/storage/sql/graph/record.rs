@@ -45,8 +45,9 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredGraph, TaskStoreError> {
     let definition = GraphDefinition {
         mode,
         child_type: StoredTaskType {
-            kind: u16::try_from(number("child_kind")?)
-                .map_err(|_| TaskStoreError::CorruptRecord)?,
+            kind: crate::storage::sql::condition::key_from_column(
+                row.try_get::<i64>("", "child_kind").map_err(corrupt)?,
+            ),
             identity: row.try_get("", "child_identity").map_err(corrupt)?,
             version: number("child_version")?,
         },

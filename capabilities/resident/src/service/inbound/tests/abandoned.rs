@@ -20,13 +20,13 @@ impl Resident for FirstBlocks {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-first-blocks";
-    const KIND: u16 = 40_506;
+    const KEY: u64 = 40_506;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Self(ctx.app().state::<Probe>().unwrap()))
     }
 

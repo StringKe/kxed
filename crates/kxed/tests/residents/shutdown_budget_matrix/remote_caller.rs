@@ -14,11 +14,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
-const DISPATCH_KIND: u16 = 63241;
 const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "stalled_dispatch");
 const SILENT_ASK_DEADLINE: Duration = Duration::from_secs(60);
 
-#[kxed::dispatch(kind = 63241)]
+#[kxed::dispatch]
 async fn stalled_dispatch(_ctx: &kxed::AppCtx) -> Result<(), AppErr> {
     enter(Phase::Dispatch);
     std::future::pending().await
@@ -84,10 +83,11 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
     let app = running.state::<FabricHandle>().expect("FabricHandle state");
     let target = app.local_id();
     let fabric = boot(app.gossip_advertise().expect("app gossip bound")).await;
-    let payload = kxed::dispatch_request_bytes(
+    let payload = kxed::__private::dispatch_request_bytes(
+        kxed::key_of(DISPATCH_IDENTITY),
         DISPATCH_IDENTITY,
         1,
-        kxed::postcard_bytes(&()).expect("argument encoding"),
+        kxed::__private::postcard_bytes(&()).expect("argument encoding"),
     )
     .expect("dispatch envelope");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -98,7 +98,7 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
             caller
                 .ask(
                     Dest::Node(target),
-                    DISPATCH_KIND,
+                    kxed::__private::DISPATCH_KIND,
                     frame,
                     SILENT_ASK_DEADLINE,
                 )

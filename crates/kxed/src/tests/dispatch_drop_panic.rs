@@ -30,10 +30,16 @@ async fn abandoned_dispatch(
 
 fn abandoned_frame() -> (u16, Bytes) {
     let identity = concat!(env!("CARGO_CRATE_NAME"), "::abandoned_dispatch");
-    let registration = crate::mailbox::dispatch_registration(__task_kind_of(identity))
+    let registration = crate::mailbox::dispatch_registration(crate::key_of(identity))
         .expect("abandoned_dispatch is registered");
-    let frame = crate::dispatch_request(identity, registration.version, &7_u32).expect("frame");
-    (registration.kind, frame)
+    let frame = crate::__private::dispatch_request(
+        registration.key,
+        identity,
+        registration.version,
+        &7_u32,
+    )
+    .expect("frame");
+    (crate::__private::DISPATCH_KIND, frame)
 }
 
 async fn wait_entered() {

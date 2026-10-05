@@ -2,8 +2,8 @@ use crate::support;
 
 use kxed_task::{
     CancelOutcome, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, CronSchedule,
-    InstanceTrigger, NormalTask, ResultReadError, TaskContext, TaskControlError, TaskHandle,
-    TaskMode, TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
+    InstanceTrigger, NormalTask, ResultReadError, TaskControlError, TaskCtx, TaskHandle, TaskMode,
+    TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,7 +23,7 @@ struct TrackedTask;
 impl TaskSpec for TrackedTask {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 46_101;
+    const KEY: u64 = 46_101;
     const IDENTITY: &'static str = "test.owner-failure-tracked";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -32,7 +32,7 @@ impl TaskSpec for TrackedTask {
 }
 
 impl NormalTask for TrackedTask {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         TRACKED_RUNS.fetch_add(1, Ordering::AcqRel);
         TRACKED_STARTED.notify_one();
         std::future::pending::<Result<(), String>>().await
@@ -253,7 +253,7 @@ fn dropping_a_runtime_before_the_scheduler_is_polled_closes_the_service() {
 async fn a_dead_scheduler_closes_remote_execution_admission() {
     let (service, _running) = failed_service(99_013).await;
     let request = kxed_task::RemoteExecuteRequest {
-        kind: <EchoTask as kxed_task::TaskSpec>::KIND,
+        kind: <EchoTask as kxed_task::TaskSpec>::KEY,
         identity: <EchoTask as kxed_task::TaskSpec>::IDENTITY.to_owned(),
         version: <EchoTask as kxed_task::TaskSpec>::VERSION,
         task_id: kxed_task::TaskId::from_bytes([4; 16]),

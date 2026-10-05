@@ -23,13 +23,13 @@ impl Resident for Room {
     type Reply = Pong;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.hosting-room";
-    const KIND: u16 = 40_310;
+    const KEY: u64 = 40_310;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Error> {
         Ok(Room)
     }
 
@@ -42,7 +42,7 @@ impl Resident for Room {
 // plugin 直接返回，交叉校验根本不会执行。
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Room::KIND,
+        key: Room::KEY,
         namespace: Room::NAMESPACE,
         type_path: concat!(module_path!(), "::Room"),
         version: Room::VERSION,

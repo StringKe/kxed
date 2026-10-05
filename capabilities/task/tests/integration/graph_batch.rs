@@ -1,7 +1,7 @@
 use crate::support;
 
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
     TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ struct BatchPlan {
 impl TaskSpec for BatchPlan {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_006;
+    const KEY: u64 = 44_006;
     const IDENTITY: &'static str = "test.batch-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -27,7 +27,7 @@ impl TaskSpec for BatchPlan {
 impl MapTask for BatchPlan {
     type Child = GraphChild;
 
-    async fn map(self, context: MapContext<GraphChild>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<GraphChild>) -> Result<(), String> {
         for (keys, expected) in self.steps {
             let children = keys
                 .iter()

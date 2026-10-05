@@ -17,16 +17,16 @@ pub(crate) type MailboxPermit = OwnedSemaphorePermit;
 /// 一个慢实体占不满它，同一 peer 发往其他实体的 call 不必排在它后面。
 pub(crate) const REMOTE_CALLS_PER_ENTITY: usize = 4;
 
-/// 表内定位一个实体的复合键；`kind` 来自 `Resident::KIND`，与业务 id 一起
+/// 表内定位一个实体的复合键；`kind` 来自 `Resident::KEY`，与业务 id 一起
 /// 区分同一进程里挂载的不同 Resident 类型。
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ResidentKey {
-    pub kind: u16,
+    pub kind: u64,
     pub id: ResidentId,
 }
 
 /// actor 邮箱里的类型擦除消息；实际类型由持有该 slot 的调用方与 actor 任务
-/// 共同决定（都由同一个 `R::KIND` 钉住），downcast 失败即框架不变量被打破。
+/// 共同决定（都由同一个 `R::KEY` 钉住），downcast 失败即框架不变量被打破。
 pub(crate) type ResidentEnvelope = Box<dyn Any + Send>;
 
 /// drain 的关停请求。忙碌的 actor 回到 loop 顶部时先看到的是归属失效，

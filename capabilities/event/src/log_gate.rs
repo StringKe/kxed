@@ -13,6 +13,7 @@ pub(crate) enum RejectLog {
     Frame,
     Version,
     Decode,
+    Failed,
 }
 
 impl RejectLog {
@@ -21,6 +22,7 @@ impl RejectLog {
             Self::Frame => 0,
             Self::Version => 1,
             Self::Decode => 2,
+            Self::Failed => 3,
         }
     }
 }
@@ -31,7 +33,7 @@ struct Entry {
     suppressed: u64,
 }
 
-type Windows = [Mutex<Entry>; 3];
+type Windows = [Mutex<Entry>; 4];
 
 /// 窗口只按本机注册的 identity 预建；远端帧可带任意 identity，未注册的全部共用一组窗口，key 数不随对端增长。
 #[derive(Default)]

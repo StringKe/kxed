@@ -124,7 +124,7 @@ pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> 
 }
 
 pub(super) fn lookup_versioned(
-    kind: u16,
+    kind: u64,
     version: u32,
 ) -> Option<&'static crate::declaration::RegisteredResident> {
     let entry = crate::declaration::lookup(kind)?;
@@ -163,6 +163,10 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
+    // 本机没有这种消息（滚动升级期对端更新）时在冷激活之前拒绝，调用方确认未执行后改投。
+    if !R::accepts(&call) {
+        return ResidentCallReply::NotRegistered;
+    }
     // 与本地路径的过期守卫同一条判定：没人等应答时选路只会冷激活一个用不上的实例。
     if tokio::time::Instant::now() >= deadline {
         return ResidentCallReply::Timeout;
@@ -262,6 +266,9 @@ pub(crate) fn accept_notify<R: Resident>(
     let Ok(call) = wire::decode_bounded::<R::Call>(&call) else {
         return NotifyOutcome::Dropped(NotifyDropReason::Codec);
     };
+    if !R::accepts(&call) {
+        return NotifyOutcome::Dropped(NotifyDropReason::Codec);
+    }
     let (handle, budget) = match service.route::<R>(&id, encoded_len) {
         Ok(RouteTarget::Local(handle, budget)) => (handle, budget),
         Ok(RouteTarget::Foreign(node)) => return NotifyOutcome::Forward(node),

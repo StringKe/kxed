@@ -3,7 +3,7 @@ use crate::graph_service::support::Host;
 use crate::service_support::{settings, settled, until, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapContext, MapReduceTask, ReduceContext, TaskMode,
+    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapReduceTask, ReduceCtx, TaskMode,
     TaskOptions, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ struct GatedGraph;
 impl TaskSpec for GatedGraph {
     type Output = u32;
     type Error = String;
-    const KIND: u16 = 44_320;
+    const KEY: u64 = 44_320;
     const IDENTITY: &'static str = "test.graph-completion-hints";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -27,7 +27,7 @@ impl TaskSpec for GatedGraph {
 impl MapReduceTask for GatedGraph {
     type Child = Probe;
 
-    async fn map(&mut self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
         for ordinal in 0..4 {
             context
                 .emit(
@@ -43,10 +43,7 @@ impl MapReduceTask for GatedGraph {
         context.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        mut context: ReduceContext<ChildOutcomeOf<Probe>>,
-    ) -> Result<u32, String> {
+    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u32, String> {
         let mut count = 0;
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
             if child.child_key.as_str() != count.to_string()

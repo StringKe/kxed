@@ -29,13 +29,13 @@ impl Resident for StuckActivate {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.stuck-activate";
-    const KIND: u16 = 40_819;
+    const KEY: u64 = 40_819;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         let state = ctx.app().state::<ActivatingState>().unwrap();
         let _guard = ActivatingGuard(state.clone());
         state.started.store(true, Ordering::Release);
@@ -114,13 +114,13 @@ impl Resident for Lapsed {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.lapsed-activate";
-    const KIND: u16 = 40_823;
+    const KEY: u64 = 40_823;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         LAPSED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
         Ok(Lapsed)
     }
@@ -178,16 +178,16 @@ impl Resident for Detached {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.detached-ctx";
-    const KIND: u16 = 40_817;
+    const KEY: u64 = 40_817;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         let state = ctx.app().state::<DetachedState>().unwrap();
         state.activations.fetch_add(1, Ordering::SeqCst);
-        *state.ctx.lock().unwrap() = Some(ctx);
+        *state.ctx.lock().unwrap() = Some(ctx.clone());
         Ok(Detached)
     }
 

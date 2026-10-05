@@ -38,20 +38,13 @@ pub(super) struct CancelResponse {
 }
 
 // 取消由 runtime 终止 future，业务无需重复实现取消轮询。
-#[task(
-    mode = "normal",
-    output = u64,
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 6106
-)]
+#[task(output = u64, max_input = 64, max_result = 64)]
 pub(super) struct SleepTask {
     millis: u64,
 }
 
 impl NormalTask for SleepTask {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, AppErr> {
         tokio::time::sleep(Duration::from_millis(self.millis)).await;
         Ok(self.millis)
     }

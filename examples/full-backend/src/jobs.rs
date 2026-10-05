@@ -13,23 +13,15 @@ pub(super) struct DispatchQuery {
     at: Option<bool>,
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 4096,
-    max_result = 4096,
-    kind = 6100
-)]
+#[task(output = (), max_input = 4096, max_result = 4096)]
 pub(super) struct DeliverReport {
     uid: String,
     report: String,
 }
 
 impl NormalTask for DeliverReport {
-    async fn run(self, context: TaskContext) -> std::result::Result<(), String> {
-        context
-            .app()
+    async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
+        ctx.app()
             .push(
                 Uid(Bytes::from(self.uid)),
                 ServerMessage {
@@ -37,28 +29,20 @@ impl NormalTask for DeliverReport {
                     text: self.report,
                 },
             )
-            .await
-            .map_err(|reject| reject.to_string())
+            .await?;
+        Ok(())
     }
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 6101
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 pub(super) struct CronHeartbeat;
 
 impl NormalTask for CronHeartbeat {
-    async fn run(self, ctx: TaskContext) -> std::result::Result<(), String> {
-        ctx.app()
-            .emit(AuditEvent {
-                action: format!("cron:{:?}", ctx.origin()),
-            })
-            .map_err(|reject| reject.to_string())
+    async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
+        ctx.app().emit(AuditEvent {
+            action: format!("cron:{:?}", ctx.origin()),
+        })?;
+        Ok(())
     }
 }
 

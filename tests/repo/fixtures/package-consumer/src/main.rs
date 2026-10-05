@@ -5,18 +5,11 @@ struct Notice {
     value: u32,
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 6000
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 struct Work;
 
 impl NormalTask for Work {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
         Ok(())
     }
 }

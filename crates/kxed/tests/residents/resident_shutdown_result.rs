@@ -44,7 +44,6 @@ struct HeldResident(Arc<Observed>);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-result",
-    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -52,7 +51,7 @@ struct HeldResident(Arc<Observed>);
     version = 1,
 )]
 impl Resident for HeldResident {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         ctx.app()
             .state::<Observed>()
             .map(Self)
@@ -60,6 +59,7 @@ impl Resident for HeldResident {
     }
 }
 
+#[kxed::handles]
 impl kxed::Handles<Unit> for HeldResident {
     type Reply = Unit;
 
@@ -75,7 +75,6 @@ struct SlowResident(Arc<Observed>);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-slow-handle",
-    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -83,7 +82,7 @@ struct SlowResident(Arc<Observed>);
     version = 1,
 )]
 impl Resident for SlowResident {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         ctx.app()
             .state::<Observed>()
             .map(Self)
@@ -95,6 +94,7 @@ impl Resident for SlowResident {
     }
 }
 
+#[kxed::handles]
 impl kxed::Handles<Unit> for SlowResident {
     type Reply = Unit;
 

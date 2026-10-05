@@ -2,7 +2,8 @@
 //! 拒收用 schema 不匹配制造：它与未送达（PeerDead、NoRoute、Closed）走同一段排除与重选，后者的判定由单测覆盖。
 
 use bytes::Bytes;
-use kxed::{dispatch, App, AppErr, ConfigLoader, DispatchReply, RuntimeConfig};
+use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
     NodeId, TaskAdmissionGates,
@@ -14,9 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-const REROUTE_KIND: u16 = 64131;
-
-#[dispatch(kind = 64131)]
+#[dispatch]
 async fn reroute_probe(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
@@ -32,7 +31,7 @@ impl MailboxHandler for Refusing {
     fn on_tell(&self, _envelope: Envelope) {}
 
     fn on_ask(&self, envelope: Envelope) -> Reply {
-        if envelope.kind == REROUTE_KIND {
+        if envelope.kind == DISPATCH_KIND {
             self.hit.store(true, Ordering::SeqCst);
         }
         let refusal = Bytes::from_static(b"dispatch schema mismatch");
@@ -46,7 +45,7 @@ impl MailboxHandler for Answering {
     fn on_tell(&self, _envelope: Envelope) {}
 
     fn on_ask(&self, _envelope: Envelope) -> Reply {
-        let reply = kxed::postcard_bytes(&DispatchReply::<u32, String>::Ok(42));
+        let reply = kxed::__private::postcard_bytes(&DispatchReply::<u32, String>::Ok(42));
         Box::pin(async move { reply.map_err(|_| AskHandlerError::TooLarge) })
     }
 }

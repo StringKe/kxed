@@ -86,7 +86,7 @@ fn encode_frame<R: Resident>(
     let call_bytes = wire::encode_bounded(call, R::MAX_ENCODED_CALL_BYTES)
         .map_err(|_| ResidentCallError::TooLarge)?;
     let frame = ResidentCallFrame {
-        kind: R::KIND,
+        kind: R::KEY,
         version: R::VERSION,
         id: id.clone(),
         call: call_bytes,

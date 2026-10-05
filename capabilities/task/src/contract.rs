@@ -1,4 +1,4 @@
-use crate::{MapChildOutcome, MapContext, MapReport, ReduceContext, TaskContext, TaskMode};
+use crate::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskMode};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -11,8 +11,11 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
 
-    const KIND: u16;
+    /// `IDENTITY` 的 64 位稳定键，持久化记录与远端执行请求按它找 handler。
+    const KEY: u64;
     const IDENTITY: &'static str;
+    /// 改名前的旧 identity；持久化记录或滚动升级中的旧进程用旧 identity 时仍能匹配到本 Task。
+    const ALIASES: &'static [&'static str] = &[];
     const VERSION: u32;
     const MODE: TaskMode;
     const MAX_ENCODED_INPUT_BYTES: usize;
@@ -26,21 +29,21 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
 }
 
-/// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；
+/// 实现方直接写 `async fn run(self, ctx: &TaskCtx) -> Result<..>`；
 /// trait 声明成返回 `impl Future + Send`，Send 由编译器在 impl 处检查。
 /// `#[task]` 声明即注册，提交用 [`AppCtxTasks::submit`](crate::AppCtxTasks::submit)，失败原因见 [`TaskService::submit`](crate::TaskService::submit)。
 /// ```no_run
-/// use kxed_core::AppCtx;
-/// use kxed_task::{task, AppCtxTasks, NormalTask, TaskContext, TaskOptions, TaskOutcome};
+/// use kxed_core::{AppCtx, AppErr};
+/// use kxed_task::{task, AppCtxTasks, NormalTask, TaskCtx, TaskOptions, TaskOutcome};
 ///
-/// #[task(mode = "normal", output = u32, error = String, max_input = 4096, max_result = 64)]
+/// #[task(output = u32, max_input = 4096, max_result = 64)]
 /// struct WordCount {
 ///     text: String,
 /// }
 ///
 /// impl NormalTask for WordCount {
-///     async fn run(self, _context: TaskContext) -> Result<u32, String> {
-///         u32::try_from(self.text.split_whitespace().count()).map_err(|_| "too many words".to_owned())
+///     async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
+///         u32::try_from(self.text.split_whitespace().count()).map_err(AppErr::internal)
 ///     }
 /// }
 ///
@@ -54,10 +57,7 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
 /// # fn main() {}
 /// ```
 pub trait NormalTask: TaskSpec {
-    fn run(
-        self,
-        context: TaskContext,
-    ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
+    fn run(self, ctx: &TaskCtx) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 
     /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
     /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。
@@ -69,10 +69,8 @@ pub trait NormalTask: TaskSpec {
 pub trait MapTask: TaskSpec<Output = MapReport> {
     type Child: NormalTask;
 
-    fn map(
-        self,
-        context: MapContext<Self::Child>,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    fn map(self, ctx: &MapCtx<Self::Child>)
+        -> impl Future<Output = Result<(), Self::Error>> + Send;
 }
 
 /// map 改过的 root 值在 seal 后作为 mapper 完成态检查点持久化，恢复后的 reduce 从它重建，
@@ -82,11 +80,11 @@ pub trait MapReduceTask: TaskSpec {
 
     fn map(
         &mut self,
-        context: MapContext<Self::Child>,
+        ctx: &MapCtx<Self::Child>,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     fn reduce(
         self,
-        context: ReduceContext<ChildOutcomeOf<Self::Child>>,
+        ctx: &ReduceCtx<ChildOutcomeOf<Self::Child>>,
     ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 }

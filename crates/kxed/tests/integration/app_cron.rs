@@ -5,23 +5,23 @@ use std::time::Duration;
 
 static BEATS: AtomicU64 = AtomicU64::new(0);
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, kind = 41_601)]
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
 struct Beat;
 
 impl NormalTask for Beat {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         BEATS.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, kind = 41_602)]
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
 struct Oversized {
     bytes: Vec<u8>,
 }
 
 impl NormalTask for Oversized {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }

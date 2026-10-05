@@ -22,7 +22,7 @@ pub const MAX_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentCallFrame {
-    pub kind: u16,
+    pub kind: u64,
     pub version: u32,
     pub id: ResidentId,
     pub call: Bytes,
@@ -63,7 +63,7 @@ pub enum ResidentCallReply {
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentReleaseFrame {
-    pub kind: u16,
+    pub kind: u64,
     pub id: ResidentId,
 }
 
@@ -189,7 +189,7 @@ mod tests {
     fn call_frame() -> impl Strategy<Value = ResidentCallFrame> {
         let id = "\\PC{1,64}".prop_map(|id| ResidentId::new(id).unwrap());
         (
-            any::<u16>(),
+            any::<u64>(),
             any::<u32>(),
             id,
             bytes(2048),
@@ -262,7 +262,7 @@ mod tests {
             call in call_frame(),
             reply in call_reply(),
             id in "\\PC{1,64}",
-            kind in any::<u16>(),
+            kind in any::<u64>(),
             release in release_reply(),
         ) {
             roundtrips(&call)?;

@@ -45,29 +45,35 @@ pub fn event_json_from_parts(codec: &[u8; 16], body: &[u8]) -> Result<Bytes, Eve
 }
 
 #[doc(hidden)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EventOnOutcome {
     Handled,
     DecodeRejected,
+    /// handler 返回了 `Err`；durable 订阅据此重试，其余订阅只记录。
+    Failed(String),
 }
 
 #[doc(hidden)]
-pub type OnFut = Pin<Box<dyn Future<Output = EventOnOutcome> + Send>>;
-pub type OnCall = fn(Bytes, AppCtx) -> OnFut;
+pub type OnFut<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
+pub type OnCall = for<'a> fn(Bytes, &'a AppCtx) -> OnFut<'a>;
 
 /// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
-/// 远端帧不投递给它，因此副作用次数与进程数无关。
+/// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 同样只在 emit 所在进程登记，
+/// 由 handler 名（`module_path!()::fn`）识别，失败结局按 `Failed` 报告。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnDelivery {
     EachProcess,
     Once,
+    Durable,
 }
 
 #[doc(hidden)]
 pub struct EventOn {
     pub identity: &'static str,
     pub version: u32,
+    /// 声明处的 `module_path!()::fn`；durable 订阅以它作为跨版本稳定的处理者身份。
+    pub handler: &'static str,
     pub delivery: OnDelivery,
     pub call: OnCall,
 }

@@ -1,7 +1,7 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::{
     task, CronCancelOutcome, CronHandle, CronOccurrenceCursor, CronSchedule, CronScheduleError,
-    NormalTask, TaskContext, TaskOptions, TaskService,
+    NormalTask, TaskCtx, TaskOptions, TaskService,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,7 +25,7 @@ pub(super) struct Tick {
 }
 
 impl NormalTask for Tick {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         Ok(self.sequence)
     }
 }

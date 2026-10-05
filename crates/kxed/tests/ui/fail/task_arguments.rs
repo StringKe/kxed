@@ -24,7 +24,7 @@ struct UnsupportedArgument;
 #[task(mode = "stream", output = (), error = String, max_input = 64, max_result = 64)]
 struct UnknownMode;
 
-#[task(mode = "normal", output = (), error = String, max_input = 70000, max_result = 64, kind = 70000)]
+#[task(mode = "normal", output = (), error = String, max_input = -1, max_result = 64)]
 struct InvalidInteger;
 
 #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]

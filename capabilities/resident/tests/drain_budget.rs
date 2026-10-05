@@ -22,13 +22,13 @@ impl Resident for Blocking {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.drain-budget-blocking";
-    const KIND: u16 = 41_722;
+    const KEY: u64 = 41_722;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Blocking)
     }
 
@@ -43,7 +43,7 @@ impl Resident for Blocking {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Blocking::KIND,
+        key: Blocking::KEY,
         namespace: Blocking::NAMESPACE,
         type_path: concat!(module_path!(), "::Blocking"),
         version: Blocking::VERSION,

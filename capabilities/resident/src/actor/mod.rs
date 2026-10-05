@@ -27,7 +27,7 @@ mod tests;
 
 pub(crate) use pending::{mailbox_charge, PendingCall};
 
-/// actor 邮箱里按 `R` 类型化的消息；投递方与消费方由同一个 `R::KIND` 钉在
+/// actor 邮箱里按 `R` 类型化的消息；投递方与消费方由同一个 `R::KEY` 钉在
 /// 同一个 slot 上，因此 downcast 回这个类型总是成功。
 pub(crate) enum Envelope<R: Resident> {
     Call(PendingCall<R>),
@@ -196,7 +196,7 @@ async fn run_activate<R: Resident>(
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
     let activating = timeout(
         deadline,
-        catch_handler_panic("resident", async { R::activate(ctx).await }),
+        catch_handler_panic("resident", async { R::activate(&ctx).await }),
     );
     let token = guard.token();
     let outcome = tokio::select! {

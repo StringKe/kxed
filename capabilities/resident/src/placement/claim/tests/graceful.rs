@@ -30,13 +30,13 @@ impl Resident for Lobby {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.graceful-handover";
-    const KIND: u16 = 40_950;
+    const KEY: u64 = 40_950;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Lobby)
     }
 
@@ -47,7 +47,7 @@ impl Resident for Lobby {
 
 inventory::submit! {
     ResidentDecl {
-        kind: Lobby::KIND,
+        key: Lobby::KEY,
         namespace: Lobby::NAMESPACE,
         type_path: concat!(module_path!(), "::Lobby"),
         version: Lobby::VERSION,

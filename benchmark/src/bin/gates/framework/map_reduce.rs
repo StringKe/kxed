@@ -34,14 +34,14 @@ impl Drop for MapperGuard {
     }
 }
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64, kind = 61_002)]
+#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
 struct Partition {
     root: usize,
     value: u64,
 }
 
 impl NormalTask for Partition {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _guard = MapperGuard::enter(self.root);
         tokio::time::sleep(Duration::from_millis(10)).await;
         MAPPERS_COMPLETED.fetch_add(1, Ordering::Release);
@@ -49,7 +49,7 @@ impl NormalTask for Partition {
     }
 }
 
-#[task(mode = "map_reduce", child = Partition, output = u64, error = String, max_input = 64, max_result = 64, kind = 61_003)]
+#[task(mode = "map_reduce", child = Partition, output = u64, error = String, max_input = 64, max_result = 64)]
 struct Sum {
     root: usize,
 }
@@ -57,7 +57,7 @@ struct Sum {
 impl MapReduceTask for Sum {
     type Child = Partition;
 
-    async fn map(&mut self, context: MapContext<Partition>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Partition>) -> Result<(), String> {
         for value in 0..PARTITIONS_PER_OPERATION as u64 {
             let key = ChildKey::new(value.to_string()).map_err(|error| error.to_string())?;
             context
@@ -74,10 +74,7 @@ impl MapReduceTask for Sum {
         context.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        mut context: ReduceContext<ChildOutcomeOf<Partition>>,
-    ) -> Result<u64, String> {
+    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<Partition>>) -> Result<u64, String> {
         let mut count = 0;
         let mut sum = 0;
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {

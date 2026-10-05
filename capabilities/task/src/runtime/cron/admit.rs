@@ -16,7 +16,7 @@ use std::time::Duration;
 pub(crate) struct CronTemplateSnapshot {
     pub id: CronScheduleId,
     pub incarnation: u64,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub expression: Arc<str>,
@@ -59,7 +59,7 @@ impl CronRuntime {
 /// 因此不需要（也不能）在 wire 上传 id，否则伪造的 id 会绕过内容派生这一保证。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct CronAdmitRequest {
-    pub kind: u16,
+    pub kind: u64,
     pub identity: String,
     pub version: u32,
     pub expression: String,

@@ -1,6 +1,6 @@
 use kxed::{
-    task, AppCtxTasks, ChildKey, CronSchedule, MapContext, MapReduceTask, MapReport, MapTask,
-    NormalTask, ReduceContext, TaskContext, TaskOptions, TaskOutcome, TaskService,
+    task, AppCtxTasks, ChildKey, CronSchedule, MapCtx, MapReduceTask, MapReport, MapTask,
+    NormalTask, ReduceCtx, TaskCtx, TaskOptions, TaskOutcome, TaskService,
 };
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -12,13 +12,12 @@ mod storage;
     output = u32,
     error = String,
     max_input = 128,
-    max_result = 128,
-    kind = 63001
+    max_result = 128
 )]
 struct FacadeTask(u32);
 
 impl NormalTask for FacadeTask {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0 + 1)
     }
 }
@@ -28,13 +27,12 @@ impl NormalTask for FacadeTask {
     output = u32,
     error = String,
     max_input = 128,
-    max_result = 128,
-    kind = 63002
+    max_result = 128
 )]
 struct FacadeChild(u32);
 
 impl NormalTask for FacadeChild {
-    async fn run(self, _: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok(self.0)
     }
 }
@@ -44,15 +42,14 @@ impl NormalTask for FacadeChild {
     child = FacadeChild,
     error = String,
     max_input = 256,
-    max_result = 256,
-    kind = 63003
+    max_result = 256
 )]
 struct FacadeMap(u32);
 
 impl MapTask for FacadeMap {
     type Child = FacadeChild;
 
-    async fn map(self, context: MapContext<Self::Child>) -> Result<(), Self::Error> {
+    async fn map(self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
         context
             .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
@@ -67,15 +64,14 @@ impl MapTask for FacadeMap {
     output = u32,
     error = String,
     max_input = 256,
-    max_result = 256,
-    kind = 63004
+    max_result = 256
 )]
 struct FacadeReduce(u32);
 
 impl MapReduceTask for FacadeReduce {
     type Child = FacadeChild;
 
-    async fn map(&mut self, context: MapContext<Self::Child>) -> Result<(), Self::Error> {
+    async fn map(&mut self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
         context
             .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
@@ -85,7 +81,7 @@ impl MapReduceTask for FacadeReduce {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<kxed::ChildOutcomeOf<Self::Child>>,
+        context: &ReduceCtx<kxed::ChildOutcomeOf<Self::Child>>,
     ) -> Result<Self::Output, Self::Error> {
         let mut total = 0;
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {

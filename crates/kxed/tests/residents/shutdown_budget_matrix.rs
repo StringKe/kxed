@@ -47,7 +47,6 @@ struct Ledger(String);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-budget-matrix",
-    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -55,7 +54,7 @@ struct Ledger(String);
     version = 1,
 )]
 impl Resident for Ledger {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Self(ctx.id().as_str().to_owned()))
     }
 
@@ -64,6 +63,7 @@ impl Resident for Ledger {
     }
 }
 
+#[handles]
 impl Handles<Unit> for Ledger {
     type Reply = Unit;
 
@@ -72,11 +72,11 @@ impl Handles<Unit> for Ledger {
     }
 }
 
-#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128, kind = 63240)]
+#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128)]
 struct Stuck;
 
 impl NormalTask for Stuck {
-    async fn run(self, _ctx: TaskContext) -> Result<u32, String> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<u32, String> {
         enter(Phase::Task);
         std::future::pending().await
     }

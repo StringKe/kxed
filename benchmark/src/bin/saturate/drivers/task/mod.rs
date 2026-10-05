@@ -14,7 +14,7 @@ pub(super) use scheduled::scheduled_queue;
 
 use crate::run::{Outcome, Report};
 use kxed::{
-    task, NormalTask, TaskContext, TaskHandle, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    task, NormalTask, TaskCtx, TaskHandle, TaskOutcome, TaskService, TaskSettings, TaskSpec,
     TaskSubmitError,
 };
 use std::fmt::Debug;
@@ -56,7 +56,7 @@ impl Work {
 }
 
 impl NormalTask for Work {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.lane);
         if self.sleep_ms == 0 {
             tokio::task::yield_now().await;

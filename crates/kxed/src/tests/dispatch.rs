@@ -40,11 +40,7 @@ async fn mapped_dispatch(
     Ok(value * 2)
 }
 
-/// 派生 kind 与 `#[task]` / `#[resident]` 共用同一张 u16 表，碰撞时改函数名会
-/// 连带改掉全部调用点；显式 kind 是唯一不动 API 的补救。
-const PINNED_DISPATCH_KIND: u16 = 60_001;
-
-#[dispatch(kind = 60_001)]
+#[dispatch]
 async fn pinned_dispatch(
     _ctx: &AppCtx,
     value: u32,
@@ -231,13 +227,12 @@ async fn local_dispatch_uses_the_default_deadline_and_cancels_work() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_explicit_dispatch_kind_replaces_the_derived_one() {
+async fn a_dispatch_is_registered_under_the_key_derived_from_its_identity() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
-    let derived = __task_kind_of(concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch"));
-    assert_ne!(derived, PINNED_DISPATCH_KIND);
-    assert!(crate::mailbox::dispatch_registration(derived).is_none());
-    let registration = crate::mailbox::dispatch_registration(PINNED_DISPATCH_KIND)
-        .expect("the explicit kind is the registered one");
+    let key = crate::key_of(concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch"));
+    let registration =
+        crate::mailbox::dispatch_registration(key).expect("the derived key is the registered one");
+    assert_eq!(registration.key, key);
     assert_eq!(
         registration.name,
         concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch")

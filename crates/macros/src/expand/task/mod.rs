@@ -47,11 +47,14 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// 只有决定 wire 形状的参数进入指纹；死信、队列与优先级是执行策略，改动它们不改变已持久化记录的解码。
 fn shape(input: &ItemStruct, arguments: &Arguments) -> u64 {
     let mut body = struct_body(input);
+    let error = match &arguments.error {
+        Some(error) => type_text(Some(error)),
+        None => "AppErr".to_owned(),
+    };
     body.push_str(&format!(
-        "mode={};output={};error={};child={};",
+        "mode={};output={};error={error};child={};",
         arguments.mode.map_or("-", Mode::name),
         type_text(arguments.output.as_ref()),
-        type_text(arguments.error.as_ref()),
         type_text(arguments.child.as_ref()),
     ));
     fingerprint("task", &body)
@@ -64,7 +67,9 @@ fn render(
     shape: u64,
 ) -> proc_macro2::TokenStream {
     let name = &input.ident;
-    let error = arguments.error.expect("defaulted error");
+    let error = arguments
+        .error
+        .map_or_else(|| quote!(#task::__AppErr), |error| quote!(#error));
     let max_input = arguments.max_input.map_or_else(
         || quote!(#task::DEFAULT_TASK_INPUT_BYTES),
         |bytes| quote!(#bytes),
@@ -76,10 +81,7 @@ fn render(
     let version = arguments.version.unwrap_or(1);
     let identity = default_identity(arguments.identity.as_ref(), name);
     let source = declaration_source(name);
-    let kind = arguments
-        .kind
-        .map(|kind| quote!(#kind))
-        .unwrap_or_else(|| quote!(#task::__task_kind_of(#identity)));
+    let aliases = arguments.aliases.unwrap_or_default();
     let dead_letter = arguments.dead_letter.map(|()| {
         quote!(
             const DEAD_LETTER: bool = true;
@@ -138,8 +140,9 @@ fn render(
         impl #task::TaskSpec for #name {
             type Output = #output;
             type Error = #error;
-            const KIND: u16 = #kind;
+            const KEY: u64 = #task::key_of(#identity);
             const IDENTITY: &'static str = #identity;
+            const ALIASES: &'static [&'static str] = &[#(#aliases),*];
             const VERSION: u32 = #version;
             const MODE: #task::TaskMode = #mode;
             const MAX_ENCODED_INPUT_BYTES: usize = #max_input;
@@ -158,8 +161,9 @@ fn render(
 
         #task::__inventory::submit! {
             #task::TaskDeclaration {
-                kind: <#name as #task::TaskSpec>::KIND,
+                key: <#name as #task::TaskSpec>::KEY,
                 identity: <#name as #task::TaskSpec>::IDENTITY,
+                aliases: <#name as #task::TaskSpec>::ALIASES,
                 source: #source,
                 version: <#name as #task::TaskSpec>::VERSION,
                 mode: <#name as #task::TaskSpec>::MODE,

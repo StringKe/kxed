@@ -152,7 +152,7 @@ async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_old
 
     let reply = accept_release::<Fast>(&service, id.clone()).await;
     let key = ResidentKey {
-        kind: Fast::KIND,
+        kind: Fast::KEY,
         id: id.clone(),
     };
     let digest = id.digest::<Fast>();

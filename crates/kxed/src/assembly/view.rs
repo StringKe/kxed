@@ -125,7 +125,7 @@ mod tests {
     use crate::plugin::PluginStopSignal;
     use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
     use kxed_task::{
-        InstanceTrigger, NormalTask, TaskContext, TaskMode, TaskOptions, TaskService, TaskSettings,
+        InstanceTrigger, NormalTask, TaskCtx, TaskMode, TaskOptions, TaskService, TaskSettings,
         TaskSpec,
     };
 
@@ -135,7 +135,7 @@ mod tests {
     impl TaskSpec for BlockedTask {
         type Output = ();
         type Error = String;
-        const KIND: u16 = 64_001;
+        const KEY: u64 = 64_001;
         const IDENTITY: &'static str = "kxed.view.blocked";
         const VERSION: u32 = 1;
         const MODE: TaskMode = TaskMode::Normal;
@@ -144,7 +144,7 @@ mod tests {
     }
 
     impl NormalTask for BlockedTask {
-        async fn run(self, _context: TaskContext) -> Result<(), String> {
+        async fn run(self, _context: &TaskCtx) -> Result<(), String> {
             std::future::pending().await
         }
     }

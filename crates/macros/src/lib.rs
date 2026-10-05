@@ -23,7 +23,7 @@ pub fn on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::on(attr, item)
 }
 
-/// 生成跨进程 dispatch 入口。`#[dispatch(kind = K, version = N, identity = "..")]` 都可省，
+/// 生成跨进程 dispatch 入口。`#[dispatch(version = N, identity = "..")]` 都可省，
 /// `version` 从 1 起算、缺省为 1，改动参数或返回形状时必须显式抬升；接收侧按
 /// identity + version fail-closed，对不上直接拒绝而不是错解 payload。
 #[proc_macro_attribute]
@@ -32,10 +32,16 @@ pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// 在业务手写的 `impl Resident for Type { .. }` 块上补齐 `NAMESPACE`、
-/// `KIND`、`VERSION`、字节上限与 `IDLE_TIMEOUT`，并注册 `ResidentDecl`。
+/// `KEY`、`VERSION`、字节上限、`IDLE_TIMEOUT` 与消息分派，并注册 `ResidentDecl`。
 #[proc_macro_attribute]
 pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)
+}
+
+/// 标在 `impl Handles<Message> for Type { .. }` 上：登记消息键与处理函数，并检查消息与 reply 不是自描述类型。
+#[proc_macro_attribute]
+pub fn handles(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::handles(attr, item)
 }
 
 /// facade prelude 的 `Serialize` derive，等价于 serde derive 加 `#[serde(crate = "kxed::serde")]`；

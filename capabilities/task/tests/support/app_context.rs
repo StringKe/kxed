@@ -1,8 +1,8 @@
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::ConfigSection;
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskMode, TaskOrigin, TaskOutcome, TaskPlugin, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx,
+    TaskCtx, TaskMode, TaskOrigin, TaskOutcome, TaskPlugin, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -48,7 +48,7 @@ pub struct Snapshot {
     pub cron: bool,
 }
 
-async fn observe(context: &TaskContext, stage: &'static str) -> Result<Snapshot, String> {
+async fn observe(context: &TaskCtx, stage: &'static str) -> Result<Snapshot, String> {
     let app = context.app();
     if app.request_context().is_some() || app.identity().is_some() {
         return Err("Task inherited a request scope".to_owned());
@@ -74,7 +74,7 @@ pub struct ReadBusiness;
 impl TaskSpec for ReadBusiness {
     type Output = Snapshot;
     type Error = String;
-    const KIND: u16 = 45_401;
+    const KEY: u64 = 45_401;
     const IDENTITY: &'static str = "test.task-business";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -83,7 +83,7 @@ impl TaskSpec for ReadBusiness {
 }
 
 impl NormalTask for ReadBusiness {
-    async fn run(self, context: TaskContext) -> Result<Snapshot, String> {
+    async fn run(self, context: &TaskCtx) -> Result<Snapshot, String> {
         observe(&context, "normal").await
     }
 }
@@ -96,7 +96,7 @@ pub struct BusinessReduce {
 impl TaskSpec for BusinessReduce {
     type Output = Vec<Snapshot>;
     type Error = String;
-    const KIND: u16 = 45_402;
+    const KEY: u64 = 45_402;
     const IDENTITY: &'static str = "test.task-business-reduce";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -107,7 +107,7 @@ impl TaskSpec for BusinessReduce {
 impl MapReduceTask for BusinessReduce {
     type Child = ReadBusiness;
 
-    async fn map(&mut self, context: MapContext<ReadBusiness>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<ReadBusiness>) -> Result<(), String> {
         self.mapped = Some(observe(context.task(), "map-reduce-map").await?);
         context
             .emit(ChildKey::new("business").unwrap(), ReadBusiness)
@@ -118,7 +118,7 @@ impl MapReduceTask for BusinessReduce {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<ReadBusiness>>,
+        context: &ReduceCtx<ChildOutcomeOf<ReadBusiness>>,
     ) -> Result<Vec<Snapshot>, String> {
         let mut snapshots = vec![self.mapped.unwrap()];
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
@@ -138,7 +138,7 @@ pub struct BusinessMap;
 impl TaskSpec for BusinessMap {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 45_403;
+    const KEY: u64 = 45_403;
     const IDENTITY: &'static str = "test.task-business-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -149,7 +149,7 @@ impl TaskSpec for BusinessMap {
 impl MapTask for BusinessMap {
     type Child = ReadBusiness;
 
-    async fn map(self, context: MapContext<ReadBusiness>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<ReadBusiness>) -> Result<(), String> {
         observe(context.task(), "map").await?;
         context
             .emit(ChildKey::new("business").unwrap(), ReadBusiness)

@@ -52,7 +52,7 @@ impl TaskService {
             &self.inner.runtime,
             EncodedRoot {
                 fixed_id: None,
-                kind: T::KIND,
+                kind: T::KEY,
                 identity: T::IDENTITY,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),

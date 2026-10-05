@@ -1,15 +1,15 @@
 use super::*;
 
-/// 这些 `validate()` 单测只检查 kind/namespace/字节上限，从不触发擦除派
+/// 这些 `validate()` 单测只检查键/namespace/字节上限，从不触发擦除派
 /// 发，因此 `erased` 只需要是一个合法的 fn 指针；真正被调用会立刻暴露测
 /// 试写错了地方。
 fn dummy_erased() -> Arc<dyn ErasedResident> {
     unreachable!("declaration validate() tests never invoke the erased vtable")
 }
 
-fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
+fn decl(key: u64, namespace: &'static str) -> &'static mut ResidentDecl {
     Box::leak(Box::new(ResidentDecl {
-        kind,
+        key,
         namespace,
         type_path: "kxed_resident::declaration::tests::Decl",
         version: 1,
@@ -21,32 +21,20 @@ fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
 }
 
 #[test]
-fn accepts_disjoint_kinds_and_namespaces() {
+fn accepts_disjoint_keys_and_namespaces() {
     let a = decl(1_000, "tests.a");
     let b = decl(1_001, "tests.b");
     assert_eq!(validate([&*a, &*b]), Ok(()));
 }
 
 #[test]
-fn rejects_reserved_kind() {
-    let reserved = decl(KIND_RESERVED, "tests.reserved");
-    assert_eq!(
-        validate([&*reserved]),
-        Err(ResidentRegistrationError::ReservedKind {
-            kind: KIND_RESERVED,
-            namespace: "tests.reserved",
-        })
-    );
-}
-
-#[test]
-fn rejects_duplicate_kind_across_namespaces() {
+fn rejects_duplicate_key_across_namespaces() {
     let first = decl(1_000, "tests.first");
     let second = decl(1_000, "tests.second");
     assert_eq!(
         validate([&*first, &*second]),
-        Err(ResidentRegistrationError::DuplicateKind {
-            kind: 1_000,
+        Err(ResidentRegistrationError::DuplicateKey {
+            key: 1_000,
             first: first.identity(),
             second: second.identity(),
         })
@@ -54,7 +42,7 @@ fn rejects_duplicate_kind_across_namespaces() {
 }
 
 #[test]
-fn rejects_duplicate_namespace_across_kinds() {
+fn rejects_duplicate_namespace_across_keys() {
     let first = decl(1_000, "tests.same");
     let second = decl(1_001, "tests.same");
     assert_eq!(

@@ -186,7 +186,7 @@ async fn a_frame_without_an_actor_runs_as_system() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<WhoRuns>().unwrap();
     let request = RemoteExecuteRequest {
-        kind: WhoRuns::KIND,
+        kind: WhoRuns::KEY,
         identity: WhoRuns::IDENTITY.to_owned(),
         version: WhoRuns::VERSION,
         task_id: TaskId::from_bytes([6; 16]),

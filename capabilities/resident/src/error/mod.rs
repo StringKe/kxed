@@ -106,21 +106,21 @@ impl ResidentError {
 }
 
 /// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 不够：两个
-/// module 的同名类型省略 `namespace` 时 `NAMESPACE` 与 `KIND` 都相同，只有类型路径能区分。
+/// module 的同名类型省略 `namespace` 时 `NAMESPACE` 与 `KEY` 都相同，只有类型路径能区分。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResidentIdentity {
     /// 声明处的 `module_path!()::TypeName`。
     pub type_path: &'static str,
     pub namespace: &'static str,
-    pub kind: u16,
+    pub key: u64,
 }
 
 impl Display for ResidentIdentity {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} (namespace {}, kind {})",
-            self.type_path, self.namespace, self.kind
+            "{} (namespace {}, key {})",
+            self.type_path, self.namespace, self.key
         )
     }
 }
@@ -129,12 +129,19 @@ impl Display for ResidentIdentity {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResidentRegistrationError {
-    /// 两个声明使用了同一个 wire `KIND`。
-    #[error("resident kind {kind} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace or kind")]
-    DuplicateKind {
-        kind: u16,
+    /// 两个 namespace 派生出同一个 64 位键。
+    #[error("resident key {key} is derived by both {first} and {second}; give one of them a distinct #[resident] namespace")]
+    DuplicateKey {
+        key: u64,
         first: ResidentIdentity,
         second: ResidentIdentity,
+    },
+    /// 同一 Resident 的两种消息派生出同一个消息键（消息类型同名）。
+    #[error("resident {namespace} handles two messages with the same key: {first} and {second}; rename one message type")]
+    DuplicateMessage {
+        namespace: &'static str,
+        first: &'static str,
+        second: &'static str,
     },
     /// 两个声明使用了同一个 `NAMESPACE`。
     #[error("resident namespace {namespace} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace")]
@@ -143,12 +150,9 @@ pub enum ResidentRegistrationError {
         first: ResidentIdentity,
         second: ResidentIdentity,
     },
-    /// `KIND` 落在 `kxed_fabric::KIND_RESERVED` 及以下的保留段。
-    #[error("resident kind {kind} for {namespace} is reserved; specify a distinct non-reserved #[resident] kind")]
-    ReservedKind { kind: u16, namespace: &'static str },
     /// `NAMESPACE` 为空、含空白字符、非 ASCII 或超长。
-    #[error("resident kind {kind} has invalid namespace {namespace}")]
-    InvalidNamespace { kind: u16, namespace: &'static str },
+    #[error("resident key {key} has invalid namespace {namespace}")]
+    InvalidNamespace { key: u64, namespace: &'static str },
     /// `VERSION` 为零；与 Task、dispatch、Event 一致，版本从 1 起算。
     #[error("resident {namespace} declares version 0; version must start at 1")]
     InvalidVersion { namespace: &'static str },

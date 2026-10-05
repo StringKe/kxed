@@ -1,4 +1,4 @@
-use crate::support::wire::{parse_identity, parse_kind};
+use crate::support::wire::{parse_identity, removed_kind};
 use crate::support::{parse_version, set_once};
 use proc_macro::TokenStream;
 use quote::quote;
@@ -11,22 +11,18 @@ const FIRST_VERSION: u32 = 1;
 const PUBLIC_ONLY_ATTRS: [&str; 3] = ["doc", "deprecated", "must_use"];
 const LINT_ATTRS: [&str; 4] = ["allow", "warn", "deny", "forbid"];
 
-/// `#[dispatch]`、`#[task]` 与 `#[resident]` 共用同一张 u16 kind 表，派生 kind
-/// 碰撞时改函数名会连带改掉调用点，所以和 `#[task]` 一样支持显式 kind 与 identity。
+/// 函数改名会改变派生键，显式 identity 让改名不影响已部署进程之间的调用。
 pub(super) struct DispatchArgs {
-    pub(super) kind: Option<u16>,
     pub(super) version: u32,
     pub(super) identity: Option<LitStr>,
 }
 
 pub(super) fn parse_attr(attr: TokenStream) -> syn::Result<DispatchArgs> {
-    let mut kind = None;
     let mut version = None;
     let mut identity = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("kind") {
-            let value = parse_kind("dispatch", &meta)?;
-            set_once("dispatch", &mut kind, value, &meta)
+            Err(removed_kind("dispatch", &meta))
         } else if meta.path.is_ident("version") {
             let value = parse_version("dispatch", &meta)?;
             set_once("dispatch", &mut version, value, &meta)
@@ -34,12 +30,11 @@ pub(super) fn parse_attr(attr: TokenStream) -> syn::Result<DispatchArgs> {
             let value = parse_identity("dispatch", &meta)?;
             set_once("dispatch", &mut identity, value, &meta)
         } else {
-            Err(meta.error("unsupported #[dispatch] argument; expected kind, version or identity"))
+            Err(meta.error("unsupported #[dispatch] argument; expected version or identity"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
     Ok(DispatchArgs {
-        kind,
         version: version.unwrap_or(FIRST_VERSION),
         identity,
     })

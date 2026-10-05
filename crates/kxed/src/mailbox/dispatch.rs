@@ -5,7 +5,7 @@ use super::dispatch_guard::run_local_until;
 use super::dispatch_load::DispatchReservation;
 #[cfg(test)]
 use super::dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
-use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
+use super::dispatch_wire::{invoke_dispatch, split_key, SCHEMA_MISMATCH_PAYLOAD};
 #[cfg(test)]
 use crate::AppErr;
 use crate::{AppCtx, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
@@ -24,9 +24,12 @@ pub type DispatchFut =
 /// 执行侧入口：`AppCtx` 是执行进程的上下文，不带调用方的 request scope。
 pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFut;
 
+/// 全部 `#[dispatch]` 共用的 Fabric kind；函数由帧头的 64 位键区分。
+pub const DISPATCH_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
+
 #[doc(hidden)]
 pub struct DispatchReg {
-    pub kind: u16,
+    pub key: u64,
     pub name: &'static str,
     /// 声明所在的 `module_path!()::function`，只用于冲突诊断。
     pub source: &'static str,
@@ -34,10 +37,10 @@ pub struct DispatchReg {
     pub call: DispatchCall,
 }
 
-static DISPATCH_REGISTRY: LazyLock<HashMap<u16, &'static DispatchReg>> = LazyLock::new(|| {
+static DISPATCH_REGISTRY: LazyLock<HashMap<u64, &'static DispatchReg>> = LazyLock::new(|| {
     inventory::iter::<DispatchReg>
         .into_iter()
-        .map(|registration| (registration.kind, registration))
+        .map(|registration| (registration.key, registration))
         .collect()
 });
 
@@ -45,8 +48,8 @@ pub(crate) fn initialize_dispatch_registry() {
     LazyLock::force(&DISPATCH_REGISTRY);
 }
 
-pub(crate) fn dispatch_registration(kind: u16) -> Option<&'static DispatchReg> {
-    DISPATCH_REGISTRY.get(&kind).copied()
+pub(crate) fn dispatch_registration(key: u64) -> Option<&'static DispatchReg> {
+    DISPATCH_REGISTRY.get(&key).copied()
 }
 
 #[doc(hidden)]
@@ -130,13 +133,13 @@ fn reserve_route(
     })
 }
 
+/// `payload` 是 `dispatch_request` 编出的完整帧（键头加信封）。
 pub async fn dispatch_remote(
     route: DispatchRoute,
-    kind: u16,
     payload: Bytes,
 ) -> std::result::Result<Bytes, DispatchError> {
     let deadline = route.deadline();
-    dispatch_remote_until(route, kind, payload, deadline).await
+    dispatch_remote_until(route, payload, deadline).await
 }
 
 /// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
@@ -144,11 +147,10 @@ pub async fn dispatch_remote(
 #[doc(hidden)]
 pub async fn dispatch_remote_until(
     route: DispatchRoute,
-    kind: u16,
     payload: Bytes,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchError> {
-    dispatch_remote_until_detailed(route, kind, payload, deadline)
+    dispatch_remote_until_detailed(route, payload, deadline)
         .await
         .map_err(DispatchRemoteError::into_dispatch)
 }
@@ -177,7 +179,6 @@ fn local_route(runtime: Arc<Runtime>) -> std::result::Result<DispatchRoute, Reje
 #[doc(hidden)]
 pub async fn dispatch_remote_until_detailed(
     mut route: DispatchRoute,
-    kind: u16,
     payload: Bytes,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
@@ -187,10 +188,10 @@ pub async fn dispatch_remote_until_detailed(
     let mut rejected = Vec::new();
     loop {
         if route.is_local() {
-            let identity = dispatch_registration(kind)
-                .map_or("unregistered", |registration| registration.name);
+            let registration = split_key(&payload).and_then(|(key, _)| dispatch_registration(key));
+            let identity = registration.map_or("unregistered", |registration| registration.name);
             let app = AppCtx::new(route.runtime.plugin_state.clone());
-            let execution = std::pin::pin!(Some(dispatch_local(app, kind, payload)));
+            let execution = std::pin::pin!(Some(dispatch_local(app, payload)));
             return run_local_until(&route.runtime, identity, execution, deadline)
                 .await?
                 .map_err(DispatchRemoteError::Dispatch);
@@ -202,7 +203,12 @@ pub async fn dispatch_remote_until_detailed(
         let error = match route
             .runtime
             .fabric
-            .ask(Dest::Node(route.target), kind, payload.clone(), remaining)
+            .ask(
+                Dest::Node(route.target),
+                DISPATCH_KIND,
+                payload.clone(),
+                remaining,
+            )
             .await
         {
             Ok(bytes) => return Ok(bytes),
@@ -233,15 +239,14 @@ pub async fn dispatch_remote_until_detailed(
     }
 }
 
-async fn dispatch_local(
-    app: AppCtx,
-    kind: u16,
-    payload: Bytes,
-) -> std::result::Result<Bytes, DispatchError> {
-    let Some(registration) = dispatch_registration(kind) else {
+async fn dispatch_local(app: AppCtx, frame: Bytes) -> std::result::Result<Bytes, DispatchError> {
+    let Some((key, envelope)) = split_key(&frame) else {
+        return Err(DispatchError::Decode);
+    };
+    let Some(registration) = dispatch_registration(key) else {
         return Err(DispatchError::NotRegistered);
     };
-    invoke_dispatch(registration, app, payload)
+    invoke_dispatch(registration, app, envelope)
         .await
         .map_err(local_handler_error)
 }

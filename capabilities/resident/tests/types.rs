@@ -17,13 +17,13 @@ impl Resident for Dummy {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.types-dummy";
-    const KIND: u16 = 40_101;
+    const KEY: u64 = 40_101;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Dummy)
     }
 
@@ -50,7 +50,7 @@ fn resident_id_enforces_length_bounds() {
 // 宏的情况下也能被 `validate_residents()` 正确拒绝。
 inventory::submit! {
     ResidentDecl {
-        kind: 40_000,
+        key: 40_000,
         namespace: "kxed.resident.tests.first-of-duplicate-kind",
         type_path: concat!(module_path!(), "::FirstOfDuplicateKind"),
         version: 1,
@@ -63,7 +63,7 @@ inventory::submit! {
 
 inventory::submit! {
     ResidentDecl {
-        kind: 40_000,
+        key: 40_000,
         namespace: "kxed.resident.tests.duplicate-kind",
         type_path: concat!(module_path!(), "::DuplicateKind"),
         version: 1,
@@ -75,9 +75,9 @@ inventory::submit! {
 }
 
 #[test]
-fn validate_residents_rejects_duplicate_kind_registered_via_inventory() {
+fn validate_residents_rejects_duplicate_key_registered_via_inventory() {
     assert!(matches!(
         validate_residents(),
-        Err(ResidentRegistrationError::DuplicateKind { kind: 40_000, .. })
+        Err(ResidentRegistrationError::DuplicateKey { key: 40_000, .. })
     ));
 }

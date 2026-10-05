@@ -53,13 +53,13 @@ impl Resident for Counted {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-counted";
-    const KIND: u16 = 40_510;
+    const KEY: u64 = 40_510;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 40_000;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         let probe = ctx.app().state::<Probe>().unwrap();
         probe.activated.fetch_add(1, SeqCst);
         Ok(Self(probe))
@@ -118,13 +118,13 @@ impl Resident for Tiny {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-tiny";
-    const KIND: u16 = 40_511;
+    const KEY: u64 = 40_511;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Self(ctx.app().state::<Probe>().unwrap()))
     }
 
@@ -172,13 +172,13 @@ impl Resident for Blob {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.inbound-blob";
-    const KIND: u16 = 40_506;
+    const KEY: u64 = 40_506;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 40_000;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Blob)
     }
 

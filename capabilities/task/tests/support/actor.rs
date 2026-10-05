@@ -1,7 +1,7 @@
 use kxed_core::audit::{current_actor, Actor};
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
-    ReduceContext, TaskContext, TaskFailure, TaskMode, TaskOutcome, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx,
+    TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -15,14 +15,14 @@ pub fn admin() -> Actor {
     Actor::new("admin", "42").unwrap()
 }
 
-/// 同时带回作用域里的 `current_actor()` 与 `TaskContext::actor()`：两者都必须是提交者。
+/// 同时带回作用域里的 `current_actor()` 与 `TaskCtx::actor()`：两者都必须是提交者。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WhoRuns;
 
 impl TaskSpec for WhoRuns {
     type Output = (ActorView, ActorView);
     type Error = String;
-    const KIND: u16 = 46_101;
+    const KEY: u64 = 46_101;
     const IDENTITY: &'static str = "test.actor.who-runs";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -31,7 +31,7 @@ impl TaskSpec for WhoRuns {
 }
 
 impl NormalTask for WhoRuns {
-    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         Ok((view(&current_actor()), view(context.actor())))
     }
 }
@@ -43,7 +43,7 @@ pub struct MapScope;
 impl TaskSpec for MapScope {
     type Output = MapReport;
     type Error = (ActorView, ActorView);
-    const KIND: u16 = 46_103;
+    const KEY: u64 = 46_103;
     const IDENTITY: &'static str = "test.actor.map-scope";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -54,7 +54,7 @@ impl TaskSpec for MapScope {
 impl MapTask for MapScope {
     type Child = WhoRuns;
 
-    async fn map(self, context: MapContext<WhoRuns>) -> Result<(), Self::Error> {
+    async fn map(self, context: &MapCtx<WhoRuns>) -> Result<(), Self::Error> {
         Err((view(&current_actor()), view(context.task().actor())))
     }
 }
@@ -74,7 +74,7 @@ pub const ACTOR_TREE_VIEWS: usize = 7;
 impl TaskSpec for ActorTree {
     type Output = Vec<ActorView>;
     type Error = String;
-    const KIND: u16 = 46_102;
+    const KEY: u64 = 46_102;
     const IDENTITY: &'static str = "test.actor.tree";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -85,7 +85,7 @@ impl TaskSpec for ActorTree {
 impl MapReduceTask for ActorTree {
     type Child = WhoRuns;
 
-    async fn map(&mut self, context: MapContext<WhoRuns>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<WhoRuns>) -> Result<(), String> {
         self.mapper = Some(view(&current_actor()));
         for key in ["first", "second"] {
             context
@@ -98,7 +98,7 @@ impl MapReduceTask for ActorTree {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<ChildOutcomeOf<WhoRuns>>,
+        context: &ReduceCtx<ChildOutcomeOf<WhoRuns>>,
     ) -> Result<Vec<ActorView>, String> {
         let mapper = self
             .mapper

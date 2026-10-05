@@ -21,13 +21,13 @@ impl Resident for Panicking {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.drain-outcome-panicking";
-    const KIND: u16 = 41_720;
+    const KEY: u64 = 41_720;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Panicking)
     }
 
@@ -47,13 +47,13 @@ impl Resident for Slow {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.drain-outcome-slow";
-    const KIND: u16 = 41_721;
+    const KEY: u64 = 41_721;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Slow)
     }
 
@@ -68,7 +68,7 @@ impl Resident for Slow {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Panicking::KIND,
+        key: Panicking::KEY,
         namespace: Panicking::NAMESPACE,
         type_path: concat!(module_path!(), "::Panicking"),
         version: Panicking::VERSION,
@@ -81,7 +81,7 @@ inventory::submit! {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Slow::KIND,
+        key: Slow::KEY,
         namespace: Slow::NAMESPACE,
         type_path: concat!(module_path!(), "::Slow"),
         version: Slow::VERSION,

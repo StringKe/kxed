@@ -3,7 +3,7 @@ use crate::support;
 use bytes::Bytes;
 use kxed_task::{
     IdempotencyKey, InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture,
-    RemoteExecuteReply, RemoteRejection, RetryPolicy, RetryableFailure, TaskAffinity, TaskContext,
+    RemoteExecuteReply, RemoteRejection, RetryPolicy, RetryableFailure, TaskAffinity, TaskCtx,
     TaskFailure, TaskMode, TaskOptions, TaskOptionsError, TaskOutcome, TaskRoute, TaskRouteAdapter,
     TaskService, TaskSettings, TaskSpec,
 };
@@ -32,7 +32,7 @@ struct Verdict(String);
 impl TaskSpec for Verdict {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 41_310;
+    const KEY: u64 = 41_310;
     const IDENTITY: &'static str = "test.retry-verdict";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -41,7 +41,7 @@ impl TaskSpec for Verdict {
 }
 
 impl NormalTask for Verdict {
-    async fn run(self, _context: TaskContext) -> Result<(), String> {
+    async fn run(self, _context: &TaskCtx) -> Result<(), String> {
         *RUNS
             .lock()
             .unwrap()

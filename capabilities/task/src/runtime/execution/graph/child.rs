@@ -4,7 +4,7 @@ use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, Chil
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::execution::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
-use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use crate::{RetryableFailure, TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::CaughtPanic;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -19,7 +19,7 @@ pub(in crate::runtime) fn run_child(
     default_remote_deadline: Duration,
 ) -> TaskFuture<'static, GraphWorkerDone> {
     Box::pin(async move {
-        let context = TaskContext {
+        let context = TaskCtx {
             id: work.id.context_id(),
             attempt: work.attempt,
             mode: TaskMode::Normal,

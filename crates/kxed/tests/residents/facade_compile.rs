@@ -17,27 +17,19 @@ struct ExplicitSerdeNotice {
     value: u32,
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 4100
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 struct Work {
     value: u32,
 }
 
 impl NormalTask for Work {
-    async fn run(self, ctx: TaskContext) -> std::result::Result<(), String> {
-        ctx.app()
-            .push(
-                Uid(Bytes::from_static(b"compile-user")),
-                Notice { value: self.value },
-            )
-            .await
-            .map_err(|reject| format!("{reject:?}"))
+    async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
+        ctx.push(
+            Uid(Bytes::from_static(b"compile-user")),
+            Notice { value: self.value },
+        )
+        .await?;
+        Ok(())
     }
 }
 
@@ -51,7 +43,6 @@ struct CompileRoom;
 
 #[kxed::resident(
     namespace = "kxed.tests.compile_room",
-    messages = [CompileRoomCall => CompileRoomReply],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -59,11 +50,12 @@ struct CompileRoom;
     version = 1,
 )]
 impl Resident for CompileRoom {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(CompileRoom)
     }
 }
 
+#[handles]
 impl Handles<CompileRoomCall> for CompileRoom {
     type Reply = CompileRoomReply;
 

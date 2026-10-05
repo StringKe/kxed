@@ -206,10 +206,10 @@ impl TaskService {
 
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
         if T::DEAD_LETTER && !self.inner.durable_storage {
-            return Err(TaskRegistrationError::DeadLetterRequiresDurable { kind: T::KIND });
+            return Err(TaskRegistrationError::DeadLetterRequiresDurable { key: T::KEY });
         }
         if T::QUEUE != crate::DEFAULT_TASK_QUEUE && self.inner.settings.queue(T::QUEUE).is_none() {
-            return Err(TaskRegistrationError::UnknownQueue { kind: T::KIND });
+            return Err(TaskRegistrationError::UnknownQueue { key: T::KEY });
         }
         self.inner.registry.register_normal::<T>()
     }
@@ -231,9 +231,9 @@ impl TaskService {
         let Some(entry) = self.inner.runtime.lookup(id) else {
             return self.lookup_remote::<T>(id).await;
         };
-        if entry.kind != T::KIND || entry.type_id != TypeId::of::<T>() {
+        if entry.kind != T::KEY || entry.type_id != TypeId::of::<T>() {
             return Err(TaskLookupError::TypeMismatch {
-                expected_kind: T::KIND,
+                expected_kind: T::KEY,
                 actual_kind: entry.kind,
             });
         }

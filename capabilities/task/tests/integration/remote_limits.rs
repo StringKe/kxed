@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskContext, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskService, TaskSettings, TaskSpec,
+    TaskCtx, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskService, TaskSettings, TaskSpec,
     TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ struct LimitedTask(Vec<u8>);
 impl TaskSpec for LimitedTask {
     type Output = Vec<u8>;
     type Error = String;
-    const KIND: u16 = 45_201;
+    const KEY: u64 = 45_201;
     const IDENTITY: &'static str = "test.remote-limits";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -24,7 +24,7 @@ impl TaskSpec for LimitedTask {
 }
 
 impl NormalTask for LimitedTask {
-    async fn run(self, _: TaskContext) -> Result<Vec<u8>, String> {
+    async fn run(self, _: &TaskCtx) -> Result<Vec<u8>, String> {
         RUNS.fetch_add(1, Ordering::Release);
         Ok(self.0)
     }
@@ -33,7 +33,7 @@ impl NormalTask for LimitedTask {
 fn request(payload: Bytes, result_limit: u32) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
-            kind: LimitedTask::KIND,
+            kind: LimitedTask::KEY,
             identity: LimitedTask::IDENTITY.to_owned(),
             version: LimitedTask::VERSION,
             task_id: TaskId::from_bytes([1; 16]),

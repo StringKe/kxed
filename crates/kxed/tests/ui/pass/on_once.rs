@@ -9,7 +9,7 @@ struct Settled {
 async fn audit(_event: Settled) {}
 
 #[on(Settled, once)]
-async fn charge(_event: Settled, _ctx: AppCtx) {}
+async fn charge(_ctx: &AppCtx, _event: Settled) {}
 
 #[on(Settled, once)]
 async fn notify(_event: Settled) {}

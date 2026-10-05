@@ -11,26 +11,19 @@ struct Notice {
 }
 
 #[on(Notice)]
-async fn observe(event: Notice, ctx: AppCtx) {
+async fn observe(ctx: &AppCtx, event: Notice) {
     if ctx.state::<TaskService>().is_some() {
         EVENT_VALUE.store(event.value, Ordering::Release);
     }
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 6001
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 struct Work {
     value: u32,
 }
 
 impl NormalTask for Work {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
         TASK_VALUE.store(self.value, Ordering::Release);
         Ok(())
     }

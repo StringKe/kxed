@@ -1,7 +1,7 @@
 use super::gate;
 use kxed_task::{
-    ChildKey, MapContext, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext,
-    TaskContext, TaskMode, TaskSpec,
+    ChildKey, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
+    TaskSpec,
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -34,7 +34,7 @@ impl GraphChild {
 impl TaskSpec for GraphChild {
     type Output = u8;
     type Error = String;
-    const KIND: u16 = 44_001;
+    const KEY: u64 = 44_001;
     const IDENTITY: &'static str = "test.graph-child";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -43,7 +43,7 @@ impl TaskSpec for GraphChild {
 }
 
 impl NormalTask for GraphChild {
-    async fn run(self, context: TaskContext) -> Result<u8, String> {
+    async fn run(self, context: &TaskCtx) -> Result<u8, String> {
         match self.behavior {
             ChildBehavior::Ok(value) => Ok(value),
             ChildBehavior::Err => Err("child-error".to_owned()),
@@ -73,7 +73,7 @@ pub struct MapPlan {
 impl TaskSpec for MapPlan {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_002;
+    const KEY: u64 = 44_002;
     const IDENTITY: &'static str = "test.map-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -84,7 +84,7 @@ impl TaskSpec for MapPlan {
 impl MapTask for MapPlan {
     type Child = GraphChild;
 
-    async fn map(self, context: MapContext<GraphChild>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children {
             context
                 .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
@@ -122,7 +122,7 @@ pub static REDUCE_TEST: LazyLock<tokio::sync::Mutex<()>> =
 impl TaskSpec for ReducePlan {
     type Output = ReduceSummary;
     type Error = String;
-    const KIND: u16 = 44_003;
+    const KEY: u64 = 44_003;
     const IDENTITY: &'static str = "test.reduce-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
@@ -133,7 +133,7 @@ impl TaskSpec for ReducePlan {
 impl MapReduceTask for ReducePlan {
     type Child = GraphChild;
 
-    async fn map(&mut self, context: MapContext<GraphChild>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children.clone() {
             context
                 .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
@@ -152,7 +152,7 @@ impl MapReduceTask for ReducePlan {
 
     async fn reduce(
         self,
-        mut context: ReduceContext<kxed_task::ChildOutcomeOf<GraphChild>>,
+        context: &ReduceCtx<kxed_task::ChildOutcomeOf<GraphChild>>,
     ) -> Result<ReduceSummary, String> {
         REDUCE_CALLS.fetch_add(1, Ordering::AcqRel);
         let mut keys = Vec::new();
@@ -200,7 +200,7 @@ impl<'de> Deserialize<'de> for CountingChild {
 impl TaskSpec for CountingChild {
     type Output = u8;
     type Error = String;
-    const KIND: u16 = 44_004;
+    const KEY: u64 = 44_004;
     const IDENTITY: &'static str = "test.counting-child";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -209,7 +209,7 @@ impl TaskSpec for CountingChild {
 }
 
 impl NormalTask for CountingChild {
-    async fn run(self, _: TaskContext) -> Result<u8, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u8, String> {
         Ok(self.0)
     }
 }
@@ -220,7 +220,7 @@ pub struct DuplicateMap;
 impl TaskSpec for DuplicateMap {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_005;
+    const KEY: u64 = 44_005;
     const IDENTITY: &'static str = "test.duplicate-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -231,7 +231,7 @@ impl TaskSpec for DuplicateMap {
 impl MapTask for DuplicateMap {
     type Child = CountingChild;
 
-    async fn map(self, context: MapContext<CountingChild>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<CountingChild>) -> Result<(), String> {
         let key = ChildKey::new("same").unwrap();
         context.emit(key.clone(), CountingChild(1)).await.unwrap();
         if matches!(

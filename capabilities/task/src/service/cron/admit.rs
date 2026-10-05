@@ -19,7 +19,7 @@ use tokio::time::Instant;
 /// 本地落地一条 cron 模板需要的全部事实。业务入口从 `T` 推导它，
 /// wire 入口从 `CronAdmitRequest` 加本地注册表推导它，之后共用同一条插入路径。
 pub(in crate::service) struct CronTemplateInput {
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,

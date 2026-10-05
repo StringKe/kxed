@@ -138,12 +138,12 @@ fn argument_filling_frame() -> Vec<u8> {
     vec![0; kxed_fabric::MAX_PAYLOAD - 3]
 }
 
-/// 信封恰好等于帧上限的 `sized_argument` 参数长度。信封依次是 identity、version 1、参数字节与操作者；
+/// 帧恰好等于帧上限的 `sized_argument` 参数长度。帧依次是 8 字节键、identity、version 1、参数字节与操作者；
 /// 参数字节与其中的 `Vec<u8>` 都在 16 KiB 以上，两层长度前缀各占 3 字节。
 fn envelope_filling_len(actor_wire: usize) -> usize {
     let identity = concat!(env!("CARGO_CRATE_NAME"), "::sized_argument").len();
     let identity_wire = identity + if identity < 128 { 1 } else { 2 };
-    kxed_fabric::MAX_PAYLOAD - identity_wire - 1 - 3 - 3 - actor_wire
+    kxed_fabric::MAX_PAYLOAD - 8 - identity_wire - 1 - 3 - 3 - actor_wire
 }
 
 /// `Some(("system", None))` 与 `Some(("admin", Some("42")))` 的 postcard 长度。
@@ -258,14 +258,18 @@ async fn observe(ctx: &AppCtx) -> Vec<String> {
 async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     let actor = Actor::new("user", "7").expect("actor");
     let frame = as_actor(actor, async {
-        crate::dispatch_request_bytes("id", 3, Bytes::from_static(b"p")).expect("envelope")
+        crate::__private::dispatch_request_bytes(7, "id", 3, Bytes::from_static(b"p"))
+            .expect("envelope")
     })
     .await;
+    let (key, envelope) = frame.split_at(8);
+    assert_eq!(key, 7_u64.to_le_bytes());
     assert_eq!(
-        frame.as_ref(),
+        envelope,
         [2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7']
     );
-    let decoded = crate::postcard_from::<crate::DispatchRequest>(&frame).expect("decode");
+    let decoded =
+        crate::postcard_from::<crate::__private::DispatchRequest>(envelope).expect("decode");
     assert_eq!(
         (
             decoded.identity.as_str(),
@@ -276,9 +280,11 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     );
     let actor = decoded.actor.expect("actor");
     assert_eq!((actor.actor_type(), actor.id()), ("user", Some("7")));
-    let system = crate::dispatch_request_bytes("id", 3, Bytes::new()).expect("envelope");
+    let system =
+        crate::__private::dispatch_request_bytes(7, "id", 3, Bytes::new()).expect("envelope");
     assert!(system.ends_with(&[1, 6, b's', b'y', b's', b't', b'e', b'm', 0]));
-    let decoded = crate::postcard_from::<crate::DispatchRequest>(&system).expect("decode");
+    let decoded =
+        crate::postcard_from::<crate::__private::DispatchRequest>(&system[8..]).expect("decode");
     let actor = decoded.actor.expect("actor");
     assert_eq!((actor.actor_type(), actor.id()), ("system", None));
 }

@@ -13,7 +13,7 @@ use tokio::time::Instant;
 
 pub(crate) struct EncodedRoot {
     pub fixed_id: Option<TaskId>,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,

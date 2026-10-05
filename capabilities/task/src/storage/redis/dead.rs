@@ -25,7 +25,7 @@ impl DeadLetterStore for RedisTaskStore {
             if let Some(after) = after {
                 request["after"] = after;
             }
-            let rows: Vec<(String, u16, String, u32, i64)> = self
+            let rows: Vec<(String, String, String, u32, i64)> = self
                 .eval(&scripts::DEAD, "list", request, &[])
                 .await?
                 .convert()
@@ -35,7 +35,7 @@ impl DeadLetterStore for RedisTaskStore {
                     Ok(StoredDeadLetter {
                         id: id.parse().map_err(record::corrupt)?,
                         task_type: StoredTaskType {
-                            kind,
+                            kind: kind.parse().map_err(record::corrupt)?,
                             identity,
                             version,
                         },

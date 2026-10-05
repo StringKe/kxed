@@ -1,17 +1,17 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::{
-    task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService,
+    task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskCtx, TaskOptions, TaskService,
     TaskSubmitError,
 };
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, kind = 64_129)]
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
 struct HealthTask;
 
 impl NormalTask for HealthTask {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }

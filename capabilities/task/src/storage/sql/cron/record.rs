@@ -45,8 +45,9 @@ pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredCronSchedul
             .parse()
             .map_err(|_| TaskStoreError::CorruptRecord)?,
         task_type: StoredTaskType {
-            kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
-                .map_err(|_| TaskStoreError::CorruptRecord)?,
+            kind: crate::storage::sql::condition::key_from_column(
+                row.try_get::<i64>("", "kind").map_err(corrupt)?,
+            ),
             identity: row.try_get("", "identity").map_err(corrupt)?,
             version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
                 .map_err(|_| TaskStoreError::CorruptRecord)?,

@@ -1,4 +1,4 @@
-use kxed::{task, ChildKey, MapContext, MapTask, NormalTask, TaskContext};
+use kxed::{task, ChildKey, MapCtx, MapTask, NormalTask, TaskCtx};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -63,7 +63,7 @@ pub(super) struct Tiny {
 }
 
 impl NormalTask for Tiny {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.root);
         tokio::task::yield_now().await;
         Ok(self.root)
@@ -82,7 +82,7 @@ impl Held {
 }
 
 impl NormalTask for Held {
-    async fn run(self, context: TaskContext) -> Result<u64, String> {
+    async fn run(self, context: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.root);
         context.cancelled().await;
         Ok(self.padding.len() as u64)
@@ -95,7 +95,7 @@ pub(super) struct Wide {
 }
 
 impl NormalTask for Wide {
-    async fn run(self, _: TaskContext) -> Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         tokio::time::sleep(Duration::from_millis(self.hold_ms)).await;
         Ok(self.hold_ms)
     }
@@ -110,7 +110,7 @@ pub(super) struct Fanout {
 impl MapTask for Fanout {
     type Child = Tiny;
 
-    async fn map(self, context: MapContext<Tiny>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Tiny>) -> Result<(), String> {
         for index in 0..self.children {
             context
                 .emit(key(index)?, Tiny { root: self.root })
@@ -130,7 +130,7 @@ pub(super) struct Heavy {
 impl MapTask for Heavy {
     type Child = Held;
 
-    async fn map(self, context: MapContext<Held>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Held>) -> Result<(), String> {
         for index in 0..self.children {
             let child = Held {
                 root: self.root,
@@ -153,7 +153,7 @@ pub(super) struct Spread {
 impl MapTask for Spread {
     type Child = Wide;
 
-    async fn map(self, context: MapContext<Wide>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Wide>) -> Result<(), String> {
         context
             .emit(
                 key(0)?,

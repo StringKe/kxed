@@ -221,7 +221,7 @@ struct BarrierPendingHandler {
 impl MailboxHandler for BarrierPendingHandler {
     fn on_tell(&self, _envelope: Envelope) {}
 
-    fn on_ask(&self, _envelope: Envelope) -> DispatchFut {
+    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFut {
         let started = self.started.clone();
         let dropped = self.dropped.clone();
         Box::pin(async move {

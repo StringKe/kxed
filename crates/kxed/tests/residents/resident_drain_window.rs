@@ -54,7 +54,6 @@ struct Gate(Arc<Window>);
 
 #[kxed::resident(
     namespace = "kxed.tests.drain-window",
-    messages = [Step => u32],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -62,7 +61,7 @@ struct Gate(Arc<Window>);
     version = 1,
 )]
 impl Resident for Gate {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         ctx.app()
             .state::<Window>()
             .map(Self)
@@ -70,6 +69,7 @@ impl Resident for Gate {
     }
 }
 
+#[kxed::handles]
 impl kxed::Handles<Step> for Gate {
     type Reply = u32;
 
@@ -151,11 +151,11 @@ fn app_config(seed: String) -> RuntimeConfig {
 
 fn call_frame(id: &str, step: &Step) -> Bytes {
     let frame = ResidentCallFrame {
-        kind: <Gate as Resident>::KIND,
+        kind: <Gate as Resident>::KEY,
         version: <Gate as Resident>::VERSION,
         id: ResidentId::new(id).unwrap(),
         call: encode_bounded(
-            &<Step as kxed::ResidentMessage<Gate>>::into_call(step.clone()),
+            &<Step as kxed::ResidentMessage<Gate>>::into_call(step.clone()).unwrap(),
             64,
         )
         .unwrap(),
@@ -168,7 +168,7 @@ fn call_frame(id: &str, step: &Step) -> Bytes {
 
 fn release_frame(id: &str) -> Bytes {
     let frame = ResidentReleaseFrame {
-        kind: <Gate as Resident>::KIND,
+        kind: <Gate as Resident>::KEY,
         id: ResidentId::new(id).unwrap(),
     };
     encode_bounded(&frame, WIRE_MAX_PAYLOAD).unwrap()

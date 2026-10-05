@@ -2,6 +2,7 @@
 
 use super::dispatch::{dispatch_runtime, wait_for_dispatch_mesh, StructuredDispatchError};
 use super::*;
+use crate::__private::DispatchReply;
 use kxed_fabric::AskHandlerError;
 use std::sync::atomic::AtomicUsize;
 
@@ -21,7 +22,7 @@ struct OldVersion {
 impl MailboxHandler for OldVersion {
     fn on_tell(&self, _envelope: Envelope) {}
 
-    fn on_ask(&self, _envelope: Envelope) -> crate::DispatchFut {
+    fn on_ask(&self, _envelope: Envelope) -> crate::__private::DispatchFut {
         self.asks.fetch_add(1, Ordering::SeqCst);
         Box::pin(async {
             Err(AskHandlerError::from(Bytes::from_static(
@@ -54,15 +55,21 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     let ctx = super::dispatch::caller_ctx(&caller);
 
     let identity = concat!(env!("CARGO_CRATE_NAME"), "::upgraded_dispatch");
-    let registration = crate::mailbox::dispatch_registration(__task_kind_of(identity))
+    let registration = crate::mailbox::dispatch_registration(crate::key_of(identity))
         .expect("upgraded_dispatch is registered");
     let busy = crate::mailbox::dispatch_route(&ctx).expect("local route");
     assert!(busy.is_local());
     let route = crate::mailbox::dispatch_route(&ctx).expect("old node route");
     assert_eq!(route.target, old.local_id());
-    let frame = crate::dispatch_request(identity, registration.version, &41_u32).expect("frame");
+    let frame = crate::__private::dispatch_request(
+        registration.key,
+        identity,
+        registration.version,
+        &41_u32,
+    )
+    .expect("frame");
     let deadline = route.deadline();
-    let reply = crate::dispatch_remote_until(route, registration.kind, frame, deadline)
+    let reply = crate::__private::dispatch_remote_until(route, frame, deadline)
         .await
         .unwrap_or_else(|error| panic!("a refused call must be rerouted: {error:?}"));
     drop(busy);

@@ -126,7 +126,7 @@ impl Default for Cancellation {
 }
 
 #[derive(Clone)]
-pub struct TaskContext {
+pub struct TaskCtx {
     pub(crate) id: TaskId,
     pub(crate) attempt: u32,
     pub(crate) mode: TaskMode,
@@ -138,7 +138,7 @@ pub struct TaskContext {
     pub(crate) actor: kxed_core::audit::Actor,
 }
 
-impl TaskContext {
+impl TaskCtx {
     /// 服务和配置取自实际执行进程，不携带提交方的 request scope 或 HTTP identity。
     pub fn app(&self) -> &kxed_core::AppCtx {
         &self.app
@@ -182,28 +182,28 @@ impl TaskContext {
     }
 }
 
-impl AsRef<kxed_core::AppCtx> for TaskContext {
+impl AsRef<kxed_core::AppCtx> for TaskCtx {
     fn as_ref(&self) -> &kxed_core::AppCtx {
         &self.app
     }
 }
 
-impl<C> AsRef<kxed_core::AppCtx> for MapContext<C> {
+impl<C> AsRef<kxed_core::AppCtx> for MapCtx<C> {
     fn as_ref(&self) -> &kxed_core::AppCtx {
         &self.task.app
     }
 }
 
-impl<T> AsRef<kxed_core::AppCtx> for ReduceContext<T> {
+impl<T> AsRef<kxed_core::AppCtx> for ReduceCtx<T> {
     fn as_ref(&self) -> &kxed_core::AppCtx {
         &self.task.app
     }
 }
 
-impl Debug for TaskContext {
+impl Debug for TaskCtx {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("TaskContext")
+            .debug_struct("TaskCtx")
             .field("id", &self.id)
             .field("attempt", &self.attempt)
             .field("mode", &self.mode)
@@ -222,17 +222,17 @@ pub enum TaskOrigin {
     Cron(CronOccurrenceId),
 }
 
-pub struct MapContext<C> {
-    task: TaskContext,
+pub struct MapCtx<C> {
+    task: TaskCtx,
     emitter: Arc<dyn ChildEmitter<C>>,
 }
 
-impl<C: 'static> MapContext<C> {
-    pub(crate) fn new(task: TaskContext, emitter: Arc<dyn ChildEmitter<C>>) -> Self {
+impl<C: 'static> MapCtx<C> {
+    pub(crate) fn new(task: TaskCtx, emitter: Arc<dyn ChildEmitter<C>>) -> Self {
         Self { task, emitter }
     }
 
-    pub fn task(&self) -> &TaskContext {
+    pub fn task(&self) -> &TaskCtx {
         &self.task
     }
 
@@ -259,23 +259,32 @@ impl<C: 'static> MapContext<C> {
     }
 }
 
-impl<C: 'static> Debug for MapContext<C> {
+impl<C> Clone for MapCtx<C> {
+    fn clone(&self) -> Self {
+        Self {
+            task: self.task.clone(),
+            emitter: self.emitter.clone(),
+        }
+    }
+}
+
+impl<C: 'static> Debug for MapCtx<C> {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("MapContext")
+            .debug_struct("MapCtx")
             .field("task", &self.task)
             .finish_non_exhaustive()
     }
 }
 
-pub struct ReduceContext<T> {
-    task: TaskContext,
+pub struct ReduceCtx<T> {
+    task: TaskCtx,
     source: Arc<dyn ReduceSource<T>>,
     completed: Arc<AtomicU32>,
 }
 
-impl<T: 'static> ReduceContext<T> {
-    pub(crate) fn new(task: TaskContext, source: Arc<dyn ReduceSource<T>>) -> Self {
+impl<T: 'static> ReduceCtx<T> {
+    pub(crate) fn new(task: TaskCtx, source: Arc<dyn ReduceSource<T>>) -> Self {
         Self {
             task,
             source,
@@ -283,7 +292,7 @@ impl<T: 'static> ReduceContext<T> {
         }
     }
 
-    pub fn task(&self) -> &TaskContext {
+    pub fn task(&self) -> &TaskCtx {
         &self.task
     }
 
@@ -296,7 +305,7 @@ impl<T: 'static> ReduceContext<T> {
         self.completed.load(Ordering::Acquire)
     }
 
-    pub async fn next(&mut self) -> Result<Option<T>, TaskControlError> {
+    pub async fn next(&self) -> Result<Option<T>, TaskControlError> {
         let value = self.source.next().await?;
         if value.is_some() {
             self.completed.fetch_add(1, Ordering::AcqRel);
@@ -305,10 +314,10 @@ impl<T: 'static> ReduceContext<T> {
     }
 }
 
-impl<T: 'static> Debug for ReduceContext<T> {
+impl<T: 'static> Debug for ReduceCtx<T> {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("ReduceContext")
+            .debug_struct("ReduceCtx")
             .field("task", &self.task)
             .field("completed", &self.completed())
             .finish_non_exhaustive()

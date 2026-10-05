@@ -81,10 +81,10 @@ pub(super) fn register_dispatch_routes(
     mailbox: &Arc<AppMailbox>,
 ) -> PluginResult {
     let owner = PluginId::of::<RuntimeViewPlugin>();
-    for registration in inventory::iter::<DispatchReg> {
-        register_ask(router, registration.kind, owner, mailbox)?;
+    if inventory::iter::<DispatchReg>.into_iter().next().is_none() {
+        return Ok(());
     }
-    Ok(())
+    register_ask(router, crate::mailbox::DISPATCH_KIND, owner, mailbox)
 }
 
 pub(super) fn register_task_routes(

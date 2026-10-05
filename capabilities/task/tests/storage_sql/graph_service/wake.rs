@@ -1,7 +1,7 @@
 use super::super::service_support::{settings, Probe, ProbeState};
 use super::support::{Host, Stages};
 use super::{options, until, DatabaseFixture, InstanceTrigger};
-use kxed_task::{ChildKey, MapContext, MapReport, MapTask, TaskMode, TaskSpec};
+use kxed_task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ struct WakeGraph;
 impl TaskSpec for WakeGraph {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_312;
+    const KEY: u64 = 44_312;
     const IDENTITY: &'static str = "test.stored-graph-wake";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -24,7 +24,7 @@ impl TaskSpec for WakeGraph {
 impl MapTask for WakeGraph {
     type Child = Probe;
 
-    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
         let app = context.task().app();
         let stages = app.state::<Stages>().unwrap();
         let state = app.state::<ProbeState>().unwrap();

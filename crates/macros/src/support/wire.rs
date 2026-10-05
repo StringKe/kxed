@@ -1,30 +1,42 @@
 use proc_macro2::TokenStream;
 use quote::{quote, ToTokens};
 use syn::meta::ParseNestedMeta;
-use syn::{LitInt, LitStr};
-
-/// 镜像 `kxed_fabric::KIND_RESERVED`：proc-macro crate 不能依赖 Fabric，
-/// 只能在这里保留同一个上限，facade 的 macro_contract 测试锁住两者一致。
-pub(crate) const KIND_RESERVED_MAX: u16 = 31;
+use syn::{Expr, ExprArray, Lit, LitStr};
 
 /// 与 Task 注册期的 identity 校验同一条规则，宏在编译期先拦下。
 pub(crate) const MAX_WIRE_NAME_BYTES: usize = 256;
 
-pub(crate) fn parse_kind(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Result<u16> {
-    let literal: LitInt = meta.value()?.parse()?;
-    let kind = literal.base10_parse::<u16>().map_err(|_| {
-        syn::Error::new_spanned(
-            &literal,
-            format!("invalid #[{attribute}] kind; use an integer in 32..=65535 or omit kind to derive it"),
-        )
-    })?;
-    if kind <= KIND_RESERVED_MAX {
-        return Err(syn::Error::new_spanned(
-            &literal,
-            format!("#[{attribute}] kind 0..=31 is reserved by the framework; use a value above 31 or omit kind to derive it"),
-        ));
-    }
-    Ok(kind)
+/// 键由 identity 派生为 64 位，不再手工指定；旧写法给出迁移方向而不是泛泛的「未知参数」。
+pub(crate) fn removed_kind(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Error {
+    meta.error(format!(
+        "#[{attribute}] no longer accepts kind; the 64-bit key is derived from the identity, keep a renamed identity with aliases = [\"old::Name\"]"
+    ))
+}
+
+/// `aliases = ["old::Name", ..]`：每个别名按 identity 的同一规则校验。
+pub(crate) fn parse_aliases(
+    attribute: &str,
+    meta: &ParseNestedMeta<'_>,
+) -> syn::Result<Vec<LitStr>> {
+    let array: ExprArray = meta.value()?.parse()?;
+    array
+        .elems
+        .iter()
+        .map(|element| match element {
+            Expr::Lit(literal) => match &literal.lit {
+                Lit::Str(alias) => {
+                    validate_wire_name(attribute, "aliases", alias)?;
+                    Ok(alias.clone())
+                }
+                other => Err(syn::Error::new_spanned(other, alias_hint(attribute))),
+            },
+            other => Err(syn::Error::new_spanned(other, alias_hint(attribute))),
+        })
+        .collect()
+}
+
+fn alias_hint(attribute: &str) -> String {
+    format!("#[{attribute}] aliases must be string literals; write aliases = [\"old::Name\"]")
 }
 
 pub(crate) fn parse_identity(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Result<LitStr> {

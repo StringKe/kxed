@@ -33,7 +33,7 @@ mod task_plugin;
 mod trigger;
 
 pub use app_ext::AppCtxTasks;
-pub use context::{CancellationToken, MapContext, ReduceContext, TaskContext, TaskOrigin};
+pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
@@ -61,7 +61,7 @@ pub use host::{
     TaskControlFuture, TaskControlOp, TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
 };
 #[doc(hidden)]
-pub use identity::kind_of as __task_kind_of;
+pub use identity::key_of;
 pub use identity::{ChildKey, TaskKeyError, MAX_TASK_KEY_BYTES};
 pub use identity::{ParseTaskIdError, TaskId};
 pub use identity::{
@@ -90,6 +90,6 @@ pub use trigger::{AfterTrigger, AtTrigger, CronSchedule, InstanceTrigger};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
-pub use kxed_core::{WireShape as __WireShape, WireSurface as __WireSurface};
+pub use kxed_core::{AppErr as __AppErr, WireShape as __WireShape, WireSurface as __WireSurface};
 #[doc(hidden)]
 pub use serde as __serde;

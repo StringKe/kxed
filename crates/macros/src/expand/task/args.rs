@@ -1,4 +1,4 @@
-use crate::support::wire::{parse_identity, parse_kind};
+use crate::support::wire::{parse_aliases, parse_identity, removed_kind};
 use crate::support::{parse_integer, parse_version, set_once};
 use proc_macro::TokenStream;
 use syn::{LitStr, Type};
@@ -28,9 +28,9 @@ pub(super) struct Arguments {
     pub child: Option<Type>,
     pub max_input: Option<usize>,
     pub max_result: Option<usize>,
-    pub kind: Option<u16>,
     pub version: Option<u32>,
     pub identity: Option<LitStr>,
+    pub aliases: Option<Vec<LitStr>>,
     pub dead_letter: Option<()>,
     pub priority: Option<Priority>,
     pub queue: Option<LitStr>,
@@ -79,8 +79,10 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_integer::<usize>("task", &meta)?;
             set_once("task", &mut arguments.max_result, value, &meta)
         } else if meta.path.is_ident("kind") {
-            let value = parse_kind("task", &meta)?;
-            set_once("task", &mut arguments.kind, value, &meta)
+            Err(removed_kind("task", &meta))
+        } else if meta.path.is_ident("aliases") {
+            let value = parse_aliases("task", &meta)?;
+            set_once("task", &mut arguments.aliases, value, &meta)
         } else if meta.path.is_ident("version") {
             let value = parse_version("task", &meta)?;
             set_once("task", &mut arguments.version, value, &meta)
@@ -97,7 +99,7 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_queue(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.queue, value, &meta)
         } else {
-            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter, priority or queue"))
+            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, version, identity, aliases, dead_letter, priority or queue"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -153,7 +155,7 @@ fn parse_mode(value: LitStr) -> syn::Result<Mode> {
 }
 
 /// 省略 `mode` 时按 `child` 与 `output` 推出：没有 child 是 normal，只有 child 是 map，两者都有是 map_reduce；
-/// 省略 `error` 取 `String`，normal 省略 `output` 取 `()`。补全发生在算指纹之前，省略与显式写出缺省值指纹相同。
+/// 省略 `error` 取 `AppErr`（展开时写成 kxed-task 再导出的完整路径），normal 省略 `output` 取 `()`。
 pub(super) fn apply_defaults(arguments: &mut Arguments) {
     let mode = *arguments
         .mode
@@ -162,9 +164,6 @@ pub(super) fn apply_defaults(arguments: &mut Arguments) {
             (Some(_), None) => Mode::Map,
             (Some(_), Some(_)) => Mode::MapReduce,
         });
-    arguments
-        .error
-        .get_or_insert_with(|| syn::parse_quote!(String));
     if mode == Mode::Normal {
         arguments
             .output

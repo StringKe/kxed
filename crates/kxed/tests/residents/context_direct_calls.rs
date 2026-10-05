@@ -23,13 +23,14 @@ struct Greeter {
     times: u32,
 }
 
-#[kxed::resident(namespace = "kxed.tests.direct-greeter", messages = [Greet => u32], error = String, max_call = 64, max_reply = 64, idle = "0s")]
+#[kxed::resident(namespace = "kxed.tests.direct-greeter", error = String, max_call = 64, max_reply = 64, idle = "0s")]
 impl Resident for Greeter {
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Greeter { times: 0 })
     }
 }
 
+#[handles]
 impl Handles<Greet> for Greeter {
     type Reply = u32;
 
@@ -45,15 +46,11 @@ impl Handles<Greet> for Greeter {
 struct GreetTwice;
 
 impl NormalTask for GreetTwice {
-    async fn run(self, ctx: TaskContext) -> Result<(), String> {
-        let greeter = ctx
-            .resident::<Greeter>(ResidentId::new("greeter").map_err(|error| error.to_string())?)
-            .map_err(|error| error.to_string())?;
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let greeter =
+            ctx.resident::<Greeter>(ResidentId::new("greeter").map_err(AppErr::internal)?)?;
         for _ in 0..2 {
-            greeter
-                .call(Greet)
-                .await
-                .map_err(|error| error.to_string())?;
+            greeter.call(Greet).await.map_err(AppErr::internal)?;
         }
         Ok(())
     }
@@ -61,7 +58,7 @@ impl NormalTask for GreetTwice {
 
 /// 连接上下文同样直接取能力；这里只证明编译通过，WebSocket 往返由其他用例覆盖。
 #[allow(dead_code)]
-async fn from_a_connection(ctx: ConnCtx) -> Result<(), String> {
+async fn from_a_connection(ctx: Ws) -> Result<(), String> {
     ctx.submit(GreetTwice, TaskOptions::default())
         .await
         .map_err(|error| error.to_string())?;

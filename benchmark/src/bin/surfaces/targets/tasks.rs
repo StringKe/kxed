@@ -6,13 +6,13 @@ use kxed::task_storage::TaskStoreError;
 use kxed::{task, IdempotencyKey, ResultReadError, TaskSettings, TaskSubmitError};
 use std::sync::Arc;
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64, kind = 61_100)]
+#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
 struct S11Echo {
     sequence: u64,
 }
 
 impl NormalTask for S11Echo {
-    async fn run(self, _: TaskContext) -> std::result::Result<u64, String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<u64, String> {
         Ok(self.sequence)
     }
 }

@@ -106,8 +106,8 @@ use std::time::Duration;
 use std::time::Instant;
 
 #[doc(hidden)]
-pub use kxed_fabric::AskHandlerError;
-use kxed_fabric::NodeCapabilities;
+pub use kxed_core::{key_of, AppErr as __AppErr};
+use kxed_fabric::{AskHandlerError, NodeCapabilities};
 pub use kxed_fabric::{Reject, Uid};
 /// 被标注的 `async fn` 首参是 `&AppCtx`，调用它就是一次 dispatch：调用方传自己的上下文选路，`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；函数体内首参是执行进程的上下文，不带调用方身份。
 /// # Errors
@@ -147,11 +147,15 @@ pub use kxed_fabric::{Reject, Uid};
 pub use kxed_macros::dispatch;
 pub use kxed_macros::{event, on};
 #[doc(hidden)]
-pub use kxed_resident::{erased_resident, ResidentMessage};
 pub use kxed_resident::{
-    resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken, PlacementMetricsSnapshot,
-    PlacementWatch, Resident, ResidentCallError, ResidentCallRetry, ResidentCapability,
-    ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
+    accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
+    erased_resident, resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentMessage,
+    ResidentReply,
+};
+pub use kxed_resident::{
+    handles, resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken,
+    PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallRetry,
+    ResidentCapability, ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
     ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
     ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
     ResidentSettingsError,
@@ -163,9 +167,9 @@ pub use kxed_task::{
     task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
     CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
     CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId, DeadLetter,
-    DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapContext,
-    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, QueueSettings, ReduceContext,
-    ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError,
+    DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapCtx,
+    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, QueueSettings, ReduceCtx,
+    ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity, TaskControlError, TaskCtx,
     TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode,
     TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
     TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
@@ -226,12 +230,27 @@ pub(crate) use jobs::check_kind_collision;
 pub(crate) use limits::*;
 #[cfg(test)]
 pub(crate) use mailbox::dispatch_error_from_ask;
-pub use mailbox::{
-    dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request, dispatch_request_bytes,
-    dispatch_route, DispatchCall, DispatchError, DispatchFut, DispatchReg, DispatchRemoteError,
-    DispatchReply, DispatchRequest, DispatchRoute,
-};
+pub use mailbox::DispatchError;
+pub(crate) use mailbox::DispatchReg;
+
+/// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。
+#[doc(hidden)]
+pub mod __private {
+    pub use crate::mailbox::{
+        dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
+        dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
+        dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFut,
+        DispatchProbe, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
+        DispatchRoute, ExactLocal, PostcardLocal, SelectExact, SelectPostcard, WireExact,
+        DISPATCH_KIND,
+    };
+    pub use crate::serialization::{postcard_bytes, postcard_bytes_prefixed};
+    pub use bytes::Bytes;
+    pub use inventory;
+    pub use kxed_core::{key_of, AppCtx, WireShape, WireSurface};
+    pub use kxed_event::postcard_from;
+    pub use kxed_fabric::AskHandlerError;
+}
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub(crate) use outbound::datagram::{
     DatagramReceiver, DatagramSender, QueuedDatagram, UdpFrameSink,
@@ -263,9 +282,7 @@ pub(crate) use runtime::{
     UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
 };
 pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
-pub(crate) use serialization::{event_postcard_bytes, postcard_encode};
-#[doc(hidden)]
-pub use serialization::{postcard_bytes, postcard_bytes_prefixed};
+pub(crate) use serialization::{event_postcard_bytes, postcard_bytes_prefixed, postcard_encode};
 pub(crate) use topic::{
     TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACITY, TOPIC_MEMBERSHIPS_PER_CONNECTION,
 };
@@ -276,10 +293,6 @@ pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
 pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
 #[doc(hidden)]
 pub use kxed_event::__inventory;
-#[doc(hidden)]
-pub use kxed_resident::__resident_kind_of;
-#[doc(hidden)]
-pub use kxed_task::__task_kind_of;
 #[doc(hidden)]
 pub use serde as __serde;
 

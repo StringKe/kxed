@@ -3,7 +3,7 @@ use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::registry::ErasedRunner;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
-use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use crate::{RetryableFailure, TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use kxed_core::{catch_handler_panic, CaughtPanic};
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,7 +53,7 @@ pub(in crate::runtime) fn run_worker(
                 };
             }
         }
-        let context = TaskContext {
+        let context = TaskCtx {
             id: entry.id,
             attempt: work.attempt,
             mode: TaskMode::Normal,

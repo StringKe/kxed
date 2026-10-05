@@ -1,9 +1,10 @@
 //! 跨进程 dispatch 帧带 identity + version 信封，接收侧 fail-closed。
-//! 与 `RemoteExecuteRequest`、`ResidentCallFrame` 同一形状：kind 只是路由号，
-//! 版本对不上必须拒绝，而不是把字节按新定义错解成一次业务调用。
+//! 帧头的 64 位键只是路由号，identity 或版本对不上必须拒绝，
+//! 而不是把字节按新定义错解成一次业务调用。
 
 use bytes::Bytes;
-use kxed::{dispatch, App, AppErr, ConfigLoader, DispatchReply, RuntimeConfig};
+use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
 };
@@ -14,19 +15,17 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const DISPATCH_KIND: u16 = 64121;
 const DISPATCH_VERSION: u32 = 3;
 const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "echo_dispatch");
 
-const PANIC_KIND: u16 = 64122;
 const PANIC_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "panic_dispatch");
 
-#[dispatch(kind = 64121, version = 3)]
+#[dispatch(version = 3)]
 async fn echo_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 
-#[dispatch(kind = 64122)]
+#[dispatch]
 async fn panic_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     panic!("remote dispatch fuse {value}");
 }
@@ -97,9 +96,15 @@ fn app_config(seed: String) -> RuntimeConfig {
     RuntimeConfig::from_repository(repository).unwrap()
 }
 
+/// 帧头键取 `routed` 的派生键，信封写 `identity`：两者不同即构造一份 identity 不符的帧。
+fn keyed_frame(routed: &str, identity: &'static str, version: u32, value: u32) -> Bytes {
+    let args = kxed::__private::postcard_bytes(&value).expect("argument encoding");
+    kxed::__private::dispatch_request_bytes(kxed::key_of(routed), identity, version, args)
+        .expect("dispatch envelope")
+}
+
 fn frame(identity: &'static str, version: u32, value: u32) -> Bytes {
-    let args = kxed::postcard_bytes(&value).expect("argument encoding");
-    kxed::dispatch_request_bytes(identity, version, args).expect("dispatch envelope")
+    keyed_frame(identity, identity, version, value)
 }
 
 /// mesh session 在 membership 收敛之后还要再建一次连接：收敛即发 ask 会随机
@@ -109,21 +114,12 @@ async fn ask_until_routed(
     target: NodeId,
     payload: Bytes,
 ) -> Result<Bytes, AskErr> {
-    ask_kind_until_routed(caller, target, DISPATCH_KIND, payload).await
-}
-
-async fn ask_kind_until_routed(
-    caller: &FabricHandle,
-    target: NodeId,
-    kind: u16,
-    payload: Bytes,
-) -> Result<Bytes, AskErr> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         let result = caller
             .ask(
                 Dest::Node(target),
-                kind,
+                DISPATCH_KIND,
                 payload.clone(),
                 Duration::from_secs(5),
             )
@@ -200,7 +196,12 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     let foreign = ask_until_routed(
         &caller,
         target,
-        frame("other::echo_dispatch", DISPATCH_VERSION, 41),
+        keyed_frame(
+            DISPATCH_IDENTITY,
+            "other::echo_dispatch",
+            DISPATCH_VERSION,
+            41,
+        ),
     )
     .await
     .expect_err("a foreign identity must be refused");
@@ -246,7 +247,7 @@ async fn a_remote_dispatch_panic_is_answered_and_counted_on_the_executing_proces
         .expect("FabricHandle state")
         .local_id();
 
-    let panicked = ask_kind_until_routed(&caller, target, PANIC_KIND, frame(PANIC_IDENTITY, 1, 7))
+    let panicked = ask_until_routed(&caller, target, frame(PANIC_IDENTITY, 1, 7))
         .await
         .expect_err("a panicking handler must not produce a reply value");
     let panics = metric(app.http, "kxed_handler_panic_total").await;

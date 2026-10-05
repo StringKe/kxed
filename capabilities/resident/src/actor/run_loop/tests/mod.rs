@@ -26,14 +26,14 @@ macro_rules! trivial_resident {
             type Reply = Unit;
             type Error = Unit;
             const NAMESPACE: &'static str = $namespace;
-            const KIND: u16 = $kind;
+            const KEY: u64 = $kind;
             const VERSION: u32 = 1;
             const MAX_ENCODED_CALL_BYTES: usize = 64;
             const MAX_ENCODED_REPLY_BYTES: usize = 64;
             const IDLE_TIMEOUT: Duration = $idle;
             const TICK_INTERVAL: Duration = $tick;
 
-            async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+            async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
                 Ok($name)
             }
 

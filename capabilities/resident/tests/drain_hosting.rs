@@ -23,13 +23,13 @@ impl Resident for Room {
     type Reply = Pong;
     type Error = String;
     const NAMESPACE: &'static str = "kxed.resident.tests.drain-hosting-room";
-    const KIND: u16 = 40_320;
+    const KEY: u64 = 40_320;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Room)
     }
 
@@ -40,7 +40,7 @@ impl Resident for Room {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Room::KIND,
+        key: Room::KEY,
         namespace: Room::NAMESPACE,
         type_path: concat!(module_path!(), "::Room"),
         version: Room::VERSION,

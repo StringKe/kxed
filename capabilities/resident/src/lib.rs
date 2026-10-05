@@ -9,7 +9,6 @@ mod error;
 mod fence;
 mod id;
 mod jitter;
-mod kind;
 mod message;
 mod metrics;
 mod ownership;
@@ -26,10 +25,13 @@ pub(crate) use contract::ResidentFuture;
 pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
-pub use kxed_macros::resident;
+pub use kxed_macros::{handles, resident};
 pub use message::Handles;
 #[doc(hidden)]
-pub use message::ResidentMessage;
+pub use message::{
+    accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
+    resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentMessage, ResidentReply,
+};
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;
 pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
@@ -59,8 +61,8 @@ pub use wire::{
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
-pub use kind::__resident_kind_of;
-#[doc(hidden)]
-pub use kxed_core::{WireShape as __WireShape, WireSurface as __WireSurface};
+pub use kxed_core::{
+    key_of, AppErr as __AppErr, WireShape as __WireShape, WireSurface as __WireSurface,
+};
 #[doc(hidden)]
 pub use serde as __serde;

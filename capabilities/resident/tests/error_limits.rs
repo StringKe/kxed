@@ -17,13 +17,13 @@ impl Resident for Verbose {
     type Reply = ();
     type Error = String;
     const NAMESPACE: &'static str = "test.resident.error-limits";
-    const KIND: u16 = 45_206;
+    const KEY: u64 = 45_206;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
         if ctx.id().as_str() == OVERSIZED_ACTIVATE {
             Err("a".repeat(200))
         } else {
@@ -41,7 +41,7 @@ impl Resident for Verbose {
 
 inventory::submit! {
     ResidentDecl {
-        kind: Verbose::KIND,
+        key: Verbose::KEY,
         namespace: Verbose::NAMESPACE,
         type_path: concat!(module_path!(), "::Verbose"),
         version: Verbose::VERSION,
@@ -62,7 +62,7 @@ async fn remote_call(
     call: u16,
 ) -> ResidentCallReply {
     let frame = ResidentCallFrame {
-        kind: Verbose::KIND,
+        kind: Verbose::KEY,
         version: Verbose::VERSION,
         id: id.clone(),
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),

@@ -33,13 +33,13 @@ impl Resident for Counter {
     type Reply = Reply;
     type Error = String;
     const NAMESPACE: &'static str = "kxed.resident.tests.lease-counter";
-    const KIND: u16 = 40_320;
+    const KEY: u64 = 40_320;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Counter { count: 0 })
     }
 
@@ -51,7 +51,7 @@ impl Resident for Counter {
 
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Counter::KIND,
+        key: Counter::KEY,
         namespace: Counter::NAMESPACE,
         type_path: concat!(module_path!(), "::Counter"),
         version: Counter::VERSION,

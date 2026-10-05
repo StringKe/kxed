@@ -203,7 +203,7 @@ impl SqlTaskStore {
             task.id.to_string().into(),
             const_hex::encode(incarnation).into(),
             FORMAT.into(),
-            i64::from(task.task_type.kind).into(),
+            super::condition::key_column(task.task_type.kind).into(),
             task.task_type.identity.clone().into(),
             i64::from(task.task_type.version).into(),
             task.input.to_vec().into(),

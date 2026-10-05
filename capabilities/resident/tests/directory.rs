@@ -26,13 +26,13 @@ impl Resident for Account {
     type Reply = Unit;
     type Error = Error;
     const NAMESPACE: &'static str = "kxed.resident.tests.directory-account";
-    const KIND: u16 = 40_900;
+    const KEY: u64 = 40_900;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Error> {
         Ok(Account)
     }
 
@@ -44,7 +44,7 @@ impl Resident for Account {
 // 有声明才会走 `ResidentPlugin::start` 的完整放置路径，watch loop 也才会 spawn。
 inventory::submit! {
     kxed_resident::ResidentDecl {
-        kind: Account::KIND,
+        key: Account::KEY,
         namespace: Account::NAMESPACE,
         type_path: concat!(module_path!(), "::Account"),
         version: Account::VERSION,

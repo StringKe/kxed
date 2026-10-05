@@ -2,7 +2,7 @@ use bytes::Bytes;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginStop};
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskContext, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService, TaskSettings,
+    TaskCtx, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService, TaskSettings,
     TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -75,7 +75,7 @@ struct PendingTask(bool);
 impl TaskSpec for PendingTask {
     type Output = ();
     type Error = String;
-    const KIND: u16 = 45_202;
+    const KEY: u64 = 45_202;
     const IDENTITY: &'static str = "test.remote-shutdown";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -84,7 +84,7 @@ impl TaskSpec for PendingTask {
 }
 
 impl NormalTask for PendingTask {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         RUNS.fetch_add(1, Ordering::Release);
         if self.0 {
             let _guard = DropSignal;
@@ -98,7 +98,7 @@ impl NormalTask for PendingTask {
 fn request(pending: bool) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
-            kind: PendingTask::KIND,
+            kind: PendingTask::KEY,
             identity: PendingTask::IDENTITY.to_owned(),
             version: PendingTask::VERSION,
             task_id: TaskId::from_bytes([u8::from(pending); 16]),

@@ -189,7 +189,7 @@ impl GraphRoot {
                 ordinal,
             },
             key: key.clone(),
-            kind: C::KIND,
+            kind: C::KEY,
             version: C::VERSION,
             runner,
             payload,

@@ -42,8 +42,8 @@ pub enum CronLookupError {
     NotFound,
     #[error("Cron schedule kind mismatch: expected {expected_kind}, found {actual_kind}")]
     TypeMismatch {
-        expected_kind: u16,
-        actual_kind: u16,
+        expected_kind: u64,
+        actual_kind: u64,
     },
     #[error("Cron schedule was created by a different Task declaration version")]
     SchemaMismatch,

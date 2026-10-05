@@ -2,7 +2,7 @@ use super::super::service_support::settings;
 use super::super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::SqlTaskStore;
-use kxed_task::{NormalTask, TaskContext, TaskMode, TaskPlugin, TaskService, TaskSpec};
+use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskPlugin, TaskService, TaskSpec};
 use sea_orm::DbBackend;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
@@ -24,7 +24,7 @@ pub struct ProcessTask {
 impl TaskSpec for ProcessTask {
     type Output = u32;
     type Error = String;
-    const KIND: u16 = 44_302;
+    const KEY: u64 = 44_302;
     const IDENTITY: &'static str = "test.stored-process";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -33,7 +33,7 @@ impl TaskSpec for ProcessTask {
 }
 
 impl NormalTask for ProcessTask {
-    async fn run(self, context: TaskContext) -> Result<u32, String> {
+    async fn run(self, context: &TaskCtx) -> Result<u32, String> {
         let state = context.app().state::<HostState>().unwrap();
         append(&state.log, &format!("started:{}", context.id()));
         tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;

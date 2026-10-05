@@ -2,6 +2,7 @@
 //! fence 认领行，前任此后的写入因 fence 不符影响 0 行，调用 `supersede` 让出，不会覆盖新 owner 的计数。
 
 use super::store;
+use kxed::axum::http::StatusCode;
 use kxed::plugins::seaorm::DatabaseConnection;
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -18,44 +19,47 @@ pub(crate) struct Increment;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Get;
 
-#[kxed::resident(
+#[resident(
     namespace = "resident_sql.counter",
-    messages = [Increment => i64, Get => i64],
-    error = String,
     max_call = 64,
     max_reply = 64,
-    idle = "5m",
+    idle = "5m"
 )]
 impl Resident for Counter {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let db = ctx
             .app()
             .state::<DatabaseConnection>()
             .ok_or("SeaORM DatabaseConnection is not installed")?;
         let id = ctx.id().as_str().to_owned();
-        store::ensure_table(&db).await.map_err(text)?;
-        match store::claim(&db, &id, ctx.fence()).await.map_err(text)? {
+        store::ensure_table(&db).await.map_err(AppErr::internal)?;
+        match store::claim(&db, &id, ctx.fence())
+            .await
+            .map_err(AppErr::internal)?
+        {
             Some(value) => Ok(Counter { id, value, db }),
             None => {
                 ctx.supersede();
-                Err(format!("counter {id} is owned by a newer activation"))
+                Err(superseded(&id))
             }
         }
     }
 }
 
+#[handles]
 impl Handles<Get> for Counter {
     type Reply = i64;
 
-    async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<i64, String> {
+    async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<i64, AppErr> {
         Ok(self.value)
     }
 }
 
+#[handles]
 impl Handles<Increment> for Counter {
     type Reply = i64;
 
-    async fn handle(&mut self, _: Increment, ctx: &ResidentCtx) -> Result<i64, String> {
+    async fn handle(&mut self, _: Increment, ctx: &ResidentCtx) -> Result<i64, AppErr> {
         let next = self.value + 1;
         // 写入出错时库里可能已经是 next，内存缓存不再可信，让出后由下一次激活从库里重读。
         match store::commit(&self.db, &self.id, ctx.fence(), next).await {
@@ -65,19 +69,19 @@ impl Handles<Increment> for Counter {
             }
             Ok(false) => {
                 ctx.supersede();
-                Err(format!(
-                    "counter {} was taken over by a newer owner",
-                    self.id
-                ))
+                Err(superseded(&self.id))
             }
             Err(error) => {
                 ctx.supersede();
-                Err(error.to_string())
+                Err(AppErr::internal(error))
             }
         }
     }
 }
 
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
+fn superseded(id: &str) -> AppErr {
+    AppErr::new(
+        StatusCode::CONFLICT,
+        format!("counter {id} is owned by a newer activation"),
+    )
 }

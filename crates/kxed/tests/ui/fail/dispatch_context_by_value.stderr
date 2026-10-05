@@ -1,11 +1,11 @@
-error: #[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx
+error: #[dispatch] first parameter must be `&AppCtx`, found `AppCtx`
  --> tests/ui/fail/dispatch_context_by_value.rs:4:21
   |
 4 | async fn price(ctx: AppCtx, quantity: u32) -> std::result::Result<u32, AppErr> {
   |                     ^^^^^^
 
-error: #[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx
+error: #[dispatch] first parameter must be `&AppCtx`, found `&mut AppCtx`
   --> tests/ui/fail/dispatch_context_by_value.rs:10:24
    |
 10 | async fn discount(ctx: &mut AppCtx, quantity: u32) -> std::result::Result<u32, AppErr> {
-   |                        ^
+   |                        ^^^^^^^^^^^

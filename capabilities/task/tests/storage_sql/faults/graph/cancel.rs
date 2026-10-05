@@ -3,7 +3,7 @@ use crate::graph_service::support::{result, single_slot, Host};
 use crate::service_support::Probe;
 use crate::support::DatabaseFixture;
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapContext, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
+    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
     TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -17,7 +17,7 @@ struct Hasty;
 impl TaskSpec for Hasty {
     type Output = MapReport;
     type Error = String;
-    const KIND: u16 = 44_330;
+    const KEY: u64 = 44_330;
     const IDENTITY: &'static str = "test.stored-hasty";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
@@ -35,7 +35,7 @@ fn probe() -> Probe {
 impl MapTask for Hasty {
     type Child = Probe;
 
-    async fn map(self, context: MapContext<Probe>) -> Result<(), String> {
+    async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
         let first = context.emit(ChildKey::new("0").unwrap(), probe());
         if tokio::time::timeout(Duration::from_millis(20), first)
             .await

@@ -14,7 +14,7 @@ impl<const MODE: u8> Resident for ControlledTick<MODE> {
     type Reply = Unit;
     type Error = Unit;
     const NAMESPACE: &'static str = "kxed.resident.tests.tick-control";
-    const KIND: u16 = 41_600 + MODE as u16;
+    const KEY: u64 = 41_600 + MODE as u64;
     const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
@@ -25,7 +25,7 @@ impl<const MODE: u8> Resident for ControlledTick<MODE> {
     };
     const TICK_INTERVAL: Duration = Duration::from_millis(5);
 
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Unit> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
         Ok(Self)
     }
 

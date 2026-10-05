@@ -1,15 +1,15 @@
 use super::protocol::{Answer, Measurement, Mode, Work};
-use kxed::{dispatch, AppCtx, AppErr, DispatchReply};
+use kxed::__private::{DispatchReply, DISPATCH_KIND};
+use kxed::{dispatch, AppCtx, AppErr};
 use kxed_fabric::{Dest, FabricHandle, NodeId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 
 pub static COMPLETED: AtomicU64 = AtomicU64::new(0);
-const KIND: u16 = 64_130;
 const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::calculate");
 
-#[dispatch(kind = 64130)]
+#[dispatch]
 async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {
     Ok(compute(work).await)
 }
@@ -87,17 +87,22 @@ async fn execute(
             .await
             .map_err(|error| error.to_string()),
         Mode::LocalAsk | Mode::PeerAsk => {
-            let payload =
-                kxed::postcard_bytes(&work).map_err(|error| format!("encode: {error:?}"))?;
-            let frame = kxed::dispatch_request_bytes(IDENTITY, 1, payload)
-                .map_err(|error| format!("dispatch envelope: {error:?}"))?;
+            let payload = kxed::__private::postcard_bytes(&work)
+                .map_err(|error| format!("encode: {error:?}"))?;
+            let frame = kxed::__private::dispatch_request_bytes(
+                kxed::key_of(IDENTITY),
+                IDENTITY,
+                1,
+                payload,
+            )
+            .map_err(|error| format!("dispatch envelope: {error:?}"))?;
             let target = if matches!(mode, Mode::LocalAsk) {
                 Dest::Local
             } else {
                 Dest::Node(NodeId(1))
             };
             let reply = fabric
-                .ask(target, KIND, frame, Duration::from_secs(10))
+                .ask(target, DISPATCH_KIND, frame, Duration::from_secs(10))
                 .await
                 .map_err(|error| format!("Fabric Ask: {error:?}"))?;
             match kxed::postcard_from::<DispatchReply<Answer, String>>(&reply) {

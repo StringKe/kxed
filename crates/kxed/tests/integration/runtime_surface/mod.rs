@@ -127,13 +127,12 @@ async fn panic_then_continue(_event: PanicThenContinue) {
     output = (),
     error = String,
     max_input = 64,
-    max_result = 64,
-    kind = 4200
+    max_result = 64
 )]
 struct GatewayTask;
 
 impl NormalTask for GatewayTask {
-    async fn run(self, _: TaskContext) -> std::result::Result<(), String> {
+    async fn run(self, _: &kxed::TaskCtx) -> std::result::Result<(), String> {
         Ok(())
     }
 }

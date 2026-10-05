@@ -29,18 +29,11 @@ pub(super) struct CronCancelResponse {
     cancel: String,
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    kind = 6107
-)]
+#[task(output = (), max_input = 64, max_result = 64)]
 pub(super) struct CronTick;
 
 impl NormalTask for CronTick {
-    async fn run(self, _: TaskContext) -> Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
         CRON_TICKS.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }

@@ -11,7 +11,7 @@ use kxed_task::CronScheduleId;
 fn full_declarations() -> Vec<StoredTaskType> {
     let mut declarations = (1..MAX_STORE_DECLARATIONS)
         .map(|index| StoredTaskType {
-            kind: 1_000 + index as u16,
+            kind: 1_000 + index as u64,
             identity: format!("limit_{index}"),
             version: 1,
         })

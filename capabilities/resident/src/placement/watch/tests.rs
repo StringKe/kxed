@@ -18,7 +18,7 @@ fn install(table: &ResidentTable, index: u16) -> Arc<Notify> {
     let id = ResidentId::new(format!("room-{index}")).expect("valid id");
     let digest = ResidentTable::digest_of("kxed.resident.tests.watch", id.as_str());
     let key = ResidentKey {
-        kind: 40_700 + index,
+        kind: 40_700 + u64::from(index),
         id,
     };
     let (instance, id_bytes) = table.try_reserve(8).expect("capacity");

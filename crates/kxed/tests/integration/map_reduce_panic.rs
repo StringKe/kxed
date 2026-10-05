@@ -2,20 +2,20 @@ use kxed::prelude::*;
 use kxed::{RuntimeConfig, TaskFailure};
 use std::future::Future;
 
-#[task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 64, kind = 41_500)]
+#[task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 64)]
 struct Increment {
     value: u32,
     panic: bool,
 }
 
 impl NormalTask for Increment {
-    fn run(self, _: TaskContext) -> impl Future<Output = Result<u32, String>> + Send {
+    fn run(self, _: &TaskCtx) -> impl Future<Output = Result<u32, String>> + Send {
         assert!(!self.panic, "child panicked before returning its future");
         async move { Ok(self.value + 1) }
     }
 }
 
-#[task(mode = "map_reduce", child = Increment, output = u32, error = String, max_input = 64, max_result = 64, kind = 41_501)]
+#[task(mode = "map_reduce", child = Increment, output = u32, error = String, max_input = 64, max_result = 64)]
 struct Sum {
     panic: bool,
 }
@@ -23,7 +23,7 @@ struct Sum {
 impl MapReduceTask for Sum {
     type Child = Increment;
 
-    async fn map(&mut self, context: MapContext<Increment>) -> Result<(), String> {
+    async fn map(&mut self, context: &MapCtx<Increment>) -> Result<(), String> {
         for value in 1..=2 {
             context
                 .emit(
@@ -39,10 +39,7 @@ impl MapReduceTask for Sum {
         context.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        mut context: ReduceContext<ChildOutcomeOf<Increment>>,
-    ) -> Result<u32, String> {
+    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<Increment>>) -> Result<u32, String> {
         let mut sum = 0;
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
             match child.outcome.as_ref() {

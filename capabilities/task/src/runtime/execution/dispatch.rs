@@ -2,7 +2,7 @@ use crate::metrics::{RemoteExecuteOutcome, TaskMetrics};
 use crate::registry::ErasedRunner;
 use crate::runtime::Execution;
 use crate::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
-use crate::{TaskAffinity, TaskContext, TaskRoute, TaskRouteAdapter};
+use crate::{TaskAffinity, TaskCtx, TaskRoute, TaskRouteAdapter};
 use bytes::Bytes;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,11 +40,11 @@ pub(in crate::runtime) fn remote_deadline(
 
 pub(in crate::runtime) struct Dispatch {
     pub adapter: Arc<dyn TaskRouteAdapter>,
-    pub kind: u16,
+    pub kind: u64,
     pub runner: Arc<dyn ErasedRunner>,
     pub payload: Bytes,
     pub affinity: Option<TaskAffinity>,
-    pub context: TaskContext,
+    pub context: TaskCtx,
     pub result_limit: usize,
     pub remote_deadline: Duration,
     pub attempt_timeout: Option<Duration>,

@@ -1,0 +1,31 @@
+error[E0425]: cannot find type `NodeId` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:5:19
+  |
+5 |     let _: Option<NodeId> = None;
+  |                   ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `FabricHandle` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:6:19
+  |
+6 |     let _: Option<FabricHandle> = None;
+  |                   ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find value `DISPATCH_KIND` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:7:13
+  |
+7 |     let _ = DISPATCH_KIND;
+  |             ^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find value `dispatch_request` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:8:13
+  |
+8 |     let _ = dispatch_request;
+  |             ^^^^^^^^^^^^^^^^ not found in this scope
+
+warning: unused import: `kxed::prelude::*`
+ --> tests/ui/fail/prelude_no_internal.rs:1:5
+  |
+1 | use kxed::prelude::*;
+  |     ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

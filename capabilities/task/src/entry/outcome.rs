@@ -26,7 +26,7 @@ pub(crate) enum StoredOutcome {
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct StoredResult {
-    pub kind: u16,
+    pub kind: u64,
     pub version: u32,
     pub outcome: StoredOutcome,
 }

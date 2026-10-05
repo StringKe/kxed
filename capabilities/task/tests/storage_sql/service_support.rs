@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    NormalTask, ResultReadError, TaskContext, TaskHandle, TaskMode, TaskOptions, TaskResult,
+    NormalTask, ResultReadError, TaskCtx, TaskHandle, TaskMode, TaskOptions, TaskResult,
     TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -42,7 +42,7 @@ pub struct Probe {
 impl TaskSpec for Probe {
     type Output = (u32, u32);
     type Error = String;
-    const KIND: u16 = 44_301;
+    const KEY: u64 = 44_301;
     const IDENTITY: &'static str = "test.stored-probe";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
@@ -59,7 +59,7 @@ impl Drop for DropProbe {
 }
 
 impl NormalTask for Probe {
-    async fn run(self, context: TaskContext) -> Result<Self::Output, Self::Error> {
+    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         let state = context
             .app()
             .state::<ProbeState>()

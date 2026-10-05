@@ -34,7 +34,7 @@ pub(crate) struct EventRoute {
 
 impl EventRoute {
     fn new(version: u32, mut subscribers: Vec<EventSubscriber>) -> Self {
-        subscribers.sort_by_key(|subscriber| subscriber.delivery == OnDelivery::Once);
+        subscribers.sort_by_key(|subscriber| subscriber.delivery != OnDelivery::EachProcess);
         let each = subscribers
             .iter()
             .filter(|subscriber| subscriber.delivery == OnDelivery::EachProcess)

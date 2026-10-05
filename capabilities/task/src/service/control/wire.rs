@@ -25,7 +25,7 @@ const MIN_OWNER_WAIT: Duration = Duration::from_millis(50);
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct TaskControlRequest {
     pub task_id: TaskId,
-    pub kind: u16,
+    pub kind: u64,
     pub identity: String,
     pub version: u32,
     /// 调用方允许 owner 阻塞等待的毫秒数，owner 再按本机 `control_deadline` 取小。
@@ -35,7 +35,7 @@ pub(crate) struct TaskControlRequest {
 /// identity 只回传是否匹配，控制面错误应答无需重复携带声明名称。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TaskControlMismatch {
-    pub actual_kind: u16,
+    pub actual_kind: u64,
     pub identity_differs: bool,
     pub actual_version: u32,
 }
@@ -92,7 +92,7 @@ pub(crate) fn encode_request<T: TaskSpec>(id: TaskId, deadline: Duration) -> Opt
     let wait = owner_wait(deadline).as_millis();
     let request = TaskControlRequest {
         task_id: id,
-        kind: T::KIND,
+        kind: T::KEY,
         identity: T::IDENTITY.to_owned(),
         version: T::VERSION,
         wait_millis: u32::try_from(wait).unwrap_or(u32::MAX),

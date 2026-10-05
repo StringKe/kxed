@@ -2,7 +2,7 @@ use crate::support;
 
 use kxed_task::{
     CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger, MapChildOutcome,
-    MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskMode, TaskOptions,
+    MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptions,
     TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError,
     TaskSettings, TaskSpec, TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES,
     REQUEST_ENVELOPE_OVERHEAD,
@@ -56,7 +56,7 @@ async fn registry_rejects_duplicate_mode_and_schema_declarations() {
     service.register_normal::<EchoTask>().unwrap();
     assert_eq!(
         service.register_normal::<EchoTask>(),
-        Err(TaskRegistrationError::DuplicateKind(EchoTask::KIND))
+        Err(TaskRegistrationError::DuplicateKey(EchoTask::KEY))
     );
     assert!(matches!(
         service.register_normal::<WrongMode>(),
@@ -72,7 +72,7 @@ async fn registry_rejects_duplicate_mode_and_schema_declarations() {
     ));
     assert!(matches!(
         service.register_normal::<ReservedKind>(),
-        Err(TaskRegistrationError::ReservedKind { kind: 31 })
+        Err(TaskRegistrationError::ReservedKey { key: 31 })
     ));
     service.shutdown().await.unwrap();
 }
@@ -196,7 +196,7 @@ macro_rules! spec {
         impl TaskSpec for $task {
             type Output = ();
             type Error = String;
-            const KIND: u16 = $kind;
+            const KEY: u64 = $kind;
             const IDENTITY: &'static str = $identity;
             const VERSION: u32 = $version;
             const MODE: TaskMode = $mode;
@@ -204,7 +204,7 @@ macro_rules! spec {
             const MAX_ENCODED_RESULT_BYTES: usize = $result;
         }
         impl NormalTask for $task {
-            async fn run(self, _context: TaskContext) -> Result<Self::Output, Self::Error> {
+            async fn run(self, _context: &TaskCtx) -> Result<Self::Output, Self::Error> {
                 Ok(())
             }
         }
@@ -284,25 +284,25 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     assert_eq!(
         service.register_normal::<HugeInput>(),
         Err(TaskRegistrationError::InvalidInputLimit {
-            kind: HugeInput::KIND
+            key: HugeInput::KEY
         })
     );
     assert_eq!(
         service.register_normal::<HugeResult>(),
         Err(TaskRegistrationError::InvalidResultLimit {
-            kind: HugeResult::KIND
+            key: HugeResult::KEY
         })
     );
     assert_eq!(
         service.register_normal::<EnvelopeResult>(),
         Err(TaskRegistrationError::InvalidResultLimit {
-            kind: EnvelopeResult::KIND
+            key: EnvelopeResult::KEY
         })
     );
     assert_eq!(
         service.register_normal::<EnvelopeInput>(),
         Err(TaskRegistrationError::InvalidInputLimit {
-            kind: EnvelopeInput::KIND
+            key: EnvelopeInput::KEY
         })
     );
     service.shutdown().await.unwrap();

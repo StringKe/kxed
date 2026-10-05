@@ -57,7 +57,7 @@ pub(crate) const RESUME_BUDGET: Duration = Duration::from_millis(250);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredTaskType {
-    pub kind: u16,
+    pub kind: u64,
     pub identity: String,
     pub version: u32,
 }
