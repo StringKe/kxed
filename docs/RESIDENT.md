@@ -23,24 +23,33 @@ state 的返回形状按调用位置区分：handler 与实体代码里缺少 st
 
 ## 2. 声明
 
-`#[kxed::resident(...)]` 落在 `impl Resident for Type { .. }` 块上，补齐业务没有手写的关联类型与常量：
+`#[kxed::resident(...)]` 落在 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型、常量与消息分派。每种消息是一个独立类型，各写一个 `impl Handles<M>`：
 
 ```rust
 #[kxed::resident(
     namespace = "game.room",
-    call = RoomCall, reply = RoomReply, error = RoomError,
+    messages = [Score => u64, Snapshot => RoomSnapshot],
+    error = RoomError,
     max_call = 4096, max_reply = 4096,
     idle = "5m",
 )]
 impl Resident for Room {
     async fn activate(ctx: ResidentCtx) -> Result<Self, RoomError> { .. }
-    async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, RoomError> { .. }
+}
+
+impl Handles<Score> for Room {
+    type Reply = u64;
+
+    async fn handle(&mut self, Score(points): Score, ctx: &ResidentCtx) -> Result<u64, RoomError> { .. }
 }
 ```
 
+`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。
+
 | 参数 | 必填 | 说明 |
 |---|---:|---|
-| `call`、`reply`、`error` | 是 | `Call`/`Reply` 需 `Serialize + DeserializeOwned`；`Error` 额外需要 `Clone` |
+| `messages` | 是 | `[M => Reply, ..]` 有序清单，至少一项；消息类型是不带泛型实参的路径，末段名不能重复；消息与 reply 需 `Serialize + DeserializeOwned`。旧的 `call`、`reply` 参数编译失败 |
+| `error` | 是 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone` |
 | `max_call`、`max_reply` | 是 | 编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（kind、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
@@ -48,7 +57,7 @@ impl Resident for Room {
 | `version` | 否 | 默认 `1`，从 1 起算，`0` 编译期报错；owner 侧版本不匹配时调用方收到 `NotRegistered` |
 | `kind` | 否 | 默认由 `NAMESPACE` 派生；显式写 `kind = N` 且 `N <= 31`（Fabric 保留段）时编译期报错 |
 
-`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是默认 `KIND` 的唯一派生来源（`kxed_core::kind_of(NAMESPACE, KIND_RESERVED)`）。因此把类型移到另一个 module 不会改变 wire kind，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`KIND` 重复、`NAMESPACE` 重复、`KIND <= kxed_fabric::KIND_RESERVED`、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。两个不同 namespace 的派生 `KIND` 碰撞时显式指定其中一个 `kind`。宏另把 `call`、`reply`、`error` 三个类型的 token 算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
+`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是默认 `KIND` 的唯一派生来源（`kxed_core::kind_of(NAMESPACE, KIND_RESERVED)`）。因此把类型移到另一个 module 不会改变 wire kind，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`KIND` 重复、`NAMESPACE` 重复、`KIND <= kxed_fabric::KIND_RESERVED`、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。两个不同 namespace 的派生 `KIND` 碰撞时显式指定其中一个 `kind`。wire 枚举按 `messages` 的声明顺序编码，帧格式、kind 与上限不随消息数变化；两端消息清单不一致时调用返回 `ResidentCallError::Codec`。宏另把有序的 `messages=[A=>R1,..];error=E;` 算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，调整顺序、增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
 
 直接依赖 `kxed-resident` 的 consumer 手写全部常量并自行 `inventory::submit!` 一个 `ResidentDecl`；facade 宏生成同一份声明。
 
@@ -175,13 +184,15 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `NotRegistered` | owner 进程未声明该类型或 `VERSION` 不匹配 | 否 | 500 `resident_not_registered` |
 | `Panic` | owner 侧 handler panic | 由业务决定 | 500 `resident_panic` |
 
-两个谓词把上表归成调用方能直接用的结论，二者不会同时为真：
+`CallFailure::class()` 把上表归成调用方能直接用的结论，`is_retryable()` 与 `may_have_executed()` 由它推出，二者不会同时为真：
 
-| 谓词 | 为真的变体 | 调用方可以做什么 |
+| 分类 | 变体 | 调用方可以做什么 |
 |---|---|---|
-| `ResidentCallError::is_retryable()` | `Unavailable`、`Busy`、`Superseded`、`Closed` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
-| `ResidentCallError::may_have_executed()` | `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
-| `ResidentError::is_retryable()` | `Closed`、`Unavailable`、`Busy` | 同上，用于 `ctx.resident`、`ResidentService` 与 `PlacementWatch` 的返回值 |
+| `NotExecuted`（`is_retryable()` 为真） | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
+| `Indeterminate`（`may_have_executed()` 为真） | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
+| `Settled` | `Business`（`may_have_executed()` 为真）与其余确定性错误 | 结局已确定，重发得到同样结果 |
+
+`kxed::CallRetry` 按这个分类重发：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，用法见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)。
 
 框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，原地重试没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；`ResidentError::NotRegistered` 为 500 `resident_not_registered`。
 
@@ -251,13 +262,19 @@ gossip 仍通而 session 不通的成员由静默排除移出候选集。
 
 指纹按被排除成员不发布 `resident_hosting`、不具备 `TASK_SCHEDULING` 计算，排除集不同的两个进程指纹不同、互不计入 agreement，所以排除只在 agreement 成立的一侧生效。`kxed_fabric_placement_excluded_peers` 是本机视图中在任一角色被排除的成员数；`ResidentHosts::excluded()` 只含 hosting 排除集，它是接管门控的前任集合。
 
-| 部署 | `fabric.placement.quorum` | 容错 |
-|---|---:|---|
-| `fabric.seeds` 为空 | 固定 `1` | 单进程，无对端 |
-| 2 进程 | `2` | 无容错：任一进程失联，双方都 degraded |
-| `N` 进程 | `N/2 + 1` | 少数派分区 degraded，多数派继续放置；少数派的 gossip 仍到达多数派时，多数派在静默排除之后接管，见第 7 节 |
+quorum 由 `fabric.placement.expected_nodes` 推出：seeds 非空时取 `expected_nodes / 2 + 1`，运维只声明规模，扩缩容改副本数与 `expected_nodes` 两处。显式 `fabric.placement.quorum` 仍然有效，优先于推导值。
 
-配置 fail-closed：`seeds` 非空且 `quorum < 2`，或 `seeds` 为空且 `quorum > 1` 都拒绝启动。未达 quorum 的进程拒绝新的冷激活与接管、不刷新租约；已激活实体不再接受新调用（`Unavailable`），但不被主动停用。
+| 部署 | `expected_nodes` | 推出的 quorum | 容错 |
+|---|---:|---:|---|
+| `fabric.seeds` 为空 | 不写 | 固定 `1` | 单进程，无对端 |
+| 2 进程 | `2` | `2` | 无容错：任一进程失联，双方都 degraded |
+| 3 进程 | `3` | `2` | 容忍 1 个进程失联 |
+| 4 进程 | `4` | `3` | 容忍 1 个进程失联 |
+| 5 进程 | `5` | `3` | 容忍 2 个进程失联 |
+
+少数派分区 degraded，多数派继续放置；少数派的 gossip 仍到达多数派时，多数派在静默排除之后接管，见第 7 节。
+
+配置 fail-closed：seeds 非空而 `expected_nodes` 与 `quorum` 都没给，seeds 非空且 quorum 小于 2，或 seeds 为空且 `quorum > 1` 都拒绝启动。未达 quorum 的进程拒绝新的冷激活与接管、不刷新租约；已激活实体不再接受新调用（`Unavailable`），但不被主动停用。
 
 间接连通的分区（A 与 B、B 与 C 互见，A 与 C 不互见）不会让集群 degraded：
 
@@ -374,11 +391,13 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `lease_ttl + claim_grace` 不短于不握手下界时，sweep 撤销时限 + `call_timeout` + `deactivate_timeout` 小于接管跨度 | 启动失败，规则为 `HandshakeSkipCoverage` | 跳过握手的接管必须晚于健康前任停用完毕（第 6 节步骤 1） |
 | `call_timeout + deactivate_timeout` 不超过 9s 600ms | 启动失败 | 停机窗口 12 秒扣掉调度余量与 abort 后 join 各一成，超出时 drain 中的 `deactivate` 必然被截断 |
 | `call_retry.max_backoff` 不小于 `call_retry.initial_backoff` | 启动失败 | 指数退避的上下界 |
-| `fabric.seeds` 非空时 `fabric.placement.quorum >= 2`，为空时等于 1；给出 `expected_nodes` 时 `quorum * 2 > expected_nodes` | 启动失败 | 少数派不能自认 owner（第 5.2 节） |
+| `fabric.seeds` 非空时 quorum（显式值或 `expected_nodes / 2 + 1`）`>= 2`，两项都没给时启动失败；为空时等于 1；显式 quorum 与 `expected_nodes` 同时给出时 `quorum * 2 > expected_nodes` 且 `quorum <= expected_nodes` | 启动失败 | 少数派不能自认 owner（第 5.2 节） |
 
 除停机窗口与 `fabric.placement.*` 两行外，其余约束由 `ResidentSettings::validate` 执行，失败返回结构化的 `ResidentSettingsError { field, rule }`，`rule` 是 `ResidentSettingRule`（`Range`、`NotAbove`、`Below`、`NotBelow`、`AtLeastFourTimes`、`HandshakeSkipCoverage`），界限用 `ResidentSettingBound`（`Count` 或 `Duration`）表示，错误不回显配置值。`ResidentPlugin::build` 与直接构造运行期的 `ResidentService::new` 都执行这项校验，后者返回 `Result<ResidentService, ResidentSettingsError>`。facade 在此之外校验停机窗口，并把 `field` 改写成 `residents.*` 公开键，例如 `config section residents: residents.placement.lease_ttl must be at least 4 times residents.placement.lease_tick`。集群内各进程的 `residents.placement.*` 必须一致，异构配置下第 6 节跳过握手的推理不成立。
 
-部署资产中的 quorum：compose `split` 两进程为 `2`；k8s `app` 三副本为 `2`，`split` 四副本为 `3`；EC2 `public` 与 `background` 各 env 文件按实例数写死；rollback overlay 单副本清空 seeds 并设为 `1`。`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 校验这些值与 seeds 的配对。
+部署资产只写 `fabric.placement.expected_nodes`，不写 quorum：compose `split` 两进程为 `2`（quorum 2）；k8s `app` 三副本为 `3`（quorum 2），`split` 四副本为 `4`（quorum 3）；EC2 各 env 文件按实例数写；rollback overlay 单副本清空 seeds。`tests/deploy/static.sh` 拒绝清单里出现 `KXED__FABRIC__PLACEMENT__QUORUM`，`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 用与框架同一规则推出的 quorum 校验滚动不变量与多数派。
+
+承载 Resident 的进程首次 `/readyz` 200 至少要等 gossip 汇合加一个接管跨度（默认 7.5 秒，第 5.3 节）。Kubernetes 的 readinessProbe 在首次成功之前失败不计次，参考清单的阈值不需要为此调大；各部署的写法见 [部署指南](../deploy/README.md)。
 
 ## 9. 指标
 

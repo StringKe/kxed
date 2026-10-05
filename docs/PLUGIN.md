@@ -35,7 +35,7 @@ kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与
 ```rust
 use axum::routing::get;
 use axum::Router;
-use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginFuture, PluginResult, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginStart};
 use kxed_core::{AppCtx, AppErr};
 
 pub struct Greeting {
@@ -53,11 +53,9 @@ impl Plugin for GreetingPlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-                graphs.merge_main(Router::new().route("/greeting", get(greeting)))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            graphs.merge_main(Router::new().route("/greeting", get(greeting)))
         })
     }
 }
@@ -65,7 +63,7 @@ impl Plugin for GreetingPlugin {
 async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
     let greeting = ctx
         .state::<Greeting>()
-        .ok_or_else(|| AppErr::message("greeting state is missing"))?;
+        .ok_or_else(|| AppErr::internal("greeting state is missing"))?;
     Ok(format!("{}\n", greeting.prefix))
 }
 ```
@@ -126,6 +124,10 @@ App::new().plugin(GreetingPlugin)
 
 需要有状态实体时，Resident 声明属于应用 crate（facade 的 `#[resident]`）或 capability crate，不属于 Plugin。Plugin 只提供 service、路由与配置。
 
+有两处依赖版本不能单独升级，Plugin 若直接依赖它们也要跟随：`kxed-core` 的 tungstenite 跟随 axum 内部 tokio-tungstenite 的版本（当前 0.29），因为 WebSocket 写入面要从 `axum::Error` 里 downcast 出 `tungstenite::Error`；Redis 适配器与 Task Redis 存储的 socket2 跟随 fred 的版本（当前 0.5），用来打开 Linux `tcp-user-timeouts` 需要的 `all` feature。
+
+数据库类 Plugin 要在注册之前就用连接池（例如先跑迁移）时，用 `kxed_plugin_seaorm::DatabaseConfig::connect()` 按同一份 `database` 配置建池：它与 `SeaOrmPlugin` 用同一套参数（含归还检查与语句期限，不含健康探测与 graceful close），并在 `database.startup_timeout` 内重试 SQLite 的 BUSY 与 LOCKED。
+
 发布级 Plugin 的完整 manifest：
 
 ```toml
@@ -165,15 +167,15 @@ pub trait Plugin: Send + 'static {
     fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
     fn cleanup_barrier(&self) -> CleanupBarrier { CleanupBarrier::None }
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> { .. }
-    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> { .. }
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> { .. }
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> { .. }
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> { .. }
+    fn start(&mut self, _ctx: PluginStart) -> impl Future<Output = PluginResult> + Send { .. }
+    fn ready(&mut self, _ctx: PluginReady) -> impl Future<Output = PluginResult> + Send { .. }
+    fn begin_drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send { .. }
+    fn drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send { .. }
+    fn shutdown(&mut self, _ctx: PluginShutdown) -> impl Future<Output = PluginResult> + Send { .. }
 }
 ```
 
-`PluginResult<T = ()>` 是 `Result<T, PluginError>`，`PluginFuture<'a>` 是 `Pin<Box<dyn Future<Output = PluginResult> + Send + 'a>>`。全部方法都有默认实现，只写需要的那几个。
+`PluginResult<T = ()>` 是 `Result<T, PluginError>`。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginStart) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
 
 Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在一个 composition root 里只能注册一次，改 module 路径不改变身份。
 
@@ -243,19 +245,17 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
 超时的 hook future 在当前 await 点被直接丢弃，Plugin 收不到任何取消回调，未完成的清理不会重试，只会得到一条可归因的 `PluginError::LifecycleTimeout`。需要两段式收尾时从预算里切一份，不要写死常量：
 
 ```rust
-use kxed_core::plugin::{PluginDrain, PluginError, PluginFuture};
+use kxed_core::plugin::{PluginDrain, PluginError, PluginResult};
 use std::time::Duration;
 
 // self.flush() 返回 impl Future<Output = ()>。
-fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-    Box::pin(async move {
-        // 主体收尾占一成预算，下界 250ms，上界由 remaining() 夹住。
-        let budget = ctx.slice(0.1, Duration::from_millis(250));
-        tokio::time::timeout(budget, self.flush())
-            .await
-            .map_err(|_| PluginError::message("flush timed out"))?;
-        Ok(())
-    })
+async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+    // 主体收尾占一成预算，下界 250ms，上界由 remaining() 夹住。
+    let budget = ctx.slice(0.1, Duration::from_millis(250));
+    tokio::time::timeout(budget, self.flush())
+        .await
+        .map_err(|_| PluginError::message("flush timed out"))?;
+    Ok(())
 }
 ```
 
@@ -270,21 +270,19 @@ fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
 ```rust
 use axum::routing::{get, post};
 use axum::Router;
-use kxed_core::plugin::{HttpStage, Plugin, PluginFuture, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginStart};
 use kxed_core::{AppCtx, AppErr};
 
 pub struct MailPlugin;
 
 impl Plugin for MailPlugin {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-                graphs.merge_main(
-                    Router::new()
-                        .route("/mail/health", get(mail_health))
-                        .route("/mail/send", post(mail_send)),
-                )
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            graphs.merge_main(
+                Router::new()
+                    .route("/mail/health", get(mail_health))
+                    .route("/mail/send", post(mail_send)),
+            )
         })
     }
 }
@@ -321,7 +319,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
 
-`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
+`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
 
 每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
@@ -491,13 +489,11 @@ fn section_error(message: &str) -> ConfigError {
 在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
 
 ```rust
-fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-    Box::pin(async move {
-        let config = ctx.config::<MailConfig>()?;
-        let client = MailClient::connect(&config).await?;
-        ctx.provide(client)?;
-        Ok(())
-    })
+async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    let config = ctx.config::<MailConfig>()?;
+    let client = MailClient::connect(&config).await?;
+    ctx.provide(client)?;
+    Ok(())
 }
 ```
 
@@ -542,21 +538,19 @@ namespace 由第一个读取它的类型认领。另一个类型再用同一个 
 Plugin 自己 `tokio::spawn` 出去的 task 不属于任何人，退出时不会被等待。所有后台工作都要登记进 task scope。
 
 ```rust
-fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-    Box::pin(async move {
-        let stop = ctx.stop_token();
-        ctx.spawn("mail-retry", async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
-            loop {
-                tokio::select! {
-                    _ = stop.cancelled() => return Ok(()),
-                    _ = interval.tick() => { /* 一轮有界工作 */ }
-                }
+async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    let stop = ctx.stop_token();
+    ctx.spawn("mail-retry", async move {
+        let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+        loop {
+            tokio::select! {
+                _ = stop.cancelled() => return Ok(()),
+                _ = interval.tick() => { /* 一轮有界工作 */ }
             }
-        })?;
-        ctx.provide(ctx.tasks()?)?;
-        Ok(())
-    })
+        }
+    })?;
+    ctx.provide(ctx.tasks()?)?;
+    Ok(())
 }
 ```
 
@@ -784,7 +778,7 @@ HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `Sealed
 
 ```rust
 use kxed_core::plugin::{
-    Plugin, PluginFuture, PluginReady, PublicHttpGraphs, SealedHttpPipeline,
+    Plugin, PluginReady, PluginResult, PublicHttpGraphs, SealedHttpPipeline,
 };
 use std::sync::{Arc, Mutex};
 
@@ -793,11 +787,9 @@ struct HostPlugin {
 }
 
 impl Plugin for HostPlugin {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.pipeline.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        *self.pipeline.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+        Ok(())
     }
 }
 ```
