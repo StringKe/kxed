@@ -5,6 +5,7 @@ mod process;
 mod report;
 mod resources;
 mod scale;
+mod selection;
 mod sustained;
 mod worker;
 mod workload;
@@ -46,12 +47,18 @@ async fn run(distribution: bool) -> Result<(), String> {
     let launcher = Launcher::from_env()?;
     let poll_interval_millis = worker::poll_interval_millis()?;
     let sustained_ms = sustained::window_ms()?;
-    let counts: &[usize] = if distribution {
-        &[10]
-    } else {
-        &[1, 2, 4, 8, 10]
+    let selected_nodes = selection::nodes()?.filter(|_| !distribution);
+    let selected_repetitions = selection::repetitions()?.filter(|_| !distribution);
+    let counts: &[usize] = match (&selected_nodes, distribution) {
+        (_, true) => &[10],
+        (Some(nodes), false) => nodes,
+        (None, false) => &selection::DEFAULT_NODES,
     };
-    let repetitions = if distribution { 20 } else { 3 };
+    let repetitions = match (selected_repetitions, distribution) {
+        (_, true) => 20,
+        (Some(repetitions), false) => repetitions,
+        (None, false) => selection::DEFAULT_REPETITIONS,
+    };
     let scope = format!(
         "{}; database and controller run outside the App instances and are excluded from process resources",
         launcher.topology()
@@ -116,16 +123,26 @@ async fn run(distribution: bool) -> Result<(), String> {
         }
     }
     // 非默认轮询间隔与分布控制组改变了测量含义，记录到 scope 里，与默认基线比较时直接报错。
-    let report = Report::new("kxed-task-orchestrator", launcher.host_profile(), metrics)
+    let mut report = Report::new("kxed-task-orchestrator", launcher.host_profile(), metrics)
         .scope("backend", fixture::backend(&url))
         .scope("poll_interval_ms", poll_interval_millis)
         .scope("distribution_control", distribution);
+    if selected_nodes.is_some() || selected_repetitions.is_some() {
+        report = report
+            .scope("nodes", format!("{counts:?}"))
+            .scope("repetitions", repetitions);
+    }
     match finish(&report) {
         Ok(regressions) => failures.extend(regressions),
         Err(error) => failures.push(format!("baseline: {error}")),
     }
     if !failures.is_empty() {
         return Err(failures.join("; "));
+    }
+    if !distribution && counts.len() == 1 {
+        println!("D3 UNKNOWN single N");
+        println!("DURABLE_TASKS UNKNOWN single N={}", counts[0]);
+        return Ok(());
     }
     println!(
         "{} PASS",

@@ -148,6 +148,8 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 | `KXED_TASK_BENCH_DATABASE_URL` | 持久 Task 专用测试库连接串 |
 | `KXED_TASK_BENCH_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
 | `KXED_TASK_BENCH_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
+| `KXED_TASK_BENCH_NODES` | 只跑列出的进程数（逗号分隔，1 至 32，多于一个值时必须含 1），用于单面短时复测；只给一个值时不做扩容倍率判定，输出 `DURABLE_TASKS UNKNOWN single N=<n>` |
+| `KXED_TASK_BENCH_REPS` | 每档轮数，1 至 100，默认 3；与 `KXED_TASK_BENCH_NODES` 任一被设置时写入基线 scope，不与默认基线比较 |
 
 Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。`kxed-gates` 与各节点进程把框架 warn 以上日志写到 stderr，`RUST_LOG` 可覆盖级别；F1d 至 F3 出现存储错误时，错误类别只在这些日志里。网络分区由 Resident 编排的 R10（对称切分）、R11（owner 与一个进程互不可达、第三个进程两边都通）与 `kxed-task-orchestrator --partition` 在 docker 或 ssh 放置下注入，本机放置输出 `R10 partition=SKIP`、`R11 partition=SKIP` 与 `TASK_PARTITION=SKIP`。
 
