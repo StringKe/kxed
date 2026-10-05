@@ -3,13 +3,14 @@
 
 #![cfg(feature = "redis")]
 
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
+mod lifecycle;
+
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ProcessTopology;
 use kxed_plugin_cache::{Cache, CacheError, CacheLocality, CachePlugin, CacheScope};
 use kxed_plugin_redis::fred::prelude::ClientLike;
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 fn url() -> String {
@@ -174,51 +175,6 @@ async fn redis_caches_need_an_expiry() {
         .expect("must fail closed")
         .to_string();
     assert!(error.contains("unbounded entries"), "{error}");
-}
-
-struct FailAfterCache(Arc<Mutex<Option<Cache>>>);
-
-impl Plugin for FailAfterCache {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
-        dependencies.require::<CachePlugin>();
-    }
-
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let cache = ctx.require_state::<Cache>()?;
-            cache.insert("kept", &b"shared"[..]).await.unwrap();
-            *self.0.lock().unwrap() = Some(cache.as_ref().clone());
-            Err(PluginError::message("dependent startup failed"))
-        })
-    }
-}
-
-/// 单个进程的启动回滚与正常退出都不清共享 key：它们属于整个集群。
-#[tokio::test]
-#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn rollback_and_shutdown_leave_shared_entries_in_place() {
-    let prefix = prefix("rollback");
-    let observed = Arc::new(Mutex::new(None));
-    assert!(harness(&prefix)
-        .plugin(FailAfterCache(observed.clone()))
-        .boot()
-        .await
-        .is_err());
-    assert!(observed.lock().unwrap().is_some());
-
-    let (mut running, cache) = boot(harness(&prefix)).await;
-    assert_eq!(
-        cache.get("kept").await.unwrap().as_deref(),
-        Some(&b"shared"[..])
-    );
-    running.shutdown().await.unwrap();
-
-    let (mut again, cache) = boot(harness(&prefix)).await;
-    assert_eq!(
-        cache.get("kept").await.unwrap().as_deref(),
-        Some(&b"shared"[..])
-    );
-    again.shutdown().await.unwrap();
 }
 
 /// 服务端不可达时返回 `Unavailable`，不 panic、不挂住调用方。
