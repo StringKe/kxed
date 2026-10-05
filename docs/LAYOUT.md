@@ -86,7 +86,7 @@ capabilities/              默认 assembly 无条件注册的 capability Plugin
 plugins/                   optional facade feature 选入的官方 integration plugin
   auth/                    可撤销 token、session 身份、JWT、Argon2 与认证存储
   authz/                   domain RBAC authorization
-  cache/                   Moka bounded cache
+  cache/                   Moka 与 Redis 两种后端的 cache
   redis/                   Fred Redis/Valkey client
   seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列；macros/ 是 `#[audit]` 实体属性宏
   search/                  SeaORM 业务数据的检索、分析与索引写入同步；数据库、内存、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 TiDB Cloud Lake 引擎
@@ -344,9 +344,9 @@ crates/kxed/src/
   lib.rs                   facade public surface
 ```
 
-HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`assembly/transport/` 负责启动与监督，`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。
+HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
-`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）和从 `AppCtx` 发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）、`CallFailure`、`FailureClass`、`CallRetry`、`DispatchError`，并匿名引入从上下文发起跨能力调用的四个扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`，具名路径仍在 `kxed::` 根下），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
 ## 8. 官方 integration plugin
 
@@ -358,9 +358,9 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/session` | `session-memory`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
 | `plugins/auth` | `auth` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
-| `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
+| `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
-| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
+| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析与编译期资产表（`src/asset/compiled.rs`）、browser runtime |

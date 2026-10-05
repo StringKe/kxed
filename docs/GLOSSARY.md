@@ -15,7 +15,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
-| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()`、`is_retryable()`（确定未执行）与 `may_have_executed()`，HTTP 状态码由它推导，可重试的一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
+| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`），`is_retryable()` 与 `may_have_executed()` 由分类推出；HTTP 状态码由它推导，`NotExecuted` 一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
+| CallRetry | 按 `FailureClass` 重发一次调用的工具：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发 | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | credit | Fabric 每个 session 的发送信用，窗口 256 条。无信用时 tell 立即返回 `Busy` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
@@ -23,7 +24,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | Departing | 进程优雅退出时在关闭 Fabric session 前发出的控制帧，对端据此确认它已主动离开 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
-| expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。给出时启动期校验 quorum 是它的严格多数派 | [RESIDENT 第 8 节](RESIDENT.md#8-配置) |
+| expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | Fabric | 进程之间的内部传输底座，负责成员、session、本机投递与放置视图。不是 Plugin，也不是业务 API | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
@@ -45,9 +46,10 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Pinned | Livecell page 的放置方式：page token 里带铸造进程的 tag，只做精确查找，不随成员变化重新打分 | [LIVECELL 第 8.1 节](LIVECELL.md#81-状态位置与-pinned-归址) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件，经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 六个阶段进入统一生命周期 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
-| PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
-| quorum | `fabric.placement.quorum`：放置视图生效所需的指纹一致成员数（含本机）。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
-| readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
+| PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
+| psk_accept | `fabric.psk_accept`，只用于接收的第二把钥。PSK 按三阶段滚动轮换时用它让新旧两组进程互通，发送一律用 `fabric.psk` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#密钥轮换) |
+| quorum | 放置视图生效所需的指纹一致成员数（含本机），缺省由 `expected_nodes / 2 + 1` 推出，也可用 `fabric.placement.quorum` 显式给出。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
+| readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | record 层 | Fabric TCP 在 Noise 握手之后的加密层：每条 record 是 u16 长度加 AES-256-GCM 密文，两个方向各用从 0 起的 nonce 计数器 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#安全与可观测性) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行 | [RESIDENT](RESIDENT.md) |
@@ -55,6 +57,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Seen window、tombstone | 显式内存 Cron 的去重窗口与已取消代次的记录，二者都有界 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | session（Fabric） | 一对活进程之间的一条多路 TCP 连接，承载 tell、ask、Reply 与控制帧 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | takeover window | `max(lease_ttl + claim_grace, 1s)`，release 握手结论的有效期 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
+| takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
 | work_intake | 本进程是否接纳新的 dispatch 与 Task 执行。停机开始时变为假，对端把它移出选路，Resident 放置不受影响 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#成员面与放置视图) |
@@ -64,15 +67,17 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
 | 不握手下界 | `PLACEMENT_PROBE_TTL + lease_tick + 1s`，默认 4.5 秒。takeover window 不短于它时，稳定视图下的接管可以跳过 release 握手 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
-| 承认位 | `*.allow_process_local_in_cluster` 这类配置键：显式承认集群里使用进程内存储是有意为之，只关掉降级 warn 与指标，不改变行为 | [DESIGN 第 3.6 节](DESIGN.md#36-进程内状态的降级信号) |
+| 承认键 | `*.allow_process_local_in_cluster`、`security.rate_limit.per_process_in_cluster` 这类配置键：显式承认集群里使用按进程分裂的存储是有意为之。不设时启动时已在集群中的进程拒绝启动；设了之后照常启动，运行期加入集群也不写 warn、不置分裂指标，行为不变 | [DESIGN 第 3.6 节](DESIGN.md#36-进程内状态的降级信号) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
+| 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在 `tasks.queues.<name>.concurrency` 之内，名额用尽时其他队列照常执行 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 接管跨度 | takeover window 与离开保持期中较大者，默认 7.5 秒。新 owner 冷激活前至少要等满它或完成 release 握手 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 静默排除 | 连续 15 秒收不到某成员的放置探针、且被 quorum 个成员同时报告时，把它移出 Resident 与显式内存 Cron 的候选集 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | 离开保持期 | 不握手下界加 `lease_ttl`，默认 7.5 秒。从确认前任离开起算，等满后前任的租约一定已经失效 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
-| 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的 `identity = ".."` 参数，显式固定跨进程身份，移动 module 后不变 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
+| 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的跨进程身份，缺省 `<crate 名>::名字`，移动 module 不变，改 crate 名或类型名会变；`identity = ".."` 显式固定 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 事务内提交 | `TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task，事务回滚则 Task 不存在，只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开 | [FLY](FLY.md#resource-与页面) |
+| 死信（Dead） | `#[task(dead_letter)]` 的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留，可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 形状指纹 | 宏从声明的字段 token 算出的 `u64`，经 Fabric 握手交换，发现改了形状却没抬 version 的对端；嵌套类型内部的变化捕获不到 | [SPEC 第 7.10 节](SPEC.md#710-wire-形状指纹) |
