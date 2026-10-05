@@ -109,7 +109,7 @@ async fn two_handles_share_values_and_invalidations() {
     second.shutdown().await.unwrap();
 }
 
-/// `time_to_live` 到期后读不到；`time_to_idle` 每次命中续期。
+/// `time_to_live` 到期后读不到；`time_to_idle` 每次命中续期；两项并用时续期不越过绝对期限。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn expiry_follows_time_to_live_or_time_to_idle() {
@@ -139,27 +139,41 @@ async fn expiry_follows_time_to_live_or_time_to_idle() {
     tokio::time::sleep(Duration::from_millis(1_300)).await;
     assert!(cache.get("k").await.unwrap().is_none());
     running.shutdown().await.unwrap();
+
+    // 两项都有：空闲续期不越过写入时定下的绝对期限。
+    let both = prefix("ttl-tti");
+    let (mut running, cache) = boot(
+        harness(&both)
+            .config_override("cache.time_to_live", "2s")
+            .config_override("cache.time_to_idle", "1s"),
+    )
+    .await;
+    cache.insert("k", &b"v"[..]).await.unwrap();
+    for _ in 0..2 {
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(cache.get("k").await.unwrap().is_some());
+    }
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(
+        cache.get("k").await.unwrap().is_none(),
+        "hits never extend past time_to_live"
+    );
+    running.shutdown().await.unwrap();
 }
 
-/// 共享 Redis 上不允许无界或两种期限并用，start 失败。
+/// 共享 Redis 上不允许无界写入：两项期限都为 null 时 start 失败。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
-async fn redis_caches_need_exactly_one_expiry() {
-    let prefix = prefix("expiry");
-    for (ttl, tti) in [
-        (serde_json::Value::Null, serde_json::Value::Null),
-        (serde_json::json!("5m"), serde_json::json!("1m")),
-    ] {
-        let error = harness(&prefix)
-            .config_override("cache.time_to_live", ttl)
-            .config_override("cache.time_to_idle", tti)
-            .boot()
-            .await
-            .err()
-            .expect("must fail closed")
-            .to_string();
-        assert!(error.contains("exactly one of"), "{error}");
-    }
+async fn redis_caches_need_an_expiry() {
+    let error = harness(&prefix("expiry"))
+        .config_override("cache.time_to_live", serde_json::Value::Null)
+        .config_override("cache.time_to_idle", serde_json::Value::Null)
+        .boot()
+        .await
+        .err()
+        .expect("must fail closed")
+        .to_string();
+    assert!(error.contains("unbounded entries"), "{error}");
 }
 
 struct FailAfterCache(Arc<Mutex<Option<Cache>>>);

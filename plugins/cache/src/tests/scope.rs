@@ -61,8 +61,7 @@ async fn boot_scope(topology: ProcessTopology, acknowledged: bool) -> PluginResu
 async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
     let error = boot_scope(ProcessTopology::cluster(), false)
         .await
-        .err()
-        .expect("must fail closed")
+        .expect_err("must fail closed")
         .to_string();
     assert!(
         error.contains("CachePlugin::redis()") && error.contains("allow_process_local_in_cluster"),

@@ -56,8 +56,8 @@ Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写
 
 `CachePlugin::redis()` 依赖 `RedisCapability`，没有注册 `RedisPlugin` 时启动失败；cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 
-- 必须且只能配置 `time_to_live` 与 `time_to_idle` 之一，两者都为 `null` 或都有值时 start 失败：共享 Redis 上不允许无界写入，Redis 也没有「空闲续期但不超过绝对期限」的原语。设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期。
-- 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前加一字节标记，空值与未命中可以区分。读取用 `GETRANGE` 最多取上限加两字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
+- `time_to_live` 与 `time_to_idle` 至少配置一项，两者都为 `null` 时 start 失败：共享 Redis 上不允许无界写入。写入的 `PX` 取两者中较短的一个；设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期，续期不越过写入时按 `time_to_live` 定下的绝对期限，语义与 Local 后端相同。绝对期限按写入进程的墙钟计算，进程间的时钟偏差直接体现为期限偏差。
+- 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前是 9 字节头：一字节标记（空值与未命中因此可以区分）加 8 字节绝对期限。读取用 `GETRANGE` 最多取头加上限再加一字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
 - `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh` 之后读到。
 - 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。
 - 启动回滚与 shutdown 不删 Redis 里的数据：共享 key 属于整个集群，单个进程退出不能清空它。

@@ -5,10 +5,12 @@ use crate::{CacheError, CacheValue};
 use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface};
 use kxed_plugin_redis::RedisPool;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// 值前加一字节标记：`GETRANGE` 对不存在的 key 回空串，标记让空值与未命中可区分。
+/// 值前的 9 字节头：一字节标记让空值与未命中可区分（`GETRANGE` 对不存在的 key 回空串），
+/// 其后是 `time_to_live` 的绝对期限（Unix 毫秒，大端），空闲续期不越过它。
 const MARKER: u8 = 1;
+const HEADER: usize = 9;
 const WARN_INTERVAL: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
@@ -26,18 +28,42 @@ struct Inner {
     last_warn: Mutex<Option<Instant>>,
 }
 
-/// 共享 Redis 上不允许无界写入，两种期限也只能选一种：Redis 没有「空闲续期但不超过绝对期限」的原语。
+/// 共享 Redis 上不允许无界写入，两项至少有一项；构造方保证。
 #[derive(Clone, Copy)]
-pub(crate) enum Expire {
-    Live(Duration),
-    Idle(Duration),
+pub(crate) struct Expire {
+    pub(crate) live: Option<Duration>,
+    pub(crate) idle: Option<Duration>,
 }
 
 impl Expire {
-    fn millis(self) -> i64 {
-        let (Self::Live(duration) | Self::Idle(duration)) = self;
-        i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+    /// 写入时的 PX：两项都有时取较短者。
+    fn initial(self) -> u64 {
+        [self.live, self.idle]
+            .into_iter()
+            .flatten()
+            .map(millis)
+            .min()
+            .unwrap_or(u64::MAX)
     }
+
+    fn deadline(self, now: u64) -> u64 {
+        self.live
+            .map_or(u64::MAX, |live| now.saturating_add(millis(live)))
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, millis)
+}
+
+fn px(milliseconds: u64) -> i64 {
+    i64::try_from(milliseconds.max(1)).unwrap_or(i64::MAX)
 }
 
 impl RedisCache {
@@ -65,25 +91,32 @@ impl RedisCache {
         let inner = &self.inner;
         let key = self.value_key(key).await?;
         // 多取一字节：超过本进程上限的值（别的进程按更大上限写入）当作未命中，不整条读进内存。
-        let end = inner.max_value_bytes.saturating_add(1);
+        let limit = inner.max_value_bytes.saturating_add(HEADER);
         let bytes: Option<Vec<u8>> = inner
             .pool
-            .getrange(key.as_str(), 0, end)
+            .getrange(key.as_str(), 0, limit)
             .await
             .map_err(|error| self.unavailable(error))?;
-        let Some(bytes) =
-            bytes.filter(|bytes| bytes.first() == Some(&MARKER) && bytes.len() <= end)
+        let Some(bytes) = bytes
+            .filter(|bytes| bytes.len() >= HEADER && bytes.len() <= limit && bytes[0] == MARKER)
         else {
             return Ok(None);
         };
-        if let Expire::Idle(_) = inner.expire {
+        let mut deadline = [0_u8; 8];
+        deadline.copy_from_slice(&bytes[1..HEADER]);
+        let remaining = u64::from_be_bytes(deadline).saturating_sub(now_millis());
+        if remaining == 0 {
+            return Ok(None);
+        }
+        if let Some(idle) = inner.expire.idle {
+            let extend = px(millis(idle).min(remaining));
             let _: i64 = inner
                 .pool
-                .pexpire(key.as_str(), inner.expire.millis(), None)
+                .pexpire(key.as_str(), extend, None)
                 .await
                 .map_err(|error| self.unavailable(error))?;
         }
-        Ok(Some(CacheValue::from(&bytes[1..])))
+        Ok(Some(CacheValue::from(&bytes[HEADER..])))
     }
 
     pub(crate) async fn insert(&self, key: &str, value: &[u8]) -> Result<(), CacheError> {
@@ -97,10 +130,11 @@ impl RedisCache {
                 .map_err(|error| self.unavailable(error))?;
             return Err(CacheError::ValueTooLarge);
         }
-        let mut stored = Vec::with_capacity(value.len() + 1);
+        let mut stored = Vec::with_capacity(value.len() + HEADER);
         stored.push(MARKER);
+        stored.extend_from_slice(&inner.expire.deadline(now_millis()).to_be_bytes());
         stored.extend_from_slice(value);
-        let expire = Some(Expiration::PX(inner.expire.millis()));
+        let expire = Some(Expiration::PX(px(inner.expire.initial())));
         inner
             .pool
             .set::<(), _, _>(key.as_str(), stored.as_slice(), expire, None, false)

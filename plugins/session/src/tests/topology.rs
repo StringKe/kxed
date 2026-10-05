@@ -50,8 +50,7 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
 
     let error = try_boot_scope(SessionPlugin::new(), ProcessTopology::cluster(), false)
         .await
-        .err()
-        .expect("must fail closed");
+        .expect_err("must fail closed");
     assert!(
         error.contains("SessionPlugin::redis()")
             && error.contains("allow_process_local_in_cluster"),

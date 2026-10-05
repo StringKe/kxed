@@ -54,7 +54,7 @@ impl CachePlugin {
         }
     }
 
-    /// 经 `RedisPlugin` 连接池读写的全集群共享 cache，必须且只能配置 `time_to_live` 与 `time_to_idle` 之一。
+    /// 经 `RedisPlugin` 连接池读写的全集群共享 cache，`time_to_live` 与 `time_to_idle` 至少配置一项。
     #[cfg(feature = "redis")]
     #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
     pub fn redis() -> Self {
@@ -143,15 +143,15 @@ fn redis_backend(
     config: &CacheConfig,
 ) -> PluginResult<crate::redis::RedisCache> {
     use crate::redis::{Expire, RedisCache};
-    let expire = match (config.time_to_live, config.time_to_idle) {
-        (Some(ttl), None) => Expire::Live(ttl),
-        (None, Some(tti)) => Expire::Idle(tti),
-        _ => {
-            return Err(PluginError::message(
-                "cache: `CachePlugin::redis()` needs exactly one of cache.time_to_live or cache.time_to_idle; \
-                 unbounded entries are not allowed on a shared Redis",
-            ))
-        }
+    if config.time_to_live.is_none() && config.time_to_idle.is_none() {
+        return Err(PluginError::message(
+            "cache: `CachePlugin::redis()` needs cache.time_to_live or cache.time_to_idle; \
+             unbounded entries are not allowed on a shared Redis",
+        ));
+    }
+    let expire = Expire {
+        live: config.time_to_live,
+        idle: config.time_to_idle,
     };
     let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
     let redis = &config.redis;
