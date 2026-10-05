@@ -6,9 +6,10 @@
 
 ### 破坏性变化
 
+- Fabric 未 ack 的 `tell(Dest::User)` 在没有 canonical route 的收敛扇出中，任一候选接纳即返回 `Ok`，全部失败才返回错误；同一 uid 扇出被抑制且没有否定确认时返回 `Busy`（原为 `NoRoute`），有成员却没有可投递候选时也返回 `Busy`。
 - `LivecellLimits::max_upload_bytes` 默认由 32 MiB 改为 2 MiB，与 `server.http.max_body_bytes` 默认一致；`server.http.max_body_bytes` 小于 Livecell 上传上限时启动失败，错误只写两个键名。
 - `TaskStoreError::Overloaded` 的 HTTP code 由 `task_storage_unavailable` 改为 `task_storage_overloaded`，仍是 503。
-- Fabric `HELLO_VERSION` 由 6 升到 8，wire 不兼容，N>1 必须整批替换 binary。Hello 携带 wire 形状表；Fabric TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，之后全部帧走 AES-256-GCM record 层；gossip 每个 datagram 改为 AES-256-GCM 封装加 1024 位重放窗口，chitchat 的 `cluster_id` 不再带 PSK 后缀，gossip kv 不再带 keyed MAC。
+- Fabric `HELLO_VERSION` 由 6 升到 9，wire 不兼容，N>1 必须整批替换 binary，旧版本进程在 preamble 阶段被拒。Tell 与 Ask 帧新增 header flag `FLAG_HAS_TRACE`（`1 << 4`），置位时定长 header 之后紧跟 25 字节 trace context；`Envelope` 新增 `trace: Option<[u8; 25]>` 字段，结构体字面量需补 `trace: None`。Hello 携带 wire 形状表；Fabric TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，之后全部帧走 AES-256-GCM record 层；gossip 每个 datagram 改为 AES-256-GCM 封装加 1024 位重放窗口，chitchat 的 `cluster_id` 不再带 PSK 后缀，gossip kv 不再带 keyed MAC。
 - Fabric 的任一 bind 或 advertise 不是回环地址时必须配置 `fabric.psk`，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`；四个端点都在回环时用内置回环 key 走同一条加密路径。迁移：多节点部署给全部进程配置同一个至少 32 字节的 PSK。PSK 部署允许节点间经过 DNAT/SNAT。
 - 删除 gauge `kxed_fabric_psk_configured`、告警 `KxedFabricPskMissing`，以及缺 PSK 与公网地址两条启动 warn。`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 名称不变，语义改为对端持不同密钥。
 - benchmark 删除 `KXED_BENCH_FABRIC_PSK` 与 `ORCH_CONFIG` 的 `"psk"` 字段，全部被测进程由 launcher 注入 harness PSK（`kxed_bench::launch::FABRIC_PSK`）。
@@ -132,6 +133,10 @@
 
 ### 新增
 
+- Fabric `FabricHandle::push_user(uid, kind, tag, payload)` 返回 `Result<(), UserPushError>`（`Rejected(Reject)`、`Unconfirmed`）：已知 owner 时只入队；没有 route 时收敛扇出等 ack 1 秒，任一候选收下即 `Ok`，全部 NoRoute 为 `Rejected(NoRoute)`，候选 Busy、Closed、PeerDead 或 acked 在途额度满为 `Rejected(Busy)`，超时或断连且无成功为 `Unconfirmed`。一次 acked 扇出全部回 NoRoute 时按 uid 记录否定确认，窗口内被抑制的推送据此报 `NoRoute`，没有确认报 `Busy`，Presence Put 到达即清除。
+- Fabric `FabricHandle::traced(trace)` 返回 `Traced`，其 `tell`、`tell_tagged`、`tell_segmented`、`tell_topic_with`、`tell_acked`、`ask`、`ask_segmented`、`push_user` 在帧上携带 25 字节 trace context，接收端从 `Envelope::trace` 读出。
+- Fabric `FabricHandle::cluster_bound` 与 `gossip_bound`（doc hidden）返回实际绑定的 cluster 与 gossip 地址，端口 0 启动时用于写地址文件。
+- `third_party/chitchat` 导出 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-fabric` 在编译期引用它：根 `[patch.crates-io]` 漏掉 chitchat 时编译失败，而不是静默用上游原版；补丁副本加 `#![forbid(unsafe_code)]`。
 - Task 死信：`#[task(dead_letter)]`（只接受 normal 模式，需要持久存储，内存模式与图 child 注册时 fail-closed）的 Task 重试用尽、最终失败或接管用尽丢失后进入 `TaskStatus::Dead`，结果与 `Failed` 相同，按 `tasks.dead_letter_retention`（默认 7d，1m..=365d）保留。`TaskService::dead_letters` 按死信时刻分页列出、可按 identity 过滤，`requeue_dead` 原子地删除死信并以同一声明与输入接纳新 Task（幂等键改指新记录，旧 id 读作不存在），`purge_dead` 让死信立即过期交给回收。终态指标 `status` 标签新增 `dead`，存储操作指标新增 `operation="dead_letter"`。
 - Task 优先级：`TaskPriority::{High, Normal, Low}`，`TaskOptions::with_priority` 与 `#[task(priority = "high")]`；同一批声明内先领取、先执行高优先级，同级按到期时刻与 TaskId，持续的高优先级流量会让低优先级等待。Cron occurrence 用声明的优先级。
 - Task 队列分组：`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`（`KXED__TASKS__QUEUES__<NAME>__CONCURRENCY`，至多 16 个，并发 1..=`tasks.concurrency`）。同队列的 Normal Task 在本进程（含入站远端执行）同时执行不超过 `concurrency` 个，名额用尽时其他队列照常执行；持久模式下每个消费的队列一条领取 lane，`consume = false` 的进程不领取该队列。声明了未配置队列的类型在注册时 fail-closed。

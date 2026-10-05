@@ -1,7 +1,9 @@
 use crate::codec::{encode_wire, Frame};
 use crate::handle::{AckSummary, FabricHandle, NodeTargets, RejectSummary};
 use crate::metrics::Metrics;
-use crate::types::{AckErr, Dest, Envelope, EnvelopeParts, NodeId, Reject, TopicId, MAX_PAYLOAD};
+use crate::types::{
+    AckErr, Dest, Envelope, EnvelopeParts, NodeId, Reject, TopicId, MAX_PAYLOAD, TRACE_LEN,
+};
 use bytes::Bytes;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -16,17 +18,7 @@ impl FabricHandle {
         kind: u16,
         payload: Bytes,
     ) -> Result<Vec<NodeId>, Reject> {
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: 0,
-            kind,
-            dest: Dest::Topic(topic.clone()),
-            payload,
-            want_ack: false,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
+        let envelope = self.new_envelope(Dest::Topic(topic.clone()), kind, 0, payload, None);
         self.admit_tell(&envelope)?;
         self.tell_topic(topic, envelope)
     }
@@ -41,6 +33,17 @@ impl FabricHandle {
         payload_len: usize,
         build: impl FnOnce() -> Result<Bytes, Reject>,
     ) -> Result<(), Reject> {
+        self.tell_topic_with_traced(topic, kind, payload_len, build, None)
+    }
+
+    pub(in crate::handle) fn tell_topic_with_traced(
+        &self,
+        topic: TopicId,
+        kind: u16,
+        payload_len: usize,
+        build: impl FnOnce() -> Result<Bytes, Reject>,
+        trace: Option<[u8; TRACE_LEN]>,
+    ) -> Result<(), Reject> {
         let admitted = payload_len <= MAX_PAYLOAD
             && topic.0.len() <= crate::codec::MAX_DEST_LEN
             && !self.inner.closed.load(Ordering::Acquire);
@@ -52,17 +55,7 @@ impl FabricHandle {
             Ok(payload) => payload,
             Err(error) => return self.record_tell_result(&Dest::Topic(topic), Err(error)),
         };
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: 0,
-            kind,
-            dest: Dest::Topic(topic.clone()),
-            payload,
-            want_ack: false,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
+        let envelope = self.new_envelope(Dest::Topic(topic.clone()), kind, 0, payload, trace);
         self.admit_tell(&envelope)?;
         match peers {
             Some(peers) => self.tell_topic_to(topic, envelope, peers),

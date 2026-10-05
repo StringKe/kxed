@@ -126,6 +126,18 @@ impl FabricHandle {
         *self.inner.gossip_addr.lock()
     }
 
+    /// 实际绑定的 cluster TCP 地址，供进程把端口 0 分到的端口写进地址文件；local-only 为 None。
+    #[doc(hidden)]
+    pub fn cluster_bound(&self) -> Option<SocketAddr> {
+        self.inner.bound.get().map(|(cluster, _)| *cluster)
+    }
+
+    /// 实际绑定的 gossip UDP 地址，含义同 `cluster_bound`。
+    #[doc(hidden)]
+    pub fn gossip_bound(&self) -> Option<SocketAddr> {
+        self.inner.bound.get().map(|(_, gossip)| *gossip)
+    }
+
     pub fn is_running(&self) -> bool {
         !self.inner.closed.load(Ordering::Acquire)
     }

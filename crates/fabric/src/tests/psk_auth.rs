@@ -155,6 +155,18 @@ async fn a_different_preamble_version_is_reported_as_a_version_mismatch() {
     assert_eq!(hello_version_mismatch(&error), Some(HELLO_VERSION + 1));
 }
 
+/// 版本 8 的帧没有 trace 段，混跑会把 trace 字节解成 destination，所以握手阶段就拒绝。
+#[tokio::test]
+async fn a_version_8_peer_is_refused_at_the_preamble() {
+    let (addr, server) = responder(key(SHARED), HandshakeRole::Responder).await;
+    let mut client = TcpStream::connect(addr).await.unwrap();
+    let mut older = preamble();
+    older[PREAMBLE_LEN - 1] = 8;
+    client.write_all(&older).await.unwrap();
+    let error = server.await.unwrap().unwrap_err();
+    assert_eq!(hello_version_mismatch(&error), Some(8));
+}
+
 /// 端口转发（DNAT）只搬字节：握手照常成立，中间看到的字节里没有明文 Hello。
 #[tokio::test]
 async fn a_forwarding_relay_neither_breaks_the_handshake_nor_sees_the_hello() {

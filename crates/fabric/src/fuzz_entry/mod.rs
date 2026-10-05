@@ -102,12 +102,14 @@ fn frame_seeds() -> Vec<(&'static str, Vec<u8>)> {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     };
     let ask = Envelope {
         id: 9,
         corr: 11,
         dest: Dest::Node(NodeId(3)),
         want_ack: false,
+        trace: Some([7; crate::TRACE_LEN]),
         ..tell.clone()
     };
     let frames = [

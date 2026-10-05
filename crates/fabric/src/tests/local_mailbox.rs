@@ -121,6 +121,7 @@ async fn local_mailbox_bytes_bound_full_payloads_and_return_after_drain() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     });
     let first = fill(&handle, 0, MAX_PAYLOAD);
     assert_eq!(first as usize, LOCAL_MAILBOX_BYTES / encoded);

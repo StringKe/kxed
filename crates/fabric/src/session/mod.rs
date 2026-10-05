@@ -8,7 +8,7 @@ use crate::TaskAdmissionGates;
 use flume::Sender;
 use parking_lot::Mutex;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -22,7 +22,7 @@ const ASK_CREDIT_FLOOR: u32 = 16;
 /// 明文 preamble 的 magic；Noise 握手前就能识别非 Fabric 连接与版本不一致。
 const HELLO_MAGIC: [u8; 4] = *b"KXEN";
 /// preamble、握手、Hello、全部帧与 gossip 报文的 wire 版本。wire 字节变化必须抬升它，`tests/wire_golden.rs` 钉住每个版本的指纹。
-pub const HELLO_VERSION: u8 = 8;
+pub const HELLO_VERSION: u8 = 9;
 /// 加密通道内 Hello 的定长部分；其后是 wire 形状表。
 const HELLO_LEN: usize = 28;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
@@ -118,12 +118,6 @@ pub struct Session {
     shape_mismatch: Box<[u64]>,
 }
 
-pub(crate) struct AppPermit<'a> {
-    session: &'a Session,
-    bytes: Option<BytePermit>,
-    restore_credit: bool,
-}
-
 /// 请求的 credit 随 Reply 或 Reject 留到 writer 取走：handler 结束就归还的话，
 /// 对端取消后重发会让排队的 Reply 超出信用窗口，最终占满 Reply slot 拆掉 session。
 struct QueuedReply {
@@ -146,19 +140,6 @@ struct QueuedAck {
     _credit: CreditLease,
 }
 
-struct ReplyPermit {
-    slot: OwnedSemaphorePermit,
-    bytes: BytePermit,
-}
-
-impl Drop for AppPermit<'_> {
-    fn drop(&mut self) {
-        if self.restore_credit {
-            self.session.outbound_credit.fetch_add(1, Ordering::Release);
-        }
-    }
-}
-
 struct SessionShutdownGuard<'a> {
     session: &'a Session,
     armed: bool,
@@ -179,6 +160,7 @@ mod core;
 mod credit;
 mod dispatch;
 mod hello;
+mod permit;
 mod presence;
 mod read;
 mod remote_cancel;
@@ -195,6 +177,9 @@ pub(crate) use hello::{
 };
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use hello::{decode_hello, encode_hello};
+#[cfg(test)]
+pub(crate) use permit::AppPermit;
+use permit::ReplyPermit;
 pub use presence::{PresenceEntry, PresenceTable};
 pub(crate) use secure::SecureStream;
 #[cfg(feature = "fuzz")]

@@ -103,6 +103,10 @@ impl RejectSummary {
         self.count == 0
     }
 
+    pub(super) fn succeeded(&self) -> bool {
+        self.succeeded
+    }
+
     pub(super) fn finish(self) -> Result<(), Reject> {
         self.failure
             .map_or_else(|| self.succeeded.then_some(()).ok_or(Reject::NoRoute), Err)

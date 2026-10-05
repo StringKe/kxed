@@ -2,9 +2,10 @@ use crate::handle::FabricHandle;
 use crate::membership::Membership;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,6 +54,7 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
     let mut cursor = 0usize;
     let mut last_round = tokio::time::Instant::now();
     let mut failing = HashSet::<String>::new();
+    let mut resolver = SeedResolver::new(seed_lookup);
     loop {
         tokio::select! {
             _ = interval.tick() => {}
@@ -69,23 +71,17 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
         last_round = tokio::time::Instant::now();
         let local = *handle.inner.gossip_addr.lock();
         // 并发解析：一个 seed 的 resolver 挂起不能拖住其余 seed 的 Syn。
-        let mut lookups: FuturesUnordered<_> = round
-            .iter()
-            .map(|seed| {
-                let lookup = tokio::time::timeout(SEED_LOOKUP_TIMEOUT, seed_lookup(seed.clone()));
-                async move { (seed, lookup.await) }
-            })
-            .collect();
-        while let Some((seed, resolved)) = lookups.next().await {
+        let mut lookups = resolver.round(round);
+        while let Some((seed, resolved)) = resolver.next(&mut lookups).await {
             let mut addresses = match resolved {
-                Ok(Ok(addresses)) if !addresses.is_empty() => {
-                    if failing.remove(seed) {
+                Some(Ok(addresses)) if !addresses.is_empty() => {
+                    if failing.remove(&seed) {
                         tracing::info!(%seed, "fabric seed resolved again");
                     }
                     addresses
                 }
                 failure => {
-                    record_seed_failure(&handle, &mut failing, seed, failure);
+                    record_seed_failure(&handle, &mut failing, &seed, failure);
                     continue;
                 }
             };
@@ -111,12 +107,80 @@ pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
     }
 }
 
+/// 一个 seed 的解析结果；`None` 表示本轮限时内没有返回，future 留待下一轮继续 poll。
+type Resolved = Option<std::io::Result<Vec<SocketAddr>>>;
+type Pending<LookupFuture> = Pin<Box<LookupFuture>>;
+type RoundLookup<LookupFuture> = Pin<
+    Box<
+        dyn Future<
+                Output = (
+                    String,
+                    Result<std::io::Result<Vec<SocketAddr>>, Pending<LookupFuture>>,
+                ),
+            > + Send,
+    >,
+>;
+pub(in crate::handle) type Round<LookupFuture> = FuturesUnordered<RoundLookup<LookupFuture>>;
+
+/// 系统 resolver 不可取消，超时丢弃 future 不会停掉它的线程；每个 seed 至多一个在途解析，
+/// 上一轮超时的 future 留在 `pending`，下一轮接着 poll 而不是再起一个线程。
+pub(in crate::handle) struct SeedResolver<Lookup, LookupFuture> {
+    lookup: Lookup,
+    pending: HashMap<String, Pending<LookupFuture>>,
+}
+
+impl<Lookup, LookupFuture> SeedResolver<Lookup, LookupFuture>
+where
+    Lookup: Fn(String) -> LookupFuture,
+    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
+{
+    pub(in crate::handle) fn new(lookup: Lookup) -> Self {
+        Self {
+            lookup,
+            pending: HashMap::new(),
+        }
+    }
+
+    pub(in crate::handle) fn round(&mut self, seeds: &[String]) -> Round<LookupFuture> {
+        seeds
+            .iter()
+            .map(|seed| {
+                let mut lookup = self
+                    .pending
+                    .remove(seed)
+                    .unwrap_or_else(|| Box::pin((self.lookup)(seed.clone())));
+                let seed = seed.clone();
+                Box::pin(async move {
+                    match tokio::time::timeout(SEED_LOOKUP_TIMEOUT, &mut lookup).await {
+                        Ok(resolved) => (seed, Ok(resolved)),
+                        Err(_) => (seed, Err(lookup)),
+                    }
+                }) as RoundLookup<LookupFuture>
+            })
+            .collect()
+    }
+
+    pub(in crate::handle) async fn next(
+        &mut self,
+        round: &mut Round<LookupFuture>,
+    ) -> Option<(String, Resolved)> {
+        let (seed, outcome) = round.next().await?;
+        match outcome {
+            Ok(resolved) => Some((seed, Some(resolved))),
+            Err(lookup) => {
+                self.pending.insert(seed.clone(), lookup);
+                Some((seed, None))
+            }
+        }
+    }
+}
+
 /// 每次失败都计数，warn 只在 seed 从可解析转为失败时写一次，孤立期按 gossip 间隔重试不会刷屏。
 fn record_seed_failure(
     handle: &FabricHandle,
     failing: &mut HashSet<String>,
     seed: &str,
-    failure: Result<std::io::Result<Vec<SocketAddr>>, tokio::time::error::Elapsed>,
+    failure: Resolved,
 ) {
     handle
         .inner
@@ -127,9 +191,9 @@ fn record_seed_failure(
         return;
     }
     let reason = match failure {
-        Ok(Ok(_)) => "resolved to no address".to_string(),
-        Ok(Err(error)) => error.to_string(),
-        Err(_) => format!("timed out after {SEED_LOOKUP_TIMEOUT:?}"),
+        Some(Ok(_)) => "resolved to no address".to_string(),
+        Some(Err(error)) => error.to_string(),
+        None => format!("timed out after {SEED_LOOKUP_TIMEOUT:?}"),
     };
     tracing::warn!(%seed, %reason, "fabric seed resolution failed");
 }

@@ -44,15 +44,23 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 ## wire 版本与形状表
 
-`HELLO_VERSION`（当前为 8）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
+`HELLO_VERSION`（当前为 9）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
 
 宿主用 `FabricHandle::boot_gated_with_wire_shapes` 声明至多 `MAX_WIRE_SHAPES`（4096）条 `WireShape { id, shape }`，随 Hello 交换。`id` 在 `KIND_RESERVED` 与 `u16::MAX` 之间时是 Fabric kind：两端都声明且形状不同的 kind 在选 peer、定向发送与入站时按 `NoRoute` 拒绝，计入 `kxed_fabric_wire_shape_mismatch_total`，存在不符项的 session 数是 `kxed_fabric_wire_shape_mismatch_peers`。更大的 `id` 属于宿主命名空间，Fabric 只交换，宿主用 `peer_wire_shape_matches` 查询。只有一端声明的 id 不受影响，新增 kind 可以滚动升级。
+
+Tell 与 Ask 帧可以携带 `TRACE_LEN`（25）字节 trace context：header flag `FLAG_HAS_TRACE`（`1 << 4`）置位时，这 25 字节紧跟在定长 header 之后、destination 之前，接收端原样放进 `Envelope::trace`。Fabric 不解释内容，与 tracing 类型的转换由调用方完成；发送端经 `FabricHandle::traced(trace)` 返回的 `Traced` 调用同名的 `tell`、`tell_acked`、`ask`、`push_user` 等方法。其他帧类型带这个 flag 按 `BadFlags` 拒绝。
 
 `KIND_PLUGIN_SESSION`（29）是保留段里唯一留给 plugin 会话流量的槽位。Fabric 只对它保证三条通用属性：承载它的进程必须具备 `PUBLIC_CONNECTIONS`；drain 期间继续放行以服务既有会话，新建由业务层自己拒；路由头允许走独立的 metadata 段。Fabric 不认识占用它的 plugin 的报文语义，plugin 侧自己声明同一个编号并用编译期断言与这里绑定。
 
 ## 容量
 
 全部是编译期常量，不走配置：单帧 payload 上限 64 KiB、metadata 上限 2 KiB；应用入站队列 256；ask 与 ack 各 1024 槽；控制队列 32、回复队列 256（等于初始信用）；初始信用 256、信用批 32；批量发送 32 帧或 64 KiB 先到为准；集群上限 32 个节点。
+
+## 按 uid 推送
+
+`FabricHandle::push_user` 是按 uid 推送的入口，结局是 `Ok` 或 `UserPushError`。presence 表里已有 canonical owner 时只入队、不等 ack。还没有 route（bind 之后 Presence Put 尚未传到本机）时向全部候选扇出并等 ack，上限 1 秒：任一候选收下即 `Ok`；全部候选回 NoRoute 是 `Rejected(NoRoute)`；有候选 Busy、Closed、PeerDead，acked 扇出在途额度已满，或有成员却没有可投递候选时是 `Rejected(Busy)`；有超时或断连且没有成功是 `Unconfirmed`，帧可能已经送达，调用方不能按未送达重发。
+
+同一 uid 在 1 秒窗口内最多扇出 4 次，之后的推送被抑制。全部候选在窗口内确认过 NoRoute 时被抑制的推送报 NoRoute，否则报 Busy；本机收到该 uid 的 Presence Put 时确认记录作废。
 
 ## 放置与 degraded
 

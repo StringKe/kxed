@@ -167,6 +167,8 @@ struct Inner {
     membership_epoch_tx: Mutex<Option<watch::Sender<u64>>>,
     listener: Mutex<Option<SocketAddr>>,
     gossip_addr: Mutex<Option<SocketAddr>>,
+    /// 实际绑定的 (cluster, gossip) 地址；端口 0 时与配置值不同，只在网络启动后写一次。
+    bound: OnceLock<(SocketAddr, SocketAddr)>,
     local_push: OnceLock<LocalPushFn>,
     user_fanout: delivery::user_fanout::UserFanout,
     dialing: Mutex<HashSet<NodeId>>,
@@ -236,6 +238,8 @@ mod results;
 mod status;
 mod wire_shapes;
 
+pub(crate) use delivery::user_fanout::NoRouteConfirmations;
+pub use delivery::{Traced, UserPushError};
 #[cfg(any(test, feature = "testing"))]
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
 pub use placement::probe::PLACEMENT_PROBE_TTL;

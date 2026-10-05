@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::{Dest, Envelope, NodeId, TopicId, Uid, ACK_BATCH_IDS};
+use crate::types::{Dest, Envelope, NodeId, TopicId, Uid, ACK_BATCH_IDS, TRACE_LEN};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
@@ -38,24 +38,81 @@ fn decode(frame: &Bytes) -> Result<Frame, CodecErr> {
     decode_rest(frame.slice(4..))
 }
 
+fn envelope(
+    id: u128,
+    corr: u128,
+    kind: u16,
+    dest: Dest,
+    payload: Bytes,
+    want_ack: bool,
+    trace: Option<[u8; TRACE_LEN]>,
+) -> Envelope {
+    Envelope {
+        id,
+        corr,
+        kind,
+        dest,
+        payload,
+        want_ack,
+        trace,
+        source: None,
+        source_generation: None,
+        route_applied: false,
+    }
+}
+
 proptest! {
     #[test]
-    fn ask_envelopes_roundtrip(
+    fn arbitrary_frame_rest_never_panics(rest in vec(any::<u8>(), 0..4096)) {
+        let _ = decode_rest(Bytes::from(rest));
+    }
+
+    #[test]
+    fn tell_envelopes_roundtrip_with_and_without_trace(
+        id in 1u128..,
+        kind in any::<u16>(),
+        dest in destination(),
+        payload in vec(any::<u8>(), 0..2048),
+        want_ack in any::<bool>(),
+        trace in proptest::option::of(any::<[u8; TRACE_LEN]>()),
+    ) {
+        let payload = Bytes::from(payload);
+        let sent = envelope(id, 0, kind, dest.clone(), payload.clone(), want_ack, trace);
+        prop_assert_eq!(encoded_envelope_len(&sent), encode(&Frame::Tell(EnvelopeParts::plain(sent.clone()).unwrap())).len());
+        let Frame::Tell(decoded) = decode(&encode(&Frame::Tell(EnvelopeParts::plain(sent).unwrap())))? else {
+            return Err(TestCaseError::fail("expected Tell frame"));
+        };
+        prop_assert_eq!((decoded.id, decoded.kind, decoded.want_ack), (id, kind, want_ack));
+        prop_assert_eq!(&decoded.dest, &dest);
+        prop_assert_eq!(&decoded.payload, &payload);
+        prop_assert_eq!(decoded.trace, trace);
+    }
+
+    #[test]
+    fn ask_envelopes_roundtrip_with_and_without_trace(
         id in 1u128..,
         corr in 1u128..,
         kind in any::<u16>(),
         dest in destination(),
         payload in vec(any::<u8>(), 0..2048),
+        trace in proptest::option::of(any::<[u8; TRACE_LEN]>()),
     ) {
         let payload = Bytes::from(payload);
-        let envelope = Envelope { id, corr, kind, dest: dest.clone(), payload: payload.clone(), want_ack: false, source: None, source_generation: None, route_applied: false };
-        let Frame::Ask(decoded) = decode(&encode(&Frame::Ask(EnvelopeParts::plain(envelope).unwrap())))? else {
+        let sent = envelope(id, corr, kind, dest.clone(), payload.clone(), false, trace);
+        let Frame::Ask(decoded) = decode(&encode(&Frame::Ask(EnvelopeParts::plain(sent).unwrap())))? else {
             return Err(TestCaseError::fail("expected Ask frame"));
         };
         prop_assert_eq!((decoded.id, decoded.corr, decoded.kind), (id, corr, kind));
         prop_assert_eq!(&decoded.dest, &dest);
         prop_assert_eq!(&decoded.payload, &payload);
+        prop_assert_eq!(decoded.trace, trace);
         prop_assert!(decoded.metadata().is_empty());
+    }
+
+    #[test]
+    fn oversized_payload_is_always_rejected(extra in 1usize..1024) {
+        let oversized = envelope(1, 0, 40, Dest::Node(NodeId(2)), Bytes::from(vec![0; MAX_PAYLOAD + extra]), false, None);
+        prop_assert_eq!(validate_envelope(&oversized), Err(CodecErr::TooLarge));
     }
 
     #[test]
@@ -95,9 +152,10 @@ proptest! {
         position in any::<usize>(),
         value in any::<u8>(),
         cut in any::<usize>(),
+        trace in proptest::option::of(any::<[u8; TRACE_LEN]>()),
     ) {
-        let envelope = Envelope { id: 1, corr: 0, kind: 40, dest, payload: Bytes::from(payload), want_ack: true, source: None, source_generation: None, route_applied: false };
-        for encoded in [encode(&frame), encode(&Frame::Tell(EnvelopeParts::plain(envelope).unwrap()))] {
+        let tell = envelope(1, 0, 40, dest, Bytes::from(payload), true, trace);
+        for encoded in [encode(&frame), encode(&Frame::Tell(EnvelopeParts::plain(tell).unwrap()))] {
             let mut rest = encoded[4..].to_vec();
             let index = position % rest.len();
             rest[index] = value;

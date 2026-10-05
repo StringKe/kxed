@@ -1,6 +1,7 @@
 mod sweep;
 
 use crate::budget::{ByteBudget, BytePermit};
+use crate::handle::NoRouteConfirmations;
 use crate::types::{NodeId, Reject};
 use bytes::Bytes;
 use parking_lot::{Mutex, RwLock};
@@ -21,6 +22,7 @@ pub struct PresenceTable {
     admission_rejects: AtomicU64,
     pending_sweeps: Mutex<HashMap<NodeId, u64>>,
     active_sweep: Mutex<Option<OwnerSweep>>,
+    no_route: NoRouteConfirmations,
 }
 
 const PRESENCE_SHARDS: usize = 64;
@@ -58,7 +60,12 @@ impl PresenceTable {
             admission_rejects: AtomicU64::new(0),
             pending_sweeps: Mutex::new(HashMap::new()),
             active_sweep: Mutex::new(None),
+            no_route: NoRouteConfirmations::default(),
         }
+    }
+
+    pub(crate) fn no_route_confirmations(&self) -> &NoRouteConfirmations {
+        &self.no_route
     }
 
     pub fn get(&self, uid: &crate::types::Uid) -> Option<PresenceEntry> {
@@ -100,6 +107,7 @@ impl PresenceTable {
         generation: u64,
         seq: u64,
     ) -> Result<(), Reject> {
+        self.no_route.clear(&uid);
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
             None => {
@@ -141,6 +149,7 @@ impl PresenceTable {
         seq: u64,
         revision: u64,
     ) -> Result<(), Reject> {
+        self.no_route.clear(&uid);
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
             None => {

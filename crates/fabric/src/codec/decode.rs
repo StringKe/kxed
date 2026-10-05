@@ -1,11 +1,12 @@
 use super::validation::{decode_dest, validate_control_header};
 use super::{
     validate_envelope_parts, AckBatch, CodecErr, Frame, DEST_NODE, FIXED_HEADER_REST,
-    FLAG_ACK_BATCH, FLAG_ASK, FLAG_CANCEL_ASK, FLAG_CREDIT, FLAG_DEPARTING, FLAG_REJECT,
-    FLAG_REPLY, FLAG_TELL, FLAG_TYPE_MASK, FLAG_WANT_ACK, MAX_FRAME_REST,
+    FLAG_ACK_BATCH, FLAG_ASK, FLAG_CANCEL_ASK, FLAG_CREDIT, FLAG_DEPARTING, FLAG_HAS_TRACE,
+    FLAG_REJECT, FLAG_REPLY, FLAG_TELL, FLAG_TYPE_MASK, FLAG_WANT_ACK, MAX_FRAME_REST,
 };
 use crate::types::{
     Envelope, EnvelopeParts, Reject, ReplyParts, ACK_BATCH_IDS, MAX_METADATA, MAX_PAYLOAD,
+    TRACE_LEN,
 };
 use bytes::{Buf, Bytes};
 
@@ -24,9 +25,21 @@ pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
     let dest_ty = rest.get_u16_le();
     let dest_len = rest.get_u16_le() as usize;
     let metadata_len = rest.get_u16_le() as usize;
-    if reserved != 0 || flags & !(FLAG_TYPE_MASK | FLAG_WANT_ACK) != 0 {
+    if reserved != 0 || flags & !(FLAG_TYPE_MASK | FLAG_WANT_ACK | FLAG_HAS_TRACE) != 0 {
         return Err(CodecErr::BadFlags);
     }
+    let ty = flags & FLAG_TYPE_MASK;
+    let trace = if flags & FLAG_HAS_TRACE == 0 {
+        None
+    } else if ty != FLAG_TELL && ty != FLAG_ASK {
+        return Err(CodecErr::BadFlags);
+    } else if rest.len() < TRACE_LEN {
+        return Err(CodecErr::Truncated);
+    } else {
+        let mut trace = [0; TRACE_LEN];
+        rest.copy_to_slice(&mut trace);
+        Some(trace)
+    };
     if metadata_len > MAX_METADATA
         || rest.len()
             < dest_len
@@ -45,7 +58,6 @@ pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
     if payload.len() > MAX_PAYLOAD {
         return Err(CodecErr::TooLarge);
     }
-    let ty = flags & FLAG_TYPE_MASK;
     if flags & FLAG_WANT_ACK != 0 && ty != FLAG_TELL {
         return Err(CodecErr::BadFlags);
     }
@@ -168,6 +180,7 @@ pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
                 dest,
                 payload,
                 want_ack: flags & FLAG_WANT_ACK != 0,
+                trace,
                 source: None,
                 source_generation: None,
                 route_applied: false,

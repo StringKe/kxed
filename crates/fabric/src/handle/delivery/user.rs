@@ -11,6 +11,8 @@ struct UserRoutes {
     convergence: bool,
     local: bool,
     peers: NodeTargets,
+    /// 没有任何候选给出结果时的结局；`None` 即 NoRoute。
+    unreached: Option<Reject>,
     _acked_fanout: Option<AckedFanoutLease>,
 }
 
@@ -37,24 +39,34 @@ impl FabricHandle {
                 }
                 live = Some(peers);
             }
-            let peers = if self.inner.user_fanout.allow_fanout(uid) {
+            let (peers, unreached) = if self.inner.user_fanout.allow_fanout(uid) {
                 self.inner
                     .metrics
                     .user_convergence_fanout
                     .fetch_add(1, Ordering::Relaxed);
-                live.unwrap_or_else(|| self.live_delivery_peers(kind))
+                let peers = live.unwrap_or_else(|| self.live_delivery_peers(kind));
+                // 有成员却没有可投递候选（session 未建好、对端在 drain）说明 owner 暂时不可达，不是用户不在。
+                let unreachable = peers.is_empty() && !self.inner.members.load().is_empty();
+                (peers, unreachable.then_some(Reject::Busy))
             } else {
                 self.inner
                     .metrics
                     .user_convergence_suppressed
                     .fetch_add(1, Ordering::Relaxed);
                 acked_fanout = None;
-                NodeTargets::new()
+                let confirmed = self.inner.presence.no_route_confirmations().confirmed(uid);
+                let unreached = if confirmed {
+                    Reject::NoRoute
+                } else {
+                    Reject::Busy
+                };
+                (NodeTargets::new(), Some(unreached))
             };
             return Some(UserRoutes {
                 convergence: true,
                 local: capabilities_allow_kind(self.inner.capabilities, kind),
                 peers,
+                unreached,
                 _acked_fanout: acked_fanout,
             });
         };
@@ -67,6 +79,7 @@ impl FabricHandle {
             local: owner.node == self.inner.local_id
                 && capabilities_allow_kind(self.inner.capabilities, kind),
             peers,
+            unreached: None,
             _acked_fanout: None,
         })
     }
@@ -106,7 +119,12 @@ impl FabricHandle {
                 );
             }
         }
-        let result = deliveries.finish();
+        // 收敛扇出里只有 owner 会接纳，其余候选的拒绝不代表推送失败。
+        let result = match routes.unreached {
+            Some(error) if deliveries.is_empty() => Err(error),
+            _ if routes.convergence && deliveries.succeeded() => Ok(()),
+            _ => deliveries.finish(),
+        };
         self.record_tell_result(&Dest::User(uid), result)
     }
 
@@ -194,12 +212,11 @@ impl FabricHandle {
         }
 
         if enqueue_results.is_empty() {
-            if final_results.is_empty() {
-                self.inner.metrics.record_reject(Reject::NoRoute);
-            }
-        } else {
-            let _ = self.record_tell_result(&Dest::User(uid), enqueue_results.finish());
+            let error = routes.unreached.unwrap_or(Reject::NoRoute);
+            let _ = self.record_tell_result(&Dest::User(uid), Err(error));
+            return Err(error.into());
         }
+        let _ = self.record_tell_result(&Dest::User(uid.clone()), enqueue_results.finish());
         for (_, receiver) in receivers {
             final_results.record(receiver.await);
         }
@@ -208,6 +225,10 @@ impl FabricHandle {
         if routes.convergence && final_results.succeeded() {
             return Ok(());
         }
-        final_results.finish()
+        let result = final_results.finish();
+        if routes.convergence && !routes.peers().is_empty() && result == Err(AckErr::NoRoute) {
+            self.inner.presence.no_route_confirmations().record(&uid);
+        }
+        result
     }
 }

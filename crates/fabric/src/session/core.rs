@@ -1,8 +1,7 @@
 use super::SecureStream;
 use super::{
-    ask_charge, outbound_charge, reader, writer, AppPermit, AskLanes, CloseReason, CreditLease,
-    CreditReturn, PeerHello, QueuedAck, QueuedReply, RemoteAskRegistry, ReplyPermit, Session,
-    SessionFailureHook,
+    reader, writer, AskLanes, CloseReason, CreditLease, CreditReturn, PeerHello, QueuedAck,
+    QueuedReply, RemoteAskRegistry, Session, SessionFailureHook,
 };
 use crate::ask_table::{AckTable, AskTable};
 use crate::budget::{Budgeted, ByteBudget};
@@ -10,8 +9,8 @@ use crate::codec::{WireFrame, MAX_REPLY_FRAME};
 use crate::inbound::InboundTracker;
 use crate::metrics::Metrics;
 use crate::types::{
-    AckErr, AskErr, MailboxHandler, Reject, ACK_BATCH_IDS, APP_INBOUND, CTRL_Q, INITIAL_CREDIT,
-    REPLY_Q, SESSION_APP_BYTES,
+    AckErr, AskErr, MailboxHandler, ACK_BATCH_IDS, APP_INBOUND, CTRL_Q, INITIAL_CREDIT, REPLY_Q,
+    SESSION_APP_BYTES,
 };
 use crate::TaskAdmissionGates;
 use flume::{bounded, TrySendError};
@@ -122,88 +121,18 @@ impl Session {
             .expect("stored peer Task admission gates")
     }
 
-    pub(crate) fn reserve_app(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
-        self.reserve_charged(outbound_charge(kind, bytes))
-    }
-
-    pub(crate) fn reserve_ask(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
-        self.reserve_charged(ask_charge(kind, bytes))
-    }
-
-    fn reserve_charged(&self, (floor, bytes): (u32, usize)) -> Result<AppPermit<'_>, Reject> {
-        if self.is_closed() {
-            return Err(Reject::Closed);
-        }
-        if !self.try_take_credit(floor) {
-            return Err(Reject::Busy);
-        }
-        let Some(bytes) = self.outbound_app_budget.try_acquire(bytes) else {
-            self.outbound_credit.fetch_add(1, Ordering::Release);
-            return Err(Reject::Busy);
-        };
-        Ok(AppPermit {
-            session: self,
-            bytes: Some(bytes),
-            restore_credit: true,
-        })
-    }
-
     #[cfg(test)]
-    pub(crate) fn enqueue_app(&self, kind: u16, frame: bytes::Bytes) -> Result<(), Reject> {
+    pub(crate) fn enqueue_app(
+        &self,
+        kind: u16,
+        frame: bytes::Bytes,
+    ) -> Result<(), crate::types::Reject> {
         self.enqueue_wire(kind, WireFrame::contiguous(frame))
-    }
-
-    pub(crate) fn enqueue_wire(&self, kind: u16, frame: WireFrame) -> Result<(), Reject> {
-        self.reserve_app(kind, frame.len())?.enqueue(frame)
     }
 
     pub(crate) fn close_outbound(&self) {
         self.app_tx.lock().take();
         self.credit_return.wake().notify_waiters();
-    }
-
-    fn enqueue_reserved(&self, queued: Budgeted<WireFrame>) -> Result<(), Reject> {
-        if self.is_closed() {
-            return Err(Reject::Closed);
-        }
-        let sender = self.app_tx.lock();
-        if self.is_closed() {
-            return Err(Reject::Closed);
-        }
-        let result = sender.as_ref().ok_or(Reject::Closed).and_then(|tx| {
-            tx.try_send(queued).map_err(|error| match error {
-                TrySendError::Full(_) => Reject::Busy,
-                TrySendError::Disconnected(_) => Reject::Closed,
-            })
-        });
-        match result {
-            Ok(()) => {
-                self.credit_return.wake().notify_one();
-                Ok(())
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    pub(super) fn try_reserve_reply(&self) -> Result<ReplyPermit, Reject> {
-        if self.is_closed() {
-            return Err(Reject::Closed);
-        }
-        let slot = self.reply_slots.clone().try_acquire_owned().map_err(|_| {
-            if self.is_closed() {
-                Reject::Closed
-            } else {
-                Reject::Busy
-            }
-        })?;
-        if self.is_closed() {
-            return Err(Reject::Closed);
-        }
-        let bytes = self
-            .reply_budget
-            .try_acquire(MAX_REPLY_FRAME)
-            .ok_or(Reject::Busy)?;
-        Ok(ReplyPermit { slot, bytes })
     }
 
     /// `pause_app` 也用 `close_notify` 唤醒 consumer：被唤醒只说明状态变了，确认已关闭才放弃，
@@ -298,51 +227,5 @@ impl Session {
                 task.abort.abort();
             }
         }
-    }
-}
-
-impl ReplyPermit {
-    pub(super) fn enqueue(
-        self,
-        session: &Session,
-        frame: WireFrame,
-        credit: CreditLease,
-    ) -> Result<(), Reject> {
-        if frame.len() > MAX_REPLY_FRAME || session.is_closed() {
-            return Err(if frame.len() > MAX_REPLY_FRAME {
-                Reject::TooLarge
-            } else {
-                Reject::Closed
-            });
-        }
-        let queued = QueuedReply {
-            frame,
-            _slot: self.slot,
-            _bytes: self.bytes,
-            _credit: credit,
-        };
-        session
-            .reply_tx
-            .lock()
-            .as_ref()
-            .ok_or(Reject::Closed)?
-            .try_send(queued)
-            .map_err(|error| match error {
-                TrySendError::Full(_) => Reject::Busy,
-                TrySendError::Disconnected(_) => Reject::Closed,
-            })?;
-        session.credit_return.wake().notify_one();
-        Ok(())
-    }
-}
-
-impl AppPermit<'_> {
-    pub(crate) fn enqueue(mut self, frame: WireFrame) -> Result<(), Reject> {
-        let permit = self.bytes.take().expect("app byte permit");
-        let result = self.session.enqueue_reserved(Budgeted::new(frame, permit));
-        if result.is_ok() {
-            self.restore_credit = false;
-        }
-        result
     }
 }

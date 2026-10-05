@@ -7,7 +7,7 @@ use crate::handle::{
 use crate::session::Session;
 use crate::types::{
     AskErr, Dest, Envelope, EnvelopeParts, InboundMode, NodeCapabilities, NodeId, Reject,
-    ReplyParts, HANDLER_PANIC_PAYLOAD, MAX_NODES,
+    ReplyParts, HANDLER_PANIC_PAYLOAD, MAX_NODES, TRACE_LEN,
 };
 use crate::TaskAdmissionGates;
 use bytes::Bytes;
@@ -24,9 +24,10 @@ impl FabricHandle {
         kind: u16,
         payload: Bytes,
         deadline: Duration,
+        trace: Option<[u8; TRACE_LEN]>,
     ) -> Result<Bytes, AskErr> {
         plain_reply(
-            self.ask_parts_inner(dest, kind, Bytes::new(), payload, deadline)
+            self.ask_parts_inner(dest, kind, Bytes::new(), payload, deadline, trace)
                 .await,
         )
     }
@@ -40,9 +41,10 @@ impl FabricHandle {
         metadata: Bytes,
         payload: Bytes,
         deadline: Duration,
+        trace: Option<[u8; TRACE_LEN]>,
     ) -> Result<ReplyParts, AskErr> {
         let result = self
-            .ask_parts_uncounted(dest, kind, metadata, payload, deadline)
+            .ask_parts_uncounted(dest, kind, metadata, payload, deadline, trace)
             .await;
         if let Err(error) = &result {
             self.inner.metrics.record_ask_reject(error);
@@ -57,6 +59,7 @@ impl FabricHandle {
         metadata: Bytes,
         payload: Bytes,
         deadline: Duration,
+        trace: Option<[u8; TRACE_LEN]>,
     ) -> Result<ReplyParts, AskErr> {
         let local = matches!(dest, Dest::Local)
             || matches!(dest, Dest::Node(node) if node == self.inner.local_id);
@@ -91,6 +94,7 @@ impl FabricHandle {
             dest: if local { Dest::Local } else { dest },
             payload,
             want_ack: false,
+            trace,
             source: local.then_some(self.inner.local_id),
             source_generation: local.then_some(self.inner.generation),
             route_applied: false,

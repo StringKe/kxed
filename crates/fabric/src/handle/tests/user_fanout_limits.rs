@@ -19,7 +19,8 @@ async fn source_with_owner_peer(handler: Arc<dyn MailboxHandler>) -> (FabricHand
     (source, owner)
 }
 
-/// 离线用户的推送是稳态：同一 uid 在窗口内的收敛扇出次数有上限，超出后短路成 NoRoute。
+/// 离线用户的推送是稳态：同一 uid 在窗口内的收敛扇出次数有上限。超出后没有否定确认，
+/// 只能报 Busy：未 ack 的扇出不知道 owner 是否收下，不能让调用方当成用户不在。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_offline_uid_cannot_fan_out_every_push() {
     let owner_handler = CountingHandler::new();
@@ -36,7 +37,7 @@ async fn an_offline_uid_cannot_fan_out_every_push() {
         assert_eq!(push(&offline), Ok(()));
     }
     for _ in 0..3 {
-        assert_eq!(push(&offline), Err(Reject::NoRoute));
+        assert_eq!(push(&offline), Err(Reject::Busy));
     }
     wait_for_tells(&owner_handler, u64::from(FANOUT_BURST)).await;
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -60,6 +61,71 @@ async fn an_offline_uid_cannot_fan_out_every_push() {
     );
     source.shutdown().await;
     owner.shutdown().await;
+}
+
+struct NoOwnerHere;
+
+impl MailboxHandler for NoOwnerHere {
+    fn admit(&self, _mode: InboundMode, _env: &Envelope) -> Result<(), Reject> {
+        Err(Reject::NoRoute)
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(
+        &self,
+        envelope: Envelope,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async move { Ok(envelope.payload) })
+    }
+}
+
+/// 用完窗口内的扇出次数，每次都由全部候选确认 NoRoute。
+async fn confirm_offline(source: &FabricHandle, uid: &str) {
+    for _ in 0..FANOUT_BURST {
+        assert_eq!(acked_push(source, uid).await, Err(AckErr::NoRoute));
+    }
+}
+
+/// 全部候选都确认过 NoRoute 后，窗口内被抑制的推送可以如实报 NoRoute，调用方据此放弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_suppressed_push_after_a_confirmed_no_route_fanout_is_no_route() {
+    let (source, peer) = source_with_owner_peer(Arc::new(NoOwnerHere)).await;
+    confirm_offline(&source, "confirmed-offline").await;
+    assert_eq!(
+        acked_push(&source, "confirmed-offline").await,
+        Err(AckErr::NoRoute)
+    );
+    let uid = Uid(Bytes::from_static(b"confirmed-offline"));
+    let tell = source.tell(Dest::User(uid), KIND_CONNECTION_PUSH, Bytes::new());
+    assert_eq!(tell, Err(Reject::NoRoute));
+    let metrics = source.metrics();
+    assert_eq!(
+        metrics.user_convergence_fanout.load(Ordering::Relaxed),
+        u64::from(FANOUT_BURST)
+    );
+    assert_eq!(
+        metrics.user_convergence_suppressed.load(Ordering::Relaxed),
+        2
+    );
+    source.shutdown().await;
+    peer.shutdown().await;
+}
+
+/// Presence Put 说明用户上线过：之前的否定确认作废，后续抑制回到 Busy。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_presence_put_voids_the_no_route_confirmation() {
+    let (source, peer) = source_with_owner_peer(Arc::new(NoOwnerHere)).await;
+    confirm_offline(&source, "rebound").await;
+    let uid = Uid(Bytes::from_static(b"rebound"));
+    source
+        .presence()
+        .put(uid.clone(), peer.local_id(), peer.local_generation(), 1)
+        .unwrap();
+    assert!(source.presence().evict(&uid, peer.local_id(), 1));
+    assert_eq!(acked_push(&source, "rebound").await, Err(AckErr::Busy));
+    source.shutdown().await;
+    peer.shutdown().await;
 }
 
 /// 在 admission 上阻塞，直到发送端放行：owner 的 reader 停住，所有 ack 都回不来。

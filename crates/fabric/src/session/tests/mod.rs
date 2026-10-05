@@ -14,6 +14,7 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
@@ -25,6 +26,7 @@ mod hello;
 mod lifecycle;
 mod presence;
 mod read;
+mod record;
 mod secure;
 mod write;
 

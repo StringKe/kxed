@@ -131,6 +131,7 @@ async fn a_batch_larger_than_one_record_round_trips_across_records() {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     ));
@@ -220,6 +221,7 @@ async fn a_single_ask_flushes_its_preceding_tell_without_waiting_for_a_timer() {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     );

@@ -96,6 +96,53 @@ async fn a_hung_seed_lookup_does_not_hold_back_other_seeds() {
     isolated.shutdown().await;
 }
 
+/// 挂起的系统 resolver 线程不可取消：每轮超时后都另起一次解析，线程数会按轮数累积。
+/// 超时的解析留到下一轮继续等，每个 seed 至多一个在途解析。
+#[tokio::test(start_paused = true)]
+async fn a_hung_seed_lookup_is_reused_across_rounds() {
+    use crate::handle::mesh::seed::SeedResolver;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = calls.clone();
+    let mut resolver = SeedResolver::new(move |_seed: String| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        std::future::pending::<std::io::Result<Vec<SocketAddr>>>()
+    });
+    let seeds = ["a.invalid:7901".to_string(), "b.invalid:7901".to_string()];
+    for _ in 0..3 {
+        let mut round = resolver.round(&seeds);
+        let mut timed_out = 0;
+        while let Some((_, resolved)) = resolver.next(&mut round).await {
+            assert!(resolved.is_none(), "a pending lookup cannot resolve");
+            timed_out += 1;
+        }
+        assert_eq!(timed_out, seeds.len());
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), seeds.len());
+}
+
+/// 端口 0 启动时只有实际绑定地址能告诉外部进程连哪里；它必须就是正在监听的那个端口。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bound_addresses_report_the_ports_actually_listening() {
+    let handle = FabricHandle::boot(
+        FabricConfig::with_ephemeral_ports().unwrap(),
+        CountingHandler::new(),
+    )
+    .await
+    .unwrap();
+    let cluster = handle.cluster_bound().unwrap();
+    let gossip = handle.gossip_bound().unwrap();
+    assert_ne!(cluster.port(), 0);
+    assert_ne!(gossip.port(), 0);
+    assert_eq!(handle.cluster_advertise().unwrap().port(), cluster.port());
+    assert_eq!(handle.gossip_advertise().unwrap().port(), gossip.port());
+    tokio::net::TcpStream::connect(cluster).await.unwrap();
+    handle.shutdown().await;
+
+    let local = FabricHandle::local_only(CountingHandler::new()).await;
+    assert_eq!((local.cluster_bound(), local.gossip_bound()), (None, None));
+    local.shutdown().await;
+}
+
 /// 系统 resolver 走独立线程，解析结果原样带回。
 #[tokio::test]
 async fn the_system_seed_lookup_resolves_a_literal_address() {

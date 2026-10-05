@@ -2,6 +2,8 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+const _: () = chitchat::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 chitchat 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
+
 mod ask_table;
 mod auth;
 mod budget;
@@ -34,6 +36,7 @@ pub use handle::PLACEMENT_PROBE_TTL;
 pub use handle::{tcp_pair, CountingHandler, EchoHandler};
 pub use handle::{
     DegradedReason, LocalPushInstalled, PlacementAgreement, ResidentHosts, SchedulerPlacement,
+    Traced, UserPushError,
 };
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};
@@ -53,7 +56,7 @@ pub use types::{
     KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_LOOKUP, KIND_TASK_CRON_OCCURRENCES,
     KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_RESULT, KIND_TASK_ROOT_ADMIT,
     KIND_TASK_SETTLE, KIND_TASK_STATUS, KIND_TASK_TIMER_HANDOFF, MAX_METADATA, MAX_NODES,
-    MAX_PAYLOAD, PEER_ACK_SLOTS, PEER_ASK_SLOTS, PROBE_CREDIT_RESERVE, REPLY_Q,
+    MAX_PAYLOAD, PEER_ACK_SLOTS, PEER_ASK_SLOTS, PROBE_CREDIT_RESERVE, REPLY_Q, TRACE_LEN,
 };
 pub use wire_shape::{WireShape, MAX_WIRE_SHAPES};
 

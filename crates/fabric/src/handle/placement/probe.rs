@@ -142,6 +142,7 @@ impl FabricHandle {
                 source: Some(self.inner.local_id),
                 source_generation: Some(self.inner.generation),
                 route_applied: true,
+                trace: None,
             };
             if let Ok(parts) = EnvelopeParts::plain(envelope) {
                 let _ = self.remote_enqueue_parts(peer, parts);

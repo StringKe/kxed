@@ -1,6 +1,6 @@
 use super::{CodecErr, DEST_NODE, DEST_TOPIC, DEST_USER, FIXED_HEADER_REST, MAX_DEST_LEN};
 use crate::types::{
-    Dest, Envelope, EnvelopeParts, NodeId, TopicId, Uid, MAX_METADATA, MAX_PAYLOAD,
+    Dest, Envelope, EnvelopeParts, NodeId, TopicId, Uid, MAX_METADATA, MAX_PAYLOAD, TRACE_LEN,
 };
 use bytes::Bytes;
 
@@ -47,7 +47,8 @@ pub fn validate_envelope_parts(parts: &EnvelopeParts) -> Result<(), CodecErr> {
 }
 
 pub(crate) fn encoded_envelope_len(env: &Envelope) -> usize {
-    4 + FIXED_HEADER_REST + dest_len(&env.dest) + env.payload.len()
+    let trace = if env.trace.is_some() { TRACE_LEN } else { 0 };
+    4 + FIXED_HEADER_REST + trace + dest_len(&env.dest) + env.payload.len()
 }
 
 pub(crate) fn encoded_envelope_parts_len(parts: &EnvelopeParts) -> usize {

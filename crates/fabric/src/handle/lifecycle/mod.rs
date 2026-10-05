@@ -179,6 +179,7 @@ where
         membership_epoch_tx: Mutex::new(Some(membership_epoch_tx)),
         listener: Mutex::new(None),
         gossip_addr: Mutex::new(None),
+        bound: OnceLock::new(),
         local_push: OnceLock::new(),
         user_fanout: super::delivery::user_fanout::UserFanout::new(),
         dialing: Mutex::new(HashSet::new()),
@@ -255,6 +256,7 @@ where
     config.gossip_advertise = advertised_with_actual_port(config.gossip_advertise, gossip_listen);
     config.gossip_bind = gossip_listen;
     *inner.gossip_addr.lock() = Some(config.gossip_advertise);
+    let _ = inner.bound.set((actual_cluster, gossip_listen));
     let membership = Arc::new(membership);
     *inner.membership.lock() = Some(membership.clone());
 

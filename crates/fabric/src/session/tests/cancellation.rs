@@ -160,6 +160,7 @@ async fn cancel_frame_before_request_frame_prevents_handler_execution() {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     ));

@@ -110,6 +110,58 @@ impl Drop for AckedFanoutLease {
     }
 }
 
+/// 一次 acked 收敛扇出全部候选都回 NoRoute 的时间。窗口内被抑制的推送凭它报 NoRoute，
+/// 没有它只能报 Busy：未确认的抑制不能让调用方当成「用户不在」丢弃。Presence Put 到达即清除。
+#[derive(Default)]
+pub(crate) struct NoRouteConfirmations {
+    by_uid: Mutex<HashMap<Uid, Instant>>,
+    len: AtomicUsize,
+}
+
+impl NoRouteConfirmations {
+    pub(in crate::handle) fn record(&self, uid: &Uid) {
+        self.record_at(uid, Instant::now());
+    }
+
+    /// 表满且清不出过期项时不记录：缺记录只会让抑制报 Busy，不会误报 NoRoute。
+    fn record_at(&self, uid: &Uid, now: Instant) {
+        let mut by_uid = self.by_uid.lock();
+        if by_uid.len() >= TRACKED_UIDS && !by_uid.contains_key(uid) {
+            by_uid.retain(|_, at| now.saturating_duration_since(*at) < FANOUT_WINDOW);
+            if by_uid.len() >= TRACKED_UIDS {
+                return;
+            }
+        }
+        by_uid.insert(uid.clone(), now);
+        self.len.store(by_uid.len(), Ordering::Release);
+    }
+
+    pub(in crate::handle) fn confirmed(&self, uid: &Uid) -> bool {
+        self.confirmed_at(uid, Instant::now())
+    }
+
+    fn confirmed_at(&self, uid: &Uid, now: Instant) -> bool {
+        if self.len.load(Ordering::Acquire) == 0 {
+            return false;
+        }
+        self.by_uid
+            .lock()
+            .get(uid)
+            .is_some_and(|at| now.saturating_duration_since(*at) < FANOUT_WINDOW)
+    }
+
+    /// Presence 写路径上调用：表空时只读一次原子计数，不取锁。
+    pub(crate) fn clear(&self, uid: &Uid) {
+        if self.len.load(Ordering::Acquire) == 0 {
+            return;
+        }
+        let mut by_uid = self.by_uid.lock();
+        if by_uid.remove(uid).is_some() {
+            self.len.store(by_uid.len(), Ordering::Release);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,6 +204,47 @@ mod tests {
         assert_eq!(windows.sweeps, 2);
         assert_eq!(windows.by_uid.len(), 1);
         assert!(windows.by_uid.contains_key(&newcomer));
+    }
+
+    #[test]
+    fn a_no_route_confirmation_holds_only_for_the_fanout_window() {
+        let confirmations = NoRouteConfirmations::default();
+        let now = Instant::now();
+        let offline = uid("offline");
+        assert!(!confirmations.confirmed_at(&offline, now));
+        confirmations.record_at(&offline, now);
+        assert!(confirmations.confirmed_at(&offline, now + FANOUT_WINDOW / 2));
+        assert!(!confirmations.confirmed_at(&uid("other"), now));
+        assert!(!confirmations.confirmed_at(&offline, now + FANOUT_WINDOW));
+    }
+
+    #[test]
+    fn a_presence_put_clears_the_confirmation() {
+        let confirmations = NoRouteConfirmations::default();
+        let now = Instant::now();
+        let (offline, other) = (uid("offline"), uid("other"));
+        confirmations.record_at(&offline, now);
+        confirmations.record_at(&other, now);
+        confirmations.clear(&offline);
+        assert!(!confirmations.confirmed_at(&offline, now));
+        assert!(confirmations.confirmed_at(&other, now));
+        confirmations.clear(&other);
+        assert_eq!(confirmations.len.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn a_full_confirmation_table_drops_new_records_until_entries_expire() {
+        let confirmations = NoRouteConfirmations::default();
+        let now = Instant::now();
+        for index in 0..TRACKED_UIDS {
+            confirmations.record_at(&Uid(Bytes::from(format!("uid-{index}"))), now);
+        }
+        let newcomer = uid("newcomer");
+        confirmations.record_at(&newcomer, now);
+        assert!(!confirmations.confirmed_at(&newcomer, now));
+        confirmations.record_at(&newcomer, now + FANOUT_WINDOW);
+        assert!(confirmations.confirmed_at(&newcomer, now + FANOUT_WINDOW));
+        assert_eq!(confirmations.len.load(Ordering::Acquire), 1);
     }
 
     #[test]

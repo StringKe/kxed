@@ -1,5 +1,7 @@
 use super::*;
 
+mod push;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn empty_presence_uses_each_live_peer_once_during_convergence() {
     let owner_handler = CountingHandler::new();

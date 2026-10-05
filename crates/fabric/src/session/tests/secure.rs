@@ -12,6 +12,7 @@ fn tell(id: u128) -> Bytes {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     ))

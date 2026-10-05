@@ -124,6 +124,7 @@ fn tell_frame(kind: u16, payload: usize) -> Bytes {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     ))
@@ -200,6 +201,7 @@ fn ask_frame(corr: u128) -> Bytes {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         })
         .unwrap(),
     ))

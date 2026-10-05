@@ -257,6 +257,7 @@ async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
         source: Some(sender.local_id()),
         source_generation: Some(1),
         route_applied: true,
+        trace: None,
     };
     let parts = EnvelopeParts::plain(envelope).expect("valid injected frame");
     session

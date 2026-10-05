@@ -41,7 +41,7 @@ proptest::proptest! {
             want_ack: false,
             source: None,
             source_generation: None,
-            route_applied: false,
+            route_applied: false, trace: None,
         })
         .unwrap()));
         let cut = cut_selector % frame.len();
@@ -117,6 +117,7 @@ async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     })
     .unwrap();
     input
@@ -225,6 +226,7 @@ fn plain_frame(kind: u16, ask: bool) -> Bytes {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     })
     .unwrap();
     encode(&if ask {

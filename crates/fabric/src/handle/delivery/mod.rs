@@ -1,14 +1,19 @@
 mod ask;
 mod node;
 mod topic;
+mod traced;
 mod user;
-pub(super) mod user_fanout;
+pub(crate) mod user_fanout;
+mod user_push;
+
+pub use traced::Traced;
+pub use user_push::UserPushError;
 
 use super::{boot_inner, FabricHandle};
 use crate::config::{ConfigError, FabricConfig};
 use crate::types::{
     allows_tell_tag, AckErr, AskErr, Dest, Envelope, EnvelopeParts, MailboxHandler,
-    NodeCapabilities, NodeId, Reject, ReplyParts,
+    NodeCapabilities, NodeId, Reject, ReplyParts, TRACE_LEN,
 };
 use crate::{TaskAdmissionGates, TaskLoadSnapshot};
 use bytes::Bytes;
@@ -48,18 +53,7 @@ impl FabricHandle {
     /// framework 不排队也不等待信用；`Dest::Topic` 扇出只在全部成员都失败时 Busy。
     /// 一次向 N 个 peer 扇出的调用方必须自己限制并发，并把 `Busy` 当退避信号。
     pub fn tell(&self, dest: Dest, kind: u16, payload: Bytes) -> Result<(), Reject> {
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: 0,
-            kind,
-            dest,
-            payload,
-            want_ack: false,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
-        self.tell_env(envelope)
+        self.tell_env(self.new_envelope(dest, kind, 0, payload, None))
     }
 
     #[doc(hidden)]
@@ -70,17 +64,10 @@ impl FabricHandle {
         metadata: Bytes,
         payload: Bytes,
     ) -> Result<(), Reject> {
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: 0,
-            kind,
-            dest,
-            payload,
-            want_ack: false,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
+        self.tell_segmented_env(self.new_envelope(dest, kind, 0, payload, None), metadata)
+    }
+
+    fn tell_segmented_env(&self, envelope: Envelope, metadata: Bytes) -> Result<(), Reject> {
         let dest = envelope.dest.clone();
         let parts = match EnvelopeParts::segmented(envelope, metadata) {
             Ok(parts) => parts,
@@ -109,21 +96,22 @@ impl FabricHandle {
         tag: [u8; 16],
         payload: Bytes,
     ) -> Result<(), Reject> {
+        self.tell_tagged_traced(dest, kind, tag, payload, None)
+    }
+
+    fn tell_tagged_traced(
+        &self,
+        dest: Dest,
+        kind: u16,
+        tag: [u8; 16],
+        payload: Bytes,
+        trace: Option<[u8; TRACE_LEN]>,
+    ) -> Result<(), Reject> {
         if tag != [0; 16] && !allows_tell_tag(kind) {
             return self.record_tell_result(&dest, Err(Reject::NoRoute));
         }
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: u128::from_le_bytes(tag),
-            kind,
-            dest,
-            payload,
-            want_ack: false,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
-        self.tell_env(envelope)
+        let corr = u128::from_le_bytes(tag);
+        self.tell_env(self.new_envelope(dest, kind, corr, payload, trace))
     }
 
     /// 只接收本 handle 用 `next_id` 生成的 envelope：id 唯一才能保证 ack 槽不被覆盖、对端不因 id 0 断开。
@@ -152,17 +140,7 @@ impl FabricHandle {
         payload: Bytes,
         deadline: Duration,
     ) -> Result<(), AckErr> {
-        let envelope = Envelope {
-            id: self.next_id(),
-            corr: 0,
-            kind,
-            dest,
-            payload,
-            want_ack: true,
-            source: None,
-            source_generation: None,
-            route_applied: false,
-        };
+        let envelope = self.new_envelope(dest, kind, 0, payload, None);
         self.tell_env_acked(envelope, deadline).await
     }
 
@@ -213,7 +191,7 @@ impl FabricHandle {
         deadline: Duration,
     ) -> impl Future<Output = Result<Bytes, AskErr>> {
         let handle = self.clone();
-        async move { handle.ask_inner(dest, kind, payload, deadline).await }
+        async move { handle.ask_inner(dest, kind, payload, deadline, None).await }
     }
 
     #[doc(hidden)]
@@ -228,7 +206,7 @@ impl FabricHandle {
         let handle = self.clone();
         async move {
             handle
-                .ask_parts_inner(dest, kind, metadata, payload, deadline)
+                .ask_parts_inner(dest, kind, metadata, payload, deadline, None)
                 .await
         }
     }

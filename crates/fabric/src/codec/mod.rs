@@ -1,4 +1,4 @@
-use crate::types::{EnvelopeParts, Reject, ReplyParts, MAX_METADATA, MAX_PAYLOAD};
+use crate::types::{EnvelopeParts, Reject, ReplyParts, MAX_METADATA, MAX_PAYLOAD, TRACE_LEN};
 use bytes::Bytes;
 
 pub const FLAG_TELL: u8 = 0;
@@ -10,6 +10,8 @@ pub const FLAG_CREDIT: u8 = 5;
 pub const FLAG_CANCEL_ASK: u8 = 6;
 pub const FLAG_DEPARTING: u8 = 7;
 pub const FLAG_WANT_ACK: u8 = 1 << 3;
+/// 定长 header 之后紧跟 `TRACE_LEN` 字节 trace context，只允许出现在 Tell 与 Ask 上。
+pub const FLAG_HAS_TRACE: u8 = 1 << 4;
 pub const FLAG_TYPE_MASK: u8 = 0b111;
 
 pub const DEST_NODE: u16 = 0;
@@ -17,7 +19,7 @@ pub const DEST_USER: u16 = 1;
 pub const DEST_TOPIC: u16 = 2;
 pub const FIXED_HEADER_REST: usize = 1 + 1 + 2 + 16 + 16 + 2 + 2 + 2;
 pub const MAX_DEST_LEN: usize = u16::MAX as usize;
-pub const MAX_FRAME_REST: usize = FIXED_HEADER_REST + MAX_DEST_LEN + MAX_PAYLOAD;
+pub const MAX_FRAME_REST: usize = FIXED_HEADER_REST + TRACE_LEN + MAX_DEST_LEN + MAX_PAYLOAD;
 pub(crate) const MAX_REPLY_FRAME: usize = 4 + FIXED_HEADER_REST + MAX_METADATA + MAX_PAYLOAD;
 
 #[derive(Debug, Clone)]
@@ -70,7 +72,7 @@ impl WireFrame {
     pub(crate) fn is_ask(&self) -> bool {
         self.segments[0]
             .get(4)
-            .is_some_and(|flags| *flags == FLAG_ASK)
+            .is_some_and(|flags| *flags & FLAG_TYPE_MASK == FLAG_ASK)
     }
 
     pub(crate) fn segment(&self, index: usize) -> &Bytes {
