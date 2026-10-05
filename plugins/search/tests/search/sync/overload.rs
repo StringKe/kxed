@@ -70,13 +70,16 @@ pub async fn an_unreachable_index_backs_off_on_its_own_count(fixture: &Fixture) 
         let id = i64::from(round);
         fixture.insert(id, "item").await;
         poison::insert(fixture, id, Some("fine")).await;
+        let before = now_millis();
         let report = relay.run_once().await.unwrap();
+        let after = now_millis();
         assert_eq!(report.applied, 1, "round {round}");
-        let remaining = newest_backoff(fixture, Item::INDEX).await;
-        let backoff = slow.backoff(round);
+        // 退避从本轮提交时刻起算，所以只能夹在 run_once 前后两个时刻之间；剩余时长会被慢库的轮次耗时吃掉。
+        let retry_at = newest_lease_until(fixture, Item::INDEX).await;
+        let backoff = i64::try_from(slow.backoff(round).as_millis()).unwrap();
         assert!(
-            remaining <= backoff && remaining + slow.poll_interval > backoff,
-            "round {round}: {remaining:?} left of {backoff:?}"
+            (before + backoff..=after + backoff).contains(&retry_at),
+            "round {round}: retry at {retry_at}, expected {before}..={after} + {backoff}ms"
         );
     }
     assert_eq!(
@@ -85,8 +88,13 @@ pub async fn an_unreachable_index_backs_off_on_its_own_count(fixture: &Fixture) 
     );
 }
 
-/// `index` 最新一行 outbox 距离可被重新领取还剩的时长。
-async fn newest_backoff(fixture: &Fixture, index: &str) -> Duration {
+fn now_millis() -> i64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(now.as_millis()).unwrap()
+}
+
+/// `index` 最新一行 outbox 可被重新领取的时刻（Unix 毫秒）。
+async fn newest_lease_until(fixture: &Fixture, index: &str) -> i64 {
     let backend = fixture.db.get_database_backend();
     let sql = format!(
         "SELECT lease_until FROM {OUTBOX_TABLE} WHERE index_name = '{index}' ORDER BY id DESC"
@@ -96,8 +104,5 @@ async fn newest_backoff(fixture: &Fixture, index: &str) -> Duration {
         .query_all_raw(Statement::from_string(backend, sql))
         .await
         .unwrap();
-    let lease_until = rows[0].try_get_by_index::<i64>(0).unwrap();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let now = i64::try_from(now.as_millis()).unwrap();
-    Duration::from_millis(u64::try_from(lease_until - now).unwrap_or(0))
+    rows[0].try_get_by_index::<i64>(0).unwrap()
 }
