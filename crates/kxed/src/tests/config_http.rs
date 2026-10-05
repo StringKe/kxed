@@ -109,6 +109,55 @@ fn http_body_limit_outside_its_range_fails_closed_without_echoing_the_value() {
     }
 }
 
+fn allow_without_security(repository: ConfigRepository) -> bool {
+    RuntimeConfig::from_repository(repository)
+        .unwrap()
+        .into_parts()
+        .server
+        .serve
+        .allow_without_security
+}
+
+#[test]
+fn allow_without_security_layers_default_file_and_env() {
+    assert!(!allow_without_security(
+        ConfigLoader::testing().load().unwrap()
+    ));
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/server.toml"),
+        "[http]\nallow_without_security = true\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=false\n",
+    )
+    .unwrap();
+    let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
+
+    assert!(allow_without_security(loader().load().unwrap()));
+    assert!(!allow_without_security(
+        loader().read_dotenv(true).load().unwrap()
+    ));
+}
+
+#[test]
+fn a_non_boolean_allow_without_security_fails_closed_without_echoing_the_value() {
+    let repository = ConfigLoader::testing()
+        .with_override("server.http.allow_without_security", "sometimes")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = RuntimeConfig::from_repository(repository)
+        .err()
+        .expect("a non-boolean acknowledgement must be rejected")
+        .to_string();
+    assert!(error.contains("server"), "{error}");
+    assert!(!error.contains("sometimes"), "{error}");
+}
+
 #[test]
 fn http_io_deadlines_outside_their_range_fail_closed() {
     for (path, value) in [

@@ -20,7 +20,7 @@ mod event_identity;
 mod event_lifecycle_boundary;
 mod event_payload_boundary;
 #[cfg(all(feature = "security", feature = "testing"))]
-mod exposure_warnings;
+mod exposure_policy;
 #[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
 mod fly_accounts;
 mod handler_setup_panic;

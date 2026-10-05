@@ -92,6 +92,7 @@ impl App {
         let settings = AssemblySettings {
             capabilities,
             transport,
+            serve: server.serve,
             task,
             task_storage,
             resident,

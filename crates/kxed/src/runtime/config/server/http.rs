@@ -18,6 +18,7 @@ pub(super) struct HttpListenerSection {
     write_idle_timeout: Duration,
     #[serde(with = "humantime_serde")]
     handler_timeout: Duration,
+    pub(super) allow_without_security: bool,
 }
 
 pub(super) fn defaults() -> serde_json::Value {
@@ -28,7 +29,8 @@ pub(super) fn defaults() -> serde_json::Value {
         "body_idle_timeout": "30s",
         "body_timeout": "5m",
         "write_idle_timeout": "60s",
-        "handler_timeout": "30s"
+        "handler_timeout": "30s",
+        "allow_without_security": false
     })
 }
 

@@ -9,6 +9,7 @@ use crate::plugin::{
     Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
     PluginShutdown, PluginStart,
 };
+use crate::runtime::HttpServeConfig;
 use crate::{
     App, LengthPrefixTcpFramer, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn,
     WsRoute, WsRoutes, MAX_TCP_PAYLOAD,
@@ -52,6 +53,7 @@ pub(crate) struct TransportPlugin {
     management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
     security_registered: bool,
+    pub(super) serve: HttpServeConfig,
     addresses: Option<TransportState>,
 }
 
@@ -61,6 +63,7 @@ impl TransportPlugin {
         capabilities: kxed_core::ProcessCapabilities,
         after: Vec<PluginId>,
         security_registered: bool,
+        serve: HttpServeConfig,
     ) -> Self {
         Self {
             after,
@@ -78,7 +81,19 @@ impl TransportPlugin {
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             security_registered,
+            serve,
             addresses: None,
+        }
+    }
+
+    fn exposure(&self) -> exposure::ExposurePolicy {
+        exposure::ExposurePolicy {
+            http: self.http_addr,
+            websocket: self.ws_addr,
+            management_configured: self.management_addr.is_some(),
+            security_registered: self.security_registered,
+            allow_without_security: self.serve.allow_without_security,
+            public_enabled: self.public_enabled,
         }
     }
 
@@ -116,7 +131,7 @@ impl Plugin for TransportPlugin {
                 format!("TcpFramer::max_frame_len must be within 1..={MAX_TCP_FRAME_LEN}").into(),
             );
         }
-        Ok(())
+        exposure::check_exposure(&self.exposure())
     }
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
@@ -151,8 +166,8 @@ impl Plugin for TransportPlugin {
             }
             ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
             runtime.ready.store(true, Ordering::SeqCst);
+            exposure::warn_acknowledged(&self.exposure());
             if let Some(addresses) = &self.addresses {
-                exposure::warn_exposed(addresses, self.public_enabled, self.security_registered);
                 startup_log::log_ready(&runtime, addresses);
             }
             startup_log::hint_malloc_arenas();

@@ -9,6 +9,7 @@ pub(crate) struct DefaultAssembly;
 pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) transport: TransportLimits,
+    pub(crate) serve: crate::runtime::HttpServeConfig,
     pub(crate) task: kxed_task::TaskSettings,
     pub(crate) task_storage: crate::runtime::TaskStorageBackend,
     pub(crate) resident: kxed_resident::ResidentSettings,
@@ -40,6 +41,7 @@ impl DefaultAssembly {
         let AssemblySettings {
             capabilities,
             transport,
+            serve,
             task,
             task_storage,
             resident,
@@ -90,10 +92,14 @@ impl DefaultAssembly {
         plugins.register(MailboxPlugin::new(mailbox_after))?;
         let transport_after = plugins.registered_ids()?;
         let security_registered = security_registered(&transport_after);
-        plugins.register_with_cleanup(
-            TransportPlugin::from_app(app, capabilities, transport_after, security_registered),
-            CleanupBarrier::Drain,
-        )?;
+        let transport = TransportPlugin::from_app(
+            app,
+            capabilities,
+            transport_after,
+            security_registered,
+            serve,
+        );
+        plugins.register_with_cleanup(transport, CleanupBarrier::Drain)?;
         Ok(())
     }
 }

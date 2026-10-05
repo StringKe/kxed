@@ -19,6 +19,13 @@ pub(crate) struct ServerBindings {
     pub(crate) udp: SocketAddr,
     pub(crate) management: Option<SocketAddr>,
     pub(crate) limits: TransportLimits,
+    pub(crate) serve: HttpServeConfig,
+}
+
+/// 监听器的协议与暴露选项，经 assembly 交给 transport。
+#[derive(Clone, Default)]
+pub(crate) struct HttpServeConfig {
+    pub(crate) allow_without_security: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -178,6 +185,9 @@ impl TryFrom<&ServerSection> for ServerBindings {
                 config.management.bind.as_deref(),
             )?,
             limits,
+            serve: HttpServeConfig {
+                allow_without_security: config.http.allow_without_security,
+            },
         })
     }
 }
