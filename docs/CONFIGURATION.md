@@ -87,6 +87,7 @@ ConfigLoader::with_default
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围大于 0 且不超过 `1h` |
 | `server.http.handler_timeout` | `KXED__SERVER__HTTP__HANDLER_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`；从准入起算到 handler 返回响应头，等待请求体的时间不计入。到期返回 504 并带 `connection: close`，handler 可能已执行；经 `kxed_core::DeadlineSetCookie` 登记的 Set-Cookie 仍随 504 下发；计入 `kxed_http_handler_timeout_total` |
+| `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）而没有注册 `SecurityPlugin` 时启动失败，`true` 承认不带 SecurityPlugin 暴露，启动仍写一条 warn；错误原文见 [SECURITY.md](../SECURITY.md) |
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空，使用 HTTP upgrade |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s`..=`24h`；任何入站帧都重置计时，到期关闭连接；服务端每 `min(15s, read_idle_timeout / 4)` 发一次 Ping；计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；没有注册 `on_tcp` 时不绑定 |
@@ -98,7 +99,7 @@ ConfigLoader::with_default
 | `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket 与业务 TCP 共用的全进程连接上限，满时 upgrade 返回 503，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大 |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 返回 429，业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
-| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，将 `/healthz`、`/readyz`、`/metrics` 与公网业务端口物理隔离；未配置且 HTTP 绑定在 loopback 之外时，启动写 warn 提示运维端点在业务端口上无认证公开 |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或 identity、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"identity"\|"version"}` |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败，`false` 时只写 warn，见[来源与优先级](#来源与优先级) |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；`true` 时每个进程的 `PresencePlugin` 在 `start` 打开单登录，同一 uid 的新 bind 关闭其余连接，同一份配置保证全部进程一致；`presence` 段的未知键让启动失败 |
@@ -138,23 +139,27 @@ ConfigLoader::with_default
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s |
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | `100ms`，大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取；执行中的任务和已确认的 linked 取消监听不按它轮询，取消与终态经完成提示发现，提示丢失时由续租或租期兜底查询发现 |
-| `tasks.storage.allow_process_local_in_cluster` | `KXED__TASKS__STORAGE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；进程处于集群而 `tasks.storage.url` 是相对路径或内存 SQLite 时，每个进程各有一份 Task 队列与结果，框架写一次 warn 并把 `kxed_task_storage_degraded` 置 1；`true` 表示显式承认这种按进程分裂，不写 warn，gauge 保持 0 |
+| `tasks.storage.allow_process_local_in_cluster` | `KXED__TASKS__STORAGE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`tasks.storage.url` 是相对路径或内存 SQLite 时每个进程各有一份 Task 队列与结果。启动时已在集群中（配置了 `fabric.seeds`）的进程 `TaskPlugin` 在 build 阶段拒绝启动；单进程启动后才被加入集群的进程写一次 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。`true` 承认这种按进程分裂：集群中照常启动，不写 warn，gauge 保持 0。显式内存模式不受影响 |
+| `tasks.dead_letter_retention` | `KXED__TASKS__DEAD_LETTER_RETENTION` | `7d`，范围 `1m`..=`365d`；`#[task(dead_letter)]` 的死信保留时长 |
+| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个；环境变量里的队列名写小写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`。越界报 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
+| `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 从 bind 或 pod IP 推导 |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `null`，取 cluster bind 的同一 IP、端口加 1（默认组合是 `127.0.0.1:7900` 与 `127.0.0.1:7901`）；cluster 端口为 0 时推出 0；为 65535 时必须显式给出，否则报 `fabric.gossip.bind is required when fabric.cluster.bind uses port 65535` |
 | `fabric.gossip.advertise` | `KXED__FABRIC__GOSSIP__ADVERTISE` | 从 bind 或 pod IP 推导 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空字符串或空 list 表示无 seed |
 | `fabric.pod_ip` | `KXED__FABRIC__POD_IP` | Kubernetes downward API 来源 |
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 与 generation 同时省略或设置 |
 | `fabric.generation` | `KXED__FABRIC__GENERATION` | 正整数，稳定 identity 每次重启严格递增 |
-| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 `>= 2`，为空时必须为 `1`；不超过集群成员上限 32。seeds 为空的进程被其他进程当作 seed 拉进集群而 quorum 仍为 1 时，第一次观察到远端成员写一条 warn |
-| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时必须 `>= 1`，且要求 `expected_nodes >= quorum` 与 `quorum * 2 > expected_nodes` |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；集群规模，给出时必须 `>= 1`。`fabric.seeds` 非空而它与 `quorum` 都没给时启动失败，报 `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`。部署清单只写这一项，扩缩容只改副本数与它 |
+| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `null`，推导：seeds 为空取 `1`；seeds 非空取 `expected_nodes / 2 + 1`（2 -> 2、3 -> 2、4 -> 3、5 -> 3）。显式值仍有效：seeds 非空时必须 `>= 2`、为空时必须为 `1`，给了 `expected_nodes` 时必须是它的严格多数派且不超过它，不超过集群成员上限 32。seeds 为空的进程被其他进程当作 seed 拉进集群而 quorum 仍为 1 时，第一次观察到远端成员写一条 warn |
 | `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围大于 0 且不超过 `64.0` |
 | `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms`..=`5s` |
 | `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m`..=`24h` |
 | `fabric.session.retire_deadline` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
 | `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则 `from_var_results`、`from_settings` 与 `validate_for_boot` 都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，此时用回环默认 key 走同一条加密路径，与任何配置的 PSK 都不互通。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
+| `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；只用于接收的第二把钥，PSK 三阶段滚动轮换用，见 [密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)。要求 `fabric.psk` 已配置（否则报 `fabric.psk_accept requires fabric.psk`），至少 32 字节（报 `fabric.psk_accept must be at least 32 bytes`，为空时报 `fabric.psk_accept cannot be empty`），且与 `fabric.psk` 不同（报 `fabric.psk_accept must differ from fabric.psk`）；错误不回显密钥，boot 时复核同样的规则。`FabricConfig::from_vars` 也接受 `PSK_ACCEPT` 与 `FABRIC_PSK_ACCEPT` |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |
@@ -175,8 +180,11 @@ ConfigLoader::with_default
 | `residents.call_retry.max_backoff` | `KXED__RESIDENTS__CALL_RETRY__MAX_BACKOFF` | `400ms`，范围 `1ms`..=`30s`，且不小于 `initial_backoff` |
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用审计 `*_by_id` 列的统一类型，应与用户表主键一致，见 [审计字段](AUDIT.md) |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 1..=255，只在 `varchar` 时决定列长度与 subject 上限 |
-| `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认进程内 cache 语义 |
-| `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认每进程 session 语义 |
+| `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`CachePlugin::new()` 在启动时已在集群中（`fabric.seeds` 非空）的进程里 start 失败，运行期才被加入集群时写一次 warn 并把 `kxed_cache_degraded` 置 1。`true` 承认按进程分裂：集群中启动不失败，运行期加入也不 warn、不置 gauge |
+| `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含 `:`；`CachePlugin::redis()` 的 key 为 `kxed:cache:<prefix>:<generation>:<key>` |
+| `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`，范围 1..=16777216；超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效 |
+| `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
+| `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`SessionPlugin::new()` 与 cache 同一判据：集群中启动失败，运行期加入时 warn 并把 `kxed_session_store_degraded` 置 1；`SessionPlugin::with_backend` 不判定。`true` 的含义同上 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
 | `auth.default_policy` | `KXED__AUTH__DEFAULT_POLICY` | `required`；未匹配 `auth.anonymous_paths` 与 `auth.required_paths` 的路径要求身份，见 [认证配置](AUTH.md#配置) |
 | `auth.guard_paths` | `KXED__AUTH__GUARD_PATHS__<i>__PREFIX`、`KXED__AUTH__GUARD_PATHS__<i>__GUARD` | `[]`；`{ prefix, guard }` 列表，最长前缀选择 primary guard；环境变量用从 0 开始的下标，整体替换文件里的列表 |
@@ -185,7 +193,7 @@ ConfigLoader::with_default
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
-| `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `disabled`；Fly 登录限流的来源判定。`disabled` 只用连接对端地址；`forwarded_headers` 取 `X-Forwarded-For` 最右一项，只支持单层可信代理，只有入口代理会改写这个 header 时才开启；其他取值让启动失败 |
+| `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `disabled`；Fly 登录限流的来源判定。`disabled` 只用连接对端地址；`forwarded_headers` 按 `kxed_core::forwarded_client` 取来源（`X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计 2048 bytes 预算），取不到时回落到连接对端；只支持单层可信代理，只有入口代理会删除或改写这些 header 时才开启；其他取值让启动失败 |
 | `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致 |
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>` |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串表示用内置 `/_livecell/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
@@ -203,7 +211,72 @@ ConfigLoader::with_default
 | `livecell.forward.max_attachments` | `KXED__LIVECELL__FORWARD__MAX_ATTACHMENTS` | `4096`，范围 1..=65536 |
 | `livecell.forward.connection_ttl` | `KXED__LIVECELL__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
 | `livecell.forward.max_pending_uploads` | `KXED__LIVECELL__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
-| `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`；语义与 `security.trusted_proxy.policy` 对齐 |
+| `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`；`forwarded_headers` 按 `kxed_core::forwarded_client` 取来源，规则同上，取不到时回落到 viewer 身份或连接对端 |
+
+## 可选 feature 的配置
+
+下列配置段在任何构建下都被认领，不会进入未认领 namespace 清单；对应 facade feature 没有编入却在配置里打开时启动失败。环境变量照常是 `KXED__` 加大写路径，例如 `KXED__SERVER__TLS__CERT_PATH`。错误只写键名与下标，不回显取值。
+
+TLS（facade feature `tls` 或 `tls-ring`）：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `server.tls.enabled` | `false` |
+| `server.tls.cert_path`、`server.tls.key_path` | `enabled = true` 时必填；PEM 格式，证书链第一张是叶子证书 |
+| `server.tls.reload_interval` | `30s`，范围 `1s`..=`1h`；按文件内容轮询热加载 |
+| `server.tls.handshake_timeout` | `10s`，范围 `100ms`..=`60s`；业务 TCP 取它与 `server.tcp.first_frame_timeout` 的较小值 |
+| `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |
+| `server.tls.listeners.http`、`.websocket`、`.tcp` | `true`、`true`、`false`；management 端口始终明文，`server.public.enabled = false` 的进程不加载证书 |
+
+HTTP/2（facade feature `http2`）：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `server.http.h2.enabled` | `false` |
+| `server.http.h2.h2c` | `false`；明文 prior knowledge，要求 `enabled = true`，否则启动失败 |
+| `server.http.h2.max_concurrent_streams` | `128`，范围 1..=1024 |
+| `server.http.h2.max_header_list_size` | `16384`，范围 1024..=16777216 |
+| `server.http.h2.initial_stream_window_size` | `1048576`，范围 65535..=16777216 |
+| `server.http.h2.max_send_buf_size` | `1048576`，范围 16384..=16777216 |
+| `server.http.h2.keep_alive_interval`、`keep_alive_timeout` | `20s`，范围 `1s`..=`1h` |
+| `server.http.h2.idle_timeout` | `60s`，范围 `1s`..=`24h`；在途 stream 归零持续这么久后发 GOAWAY |
+
+响应压缩（facade feature `compression`）：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `server.http.compression.enabled` | `false` |
+| `server.http.compression.min_bytes` | `1024`，范围 32..=16777216 |
+| `server.http.compression.encodings` | `["gzip", "br", "zstd"]`；非空、不重复、只能取这三个 |
+| `server.http.compression.level` | `default`，可选 `fastest`、`best` |
+| `server.http.compression.content_types` | `text/`、`application/json`、`application/javascript`、`application/xml`、`image/svg+xml`、`application/wasm`；前缀匹配，不区分大小写 |
+
+静态文件（facade feature `static-files`），namespace `static_files`，对象列表用下标写法，例如 `KXED__STATIC_FILES__MOUNTS__0__ROUTE`：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `static_files.mounts[].route` | 必填；字面路径前缀，以 `/` 开头，字符限 `[A-Za-z0-9/-_.~]`；不收 `/`、尾部斜杠、`//`、`.`、`..`、`{param}` 与通配；不能是 `/healthz`、`/readyz`、`/metrics` 或它们的子路径；不可重复 |
+| `static_files.mounts[].dir` | 必填；启动时 canonicalize 后必须是目录。N>1 时各进程的目录内容要一致 |
+| `static_files.mounts[].cache_control` | `public, max-age=3600`；空字符串表示不写，非法 header 值报错 |
+| `static_files.mounts[].index_html` | `false` |
+| `static_files.mounts[].precompressed` | 空，可取 `gzip`、`br`、`zstd` |
+
+OpenTelemetry（facade feature `otel`），namespace `telemetry`：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `telemetry.service_name` | `otlp.enabled = true` 时必填 |
+| `telemetry.otlp.enabled` | `false` |
+| `telemetry.otlp.endpoint` | `http://127.0.0.1:4318`；collector 基地址，导出时拼上 `/v1/traces` 与 `/v1/metrics`，只收 http/https，不带 query，错误不回显 URL |
+| `telemetry.otlp.protocol` | `http/protobuf`，可选 `http/json` |
+| `telemetry.otlp.timeout` | `10s`，范围 `100ms`..=`60s` |
+| `telemetry.otlp.headers` | 空 map；值按 `SecretString` 处理，错误不回显 |
+| `telemetry.traces.enabled` | `true` |
+| `telemetry.traces.sample_ratio` | `1.0`，范围 0..=1，按 `ParentBased(TraceIdRatioBased)` 采样 |
+| `telemetry.metrics.enabled` | `true`；`traces` 与 `metrics` 不能同时关闭 |
+| `telemetry.metrics.interval` | `60s`，范围 `5s`..=`1h` |
+
+`otel` 构建下 `kxed::logging::init()` 自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry`。用自定义 `config_loader` 的应用要让日志与 App 读同一份配置时，先 load，再调用 `Logging::from_env()?.telemetry(&repository)?.init()`。
 
 ## 资产与代理
 
@@ -232,13 +305,16 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 | Config key | 默认值 | 行为 | 说明 |
 |---|---|---|---|
 | `security.cors.enforce_websocket_origin` | `true` | WebSocket upgrade 的 `Origin` 必须同源（`host[:port]` 等于 `Host`）或按字节等于 `allow_origins` 中的条目，缺 `Origin` 返回 403 | [Security](../plugins/security/README.md) |
-| `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，不需要 token；部署入口必须保留原始 `Host` | [Security](../plugins/security/README.md) |
+| `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，两者都缺而请求带 `Cookie` 头时同样 403，不需要 token；部署入口必须保留原始 `Host`。四条规则见 [SECURITY.md](../SECURITY.md) | [Security](../plugins/security/README.md) |
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上；`SecurityPlugin::new()` 按进程计数，`SecurityPlugin::redis()` 全集群共用 | [Security](../plugins/security/README.md) |
+| `security.rate_limit.per_process_in_cluster` | `false` | 环境变量 `KXED__SECURITY__RATE_LIMIT__PER_PROCESS_IN_CLUSTER`；承认 `SecurityPlugin::new()` 在集群中按进程计数。未承认时启动时已在集群中的进程 start 失败；`SecurityPlugin::redis()` 忽略它 | [Security](../plugins/security/README.md) |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`，`SecurityPlugin::redis()` 每次限流判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
-| `security.trusted_proxy.policy` | `disabled` | `disabled` 按连接对端 IP 分限流 key；`forwarded_headers` 取 `X-Forwarded-For` 最右一项，只支持单层可信代理 | [Security](../plugins/security/README.md) |
+| `security.trusted_proxy.policy` | `disabled` | `disabled` 按连接对端 IP 分限流 key；`forwarded_headers` 按 `kxed_core::forwarded_client` 取 `X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，取不到时返回 503；只支持单层可信代理 | [Security](../plugins/security/README.md) |
 | `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `search.allow_process_local_in_cluster` | `false` | 只对 `search.engine = memory` 生效；`true` 时 N>1 不拒绝启动，也不写降级告警 | [Search](../plugins/search/README.md) |
 
 请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `1048576`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时进程启动失败，`server.http.max_body_bytes` 的错误只报键名，不报取值。要上传超过 2MiB 的文件时，把三个值一起调大。
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
+
+示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.totp_key`（`KXED__FLY_TENANT__TOTP_KEY`，64 个十六进制字符）与 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：两项都没有默认值，缺失时 fail-closed，报错不回显值；数据库用 `database.url`（`KXED__DATABASE__URL`）。
