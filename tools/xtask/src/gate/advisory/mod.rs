@@ -1,3 +1,7 @@
+mod patched;
+#[cfg(test)]
+mod tests;
+
 use crate::support;
 use anyhow::{bail, Context, Result};
 use std::path::Path;
@@ -15,7 +19,8 @@ pub fn run() -> Result<()> {
     audit(&root, "Cargo.lock", true)?;
     let (success, stdout, stderr) = probe(&root, tree_command(Some(FUZZ_MANIFEST)))?;
     let ignore = fuzz_lock_needs_ignore(success, &stdout, &stderr)?;
-    audit(&root, "fuzz/Cargo.lock", ignore)
+    audit(&root, "fuzz/Cargo.lock", ignore)?;
+    patched::audit(&root)
 }
 
 fn probe(root: &Path, mut tree: Command) -> Result<(bool, String, String)> {
