@@ -164,9 +164,9 @@ pub use kxed_task::{
     MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
     RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError, TaskDeclaration,
     TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions,
-    TaskOptionsError, TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError,
-    TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
-    TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
+    TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
+    TaskStatusError, TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
 };
 #[cfg(test)]
 use plugin::Plugin;

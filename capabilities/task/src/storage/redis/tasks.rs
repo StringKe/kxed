@@ -97,14 +97,14 @@ impl TaskStore for RedisTaskStore {
             declarations.rotate_left(turn);
             let by = self.by(&Actor::scheduler())?;
             let duration = lease_millis(request.lease_for)?;
-            let mut rounds = ClaimRounds::new(request.limit, declarations.len());
-            while let Some((index, offset, limit)) = rounds.next() {
+            let mut rounds = ClaimRounds::new(request.limit);
+            while let Some((level, index, offset, limit)) = rounds.next() {
                 let claimed = self
                     .eval(
                         &scripts::CLAIM,
                         "claim",
                         json!({
-                            "declarations": declarations, "index": index, "offset": offset,
+                            "declarations": declarations, "level": level, "index": index, "offset": offset,
                             "limit": limit, "owner": const_hex::encode(request.owner),
                             "duration": duration, "by": by,
                         }),

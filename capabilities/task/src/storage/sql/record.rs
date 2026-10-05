@@ -6,7 +6,7 @@ use crate::storage::{StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::TaskId;
 use sea_orm::QueryResult;
 
-pub(super) const COLUMNS: [&str; 18] = [
+pub(super) const COLUMNS: [&str; 19] = [
     "id",
     "incarnation",
     "format_version",
@@ -25,6 +25,14 @@ pub(super) const COLUMNS: [&str; 18] = [
     "result",
     "expires",
     "namespace",
+    "priority",
+];
+
+/// `priority` 列取值，按领取先后升序。
+pub(super) const PRIORITY_CODES: [i64; 3] = [
+    crate::TaskPriority::High.code() as i64,
+    crate::TaskPriority::Normal.code() as i64,
+    crate::TaskPriority::Low.code() as i64,
 ];
 
 pub(super) const SNAPSHOT_COLUMNS: [&str; 10] = [
@@ -84,6 +92,8 @@ fn decode_row(row: &QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreEr
         idempotency,
         fingerprint,
         actor: audit.creator(row)?,
+        priority: crate::TaskPriority::from_code(row.try_get("", "priority").map_err(corrupt)?)
+            .ok_or(TaskStoreError::CorruptRecord)?,
     };
     admission
         .validate()

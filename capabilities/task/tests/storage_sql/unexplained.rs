@@ -42,6 +42,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
             scheduled: false,
             idempotency: None,
             actor: Actor::system(),
+            priority: kxed_task::TaskPriority::Normal,
         })
         .await
         .unwrap();

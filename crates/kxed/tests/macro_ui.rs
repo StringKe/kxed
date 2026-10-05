@@ -22,3 +22,6 @@ mod raw_identifiers;
 
 #[path = "ui/pass/resident_default_namespace.rs"]
 mod resident_default_namespace;
+
+#[path = "ui/pass/task_strategy.rs"]
+mod task_strategy;

@@ -88,6 +88,7 @@ pub fn admission() -> TaskAdmission {
         idempotency: None,
         fingerprint: *blake3::hash(b"payload\0\xff").as_bytes(),
         actor: Actor::system(),
+        priority: kxed_task::TaskPriority::Normal,
     }
 }
 

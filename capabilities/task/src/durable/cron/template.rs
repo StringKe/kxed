@@ -149,10 +149,12 @@ impl Template {
             .map(|next| next.timestamp_millis()))
     }
 
+    /// Cron occurrence 用声明的优先级，模板不另存优先级。
     pub fn task(
         &self,
         schedule: &StoredCronSchedule,
         due: i64,
+        priority: crate::TaskPriority,
     ) -> Result<TaskAdmission, TaskStoreError> {
         let input = self.instance_input(
             schedule.admission.id,
@@ -171,6 +173,7 @@ impl Template {
             scheduled: true,
             idempotency: None,
             actor: kxed_core::audit::Actor::cron(),
+            priority,
         })
     }
 

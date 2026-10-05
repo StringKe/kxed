@@ -143,7 +143,7 @@ async fn occurrences(
             incarnation: schedule.incarnation,
             scheduled_unix_millis: scheduled,
             next_due_unix_millis: next,
-            task: template.task(&schedule, scheduled)?,
+            task: template.task(&schedule, scheduled, target.runner.priority())?,
             retention: shared.settings.result_ttl,
         };
         let accepted = tokio::time::timeout(timeout, store.advance_cron(advance))

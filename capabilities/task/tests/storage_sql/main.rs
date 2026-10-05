@@ -28,6 +28,7 @@ mod pause_consistency;
 mod pause_scenario;
 mod permanent;
 mod pool_exhaustion;
+mod priority;
 #[cfg(unix)]
 mod process;
 mod retry_release;

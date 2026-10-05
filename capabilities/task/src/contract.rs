@@ -20,6 +20,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const MAX_ENCODED_RESULT_BYTES: usize;
     /// 只对持久存储下的 Normal Task 生效：最终失败或丢失时进入 `TaskStatus::Dead`。
     const DEAD_LETTER: bool = false;
+    /// 提交未指定 `TaskOptions::with_priority` 时的优先级；Cron occurrence 总用它。
+    const PRIORITY: crate::TaskPriority = crate::TaskPriority::Normal;
 }
 
 /// 实现方直接写 `async fn run(self, context: TaskContext) -> Result<..>`；

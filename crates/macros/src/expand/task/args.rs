@@ -32,6 +32,24 @@ pub(super) struct Arguments {
     pub version: Option<u32>,
     pub identity: Option<LitStr>,
     pub dead_letter: Option<()>,
+    pub priority: Option<Priority>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Priority {
+    High,
+    Normal,
+    Low,
+}
+
+impl Priority {
+    pub(super) fn variant(self) -> &'static str {
+        match self {
+            Self::High => "High",
+            Self::Normal => "Normal",
+            Self::Low => "Low",
+        }
+    }
 }
 
 pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
@@ -71,8 +89,11 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("dead_letter") {
             flag(&meta)?;
             set_once("task", &mut arguments.dead_letter, (), &meta)
+        } else if meta.path.is_ident("priority") {
+            let value = parse_priority(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.priority, value, &meta)
         } else {
-            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity or dead_letter"))
+            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter or priority"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -85,6 +106,18 @@ fn flag(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<()> {
         return Ok(());
     }
     Err(meta.error("#[task] dead_letter takes no value; write dead_letter"))
+}
+
+fn parse_priority(value: LitStr) -> syn::Result<Priority> {
+    match value.value().as_str() {
+        "high" => Ok(Priority::High),
+        "normal" => Ok(Priority::Normal),
+        "low" => Ok(Priority::Low),
+        _ => Err(syn::Error::new_spanned(
+            value,
+            "task priority must be high, normal or low; write priority = \"high\", \"normal\" or \"low\"",
+        )),
+    }
 }
 
 fn parse_mode(value: LitStr) -> syn::Result<Mode> {

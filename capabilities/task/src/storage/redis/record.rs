@@ -43,6 +43,9 @@ pub(super) struct Record {
     pub occurrence: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cb: Option<ActorPair>,
+    /// `TaskPriority::code`，缺省 0 即 Normal；ready 集合按它分开。
+    #[serde(default)]
+    pub priority: i8,
 }
 
 impl Record {
@@ -75,6 +78,7 @@ impl Record {
             cron: None,
             occurrence: None,
             cb: Some(audit::pair(&admission.actor, actor_id)?),
+            priority: admission.priority.code(),
         })
     }
 
@@ -157,6 +161,8 @@ fn decode_parts(
         },
         fingerprint: hex(&record.fingerprint)?,
         actor: audit::stored(record.cb.as_ref())?,
+        priority: crate::TaskPriority::from_code(record.priority.into())
+            .ok_or(TaskStoreError::CorruptRecord)?,
     };
     admission.validate().map_err(corrupt)?;
     Ok(StoredTask {

@@ -5,13 +5,16 @@ use fred::types::Value;
 /// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
 const MAX_CLAIM_ROUNDS: usize = 8;
 
-/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置与脚本内已隔离的 TaskId。
-type ClaimPage = (Vec<(String, Value)>, usize, usize, Vec<String>);
+/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置（优先级层、声明序号、偏移）与脚本内已隔离的 TaskId。
+type ClaimPage = (Vec<(String, Value)>, usize, usize, usize, Vec<String>);
+
+/// 脚本按优先级码升序扫的层数：High、Normal、Low。
+const LEVELS: usize = 3;
 
 /// 跨轮次的领取进度；每轮脚本各自生效，后续轮次失败时保留已领取的记录。
 pub(super) struct ClaimRounds {
     limit: usize,
-    declarations: usize,
+    level: usize,
     index: usize,
     offset: usize,
     rounds: usize,
@@ -22,10 +25,10 @@ pub(super) struct ClaimRounds {
 }
 
 impl ClaimRounds {
-    pub(super) fn new(limit: usize, declarations: usize) -> Self {
+    pub(super) fn new(limit: usize) -> Self {
         Self {
             limit,
-            declarations,
+            level: 1,
             index: 1,
             offset: 0,
             rounds: 0,
@@ -36,15 +39,18 @@ impl ClaimRounds {
         }
     }
 
-    /// 下一轮脚本的 `(index, offset, limit)`；没有下一轮时返回 `None`。
-    pub(super) fn next(&self) -> Option<(usize, usize, usize)> {
+    /// 下一轮脚本的 `(level, index, offset, limit)`；没有下一轮时返回 `None`。
+    pub(super) fn next(&self) -> Option<(usize, usize, usize, usize)> {
         let spent = !self.tasks.is_empty() && self.started.elapsed() >= RESUME_BUDGET;
         (!self.stopped
             && !spent
-            && self.index <= self.declarations
+            && self.level <= LEVELS
             && self.tasks.len() < self.limit
             && self.rounds < MAX_CLAIM_ROUNDS)
-            .then(|| (self.index, self.offset, self.limit - self.tasks.len()))
+            .then(|| {
+                let limit = self.limit - self.tasks.len();
+                (self.level, self.index, self.offset, limit)
+            })
     }
 
     /// 收下一轮回复，返回租约已写入却无法解码、需要隔离的 TaskId。
@@ -53,7 +59,7 @@ impl ClaimRounds {
         reply: Result<Value, TaskStoreError>,
     ) -> Result<Vec<String>, TaskStoreError> {
         self.rounds += 1;
-        let (records, index, offset, isolated) = match reply.and_then(page) {
+        let (records, level, index, offset, isolated) = match reply.and_then(page) {
             Ok(page) => page,
             // 前面轮次已写入的租约必须交给调用方执行，不能丢到租期结束。
             Err(error) if !self.tasks.is_empty() => {
@@ -71,6 +77,7 @@ impl ClaimRounds {
                 Err(_) => undecodable.push(id),
             }
         }
+        self.level = level;
         self.index = index;
         self.offset = offset;
         Ok(undecodable)
@@ -85,13 +92,13 @@ impl ClaimRounds {
 }
 
 fn page(value: Value) -> Result<ClaimPage, TaskStoreError> {
-    let (entries, index, offset, isolated): (Vec<Value>, usize, usize, Vec<String>) =
+    let (entries, level, index, offset, isolated): (Vec<Value>, usize, usize, usize, Vec<String>) =
         value.convert().map_err(record::corrupt)?;
     let records: Vec<(String, Value)> = entries
         .into_iter()
         .map(|entry| entry.convert().map_err(record::corrupt))
         .collect::<Result<_, TaskStoreError>>()?;
-    Ok((records, index, offset, isolated))
+    Ok((records, level, index, offset, isolated))
 }
 
 /// 脚本已把这些记录移入 `:quarantine`，错误值不带 TaskId，只有这条日志能指出是哪条记录。
@@ -125,6 +132,7 @@ mod tests {
             idempotency: None,
             fingerprint: *blake3::hash(&input).as_bytes(),
             actor: Actor::system(),
+            priority: crate::TaskPriority::Normal,
         };
         let record = record::Record::new(&admission, ActorIdKind::BigInt).unwrap();
         let metadata = serde_json::to_string(&record).unwrap();
@@ -141,13 +149,14 @@ mod tests {
             entries,
             Value::from(1i64),
             Value::from(1i64),
+            Value::from(1i64),
             Value::Array(Vec::new()),
         ])
     }
 
     #[tokio::test]
     async fn a_malformed_later_round_keeps_the_tasks_already_claimed() {
-        let mut rounds = ClaimRounds::new(4, 2);
+        let mut rounds = ClaimRounds::new(4);
         assert!(rounds.absorb(Ok(reply(vec![entry()]))).unwrap().is_empty());
         assert!(rounds.next().is_some());
         let malformed = reply(vec![Value::from(1i64)]);
@@ -160,7 +169,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_malformed_first_round_fails_the_claim() {
-        let mut rounds = ClaimRounds::new(4, 2);
+        let mut rounds = ClaimRounds::new(4);
         let corrupt = Err(TaskStoreError::CorruptRecord);
         assert_eq!(rounds.absorb(Ok(Value::from(1i64))), corrupt);
         assert_eq!(rounds.absorb(Ok(page_of(Value::from(1i64)))), corrupt);
@@ -168,7 +177,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn claimed_rounds_stop_once_the_resume_budget_is_spent() {
-        let mut rounds = ClaimRounds::new(4, 200);
+        let mut rounds = ClaimRounds::new(4);
         tokio::time::advance(RESUME_BUDGET / 2).await;
         assert!(rounds.absorb(Ok(reply(vec![entry()]))).unwrap().is_empty());
         assert!(rounds.next().is_some());
@@ -181,7 +190,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn empty_rounds_are_not_limited_by_the_resume_budget() {
-        let mut rounds = ClaimRounds::new(4, 200);
+        let mut rounds = ClaimRounds::new(4);
         tokio::time::advance(RESUME_BUDGET * 2).await;
         assert!(rounds.absorb(Ok(reply(Vec::new()))).unwrap().is_empty());
         assert!(rounds.next().is_some());

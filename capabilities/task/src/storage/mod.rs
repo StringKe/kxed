@@ -46,7 +46,7 @@ pub use redis::{RedisTaskStore, RedisTaskStoreConfig};
 
 pub const MAX_STORED_TASK_BYTES: usize = 131_072;
 pub const MAX_STORE_CLAIM_BATCH: usize = 64;
-/// SQL 领取窗口的 6 个状态分支各绑定一次全部声明（每个 3 个参数），1024 个声明约 1.9 万个参数，
+/// SQL 领取窗口的 8 个分支各绑定一次全部声明（每个 3 个参数），1024 个声明约 2.5 万个参数，
 /// 低于 SQLite 32766 与 PostgreSQL/MySQL 65535 的单语句绑定上限。
 pub const MAX_STORE_DECLARATIONS: usize = 1024;
 
@@ -87,6 +87,8 @@ pub struct TaskAdmission {
     pub idempotency: Option<[u8; 32]>,
     pub fingerprint: [u8; 32],
     pub actor: Actor,
+    /// 领取顺序：同一批声明里高优先级先于低优先级，同级按 `due_unix_millis` 与 id。
+    pub priority: crate::TaskPriority,
 }
 
 impl TaskAdmission {

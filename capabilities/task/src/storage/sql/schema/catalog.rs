@@ -21,12 +21,13 @@ const AUDITED: [&str; 5] = [
 ];
 
 /// 晚于建表加入 `kxed_task_records` 的整数列，启动时在已有表上补齐。
-pub(super) const RECORD_COLUMNS: [&str; 5] = [
+pub(super) const RECORD_COLUMNS: [&str; 6] = [
     "cp_generation",
     "cp_attempt",
     "cp_sequence",
     "unexplained",
     "dead_unix_millis",
+    "priority",
 ];
 
 pub(super) struct Catalog {

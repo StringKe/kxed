@@ -152,7 +152,10 @@ async fn migrate(
         },
         Index {
             only: Some(PENDING),
-            ..Index::new("kxed_task_due", "namespace, state, due_unix_millis, id")
+            ..Index::new(
+                "kxed_task_due",
+                "namespace, state, priority, due_unix_millis, id",
+            )
         },
         Index {
             only: Some(RETAINED),
@@ -191,6 +194,7 @@ async fn migrate(
             cp_sequence BIGINT NOT NULL DEFAULT 0,
             unexplained BIGINT NOT NULL DEFAULT 0,
             dead_unix_millis BIGINT NOT NULL DEFAULT 0,
+            priority BIGINT NOT NULL DEFAULT 0,
             {audit},
             PRIMARY KEY (id, namespace){indexes}
         ){options}"

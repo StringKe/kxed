@@ -6,12 +6,14 @@ use std::time::{Duration, SystemTime};
 mod cron_identity;
 mod error;
 mod idempotency_key;
+mod priority;
 mod retry;
 #[cfg(test)]
 mod retry_delay_tests;
 
 pub use error::TaskOptionsError;
 pub use idempotency_key::IdempotencyKey;
+pub use priority::TaskPriority;
 pub use retry::{RetryPolicy, RetryableFailure};
 
 pub const MAX_RETRY_ATTEMPTS: u32 = 16;
@@ -31,6 +33,8 @@ pub struct TaskOptions {
     affinity: Option<TaskAffinity>,
     /// `None` 表示跟随 `TaskSpec::MAX_ENCODED_RESULT_BYTES`，提交入口解析成具体值。
     max_encoded_result_bytes: Option<usize>,
+    /// `None` 表示跟随 `TaskSpec::PRIORITY`，提交入口解析成具体值。
+    priority: Option<TaskPriority>,
 }
 
 impl TaskOptions {
@@ -79,6 +83,17 @@ impl TaskOptions {
     pub fn with_cancellation(mut self, cancellation: CancellationToken) -> Self {
         self.cancellation = Some(cancellation);
         self
+    }
+
+    /// 覆盖声明的默认优先级；不进入幂等指纹，同键重提沿用第一次接纳的优先级。
+    pub fn with_priority(mut self, priority: TaskPriority) -> Self {
+        self.priority = Some(priority);
+        self
+    }
+
+    /// `None` 表示跟随 Task 声明的优先级。
+    pub const fn priority(&self) -> Option<TaskPriority> {
+        self.priority
     }
 
     pub const fn deadline(&self) -> Option<SystemTime> {
@@ -132,6 +147,7 @@ impl TaskOptions {
             return Err(TaskOptionsError::InvalidResultLimit);
         }
         self.max_encoded_result_bytes = Some(limit);
+        self.priority.get_or_insert(T::PRIORITY);
         Ok(self)
     }
 
@@ -200,6 +216,9 @@ impl TaskOptions {
         let resolved = self.clone().resolve_for::<T>()?;
         resolved.validate_inner(false)?;
         resolved.validate_cron_shape()?;
+        if resolved.priority != Some(T::PRIORITY) {
+            return Err(TaskOptionsError::CronPriority);
+        }
         Ok(resolved)
     }
 

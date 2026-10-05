@@ -1,3 +1,4 @@
+use super::super::record::PRIORITY_CODES;
 use super::super::schema::{LEASED, PENDING};
 use super::super::{SqlTaskStore, TaskStoreError, TABLE};
 use sea_orm::sea_query::{
@@ -7,19 +8,33 @@ use sea_orm::ConnectionTrait;
 
 /// 窗口大小是领取上限的倍数，也是 MySQL 逐批加锁的最多轮数。
 pub(in crate::storage::sql) const WINDOW: usize = 4;
-const CLAIMABLE_STATES: std::ops::Range<i64> = 0..6;
+/// Scheduled 积压里未到期的行很多，按优先级各开一个分支，`due <= now` 才是每个分支内的连续索引区间。
+const SCHEDULED: i64 = 0;
+/// Queued 与执行中状态的行几乎都已到期，一个分支内按 (priority, due, id) 顺序读取。
+const MIXED_STATES: std::ops::Range<i64> = 1..6;
 /// 这些状态只由领取写入，行上总有领取时写下的租约；Scheduled 与 Queued 由接纳、释放和重试写入。
 const LEASED_STATES: std::ops::Range<i64> = 2..6;
+/// 每个领取分支各绑定一次全部声明：Scheduled 三个优先级加 Queued 与四个执行中状态。
+const ARMS: usize = PRIORITY_CODES.len() + MIXED_STATES.end as usize - 1;
+// SQLite 单语句最多 32766 个绑定参数；声明之外每个分支还有命名空间、游标与 child 排除条件，留出 4096 的余量。
+const _: () = assert!(ARMS * 3 * crate::storage::MAX_STORE_DECLARATIONS <= 32_766 - 4_096);
 
 #[derive(Clone)]
 pub(in crate::storage::sql) struct WindowKey {
     pub id: String,
     pub incarnation: String,
+    priority: i64,
     due: i64,
 }
 
+#[derive(Clone, Copy)]
+enum Arm {
+    Scheduled(i64),
+    Mixed(i64),
+}
+
 impl SqlTaskStore {
-    /// 每个未结束状态沿 (namespace, state, due_unix_millis, id) 索引有序读取，归并后只保留前 `size` 个键。
+    /// 按 (priority, due_unix_millis, id) 归并各分支，只保留前 `size` 个键；优先级码越小越先领取。
     /// 读取量取决于窗口大小，不随积压量增长；`after` 从上一窗口的最后一个键之后继续。
     pub(super) async fn candidate_window<C: ConnectionTrait>(
         &self,
@@ -30,16 +45,21 @@ impl SqlTaskStore {
         size: usize,
     ) -> Result<Vec<WindowKey>, TaskStoreError> {
         let bounded = self.driver.bounded_window_arms().then_some(size);
-        let arm = |state| {
-            let mut arm = self.window_arm(state, declarations, after);
+        let scheduled = PRIORITY_CODES
+            .iter()
+            // 优先级码小于游标的 Scheduled 分支在游标之前已全部读过。
+            .filter(|code| after.is_none_or(|key| **code >= key.priority))
+            .map(|code| Arm::Scheduled(*code));
+        let mut arms = scheduled.chain(MIXED_STATES.map(Arm::Mixed)).map(|arm| {
+            let mut select = self.window_arm(arm, declarations, after);
             if let Some(unblocked) = unblocked {
-                arm.and_where(unblocked.clone());
+                select.and_where(unblocked.clone());
             }
-            bounded_arm(arm, state, bounded)
-        };
-        let mut union = arm(CLAIMABLE_STATES.start);
-        for state in CLAIMABLE_STATES.skip(1) {
-            union.union(UnionType::All, arm(state));
+            bounded_arm(select, arm, bounded)
+        });
+        let mut union = arms.next().expect("mixed arms are always present");
+        for arm in arms {
+            union.union(UnionType::All, arm);
         }
         let mut query = match bounded {
             Some(_) => Query::select()
@@ -48,9 +68,7 @@ impl SqlTaskStore {
                 .to_owned(),
             None => union,
         };
-        query
-            .order_by("due_unix_millis", Order::Asc)
-            .order_by("id", Order::Asc);
+        ordered(&mut query);
         let corrupt = |_| TaskStoreError::CorruptRecord;
         connection
             .query_all_raw(self.limited(&query, size as u64))
@@ -61,6 +79,7 @@ impl SqlTaskStore {
                 Ok(WindowKey {
                     id: row.try_get("", "id").map_err(corrupt)?,
                     incarnation: row.try_get("", "incarnation").map_err(corrupt)?,
+                    priority: row.try_get("", "priority").map_err(corrupt)?,
                     due: row.try_get("", "due_unix_millis").map_err(corrupt)?,
                 })
             })
@@ -69,12 +88,16 @@ impl SqlTaskStore {
 
     fn window_arm(
         &self,
-        state: i64,
+        arm: Arm,
         declarations: &Cond,
         after: Option<&WindowKey>,
     ) -> SelectStatement {
-        let mut arm = Query::select()
-            .columns(["id", "incarnation", "due_unix_millis"])
+        let state = match arm {
+            Arm::Scheduled(_) => SCHEDULED,
+            Arm::Mixed(state) => state,
+        };
+        let mut select = Query::select()
+            .columns(["id", "incarnation", "priority", "due_unix_millis"])
             .from(TABLE)
             .cond_where(self.scope())
             .and_where(Expr::col("state").eq(state))
@@ -84,31 +107,61 @@ impl SqlTaskStore {
             .cond_where(declarations.clone())
             .to_owned();
         if LEASED_STATES.contains(&state) {
-            arm.and_where(Expr::cust(LEASED));
+            select.and_where(Expr::cust(LEASED));
         }
-        if let Some(key) = after {
-            // 下界单独写成 `>=`，三种数据库都能把它用作索引范围；同一 due 内再按 id 排除已读过的键。
-            arm.and_where(Expr::col("due_unix_millis").gte(key.due))
-                .cond_where(
-                    Cond::any()
-                        .add(Expr::col("due_unix_millis").gt(key.due))
-                        .add(Expr::col("id").gt(key.id.clone())),
-                );
+        if let Arm::Scheduled(code) = arm {
+            select.and_where(Expr::col("priority").eq(code));
         }
-        arm
+        let Some(key) = after else {
+            return select;
+        };
+        // 下界单独写成 `>=`，三种数据库都能把它用作索引范围；同一前缀内再排除已读过的键。
+        let later = Cond::all()
+            .add(Expr::col("due_unix_millis").gte(key.due))
+            .add(
+                Cond::any()
+                    .add(Expr::col("due_unix_millis").gt(key.due))
+                    .add(Expr::col("id").gt(key.id.clone())),
+            );
+        match arm {
+            Arm::Scheduled(code) if code > key.priority => {}
+            Arm::Scheduled(_) => {
+                select.cond_where(later);
+            }
+            Arm::Mixed(_) => {
+                select
+                    .and_where(Expr::col("priority").gte(key.priority))
+                    .cond_where(
+                        Cond::any()
+                            .add(Expr::col("priority").gt(key.priority))
+                            .add(later),
+                    );
+            }
+        }
+        select
     }
 }
 
-fn bounded_arm(mut arm: SelectStatement, state: i64, limit: Option<usize>) -> SelectStatement {
+fn ordered(query: &mut SelectStatement) {
+    query
+        .order_by("priority", Order::Asc)
+        .order_by("due_unix_millis", Order::Asc)
+        .order_by("id", Order::Asc);
+}
+
+fn bounded_arm(mut select: SelectStatement, arm: Arm, limit: Option<usize>) -> SelectStatement {
     let Some(limit) = limit else {
-        return arm;
+        return select;
     };
-    arm.order_by("due_unix_millis", Order::Asc)
-        .order_by("id", Order::Asc)
-        .limit(limit as u64);
+    ordered(&mut select);
+    select.limit(limit as u64);
+    let alias = match arm {
+        Arm::Scheduled(code) => format!("claim_scheduled_{}", code + 1),
+        Arm::Mixed(state) => format!("claim_state_{state}"),
+    };
     Query::select()
         .column(Asterisk)
-        .from_subquery(arm, Alias::new(format!("claim_state_{state}")))
+        .from_subquery(select, Alias::new(alias))
         .to_owned()
 }
 

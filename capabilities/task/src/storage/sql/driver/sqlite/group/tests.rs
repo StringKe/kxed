@@ -40,6 +40,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         scheduled: false,
         idempotency: None,
         actor: Actor::system(),
+        priority: crate::TaskPriority::Normal,
     }
 }
 

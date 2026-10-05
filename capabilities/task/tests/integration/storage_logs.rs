@@ -24,6 +24,7 @@ fn admission() -> TaskAdmission {
         idempotency: None,
         fingerprint: *blake3::hash(b"payload").as_bytes(),
         actor: Actor::system(),
+        priority: kxed_task::TaskPriority::Normal,
     }
 }
 

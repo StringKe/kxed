@@ -105,6 +105,10 @@ async fn admit_root(
     if shared.lookup(id).is_some() {
         return Err(TaskSubmitError::IdempotencyConflict);
     }
+    let priority = root
+        .options
+        .priority()
+        .unwrap_or_else(|| root.runner.priority());
     let work = WorkItem {
         payload: root.payload,
         runner: root.runner,
@@ -128,6 +132,7 @@ async fn admit_root(
         root.version,
         root.type_id,
         root.scheduled,
+        priority,
         work,
         root.options.cancellation().cloned(),
         result_lease,

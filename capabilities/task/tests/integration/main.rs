@@ -34,6 +34,7 @@ mod macro_declaration;
 mod observability;
 mod owner_failure;
 mod plugin_lifecycle;
+mod priority;
 mod remote_admission;
 mod remote_control;
 mod remote_deadline;

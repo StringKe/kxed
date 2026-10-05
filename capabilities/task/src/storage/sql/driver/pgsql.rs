@@ -128,6 +128,7 @@ impl Driver for Postgres {
                 .select()
                 .cond_where(eligible)
                 .cond_where(window_keys(keys))
+                .order_by((TABLE, "priority"), Order::Asc)
                 .order_by((TABLE, "due_unix_millis"), Order::Asc)
                 .order_by((TABLE, "id"), Order::Asc)
                 .limit(limit as u64)

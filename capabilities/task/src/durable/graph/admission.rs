@@ -141,6 +141,7 @@ impl GraphExecution {
             scheduled: false,
             idempotency: None,
             actor: self.actor.clone(),
+            priority: crate::TaskPriority::Normal,
         };
         GraphChildEntry { ordinal, key, task }
     }

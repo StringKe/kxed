@@ -218,6 +218,7 @@ impl SqlTaskStore {
             Option::<Vec<u8>>::None.into(),
             0_i64.into(),
             self.namespace.clone().into(),
+            i64::from(task.priority.code()).into(),
         ]
     }
 }

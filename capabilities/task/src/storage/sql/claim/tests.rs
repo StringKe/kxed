@@ -14,7 +14,7 @@ use std::time::Duration;
 const PAGE: Duration = Duration::from_millis(100);
 
 /// 每页取候选前等一个慢库往返，且每页只放行一条，领取要翻很多页才能领满。
-struct SlowPages(Arc<dyn Driver>);
+struct SlowPages(Arc<dyn Driver>, Duration);
 
 impl Driver for SlowPages {
     fn dialect(&self) -> &'static Dialect {
@@ -50,7 +50,7 @@ impl Driver for SlowPages {
         _limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
         Box::pin(async move {
-            tokio::time::sleep(PAGE).await;
+            tokio::time::sleep(self.1).await;
             self.0
                 .candidates(store, transaction, eligible, keys, 1)
                 .await
@@ -76,6 +76,7 @@ fn admission() -> TaskAdmission {
         idempotency: None,
         fingerprint: *blake3::hash(b"input").as_bytes(),
         actor: Actor::system(),
+        priority: crate::TaskPriority::Normal,
     }
 }
 
@@ -88,10 +89,7 @@ fn claim(limit: usize) -> TaskClaim {
     }
 }
 
-/// 翻页超过预算的领取事务提交已领到的租约并交回调用方，不在一个事务里持锁翻完全部页；余下的由下一次领取接着领。
-#[tokio::test]
-async fn a_claim_transaction_commits_what_it_has_once_paging_exceeds_its_budget() {
-    let directory = tempfile::tempdir().unwrap();
+async fn store(directory: &tempfile::TempDir) -> SqlTaskStore {
     let url = format!(
         "sqlite://{}?mode=rwc",
         directory.path().join("tasks.sqlite").display()
@@ -102,19 +100,69 @@ async fn a_claim_transaction_commits_what_it_has_once_paging_exceeds_its_budget(
     SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
         .await
         .unwrap();
-    let store = SqlTaskStore::new(database, "kxed", ActorIdKind::BigInt)
+    SqlTaskStore::new(database, "kxed", ActorIdKind::BigInt)
         .await
-        .unwrap();
+        .unwrap()
+}
+
+fn paged(store: &SqlTaskStore, delay: Duration) -> SqlTaskStore {
+    SqlTaskStore {
+        driver: Arc::new(SlowPages(store.driver.clone(), delay)),
+        ..store.clone()
+    }
+}
+
+/// 每页只放行窗口的第一条：领取 2 条时第一页取剩余候选的第 1 名，第二页沿 (priority, due, id) 游标
+/// 跨过 Scheduled 各优先级分支与混合状态分支，取第 `WINDOW * 2 + 1` 名。逐次比对证明游标不漏不重。
+#[tokio::test]
+async fn the_window_cursor_pages_through_priority_arms_in_claim_order() {
+    use crate::TaskPriority::{High, Low, Normal};
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    let mut remaining = Vec::new();
+    for (index, priority) in [Low, Normal, High].into_iter().cycle().take(30).enumerate() {
+        let task = TaskAdmission {
+            priority,
+            scheduled: index % 2 == 0,
+            due_unix_millis: 1 + (index % 7) as i64,
+            ..admission()
+        };
+        let rank = (priority.code(), task.due_unix_millis, task.id.to_string());
+        store.admit(task.clone()).await.unwrap();
+        remaining.push((rank, task.id));
+    }
+    remaining.sort();
+    let paged = paged(&store, Duration::ZERO);
+    let window = 2 * super::WINDOW;
+    while !remaining.is_empty() {
+        let mut expected = vec![remaining[0].1];
+        if remaining.len() > window {
+            expected.push(remaining[window].1);
+        }
+        let claimed: Vec<_> = paged
+            .claim(claim(2))
+            .await
+            .unwrap()
+            .iter()
+            .map(|record| record.admission.id)
+            .collect();
+        assert_eq!(claimed, expected);
+        remaining.retain(|(_, id)| !claimed.contains(id));
+    }
+}
+
+/// 翻页超过预算的领取事务提交已领到的租约并交回调用方，不在一个事务里持锁翻完全部页；余下的由下一次领取接着领。
+#[tokio::test]
+async fn a_claim_transaction_commits_what_it_has_once_paging_exceeds_its_budget() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
     let admitted = futures_util::future::join_all((0..400).map(|_| store.admit(admission())))
         .await
         .into_iter()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
     assert_eq!(admitted.len(), 400);
-    let slow = SqlTaskStore {
-        driver: Arc::new(SlowPages(store.driver.clone())),
-        ..store.clone()
-    };
+    let slow = paged(&store, PAGE);
     let limit = 5;
     let first = slow.claim(claim(limit)).await.unwrap();
     assert!(

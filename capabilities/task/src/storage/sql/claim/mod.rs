@@ -97,9 +97,14 @@ impl SqlTaskStore {
             Some(group) => claimed.tasks = self.grouped_claim(group, claim).await?,
             None => claimed = self.claim_skipping_locked(claim).await?,
         }
-        claimed
-            .tasks
-            .sort_by_key(|record| (record.admission.due_unix_millis, record.admission.id));
+        claimed.tasks.sort_by_key(|record| {
+            let admission = &record.admission;
+            (
+                std::cmp::Reverse(admission.priority),
+                admission.due_unix_millis,
+                admission.id,
+            )
+        });
         Ok(claimed)
     }
 

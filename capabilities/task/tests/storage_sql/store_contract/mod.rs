@@ -14,6 +14,7 @@ pub mod checkpoint;
 pub mod cron;
 pub mod dead_letter;
 pub mod graph;
+pub mod priority;
 pub mod retention;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
@@ -58,6 +59,9 @@ macro_rules! contract_cases {
             dead_letter::dead_letters_page_by_death_time_and_filter_by_identity,
             dead_letter::requeue_replaces_the_dead_letter_atomically_and_inherits_its_key,
             dead_letter::purged_and_expired_dead_letters_leave_the_list_and_reach_prune,
+            priority::higher_priority_is_claimed_first_and_survives_reconnection,
+            priority::a_future_high_priority_task_does_not_block_due_low_priority_work,
+            priority::priority_orders_claims_across_declarations,
         );
     };
 }
@@ -81,6 +85,7 @@ pub fn admission() -> TaskAdmission {
         idempotency: None,
         fingerprint: *blake3::hash(b"contract-input").as_bytes(),
         actor: Actor::system(),
+        priority: kxed_task::TaskPriority::Normal,
     }
 }
 

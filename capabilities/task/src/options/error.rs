@@ -17,6 +17,8 @@ pub enum TaskOptionsError {
     CronAbsoluteDeadline,
     #[error("Cron schedule cannot link a process cancellation token")]
     CronLinkedCancellation,
+    #[error("Cron occurrences use the Task declaration priority; remove with_priority or change the declaration")]
+    CronPriority,
     #[error(
         "Task submitted inside an external transaction cannot link a process cancellation token"
     )]

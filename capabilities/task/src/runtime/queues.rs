@@ -1,28 +1,40 @@
 use crate::entry::{Entry, WorkItem};
-use crate::TaskId;
+use crate::{TaskId, TaskPriority};
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::sync::Arc;
 use tokio::time::Instant;
 
+/// 按优先级分三条 FIFO，出队先高后低；同一优先级内保持接纳顺序。
 #[derive(Default)]
 pub(super) struct ReadyQueue {
-    order: VecDeque<TaskId>,
+    order: [VecDeque<TaskId>; 3],
     entries: HashMap<TaskId, Arc<Entry>>,
     /// 排队项最早截止时刻的下界：只在入队时下调，移除后不回升，扫描后才按剩余项重算。
     /// 下界之前没有项可能过期，调度循环因此不必每轮全量扫描。
     deadline_floor: Option<Instant>,
 }
 
+fn level(priority: TaskPriority) -> usize {
+    match priority {
+        TaskPriority::High => 0,
+        TaskPriority::Normal => 1,
+        TaskPriority::Low => 2,
+    }
+}
+
 impl ReadyQueue {
     pub fn push(&mut self, entry: Arc<Entry>) {
-        if self.order.len() > self.entries.len().saturating_mul(2).saturating_add(64) {
-            self.order.retain(|id| self.entries.contains_key(id));
+        let queued: usize = self.order.iter().map(VecDeque::len).sum();
+        if queued > self.entries.len().saturating_mul(2).saturating_add(64) {
+            for order in &mut self.order {
+                order.retain(|id| self.entries.contains_key(id));
+            }
         }
         if let Some(deadline) = entry.queued_deadline() {
             self.deadline_floor = Some(self.deadline_floor.map_or(deadline, |f| f.min(deadline)));
         }
-        self.order.push_back(entry.id);
+        self.order[level(entry.priority)].push_back(entry.id);
         self.entries.insert(entry.id, entry);
     }
 
@@ -40,12 +52,14 @@ impl ReadyQueue {
     }
 
     pub fn pop(&mut self) -> Option<(Arc<Entry>, WorkItem)> {
-        while let Some(id) = self.order.pop_front() {
-            let Some(entry) = self.entries.remove(&id) else {
-                continue;
-            };
-            if let Some(work) = entry.take_ready_work() {
-                return Some((entry, work));
+        for order in &mut self.order {
+            while let Some(id) = order.pop_front() {
+                let Some(entry) = self.entries.remove(&id) else {
+                    continue;
+                };
+                if let Some(work) = entry.take_ready_work() {
+                    return Some((entry, work));
+                }
             }
         }
         None

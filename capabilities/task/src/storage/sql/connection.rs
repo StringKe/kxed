@@ -287,6 +287,7 @@ mod tests {
             scheduled: false,
             idempotency: None,
             actor: kxed_core::audit::Actor::system(),
+            priority: crate::TaskPriority::Normal,
         };
         let id = store.admit(admission).await.unwrap();
         let gate = store.control_gate.clone().unwrap();

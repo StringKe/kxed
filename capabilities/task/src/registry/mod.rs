@@ -33,6 +33,9 @@ pub(crate) trait ErasedRunner: Send + Sync {
 
     fn version(&self) -> u32;
 
+    /// 声明的默认优先级；提交未指定优先级、Cron occurrence 与持久记录之外的入口都用它。
+    fn priority(&self) -> crate::TaskPriority;
+
     fn child_spec(&self) -> Option<ChildSpec> {
         None
     }

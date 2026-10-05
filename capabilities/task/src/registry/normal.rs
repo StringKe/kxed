@@ -21,6 +21,10 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         T::VERSION
     }
 
+    fn priority(&self) -> crate::TaskPriority {
+        T::PRIORITY
+    }
+
     /// 解不开的错误交给 `RetryPolicy` 决定，不凭猜测把它标成永久失败。
     fn business_retryable(&self, error: &[u8]) -> bool {
         match decode_bounded::<T::Error>(error) {

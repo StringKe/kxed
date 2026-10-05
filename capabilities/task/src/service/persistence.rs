@@ -136,6 +136,7 @@ impl TaskService {
             idempotency,
             fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
             actor,
+            priority: options.priority().unwrap_or(T::PRIORITY),
         })
     }
 

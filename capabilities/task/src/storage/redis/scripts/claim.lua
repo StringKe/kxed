@@ -1,14 +1,16 @@
 if op == 'quarantine' then
     local ok, record = pcall(cjson.decode, redis.call('HGET', task_key(request.id), 'm') or '')
     if ok and type(record) == 'table' and type(record.type_hash) == 'string' then
-        redis.call('ZREM', base .. ':ready:' .. record.type_hash, request.id)
+        redis.call('ZREM', ready_key(record), request.id)
     end
     quarantine('task:' .. request.id)
     return 1
 end
 
+-- 优先级码升序即领取顺序：先扫完全部声明的高优先级集合，再扫 Normal 与 Low。
+local levels = {-1, 0, 1}
 local claimed, stats, isolated = {}, {}, {}
-local index, offset, scanned = request.index, request.offset, 0
+local level, index, offset, scanned = request.level, request.index, request.offset, 0
 
 local function available(record)
     if not record.parent then return true end
@@ -37,15 +39,16 @@ local function inspect(declaration, id)
         or type(record.state) ~= 'number' or type(record.lease_until) ~= 'number' then fail('CORRUPT') end
     local graph = parent(record)
     if record.state >= 6 or (graph and graph.closed) then return record, 'drop' end
+    if (record.priority or 0) ~= levels[level] then return record, 'move' end
     if tonumber(record.due) > now or record.lease_until > now then return record, 'wait' end
     if not available(record) then return record, 'park' end
     if type(record.generation) ~= 'string' or not string.match(record.generation, '^%d+$') then fail('CORRUPT') end
     return record, 'claim', stamp(task_key(id), request.by), add(record.generation, '1')
 end
 
-while index <= #request.declarations and scanned < 128 and #claimed < request.limit do
+while level <= #levels and scanned < 128 and #claimed < request.limit do
     local declaration = request.declarations[index]
-    local queue = base .. ':ready:' .. declaration
+    local queue = base .. ':ready:' .. declaration .. ':' .. tostring(levels[level])
     local page_size = math.min(64, 128 - scanned)
     local ids = redis.call('ZRANGEBYSCORE', queue, '-inf', now, 'LIMIT', offset, page_size)
     scanned = scanned + 1
@@ -60,6 +63,9 @@ while index <= #request.declarations and scanned < 128 and #claimed < request.li
             table.insert(isolated, id)
         elseif action == 'drop' then
             redis.call('ZREM', queue, id)
+        elseif action == 'move' then
+            redis.call('ZREM', queue, id)
+            queued(record)
         elseif action == 'park' then
             redis.call('ZREM', queue, id)
             redis.call('ZADD', graph_key(record.parent) .. ':parked', record.ordinal, id)
@@ -79,7 +85,10 @@ while index <= #request.declarations and scanned < 128 and #claimed < request.li
             offset = offset + 1
         end
     end
-    if examined == #ids and #ids < page_size then index, offset = index + 1, 0 end
+    if examined == #ids and #ids < page_size then
+        index, offset = index + 1, 0
+        if index > #request.declarations then level, index = level + 1, 1 end
+    end
 end
 
-return {claimed, index, offset, isolated}
+return {claimed, level, index, offset, isolated}

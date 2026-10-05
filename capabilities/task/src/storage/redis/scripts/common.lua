@@ -132,8 +132,13 @@ local function leased(lease)
     return record
 end
 
+-- 每个 (声明, 优先级) 一个 ready 集合，分数仍是到期时刻；旧记录没有 priority 字段时按 Normal（0）。
+local function ready_key(record)
+    return base .. ':ready:' .. record.type_hash .. ':' .. tostring(record.priority or 0)
+end
+
 local function queued(record)
-    local key = base .. ':ready:' .. record.type_hash
+    local key = ready_key(record)
     if record.state >= 6 then
         redis.call('ZREM', key, record.id)
     else
@@ -192,7 +197,7 @@ local function delete_task(record)
         redis.call('ZREM', base .. ':occurrences:' .. record.cron, record.occurrence .. ':' .. record.id)
     end
     redis.call('DEL', task_key(record.id))
-    redis.call('ZREM', base .. ':ready:' .. record.type_hash, record.id)
+    redis.call('ZREM', ready_key(record), record.id)
     redis.call('ZREM', base .. ':expires', 'task:' .. record.id)
     if record.state == 11 then
         redis.call('ZREM', base .. ':dead', record.id)

@@ -83,7 +83,7 @@ fn interpret(registry: &Registry, record: &StoredTask) -> Result<Interpreted, Ta
         return Err(TaskStoreError::CorruptRecord);
     }
     Ok(Interpreted {
-        options: envelope.options()?,
+        options: envelope.options()?.with_priority(admission.priority),
         due: due_instant(admission.due_unix_millis)?,
         deadline: envelope.deadline.map(system_instant).transpose()?,
         target,

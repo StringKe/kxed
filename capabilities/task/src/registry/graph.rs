@@ -39,6 +39,10 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
         <T as crate::TaskSpec>::VERSION
     }
 
+    fn priority(&self) -> crate::TaskPriority {
+        <T as crate::TaskSpec>::PRIORITY
+    }
+
     fn execute_mapper(
         &self,
         payload: Bytes,
@@ -96,6 +100,10 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
 
     fn version(&self) -> u32 {
         <T as crate::TaskSpec>::VERSION
+    }
+
+    fn priority(&self) -> crate::TaskPriority {
+        <T as crate::TaskSpec>::PRIORITY
     }
 
     fn execute_mapper(
