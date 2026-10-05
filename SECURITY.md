@@ -16,20 +16,35 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
 
-这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、CSRF token、TLS termination、secret manager、tenant data isolation 或集群级 edge abuse control。业务 TCP、UDP 的加密与对端身份也由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、CSRF token、secret manager、tenant data isolation 或集群级 edge abuse control。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
 
 ### HTTP 与 WebSocket 默认防线
 
 | 防线 | 默认 | 判定 | 部署要求 |
 |---|---|---|---|
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | upgrade 的 `Origin` 的 host 与端口等于 `Host`（不比较 scheme），或按字节等于 `security.cors.allow_origins` 的某个非 `*` 条目；缺 `Origin` 返回 403 | 入口代理必须转发原始 `Host`；非浏览器客户端要发送同源 `Origin` |
-| CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法：有 `Sec-Fetch-Site` 时 `same-origin` 或 `none` 放行；没有时缺 `Origin` 放行，`Origin` 同源或在 allowlist 放行；其余 403。无状态，不发 token | 同上；GET 等安全方法不能有副作用 |
-| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。`SecurityPlugin::new()` 按进程计数，N 个副本时整个部署的上限是 N 倍，进程在集群中时启动写 warn；`SecurityPlugin::redis()`（facade `security-redis`）把计数放进 Redis，全集群共用一个上限，Redis 不可用时返回 503 | 集群部署选 `SecurityPlugin::redis()`，或在入口层限流 |
+| CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法，按顺序取第一条成立的规则：(1) 有 `Sec-Fetch-Site`：`same-origin` 或 `none` 放行，否则 `Origin` 在 allowlist 放行，其余 403；(2) 没有 `Sec-Fetch-Site`、有 `Origin`：同源或在 allowlist 放行，其余 403；(3) 两者都没有且不带 `Cookie` 头：放行；(4) 两者都没有且带 `Cookie` 头：403。拒绝计入 `kxed_security_reject_total{reason="csrf"}`。无状态，不发 token | 同上；GET 等安全方法不能有副作用；带 cookie 的非浏览器客户端要发与 `Host` 同源的 `Origin`。不发 `Origin` 的旧浏览器提交同源表单会被拒绝 |
+| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。`SecurityPlugin::new()` 按进程计数，N 个副本时整个部署的上限是 N 倍：启动时已在集群中（配置了 `fabric.seeds`）且未设 `security.rate_limit.per_process_in_cluster = true` 时 start 失败；运行期才被加入集群的进程只写 warn，gauge `kxed_security_rate_limit_process_local_clustered` 在 `SecurityPlugin::new()` 处于集群中时为 1，承认键不清零它。`SecurityPlugin::redis()`（facade `security-redis`）把计数放进 Redis，全集群共用一个上限，忽略承认键，gauge 保持 0，Redis 不可用时返回 503 | 集群部署选 `SecurityPlugin::redis()`，或设承认键并在入口层限流 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
-`X-Forwarded-For` 只支持单层可信代理，一律取最右一项：那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造。这条规则同时用于 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`）。三个键默认都是 `disabled`，只认连接对端；只有入口代理删除客户端写入的值并改写 `X-Forwarded-For` 时才打开。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。Security 的来源 header 合计超过 2048 bytes 或无法解析时返回 503，不回落到连接对端。
+转发来源头只支持单层可信代理，三处共用 `kxed_core::forwarded_client` 一份解析：取 `X-Forwarded-For` 最右一项，那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造；没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或解析不出 IP 时取不到来源。三处是 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`），取不到来源时 Security 返回 503，Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端。三个键默认都是 `disabled`，只认连接对端；只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才打开。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
 
-默认 assembly 不带 `SecurityPlugin`。HTTP 或独立 WebSocket listener 绑定到 loopback 之外而没有注册它时，启动写一条 warn；没有配置 `server.management.bind` 时，`/metrics` 与 `/readyz` 在业务端口上无认证公开，启动另写一条 warn。生产部署应注册 `SecurityPlugin` 并把运维端点放到独立端口。
+默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做两项检查，任一不满足启动失败：
+
+| 检查 | 失败时的错误 | 承认键 |
+|---|---|---|
+| 已注册 `SecurityPlugin` | `server.http.bind <addr> is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true` | `server.http.allow_without_security = true`，设了仍写一条 warn（target `kxed::runtime`，category `security`） |
+| 配置了 `server.management.bind` | `server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
+
+配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
+
+### 进程内 TLS、压缩与静态文件
+
+进程内 TLS（facade feature `tls` 或 `tls-ring`，配置见 [配置参考](docs/CONFIGURATION.md)）在 Transport start 绑定监听的同一阶段加载证书。证书读不到、不是 PEM 或私钥与证书不匹配时启动失败，错误只含键名与路径，不回显 PEM 内容。运行期按 `server.tls.reload_interval` 轮询两个文件：内容变化且有效时只有新连接使用新证书，无效时继续用旧证书并写 warn；Kubernetes Secret 卷的原子替换因此不需要重启。握手在连接 task 内完成并占用已准入的连接槽，超时按 `server.tls.handshake_timeout`。management 端口始终明文，应只绑私网。Caddy 或 NGINX 在入口终止 TLS 仍是可选部署方式。
+
+响应压缩默认关闭：对反射用户输入、同时含 CSRF 或会话相关文本的页面，压缩会带来 BREACH 风险，打开前确认这类响应不在 `content_types` 之内或已有其他缓解。框架不解压请求体，解压炸弹绕不过 `max_body_bytes`。
+
+静态文件挂载解析到挂载根目录之外的路径（含符号链接与 `%2e%2e` 编码的路径穿越）一律返回 404，非 GET/HEAD 返回 405。静态大文件被慢速读取时占用一个 `server.http.max_in_flight` 名额直到发送完成，由 `write_idle_timeout` 约束。
 
 ### 连接与 UDP
 
@@ -53,6 +68,8 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 - `Alpine.morph` 用 `setAttribute` 同步 `style` 属性，在 `style-src 'self'` 下实测产生 3 条 `style-src-attr` 违规；`x-bind:style` 走 CSSOM，不违规。
 - Trix 只能经 `csp-nonce` meta 注入 `<style>`。
 
+富文本是浏览器来的 HTML，属于不可信输入。`RichText` 的提交值经 `kxed_livecell_sdui::sanitize_html`（基于 ammonia 的白名单）清洗后才交给 handler；展示出口 `TextEntry::html()` 与 `Select::option_html()` 输出前按同一白名单再清洗一次。白名单见 [SDUI 合同](docs/SDUI.md) 的编辑器字段安全边界。
+
 `connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时的 fail-closed 条件见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
 N>1 时接入节点把请求转发给 page 所在的 owner。owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令与上传授权、上传提交都在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
@@ -64,9 +81,9 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
 | 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s |
-| 登录来源 | 默认取连接对端；只有入口代理改写 `X-Forwarded-For` 时才设 `fly.accounts.trusted_proxy = "forwarded_headers"` | 同左 |
+| 登录来源 | 默认取连接对端；只有入口代理改写来源头时才设 `fly.accounts.trusted_proxy = "forwarded_headers"`，此时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码与第二因素共用每账户失败计数 | 600 s |
-| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自环境变量 `FLY_TENANT_TOTP_KEY` |
+| TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自 typed section `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`） |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
 
 参考实现是 `kxed-livecell-fly` 的 `seaorm::SeaOrmAccountService`（facade feature `livecell-fly-seaorm`），接线见 [Fly 合同](docs/FLY.md#参考实现-seaormaccountservice)。
@@ -103,32 +120,25 @@ PSK 经 `blake3::derive_key` 派生出 Noise PSK、gossip 组密钥与 key_id，
 边界必须一并记住：
 
 - 组 PSK 的任一持有者都能冒充其他成员（RFC 9257 第 4 节），泄露等于取得整个执行面的成员资格，必须按下面的流程轮换。
+- 集群只有组 PSK，没有单节点身份：框架不签发节点证书，也不按节点吊销。原因是 Fabric 成员本来就要互相执行任意 Task、Resident 与 dispatch 帧，单节点身份不能缩小已入网成员的权限，只能缩短泄露后的处置时间，而 `fabric.psk_accept` 的滚动轮换已经覆盖这一点。单个节点失陷按 PSK 泄露处理。
 - 前向保密只保护已结束会话的历史流量。
 - 每次 accept 都做一次 X25519，未认证连接也能消耗 CPU，DoS 面仍要靠 Security Group、NetworkPolicy 或等价的网络隔离收窄。
 
-### PSK 灰度与轮换
+### PSK 轮换
 
-进程只接受一个 PSK，没有「同时接受新旧两个密钥」的过渡态。启用、更换或停用 PSK 的三种操作对集群的影响相同：持不同密钥的两组进程互相既建不了 session，也解不开对方的 gossip datagram，等价于把集群切成两个互不可见的半区。
+`fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）是只用于接收的第二把钥，轮换按三阶段滚动重启完成，任一时刻任意两个进程都能互通，不需要整批重启：A 阶段 `psk=旧`、`psk_accept=新`；B 阶段 `psk=新`、`psk_accept=旧`；C 阶段只留 `psk=新`。阶段表、进入 C 阶段的指标判据与测试证据见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。`psk_accept` 的错误同样不回显密钥：缺 `fabric.psk` 时报 `fabric.psk_accept requires fabric.psk`，短于 32 字节报 `fabric.psk_accept must be at least 32 bytes`（为空时报 `cannot be empty`），与 `fabric.psk` 相同时报 `fabric.psk_accept must differ from fabric.psk`。
 
-按 `fabric.placement.quorum = N/2 + 1` 配置的集群在这个窗口里是 fail-closed 的：两个半区都达不到多数派，`resident_hosts()` 全部 degraded，Resident 与 Cron 一律返回 `Unavailable`，发布 `resident_hosting` 的进程在连续 degraded 30 秒后 `/readyz` 返回 503 并被摘流量。它不会产生双 owner，但有状态实体在窗口内不可用。HTTP、WebSocket、业务 TCP/UDP 与本机 Task 执行不受影响。
+新密钥用密码学随机源生成（例如 `openssl rand -hex 32`），放进 secret manager、Kubernetes Secret 或只有部署账号可读的配置文件；仓库、env 文件与镜像里不出现明文。疑似泄露时立即轮换，并复核该密钥有效期内 Fabric 私网的访问记录。
 
-因此推荐流程是：
-
-1. 用密码学随机源生成新密钥（例如 `openssl rand -hex 32`），放进 secret manager、Kubernetes Secret 或只有部署账号可读的配置文件；仓库、env 文件与镜像里不出现明文。
-2. 选择一个允许有状态实体短暂不可用的窗口，或先把 Resident 与 Cron 负载排空。
-3. 整批替换全部进程的密钥并重启，不做半量滚动。滚动更新只保证 quorum 不被破坏，不能让持不同密钥的进程互相可见。
-4. 用 `kxed_fabric_live_nodes` 回到预期节点数、`kxed_placement_degraded` 回到 0、`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 停止增长确认收敛。
-5. 疑似泄露时按同一流程立即轮换，并复核该密钥有效期内 Fabric 私网的访问记录。
-
-wire 合同变更（frame 结构、wire kind 语义、握手与 record 层、gossip 封装与 kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
+wire 合同变更（frame 结构、wire kind 语义、握手与 record 层、gossip 封装与 kv 格式、`HELLO_VERSION`）不能滚动：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。持不同 wire 合同或不同密钥的两组进程互相不可见，`expected_nodes / 2 + 1` 的 quorum 让两个半区都达不到多数派，Resident 与显式内存 Cron 返回 `Unavailable`，不会产生双 owner。
 
 `deploy/` 的示例只演示密钥的引用方式，不携带密钥。
 
 | 部署 | 密钥来源 | 缺密钥时 |
 | --- | --- | --- |
-| Compose `split` 拓扑 | `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上；服务不设置 `KXED_CONFIG_DIR` | - |
-| Kubernetes `app` 与 `split` overlay | `secretKeyRef(kxed-fabric/psk)`，不加 `optional: true` | Secret 名字写错时 Pod 停在 `CreateContainerConfigError` |
-| EC2 distributed preset | 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml` | Fabric 端点不是回环，进程启动即失败 |
+| Compose `split` 拓扑 | `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，叠加在 image 基础层之上；服务不设置 `KXED_CONFIG_DIR`。轮换时 `secrets/fabric_psk_accept` 存在则写进 `psk_accept` | - |
+| Kubernetes `app` 与 `split` overlay | `secretKeyRef(kxed-fabric/psk)`，不加 `optional: true`；`psk_accept` 键以 `optional: true` 注入 `KXED__FABRIC__PSK_ACCEPT`，轮换时改 Secret 后逐阶段 `kubectl rollout restart` | Secret 名字写错时 Pod 停在 `CreateContainerConfigError` |
+| EC2 distributed preset | 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放到 `/etc/kxed/config/environments/production/fabric.toml`，轮换时在同一文件写 `psk_accept` | Fabric 端点不是回环，进程启动即失败 |
 
 多节点部署的端点不是回环，缺 PSK 的进程在任何部署方式下都启动即失败；只有单机回环部署可以不配。
 
@@ -142,22 +152,17 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。除 facade `redis-rustls` 与下文 Fabric 的 X25519 外，签名、验签与 AEAD 只用 ring。
 
-根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
+依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，任何 vulnerability 都是 FAIL：
 
 ```bash
-tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
-cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
-cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46 --manifest-path fuzz/Cargo.toml
+cargo audit --file Cargo.lock
 cargo audit --file fuzz/Cargo.lock
+cargo audit --file target/advisory/third-party.lock
 ```
 
-这个 ignore 只在第一条命令退出 0 且输出为空、证明 all-features、all-targets product graph 没有 active path 时有效。`fuzz/Cargo.lock` 单独审计：第三条命令报 `did not match any packages` 时 fuzz 锁不含 `rkyv@0.7.46`，审计不带 ignore；包含时同样要求输出为空才带 `--ignore RUSTSEC-2026-0235`，有 active path 时 FAIL。解除和阻断条件固定为：
+第三份锁文件由 `advisory` 步合成：`third_party/` 的补丁副本以 path 包进入依赖图，锁文件里没有 registry source，`cargo audit` 审计根锁时会跳过它们。这一步用 `cargo metadata --all-features` 找出 manifest 位于 `third_party/` 下的 path 包（根与 fuzz 两个 workspace），按上游名与版本写成 crates.io 来源的 `target/advisory/third-party.lock` 交给 `cargo audit`；一个补丁包都没解析到时 FAIL，避免审计空集合。RustSec 若针对补丁所基于的上游版本发布 advisory，这一步 FAIL，处置是升级到上游修复版并删除补丁，不开 ignore。
 
-- `rkyv 0.7.46` 或受影响版本进入 active path：立即把 release 标为 `FAIL`，删除 ignore 并升级、替换或关闭引入它的 feature。
-- 安全版本替换受影响 package，或 package 从 `Cargo.lock` 消失：删除 ignore，让普通 audit 直接覆盖完整 lockfile。
-- advisory 的影响范围或 dependency graph 发生变化：重新证明 reachability，不能沿用旧结果。
-
-因此安全状态不能表述为 `no advisory`。交付条件是：除上述 lock-only、不可达的 `RUSTSEC-2026-0235` 外没有 vulnerability，reachability gate 通过。
+`rust_decimal` 1.43 不再声明 `rkyv` 0.7 的 optional 依赖，`rkyv 0.7.46` 已离开根锁与 fuzz 锁，所以当前没有被 ignore 的 advisory。
 
 这道门禁同时在本地与 CI 运行：本地是 `cargo xtask gate` 的 `advisory` 步；CI 的 `advisory` job 用 `taiki-e/install-action` 安装 cargo-audit 后运行同一步。Dependabot 覆盖 cargo、GitHub Actions、Docker 与 Docker Compose 四个生态，workflow 里的 action 全部固定到 commit SHA。
 
