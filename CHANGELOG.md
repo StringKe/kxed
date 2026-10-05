@@ -12,7 +12,7 @@
 - Fabric 的任一 bind 或 advertise 不是回环地址时必须配置 `fabric.psk`，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`；四个端点都在回环时用内置回环 key 走同一条加密路径。迁移：多节点部署给全部进程配置同一个至少 32 字节的 PSK。PSK 部署允许节点间经过 DNAT/SNAT。
 - 删除 gauge `kxed_fabric_psk_configured`、告警 `KxedFabricPskMissing`，以及缺 PSK 与公网地址两条启动 warn。`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 名称不变，语义改为对端持不同密钥。
 - benchmark 删除 `KXED_BENCH_FABRIC_PSK` 与 `ORCH_CONFIG` 的 `"psk"` 字段，全部被测进程由 launcher 注入 harness PSK（`kxed_bench::launch::FABRIC_PSK`）。
-- 跨能力调用统一从 `&AppCtx` 发起：prelude 导出 `AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxResidents::resident`、`AppCtxPush`（`push`、`broadcast`，原 `AppCtxExt`）与 `CallFailure`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与 `#[event]` 生成的 `emit`、`#[task]` 生成的 `submit`/`submit_at`/`submit_after`/`schedule_cron`、`kxed::dispatch_app_ctx`、`kxed::dispatch_deadline`、`ResidentCtx::state`、`Ws::state`、`ConnCtx::state`、`UdpCtx::state`。迁移：`T::submit(&service, opts)` 改为 `ctx.submit(task, opts)`，`event.emit()` 改为 `ctx.emit(event)`，`kxed::resident::<R>(id)` 改为 `ctx.resident::<R>(id)`，`x.state::<T>()` 改为 `x.app().state::<T>()`。
+- 跨能力调用统一从 `&AppCtx` 发起：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`，原 `AppCtxExt`）由 prelude 以匿名方式引入（具名路径 `kxed::AppCtxTasks` 等保留），prelude 另导出 `CallFailure`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与 `#[event]` 生成的 `emit`、`#[task]` 生成的 `submit`/`submit_at`/`submit_after`/`schedule_cron`、`kxed::dispatch_app_ctx`、`kxed::dispatch_deadline`、`ResidentCtx::state`、`Ws::state`、`ConnCtx::state`、`UdpCtx::state`。迁移：`T::submit(&service, opts)` 改为 `ctx.submit(task, opts)`，`event.emit()` 改为 `ctx.emit(event)`，`kxed::resident::<R>(id)` 改为 `ctx.resident::<R>(id)`，`x.state::<T>()` 改为 `x.app().state::<T>()`。
 - `ResidentCtx`、`Ws`、`ConnCtx`、`UdpCtx` 与 `TaskContext` 提供 `app() -> &AppCtx`；业务 TCP 的 `ConnCtx::app()` 现在能读到进程 state。
 - `#[dispatch]` 的选路从调用方 `AppCtx` 的 runtime 视图取，runtime 不在运行态时返回 503 `dispatch_unavailable`；`DispatchReg.call` 改为 `fn(AppCtx, Bytes)`。dispatch 的 wire 帧不变。函数签名的首参规则见下文 `ctx: &AppCtx` 一条。
 - 删除进程级全局 runtime、Event 与 Resident 槽，同一进程不再拒绝第二个 `EventService` 或 `ResidentService`。
@@ -52,8 +52,9 @@
   - `redis.startup_timeout`、`connection_timeout`、`command_timeout`、`health_check_interval`、`health_check_timeout`、`reconnect_min_delay`、`reconnect_max_delay`；
   - `database.startup_timeout`、`acquire_timeout`、`idle_timeout`、`max_lifetime`、`statement_timeout`、`health_check_interval`、`health_check_timeout`、`release_ping_timeout`；
   - `search.analytics.acquire_timeout`、`search.analytics.statement_timeout`、`search.sync.lease`、`poll_interval`、`max_backoff`、各引擎的 `timeout`、`search.meilisearch.task_timeout`、`search.lake.query_timeout`；
-  - `fly.accounts.challenge_ttl`（原 `challenge_seconds`）。
-- 上一条涉及的 Rust 字段改为 `Duration`；`RedisConfig` 与 `DatabaseConfig` 的 `startup_timeout()`、`health_check_interval()`、`health_check_timeout()` 方法删除，直接读同名字段。
+  - `fly.accounts.challenge_ttl`（原 `challenge_seconds`）；
+  - `auth.stateful` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`（`auth.guards.<guard>.stateful` 同名），`auth.jwt.clock_skew`、`auth.jwt.reject_expiring_in_less_than`，`security.rate_limit.redis_timeout`；其中有效期、闲置期限、保留期与两个 JWT 窗口只接受整秒。
+- 上一条涉及的 Rust 字段改为 `Duration`，包括 `StatefulAuthConfig`、`JwtConfig` 与 `RateLimitConfig` 的同名字段，在 Rust 里构造这些结构体的代码需要改写；`RedisConfig` 与 `DatabaseConfig` 的 `startup_timeout()`、`health_check_interval()`、`health_check_timeout()` 方法删除，直接读同名字段。
 - session 有效期与 database 连接保留期的上限由 365 天改为 `1year`（365.25 天）。
 - `database.statement_timeout` 默认 `30s`（`null` 关闭），PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`）。
 - `kxed_plugin_seaorm::bound_release` 增加第三个参数 `statement_timeout`。
@@ -81,7 +82,7 @@
 - `SecurityPlugin` 由单元结构体改为带字段的结构体，用 `SecurityPlugin::new()` 构造；start 读取 framework state `ProcessTopology`。kxed host 与 `PluginHarness` 已提供，直接用 `PluginManager` 的宿主要 `provide_framework_state(ProcessTopology::single_process())`。`SecurityReject` 新增 `RateBackend`。
 - Auth：`auth.default_policy` 默认改为 `required`，未声明的路径要求身份。迁移：把登录等公开入口写进 `auth.anonymous_paths`，Fly 应用写入账户前缀（例如 `/account`）；装了 AuthorizationPlugin 的公开路径还要写进 `authorization.public_paths`。
 - Auth：`AuthPlugin::with_store` 与 `AuthGuard::with_store` 改为 `with_store(store, validator)`，`with_validator` 删除；`AuthSessions::new` 增加 `validator` 参数，`AuthSessions::has_validator` 与 `UnavailableCause::ValidatorMissing` 删除。迁移：没有账户表的应用自己实现一个 `AuthSessionValidator`。
-- Auth：`auth.stateful.token_lifetime_seconds` 默认由 2592000（30 天）改为 604800（7 天），它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
+- Auth：`auth.stateful.token_lifetime` 默认由 30 天改为 `7d`，它同时是单次签发的上限。需要更长有效期的集成 token 显式调大该值。
 - Auth：`auth.jwt.keys[].material` 的 HMAC key 解码后至少 32（HS256）、48（HS384）、64（HS512）字节，过短启动失败。
 - Auth：有状态 token 的 abilities 成为账户权限上限：受限 token 只拿到 grants 与 abilities 的交集、没有角色，空 abilities 只能访问 public 路径。
 - Livecell：`NavigationAuthorizeRequest.reason` 的类型由 `MountReason` 改为 `AuthorizeReason { Navigate, Remount, Command }`。
@@ -95,8 +96,6 @@
 - 部署：k8s app overlay 要求先创建 `kxed-fabric` Secret（PSK），运维端点只在 9090，公网 Ingress 与 HTTPRoute 不再发布 `/healthz`、`/readyz`。
 - 部署：Compose 的 PostgreSQL 18 数据卷挂到 `/var/lib/postgresql`，旧卷数据不迁移。
 - 部署：k8s base 新增 `kxed-egress` NetworkPolicy，应用 Pod 只能访问 `kube-system` 的 DNS、同 namespace 应用 Pod 的 Fabric 端口，以及 TCP 5432、3306、4000、6379。访问外部检索引擎、对象存储或 OTLP collector 的部署要在 overlay 里补 egress 规则，见 [Kubernetes 部署](deploy/k8s/README.md)。
-- Auth 与 Security 的时长配置改为 humantime 文本，键名去掉单位后缀：`auth.stateful` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`（`auth.guards.<guard>.stateful` 同名），`auth.jwt.clock_skew`、`auth.jwt.reject_expiring_in_less_than`，`security.rate_limit.redis_timeout`。旧的 `*_seconds`、`*_secs`、`*_ms` 键按未知字段拒绝启动。有效期、闲置期限、保留期与两个 JWT 窗口只接受整秒。
-- Auth 与 Security 的配置结构体字段同步改名并改为 `std::time::Duration`：`StatefulAuthConfig` 的 `token_lifetime`、`session_lifetime`、`session_idle`、`operation_timeout`、`cleanup_interval`、`revoked_retention`，`JwtConfig` 的 `clock_skew`、`reject_expiring_in_less_than`，`RateLimitConfig` 的 `redis_timeout`。在 Rust 里构造这些结构体的代码需要改写。
 - SDUI：`TableState`、`ListState`、`PaginationState` 与 `FilterState` 的 `from_location` 改名 `read_location`，`TableState::from_query_string` 改名 `read_query_string`；`DateRangeFilter::{from_key, to_key}` 改名 `{start_key, end_key}`，URL 键 `<key>_from`、`<key>_to` 不变；`ChartKind::from_baseline` 改名 `starts_at_baseline`。迁移：按新名替换调用。
 - SDUI：树的勾选联动结果 `CheckState` 改名 `TreeCheckState`，表格行勾选框的三态 `kxed_livecell_sdui::table::CheckState` 改名 `RowCheckState`，全局搜索的 `SearchError` 改名 `GlobalSearchError`，与检索 plugin 的 `SearchError` 区分。迁移：按新名替换导入与类型标注。
 - `#[task]` 字段与 `output`、`error`，`#[event]` 字段，`#[dispatch]` 参数与返回类型，`#[resident]` 的 `call`、`reply`、`error` 直接写出 `serde_json::Value`、`serde_json::Map` 等依赖 `deserialize_any` 的已知类型时编译失败，这些类型过去要到对端解码才失败。迁移：改成具体的结构体或枚举，或把 JSON 文本放进 `String`；识别范围见 `crates/macros/README.md`。
@@ -113,19 +112,18 @@
 - fly-tenant 示例的配置改走 typed section：`FLY_TENANT_DATABASE_URL`、`FLY_TENANT_TOTP_KEY`、`FLY_TENANT_SEED_PASSWORD` 改为 `KXED__DATABASE__URL`、`KXED__FLY_TENANT__TOTP_KEY`、`KXED__FLY_TENANT__SEED_PASSWORD`，WAL 由 `config/database.toml` 的 `sqlite_journal_mode` 打开；订单与 session 表由迁移建出，旧示例建的数据库文件不再兼容。
 - 部署：full-backend image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090` 并 `EXPOSE 9090`，Compose 全部拓扑、EC2 全部 preset 与 image `HEALTHCHECK` 的 `/healthz`、`/readyz`、`/metrics` 改走 `9090`（EC2 为 `127.0.0.1:9090`），业务端口 `8080` 对它们返回 404。Compose 的 NGINX、Caddy 与 EC2 的代理把 `/readyz` 转到 `9090`；`deploy/ec2/caddy/caddy-public.env` 删除，全部 preset 共用 `caddy.env`；`kxed-liveness.sh` 只读 `KXED__SERVER__MANAGEMENT__BIND`。迁移：自建的探针、抓取与 target group 健康检查改打 `9090` 或代理的 `/readyz`。
 - 部署：Compose、EC2 与 Kubernetes 清单删除 `KXED__FABRIC__PLACEMENT__QUORUM`，只写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，quorum 由它推出，扩缩容只改副本数与这一项；`tests/deploy/static.sh` 拒绝清单另写 quorum。`kustomize-contract` 与 `ec2-env-contract` 用同一个 `effective_quorum`（显式值优先，seeds 为空时取 1，否则 `expected_nodes / 2 + 1`）检查滚动不变量与多数派。
-- 部署：EC2 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env`、`kxed-public-caddy.env` 加 `KXED__RESOURCES__MODE=external`，session 与 cache 走 Redis，production overlay 必须提供带 `url` 的 `redis.toml`，否则 `RedisPlugin` 启动失败；进程内 session 在这些带 seeds 的实例上未承认就拒绝启动。
+- 部署：EC2 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env`、`kxed-public-caddy.env` 加 `KXED__RESOURCES__MODE=external`，session、cache 与限流计数走 Redis，production overlay 必须提供带 `url` 的 `redis.toml`，否则 `RedisPlugin` 启动失败；进程内 session 在这些带 seeds 的实例上未承认就拒绝启动。
 - Task：`TaskStatus` 新增 `Dead`（状态码 11）；`TaskStore` 新增 supertrait `DeadLetterStore`（`list_dead`、`requeue_dead`、`purge_dead`），`TaskAdmission` 新增 `priority`，`TaskSpec` 新增带默认值的 `DEAD_LETTER`、`PRIORITY` 与 `QUEUE`。迁移：穷举匹配 `TaskStatus` 的代码补 `Dead` 分支；自定义 `TaskStore` 与测试包装 store 实现 `DeadLetterStore`，构造 `TaskAdmission` 处补 `priority`，`claim` 在同一批声明内先返回高优先级。
 - Task SQL 存储：`kxed_task_records` 新增 `dead_unix_millis` 与 `priority` 列（已有表启动时自动补列，默认 Normal）与死信索引 `kxed_task_dead`；新建表的 `kxed_task_due` 改为 `(namespace, state, priority, due_unix_millis, id)`，已有表保留旧列序，领取结果相同。回退到旧 binary 前先清理死信。
 - Task Redis 存储：ready 集合改为每个（声明, 优先级）一个 `:ready:<声明摘要>:<码>`，旧布局下排队中的记录不会被领取。迁移：升级前让 namespace 里的待执行任务跑完，或换新 namespace。
 - Task：`TaskOptionsError` 新增 `CronPriority`；`schedule_cron` 的 options 指定与声明不同的优先级时拒绝调度。
 - `AppErr::message` 改名为 `AppErr::internal(detail)`：状态 500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`（按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数）。`From<String>` 与 `From<&str>` for `AppErr` 同样不再把字符串写进响应体，`String` 业务错误经 `ResidentCallError` 转出的 `AppErr` 也只剩 `internal error`。`Router::into_axum` 的错误类型改为 `String`。迁移：需要把文案给客户端的 500 写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, msg)`，业务错误用带状态码的 `AppErr` 或自定义错误枚举。
-- `CallFailure` 改为必须实现 `class() -> FailureClass { NotExecuted, Indeterminate, Settled }`，`is_retryable` 与 `may_have_executed` 成为由分类推导的默认方法（已执行的业务错误是 `Settled` 并覆盖 `may_have_executed`）。迁移：自定义实现删去两个 bool 方法，改写 `class`。
-- `#[dispatch]` 的框架错误改为 `kxed::DispatchError`，函数错误类型的约束由 `From<AppErr>` 改为 `From<DispatchError>`（`E = AppErr` 仍可用，HTTP 状态与 code 不变）；新增 `dispatch_decode`（执行侧解不开参数）与 `dispatch_reply_encode`（应答无法编码）两个 code，原 `dispatch busy/closed/peer is unavailable/overloaded/schema mismatch` 文案统一为 `dispatch unavailable`。
+- `#[dispatch]` 的框架错误改为 `kxed::DispatchError`，函数错误类型的约束由 `From<AppErr>` 改为 `From<DispatchError>`（`E = AppErr` 仍可用）。框架错误一律带 code，例如 `dispatch_unavailable`、`dispatch_timeout`、`dispatch_decode`（执行侧解不开参数）、`dispatch_reply_encode`（应答无法编码）、`dispatch_reply_undecodable`、`dispatch_encode`、`dispatch_panic`；远端应答解不开返回 502；原 `dispatch busy/closed/peer is unavailable/overloaded/schema mismatch` 文案统一为 `dispatch unavailable`。
 - `#[dispatch]` 函数必须以 `ctx: &AppCtx` 为首参（参数名任意，类型可用别名），公开签名与声明一致，调用仍写 `f(&ctx, a, b)`；函数体内首参是执行进程的上下文。删除「按类型名识别 `AppCtx` 参数」与「参数不能命名为 `app`」两条规则。迁移：`async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)`，原先声明的 `ctx: AppCtx` 参数移到首位并改为引用。
 - `#[task]`、`#[event]`、`#[dispatch]` 的缺省 identity 由 `module_path!()::名字` 改为 `<crate 名>::名字`，派生 kind 随之变化；移动 module 不再改变 identity。同一 crate 不同 module 的同名声明启动失败，错误给出两处声明位置（`TaskRegistryError::DuplicateIdentity` 字段改为 `identity`、`first_source`、`second_source`）。迁移：已落库的持久 Task 若依赖旧缺省 identity，给声明写显式 `identity`；同名声明给其中一条写显式 `identity`。
 - `#[resident]` 的 `call`、`reply` 参数改为 `messages = [Message => Reply, ..]`，每种消息实现一个 `Handles<Message>`；`Resident::Call`、`Reply` 与分派入口由宏生成。`ResidentRef::call`、`call_until`、`notify` 按消息类型泛型并直接返回该消息的 reply。帧格式、kind 与上限不变，形状指纹按消息清单计算。迁移：把单一 Call 枚举拆成消息类型（或把原枚举整体列为一种消息），`handle` 移进 `impl Handles<M>`，抬 `version`。
 - `Plugin` 的 `start`、`ready`、`begin_drain`、`drain`、`shutdown` 改为 `-> impl Future<Output = PluginResult> + Send`，实现方写 `async fn`；`PluginFuture` 从 `kxed_core::plugin` 与 `kxed::plugin` 删除。迁移：`fn start<'a>(&'a mut self, ctx) -> PluginFuture<'a> { Box::pin(async move { .. }) }` 改为 `async fn start(&mut self, ctx) -> PluginResult { .. }`。
-- `Running::app_ctx()` 与 `RunningPluginHarness::app_ctx()` 改为 `app() -> &AppCtx`。prelude 以匿名方式引入 `AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`（具名路径 `kxed::AppCtxTasks` 等保留）。
+- `Running::app_ctx()` 与 `RunningPluginHarness::app_ctx()` 改为 `app() -> &AppCtx`。
 - 删除 `App::events` 与 `kxed::Events`：`#[event]` 与 `#[on]` 声明即校验。`EventPlugin::new()` 与 `EventPlugin::validate()` 不再接收参数。迁移：删去 `.events(|events| { events.register::<E>(); })`。
 - full-backend 示例 `GameRoom` 改为三种消息并把 `version` 抬到 4；external 模式改用 `SecurityPlugin::redis()`（facade feature `security-redis`），限流配额在进程间共享。
 - 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（含 `0.0.0.0`、`[::]`）时，在绑定之前做两项检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有配置 `server.management.bind` 时启动失败，后者没有承认键。原先的两条启动 warn 删除，设了承认键时仍记一条 warn。`server.public.enabled = false` 的进程不受影响。迁移：公网监听的进程注册 `SecurityPlugin`（facade feature `security`）或显式设承认键，并把 `server.management.bind` 配到单独端口，健康检查改打 management 端口。
@@ -137,26 +135,18 @@
 - Task 死信：`#[task(dead_letter)]`（只接受 normal 模式，需要持久存储，内存模式与图 child 注册时 fail-closed）的 Task 重试用尽、最终失败或接管用尽丢失后进入 `TaskStatus::Dead`，结果与 `Failed` 相同，按 `tasks.dead_letter_retention`（默认 7d，1m..=365d）保留。`TaskService::dead_letters` 按死信时刻分页列出、可按 identity 过滤，`requeue_dead` 原子地删除死信并以同一声明与输入接纳新 Task（幂等键改指新记录，旧 id 读作不存在），`purge_dead` 让死信立即过期交给回收。终态指标 `status` 标签新增 `dead`，存储操作指标新增 `operation="dead_letter"`。
 - Task 优先级：`TaskPriority::{High, Normal, Low}`，`TaskOptions::with_priority` 与 `#[task(priority = "high")]`；同一批声明内先领取、先执行高优先级，同级按到期时刻与 TaskId，持续的高优先级流量会让低优先级等待。Cron occurrence 用声明的优先级。
 - Task 队列分组：`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`（`KXED__TASKS__QUEUES__<NAME>__CONCURRENCY`，至多 16 个，并发 1..=`tasks.concurrency`）。同队列的 Normal Task 在本进程（含入站远端执行）同时执行不超过 `concurrency` 个，名额用尽时其他队列照常执行；持久模式下每个消费的队列一条领取 lane，`consume = false` 的进程不领取该队列。声明了未配置队列的类型在注册时 fail-closed。
-- Task 持久领取：一次领满一批时把接纳提示接力给下一个进程，积压不必等存储轮询才被其他进程领取；wire 不变。
-
-- Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
 - Fabric：`fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）是只用于接收的第二把钥，PSK 可以按三阶段滚动重启轮换，不必整批重启；新增指标 `kxed_fabric_psk_accepted_total{key}`、`kxed_fabric_gossip_accepted_total{key}` 与 gauge `kxed_fabric_psk_accept_configured`。流程与判据见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。wire 格式与 `HELLO_VERSION` 不变。
 - benchmark：`kxed-event-orchestrator` 支持 `KXED_EVENT_BENCH_PAYLOADS`（逗号分隔的 64、1024、16384），只跑所列载荷的健康轮次并跳过计算与故障阶段，供配对对照使用。
 - Cache：`CachePlugin::redis()`（package feature `redis`，facade feature `cache-redis`）经 `RedisPlugin` 连接池提供全集群共享 cache，`Cache` 句柄与 Local 后端相同。新配置 `cache.redis.{prefix, max_value_bytes, generation_refresh}`；Redis 后端的 `time_to_live` 与 `time_to_idle` 至少配置一项，两项并用时空闲续期不越过绝对期限；`invalidate_all` 递增 generation，其他进程最迟在 `generation_refresh`（默认 1s）后可见；启动回滚与 shutdown 不删共享数据。`cargo xtask services rounds --kv <redis|valkey>` 新增 `cache` 轮次。
 - SeaORM：`DatabaseConfig::connect()` 按配置建连接池，在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 `SQLITE_BUSY`/`SQLITE_LOCKED`；`SeaOrmPlugin` 建池走同一入口。package feature `migration`（facade `seaorm-migration`）再导出 `sea-orm-migration` 2.0.4，`sea-orm` 随之升到 2.0.4。
 - Session：`kxed_plugin_session::async_trait`（facade `kxed::plugins::session::async_trait`）再导出 `async_trait`，自定义 `SessionBackend` 不必单独依赖 async-trait。
-- 示例：custom-tcp-framer、plugin-lifecycle、livecell-foundation、result-dispatch、livecell-custom-field、search、resident-sql 与 fly-tenant 的入口安装 `kxed::logging::init`，框架日志不再丢失。
 - 部署：Kubernetes 三个 Deployment 以 `optional: true` 引用 `kxed-fabric` Secret 的 `psk_accept` 键注入 `KXED__FABRIC__PSK_ACCEPT`，`kustomize-contract` 要求它同样只来自 Secret；Compose `split` 在 `secrets/fabric_psk_accept` 存在时把 `psk_accept` 写进生成的 `fabric.toml`。PSK 轮换只需改 Secret 并逐阶段 `rollout restart`。
-- 可观测性：`prometheus-service.yaml` 新增 `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal`，分别在 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_security_rate_limit_process_local_clustered` 为 1 持续 5 分钟时告警。
 - 部署文档：`deploy/README.md` 新增运维端口、`openssl` 密钥生成、进程内 TLS、打包自有应用与 Livecell 多进程清单；Compose 启动步骤先生成密钥再 `up`；Kubernetes 与 EC2 写明承载 Resident 的进程首次 `/readyz` 200 要等接管门控放行（默认约 7.5s 加 gossip 汇合）。
-- xtask：`protocol` 的本机请求（`request_within`，`db-outage` 使用）默认带同源 `Origin: http://127.0.0.1`，带 cookie 的写请求不再被 CSRF 拒绝。`kxed-resident-orchestrator` 为每个节点预留 management 端口并从它读 `/readyz` 与 `/metrics`，docker 放置下的非回环 HTTP 绑定满足启动检查。
 - `kxed::CallRetry` 与 `Retried`：`CallRetry::new(attempts).backoff(d).idempotent(b).run(|| call())` 按 `FailureClass` 重发，`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。result-dispatch 示例改用它，响应体的 `retry` 字段输出分类。
 - `#[task]` 最简只写在类型上：省略 `mode` 时按 `child` 与 `output` 推出，`error` 缺省 `String`，normal 的 `output` 缺省 `()`，`max_input` 与 `max_result` 缺省 `DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`（16 KiB）；省略与显式写缺省值的形状指纹相同。
-- `Handles<M>` 与按消息类型的 Resident 调用面，见破坏性变化。
 - `ConnCtx`、`UdpCtx`、`ResidentCtx`、`TaskContext`、`MapContext`、`ReduceContext` 实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 后直接调用 `submit`、`emit`、`resident`、`push`；`MapContext` 与 `ReduceContext` 新增 `app()`。`AppCtx` 实现 `Debug`，`#[tracing::instrument]` 可直接用在 `#[dispatch]` 函数上。
 - 进程内 TLS 终止（facade feature `tls` 用 aws-lc-rs，`tls-ring` 用 ring，两者同开时固定 aws-lc-rs）：`server.tls.{enabled, cert_path, key_path, reload_interval, handshake_timeout, min_version, listeners.{http, websocket, tcp}}`，默认关闭，`listeners.tcp` 默认 false，management 端口始终明文。证书与私钥在绑定监听时加载，读不到、解析失败或不匹配时启动失败，错误只含键名与路径；之后按 `reload_interval` 轮询文件内容，新文件有效时新连接换用新证书，无效时继续用旧证书。握手在连接 task 内完成，受 `handshake_timeout` 约束，业务 TCP 另受 `server.tcp.first_frame_timeout` 约束。新指标 `kxed_tls_certificate_not_after_seconds`、`kxed_tls_reload_total{result}`、`kxed_tls_handshake_failures_total{listener}`。未编入 feature 却设 `server.tls.enabled = true` 时启动失败。
 - HTTP/2（facade feature `http2`）：`server.http.h2.{enabled, h2c, max_concurrent_streams, max_header_list_size, initial_stream_window_size, max_send_buf_size, keep_alive_interval, keep_alive_timeout, idle_timeout}`，默认关闭。TLS 下按 ALPN 选 h2，明文需 `h2c = true` 且客户端用 prior knowledge（不支持 `Upgrade: h2c`）。只在公网 HTTP 端口启用，独立 WebSocket 与 management 端口保持 HTTP/1，WebSocket 仍走 HTTP/1 upgrade。h2 stream 计入同一个连接 tracker，drain 截止时与 HTTP/1 请求一起取消；在途 stream 归零持续 `idle_timeout` 后发 GOAWAY。单条 h2 连接可并发 `max_concurrent_streams` 个请求，`server.connections.max_per_source` 不再间接限制单来源并发请求，由 `server.http.max_in_flight` 与 SecurityPlugin 限流约束。
-- `server.http.allow_without_security`（默认 false）：见破坏性变化中的公网绑定检查。
 - 响应压缩（facade feature `compression`）：`server.http.compression.{enabled, min_bytes, encodings, level, content_types}`，默认关闭。只压缩公网端口的业务路由，`/healthz`、`/readyz`、`/metrics` 与独立 WebSocket 端口不压缩；长度未知的流式响应、`text/event-stream`、gRPC 与不在 `content_types` 前缀表里的类型不压缩；不解压请求体。客户端用 `identity;q=0` 拒绝未压缩且没有可用编码时回 406。未编入 feature 却设 `enabled = true` 时启动失败。
 - 静态文件（facade feature `static-files`）：`static_files.mounts[]`（`route`、`dir`、`cache_control`、`index_html`、`precompressed`）。挂载在 HTTP pipeline 之前，与业务路由经过同一组 Security 与 Auth 层；带强 ETag 与条件请求，非 GET/HEAD 回 405，路径穿越与指向根目录外的符号链接都回 404。`route` 只收字面路径前缀，不收 `/`、尾部斜杠、`{param}` 与通配，也不能占用 `/healthz`、`/readyz`、`/metrics`；目录不存在或与业务路由冲突时启动失败。
 - multipart（facade feature `multipart`）：新增 `kxed::extract` 模块，再导出 `Json`、`Path`、`Query`、`State`，feature 打开时另有 `Multipart` 与 `MultipartError`。总量受 `server.http.max_body_bytes` 约束，超限 413 并关闭连接；上传节奏受 `body_idle_timeout` 与 `body_timeout` 约束，等待请求体时 `handler_timeout` 暂停计时。
@@ -173,7 +163,7 @@
 - `App::version`：写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready`。
 - `App::provide`：不写 Plugin 注入业务 state。
 - `App::run_blocking`：同步 main 入口，停机后 runtime 至多再等 10 秒。
-- `Running::reset_fabric_peak_live_nodes` 与 `kxed::testing::TestApp`。
+- `Running::reset_fabric_peak_live_nodes`。
 - `kxed::logging::init()`：按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）安装非阻塞 stdout subscriber，缓冲 8192 行，满了丢行并经 `LogGuard::dropped_lines()` 计数；另有 `Logging` builder。示例改用它，默认日志级别由 warn 变为 info。
 - `ConfigError::ensure_duration_range`：时长字段的范围校验，越界消息按 humantime 写出上下界。
 - 配置：`server.http.handler_timeout`、`server.connections.max`、`server.connections.max_per_source`、`server.connections.exempt_sources`、`server.tcp.first_frame_timeout`、`server.tcp.read_idle_timeout`、`server.websocket.read_idle_timeout`、`server.udp.max_bindings`、`dispatch.timeout`、`config.strict`、`presence.single_connection`、`tasks.storage.allow_process_local_in_cluster`、`search.allow_process_local_in_cluster`、`security.csrf.enabled`、`security.rate_limit.routes`、`fly.accounts.trusted_proxy`。见 [配置参考](docs/CONFIGURATION.md)。
@@ -190,15 +180,14 @@
 - 宏：`#[task]`、`#[dispatch]`、`#[event]` 接受 `identity = ".."`，`#[event]` 接受 `name = ".."`；整个 binary 内 Event kind 重名启动失败。
 - 宏：四个宏登记 wire 形状指纹（`kxed_core::wire_shapes()`），进程间形状不同的 kind 按 NoRoute 拒绝。
 - 宏：`#[on]` 可选第二个参数 `ctx: AppCtx`。
-- `#[dispatch]` 框架错误一律带 code：`dispatch_unavailable`、`dispatch_timeout`、`dispatch_reply_undecodable`、`dispatch_encode`、`dispatch_panic` 等；远端应答解不开返回 502。
 - Fabric：`WireShape`、`MAX_WIRE_SHAPES`、`HELLO_VERSION`、`FabricHandle::boot_gated_with_wire_shapes`、`peer_wire_shape_matches`；`reset_peak_live_nodes` 公开并返回 u64。
 - Fabric：被动加入且 quorum 为 1 时写 warn。
 - Fabric：接纳被拒的 dial 用独立错误类型识别，至多等一个 mesh tick（100ms）重拨，不按连续失败翻倍。
-- `CallFailure` trait（`code`、`class`，`is_retryable` 与 `may_have_executed` 由分类推出）与 `app_err_of`、`call_failure_status`，经 `kxed_core`、`kxed` 根与 prelude 导出；`Reject`、Task、Cron 与 Resident 的错误都实现它。
+- `CallFailure` trait（必需方法 `code` 与 `class() -> FailureClass { NotExecuted, Indeterminate, Settled }`，`is_retryable` 与 `may_have_executed` 是由分类推导的默认方法，已执行的业务错误是 `Settled` 并覆盖 `may_have_executed`）与 `app_err_of`、`call_failure_status`，经 `kxed_core`、`kxed` 根与 prelude 导出；`Reject`、Task、Cron 与 Resident 的错误都实现它。
 - Livecell：`LiveError`、`LiveErrorKind`、`LiveResult`、`LiveResultExt`；`CommandError` 与 `KxedCommandError` 新增可选 `field`，HTTP 错误体在组件错误时带 `code` 与 `field`；带 field 的 `Invalid` 自动写入字段校验信息。
 - Livecell：runtime 注册 16 个 `Alpine.data` 组件（`kxedDisclosure`、`kxedMenu`、`kxedDrawer` 等）与 7 个委托属性和 directive，见 [LIVECELL](docs/LIVECELL.md#alpine-csp-子集)。
 - Fly：`impl From<ResourceError> for LiveError`。
-- fuzz：`fuzz/` nightly 独立 workspace 与 19 个 target，各 crate 的 `fuzz` feature 打开 `fuzz_entry` 入口；`cargo xtask fuzz list|lock|check|run|replay|cmin`；gate 在 `advisory` 后新增 `fuzz-check`，advisory 另审计 `fuzz/Cargo.lock`；`.github/workflows/fuzz.yml` 每日定时运行，CI lint job 运行 `fuzz-check`。
+- fuzz：`fuzz/` nightly 独立 workspace 与 21 个 target（含 `canonical_path` 与 `forwarded_headers`），各 crate 的 `fuzz` feature 打开 `fuzz_entry` 入口；`cargo xtask fuzz list|lock|check|run|replay|cmin`；gate 在 `advisory` 后新增 `fuzz-check`，advisory 另审计 `fuzz/Cargo.lock`；`.github/workflows/fuzz.yml` 每日定时运行，CI lint job 运行 `fuzz-check`。
 - xtask：`cargo xtask db-outage` 的 PASS 行新增 `read_expired=` 与 `reply_mismatch=`，`reply_mismatch>0` 判 FAIL。
 - Presence：`presence.single_connection` 在每个进程 start 时打开单登录；只用 `set_single_connection` 打开且进程处于集群时写 warn。
 - Livecell：`UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})`，集群中声明 `ProcessLocal` 时启动失败；`LivecellRuntime::upload_locality()`、`report_upload_store_degraded()`、`recovery_enabled()`。
@@ -207,10 +196,8 @@
 - SDUI：`Validator::from_schema`、`without`、`schema`，`Dehydrator::from_schema`（白名单提交面）、`without`、`schema`，`impl IntoSchema for SchemaSource`，`Action::modal_form()`，`Infolist::from_schema`。
 - Fly：`ResourceContract` 的 `validator`、`dehydrator`、`infolist`、`routes`、`record_id` 有默认实现，从 `form()` 等派生；`ResourceErrorKind::Invalid` 与 `ResourceError::invalid`、`on_field`、`field`。
 - Fly：`seaorm::SeaOrmAccountService` 是 `AccountService` 的参考实现，支持 SQLite、PostgreSQL、MySQL 与 TiDB：argon2 密码哈希、按（账户, 来源）、来源与账户三维登录限流、AES-256-GCM 加密落库的 TOTP 密钥与待启用期限、逐条加盐的恢复码、成员资格与安全戳轮换；管理面 `migrate`、`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`、`import_totp`。fly-tenant 示例改用它。
-- 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_duration_seconds`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。
-- 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。
-- `/readyz` 在 503 时正文首行为 `not ready`，之后每行一个 `reason:`。
-- 可观测性：`deploy/observability/prometheus-service.yaml`（kxed-service 组 12 条告警）与 Grafana dashboard `grafana-kxed.json`。
+- 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。
+- 可观测性：`deploy/observability/prometheus-service.yaml`（kxed-service 组 14 条告警，其中 `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal` 分别在 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_security_rate_limit_process_local_clustered` 为 1 持续 5 分钟时告警）与 Grafana dashboard `grafana-kxed.json`。
 - 部署：镜像接受 `KXED_REVISION` 与 `KXED_VERSION` 构建参数并带 5 个 OCI LABEL；多进程 preset 写出 `expected_nodes`；k8s 副本按节点分散；`deploy/README.md` 补数据层运维手册。
 - CI：`ci.yml`、`deploy.yml`、`services.yml`、`fuzz.yml` 四个 workflow，action 固定到 commit SHA，Dependabot 覆盖 github-actions。
 - xtask：`cargo xtask docs-check` 核对 LAYOUT 目录树、相对链接与标题锚点。
@@ -239,7 +226,6 @@
 - Security：gauge `kxed_security_rate_limit_process_local_clustered`，`SecurityPlugin::new()` 所在进程处于集群中时为 1，覆盖运行期才被加入集群、无法再启动失败的进程；`SecurityMetrics::process_local_clustered()` 读取它。
 - kxed-core：`forwarded_client(&HeaderMap) -> Option<IpAddr>` 与 `MAX_FORWARDED_HEADER_BYTES`，可信单层代理来源头的唯一解析。
 - SDUI：`sanitize_html(&str) -> String`（基于 ammonia 4.2.1）与 `Dehydrate::sanitize_html`。
-- fuzz：新增 `canonical_path` 与 `forwarded_headers` 两个 target，共 21 个。
 - Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
 - CI：`readme-consumer` job 在仓库外按 README 快速开始生成工程，用当前 commit 的 git 依赖构建并运行 hello；`cargo xtask readme-consumer` 生成该工程。
 - CI：`.github/workflows/reliability.yml` 每日运行可靠性场景；Resident 与 Task 分区的 docker 放置只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 runner 上运行。
@@ -248,6 +234,12 @@
 
 ### 变更
 
+- Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
+- Task 持久领取：一次领满一批时把接纳提示接力给下一个进程，积压不必等存储轮询才被其他进程领取；wire 不变。
+- 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。
+- `/readyz` 在 503 时正文首行为 `not ready`，之后每行一个 `reason:`。
+- 示例：custom-tcp-framer、plugin-lifecycle、livecell-foundation、result-dispatch、livecell-custom-field、search、resident-sql 与 fly-tenant 的入口安装 `kxed::logging::init`，框架日志不再丢失。
+- xtask：`protocol` 的本机请求（`request_within`，`db-outage` 使用）默认带同源 `Origin: http://127.0.0.1`，带 cookie 的写请求不再被 CSRF 拒绝。`kxed-resident-orchestrator` 为每个节点预留 management 端口并从它读 `/readyz` 与 `/metrics`，docker 放置下的非回环 HTTP 绑定满足启动检查。
 - Fabric record 层直接用 Noise split 出的密钥调用 ring 的 AES-256-GCM 原地加解密，写侧每字节只拷一次、读侧不再清零缓冲；线格式不变。
 - `kxed::testing` 改为 facade 模块，继续再导出 `PluginHarness`。
 - 承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503，原因行为 `resident takeover pending`；多进程冷启动或新进程加入时，`/readyz` 比原来晚约一个接管跨度（默认 7.5s）返回 200，此后第一次房间调用不再返回 503 `resident_unavailable`。放行后锁存，租约失效再恢复不会让 `/readyz` 回到 503。单进程与不承载 Resident 的进程不受影响。
@@ -266,8 +258,7 @@
 - Resident：集群内未显式配置 `fabric.node_id` 的提示由 warn 降为 info，告警以 `kxed_placement_unstable_identity` 为准。
 - Search：`sync_processes` 在独立的 `kxed_search_proc` schema 或库中自建自删。
 - Search：`search.analytics.statement_timeout` 在 MySQL 与 TiDB 生效。
-- 仓库工具链升到 Rust `1.98.1`。
-- 工作区 `rust-version` 由 `1.98` 改为 `1.98.1`，与 `rust-toolchain.toml` 一致。
+- 仓库工具链升到 Rust `1.98.1`，工作区 `rust-version` 由 `1.98` 改为 `1.98.1`，与 `rust-toolchain.toml` 一致。
 - `cargo xtask services rounds` 的 `task-sql` 轮次按 `--sql` 排除不适用于该后端的用例；这些用例在错误后端上 panic，不再打印 SKIP 后计为通过。SQLite 专属用例改名为 `sqlite_` 开头。
 - Security 的 CORS 响应 `Vary` 只列影响结果的请求头：`security.cors.allow_origins` 为来源列表时是 `Origin`，为 `["*"]` 时不带 `Vary`，不再固定附带 `Access-Control-Request-Method` 与 `Access-Control-Request-Headers`。
 - HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条（原为全进程一条），新增 `code` 字段取 `AppErr` 的 code，不写 message。
