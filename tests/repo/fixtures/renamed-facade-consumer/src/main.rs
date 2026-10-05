@@ -66,9 +66,6 @@ async fn wait_for(value: &AtomicU32, expected: u32) {
 async fn main() -> backend::Result<()> {
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
-        .events(|events| {
-            events.register::<Notice>();
-        })
         .start()
         .await?;
     let ctx = running.app_ctx();

@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
     event_json_result, postcard_from, Bytes, Event, EventCodecReg, EventJsonError, EventOn,
-    EventOnOutcome, EventPlugin, EventService, Events, OnFut, Reject,
+    EventOnOutcome, EventPlugin, EventService, OnFut, Reject,
 };
 use kxed_fabric::{tcp_pair, CountingHandler, FabricConfig, FabricHandle, INITIAL_CREDIT};
 use serde::{Deserialize, Serialize};
@@ -70,9 +70,7 @@ async fn emit_reports_busy_only_when_nothing_accepted_the_event() {
         .unwrap();
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Heard>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
@@ -185,9 +183,7 @@ async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
     .expect("Fabric pair did not converge");
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Seen>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();

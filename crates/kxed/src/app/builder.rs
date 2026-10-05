@@ -3,8 +3,8 @@ use crate::protocol::http::MetricsRenderer;
 #[cfg(doc)]
 use crate::LengthPrefixTcpFramer;
 use crate::{
-    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Events, Router, RuntimeConfig,
-    TaskOptions, TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
+    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Router, RuntimeConfig, TaskOptions,
+    TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
 };
 use std::future::Future;
 use std::net::SocketAddr;
@@ -38,7 +38,6 @@ pub struct App {
     /// `None` 表示默认的 [`LengthPrefixTcpFramer`]，transport 据此走批量写的快速路径。
     pub(crate) tcp_framer: Option<Arc<dyn TcpFramer>>,
     pub(crate) udp: Option<UdpFn>,
-    pub(crate) events: Events,
     pub(crate) http_addr: Option<SocketAddr>,
     pub(crate) ws_addr: Option<SocketAddr>,
     pub(crate) tcp_addr: Option<SocketAddr>,
@@ -69,7 +68,6 @@ impl App {
             tcp: None,
             tcp_framer: None,
             udp: None,
-            events: Events::default(),
             http_addr: None,
             ws_addr: None,
             tcp_addr: None,
@@ -195,11 +193,6 @@ impl App {
         let handler = Arc::new(handler);
         let handler: UdpFn = Arc::new(move |datagram, ctx| Box::pin(handler(datagram, ctx)));
         set_once(&mut self.udp, handler, "on_udp", &mut self.startup_errors);
-        self
-    }
-
-    pub fn events(mut self, configure: impl FnOnce(&mut Events)) -> Self {
-        configure(&mut self.events);
         self
     }
 

@@ -1,7 +1,7 @@
 use crate::fanout::EventFanout;
 use crate::metrics::EventMetrics;
 use crate::registry::validate_events;
-use crate::{EventOn, EventService, Events};
+use crate::{EventOn, EventService};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
     PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
@@ -22,22 +22,21 @@ pub struct EventCapability;
 impl PluginCapability for EventCapability {}
 
 pub struct EventPlugin {
-    declarations: Events,
     service: Option<Arc<EventService>>,
     abandon: watch::Sender<Option<Instant>>,
 }
 
 impl EventPlugin {
-    pub fn new(declarations: Events) -> Self {
+    pub fn new() -> Self {
         Self {
-            declarations,
             service: None,
             abandon: watch::Sender::new(None),
         }
     }
 
-    pub fn validate(declarations: &Events) -> PluginResult {
-        validate_events(declarations)
+    /// 校验二进制里全部 `#[event]` 与 `#[on]` 声明：identity、对外名字、codec 与版本。
+    pub fn validate() -> PluginResult {
+        validate_events()
     }
 
     fn service(&self) -> PluginResult<&Arc<EventService>> {
@@ -56,7 +55,7 @@ impl EventPlugin {
 
 impl Default for EventPlugin {
     fn default() -> Self {
-        Self::new(Events::default())
+        Self::new()
     }
 }
 
@@ -66,7 +65,7 @@ impl Plugin for EventPlugin {
     }
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
-        validate_events(&self.declarations)
+        validate_events()
     }
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {

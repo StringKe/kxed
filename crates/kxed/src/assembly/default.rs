@@ -28,7 +28,7 @@ impl DefaultAssembly {
         {
             return Err(format!("App::version must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
         }
-        EventPlugin::validate(&app.events)?;
+        EventPlugin::validate()?;
         crate::check_kind_collision().map_err(|error| error.to_string().into())
     }
 
@@ -53,7 +53,7 @@ impl DefaultAssembly {
         let readiness = plugins.readiness();
         let lifecycle = plugins.lifecycle();
         plugins.register(PresencePlugin::new())?;
-        plugins.register(EventPlugin::new(std::mem::take(&mut app.events)))?;
+        plugins.register(EventPlugin::new())?;
         plugins.register(kxed_resident::ResidentPlugin::new(resident))?;
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));

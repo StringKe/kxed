@@ -70,9 +70,6 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
         .tcp_bind("127.0.0.1:0".parse().unwrap())
         .udp_bind("127.0.0.1:0".parse().unwrap())
         .on_tcp(tcp)
-        .events(|events| {
-            events.register::<BoundaryEvent>();
-        })
         .start()
         .await
         .expect("start");

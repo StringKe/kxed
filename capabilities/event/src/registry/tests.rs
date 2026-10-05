@@ -19,61 +19,36 @@ fn codec(identity: &'static str, kind: &'static str, version: u32) -> EventCodec
     }
 }
 
+fn handler(identity: &'static str, version: u32, delivery: OnDelivery) -> EventOn {
+    EventOn {
+        identity,
+        version,
+        delivery,
+        call,
+    }
+}
+
 fn message(result: PluginResult) -> String {
     result.expect_err("validation must fail").to_string()
 }
 
 #[test]
-fn validation_rejects_duplicate_declarations_and_unknown_handlers() {
+fn validation_rejects_unknown_and_stale_handlers() {
     let codec = codec("crate::Known", "Known", 2);
-    let unknown = EventOn {
-        identity: "crate::Unknown",
-        version: 2,
-        delivery: OnDelivery::EachProcess,
-        call,
-    };
-    let stale = EventOn {
-        identity: "crate::Known",
-        version: 1,
-        delivery: OnDelivery::EachProcess,
-        call,
-    };
-    assert!(validate_inventory(
-        [("crate::Known", 2), ("crate::Known", 2)].into_iter(),
-        [&codec].into_iter(),
-        [].into_iter(),
-    )
-    .is_err());
-    assert!(validate_inventory(
-        [("crate::Known", 2)].into_iter(),
+    let unknown = handler("crate::Unknown", 2, OnDelivery::EachProcess);
+    let stale = handler("crate::Known", 1, OnDelivery::EachProcess);
+    let current = handler("crate::Known", 2, OnDelivery::Once);
+    let error = message(validate_inventory(
         [&codec].into_iter(),
         [&unknown].into_iter(),
-    )
-    .is_err());
-    assert!(validate_inventory(
-        [("crate::Known", 2)].into_iter(),
+    ));
+    assert!(error.contains("has no event codec registration"), "{error}");
+    let error = message(validate_inventory(
         [&codec].into_iter(),
         [&stale].into_iter(),
-    )
-    .is_err());
-    assert!(validate_inventory(
-        [("crate::Known", 1)].into_iter(),
-        [&codec].into_iter(),
-        [].into_iter(),
-    )
-    .is_err());
-    assert!(validate_inventory(
-        [("crate::Known", 2)].into_iter(),
-        [&codec].into_iter(),
-        [&EventOn {
-            identity: "crate::Known",
-            version: 2,
-            delivery: OnDelivery::Once,
-            call,
-        }]
-        .into_iter(),
-    )
-    .is_ok());
+    ));
+    assert!(error.contains("expects version 1"), "{error}");
+    assert!(validate_inventory([&codec].into_iter(), [&current].into_iter()).is_ok());
 }
 
 #[test]
@@ -81,7 +56,6 @@ fn validation_rejects_a_kind_shared_by_two_identities() {
     let first = codec("billing::Notice", "Notice", 1);
     let second = codec("chat::Notice", "Notice", 1);
     let error = message(validate_inventory(
-        std::iter::empty(),
         [&first, &second].into_iter(),
         std::iter::empty(),
     ));
@@ -90,12 +64,7 @@ fn validation_rejects_a_kind_shared_by_two_identities() {
     assert!(error.contains("name = "), "{error}");
 
     let renamed = codec("chat::Notice", "chat.notice", 1);
-    assert!(validate_inventory(
-        std::iter::empty(),
-        [&first, &renamed].into_iter(),
-        std::iter::empty(),
-    )
-    .is_ok());
+    assert!(validate_inventory([&first, &renamed].into_iter(), std::iter::empty()).is_ok());
 }
 
 #[test]
@@ -109,7 +78,6 @@ fn validation_names_both_sources_of_a_duplicate_identity() {
         ..codec("app::Notice", "Notice", 1)
     };
     let error = message(validate_inventory(
-        std::iter::empty(),
         [&first, &second].into_iter(),
         std::iter::empty(),
     ));
@@ -122,10 +90,6 @@ fn validation_names_both_sources_of_a_duplicate_identity() {
 #[test]
 fn validation_rejects_an_empty_kind() {
     let empty = codec("crate::Empty", "", 1);
-    let error = message(validate_inventory(
-        std::iter::empty(),
-        [&empty].into_iter(),
-        std::iter::empty(),
-    ));
+    let error = message(validate_inventory([&empty].into_iter(), std::iter::empty()));
     assert!(error.contains("crate::Empty"), "{error}");
 }

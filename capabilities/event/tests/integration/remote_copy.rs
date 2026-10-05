@@ -1,8 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
     encode_event_frame, event_json_result, postcard_bytes, postcard_from, Bytes, Event,
-    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, Events,
-    OnFut,
+    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnFut,
 };
 use kxed_fabric::{tcp_pair, CountingHandler};
 use serde::{Deserialize, Serialize};
@@ -59,9 +58,7 @@ async fn a_remote_event_does_not_keep_the_read_buffer_alive() {
         .unwrap();
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Remote>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();

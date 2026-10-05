@@ -26,7 +26,6 @@ pub use kxed_fabric::Reject;
 pub use kxed_macros::{event, on};
 pub use metrics::EventMetricsSnapshot;
 pub use plugin::{EventCapability, EventPlugin};
-pub use registry::Events;
 pub use service::EventService;
 
 #[doc(hidden)]

@@ -1,7 +1,7 @@
-use crate::{Bytes, Event, EventJsonError};
+use crate::{Bytes, EventJsonError};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::AppCtx;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::LazyLock;
@@ -74,25 +74,8 @@ pub struct EventOn {
 
 inventory::collect!(EventOn);
 
-#[derive(Default)]
-pub struct Events {
-    registered: Vec<(&'static str, u32)>,
-}
-
-impl Events {
-    pub fn register<E: Event>(&mut self) -> &mut Self {
-        self.registered.push((E::IDENTITY, E::VERSION));
-        self
-    }
-
-    pub fn add<E: Event>(&mut self, _event: E) -> &mut Self {
-        self.register::<E>()
-    }
-}
-
-pub(crate) fn validate_events(events: &Events) -> PluginResult {
+pub(crate) fn validate_events() -> PluginResult {
     validate_inventory(
-        events.registered.iter().copied(),
         inventory::iter::<EventCodecReg>.into_iter(),
         inventory::iter::<EventOn>.into_iter(),
     )?;
@@ -101,18 +84,12 @@ pub(crate) fn validate_events(events: &Events) -> PluginResult {
 }
 
 fn validate_inventory<'a>(
-    declarations: impl Iterator<Item = (&'static str, u32)>,
     codecs: impl Iterator<Item = &'a EventCodecReg>,
     handlers: impl Iterator<Item = &'a EventOn>,
 ) -> PluginResult {
-    let declarations = declarations.collect::<Vec<_>>();
     let codecs = codecs.collect::<Vec<_>>();
     let handlers = handlers.collect::<Vec<_>>();
-    for (kind, count) in [
-        ("declarations", declarations.len()),
-        ("codecs", codecs.len()),
-        ("handlers", handlers.len()),
-    ] {
+    for (kind, count) in [("codecs", codecs.len()), ("handlers", handlers.len())] {
         if count > MAX_EVENT_REGISTRATIONS {
             return Err(PluginError::message(format!(
                 "event {kind} exceed the {MAX_EVENT_REGISTRATIONS} registration limit"
@@ -155,16 +132,6 @@ fn validate_inventory<'a>(
         }
     }
 
-    let mut declared = HashSet::new();
-    for (identity, version) in declarations {
-        validate_identity(identity)?;
-        if !declared.insert(identity) {
-            return Err(PluginError::message(format!(
-                "event {identity} is declared more than once"
-            )));
-        }
-        validate_version(&identities, identity, version, "declaration")?;
-    }
     for handler in handlers {
         validate_identity(handler.identity)?;
         validate_version(&identities, handler.identity, handler.version, "handler")?;
@@ -172,7 +139,7 @@ fn validate_inventory<'a>(
     Ok(())
 }
 
-/// 声明、handler 与 codec 三处版本必须一致：本机订阅方期待的版本一旦和事件定义
+/// handler 与 codec 的版本必须一致：本机订阅方期待的版本一旦和事件定义
 /// 分叉，远端合法帧会被当成版本不匹配整批丢掉，只有启动即失败才看得见。
 fn validate_version(
     identities: &HashMap<&'static str, u32>,

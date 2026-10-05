@@ -2,7 +2,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtx;
 use kxed_event::{
     event_json_result, postcard_from, AppCtxEvents, Bytes, Event, EventCodecReg, EventJsonError,
-    EventOn, EventOnOutcome, EventPlugin, EventService, Events, OnDelivery, OnFut,
+    EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, KIND_EVENT,
@@ -111,9 +111,7 @@ impl MailboxHandler for Relay {
 async fn start(fabric: &FabricHandle, relay: &Relay) -> PluginManager {
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Mixed>().register::<OnlyOnce>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();

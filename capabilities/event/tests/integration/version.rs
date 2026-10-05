@@ -2,7 +2,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_event::{
     decode_event_frame, encode_event_frame, event_json_result, event_payload_limit, postcard_bytes,
     postcard_from, Bytes, Event, EventCodecReg, EventJsonError, EventOn, EventOnOutcome,
-    EventPlugin, EventService, EventWireError, Events, OnFut, Reject,
+    EventPlugin, EventService, EventWireError, OnFut, Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
@@ -104,9 +104,7 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Probe>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();

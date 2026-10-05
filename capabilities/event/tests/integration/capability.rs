@@ -3,8 +3,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
     encode_event_frame, event_json_result, postcard_from, AppCtxEvents, Bytes, EncodedEvent, Event,
-    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, Events,
-    OnFut, Reject,
+    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnFut,
+    Reject,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, CountingHandler, Envelope, MailboxHandler, KIND_EVENT,
@@ -150,9 +150,7 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
         .unwrap();
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();
-    let mut events = Events::default();
-    events.register::<Probe>();
-    manager.register(EventPlugin::new(events)).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
     let service = manager.app_state().require::<EventService>().unwrap();

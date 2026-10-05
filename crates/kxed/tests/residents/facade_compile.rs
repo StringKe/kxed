@@ -179,12 +179,6 @@ fn routes(router: &mut Router) {
     router.ws("/ws", socket);
 }
 
-fn events(events: &mut Events) {
-    events.register::<Notice>();
-    events.register::<UserNotice>();
-    events.register::<ExplicitSerdeNotice>();
-}
-
 #[test]
 fn design_facade_is_constructible() {
     metrics::counter!("kxed_facade_compile_total").increment(1);
@@ -194,8 +188,7 @@ fn design_facade_is_constructible() {
         .routes(routes)
         .tcp_framer(NewlineFramer)
         .on_tcp(tcp)
-        .on_udp(udp)
-        .events(events);
+        .on_udp(udp);
 
     fn main_result_shape() -> kxed::Result<()> {
         Ok(())

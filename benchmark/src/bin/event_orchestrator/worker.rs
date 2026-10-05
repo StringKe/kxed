@@ -100,12 +100,6 @@ pub async fn run() -> Result<(), String> {
         .runtime_config(
             RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?,
         )
-        .events(|events| {
-            events.register::<Probe>();
-            events.register::<Compute>();
-            events.register::<Fault>();
-            events.register::<Convergence>();
-        })
         .start()
         .await
         .map_err(|error| error.to_string())?;

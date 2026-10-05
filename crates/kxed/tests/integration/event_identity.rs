@@ -91,10 +91,6 @@ async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_
         .routes(|router| {
             router.ws("/socket", websocket);
         })
-        .events(|events| {
-            events.register::<first::Same>();
-            events.register::<second::Same>();
-        })
         .start()
         .await
         .expect("start");

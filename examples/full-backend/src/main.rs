@@ -94,9 +94,6 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
         .ws("/ws", websocket)
         .on_tcp(tcp)
         .on_udp(udp)
-        .events(|events| {
-            events.register::<AuditEvent>().register::<ServerMessage>();
-        })
         .metrics_renderer(|| {
             format!(
                 "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n# TYPE full_backend_log_dropped_lines_total counter\nfull_backend_log_dropped_lines_total {}\n",

@@ -34,9 +34,6 @@ async fn main() -> kxed::Result<()> {
         .routes(|router| {
             router.route("/", get(|| async { "ok" }));
         })
-        .events(|events| {
-            events.register::<Notice>();
-        })
         .start()
         .await?;
     assert_ne!(running.http_addr().port(), 0);

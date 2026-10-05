@@ -56,7 +56,7 @@ pub use kxed_event::{
 pub use kxed_event::{event_json_result, postcard_from};
 pub use kxed_event::{
     AppCtxEvents, EncodedEvent, Event, EventCapability, EventJsonError, EventMetricsSnapshot,
-    EventPlugin, EventService, Events,
+    EventPlugin, EventService,
 };
 use kxed_fabric::{
     AskErr, ConnId, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle,
