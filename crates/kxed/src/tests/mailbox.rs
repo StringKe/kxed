@@ -28,6 +28,7 @@ async fn process_without_job_executor_rejects_misrouted_work() {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         }),
         Err(Reject::NoRoute)
     );
@@ -80,6 +81,7 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     });
     assert_eq!(
         runtime.fabric.metrics().topic_partial_busy_total(),
@@ -95,6 +97,7 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     });
     assert_eq!(
         runtime
@@ -141,6 +144,7 @@ async fn tagged_remote_events_keep_the_full_body_outside_the_codec_tag() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     });
     assert_eq!(
         receiver.try_recv().expect("tagged push"),
@@ -156,6 +160,7 @@ async fn tagged_remote_events_keep_the_full_body_outside_the_codec_tag() {
         source: None,
         source_generation: None,
         route_applied: false,
+        trace: None,
     });
     assert_eq!(
         receiver.try_recv().expect("tagged broadcast"),
@@ -205,6 +210,7 @@ async fn queued_remote_events_do_not_pin_the_fabric_read_buffer() {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         });
         let ClientFrame::Event { body, .. } = receiver.try_recv().expect("queued event") else {
             panic!("tagged tell must queue an event frame");

@@ -271,6 +271,7 @@ mod slot_parts_tests {
                 source: None,
                 source_generation: None,
                 route_applied: false,
+                trace: None,
             },
             Bytes::from_static(b"route-header"),
         )

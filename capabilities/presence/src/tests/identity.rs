@@ -16,6 +16,7 @@ fn envelope(
         source,
         source_generation: generation,
         route_applied: false,
+        trace: None,
     }
 }
 

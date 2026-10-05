@@ -149,6 +149,7 @@ mod tests {
             source: None,
             source_generation: None,
             route_applied: false,
+            trace: None,
         }
     }
 
