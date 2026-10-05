@@ -401,8 +401,103 @@ cargo run --locked
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。对象存储、共享卷或集中存储都可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。对象存储、共享卷或集中存储都可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。service 可以换成 SeaORM 数据服务 `SeaOrmStore`；带审计列的实体必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
 Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(viewer)` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
+
+## 7. 登录、账户与租户
+
+本教程的 `PublicDemoAccess` 让任何人都能进 Panel。真实后台要先登录、按租户隔离数据，再按角色决定能做什么。Fly 把这件事拆给四个部件：
+
+| 部件 | 负责 |
+|---|---|
+| `AccountService`（参考实现 `SeaOrmAccountService`） | 账户表、密码哈希、登录限流、TOTP、成员资格与安全戳的持久化 |
+| `FlyAccounts` | 把 `AccountService` 接成 Auth 的账户 validator 与 Panel 的 `PanelAccess`，每次授权都重新读取成员角色 |
+| `AuthPlugin::with_sessions()` 加 `SessionPlugin` | 可撤销的认证记录与 cookie 存储，登录后的 session 由它们保存 |
+| `FlyAccountPlugin` | 注册登录、二次验证、账户与租户切换路由 |
+
+认证只有用户名、密码与可选 TOTP，没有邮件，因此不提供密码重置、邮箱验证与邮件 MFA。
+
+### 接线
+
+可运行的完整接线在 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。主干是下面几步，`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`：
+
+```rust
+let service = Arc::new(SeaOrmAccountService::new(database.clone(), totp_key, "my-app")?);
+let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/orders", service.clone())?);
+Panel::new("admin", "/t/{tenant}", accounts.clone())
+    .tenant_parameter("tenant")
+    .resource(move || orders.clone())
+    .register(&plugin.runtime())?;
+App::new()
+    .runtime_config(runtime_config)
+    .plugin(SessionPlugin::with_backend(sessions))
+    .plugin(AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions())
+    .plugin(FlyAccountPlugin::new(accounts))
+    .plugin(plugin)
+    .run()
+    .await
+```
+
+- `auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`（本例是 `/account`），否则未登录的用户连登录页都打不开。
+- `totp_key` 是 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开。生成方式见 [密钥生成](../deploy/README.md#密钥生成)。
+- 认证记录存进 `SqlAuthStore`，session 存进共享的 `SessionBackend`：N>1 时进程内的 store 会让登录态按进程分裂，`SessionPlugin::new()` 在带 seeds 的进程里直接拒绝启动。
+- 合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
+
+自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。
+
+### 业务表迁移
+
+账户表由 `SeaOrmAccountService::migrate` 建出，订单这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration`（同时开启某个 `seaorm-*` 数据库 feature）再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做：
+
+```rust
+use kxed::plugins::seaorm::sea_orm::Schema;
+use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
+use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
+
+pub struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateOrders)]
+    }
+}
+
+struct CreateOrders;
+
+impl MigrationName for CreateOrders {
+    fn name(&self) -> &str {
+        "m20261005_000001_create_orders"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateOrders {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(order::Entity)).await
+    }
+}
+```
+
+多个进程同时启动时迁移要串行：
+
+| 数据库 | 串行化方式 |
+|---|---|
+| SQLite 文件库 | 迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录 |
+| PostgreSQL、MySQL、TiDB | 应用用 advisory lock，或在部署前跑一次性的迁移任务 |
+
+迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数（含归还检查与语句期限，不含健康探测与 graceful close），并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。fly-tenant 的 `src/db/` 在同一个 IMMEDIATE 事务里依次执行 `SeaOrmAccountService::migrate` 与 `Migrator::up`。
+
+## 下一步
+
+| 接下来要做的事 | 读这一份 |
+|---|---|
+| 登录态、可撤销 token、session 与 JWT 的边界，撤销合同 | [`AUTH.md`](AUTH.md) |
+| Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
+| N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
+| 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
+| 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |

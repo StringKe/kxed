@@ -81,7 +81,7 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时是 X-Forwarded-For 的最右一项（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
