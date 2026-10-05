@@ -4,18 +4,23 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[dispatch]
-async fn add_one(x: u32) -> std::result::Result<u32, AppErr> {
+async fn add_one(_ctx: &kxed::AppCtx, x: u32) -> std::result::Result<u32, AppErr> {
     Ok(x + 1)
 }
 
 /// 参数名与公开入口内部的局部绑定同名时，编码的必须仍是业务参数。
 #[dispatch]
-async fn move_unit(route: u32, deadline: u64, payload: u8) -> std::result::Result<u64, AppErr> {
+async fn move_unit(
+    _ctx: &kxed::AppCtx,
+    route: u32,
+    deadline: u64,
+    payload: u8,
+) -> std::result::Result<u64, AppErr> {
     Ok(u64::from(route) * 100 + deadline * 10 + u64::from(payload))
 }
 
 #[dispatch]
-async fn explode(fuse: u32) -> std::result::Result<u32, AppErr> {
+async fn explode(_ctx: &kxed::AppCtx, fuse: u32) -> std::result::Result<u32, AppErr> {
     if fuse > 0 {
         panic!("dispatch fuse {fuse}");
     }

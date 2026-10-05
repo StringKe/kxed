@@ -22,12 +22,12 @@ const PANIC_KIND: u16 = 64122;
 const PANIC_IDENTITY: &str = concat!(module_path!(), "::", "panic_dispatch");
 
 #[dispatch(kind = 64121, version = 3)]
-async fn echo_dispatch(value: u32) -> Result<u32, AppErr> {
+async fn echo_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 
 #[dispatch(kind = 64122)]
-async fn panic_dispatch(value: u32) -> Result<u32, AppErr> {
+async fn panic_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     panic!("remote dispatch fuse {value}");
 }
 

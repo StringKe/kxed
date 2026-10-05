@@ -15,7 +15,7 @@ pub(crate) struct Quote {
 
 /// 只读计算，重复执行没有副作用，调用方遇到超时也可以重发。
 #[dispatch]
-pub(crate) async fn quote(sku: String, quantity: u32) -> Result<Quote, QuoteError> {
+pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Quote, QuoteError> {
     if quantity == 0 || quantity > MAX_QUANTITY {
         return Err(QuoteError::InvalidQuantity { max: MAX_QUANTITY });
     }

@@ -133,7 +133,7 @@ impl NormalTask for ordered::TaskBa {
 }
 
 #[dispatch(identity = "contract.dispatch", version = 3)]
-async fn contract_dispatch(value: u32, ctx: AppCtx) -> std::result::Result<u32, AppErr> {
+async fn contract_dispatch(ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
     let _ = ctx.state::<u32>();
     Ok(value)
 }

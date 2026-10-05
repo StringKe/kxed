@@ -94,7 +94,7 @@ fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static st
 }
 
 #[dispatch]
-async fn calculate(value: u32) -> Result<u32, AppErr> {
+async fn calculate(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 

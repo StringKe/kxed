@@ -23,18 +23,26 @@ fn flattened() -> Flattened {
 }
 
 #[dispatch]
-async fn caller_actor() -> std::result::Result<(String, Option<String>), StructuredDispatchError> {
+async fn caller_actor(
+    _ctx: &AppCtx,
+) -> std::result::Result<(String, Option<String>), StructuredDispatchError> {
     let actor = current_actor();
     Ok((actor.actor_type().to_owned(), actor.id().map(str::to_owned)))
 }
 
 #[dispatch]
-async fn sized_argument(payload: Vec<u8>) -> std::result::Result<usize, StructuredDispatchError> {
+async fn sized_argument(
+    _ctx: &AppCtx,
+    payload: Vec<u8>,
+) -> std::result::Result<usize, StructuredDispatchError> {
     Ok(payload.len())
 }
 
 #[dispatch]
-async fn sized_reply(len: usize) -> std::result::Result<Vec<u8>, StructuredDispatchError> {
+async fn sized_reply(
+    _ctx: &AppCtx,
+    len: usize,
+) -> std::result::Result<Vec<u8>, StructuredDispatchError> {
     Ok(vec![0; len])
 }
 
@@ -42,20 +50,24 @@ static OVERSIZED_ARGUMENT_CALLS: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 
 #[dispatch]
-async fn counted_argument(payload: Vec<u8>) -> std::result::Result<usize, StructuredDispatchError> {
+async fn counted_argument(
+    _ctx: &AppCtx,
+    payload: Vec<u8>,
+) -> std::result::Result<usize, StructuredDispatchError> {
     OVERSIZED_ARGUMENT_CALLS.fetch_add(1, Ordering::Relaxed);
     Ok(payload.len())
 }
 
 #[dispatch]
 async fn flattened_argument(
+    _ctx: &AppCtx,
     value: Flattened,
 ) -> std::result::Result<usize, StructuredDispatchError> {
     Ok(value.extra.len())
 }
 
 #[dispatch]
-async fn flattened_reply() -> std::result::Result<Flattened, StructuredDispatchError> {
+async fn flattened_reply(_ctx: &AppCtx) -> std::result::Result<Flattened, StructuredDispatchError> {
     Ok(flattened())
 }
 
@@ -63,12 +75,15 @@ async fn flattened_reply() -> std::result::Result<Flattened, StructuredDispatchE
 type JsonDocument = serde_json::Value;
 
 #[dispatch]
-async fn json_reply() -> std::result::Result<JsonDocument, StructuredDispatchError> {
+async fn json_reply(_ctx: &AppCtx) -> std::result::Result<JsonDocument, StructuredDispatchError> {
     Ok(serde_json::json!({ "a": 1 }))
 }
 
 #[dispatch]
-async fn json_argument(value: JsonDocument) -> std::result::Result<bool, StructuredDispatchError> {
+async fn json_argument(
+    _ctx: &AppCtx,
+    value: JsonDocument,
+) -> std::result::Result<bool, StructuredDispatchError> {
     Ok(value.is_object())
 }
 
@@ -99,19 +114,22 @@ impl<'de> serde::Deserialize<'de> for PanicOnEncode {
 }
 
 #[dispatch]
-async fn panicking_handler() -> std::result::Result<u8, StructuredDispatchError> {
+async fn panicking_handler(_ctx: &AppCtx) -> std::result::Result<u8, StructuredDispatchError> {
     panic!("dispatch handler panic")
 }
 
 #[dispatch]
 async fn panicking_argument(
+    _ctx: &AppCtx,
     value: PanicOnDecode,
 ) -> std::result::Result<u8, StructuredDispatchError> {
     Ok(value.0)
 }
 
 #[dispatch]
-async fn panicking_reply() -> std::result::Result<PanicOnEncode, StructuredDispatchError> {
+async fn panicking_reply(
+    _ctx: &AppCtx,
+) -> std::result::Result<PanicOnEncode, StructuredDispatchError> {
     Ok(PanicOnEncode)
 }
 

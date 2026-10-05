@@ -5,9 +5,10 @@ use crate::support::facade_path;
 use crate::support::shape::{fingerprint, return_text, type_text};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
-use quote::{format_ident, quote};
-use signature::{classify, is_app_ctx, CALLER_CTX};
+use quote::{format_ident, quote, quote_spanned};
+use signature::classify;
 use syn::ext::IdentExt;
+use syn::spanned::Spanned;
 use syn::{parse_macro_input, FnArg, ItemFn, Pat};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -66,12 +67,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         .collect();
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
-    let caller = format_ident!("{CALLER_CTX}");
     let mut public_sig = sig.clone();
-    public_sig.inputs = std::mem::take(&mut public_sig.inputs)
-        .into_iter()
-        .filter(|argument| !matches!(argument, FnArg::Typed(typed) if is_app_ctx(&typed.ty)))
-        .collect();
     for argument in &mut public_sig.inputs {
         if let FnArg::Typed(argument) = argument {
             if let Pat::Ident(binding) = &mut *argument.pat {
@@ -80,9 +76,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
     }
-    public_sig
-        .inputs
-        .insert(0, syn::parse_quote!(#caller: &#kxed::AppCtx));
+    let caller = &signature.ctx;
+    // 别名与完整路径都能通过；类型不对时错误落在首参类型上。
+    let caller_check = quote_spanned! {signature.ctx_ty.span()=>
+        let __kxed_caller: &#kxed::AppCtx = #caller;
+    };
 
     let arg_names: Vec<&syn::Ident> = signature.wire.iter().map(|(ident, _)| ident).collect();
     let arg_ty = match signature.wire.as_slice() {
@@ -98,20 +96,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         [single] => (quote! { #single }, quote! { #single }),
         names => (quote! { (#(#names),*) }, quote! { (#(#names),*) }),
     };
-    let call_args = &signature.call_args;
+    // handler 拿到的是执行进程的上下文，不带调用方的 request scope：本机执行与远端执行看到的相同。
     let remote_call = quote! {{
         let #decoded_pattern = decoded;
-        #local_name(#(#call_args),*).await
+        #local_name(&__kxed_app, #(#arg_names),*).await
     }};
-    // handler 拿到的是执行进程的上下文，不带调用方的 request scope：本机执行与远端执行看到的相同。
-    let (ctx_remote, local_state, ctx_local) = match &signature.ctx {
-        Some(ctx) => (
-            quote! { let #ctx = __kxed_app; },
-            quote! { let __kxed_state = #caller.app_state(); },
-            quote! { let #ctx = #kxed::AppCtx::new(__kxed_state); },
-        ),
-        None => (quote! { let _ = __kxed_app; }, quote! {}, quote! {}),
-    };
     // 本机执行不构造信封，但参数与应答仍经 postcard 往返，帧上限和操作者作用域与远端相同。
     let expanded = quote! {
         const #kind_const: u16 = #kind;
@@ -123,7 +112,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             Box::pin(async move {
                 let decoded = #kxed::postcard_from::<#arg_ty>(&bytes)
                     .ok_or_else(|| #kxed::AskHandlerError::from(#kxed::Bytes::from_static(b"decode")))?;
-                #ctx_remote
                 let reply = match #remote_call {
                     Ok(value) => #kxed::DispatchReply::Ok(value),
                     Err(error) => #kxed::DispatchReply::BusinessErr(error),
@@ -149,16 +137,17 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         #(#public_attrs)*
         #vis #public_sig {
-            let __kxed_route = match #kxed::dispatch_route(#caller) {
+            #caller_check
+            let __kxed_route = match #kxed::dispatch_route(__kxed_caller) {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
             let __kxed_deadline = __kxed_route.deadline();
             if __kxed_route.is_local() {
-                #local_state
+                let __kxed_state = __kxed_caller.app_state();
                 #[allow(unused_variables)]
                 let __kxed_call = move |decoded: #arg_ty| async move {
-                    #ctx_local
+                    let __kxed_app = #kxed::AppCtx::new(__kxed_state);
                     #remote_call
                 };
                 return #kxed::dispatch_local_until(__kxed_route, #identity_const, #version_const, &#payload_expr, __kxed_deadline, __kxed_call).await;

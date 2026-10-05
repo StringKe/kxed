@@ -1,5 +1,0 @@
-error: #[dispatch] reserves the argument name `app` for the caller's &AppCtx; rename this argument
- --> tests/ui/fail/dispatch_reserved_app.rs:4:16
-  |
-4 | async fn price(app: u32) -> std::result::Result<u32, AppErr> {
-  |                ^^^

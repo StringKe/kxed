@@ -37,12 +37,12 @@ impl NormalTask for Work {
 }
 
 #[dispatch]
-async fn add(left: u32, right: u32) -> std::result::Result<u32, AppErr> {
+async fn add(_ctx: &AppCtx, left: u32, right: u32) -> std::result::Result<u32, AppErr> {
     Ok(left + right)
 }
 
 #[dispatch]
-async fn scale(value: u32, ctx: AppCtx) -> std::result::Result<u32, AppErr> {
+async fn scale(ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
     let factor = ctx.state::<u32>().map_or(1, |factor| *factor);
     Ok(value * factor)
 }

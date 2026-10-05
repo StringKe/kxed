@@ -39,7 +39,7 @@ impl NormalTask for DrainAffineTask {
 
 /// 本机执行时稍作停顿，让并发调用抬高本机负载，选路才会把一部分调用派给对端。
 #[kxed::dispatch(kind = 64142)]
-async fn drain_probe(value: u32) -> Result<u32, AppErr> {
+async fn drain_probe(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     tokio::time::sleep(Duration::from_millis(30)).await;
     Ok(value + 1)
 }

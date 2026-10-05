@@ -19,7 +19,7 @@ const DISPATCH_IDENTITY: &str = concat!(module_path!(), "::", "stalled_dispatch"
 const SILENT_ASK_DEADLINE: Duration = Duration::from_secs(60);
 
 #[kxed::dispatch(kind = 63241)]
-async fn stalled_dispatch() -> Result<(), AppErr> {
+async fn stalled_dispatch(_ctx: &kxed::AppCtx) -> Result<(), AppErr> {
     enter(Phase::Dispatch);
     std::future::pending().await
 }

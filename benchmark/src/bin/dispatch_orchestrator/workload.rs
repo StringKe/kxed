@@ -10,7 +10,7 @@ const KIND: u16 = 64_130;
 const IDENTITY: &str = concat!(module_path!(), "::calculate");
 
 #[dispatch(kind = 64130)]
-async fn calculate(work: Work) -> Result<Answer, AppErr> {
+async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {
     Ok(compute(work).await)
 }
 

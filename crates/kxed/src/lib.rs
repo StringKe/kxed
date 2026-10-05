@@ -44,7 +44,7 @@ pub use kxed_core::{
     config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
     ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, FailureClass,
     Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
-    RequestContext, Secret, SecretString, WsRoutes,
+    RequestContext, Retried, Secret, SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -100,7 +100,7 @@ use std::time::Instant;
 pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
-/// 以调用方 `&AppCtx` 加业务参数调用被标注的 `async fn` 就是一次 dispatch：`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；handler 声明的 `AppCtx` 由执行进程注入，不带调用方身份。
+/// 被标注的 `async fn` 首参是 `&AppCtx`，调用它就是一次 dispatch：调用方传自己的上下文选路，`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；函数体内首参是执行进程的上下文，不带调用方身份。
 /// # Errors
 /// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
 /// ```no_run
@@ -120,7 +120,7 @@ pub use kxed_fabric::{Reject, Uid};
 /// }
 ///
 /// #[dispatch]
-/// async fn review(text: String) -> Result<usize, ReviewError> {
+/// async fn review(_ctx: &AppCtx, text: String) -> Result<usize, ReviewError> {
 ///     match text.split_whitespace().find(|word| *word == "spam") {
 ///         Some(word) => Err(ReviewError::Blocked(word.to_owned())),
 ///         None => Ok(text.split_whitespace().count()),

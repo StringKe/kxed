@@ -18,7 +18,10 @@ impl Drop for PanicsOnDrop {
 }
 
 #[dispatch]
-async fn abandoned_dispatch(value: u32) -> std::result::Result<u32, StructuredDispatchError> {
+async fn abandoned_dispatch(
+    _ctx: &AppCtx,
+    value: u32,
+) -> std::result::Result<u32, StructuredDispatchError> {
     let _state = PanicsOnDrop;
     ENTERED.fetch_add(1, Ordering::SeqCst);
     std::future::pending::<()>().await;

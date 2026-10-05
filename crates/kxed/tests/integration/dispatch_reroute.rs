@@ -17,7 +17,7 @@ use std::time::Duration;
 const REROUTE_KIND: u16 = 64131;
 
 #[dispatch(kind = 64131)]
-async fn reroute_probe(value: u32) -> Result<u32, AppErr> {
+async fn reroute_probe(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 

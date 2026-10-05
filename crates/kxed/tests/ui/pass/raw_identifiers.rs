@@ -7,7 +7,7 @@ struct Matched {
 
 /// 关键字函数名只能写成 raw identifier，宏派生的内部名必须去掉 `r#` 前缀。
 #[dispatch]
-async fn r#type(value: u32) -> std::result::Result<u32, AppErr> {
+async fn r#type(_ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
     Ok(value)
 }
 

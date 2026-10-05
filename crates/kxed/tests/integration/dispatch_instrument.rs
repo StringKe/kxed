@@ -33,19 +33,19 @@ impl Subscriber for SpanNames {
 
 #[dispatch]
 #[tracing::instrument]
-async fn load_user(id: u64) -> std::result::Result<u64, AppErr> {
+async fn load_user(_ctx: &kxed::AppCtx, id: u64) -> std::result::Result<u64, AppErr> {
     Ok(id + 1)
 }
 
 #[dispatch]
 #[tracing::instrument(skip(id), level = "info")]
-async fn load_order(id: u64) -> std::result::Result<u64, AppErr> {
+async fn load_order(_ctx: &kxed::AppCtx, id: u64) -> std::result::Result<u64, AppErr> {
     Ok(id + 2)
 }
 
 #[dispatch]
 #[tracing::instrument(name = "explicit_span")]
-async fn load_named(id: u64) -> std::result::Result<u64, AppErr> {
+async fn load_named(_ctx: &kxed::AppCtx, id: u64) -> std::result::Result<u64, AppErr> {
     Ok(id + 3)
 }
 

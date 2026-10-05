@@ -87,7 +87,7 @@ fn explode(fuse: bool) -> &'static str {
 }
 
 #[dispatch]
-async fn dispatch_explode(fuse: bool) -> std::result::Result<u32, AppErr> {
+async fn dispatch_explode(_ctx: &kxed::AppCtx, fuse: bool) -> std::result::Result<u32, AppErr> {
     explode(fuse);
     Ok(0)
 }

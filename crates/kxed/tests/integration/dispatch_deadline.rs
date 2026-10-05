@@ -17,7 +17,7 @@ const KIND: u16 = 64_125;
 const IDENTITY: &str = concat!(module_path!(), "::", "controlled_dispatch");
 
 #[dispatch(kind = 64_125)]
-async fn controlled_dispatch(id: u8, wait: bool) -> Result<(), AppErr> {
+async fn controlled_dispatch(_ctx: &kxed::AppCtx, id: u8, wait: bool) -> Result<(), AppErr> {
     let observed = &OBSERVED[usize::from(id)];
     if wait {
         observed.started.notify_one();

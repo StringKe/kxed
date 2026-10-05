@@ -24,13 +24,13 @@ struct Import {
 }
 
 #[dispatch]
-async fn store(document: serde_json::Value) -> std::result::Result<(), AppErr> {
+async fn store(_ctx: &AppCtx, document: serde_json::Value) -> std::result::Result<(), AppErr> {
     let _ = document;
     Ok(())
 }
 
 #[dispatch]
-async fn load() -> std::result::Result<Vec<serde_json::value::Value>, AppErr> {
+async fn load(_ctx: &AppCtx) -> std::result::Result<Vec<serde_json::value::Value>, AppErr> {
     Ok(Vec::new())
 }
 

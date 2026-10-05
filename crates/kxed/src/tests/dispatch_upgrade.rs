@@ -6,7 +6,10 @@ use kxed_fabric::AskHandlerError;
 use std::sync::atomic::AtomicUsize;
 
 #[dispatch]
-async fn upgraded_dispatch(value: u32) -> std::result::Result<u32, StructuredDispatchError> {
+async fn upgraded_dispatch(
+    _ctx: &AppCtx,
+    value: u32,
+) -> std::result::Result<u32, StructuredDispatchError> {
     Ok(value + 1)
 }
 

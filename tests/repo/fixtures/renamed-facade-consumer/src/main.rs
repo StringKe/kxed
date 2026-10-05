@@ -37,12 +37,12 @@ impl NormalTask for Work {
 }
 
 #[dispatch]
-async fn add_one(value: u32) -> Result<u32, AppErr> {
+async fn add_one(_ctx: &AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
 
 #[dispatch]
-async fn add_with_state(value: u32, ctx: AppCtx) -> Result<u32, AppErr> {
+async fn add_with_state(ctx: &AppCtx, value: u32) -> Result<u32, AppErr> {
     let present = ctx.state::<TaskService>().is_some();
     Ok(value + u32::from(present))
 }

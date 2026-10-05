@@ -10,7 +10,7 @@ struct Echo {
 }
 
 #[dispatch(kind = 64131)]
-async fn s15_echo(echo: Echo) -> Result<Echo, AppErr> {
+async fn s15_echo(_ctx: &AppCtx, echo: Echo) -> Result<Echo, AppErr> {
     Ok(echo)
 }
 

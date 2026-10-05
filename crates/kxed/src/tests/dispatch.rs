@@ -18,6 +18,7 @@ impl From<DispatchError> for StructuredDispatchError {
 
 #[dispatch]
 async fn structured_dispatch(
+    _ctx: &AppCtx,
     payload: Vec<u8>,
     fail: bool,
 ) -> std::result::Result<usize, StructuredDispatchError> {
@@ -32,7 +33,10 @@ async fn structured_dispatch(
 }
 
 #[dispatch]
-async fn mapped_dispatch(value: u32) -> std::result::Result<u32, StructuredDispatchError> {
+async fn mapped_dispatch(
+    _ctx: &AppCtx,
+    value: u32,
+) -> std::result::Result<u32, StructuredDispatchError> {
     Ok(value * 2)
 }
 
@@ -41,7 +45,10 @@ async fn mapped_dispatch(value: u32) -> std::result::Result<u32, StructuredDispa
 const PINNED_DISPATCH_KIND: u16 = 60_001;
 
 #[dispatch(kind = 60_001)]
-async fn pinned_dispatch(value: u32) -> std::result::Result<u32, StructuredDispatchError> {
+async fn pinned_dispatch(
+    _ctx: &AppCtx,
+    value: u32,
+) -> std::result::Result<u32, StructuredDispatchError> {
     Ok(value + 1)
 }
 
@@ -56,14 +63,14 @@ impl Drop for LocalDispatchDrop {
 }
 
 #[dispatch]
-async fn blocked_dispatch() -> std::result::Result<(), StructuredDispatchError> {
+async fn blocked_dispatch(_ctx: &AppCtx) -> std::result::Result<(), StructuredDispatchError> {
     let _drop = LocalDispatchDrop;
     std::future::pending().await
 }
 
 #[dispatch]
 async fn handler_identity(
-    ctx: AppCtx,
+    ctx: &AppCtx,
     probe: u8,
 ) -> std::result::Result<(u8, bool), StructuredDispatchError> {
     Ok((probe, ctx.identity().is_none()))

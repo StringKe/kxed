@@ -19,11 +19,11 @@
 
 ### 1. 声明函数
 
-`src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。参数和返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`：
+`src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。首参是上下文 `&AppCtx`：调用方写 `quote(&ctx, sku, quantity)`，用自己的上下文选路；函数体内它是执行进程的上下文，不带调用方的请求身份。其余参数和返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`：
 
 ```rust
 #[dispatch]
-pub(crate) async fn quote(sku: String, quantity: u32) -> Result<Quote, QuoteError> {
+pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Quote, QuoteError> {
     // 查价目表，数量超限返回 InvalidQuantity，未知商品返回 UnknownSku
 }
 ```

@@ -143,6 +143,15 @@ impl AppCtx {
     }
 }
 
+/// `#[tracing::instrument]` 记录全部参数，`#[dispatch]` 首参是 `&AppCtx`，只输出是否带 request scope。
+impl std::fmt::Debug for AppCtx {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppCtx")
+            .field("request_scoped", &self.request.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 impl<S> FromRequestParts<S> for AppCtx
 where
     S: Send + Sync,
