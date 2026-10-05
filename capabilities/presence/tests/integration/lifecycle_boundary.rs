@@ -96,7 +96,7 @@ async fn a_second_runtime_on_the_same_fabric_is_refused_and_leaves_the_live_one_
     let managed = PresenceRuntime::managed(fabric.clone()).map(|_| ());
     let standalone = PresenceRuntime::new(fabric.clone()).map(|_| ());
     let frame = ClientFrame::Bytes(Bytes::from_static(b"still-served"));
-    let pushed = presence.push_bytes(&uid, frame.encode().unwrap());
+    let pushed = presence.push_bytes(&uid, frame.encode().unwrap()).await;
     let delivered = receiver.try_recv().ok();
     let owned = !fabric.presence().owners(&uid).is_empty();
     presence.shutdown().await.unwrap();

@@ -53,7 +53,7 @@ pub use kxed_core::{
     config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
     ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, FailureClass,
     Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
-    RequestContext, Retried, Secret, SecretString, WsRoutes,
+    PushError, RequestContext, Retried, Secret, SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]

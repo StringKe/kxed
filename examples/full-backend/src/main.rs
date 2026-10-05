@@ -135,7 +135,8 @@ async fn push_to_user(
             message_type: ServerMessageType::HttpPush,
             text: message.text,
         },
-    )?;
+    )
+    .await?;
     Ok("accepted\n")
 }
 

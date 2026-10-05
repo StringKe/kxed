@@ -3,6 +3,8 @@ use crate::{
     Runtime, Uid,
 };
 use bytes::Bytes;
+use kxed_core::PushError;
+use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -226,14 +228,25 @@ impl Drop for HttpRequestBody {
 /// 推送依赖 facade 的连接 runtime，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
 /// 面向 uid 与 topic 的类型化投递。
 pub trait AppCtxPush {
-    fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject>;
+    /// 推给该 uid 的全部在线连接，N>1 时经 owner 进程转发并等待确认。
+    /// # Errors
+    /// `PushError::Unconfirmed` 表示帧可能已送达，调用方不能自动重发；`Rejected` 表示确定没有送达。
+    fn push<E: Event>(
+        &self,
+        uid: Uid,
+        event: E,
+    ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static;
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
-    fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
-        push_with_runtime(&operational_runtime(self.as_ref())?, &uid, &event)
+    fn push<E: Event>(
+        &self,
+        uid: Uid,
+        event: E,
+    ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static {
+        push_with_runtime(operational_runtime(self.as_ref()), uid, &event)
     }
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {

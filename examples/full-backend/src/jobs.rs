@@ -37,6 +37,7 @@ impl NormalTask for DeliverReport {
                     text: self.report,
                 },
             )
+            .await
             .map_err(|reject| reject.to_string())
     }
 }

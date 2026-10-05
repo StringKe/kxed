@@ -36,6 +36,7 @@ impl NormalTask for Work {
                 Uid(Bytes::from_static(b"compile-user")),
                 Notice { value: self.value },
             )
+            .await
             .map_err(|reject| format!("{reject:?}"))
     }
 }
@@ -132,7 +133,8 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
         ctx.push(
             Uid(Bytes::from_static(b"compile-user")),
             Notice { value: 2 },
-        )?;
+        )
+        .await?;
     }
     socket.leave("compile")?;
     socket.unbind()?;

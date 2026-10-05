@@ -32,6 +32,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     let pushed = ClientFrame::Bytes(Bytes::from_static(&[1, 2, 3]));
     c_presence
         .push_bytes(&uid, pushed.encode().unwrap())
+        .await
         .expect("route from the late-join snapshot");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), receiver.recv())

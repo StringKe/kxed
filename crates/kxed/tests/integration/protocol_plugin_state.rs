@@ -52,7 +52,7 @@ async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
         greeting: greeting.to_owned(),
     };
     if packet.bytes == Bytes::from_static(b"relay") {
-        ctx.push(Uid(Bytes::from_static(TCP_PEER)), relayed)?;
+        ctx.push(Uid(Bytes::from_static(TCP_PEER)), relayed).await?;
     } else if packet.bytes == Bytes::from_static(b"broadcast") {
         ctx.broadcast(TOPIC, relayed)?;
     }

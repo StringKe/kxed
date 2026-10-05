@@ -7,8 +7,8 @@ use crate::types::{
 };
 use bytes::Bytes;
 use kxed_fabric::{
-    ConnId, Dest, FabricHandle, NodeId, Reject, TopicId, Uid, KIND_CONNECTION_PUSH,
-    KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, MAX_PAYLOAD,
+    ConnId, FabricHandle, NodeId, Reject, TopicId, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
+    KIND_PRESENCE_PUT, MAX_PAYLOAD,
 };
 use parking_lot::{Mutex, MutexGuard};
 use std::collections::{HashMap, HashSet};
@@ -236,12 +236,15 @@ impl PresenceRuntime {
         Ok(())
     }
 
-    pub fn push_bytes(&self, uid: &Uid, bytes: Bytes) -> Result<(), Reject> {
+    /// owner 未确认时返回 `Unconfirmed`：帧可能已送达，调用方不能自动重发。
+    pub async fn push_bytes(&self, uid: &Uid, bytes: Bytes) -> Result<(), kxed_core::PushError> {
         if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Closed);
+            return Err(Reject::Closed.into());
         }
         self.fabric
-            .tell(Dest::User(uid.clone()), KIND_CONNECTION_PUSH, bytes)
+            .push_user(uid.clone(), KIND_CONNECTION_PUSH, [0; 16], bytes)
+            .await
+            .map_err(crate::push_error)
     }
 
     pub fn deliver_local(&self, uid: &Uid, frame: ClientFrame) -> Result<(), Reject> {

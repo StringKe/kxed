@@ -3,7 +3,10 @@ use super::*;
 pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
-            if app.push(Uid(Bytes::from_static(uid)), Notice { value: 9 }) == Err(Reject::NoRoute) {
+            let pushed = app
+                .push(Uid(Bytes::from_static(uid)), Notice { value: 9 })
+                .await;
+            if pushed == Err(kxed::PushError::Rejected(Reject::NoRoute)) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

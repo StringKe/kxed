@@ -105,6 +105,7 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         MAX_UDP_PAYLOAD
     );
     app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), maximum)
+        .await
         .expect("typed UDP push at portable maximum");
     #[cfg(target_os = "linux")]
     {
@@ -125,8 +126,9 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         MAX_UDP_PAYLOAD + 1
     );
     assert_eq!(
-        app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), oversized),
-        Err(Reject::TooLarge)
+        app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), oversized)
+            .await,
+        Err(kxed::PushError::Rejected(Reject::TooLarge))
     );
     running.shutdown().await.expect("UDP boundary shutdown");
 }

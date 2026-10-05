@@ -1,7 +1,7 @@
 use super::support::{connect, payload, read_frame, runtime_config, text, write_frame, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use bytes::Bytes;
-use kxed::{event, App, AppErr, ConnCtx, Reject, Tcp, Uid};
+use kxed::{event, App, AppErr, ConnCtx, PushError, Reject, Tcp, Uid};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -52,7 +52,7 @@ async fn serve(mut tcp: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
                 Ok(()) => Bytes::from_static(BOUND),
                 Err(error) => Bytes::from(format!("bind {error}")),
             },
-            Some(&PUSH) => push(&ctx, frame.slice(1..)),
+            Some(&PUSH) => push(&ctx, frame.slice(1..)).await,
             _ => Bytes::from_static(b"unknown frame"),
         };
         if tcp.send_bytes(reply).is_err() {
@@ -63,7 +63,7 @@ async fn serve(mut tcp: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
 }
 
 /// push 帧体为 1 字节 uid 长度、uid、事件 payload；应答 1 字节状态，其他拒绝附带原因文本。
-fn push(ctx: &ConnCtx, body: Bytes) -> Bytes {
+async fn push(ctx: &ConnCtx, body: Bytes) -> Bytes {
     let Some(&len) = body.first() else {
         return Bytes::from_static(b"\x02empty push frame");
     };
@@ -74,9 +74,9 @@ fn push(ctx: &ConnCtx, body: Bytes) -> Bytes {
     let event = SurfacePush {
         payload: body[1 + len..].to_vec(),
     };
-    match ctx.push(Uid(body.slice(1..1 + len)), event) {
+    match ctx.push(Uid(body.slice(1..1 + len)), event).await {
         Ok(()) => Bytes::from_static(&[PUSHED]),
-        Err(Reject::Busy) => Bytes::from_static(&[BUSY]),
+        Err(PushError::Rejected(Reject::Busy)) => Bytes::from_static(&[BUSY]),
         Err(error) => Bytes::from(format!("\x02push {error}")),
     }
 }

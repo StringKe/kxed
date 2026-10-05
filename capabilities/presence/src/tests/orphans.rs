@@ -113,6 +113,7 @@ async fn orphan_reclaim_only_rechecks_uids_displaced_from_a_live_local_connectio
     let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-reclaim"));
     b_presence
         .push_bytes(&contested, pushed.encode().unwrap())
+        .await
         .expect("push to the reclaimed connection");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())

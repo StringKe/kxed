@@ -77,11 +77,14 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .unwrap();
     assert_eq!(read_frame(&mut stream).await, b"ready");
     let context = running.app().clone();
-    let pushed = context.push(Uid(Bytes::from_static(UID)), InvalidEvent { value: 2 });
+    let pushed = context
+        .push(Uid(Bytes::from_static(UID)), InvalidEvent { value: 2 })
+        .await;
     let broadcast = context.broadcast(TOPIC, InvalidEvent { value: 3 });
     let absent = tokio::time::timeout(Duration::from_millis(30), stream.read_u32_le()).await;
     context
         .push(Uid(Bytes::from_static(UID)), ValidEvent { value: 4 })
+        .await
         .unwrap();
     assert_eq!(read_frame(&mut stream).await, vec![4]);
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -97,7 +100,7 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         absent.is_err(),
         "an invalid Event reached the TCP connection"
     );
-    assert_eq!(pushed, Err(Reject::Encode));
+    assert_eq!(pushed, Err(kxed::PushError::Rejected(Reject::Encode)));
     assert_eq!(broadcast, Err(Reject::Encode));
     assert_eq!(
         &packet[..length],

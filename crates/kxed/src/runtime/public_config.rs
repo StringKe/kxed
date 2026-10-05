@@ -42,6 +42,13 @@ impl RuntimeConfig {
         inner.capabilities = process_capabilities(&server, &tasks);
         let mut server = ServerBindings::try_from(server.as_ref())?;
         server.limits.dispatch_timeout = dispatch.timeout();
+        if !inner.seeds.is_empty() {
+            server.limits.dispatch_expected_nodes = repository
+                .get::<Option<u16>>("fabric.placement.expected_nodes")
+                .ok()
+                .flatten()
+                .map_or(0, usize::from);
+        }
         server.serve.static_mounts = repository.section::<StaticFilesSection>()?.mounts()?;
         repository.section::<crate::telemetry::TelemetrySection>()?;
         Ok(Self {

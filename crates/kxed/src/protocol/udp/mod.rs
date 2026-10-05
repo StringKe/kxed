@@ -74,8 +74,8 @@ impl UdpCtx {
         &self.app
     }
 
-    pub fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
-        crate::push_with_runtime(&self.runtime()?, &uid, &event)
+    pub async fn push<E: Event>(&self, uid: Uid, event: E) -> Result<(), kxed_core::PushError> {
+        crate::push_with_runtime(self.runtime(), uid, &event).await
     }
 
     pub fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {

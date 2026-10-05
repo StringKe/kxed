@@ -114,8 +114,10 @@ async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_
     );
 
     app.push(Uid(Bytes::from_static(UID)), first::Same { first: 21 })
+        .await
         .expect("push first");
     app.push(Uid(Bytes::from_static(UID)), second::Same { second: 22 })
+        .await
         .expect("push second");
     assert_wire(next_json(&mut socket).await, "Same", json!({ "first": 21 }));
     assert_wire(

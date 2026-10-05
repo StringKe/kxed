@@ -88,7 +88,16 @@ impl DispatchRemoteError {
 #[doc(hidden)]
 pub fn dispatch_route(ctx: &AppCtx) -> std::result::Result<DispatchRoute, DispatchError> {
     let runtime = crate::context::operational_runtime(ctx).map_err(dispatch_error_from_reject)?;
+    if !membership_formed(&runtime) {
+        return Err(DispatchError::Unavailable);
+    }
     reserve_route(runtime, &[]).map_err(dispatch_error_from_reject)
+}
+
+/// 集群未达声明规模时选路只看到部分成员，调用会集中压到先起的进程上；以可重试的 503 拒绝。
+fn membership_formed(runtime: &Runtime) -> bool {
+    let expected = runtime.limits.dispatch_expected_nodes;
+    expected <= 1 || runtime.fabric.live_nodes().len() >= expected
 }
 
 /// 候选集只含接纳新工作的节点；一个都没有而本机仍能执行时回落本机，

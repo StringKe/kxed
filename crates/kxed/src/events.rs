@@ -5,6 +5,7 @@ use crate::{
     Runtime, TopicFanout, TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
 };
 use axum::extract::ws::Utf8Bytes;
+use kxed_core::PushError;
 use kxed_presence::{FrameJsonError, FrameSendError, FrameSink};
 use std::sync::Arc;
 
@@ -96,20 +97,29 @@ fn map_event_json_error(error: EventJsonError) -> FrameJsonError {
     }
 }
 
+/// 编码在返回的 future 之外完成：future 只持有 runtime 与已编码的帧，不借用调用方的事件。
 pub(crate) fn push_with_runtime<E: Event>(
-    runtime: &Arc<Runtime>,
-    uid: &Uid,
+    runtime: std::result::Result<Arc<Runtime>, Reject>,
+    uid: Uid,
     event: &E,
-) -> std::result::Result<(), Reject> {
-    if !runtime.is_operational() {
-        return Err(Reject::Closed);
+) -> impl std::future::Future<Output = std::result::Result<(), PushError>> + Send + 'static {
+    let prepared = runtime.and_then(|runtime| {
+        if !runtime.is_operational() {
+            return Err(Reject::Closed);
+        }
+        let ClientFrame::Event { codec, body, .. } = event_frame(event)? else {
+            unreachable!();
+        };
+        Ok((runtime, codec, body))
+    });
+    async move {
+        let (runtime, codec, body) = prepared?;
+        runtime
+            .fabric
+            .push_user(uid, KIND_CONNECTION_EVENT, codec, body)
+            .await
+            .map_err(kxed_presence::push_error)
     }
-    let ClientFrame::Event { codec, body, .. } = event_frame(event)? else {
-        unreachable!();
-    };
-    runtime
-        .fabric
-        .tell_tagged(Dest::User(uid.clone()), KIND_CONNECTION_EVENT, codec, body)
 }
 
 pub(crate) fn broadcast_with_runtime<E: Event>(

@@ -96,14 +96,16 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     assert_eq!(EVENT_HITS.load(Ordering::Acquire), hit);
 
     app.push(Uid(Bytes::from_static(UID)), exact.clone())
+        .await
         .expect("64KiB Event push");
     assert_eq!(
         read_frame(&mut stream).await.len(),
         kxed::limits::MAX_TCP_PAYLOAD
     );
     assert_eq!(
-        app.push(Uid(Bytes::from_static(UID)), oversized.clone()),
-        Err(Reject::TooLarge)
+        app.push(Uid(Bytes::from_static(UID)), oversized.clone())
+            .await,
+        Err(kxed::PushError::Rejected(Reject::TooLarge))
     );
     assert_no_frame(&mut stream).await;
 

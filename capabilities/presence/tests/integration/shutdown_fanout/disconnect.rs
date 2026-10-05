@@ -48,6 +48,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
     healthy
         .presence
         .push_bytes(&uid, before.encode().unwrap())
+        .await
         .unwrap();
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(1), source_receiver.recv())
@@ -118,7 +119,10 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
     })
     .await;
     let frame = ClientFrame::Bytes(Bytes::from_static(b"after tcp recovery"));
-    let push = healthy.presence.push_bytes(&uid, frame.encode().unwrap());
+    let push = healthy
+        .presence
+        .push_bytes(&uid, frame.encode().unwrap())
+        .await;
     let delivered = tokio::time::timeout(Duration::from_millis(200), receiver.recv()).await;
     for peer in peers {
         peer.presence.shutdown().await.unwrap();

@@ -66,9 +66,9 @@ impl ConnCtx {
         self.inner.send_text(text.into())
     }
 
-    pub fn push<E: Event>(&self, uid: Uid, event: E) -> Result<(), Reject> {
-        let runtime = self.inner.runtime.upgrade().ok_or(Reject::Closed)?;
-        crate::push_with_runtime(&runtime, &uid, &event)
+    pub async fn push<E: Event>(&self, uid: Uid, event: E) -> Result<(), kxed_core::PushError> {
+        let runtime = self.inner.runtime.upgrade().ok_or(Reject::Closed);
+        crate::push_with_runtime(runtime, uid, &event).await
     }
 
     pub fn broadcast<E: Event>(&self, topic: &str, event: E) -> Result<(), Reject> {

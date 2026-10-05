@@ -187,6 +187,7 @@ impl TryFrom<&ServerSection> for ServerBindings {
                 MAX_UDP_BINDING_LIMIT,
             )?,
             dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
+            dispatch_expected_nodes: 0,
         };
         Ok(Self {
             http: config_addr("server.http.bind", &config.http.bind)?,

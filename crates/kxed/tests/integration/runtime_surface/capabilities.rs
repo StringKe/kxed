@@ -104,8 +104,10 @@ async fn connection_context_does_not_cross_app_lifetimes() {
         .await
         .expect("second app");
     assert_eq!(
-        old_context.push(Uid(Bytes::from_static(b"next-app")), Notice { value: 10 }),
-        Err(Reject::Closed)
+        old_context
+            .push(Uid(Bytes::from_static(b"next-app")), Notice { value: 10 })
+            .await,
+        Err(kxed::PushError::Rejected(Reject::Closed))
     );
     second.shutdown().await.expect("second shutdown");
 }

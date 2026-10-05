@@ -63,6 +63,7 @@ async fn a_rejecting_peer_cannot_cancel_cleanup_on_a_recovering_peer() {
     healthy
         .presence
         .push_bytes(&uid, before.encode().unwrap())
+        .await
         .unwrap();
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(1), source_receiver.recv())
@@ -95,7 +96,10 @@ async fn a_rejecting_peer_cannot_cancel_cleanup_on_a_recovering_peer() {
     .await;
     let stale_owner = owns(&healthy, &uid, owner);
     let after = ClientFrame::Bytes(Bytes::from_static(b"after shutdown"));
-    let push = healthy.presence.push_bytes(&uid, after.encode().unwrap());
+    let push = healthy
+        .presence
+        .push_bytes(&uid, after.encode().unwrap())
+        .await;
     let delivered = tokio::time::timeout(Duration::from_millis(200), healthy_receiver.recv()).await;
 
     broken.mailbox.fault(owner, Fault::Open);

@@ -99,6 +99,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     let second = ws.next().await.unwrap().unwrap();
     assert_eq!(second.into_data().as_ref(), &[0xff, 0x00]);
     app.push(Uid(Bytes::from_static(WS_UID)), Notice { value: 4 })
+        .await
         .expect("push websocket");
     let pushed = ws.next().await.unwrap().unwrap();
     let json: serde_json::Value = serde_json::from_str(pushed.to_text().unwrap()).unwrap();
@@ -114,6 +115,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     );
     assert!(read_tcp_frame(&mut tcp_client).await.is_empty());
     app.push(Uid(Bytes::from_static(TCP_UID)), Notice { value: 5 })
+        .await
         .expect("push tcp");
     let pushed = read_tcp_frame(&mut tcp_client).await;
     assert_eq!(
@@ -134,6 +136,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         Notice { value: 3 }
     );
     app.push(Uid(Bytes::from_static(UDP_UID)), Notice { value: 6 })
+        .await
         .expect("push udp");
     let pushed = read_udp(&udp_client).await;
     assert_eq!(

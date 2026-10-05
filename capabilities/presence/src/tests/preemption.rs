@@ -62,6 +62,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
     let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-preemption"));
     a_presence
         .push_bytes(&uid, pushed.encode().unwrap())
+        .await
         .expect("push from the process that used to own the uid");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), fresh_receiver.recv())
@@ -130,6 +131,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
     let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-the-preemptor-left"));
     b_presence
         .push_bytes(&uid, pushed.encode().unwrap())
+        .await
         .expect("push to the remaining connection");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
@@ -230,6 +232,7 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
     let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-single-login"));
     b_presence
         .push_bytes(&uid, pushed.encode().unwrap())
+        .await
         .expect("push to the surviving connection");
     assert_eq!(
         tokio::time::timeout(Duration::from_secs(2), fresh_receiver.recv())

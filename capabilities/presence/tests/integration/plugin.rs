@@ -40,8 +40,9 @@ async fn public_plugin_owns_service_and_shutdown() {
     assert_eq!(
         service
             .runtime()
-            .push_bytes(&Uid(Bytes::from_static(b"closed")), Bytes::new()),
-        Err(Reject::Closed)
+            .push_bytes(&Uid(Bytes::from_static(b"closed")), Bytes::new())
+            .await,
+        Err(kxed_core::PushError::Rejected(Reject::Closed))
     );
     fabric.shutdown().await;
 }
