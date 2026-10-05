@@ -21,8 +21,7 @@ struct Holder;
 
 #[kxed::resident(
     namespace = "kxed.saturate.holder",
-    call = Touch,
-    reply = Ack,
+    messages = [Touch => Ack],
     error = HolderError,
     max_call = 8,
     max_reply = 8,
@@ -32,6 +31,10 @@ impl kxed::Resident for Holder {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, HolderError> {
         Ok(Holder)
     }
+}
+
+impl kxed::Handles<Touch> for Holder {
+    type Reply = Ack;
 
     async fn handle(&mut self, _call: Touch, _ctx: &ResidentCtx) -> Result<Ack, HolderError> {
         Ok(Ack)

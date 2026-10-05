@@ -1,4 +1,4 @@
-error: #[resident] requires call, reply and error; add call = MyCall, reply = MyReply, error = MyError
+error: #[resident] requires messages and error; add messages = [MyMessage => MyReply], error = MyError
  --> tests/ui/fail/resident_arguments.rs:8:1
   |
 8 | #[resident(max_call = 64, max_reply = 64)]
@@ -9,27 +9,27 @@ error: #[resident] requires call, reply and error; add call = MyCall, reply = My
 error: #[resident] requires max_call and max_reply; add max_call = 16384, max_reply = 16384
   --> tests/ui/fail/resident_arguments.rs:11:1
    |
-11 | #[resident(call = (), reply = (), error = String)]
+11 | #[resident(messages = [u8 => ()], error = String)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error: duplicate #[resident] argument `call`; keep a single `call = ..`
-  --> tests/ui/fail/resident_arguments.rs:14:23
+error: duplicate #[resident] argument `messages`; keep a single `messages = ..`
+  --> tests/ui/fail/resident_arguments.rs:14:35
    |
-14 | #[resident(call = (), call = (), reply = (), error = String, max_call = 64, max_reply = 64)]
-   |                       ^^^^^^^^^
+14 | #[resident(messages = [u8 => ()], messages = [u8 => ()], error = String, max_call = 64, max_reply = 64)]
+   |                                   ^^^^^^^^^^^^^^^^^^^^^
 
-error: unsupported #[resident] argument; expected namespace, call, reply, error, max_call, max_reply, idle, tick, version or kind
+error: unsupported #[resident] argument; expected namespace, messages, error, max_call, max_reply, idle, tick, version or kind
   --> tests/ui/fail/resident_arguments.rs:17:82
    |
-17 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, owner = "x")]
+17 | #[resident(messages = [u8 => ()], error = String, max_call = 64, max_reply = 64, owner = "x")]
    |                                                                                  ^^^^^
 
 error: invalid #[resident] max_call integer; write an unsigned decimal that fits in usize
   --> tests/ui/fail/resident_arguments.rs:20:62
    |
-20 | #[resident(call = (), reply = (), error = String, max_call = -1, max_reply = 64)]
+20 | #[resident(messages = [u8 => ()], error = String, max_call = -1, max_reply = 64)]
    |                                                              ^
 
 error: #[resident] must be applied to `impl Resident for Type { .. }`
@@ -53,5 +53,37 @@ error: #[resident] requires a non-generic impl block; implement Resident for a c
 error: #[resident] version must start at 1; write version = 1 or omit it
   --> tests/ui/fail/resident_arguments.rs:32:92
    |
-32 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, version = 0)]
+32 | #[resident(messages = [u8 => ()], error = String, max_call = 64, max_reply = 64, version = 0)]
    |                                                                                            ^
+
+error: #[resident] takes messages instead of call and reply; use messages = [Message => Reply, ..] and implement Handles<Message>
+  --> tests/ui/fail/resident_arguments.rs:35:12
+   |
+35 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64)]
+   |            ^^^^
+
+error: #[resident] messages must list at least one message; write messages = [Message => Reply]
+  --> tests/ui/fail/resident_arguments.rs:38:1
+   |
+38 | #[resident(messages = [], error = String, max_call = 64, max_reply = 64)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: #[resident] message types must have distinct last path segments; rename one of them
+  --> tests/ui/fail/resident_arguments.rs:41:39
+   |
+41 | #[resident(messages = [a::Ping => (), b::Ping => ()], error = String, max_call = 64, max_reply = 64)]
+   |                                       ^^^^^^^
+
+error: #[resident] message types must be plain type paths without generic arguments
+  --> tests/ui/fail/resident_arguments.rs:44:24
+   |
+44 | #[resident(messages = [Wrapper<u8> => ()], error = String, max_call = 64, max_reply = 64)]
+   |                        ^^^^^^^^^^^
+
+error: #[resident] generates Call, Reply and handle from messages; implement Handles<Message> for each message instead
+  --> tests/ui/fail/resident_arguments.rs:49:14
+   |
+49 |     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, String> {
+   |              ^^^^^^

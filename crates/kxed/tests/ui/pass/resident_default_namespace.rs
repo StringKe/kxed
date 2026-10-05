@@ -10,11 +10,15 @@ pub struct RoomCall;
 #[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
 pub struct RoomReply;
 
-#[resident(call = RoomCall, reply = RoomReply, error = String, max_call = 64, max_reply = 64)]
+#[resident(messages = [RoomCall => RoomReply], error = String, max_call = 64, max_reply = 64)]
 impl Resident for game::Room {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(game::Room)
     }
+}
+
+impl Handles<RoomCall> for game::Room {
+    type Reply = RoomReply;
 
     async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
         Ok(RoomReply)

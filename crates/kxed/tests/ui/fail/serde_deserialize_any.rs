@@ -36,7 +36,7 @@ async fn load(_ctx: &AppCtx) -> std::result::Result<Vec<serde_json::value::Value
 
 struct Room;
 
-#[resident(call = serde_json::Value, reply = (), error = String, max_call = 64, max_reply = 64)]
+#[resident(messages = [serde_json::Value => ()], error = String, max_call = 64, max_reply = 64)]
 impl Resident for Room {}
 
 fn main() {}

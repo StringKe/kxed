@@ -58,8 +58,7 @@ struct ActorRoom;
 /// 只为让 App 成为放置候选，亲和 key 才能按 HRW 在两个节点之间挑出执行节点。
 #[resident(
     namespace = "kxed.tests.actor_room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [RoomCall => RoomReply],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -70,6 +69,10 @@ impl Resident for ActorRoom {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(ActorRoom)
     }
+}
+
+impl kxed::Handles<RoomCall> for ActorRoom {
+    type Reply = RoomReply;
 
     async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
         Ok(RoomReply)

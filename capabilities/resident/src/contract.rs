@@ -46,11 +46,12 @@ pub enum DeactivateReason {
     Superseded,
 }
 
-/// 业务实现的有状态长期实体。同一实体的 `handle` 调用严格串行执行。
-/// `#[resident]` 补齐常量并注册声明，调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
+/// 业务实现的有状态长期实体。同一实体的消息处理严格串行执行。
+/// `#[resident(messages = [..])]` 补齐常量、生成消息分派并注册声明，每种消息由一个 [`Handles`](crate::Handles) 实现处理；
+/// 调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
 /// ```no_run
 /// use kxed_core::AppCtx;
-/// use kxed_resident::{resident, AppCtxResidents, Resident, ResidentCtx, ResidentId};
+/// use kxed_resident::{resident, AppCtxResidents, Handles, Resident, ResidentCtx, ResidentId};
 /// use serde::{Deserialize, Serialize};
 ///
 /// struct Counter {
@@ -58,35 +59,46 @@ pub enum DeactivateReason {
 /// }
 ///
 /// #[derive(Serialize, Deserialize)]
-/// enum CounterCall {
-///     Add(u64),
-///     Get,
-/// }
+/// struct Add(u64);
 ///
-/// #[resident(namespace = "demo.counter", call = CounterCall, reply = u64, error = String, max_call = 64, max_reply = 64, idle = "5m")]
+/// #[derive(Serialize, Deserialize)]
+/// struct Get;
+///
+/// #[resident(namespace = "demo.counter", messages = [Add => u64, Get => u64], error = String, max_call = 64, max_reply = 64, idle = "5m")]
 /// impl Resident for Counter {
 ///     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
 ///         Ok(Counter { value: 0 })
 ///     }
+/// }
 ///
-///     async fn handle(&mut self, call: CounterCall, _ctx: &ResidentCtx) -> Result<u64, String> {
-///         if let CounterCall::Add(amount) = call {
-///             self.value += amount;
-///         }
+/// impl Handles<Add> for Counter {
+///     type Reply = u64;
+///
+///     async fn handle(&mut self, Add(amount): Add, _ctx: &ResidentCtx) -> Result<u64, String> {
+///         self.value += amount;
+///         Ok(self.value)
+///     }
+/// }
+///
+/// impl Handles<Get> for Counter {
+///     type Reply = u64;
+///
+///     async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<u64, String> {
 ///         Ok(self.value)
 ///     }
 /// }
 ///
 /// async fn add(ctx: &AppCtx, name: &str, amount: u64) -> Result<u64, Box<dyn std::error::Error>> {
 ///     let counter = ctx.resident::<Counter>(ResidentId::new(name)?)?;
-///     Ok(counter.call(CounterCall::Add(amount)).await?)
+///     Ok(counter.call(Add(amount)).await?)
 /// }
 /// # fn main() {}
 /// ```
 pub trait Resident: Sized + Send + 'static {
-    /// 调用入参类型。
+    /// wire 上的调用枚举，由 `#[resident]` 按 `messages` 生成。
+    #[doc(hidden)]
     type Call: Serialize + DeserializeOwned + Send + 'static;
-    /// 调用返回类型。
+    #[doc(hidden)]
     type Reply: Serialize + DeserializeOwned + Send + 'static;
     /// 业务错误类型；需要 `Clone` 以便在重定向失败时原样返回给调用方。
     type Error: Serialize + DeserializeOwned + Clone + Send + 'static;
@@ -111,7 +123,8 @@ pub trait Resident: Sized + Send + 'static {
     /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
     fn activate(ctx: ResidentCtx) -> impl Future<Output = Result<Self, Self::Error>> + Send;
 
-    /// 处理一次调用；`&mut self` 的独占性由「每实体一个 task 一个 inbox」保证。
+    /// 把一次调用分派给对应的 `Handles<M>`，由 `#[resident]` 生成；`&mut self` 的独占性由「每实体一个 task 一个 inbox」保证。
+    #[doc(hidden)]
     fn handle(
         &mut self,
         call: Self::Call,

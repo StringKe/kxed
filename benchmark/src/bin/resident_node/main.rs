@@ -38,8 +38,7 @@ struct Counter {
 
 #[kxed::resident(
     namespace = "kxed.bench.counter",
-    call = CounterCall,
-    reply = CounterReply,
+    messages = [CounterCall => CounterReply],
     error = CounterError,
     max_call = 64,
     max_reply = 128,
@@ -53,6 +52,10 @@ impl Resident for Counter {
             None => Err(stale(&ctx)),
         }
     }
+}
+
+impl Handles<CounterCall> for Counter {
+    type Reply = CounterReply;
 
     async fn handle(
         &mut self,

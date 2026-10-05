@@ -58,8 +58,7 @@ struct Gate(Arc<Window>);
 
 #[kxed::resident(
     namespace = "kxed.tests.drain-window",
-    call = Step,
-    reply = u32,
+    messages = [Step => u32],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -73,6 +72,10 @@ impl Resident for Gate {
             .map(Self)
             .ok_or_else(|| "Window state was not provided".to_owned())
     }
+}
+
+impl kxed::Handles<Step> for Gate {
+    type Reply = u32;
 
     async fn handle(&mut self, step: Step, _: &ResidentCtx) -> Result<u32, String> {
         match step {
@@ -155,7 +158,11 @@ fn call_frame(id: &str, step: &Step) -> Bytes {
         kind: <Gate as Resident>::KIND,
         version: <Gate as Resident>::VERSION,
         id: ResidentId::new(id).unwrap(),
-        call: encode_bounded(step, 64).unwrap(),
+        call: encode_bounded(
+            &<Step as kxed::ResidentMessage<Gate>>::into_call(step.clone()),
+            64,
+        )
+        .unwrap(),
         reply_limit: 64,
         hops: 0,
         budget_ms: 10_000,
@@ -173,7 +180,10 @@ fn release_frame(id: &str) -> Bytes {
 
 fn executed(reply: &[u8]) -> Option<u32> {
     match decode_bounded::<ResidentCallReply>(reply).expect("call reply decodes") {
-        ResidentCallReply::Ok(value) => Some(decode_bounded(&value).expect("reply value decodes")),
+        ResidentCallReply::Ok(value) => {
+            let reply = decode_bounded::<<Gate as Resident>::Reply>(&value).expect("reply decodes");
+            <Step as kxed::ResidentMessage<Gate>>::from_reply(reply)
+        }
         _ => None,
     }
 }

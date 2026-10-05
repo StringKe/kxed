@@ -51,8 +51,7 @@ struct AffineRoom;
 /// `resident_hosting`，本机就不会出现在 `resident_hosts()` 里。
 #[resident(
     namespace = "kxed.tests.affine_room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [RoomCall => RoomReply],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -63,6 +62,10 @@ impl Resident for AffineRoom {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(AffineRoom)
     }
+}
+
+impl kxed::Handles<RoomCall> for AffineRoom {
+    type Reply = RoomReply;
 
     async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
         Ok(RoomReply)

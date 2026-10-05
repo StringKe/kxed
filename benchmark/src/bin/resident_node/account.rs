@@ -35,8 +35,7 @@ pub(super) struct Account;
 
 #[kxed::resident(
     namespace = "kxed.bench.account",
-    call = Ping,
-    reply = AccountReply,
+    messages = [Ping => AccountReply],
     error = AccountError,
     max_call = 16,
     max_reply = 128,
@@ -63,6 +62,10 @@ impl Resident for Account {
         kxed::tokio::spawn(hold(stream, ctx.ownership()));
         Ok(Account)
     }
+}
+
+impl Handles<Ping> for Account {
+    type Reply = AccountReply;
 
     async fn handle(
         &mut self,

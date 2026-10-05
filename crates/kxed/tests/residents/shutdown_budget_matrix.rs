@@ -47,8 +47,7 @@ struct Ledger(String);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-budget-matrix",
-    call = Unit,
-    reply = Unit,
+    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -60,12 +59,16 @@ impl Resident for Ledger {
         Ok(Self(ctx.id().as_str().to_owned()))
     }
 
-    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
-        Ok(Unit)
-    }
-
     async fn deactivate(&mut self, reason: DeactivateReason) {
         DEACTIVATED.lock().unwrap().push((self.0.clone(), reason));
+    }
+}
+
+impl Handles<Unit> for Ledger {
+    type Reply = Unit;
+
+    async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
+        Ok(Unit)
     }
 }
 

@@ -10,8 +10,7 @@ macro_rules! declare_room {
 
         #[kxed::resident(
             $(namespace = $namespace,)?
-            call = String,
-            reply = String,
+            messages = [String => String],
             error = String,
             max_call = 64,
             max_reply = 64,
@@ -21,6 +20,10 @@ macro_rules! declare_room {
             async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
                 Ok($name)
             }
+        }
+
+        impl Handles<String> for $name {
+            type Reply = String;
 
             async fn handle(&mut self, call: String, _ctx: &ResidentCtx) -> Result<String, String> {
                 Ok(call)
@@ -47,8 +50,7 @@ pub struct Ambient;
 
 #[kxed::resident(
     namespace = "kxed.tests.kind.ambient",
-    call = String,
-    reply = String,
+    messages = [String => String],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -57,6 +59,10 @@ impl Resident for Ambient {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(Ambient)
     }
+}
+
+impl Handles<String> for Ambient {
+    type Reply = String;
 
     async fn handle(&mut self, call: String, _ctx: &ResidentCtx) -> Result<String, String> {
         Ok(call)

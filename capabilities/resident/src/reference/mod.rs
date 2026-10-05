@@ -6,6 +6,7 @@ mod retry;
 mod support;
 #[cfg(test)]
 mod tests;
+mod typed;
 
 use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
@@ -46,16 +47,7 @@ impl<R: Resident> ResidentRef<R> {
         &self.id
     }
 
-    /// 用 `residents.call_timeout` 作为默认截止时间。
-    /// # Errors
-    /// `handle` 与 `activate` 的业务错误分别是 `Business`、`Activate`，其余变体是框架失败，各自能否重试见 [`ResidentCallError`]。
-    pub async fn call(&self, call: R::Call) -> Result<R::Reply, ResidentCallError<R::Error>> {
-        self.call_until(call, self.service.settings().call_timeout)
-            .await
-    }
-
-    /// 显式指定截止时间的 [`Self::call`]，错误分类相同。
-    pub async fn call_until(
+    async fn call_until_raw(
         &self,
         call: R::Call,
         deadline: Duration,
@@ -66,10 +58,7 @@ impl<R: Resident> ResidentRef<R> {
         result
     }
 
-    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下，接收方已不是 owner 时转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_dropped_total`。
-    /// 与 `call` 共用 `residents.call_retry` 预算，只重试确定没投递出去的 `Unavailable` 与 `Busy`，冷 key 的接管握手因此能在同一次 notify 里完成。
-    /// 不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
-    pub async fn notify(&self, mut call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
+    async fn notify_raw(&self, mut call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
         self.record_origin();
         let encoded_len = check_call_size::<R>(&call)?;
         let deadline = Instant::now() + self.service.settings().call_timeout;

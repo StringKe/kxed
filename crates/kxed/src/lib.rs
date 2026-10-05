@@ -138,9 +138,9 @@ pub use kxed_fabric::{Reject, Uid};
 pub use kxed_macros::dispatch;
 pub use kxed_macros::{event, on};
 #[doc(hidden)]
-pub use kxed_resident::erased_resident;
+pub use kxed_resident::{erased_resident, ResidentMessage};
 pub use kxed_resident::{
-    resident, AppCtxResidents, DeactivateReason, OwnershipToken, PlacementMetricsSnapshot,
+    resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken, PlacementMetricsSnapshot,
     PlacementWatch, Resident, ResidentCallError, ResidentCallRetry, ResidentCapability,
     ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
     ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,

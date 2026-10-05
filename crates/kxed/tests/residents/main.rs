@@ -9,3 +9,4 @@ mod resident_shutdown_result;
 mod shutdown_budget_matrix;
 mod task_actor_remote;
 mod task_affinity_placement;
+mod typed_messages;

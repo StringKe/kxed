@@ -1,15 +1,8 @@
-use resident_runtime::{resident, Resident, ResidentCtx, ResidentDecl};
+use resident_runtime::{resident, Handles, Resident, ResidentCtx, ResidentDecl};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
-enum RoomCall {
-    Join,
-}
-
-#[derive(Serialize, Deserialize)]
-enum RoomReply {
-    Members(u32),
-}
+struct Join;
 
 #[derive(Clone, Serialize, Deserialize)]
 enum RoomError {
@@ -22,8 +15,7 @@ struct Room {
 
 #[resident(
     namespace = "chat.room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [Join => u32],
     error = RoomError,
     max_call = 16384,
     max_reply = 16384,
@@ -34,14 +26,17 @@ impl Resident for Room {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, RoomError> {
         Ok(Room { members: 0 })
     }
+}
 
-    async fn handle(&mut self, call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, RoomError> {
-        match call {
-            RoomCall::Join => {
-                self.members += 1;
-                Ok(RoomReply::Members(self.members))
-            }
+impl Handles<Join> for Room {
+    type Reply = u32;
+
+    async fn handle(&mut self, _: Join, _ctx: &ResidentCtx) -> Result<u32, RoomError> {
+        if self.members == u32::MAX {
+            return Err(RoomError::Full);
         }
+        self.members += 1;
+        Ok(self.members)
     }
 }
 

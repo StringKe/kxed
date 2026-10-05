@@ -1,0 +1,41 @@
+error[E0308]: `?` operator has incompatible types
+  --> tests/ui/fail/resident_messages.rs:12:24
+   |
+12 | #[resident(messages = [Ping => u64, Pong => u64], error = String, max_call = 64, max_reply = 64)]
+   |                        ^^^^^^^^^^^ expected `u64`, found `u32`
+   |
+   = note: `?` operator cannot convert from `u32` to `u64`
+   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: you can convert a `u32` to a `u64`
+   |
+12 | #[resident(messages = [Ping => u64.into(), Pong => u64], error = String, max_call = 64, max_reply = 64)]
+   |                                   +++++++
+
+error[E0277]: the trait bound `Room: kxed::Handles<Pong>` is not satisfied
+  --> tests/ui/fail/resident_messages.rs:13:19
+   |
+13 | impl Resident for Room {
+   |                   ^^^^ unsatisfied trait bound
+   |
+help: the trait `Handles<Pong>` is not implemented for `Room`
+      but trait `Handles<Ping>` is implemented for it
+  --> tests/ui/fail/resident_messages.rs:19:1
+   |
+19 | impl Handles<Ping> for Room {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Ping`, found `Pong`
+
+error[E0277]: the trait bound `Room: kxed::Handles<Pong>` is not satisfied
+  --> tests/ui/fail/resident_messages.rs:12:37
+   |
+12 | #[resident(messages = [Ping => u64, Pong => u64], error = String, max_call = 64, max_reply = 64)]
+   |                                     ^^^^ unsatisfied trait bound
+   |
+help: the trait `Handles<Pong>` is not implemented for `Room`
+      but trait `Handles<Ping>` is implemented for it
+  --> tests/ui/fail/resident_messages.rs:19:1
+   |
+19 | impl Handles<Ping> for Room {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Ping`, found `Pong`
+   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)

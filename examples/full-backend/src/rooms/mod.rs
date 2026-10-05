@@ -22,43 +22,41 @@ pub(super) struct GameRoom {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(super) enum RoomCall {
-    Score(u64),
-    /// 结算 Task 的回执；房间按 `(fence, round)` 精确去重，迟到的旧回合照常入账，
-    /// 重放与其他激活的回执被忽略。
-    Settled {
-        fence: u64,
-        round: u64,
-        amount: u64,
-    },
-    Snapshot,
+pub(super) struct Score(pub u64);
+
+/// 结算 Task 的回执；房间按 `(fence, round)` 精确去重，迟到的旧回合照常入账，
+/// 重放与其他激活的回执被忽略。
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct Settled {
+    fence: u64,
+    round: u64,
+    amount: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(super) enum RoomReply {
-    Accepted,
-    /// `fence` 标识当前激活：归属迁移后新激活从空账本开始，调用方据此区分两次激活的计数。
-    Snapshot {
-        round: u64,
-        pending: u64,
-        settled: u64,
-        fence: u64,
-    },
+pub(super) struct Snapshot;
+
+/// `fence` 标识当前激活：归属迁移后新激活从空账本开始，调用方据此区分两次激活的计数。
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(super) struct RoomSnapshot {
+    round: u64,
+    pending: u64,
+    settled: u64,
+    fence: u64,
 }
 
 // KIND 手工与本 example 的 Task 编号连号：默认由 NAMESPACE 派生的值可能落进
 // 6100..6107，启动期的 kind 冲突检查会直接拒绝启动。
 #[kxed::resident(
     namespace = "full_backend.game_room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [Score => (), Settled => (), Snapshot => RoomSnapshot],
     error = String,
     max_call = 256,
     max_reply = 256,
     idle = "10m",
     tick = "1s",
     kind = 6110,
-    version = 3,
+    version = 4,
 )]
 impl Resident for GameRoom {
     async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
@@ -68,24 +66,7 @@ impl Resident for GameRoom {
         })
     }
 
-    async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, String> {
-        match call {
-            RoomCall::Score(points) => self.ledger.score(points),
-            RoomCall::Settled { fence, round, .. } => self.ledger.settle(fence, round),
-            RoomCall::Snapshot => {
-                let (round, pending, settled) = self.ledger.snapshot();
-                return Ok(RoomReply::Snapshot {
-                    round,
-                    pending,
-                    settled,
-                    fence: ctx.fence(),
-                });
-            }
-        }
-        Ok(RoomReply::Accepted)
-    }
-
-    /// 周期封盘与 `handle` 走同一条 actor loop，天然独占 `&mut self`，
+    /// 周期封盘与消息处理走同一条 actor loop，天然独占 `&mut self`，
     /// 也只在当前 owner 上触发，因此一个回合在整个集群里只会被封一次。
     async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), String> {
         let overdue = self.ledger.advance();
@@ -97,6 +78,38 @@ impl Resident for GameRoom {
             submit_settlement(ctx, &self.room, settlement).await?;
         }
         Ok(())
+    }
+}
+
+impl Handles<Score> for GameRoom {
+    type Reply = ();
+
+    async fn handle(&mut self, Score(points): Score, _ctx: &ResidentCtx) -> Result<(), String> {
+        self.ledger.score(points);
+        Ok(())
+    }
+}
+
+impl Handles<Settled> for GameRoom {
+    type Reply = ();
+
+    async fn handle(&mut self, settled: Settled, _ctx: &ResidentCtx) -> Result<(), String> {
+        self.ledger.settle(settled.fence, settled.round);
+        Ok(())
+    }
+}
+
+impl Handles<Snapshot> for GameRoom {
+    type Reply = RoomSnapshot;
+
+    async fn handle(&mut self, _: Snapshot, ctx: &ResidentCtx) -> Result<RoomSnapshot, String> {
+        let (round, pending, settled) = self.ledger.snapshot();
+        Ok(RoomSnapshot {
+            round,
+            pending,
+            settled,
+            fence: ctx.fence(),
+        })
     }
 }
 
@@ -138,7 +151,7 @@ impl NormalTask for SettleRoom {
         let room = room_ref(ctx.app(), &self.room).map_err(text)?;
         // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
         // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
-        room.call(RoomCall::Settled {
+        room.call(Settled {
             fence: self.fence,
             round: self.round,
             amount: self.amount,
@@ -187,7 +200,7 @@ pub(super) async fn score(
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
     let room = room_ref(&ctx, &room).map_err(bad_request)?;
-    room.call(RoomCall::Score(request.points)).await?;
+    room.call(Score(request.points)).await?;
     Ok("accepted\n")
 }
 
@@ -197,17 +210,15 @@ pub(super) async fn snapshot(
     Path(room): Path<String>,
 ) -> Result<String, AppErr> {
     let room = room_ref(&ctx, &room).map_err(bad_request)?;
-    match room.call(RoomCall::Snapshot).await? {
-        RoomReply::Snapshot {
-            round,
-            pending,
-            settled,
-            fence,
-        } => Ok(format!(
-            "round={round} pending={pending} settled={settled} fence={fence}\n"
-        )),
-        RoomReply::Accepted => Err(AppErr::internal("room returned an unexpected reply")),
-    }
+    let RoomSnapshot {
+        round,
+        pending,
+        settled,
+        fence,
+    } = room.call(Snapshot).await?;
+    Ok(format!(
+        "round={round} pending={pending} settled={settled} fence={fence}\n"
+    ))
 }
 
 #[derive(Deserialize)]

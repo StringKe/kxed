@@ -10,6 +10,7 @@ mod fence;
 mod id;
 mod jitter;
 mod kind;
+mod message;
 mod metrics;
 mod ownership;
 mod placement;
@@ -26,6 +27,9 @@ pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::resident;
+pub use message::Handles;
+#[doc(hidden)]
+pub use message::ResidentMessage;
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;
 pub use placement::{PlacementMetricsSnapshot, PlacementWatch};

@@ -46,8 +46,7 @@ struct HeldResident(Arc<Observed>);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-result",
-    call = Unit,
-    reply = Unit,
+    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -61,6 +60,10 @@ impl Resident for HeldResident {
             .map(Self)
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
+}
+
+impl kxed::Handles<Unit> for HeldResident {
+    type Reply = Unit;
 
     async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
         let _guard = DropSignal(self.0.dropped.clone());
@@ -74,8 +77,7 @@ struct SlowResident(Arc<Observed>);
 
 #[kxed::resident(
     namespace = "kxed.tests.shutdown-slow-handle",
-    call = Unit,
-    reply = Unit,
+    messages = [Unit => Unit],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -90,14 +92,18 @@ impl Resident for SlowResident {
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
 
+    async fn deactivate(&mut self, reason: DeactivateReason) {
+        *self.0.deactivated.lock().unwrap() = Some(reason);
+    }
+}
+
+impl kxed::Handles<Unit> for SlowResident {
+    type Reply = Unit;
+
     async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
         self.0.started.notify_one();
         tokio::time::sleep(SLOW_HANDLE).await;
         Ok(Unit)
-    }
-
-    async fn deactivate(&mut self, reason: DeactivateReason) {
-        *self.0.deactivated.lock().unwrap() = Some(reason);
     }
 }
 

@@ -50,8 +50,7 @@ struct CompileRoom;
 
 #[kxed::resident(
     namespace = "kxed.tests.compile_room",
-    call = CompileRoomCall,
-    reply = CompileRoomReply,
+    messages = [CompileRoomCall => CompileRoomReply],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -62,6 +61,10 @@ impl Resident for CompileRoom {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(CompileRoom)
     }
+}
+
+impl Handles<CompileRoomCall> for CompileRoom {
+    type Reply = CompileRoomReply;
 
     async fn handle(
         &mut self,

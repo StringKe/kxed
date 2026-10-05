@@ -4,10 +4,11 @@
 
 mod args;
 mod duration;
+mod messages;
 
 use crate::support::postcard::reject_self_describing;
-use crate::support::resident_path;
-use crate::support::shape::{fingerprint, type_text};
+use crate::support::shape::fingerprint;
+use crate::support::{resident_path, CratePath};
 use args::{default_namespace, parse_arguments};
 use proc_macro::TokenStream;
 use quote::quote;
@@ -48,17 +49,26 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         // 省略 `tick` 就是不需要周期回调，与 trait 上的默认值一致。
         None => quote!(::std::time::Duration::ZERO),
     };
-    let (call, reply, error_ty) = match (&arguments.call, &arguments.reply, &arguments.error) {
-        (Some(call), Some(reply), Some(error)) => (call, reply, error),
+    let (arms, error_ty) = match (&arguments.messages, &arguments.error) {
+        (Some(arms), Some(error)) => (arms, error),
         _ => {
             return missing(
-                "call, reply and error",
-                "call = MyCall, reply = MyReply, error = MyError",
+                "messages and error",
+                "messages = [MyMessage => MyReply], error = MyError",
             )
         }
     };
-    for ty in [call, reply, error_ty] {
-        if let Err(error) = reject_self_describing(ty, "#[resident] call, reply and error types") {
+    let variants = match messages::variants(arms) {
+        Ok(variants) => variants,
+        Err(error) => return error.to_compile_error().into(),
+    };
+    let wire_types = arms
+        .iter()
+        .flat_map(|arm| [&arm.message, &arm.reply])
+        .chain([error_ty]);
+    for ty in wire_types {
+        if let Err(error) = reject_self_describing(ty, "#[resident] message, reply and error types")
+        {
             return error.to_compile_error().into();
         }
     }
@@ -78,22 +88,14 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             Err(error) => return error.to_compile_error().into(),
         },
     };
-    let shape = fingerprint(
-        "resident",
-        &format!(
-            "call={};reply={};error={};",
-            type_text(Some(call)),
-            type_text(Some(reply)),
-            type_text(Some(error_ty))
-        ),
-    );
+    let shape = fingerprint("resident", &messages::shape_text(arms, error_ty));
+    let generated = messages::render(&resident, &self_ty, error_ty, arms, &variants);
     render(
         input,
-        &resident.tokens,
+        &resident,
         RenderArgs {
             self_ty: &self_ty,
-            call,
-            reply,
+            generated,
             error: error_ty,
             max_call,
             max_reply,
@@ -110,8 +112,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 struct RenderArgs<'a> {
     self_ty: &'a Type,
-    call: &'a Type,
-    reply: &'a Type,
+    generated: messages::Generated,
     error: &'a Type,
     max_call: usize,
     max_reply: usize,
@@ -137,12 +138,30 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
         ));
     };
     match path.segments.last() {
-        Some(segment) if segment.ident == "Resident" => Ok(()),
-        _ => Err(syn::Error::new_spanned(
-            path,
-            "#[resident] must be applied to an `impl Resident for Type` block",
-        )),
+        Some(segment) if segment.ident == "Resident" => {}
+        _ => {
+            return Err(syn::Error::new_spanned(
+                path,
+                "#[resident] must be applied to an `impl Resident for Type` block",
+            ))
+        }
     }
+    for item in &input.items {
+        let generated = match item {
+            ImplItem::Fn(function) if function.sig.ident == "handle" => Some(&function.sig.ident),
+            ImplItem::Type(alias) if alias.ident == "Call" || alias.ident == "Reply" => {
+                Some(&alias.ident)
+            }
+            _ => None,
+        };
+        if let Some(ident) = generated {
+            return Err(syn::Error::new_spanned(
+                ident,
+                "#[resident] generates Call, Reply and handle from messages; implement Handles<Message> for each message instead",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn missing(names: &str, example: &str) -> TokenStream {
@@ -156,13 +175,13 @@ fn missing(names: &str, example: &str) -> TokenStream {
 
 fn render(
     mut input: ItemImpl,
-    resident: &proc_macro2::TokenStream,
+    crate_path: &CratePath,
     args: RenderArgs<'_>,
 ) -> proc_macro2::TokenStream {
+    let resident = &crate_path.tokens;
     let RenderArgs {
         self_ty,
-        call,
-        reply,
+        generated: messages::Generated { items, dispatch },
         error,
         max_call,
         max_reply,
@@ -180,8 +199,7 @@ fn render(
         .unwrap_or_else(|| quote!(#resident::__resident_kind_of(#namespace)));
     let generated: ItemImpl = syn::parse_quote! {
         impl #resident::Resident for #self_ty {
-            type Call = #call;
-            type Reply = #reply;
+            #dispatch
             type Error = #error;
             const NAMESPACE: &'static str = #namespace;
             const KIND: u16 = #kind_expr;
@@ -192,11 +210,16 @@ fn render(
             const TICK_INTERVAL: ::std::time::Duration = #tick;
         }
     };
-    let mut items: Vec<ImplItem> = generated.items;
-    items.append(&mut input.items);
-    input.items = items;
+    let mut generated_items: Vec<ImplItem> = generated.items;
+    generated_items.append(&mut input.items);
+    input.items = generated_items;
+    // 生成的枚举放在匿名 const 块里，同一 module 的多个 Resident 不会撞名。
     quote! {
-        #input
+        const _: () = {
+            #items
+
+            #input
+        };
 
         impl #self_ty {
             #[doc(hidden)]

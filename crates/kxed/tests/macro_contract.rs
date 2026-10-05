@@ -140,15 +140,76 @@ async fn contract_dispatch(ctx: &AppCtx, value: u32) -> std::result::Result<u32,
 
 struct ContractRoom;
 
-#[resident(namespace = "contract.room", call = u32, reply = u32, error = String, max_call = 64, max_reply = 64, version = 5)]
+#[resident(namespace = "contract.room", messages = [u32 => u32], error = String, max_call = 64, max_reply = 64, version = 5)]
 impl Resident for ContractRoom {
     async fn activate(_ctx: ResidentCtx) -> std::result::Result<Self, String> {
         Ok(ContractRoom)
     }
+}
+
+impl Handles<u32> for ContractRoom {
+    type Reply = u32;
 
     async fn handle(&mut self, call: u32, _ctx: &ResidentCtx) -> std::result::Result<u32, String> {
         Ok(call)
     }
+}
+
+/// 消息清单的顺序决定 wire 枚举的变体序号，调整顺序必须改变形状指纹。
+mod message_order {
+    use kxed::prelude::*;
+
+    #[derive(Serialize, Deserialize)]
+    pub struct Ping;
+
+    #[derive(Serialize, Deserialize)]
+    pub struct Pong;
+
+    macro_rules! room {
+        ($name:ident, $namespace:literal, [$($message:ident => $reply:ty),*]) => {
+            pub struct $name;
+
+            #[resident(namespace = $namespace, messages = [$($message => $reply),*], error = String, max_call = 64, max_reply = 64)]
+            impl Resident for $name {
+                async fn activate(_ctx: ResidentCtx) -> std::result::Result<Self, String> {
+                    Ok($name)
+                }
+            }
+
+            impl Handles<Ping> for $name {
+                type Reply = u32;
+
+                async fn handle(&mut self, _: Ping, _ctx: &ResidentCtx) -> std::result::Result<u32, String> {
+                    Ok(1)
+                }
+            }
+
+            impl Handles<Pong> for $name {
+                type Reply = u64;
+
+                async fn handle(&mut self, _: Pong, _ctx: &ResidentCtx) -> std::result::Result<u64, String> {
+                    Ok(2)
+                }
+            }
+        };
+    }
+
+    room!(PingFirst, "contract.order.ping-first", [Ping => u32, Pong => u64]);
+    room!(PongFirst, "contract.order.pong-first", [Pong => u64, Ping => u32]);
+    room!(PingOnly, "contract.order.ping-only", [Ping => u32]);
+}
+
+#[test]
+fn reordering_or_dropping_resident_messages_changes_the_shape() {
+    use message_order::{PingFirst, PingOnly, PongFirst};
+    assert_ne!(
+        PingFirst::__KXED_RESIDENT_SHAPE,
+        PongFirst::__KXED_RESIDENT_SHAPE
+    );
+    assert_ne!(
+        PingFirst::__KXED_RESIDENT_SHAPE,
+        PingOnly::__KXED_RESIDENT_SHAPE
+    );
 }
 
 fn registered(surface: __WireSurface, identity: &str) -> Vec<&'static __WireShape> {

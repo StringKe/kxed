@@ -24,8 +24,7 @@ struct Room {
 
 #[kxed::resident(
     namespace = "kxed.tests.room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [RoomCall => RoomReply],
     error = String,
     max_call = 256,
     max_reply = 256,
@@ -36,6 +35,10 @@ impl Resident for Room {
     async fn activate(_ctx: ResidentCtx) -> Result<Self, String> {
         Ok(Room { turn: 0 })
     }
+}
+
+impl Handles<RoomCall> for Room {
+    type Reply = RoomReply;
 
     async fn handle(&mut self, call: RoomCall, ctx: &ResidentCtx) -> Result<RoomReply, String> {
         match call {

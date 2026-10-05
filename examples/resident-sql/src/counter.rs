@@ -13,15 +13,14 @@ pub(crate) struct Counter {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
-pub(crate) enum CounterCall {
-    Increment,
-    Get,
-}
+pub(crate) struct Increment;
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct Get;
 
 #[kxed::resident(
     namespace = "resident_sql.counter",
-    call = CounterCall,
-    reply = i64,
+    messages = [Increment => i64, Get => i64],
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -43,30 +42,37 @@ impl Resident for Counter {
             }
         }
     }
+}
 
-    async fn handle(&mut self, call: CounterCall, ctx: &ResidentCtx) -> Result<i64, String> {
-        match call {
-            CounterCall::Get => Ok(self.value),
-            CounterCall::Increment => {
-                let next = self.value + 1;
-                // 写入出错时库里可能已经是 next，内存缓存不再可信，让出后由下一次激活从库里重读。
-                match store::commit(&self.db, &self.id, ctx.fence(), next).await {
-                    Ok(true) => {
-                        self.value = next;
-                        Ok(next)
-                    }
-                    Ok(false) => {
-                        ctx.supersede();
-                        Err(format!(
-                            "counter {} was taken over by a newer owner",
-                            self.id
-                        ))
-                    }
-                    Err(error) => {
-                        ctx.supersede();
-                        Err(error.to_string())
-                    }
-                }
+impl Handles<Get> for Counter {
+    type Reply = i64;
+
+    async fn handle(&mut self, _: Get, _ctx: &ResidentCtx) -> Result<i64, String> {
+        Ok(self.value)
+    }
+}
+
+impl Handles<Increment> for Counter {
+    type Reply = i64;
+
+    async fn handle(&mut self, _: Increment, ctx: &ResidentCtx) -> Result<i64, String> {
+        let next = self.value + 1;
+        // 写入出错时库里可能已经是 next，内存缓存不再可信，让出后由下一次激活从库里重读。
+        match store::commit(&self.db, &self.id, ctx.fence(), next).await {
+            Ok(true) => {
+                self.value = next;
+                Ok(next)
+            }
+            Ok(false) => {
+                ctx.supersede();
+                Err(format!(
+                    "counter {} was taken over by a newer owner",
+                    self.id
+                ))
+            }
+            Err(error) => {
+                ctx.supersede();
+                Err(error.to_string())
             }
         }
     }
