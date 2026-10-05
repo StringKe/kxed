@@ -5,7 +5,7 @@
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
 - 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行改为编解码同一请求帧后，1 线程单次调用 CPU 约为原来的 2.5 倍。
-- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。
+- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
@@ -54,6 +54,18 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 分机放置下两种实现都接近 10 倍，N=10 时 kxed 仍维持 full mesh、membership 和默认 capability。18 核 macOS 宿主上的同机测量中，kxed 与 Axum 的 N=10 倍率分别只有 2.294/2.230（1 连接）和 1.185/1.044（16 连接）。两种实现在同宿主上同时出现平台期、分机后同时消失，平台期来自共享宿主，不来自 full mesh 或框架锁；宿主内具体是 CPU 调度、回环网络还是内存带宽没有拆分，仍为 UNKNOWN。
 
 单实例附加成本仍然存在：kxed 的 QPS 为 Axum 的 80.5%（1 连接）和 79.2%（16 连接），RSS 多约 12 MiB。它是每个请求的固定成本，不随实例数放大。`ef4629c9` 的对应比例为 76.5% 和 75.3%；`00f2f582` 把最外层请求准入从 `axum::middleware::from_fn` 改为手写 tower `Layer`，同一放置下 kxed 单实例 QPS 升到 1.029 与 1.043 倍，同轮 Axum 为 0.977 与 0.992 倍。加上 JWT 认证与授权中间件后，单实例 QPS 降到 kxed 的 56.1% 和 52.9%，N=10 为 9.875 与 9.973 倍。独立压测机、公网与 TLS 条件下的服务端饱和容量是 UNKNOWN。
+
+## 框架开销的取舍
+
+相对裸 Axum 与裸 TCP 的固定开销按设计保留，不作为缺陷修改：
+
+| 对照 | 当前比例 | 开销来自 |
+|---|---|---|
+| HTTP 单实例 QPS | Axum 的约 80%；加 JWT 认证与授权后约 56% | 请求准入 semaphore、request id 与 `RequestContext`、handler 期限、panic 边界、按路由的耗时直方图，以及认证时对服务端记录的复查 |
+| 空闲 RSS | Axum 的约 2.6 倍，绝对值多约 12 MiB | Fabric membership 与 mesh、Task 存储连接池与调度器、Presence、Event 与 Resident 的预分配表、Prometheus recorder |
+| Fabric 单在途往返吞吐 | 裸 TCP 的 0.531 倍（64 B） | framing、信用、Noise record 加密、mailbox 与 handler 调度，见上文「通道对照」 |
+
+这些成本换来的是有界准入、可观测性、停机合同和多进程能力，每一项都对应 SPEC 里的一条合同；去掉其中任何一项都要同时放弃对应的保证。它们是每个请求或每个进程的固定成本，不随实例数放大，HTTP 在分机放置下 N=10 仍接近 10 倍。需要更高单实例吞吐的路由用 `App::axum_router` 挂入时同样经过准入层；固定成本的进一步下降按热点逐项做，前提是不削弱上述合同。
 
 ## Dispatch 轻量调用
 
