@@ -57,7 +57,7 @@ async fn index() -> &'static str {
 }
 ```
 
-`kxed::logging::init()` 安装进程日志。框架只写 `tracing` 事件，不安装它时框架的 info、warn 与 error 全部丢失；`main` 返回的错误仍会打印，但 plugin 失败的细节、配置来源和运行期告警只在日志里。它按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数。返回的 guard 要活到 `main` 结束，drop 时刷出缓冲，所以绑定到 `_logs` 而不是 `_`。`RUST_LOG` 或 `KXED_LOG_FORMAT` 取值非法时 `init` 返回错误。需要别的格式或输出目标时不调用它，自己安装 `tracing` subscriber。
+`kxed::logging::init()` 安装进程日志。框架只写 `tracing` 事件，不安装它时框架的 info、warn 与 error 全部丢失；`main` 返回的错误仍会打印，但 plugin 失败的细节、配置来源和运行期告警只在日志里。它按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数。返回的 guard 要活到 `main` 结束，drop 时刷出缓冲，所以绑定到 `_logs` 而不是 `_`。`RUST_LOG` 或 `KXED_LOG_FORMAT` 取值非法时 `init` 返回错误。需要别的格式或输出目标时不调用它，自己安装 `tracing` subscriber。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
 `App::new()` 是组合根。它自动装配 Presence、Event、Task、Resident、runtime view、Mailbox 和 Transport，应用不注册这些。`run()` 启动进程，等待 SIGINT 或 SIGTERM，然后走完整的逆序退出路径。`App::new().version(env!("CARGO_PKG_VERSION"))` 把应用版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本。
 

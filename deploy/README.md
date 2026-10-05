@@ -112,6 +112,17 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 键的完整取值与指标见 [配置参考](../docs/CONFIGURATION.md)。
 
+## OpenTelemetry 导出
+
+进程内 OTLP 导出的部署动作：
+
+1. 构建 image 时给 facade 打开 `otel` feature。未编入时设 `telemetry.otlp.enabled = true` 启动失败。
+2. 设 `KXED__TELEMETRY__SERVICE_NAME`、`KXED__TELEMETRY__OTLP__ENABLED=true` 与 `KXED__TELEMETRY__OTLP__ENDPOINT`（collector 的 http/https 基地址，默认 `http://127.0.0.1:4318`）；collector 要求认证头时把 `telemetry.otlp.headers` 放进只有部署账号可读的配置文件或 secret，值按 secret 处理，错误不回显。
+3. OTLP 只导出 traces 与 `http.server.request.duration`、`http.server.active_requests` 两项指标。`kxed_*` 与应用指标仍要由 collector 的 prometheus receiver 抓 management 端口的 `/metrics`。
+4. Kubernetes 的 `kxed-egress` NetworkPolicy 在 overlay 里放行 collector 端口。
+
+键的完整取值见 [配置参考](../docs/CONFIGURATION.md)。
+
 ## 打包自有应用
 
 本目录的 Compose、EC2 与 Kubernetes 资产都运行 full-backend image。自有应用照同样的布局打包后，替换 image、binary 名与配置目录即可复用这些资产。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：

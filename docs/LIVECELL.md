@@ -801,6 +801,8 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
    - 框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。
 5. **共享密钥**：`fabric.psk` 保护 mesh 成员资格与节点间流量，不给浏览器持有的 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
 
+部署时逐项核对的动作清单（Fabric 加密与 seeds、共享 session 与认证存储、上传与资产目录、代理设置）见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+
 ## 9. 安全合同
 
 - WebSocket upgrade 和每个 HTTP request 都经过 kxed Security、Session、Authentication 和 Authorization pipeline。
