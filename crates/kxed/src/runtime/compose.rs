@@ -52,6 +52,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
     let placement_sampler = super::placement::spawn_placement_sampler(
         placement_readiness.clone(),
         parts.fabric.clone(),
+        settings.plugin_state.clone(),
         shutdown_tx.subscribe(),
     );
     let tasks = upkeep

@@ -114,6 +114,8 @@
 - `server.http.allow_without_security`（默认 false）：见破坏性变化中的公网绑定检查。
 - `kxed::tracing` 再导出 `tracing`，应用不必再单独依赖它。
 - 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。`/readyz` 不等这道门控，两进程冷启动后约一个接管跨度（默认 7.5s）内 Resident 调用可能返回 503 `resident_unavailable`。
+- 指标 `kxed_placement_takeover_settled` 与 `PlacementMetricsSnapshot::takeover_settled`：为 1 时冷激活不再等接管门控。
+- 宏：`#[on(E, once)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它；某事件只有 `once` handler 时 emit 不发跨进程帧。默认 `#[on(E)]` 仍在每个进程各执行一次。`EventOn` 新增 `delivery: OnDelivery::{EachProcess, Once}`。
 - 告警 `KxedSecurityRateBackendFailing`、`KxedPresenceAdmissionSaturated`、`KxedListenerErrors`、`KxedLivecellUploadStoreProcessLocal` 及 promtool 单测。
 - `cargo xtask services rounds` 新增 `security-shared` 轮次，跑 Security 共享限流的真实 Redis 用例。
 - `App::cron(task, schedule, options)`：全部 plugin ready 后、`start` 返回前排 Cron 计划，失败时启动回滚并返回错误。启动时就要排的 Cron 不再需要 `App::supervise()` 与手写的失败停机。
@@ -193,6 +195,7 @@
 
 - Fabric record 层直接用 Noise split 出的密钥调用 ring 的 AES-256-GCM 原地加解密，写侧每字节只拷一次、读侧不再清零缓冲；线格式不变。
 - `kxed::testing` 改为 facade 模块，继续再导出 `PluginHarness`。
+- 承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503，原因行为 `resident takeover pending`；多进程冷启动或新进程加入时，`/readyz` 比原来晚约一个接管跨度（默认 7.5s）返回 200，此后第一次房间调用不再返回 503 `resident_unavailable`。放行后锁存，租约失效再恢复不会让 `/readyz` 回到 503。单进程与不承载 Resident 的进程不受影响。
 - `kxed::tokio` 由 crate 再导出改为模块，原有路径不变，其中 `main` 与 `test` 自动补 crate 路径，只写 `#[kxed::tokio::main]` 不再要求 `tokio` 在作用域。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储。
 - 没有注册 `on_tcp` 或 `on_udp` 时不绑定业务 TCP、UDP listener，`Running::tcp`、`Running::udp` 为 `None`。

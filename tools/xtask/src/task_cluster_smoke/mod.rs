@@ -9,6 +9,8 @@ use serde_json::Value;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+const READY_TIMEOUT: Duration = Duration::from_secs(30);
+
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("task-cluster-smoke requires POSIX signal semantics");
@@ -51,8 +53,9 @@ fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     support::process::stop_cleanly(process, Duration::from_secs(20))
 }
 
+/// 承载 Resident 的进程要等接管门控第一次放行（默认 7.5s）才返回 200，窗口覆盖汇合加一个接管跨度。
 fn wait_for_cluster() -> Result<()> {
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + READY_TIMEOUT;
     for port in [spawn::PORT_HTTP_A, spawn::PORT_HTTP_B] {
         let mut converged = false;
         while Instant::now() < deadline {
@@ -64,7 +67,8 @@ fn wait_for_cluster() -> Result<()> {
         }
         ensure!(
             converged,
-            "port {port} did not report readyz and 2 live nodes within 15s"
+            "port {port} did not report readyz and 2 live nodes within {}s",
+            READY_TIMEOUT.as_secs()
         );
     }
     Ok(())

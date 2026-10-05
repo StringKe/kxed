@@ -60,6 +60,9 @@ impl Runtime {
         if !self.placement_is_ready() && reasons.full("placement degraded") {
             return reasons.list;
         }
+        if !self.takeover_is_ready() && reasons.full("resident takeover pending") {
+            return reasons.list;
+        }
         if !self.task_errors.lock().is_empty() && reasons.full("runtime task failed") {
             return reasons.list;
         }

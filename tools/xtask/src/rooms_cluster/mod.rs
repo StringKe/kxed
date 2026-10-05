@@ -122,10 +122,10 @@ fn single(client: &Client, cluster: &mut Cluster) -> Result<()> {
 
 fn three(client: &Client, cluster: &mut Cluster) -> Result<()> {
     wait_converged(client, cluster, 3)?;
-    // /readyz 不等接管门控：冷启动的集群就绪后还有一个接管跨度不放行冷激活，gauge 必须如实报 0。
+    // 承载 Resident 的进程在接管门控第一次放行后才返回 200，全部进程 ready 时 gauge 已经是 1。
     ensure!(
-        wait_takeover_settled(client, cluster)?,
-        "the takeover gate reported settled the moment a cold cluster became ready"
+        !wait_takeover_settled(client, cluster)?,
+        "a node answered /readyz 200 while its takeover gate still held cold activations"
     );
     let rooms = rooms("arena", 12);
     let mut books = Books::default();
@@ -209,10 +209,10 @@ fn map_owners(client: &Client, cluster: &Cluster, rooms: &[String]) -> Result<()
             .iter()
             .map(|node| active_rooms(client, node.http))
             .collect::<Result<_>>()?;
-        // 全部进程 takeover_settled=1 之后，冷激活只剩一轮 release 握手，框架在一次调用内重试完成。
+        // 全部进程 /readyz 200 之后，冷激活只剩一轮 release 握手，框架在一次调用内重试完成。
         ensure!(
             client.snapshot(cluster.nodes[0].http, room)?.is_some(),
-            "{room}: the first call after takeover_settled=1 returned 503"
+            "{room}: the first call after /readyz 200 returned 503"
         );
         let after: Vec<f64> = cluster
             .nodes

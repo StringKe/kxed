@@ -56,6 +56,12 @@ impl Runtime {
         self.placement_readiness.is_ready(&self.fabric)
     }
 
+    pub(crate) fn takeover_is_ready(&self) -> bool {
+        let settled = super::placement::takeover_settled(&self.plugin_state);
+        self.placement_readiness
+            .takeover_ready(&self.fabric, settled)
+    }
+
     /// drain 窗口内 plugin admission 仍为真（本机还要作为放置与执行成员把已接纳工作跑完），
     /// 外部新连接与新请求由 is_draining 单独挡住。
     pub(crate) fn is_accepting(&self) -> bool {

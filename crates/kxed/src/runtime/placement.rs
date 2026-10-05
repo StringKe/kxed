@@ -1,3 +1,4 @@
+use crate::plugin::AppState;
 use crate::FabricHandle;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -16,11 +17,13 @@ pub(crate) const PLACEMENT_SAMPLE_INTERVAL: Duration = Duration::from_millis(500
 pub(crate) fn spawn_placement_sampler(
     readiness: Arc<PlacementReadiness>,
     fabric: FabricHandle,
+    state: AppState,
     mut shutdown: watch::Receiver<bool>,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             readiness.is_ready(&fabric);
+            readiness.takeover_ready(&fabric, takeover_settled(&state));
             tokio::select! {
                 () = crate::wait_for_watch(&mut shutdown) => break,
                 () = tokio::time::sleep(PLACEMENT_SAMPLE_INTERVAL) => {}
@@ -29,11 +32,19 @@ pub(crate) fn spawn_placement_sampler(
     })
 }
 
+/// 本进程 `ResidentService` 的接管门控是否已放行；还没有注册 Resident 能力时为 `None`。
+pub(crate) fn takeover_settled(state: &AppState) -> Option<bool> {
+    state
+        .get::<crate::ResidentService>()
+        .map(|service| service.placement_metrics_snapshot().takeover_settled)
+}
+
 pub(crate) struct PlacementReadiness {
     origin: Instant,
     grace_millis: AtomicU64,
     degraded_since: AtomicU64,
     converged: AtomicBool,
+    takeover_seen: AtomicBool,
 }
 
 impl PlacementReadiness {
@@ -43,6 +54,27 @@ impl PlacementReadiness {
             grace_millis: AtomicU64::new(millis(PLACEMENT_DEGRADED_GRACE)),
             degraded_since: AtomicU64::new(0),
             converged: AtomicBool::new(false),
+            takeover_seen: AtomicBool::new(false),
+        }
+    }
+
+    /// 承载 Resident 的进程在接管门控第一次放行前不声明 ready：此前它对冷激活只会返回 Unavailable，
+    /// 而冷启动无法证明不存在冻结的前任，门控不能跳过。放行一次后锁存，租约恢复不再摘流。
+    pub(crate) fn takeover_ready(&self, fabric: &FabricHandle, settled: Option<bool>) -> bool {
+        self.evaluate_takeover(fabric.resident_hosting(), settled)
+    }
+
+    fn evaluate_takeover(&self, hosting: bool, settled: Option<bool>) -> bool {
+        if !hosting || self.takeover_seen.load(Ordering::Acquire) {
+            return true;
+        }
+        match settled {
+            Some(true) => {
+                self.takeover_seen.store(true, Ordering::Release);
+                true
+            }
+            Some(false) => false,
+            None => true,
         }
     }
 
@@ -173,6 +205,33 @@ mod tests {
         runtime.fabric.set_resident_hosting(true);
         assert!(runtime.is_ready(), "新一段 degraded 从零计时");
         runtime.shutdown().await.expect("shutdown");
+    }
+
+    #[test]
+    fn a_hosting_process_is_not_ready_before_the_takeover_gate_first_opens() {
+        let readiness = PlacementReadiness::new();
+        assert!(!readiness.evaluate_takeover(true, Some(false)));
+        assert!(!readiness.evaluate_takeover(true, Some(false)));
+        assert!(readiness.evaluate_takeover(true, Some(true)));
+    }
+
+    /// 放行之后锁存：租约失效再恢复会让门控重新关闭一个接管跨度，但 LB 不因此摘流。
+    #[test]
+    fn the_takeover_gate_latches_once_it_opens() {
+        let readiness = PlacementReadiness::new();
+        assert!(readiness.evaluate_takeover(true, Some(true)));
+        assert!(readiness.evaluate_takeover(true, Some(false)));
+    }
+
+    #[test]
+    fn non_hosting_or_resident_less_processes_ignore_the_takeover_gate() {
+        let readiness = PlacementReadiness::new();
+        assert!(readiness.evaluate_takeover(false, Some(false)));
+        assert!(readiness.evaluate_takeover(true, None));
+        assert!(
+            !readiness.evaluate_takeover(true, Some(false)),
+            "非 hosting 与缺少 ResidentService 时的放行不锁存"
+        );
     }
 
     #[test]
