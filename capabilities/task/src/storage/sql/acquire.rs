@@ -1,5 +1,5 @@
 use super::{SqlTaskStore, TaskStoreError};
-use sea_orm::{ConnAcquireErr, DatabaseConnection, DatabaseConnectionType, DbErr};
+use sea_orm::{ConnAcquireErr, DatabaseConnection, DbErr};
 use std::fmt::Display;
 
 impl SqlTaskStore {
@@ -42,19 +42,19 @@ fn overloaded(error: impl Display) -> TaskStoreError {
 
 /// 只认 kxed-task 自己启用的驱动；其他变体（feature 统一带入的驱动或已断开）判为未饱和。
 fn saturated(database: &DatabaseConnection) -> bool {
+    #[cfg(any(
+        feature = "storage-postgres",
+        feature = "storage-mysql",
+        feature = "storage-sqlite"
+    ))]
+    use sea_orm::DatabaseConnectionType as Pool;
     match &database.inner {
         #[cfg(feature = "storage-postgres")]
-        DatabaseConnectionType::SqlxPostgresPoolConnection(_) => {
-            full(database.get_postgres_connection_pool())
-        }
+        Pool::SqlxPostgresPoolConnection(_) => full(database.get_postgres_connection_pool()),
         #[cfg(feature = "storage-mysql")]
-        DatabaseConnectionType::SqlxMySqlPoolConnection(_) => {
-            full(database.get_mysql_connection_pool())
-        }
+        Pool::SqlxMySqlPoolConnection(_) => full(database.get_mysql_connection_pool()),
         #[cfg(feature = "storage-sqlite")]
-        DatabaseConnectionType::SqlxSqlitePoolConnection(_) => {
-            full(database.get_sqlite_connection_pool())
-        }
+        Pool::SqlxSqlitePoolConnection(_) => full(database.get_sqlite_connection_pool()),
         _ => false,
     }
 }
