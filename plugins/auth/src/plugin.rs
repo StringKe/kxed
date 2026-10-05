@@ -8,8 +8,8 @@ use crate::{
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginFuture,
-    PluginReady, PluginResult, PluginShutdown, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginReady,
+    PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_core::GuardName;
 use std::collections::BTreeMap;
@@ -122,162 +122,152 @@ impl Plugin for AuthPlugin {
         }
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<AuthConfig>()?;
-            let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
-            let declared = self.declared(&config)?;
-            if self.uses_sessions() {
-                #[cfg(feature = "session")]
-                {
-                    let cookie = ctx.config::<kxed_plugin_session::SessionConfig>()?;
-                    if !cookie.cookie.http_only || cookie.cookie.path != "/" {
-                        return Err(
-                            "authentication requires an HTTP-only session cookie with path=/"
-                                .into(),
-                        );
-                    }
-                }
-            }
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let config = ctx.config::<AuthConfig>()?;
+        let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
+        let declared = self.declared(&config)?;
+        if self.uses_sessions() {
             #[cfg(feature = "session")]
-            let peers = crate::stateful::CookiePeers::default();
-            #[cfg(feature = "session")]
-            let retries = crate::stateful::RetrySlots::default();
-            let names = declared.keys().cloned().collect();
-            let sources: Vec<_> = declared
-                .iter()
-                .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
-                .collect();
-            let mut built = BTreeMap::new();
-            for (name, guard) in declared {
-                let Some((store, validator)) = &guard.store else {
-                    #[cfg(feature = "session")]
-                    if guard.sessions {
-                        return Err(format!(
-                            "session authentication for guard {name} requires an AuthStore"
-                        )
-                        .into());
-                    }
-                    continue;
-                };
-                #[cfg_attr(not(feature = "session"), allow(unused_mut))]
-                let mut sessions = AuthSessions::new(
-                    name.clone(),
-                    store.clone(),
-                    validator.clone(),
-                    config.stateful_for(name.as_str()),
-                    actor_id,
-                )
-                .map_err(|error| error.to_string())?;
-                #[cfg(feature = "session")]
-                if guard.sessions {
-                    sessions = sessions.with_cookie_store(
-                        ctx.require_state::<kxed_plugin_session::SessionStoreHandle>()?,
-                        peers.clone(),
-                        ctx.tasks()?,
-                        retries.clone(),
+            {
+                let cookie = ctx.config::<kxed_plugin_session::SessionConfig>()?;
+                if !cookie.cookie.http_only || cookie.cookie.path != "/" {
+                    return Err(
+                        "authentication requires an HTTP-only session cookie with path=/".into(),
                     );
                 }
-                sessions.health().await.map_err(|error| error.to_string())?;
-                built.insert(name, sessions);
             }
-            #[cfg(feature = "session")]
-            let _ = peers.set(
-                built
-                    .values()
-                    .filter_map(AuthSessions::cookie_peer)
-                    .collect(),
-            );
-            let mut guards = BTreeMap::new();
-            if let Some(default) = built.remove(&config.default_guard) {
-                guards.insert(config.default_guard.clone(), ctx.provide(default)?);
-            }
-            guards.extend(
-                built
-                    .into_iter()
-                    .map(|(name, sessions)| (name, Arc::new(sessions))),
-            );
-            let mut access = GuardAccessRegistry::new();
-            for (name, inner) in sources {
-                let timeout = config.stateful_for(name.as_str()).operation_timeout;
-                let source: Arc<dyn GuardAccess> = match guards.get(&name) {
-                    Some(sessions) => Arc::new(ScopedAccess {
-                        inner,
-                        sessions: sessions.clone(),
-                    }),
-                    None => inner,
-                };
-                access.register(name, source, timeout);
-            }
-            ctx.provide(access)?;
-            let default = config.default_guard.clone();
-            let guards = ctx.provide(AuthGuards::new(default, names, guards, &config))?;
-            let metrics =
-                AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
-                    .with_store_timeouts(&guards);
-            let metrics = ctx.provide(metrics)?;
-            let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
-            let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
-            if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
-                password.close();
-                return Err(error);
-            }
-            self.password = Some(password);
-            Ok(())
-        })
-    }
-
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if let Some(password) = self.password.take() {
-                password.close();
-            }
-            Ok(())
-        })
-    }
-
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let guards = ctx.require_state::<AuthGuards>()?;
-            let config = ctx.config::<AuthConfig>()?;
-            let Some(mut janitor) = Janitor::new(&guards, &config) else {
-                return Ok(());
+        }
+        #[cfg(feature = "session")]
+        let peers = crate::stateful::CookiePeers::default();
+        #[cfg(feature = "session")]
+        let retries = crate::stateful::RetrySlots::default();
+        let names = declared.keys().cloned().collect();
+        let sources: Vec<_> = declared
+            .iter()
+            .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
+            .collect();
+        let mut built = BTreeMap::new();
+        for (name, guard) in declared {
+            let Some((store, validator)) = &guard.store else {
+                #[cfg(feature = "session")]
+                if guard.sessions {
+                    return Err(format!(
+                        "session authentication for guard {name} requires an AuthStore"
+                    )
+                    .into());
+                }
+                continue;
             };
-            let health = ctx.health();
-            let stop = ctx.stop_token();
-            ctx.spawn(
-                "auth-session-cleanup",
-                as_actor(Actor::janitor(), async move {
-                    loop {
-                        tokio::select! {
-                            biased;
-                            _ = stop.cancelled() => return Ok(()),
-                            _ = tokio::time::sleep_until(janitor.next_due()) => {}
-                        }
-                        // WHY: drain 在 Resident 之前逐 plugin 等 managed task，卡住的存储调用不能吃掉实体 deactivate 的预算；中断的清理由下次启动重做
-                        let healthy = tokio::select! {
-                            biased;
-                            _ = stop.cancelled() => return Ok(()),
-                            healthy = janitor.run_due() => healthy,
-                        };
-                        if healthy {
-                            health.ready();
-                        } else {
-                            health.not_ready_soft("authentication store unavailable");
-                        }
-                    }
-                }),
+            #[cfg_attr(not(feature = "session"), allow(unused_mut))]
+            let mut sessions = AuthSessions::new(
+                name.clone(),
+                store.clone(),
+                validator.clone(),
+                config.stateful_for(name.as_str()),
+                actor_id,
             )
-        })
+            .map_err(|error| error.to_string())?;
+            #[cfg(feature = "session")]
+            if guard.sessions {
+                sessions = sessions.with_cookie_store(
+                    ctx.require_state::<kxed_plugin_session::SessionStoreHandle>()?,
+                    peers.clone(),
+                    ctx.tasks()?,
+                    retries.clone(),
+                );
+            }
+            sessions.health().await.map_err(|error| error.to_string())?;
+            built.insert(name, sessions);
+        }
+        #[cfg(feature = "session")]
+        let _ = peers.set(
+            built
+                .values()
+                .filter_map(AuthSessions::cookie_peer)
+                .collect(),
+        );
+        let mut guards = BTreeMap::new();
+        if let Some(default) = built.remove(&config.default_guard) {
+            guards.insert(config.default_guard.clone(), ctx.provide(default)?);
+        }
+        guards.extend(
+            built
+                .into_iter()
+                .map(|(name, sessions)| (name, Arc::new(sessions))),
+        );
+        let mut access = GuardAccessRegistry::new();
+        for (name, inner) in sources {
+            let timeout = config.stateful_for(name.as_str()).operation_timeout;
+            let source: Arc<dyn GuardAccess> = match guards.get(&name) {
+                Some(sessions) => Arc::new(ScopedAccess {
+                    inner,
+                    sessions: sessions.clone(),
+                }),
+                None => inner,
+            };
+            access.register(name, source, timeout);
+        }
+        ctx.provide(access)?;
+        let default = config.default_guard.clone();
+        let guards = ctx.provide(AuthGuards::new(default, names, guards, &config))?;
+        let metrics = AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
+            .with_store_timeouts(&guards);
+        let metrics = ctx.provide(metrics)?;
+        let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
+        let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
+        if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
+            password.close();
+            return Err(error);
+        }
+        self.password = Some(password);
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if let Some(password) = &self.password {
-                password.close();
-            }
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        if let Some(password) = self.password.take() {
+            password.close();
+        }
+        Ok(())
+    }
+
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let guards = ctx.require_state::<AuthGuards>()?;
+        let config = ctx.config::<AuthConfig>()?;
+        let Some(mut janitor) = Janitor::new(&guards, &config) else {
+            return Ok(());
+        };
+        let health = ctx.health();
+        let stop = ctx.stop_token();
+        ctx.spawn(
+            "auth-session-cleanup",
+            as_actor(Actor::janitor(), async move {
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => return Ok(()),
+                        _ = tokio::time::sleep_until(janitor.next_due()) => {}
+                    }
+                    // WHY: drain 在 Resident 之前逐 plugin 等 managed task，卡住的存储调用不能吃掉实体 deactivate 的预算；中断的清理由下次启动重做
+                    let healthy = tokio::select! {
+                        biased;
+                        _ = stop.cancelled() => return Ok(()),
+                        healthy = janitor.run_due() => healthy,
+                    };
+                    if healthy {
+                        health.ready();
+                    } else {
+                        health.not_ready_soft("authentication store unavailable");
+                    }
+                }
+            }),
+        )
+    }
+
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        if let Some(password) = &self.password {
+            password.close();
+        }
+        Ok(())
     }
 }
 

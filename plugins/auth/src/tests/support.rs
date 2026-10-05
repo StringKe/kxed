@@ -12,7 +12,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{
-    AppState, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady,
+    AppState, Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult,
     PublicHttpGraphs, SealedHttpPipeline,
 };
 use kxed_core::{ConfigLoader, ConfigRepository, Identity, RequestContext};
@@ -32,11 +32,9 @@ impl Plugin for SealPipeline {
         dependencies.require::<AuthPlugin>();
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+        Ok(())
     }
 }
 

@@ -1,6 +1,5 @@
 use kxed_core::plugin::{
-    Plugin, PluginDrain, PluginFuture, PluginHealth, PluginManager, PluginResult, PluginStart,
-    PluginTasks,
+    Plugin, PluginDrain, PluginHealth, PluginManager, PluginResult, PluginStart, PluginTasks,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -8,12 +7,10 @@ use std::time::Duration;
 struct Worker;
 
 impl Plugin for Worker {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.provide(ctx.tasks()?)?;
-            ctx.provide(ctx.health())?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.provide(ctx.tasks()?)?;
+        ctx.provide(ctx.health())?;
+        Ok(())
     }
 }
 
@@ -103,21 +100,19 @@ impl DrainingWorker {
 }
 
 impl Plugin for DrainingWorker {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.tasks = Some(ctx.tasks()?);
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        self.tasks = Some(ctx.tasks()?);
+        Ok(())
     }
 
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
         self.try_spawn("begin_drain");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
         self.try_spawn("drain");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

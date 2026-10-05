@@ -10,7 +10,7 @@ use fred::interfaces::EventInterface;
 use fred::prelude::{ClientLike, Config};
 use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginReady,
+    Plugin, PluginCapability, PluginDependencies, PluginError, PluginReady, PluginResult,
     PluginShutdown, PluginStart,
 };
 use std::sync::Arc;
@@ -63,75 +63,69 @@ impl Plugin for RedisPlugin {
         dependencies.provide_capability::<RedisCapability>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<RedisConfig>()?;
-            let deadline = Instant::now() + config.startup_timeout;
-            let client = config.client_config().await?;
-            let pool = config.build_pool(client.clone())?;
-            self.client = Some(client);
-            // WHY: handle 立即交给 self，start 在等待连接时被取消也会由 shutdown 或 Drop 收回
-            self.connections.hold(pool.connect_pool());
-            let connected = await_connected(
-                &self.connections,
-                pool.wait_for_connect(),
-                deadline.saturating_duration_since(Instant::now()),
-                &STARTUP,
-            )
-            .await;
-            if let Err(primary) = connected {
-                return Err(self.abandon_start(primary, false).await);
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let config = ctx.config::<RedisConfig>()?;
+        let deadline = Instant::now() + config.startup_timeout;
+        let client = config.client_config().await?;
+        let pool = config.build_pool(client.clone())?;
+        self.client = Some(client);
+        // WHY: handle 立即交给 self，start 在等待连接时被取消也会由 shutdown 或 Drop 收回
+        self.connections.hold(pool.connect_pool());
+        let connected = await_connected(
+            &self.connections,
+            pool.wait_for_connect(),
+            deadline.saturating_duration_since(Instant::now()),
+            &STARTUP,
+        )
+        .await;
+        if let Err(primary) = connected {
+            return Err(self.abandon_start(primary, false).await);
+        }
+        match ctx.provide(pool) {
+            Ok(pool) => {
+                self.pool = Some(pool);
+                Ok(())
             }
-            match ctx.provide(pool) {
-                Ok(pool) => {
-                    self.pool = Some(pool);
-                    Ok(())
-                }
-                Err(primary) => Err(self.abandon_start(primary, true).await),
-            }
-        })
+            Err(primary) => Err(self.abandon_start(primary, true).await),
+        }
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<RedisConfig>()?;
-            let client = self
-                .client
-                .clone()
-                .ok_or_else(|| redis_error("redis plugin was not started"))?;
-            let probe_client = ProbeClient::connect(&config, client).await?;
-            probe(&probe_client, config.health_check_timeout).await?;
-            let watch = HealthWatch {
-                probe: probe_client,
-                connections: self.connections.clone(),
-                pool_errors: self
-                    .pool
-                    .iter()
-                    .flat_map(|pool| pool.clients())
-                    .map(|client| client.error_rx())
-                    .collect(),
-                health: ctx.health(),
-                stop: ctx.stop_token(),
-                interval: config.health_check_interval,
-                probe_timeout: config.health_check_timeout,
-                gate: HealthGate::new(config.health_failure_threshold),
-            };
-            ctx.spawn("redis-health", watch.run())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let config = ctx.config::<RedisConfig>()?;
+        let client = self
+            .client
+            .clone()
+            .ok_or_else(|| redis_error("redis plugin was not started"))?;
+        let probe_client = ProbeClient::connect(&config, client).await?;
+        probe(&probe_client, config.health_check_timeout).await?;
+        let watch = HealthWatch {
+            probe: probe_client,
+            connections: self.connections.clone(),
+            pool_errors: self
+                .pool
+                .iter()
+                .flat_map(|pool| pool.clients())
+                .map(|client| client.error_rx())
+                .collect(),
+            health: ctx.health(),
+            stop: ctx.stop_token(),
+            interval: config.health_check_interval,
+            probe_timeout: config.health_check_timeout,
+            gate: HealthGate::new(config.health_failure_threshold),
+        };
+        ctx.spawn("redis-health", watch.run())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let tasks = self.connections.take();
-            let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
-            match self.pool.take() {
-                // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
-                Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {
-                    close_pool(pool.quit(), tasks, limit).await
-                }
-                _ => abort_on_shutdown(tasks).await,
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        let tasks = self.connections.take();
+        let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
+        match self.pool.take() {
+            // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
+            Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {
+                close_pool(pool.quit(), tasks, limit).await
             }
-        })
+            _ => abort_on_shutdown(tasks).await,
+        }
     }
 }
 

@@ -1,12 +1,13 @@
+use super::api::HookFuture;
 use super::tasks::panicked;
-use super::{PluginError, PluginFuture, PluginPhase, PluginResult};
+use super::{PluginError, PluginPhase, PluginResult};
 use crate::transport::{catch_handler_panic, catch_handler_panic_sync, CaughtPanic};
 
 pub(super) fn catch_sync(f: impl FnOnce() -> PluginResult) -> PluginResult {
     catch_handler_panic_sync(f).unwrap_or_else(|caught| Err(hook_panicked(caught)))
 }
 
-pub(super) async fn run_hook<'a>(factory: impl FnOnce() -> PluginFuture<'a>) -> PluginResult {
+pub(super) async fn run_hook<'a>(factory: impl FnOnce() -> HookFuture<'a>) -> PluginResult {
     let future = catch_handler_panic_sync(factory).map_err(hook_panicked)?;
     catch_handler_panic(future)
         .await

@@ -159,160 +159,151 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         kxed_core::plugin::CleanupBarrier::Drain
     }
 
-    fn start<'a>(
-        &'a mut self,
+    async fn start(
+        &mut self,
         ctx: kxed_core::plugin::PluginStart,
-    ) -> kxed_core::plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            #[cfg(feature = "storage-sql")]
-            if let Some(config) = &mut self.sql {
-                config.actor_id = ctx
-                    .config::<kxed_core::audit::AuditConfig>()?
-                    .actor_id_kind();
-                let store = crate::storage::SqlTaskStore::connect(config)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                self.store = Some(Arc::new(store.clone()));
-                self.owned_store = Some(store);
-            }
-            #[cfg(feature = "storage-redis")]
-            if let Some(config) = &mut self.redis {
-                config.actor_id = ctx
-                    .config::<kxed_core::audit::AuditConfig>()?
-                    .actor_id_kind();
-                let store = crate::storage::RedisTaskStore::connect(config.clone())
-                    .await
-                    .map_err(|error| error.to_string())?;
-                self.store = Some(Arc::new(store.clone()));
-                self.owned_redis = Some(store);
-            }
-            if let Some(store) = self.store.as_ref().filter(|_| !self.checked_on_connect()) {
-                crate::service::check_storage_health(&self.settings, store)
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            let service = TaskService::with_host(
-                self.settings.clone(),
-                self.adapter.clone(),
-                self.cron_placement.clone(),
-                self.control.clone(),
-                ctx.app_state(),
-                self.store.clone(),
-                Some(ctx.activation()),
-            )
-            .map_err(|error| error.to_string())?;
-            #[cfg(feature = "storage-sql")]
-            if let Some(store) = &self.owned_store {
-                service.attach_sql_store(store.clone());
-            }
-            let scope = self.store_scope(&ctx.app_state());
-            service.attach_store_scope(scope.clone());
-            let provided = ctx
-                .provide(scope)
-                .and_then(|_| ctx.provide(service.clone()));
-            if let Err(error) = provided {
-                let cleanup = service.shutdown().await;
-                return match cleanup {
-                    Ok(()) => Err(error),
-                    Err(cleanup) => Err(format!("{error}; Task cleanup failed: {cleanup}").into()),
-                };
-            }
-            self.service = Some(service.clone());
-            ctx.spawn(
-                "scheduler-supervisor",
-                service.supervise(ctx.stop_token(), self.supervisor_draining.clone()),
-            )?;
-            Ok(())
-        })
-    }
-
-    fn begin_drain<'a>(
-        &'a mut self,
-        _ctx: kxed_core::plugin::PluginDrain,
-    ) -> kxed_core::plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            self.supervisor_draining.cancel();
-            Ok(())
-        })
-    }
-
-    fn drain<'a>(
-        &'a mut self,
-        ctx: kxed_core::plugin::PluginDrain,
-    ) -> kxed_core::plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            if let Some(service) = &self.service {
-                // drain 超时后仍为一次 release 往返留出预留，并为其后 plugin 留出四分之一总窗口（至少 1s）；
-                // 两份各不超过剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
-                let residual = ctx
-                    .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
-                    .min(ctx.remaining() / 2);
-                let reserve = service.shutdown_reserve(ctx.remaining());
-                let drain = service
-                    .drain_for(drain_budget(ctx.remaining(), residual, reserve))
-                    .await;
-                let shutdown = service
-                    .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
-                    .await;
-                return match (drain, shutdown) {
-                    (Ok(()), Ok(())) => Ok(()),
-                    (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
-                    (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
-                    (Err(drain), Err(shutdown)) => Err(format!(
-                        "Task drain failed: {drain}; cleanup failed: {shutdown}"
-                    )
-                    .into()),
-                };
-            }
-            Ok(())
-        })
-    }
-
-    fn shutdown<'a>(
-        &'a mut self,
-        ctx: kxed_core::plugin::PluginShutdown,
-    ) -> kxed_core::plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            let result = if let Some(service) = self.service.take() {
-                service
-                    .shutdown_for(ctx.remaining())
-                    .await
-                    .map_err(|error| error.to_string())
-            } else {
-                Ok(())
+    ) -> kxed_core::plugin::PluginResult {
+        #[cfg(feature = "storage-sql")]
+        if let Some(config) = &mut self.sql {
+            config.actor_id = ctx
+                .config::<kxed_core::audit::AuditConfig>()?
+                .actor_id_kind();
+            let store = crate::storage::SqlTaskStore::connect(config)
+                .await
+                .map_err(|error| error.to_string())?;
+            self.store = Some(Arc::new(store.clone()));
+            self.owned_store = Some(store);
+        }
+        #[cfg(feature = "storage-redis")]
+        if let Some(config) = &mut self.redis {
+            config.actor_id = ctx
+                .config::<kxed_core::audit::AuditConfig>()?
+                .actor_id_kind();
+            let store = crate::storage::RedisTaskStore::connect(config.clone())
+                .await
+                .map_err(|error| error.to_string())?;
+            self.store = Some(Arc::new(store.clone()));
+            self.owned_redis = Some(store);
+        }
+        if let Some(store) = self.store.as_ref().filter(|_| !self.checked_on_connect()) {
+            crate::service::check_storage_health(&self.settings, store)
+                .await
+                .map_err(|error| error.to_string())?;
+        }
+        let service = TaskService::with_host(
+            self.settings.clone(),
+            self.adapter.clone(),
+            self.cron_placement.clone(),
+            self.control.clone(),
+            ctx.app_state(),
+            self.store.clone(),
+            Some(ctx.activation()),
+        )
+        .map_err(|error| error.to_string())?;
+        #[cfg(feature = "storage-sql")]
+        if let Some(store) = &self.owned_store {
+            service.attach_sql_store(store.clone());
+        }
+        let scope = self.store_scope(&ctx.app_state());
+        service.attach_store_scope(scope.clone());
+        let provided = ctx
+            .provide(scope)
+            .and_then(|_| ctx.provide(service.clone()));
+        if let Err(error) = provided {
+            let cleanup = service.shutdown().await;
+            return match cleanup {
+                Ok(()) => Err(error),
+                Err(cleanup) => Err(format!("{error}; Task cleanup failed: {cleanup}").into()),
             };
-            #[cfg(feature = "storage-redis")]
-            if let Some(store) = self.owned_redis.take() {
-                self.store = None;
-                let close = store
-                    .close_for(ctx.slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR))
-                    .await
-                    .map_err(|error| error.to_string());
-                return match (result, close) {
-                    (Ok(()), Ok(())) => Ok(()),
-                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
-                    (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
-                };
-            }
-            #[cfg(feature = "storage-sql")]
-            if let (Some(store), Some(config)) = (self.owned_store.take(), &self.sql) {
-                self.store = None;
-                // 关池要等在途的回池探测让出连接，探测最迟在 `connect_timeout` 后断开。
-                let budget = ctx
-                    .slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR)
-                    .max(config.connect_timeout + STORE_CLOSE_FLOOR)
-                    .min(ctx.remaining());
-                let close = tokio::time::timeout(budget, store.close())
-                    .await
-                    .map_err(|_| "Task storage close timed out".to_owned())
-                    .and_then(|result| result.map_err(|error| error.to_string()));
-                return match (result, close) {
-                    (Ok(()), Ok(())) => Ok(()),
-                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
-                    (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
-                };
-            }
-            result.map_err(Into::into)
-        })
+        }
+        self.service = Some(service.clone());
+        ctx.spawn(
+            "scheduler-supervisor",
+            service.supervise(ctx.stop_token(), self.supervisor_draining.clone()),
+        )?;
+        Ok(())
+    }
+
+    async fn begin_drain(
+        &mut self,
+        _ctx: kxed_core::plugin::PluginDrain,
+    ) -> kxed_core::plugin::PluginResult {
+        self.supervisor_draining.cancel();
+        Ok(())
+    }
+
+    async fn drain(
+        &mut self,
+        ctx: kxed_core::plugin::PluginDrain,
+    ) -> kxed_core::plugin::PluginResult {
+        if let Some(service) = &self.service {
+            // drain 超时后仍为一次 release 往返留出预留，并为其后 plugin 留出四分之一总窗口（至少 1s）；
+            // 两份各不超过剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
+            let residual = ctx
+                .slice(RESIDUAL_DRAIN_FRACTION, RESIDUAL_DRAIN_FLOOR)
+                .min(ctx.remaining() / 2);
+            let reserve = service.shutdown_reserve(ctx.remaining());
+            let drain = service
+                .drain_for(drain_budget(ctx.remaining(), residual, reserve))
+                .await;
+            let shutdown = service
+                .shutdown_for(shutdown_budget(ctx.remaining(), residual, reserve))
+                .await;
+            return match (drain, shutdown) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
+                (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
+                (Err(drain), Err(shutdown)) => {
+                    Err(format!("Task drain failed: {drain}; cleanup failed: {shutdown}").into())
+                }
+            };
+        }
+        Ok(())
+    }
+
+    async fn shutdown(
+        &mut self,
+        ctx: kxed_core::plugin::PluginShutdown,
+    ) -> kxed_core::plugin::PluginResult {
+        let result = if let Some(service) = self.service.take() {
+            service
+                .shutdown_for(ctx.remaining())
+                .await
+                .map_err(|error| error.to_string())
+        } else {
+            Ok(())
+        };
+        #[cfg(feature = "storage-redis")]
+        if let Some(store) = self.owned_redis.take() {
+            self.store = None;
+            let close = store
+                .close_for(ctx.slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR))
+                .await
+                .map_err(|error| error.to_string());
+            return match (result, close) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
+                (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
+            };
+        }
+        #[cfg(feature = "storage-sql")]
+        if let (Some(store), Some(config)) = (self.owned_store.take(), &self.sql) {
+            self.store = None;
+            // 关池要等在途的回池探测让出连接，探测最迟在 `connect_timeout` 后断开。
+            let budget = ctx
+                .slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR)
+                .max(config.connect_timeout + STORE_CLOSE_FLOOR)
+                .min(ctx.remaining());
+            let close = tokio::time::timeout(budget, store.close())
+                .await
+                .map_err(|_| "Task storage close timed out".to_owned())
+                .and_then(|result| result.map_err(|error| error.to_string()));
+            return match (result, close) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
+                (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
+            };
+        }
+        result.map_err(Into::into)
     }
 }

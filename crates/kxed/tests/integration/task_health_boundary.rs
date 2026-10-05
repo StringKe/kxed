@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginFuture, PluginReady};
+use kxed::plugin::{Plugin, PluginReady, PluginResult};
 use kxed::{
     task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions, TaskService,
     TaskSubmitError,
@@ -86,15 +86,13 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
 struct StopTaskAfterReady;
 
 impl Plugin for StopTaskAfterReady {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let service = ctx.require_state::<TaskService>()?;
-            tokio::spawn(async move {
-                tokio::time::sleep(Duration::from_millis(200)).await;
-                let _ = service.shutdown().await;
-            });
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let service = ctx.require_state::<TaskService>()?;
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let _ = service.shutdown().await;
+        });
+        Ok(())
     }
 }
 
@@ -117,13 +115,11 @@ async fn app_run_exits_with_an_error_after_a_plugin_fails_terminally() {
 struct StopTaskDuringReady;
 
 impl Plugin for StopTaskDuringReady {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<TaskService>()?
-                .shutdown()
-                .await
-                .map_err(|error| error.to_string().into())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<TaskService>()?
+            .shutdown()
+            .await
+            .map_err(|error| error.to_string().into())
     }
 }
 

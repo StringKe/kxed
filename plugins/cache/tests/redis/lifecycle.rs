@@ -2,8 +2,7 @@
 
 use super::{boot, harness, prefix, url};
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginError, PluginFuture, PluginManager,
-    PluginResult, PluginStart,
+    Plugin, PluginDependencies, PluginDrain, PluginError, PluginManager, PluginResult, PluginStart,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugin_cache::{Cache, CachePlugin};
@@ -18,13 +17,11 @@ impl Plugin for FailAfterCache {
         dependencies.require::<CachePlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let cache = ctx.require_state::<Cache>()?;
-            cache.insert("kept", &b"shared"[..]).await.unwrap();
-            *self.0.lock().unwrap() = Some(cache.as_ref().clone());
-            Err(PluginError::message("dependent startup failed"))
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let cache = ctx.require_state::<Cache>()?;
+        cache.insert("kept", &b"shared"[..]).await.unwrap();
+        *self.0.lock().unwrap() = Some(cache.as_ref().clone());
+        Err(PluginError::message("dependent startup failed"))
     }
 }
 
@@ -58,12 +55,10 @@ impl Plugin for HangAfterCache {
         dependencies.require::<CachePlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let cache = ctx.require_state::<Cache>()?;
-            cache.insert("cancelled", &b"shared"[..]).await.unwrap();
-            std::future::pending().await
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let cache = ctx.require_state::<Cache>()?;
+        cache.insert("cancelled", &b"shared"[..]).await.unwrap();
+        std::future::pending().await
     }
 }
 
@@ -119,12 +114,12 @@ impl Plugin for DrainProbe {
         dependencies.require::<CachePlugin>();
     }
 
-    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move { self.probe(&ctx, "begin_drain").await })
+    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.probe(&ctx, "begin_drain").await
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move { self.probe(&ctx, "drain").await })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.probe(&ctx, "drain").await
     }
 }
 

@@ -6,7 +6,7 @@ use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDependencies, PluginError,
-    PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
+    PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};
@@ -56,154 +56,148 @@ impl Plugin for SeaOrmPlugin {
         dependencies.provide_capability::<DatabaseCapability>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
-            let config = ctx.config::<DatabaseConfig>()?;
-            let started = Instant::now();
-            let startup_timeout = config.startup_timeout;
-            // 超时失败时 startup 预算已经用完，关闭新 pool 至少还有一次归还检查的期限。
-            let rollback = || {
-                startup_timeout
-                    .saturating_sub(started.elapsed())
-                    .max(config.release_ping_timeout())
-            };
-            let connection = timeout(startup_timeout, config.connect())
-                .await
-                .map_err(|_| {
-                    tracing::warn!(kind = "timeout", "database startup timed out");
-                    database_error("database startup timed out")
-                })?
-                .map_err(|error| {
-                    crate::cause::warn("database connection failed", &error);
-                    database_error("database connection failed")
-                })?;
-            // 先登记：start 在后面任一 await 处被取消时，回滚调用的 shutdown 仍能关闭这个连接池。
-            self.connection = Some(Arc::new(connection.clone()));
-            if is_sqlite_memory(config.url.expose_secret()) {
-                let remaining = startup_timeout.saturating_sub(started.elapsed());
-                match memory::hold(&connection, remaining).await {
-                    Ok(keepalive) => self.keepalive = Some(keepalive),
-                    Err(error) => {
-                        self.connection = None;
-                        return Err(abandon_start(&connection, rollback(), error).await);
-                    }
-                }
-            }
-            let remaining = startup_timeout.saturating_sub(started.elapsed());
-            let detected = match timeout(remaining, dialect(&connection)).await {
-                Ok(Ok(dialect)) => dialect,
-                failed => {
-                    let error = match failed {
-                        Ok(Err(error)) => {
-                            crate::cause::warn("database dialect detection failed", &error);
-                            database_error("database dialect detection failed")
-                        }
-                        _ => {
-                            tracing::warn!(kind = "timeout", "database startup timed out");
-                            database_error("database startup timed out")
-                        }
-                    };
-                    self.keepalive = None;
-                    self.connection = None;
-                    return Err(abandon_start(&connection, rollback(), error).await);
-                }
-            };
-            let provided = ctx
-                .provide(DatabaseCapability { dialect: detected })
-                .and_then(|_| ctx.provide(connection.clone()));
-            let connection = match provided {
-                Ok(connection) => connection,
-                Err(error) => {
-                    self.keepalive = None;
-                    self.connection = None;
-                    return Err(abandon_start(&connection, rollback(), error).await);
-                }
-            };
-            self.connection = Some(connection);
-            Ok(())
-        })
-    }
-
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<DatabaseConfig>()?;
-            let connection = ctx.require_state::<DatabaseConnection>()?;
-            let fallback = Database::connect(config.probe_connect_options())
-                .await
-                .map_err(|error| {
-                    crate::cause::warn("database probe pool setup failed", &error);
-                    database_error("database probe pool setup failed")
-                })?;
-            self.probe = Some(fallback.clone());
-            let writable = config.require_writable;
-            if let Err(error) = probe(
-                &connection,
-                &fallback,
-                config.health_check_timeout,
-                writable,
-            )
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
+        let config = ctx.config::<DatabaseConfig>()?;
+        let started = Instant::now();
+        let startup_timeout = config.startup_timeout;
+        // 超时失败时 startup 预算已经用完，关闭新 pool 至少还有一次归还检查的期限。
+        let rollback = || {
+            startup_timeout
+                .saturating_sub(started.elapsed())
+                .max(config.release_ping_timeout())
+        };
+        let connection = timeout(startup_timeout, config.connect())
             .await
-            {
-                error.log("database health check failed before ready");
-                return Err(error.into());
-            }
-            let health = ctx.health();
-            let stop = ctx.stop_token();
-            let interval = config.health_check_interval;
-            let probe_timeout = config.health_check_timeout;
-            let mut gate = HealthGate::new(config.health_failure_threshold);
-            ctx.spawn("database-health", async move {
-                loop {
-                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
-                    let result = tokio::select! {
-                        _ = stop.cancelled() => return Ok(()),
-                        result = probe(&connection, &fallback, probe_timeout, writable) => result,
-                    };
-                    let was_degraded = gate.degraded();
-                    match (gate.record(result.is_ok()), result) {
-                        (Some(HealthVerdict::Ready), _) => {
-                            tracing::info!("database health check recovered");
-                            health.ready();
-                        }
-                        (Some(HealthVerdict::NotReady), Err(error)) => {
-                            error.log("database health check failed; readiness degraded");
-                            health.not_ready_soft("database health check failed");
-                        }
-                        (None, Err(error)) if was_degraded => {
-                            error.log_debug("database health check still failing");
-                        }
-                        (None, Err(error)) => error.log("database health check failed"),
-                        _ => {}
-                    }
-                    tokio::select! {
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = sleep(interval) => {}
-                    }
+            .map_err(|_| {
+                tracing::warn!(kind = "timeout", "database startup timed out");
+                database_error("database startup timed out")
+            })?
+            .map_err(|error| {
+                crate::cause::warn("database connection failed", &error);
+                database_error("database connection failed")
+            })?;
+        // 先登记：start 在后面任一 await 处被取消时，回滚调用的 shutdown 仍能关闭这个连接池。
+        self.connection = Some(Arc::new(connection.clone()));
+        if is_sqlite_memory(config.url.expose_secret()) {
+            let remaining = startup_timeout.saturating_sub(started.elapsed());
+            match memory::hold(&connection, remaining).await {
+                Ok(keepalive) => self.keepalive = Some(keepalive),
+                Err(error) => {
+                    self.connection = None;
+                    return Err(abandon_start(&connection, rollback(), error).await);
                 }
-            })
+            }
+        }
+        let remaining = startup_timeout.saturating_sub(started.elapsed());
+        let detected = match timeout(remaining, dialect(&connection)).await {
+            Ok(Ok(dialect)) => dialect,
+            failed => {
+                let error = match failed {
+                    Ok(Err(error)) => {
+                        crate::cause::warn("database dialect detection failed", &error);
+                        database_error("database dialect detection failed")
+                    }
+                    _ => {
+                        tracing::warn!(kind = "timeout", "database startup timed out");
+                        database_error("database startup timed out")
+                    }
+                };
+                self.keepalive = None;
+                self.connection = None;
+                return Err(abandon_start(&connection, rollback(), error).await);
+            }
+        };
+        let provided = ctx
+            .provide(DatabaseCapability { dialect: detected })
+            .and_then(|_| ctx.provide(connection.clone()));
+        let connection = match provided {
+            Ok(connection) => connection,
+            Err(error) => {
+                self.keepalive = None;
+                self.connection = None;
+                return Err(abandon_start(&connection, rollback(), error).await);
+            }
+        };
+        self.connection = Some(connection);
+        Ok(())
+    }
+
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let config = ctx.config::<DatabaseConfig>()?;
+        let connection = ctx.require_state::<DatabaseConnection>()?;
+        let fallback = Database::connect(config.probe_connect_options())
+            .await
+            .map_err(|error| {
+                crate::cause::warn("database probe pool setup failed", &error);
+                database_error("database probe pool setup failed")
+            })?;
+        self.probe = Some(fallback.clone());
+        let writable = config.require_writable;
+        if let Err(error) = probe(
+            &connection,
+            &fallback,
+            config.health_check_timeout,
+            writable,
+        )
+        .await
+        {
+            error.log("database health check failed before ready");
+            return Err(error.into());
+        }
+        let health = ctx.health();
+        let stop = ctx.stop_token();
+        let interval = config.health_check_interval;
+        let probe_timeout = config.health_check_timeout;
+        let mut gate = HealthGate::new(config.health_failure_threshold);
+        ctx.spawn("database-health", async move {
+            loop {
+                // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
+                let result = tokio::select! {
+                    _ = stop.cancelled() => return Ok(()),
+                    result = probe(&connection, &fallback, probe_timeout, writable) => result,
+                };
+                let was_degraded = gate.degraded();
+                match (gate.record(result.is_ok()), result) {
+                    (Some(HealthVerdict::Ready), _) => {
+                        tracing::info!("database health check recovered");
+                        health.ready();
+                    }
+                    (Some(HealthVerdict::NotReady), Err(error)) => {
+                        error.log("database health check failed; readiness degraded");
+                        health.not_ready_soft("database health check failed");
+                    }
+                    (None, Err(error)) if was_degraded => {
+                        error.log_debug("database health check still failing");
+                    }
+                    (None, Err(error)) => error.log("database health check failed"),
+                    _ => {}
+                }
+                tokio::select! {
+                    _ = stop.cancelled() => return Ok(()),
+                    _ = sleep(interval) => {}
+                }
+            }
         })
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if self.probe.is_none() && self.connection.is_none() {
-                return Ok(());
-            }
-            let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
-            let deadline = Instant::now() + close_budget(&ctx, release);
-            let left = || deadline.saturating_duration_since(Instant::now());
-            let probe = match self.probe.take() {
-                Some(probe) => close_connection(&probe, left()).await,
-                None => Ok(()),
-            };
-            let Some(connection) = self.connection.take() else {
-                return probe;
-            };
-            let closed = close_connection(&connection, left()).await;
-            self.keepalive = None;
-            closed.and(probe)
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        if self.probe.is_none() && self.connection.is_none() {
+            return Ok(());
+        }
+        let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
+        let deadline = Instant::now() + close_budget(&ctx, release);
+        let left = || deadline.saturating_duration_since(Instant::now());
+        let probe = match self.probe.take() {
+            Some(probe) => close_connection(&probe, left()).await,
+            None => Ok(()),
+        };
+        let Some(connection) = self.connection.take() else {
+            return probe;
+        };
+        let closed = close_connection(&connection, left()).await;
+        self.keepalive = None;
+        closed.and(probe)
     }
 }
 

@@ -2,7 +2,7 @@
 //! 在逆拓扑里紧跟其后、排在任何 `drain` 之前，业务在那里给客户端发最后一帧，此刻
 //! 连接必须还在；关闭动作留在 transport 自己的 `drain`。
 
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture};
+use kxed::plugin::{Plugin, PluginDrain, PluginResult};
 use kxed::prelude::*;
 use kxed::{App, RuntimeConfig};
 use std::net::SocketAddr;
@@ -29,25 +29,23 @@ type Shared = Arc<Mutex<Observed>>;
 struct ObserveDuringBeginDrain(Shared);
 
 impl Plugin for ObserveDuringBeginDrain {
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let (tcp_addr, http_addr, connection) = {
-                let shared = self.0.lock().unwrap();
-                (
-                    shared.tcp_addr.expect("TCP address"),
-                    shared.http_addr.expect("HTTP address"),
-                    shared.connection.clone().expect("established connection"),
-                )
-            };
-            let rejected = tcp_connection_is_refused(tcp_addr).await;
-            let status = http_status(http_addr).await;
-            let sent = connection.send_bytes(Bytes::from_static(DRAIN_FRAME));
-            let mut shared = self.0.lock().unwrap();
-            shared.new_tcp_rejected = Some(rejected);
-            shared.new_http_status = Some(status);
-            shared.send_during_begin_drain = Some(sent);
-            Ok(())
-        })
+    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        let (tcp_addr, http_addr, connection) = {
+            let shared = self.0.lock().unwrap();
+            (
+                shared.tcp_addr.expect("TCP address"),
+                shared.http_addr.expect("HTTP address"),
+                shared.connection.clone().expect("established connection"),
+            )
+        };
+        let rejected = tcp_connection_is_refused(tcp_addr).await;
+        let status = http_status(http_addr).await;
+        let sent = connection.send_bytes(Bytes::from_static(DRAIN_FRAME));
+        let mut shared = self.0.lock().unwrap();
+        shared.new_tcp_rejected = Some(rejected);
+        shared.new_http_status = Some(status);
+        shared.send_during_begin_drain = Some(sent);
+        Ok(())
     }
 }
 

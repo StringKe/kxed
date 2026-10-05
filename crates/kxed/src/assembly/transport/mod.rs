@@ -6,7 +6,7 @@ mod supervisor;
 
 use super::{MailboxPlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
+    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginReady, PluginResult,
     PluginShutdown, PluginStart,
 };
 use crate::runtime::HttpServeConfig;
@@ -134,87 +134,77 @@ impl Plugin for TransportPlugin {
         exposure::check_exposure(&self.exposure())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let runtime = Self::runtime(&ctx)?;
-            let routes = ctx.require_state::<WsRoutes>()?.seal()?;
-            self.router
-                .as_mut()
-                .ok_or_else(|| PluginError::message("transport routes were already consumed"))?
-                .ws
-                .extend(routes.into_iter().map(WsRoute::from));
-            let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
-            self.addresses = Some(addresses.clone());
-            ctx.provide(addresses)?;
-            self.runtime = Some(runtime);
-            self.pending = Some(pending);
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let runtime = Self::runtime(&ctx)?;
+        let routes = ctx.require_state::<WsRoutes>()?.seal()?;
+        self.router
+            .as_mut()
+            .ok_or_else(|| PluginError::message("transport routes were already consumed"))?
+            .ws
+            .extend(routes.into_iter().map(WsRoute::from));
+        let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
+        self.addresses = Some(addresses.clone());
+        ctx.provide(addresses)?;
+        self.runtime = Some(runtime);
+        self.pending = Some(pending);
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let runtime = Self::runtime(&ctx)?;
-            let mut pending = self
-                .pending
-                .take()
-                .ok_or_else(|| PluginError::message("transport resources were not prepared"))?;
-            if let Some(reload) = pending.tls.take_reload_task(ctx.stop_token()) {
-                ctx.spawn("tls-reload", reload)?;
-            }
-            let pipeline = ctx.seal_http_pipeline()?;
-            self.spawn_servers(pending, pipeline)?;
-            if !transport_tasks_healthy(&runtime) {
-                return Err("a transport task exited during startup".into());
-            }
-            ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
-            runtime.ready.store(true, Ordering::SeqCst);
-            exposure::warn_acknowledged(&self.exposure());
-            if let Some(addresses) = &self.addresses {
-                startup_log::log_ready(&runtime, addresses);
-            }
-            startup_log::hint_malloc_arenas();
-            startup_log::warn_panic_abort();
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let runtime = Self::runtime(&ctx)?;
+        let mut pending = self
+            .pending
+            .take()
+            .ok_or_else(|| PluginError::message("transport resources were not prepared"))?;
+        if let Some(reload) = pending.tls.take_reload_task(ctx.stop_token()) {
+            ctx.spawn("tls-reload", reload)?;
+        }
+        let pipeline = ctx.seal_http_pipeline()?;
+        self.spawn_servers(pending, pipeline)?;
+        if !transport_tasks_healthy(&runtime) {
+            return Err("a transport task exited during startup".into());
+        }
+        ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
+        runtime.ready.store(true, Ordering::SeqCst);
+        exposure::warn_acknowledged(&self.exposure());
+        if let Some(addresses) = &self.addresses {
+            startup_log::log_ready(&runtime, addresses);
+        }
+        startup_log::hint_malloc_arenas();
+        startup_log::warn_panic_abort();
+        Ok(())
     }
 
     /// 停止接纳与关连接必须分开：其余 plugin 的 `begin_drain` 排在这里之后、任何 `drain`
     /// 之前，业务在那里给客户端发最后一帧，此刻连接必须还在。这里只关准入，关闭留给 `drain`。
-    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            Self::runtime(&ctx)?.stop_admission();
-            Ok(())
-        })
+    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        Self::runtime(&ctx)?.stop_admission();
+        Ok(())
     }
 
     /// 在途 HTTP 请求的等待放在这里而不是 begin_drain：begin_drain 的单体上限只有
     /// 剩余窗口 25% 按 plugin 数均分，Transport 是 completion barrier，drain 不被它截断。
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let runtime = Self::runtime(&ctx)?;
-            let http_window =
-                std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
-            runtime.settle_http_requests(http_window).await;
-            runtime.begin_shutdown();
-            runtime.close_connections();
-            runtime.stop_tasks(http_window, ctx.deadline()).await;
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        let runtime = Self::runtime(&ctx)?;
+        let http_window =
+            std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
+        runtime.settle_http_requests(http_window).await;
+        runtime.begin_shutdown();
+        runtime.close_connections();
+        runtime.stop_tasks(http_window, ctx.deadline()).await;
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let runtime = Self::runtime(&ctx)?;
-            self.pending.take();
-            let errors = std::mem::take(&mut *runtime.task_errors.lock());
-            self.runtime.take();
-            if errors.is_empty() {
-                Ok(())
-            } else {
-                Err(errors.join("; ").into())
-            }
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        let runtime = Self::runtime(&ctx)?;
+        self.pending.take();
+        let errors = std::mem::take(&mut *runtime.task_errors.lock());
+        self.runtime.take();
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; ").into())
+        }
     }
 }
 

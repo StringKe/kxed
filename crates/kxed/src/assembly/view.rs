@@ -1,7 +1,7 @@
 use super::{EventPlugin, PresencePlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginFuture, PluginLifecycle, PluginReadiness, PluginResult,
-    PluginStart, PluginStopToken,
+    Plugin, PluginDependencies, PluginLifecycle, PluginReadiness, PluginResult, PluginStart,
+    PluginStopToken,
 };
 use crate::{
     compose_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics, RuntimeComponents,
@@ -73,51 +73,49 @@ impl Plugin for RuntimeViewPlugin {
             .after::<kxed_task::TaskPlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let kernel = ctx.require_state::<FabricState>()?;
-            let presence = ctx.require_state::<PresenceService>()?;
-            let events = ctx.require_state::<EventService>()?;
-            let app_state = ctx.app_state();
-            let topics =
-                TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
-            let task_service = ctx.require_state::<kxed_task::TaskService>().ok();
-            let runtime = compose_runtime(
-                RuntimeComponents {
-                    fabric: kernel.fabric.clone(),
-                    capabilities: kernel.capabilities,
-                    presence: presence.runtime().clone(),
-                    topics,
-                    events,
-                    remote_task_rejects: Arc::new(ReceiverRejectMetrics::default()),
-                    connection_push_rejects: Arc::new(ReceiverRejectMetrics::default()),
-                },
-                RuntimeSettings {
-                    plugin_state: app_state,
-                    plugin_readiness: Some(self.readiness.clone()),
-                    plugin_lifecycle: Some(self.lifecycle.clone()),
-                    metrics_override: self.metrics.clone(),
-                    transport: self.transport.clone(),
-                    app_version: self.app_version.clone(),
-                },
-            );
-            ctx.provide(RuntimeViewState {
-                runtime: runtime.clone(),
-            })?;
-            if let Some(service) = task_service {
-                let stop = ctx.stop_token();
-                ctx.spawn(
-                    "queue-depth-sampler",
-                    publish_queue_depth(
-                        kernel.fabric.clone(),
-                        service,
-                        runtime.dispatch_load.clone(),
-                        stop,
-                    ),
-                )?;
-            }
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let kernel = ctx.require_state::<FabricState>()?;
+        let presence = ctx.require_state::<PresenceService>()?;
+        let events = ctx.require_state::<EventService>()?;
+        let app_state = ctx.app_state();
+        let topics =
+            TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
+        let task_service = ctx.require_state::<kxed_task::TaskService>().ok();
+        let runtime = compose_runtime(
+            RuntimeComponents {
+                fabric: kernel.fabric.clone(),
+                capabilities: kernel.capabilities,
+                presence: presence.runtime().clone(),
+                topics,
+                events,
+                remote_task_rejects: Arc::new(ReceiverRejectMetrics::default()),
+                connection_push_rejects: Arc::new(ReceiverRejectMetrics::default()),
+            },
+            RuntimeSettings {
+                plugin_state: app_state,
+                plugin_readiness: Some(self.readiness.clone()),
+                plugin_lifecycle: Some(self.lifecycle.clone()),
+                metrics_override: self.metrics.clone(),
+                transport: self.transport.clone(),
+                app_version: self.app_version.clone(),
+            },
+        );
+        ctx.provide(RuntimeViewState {
+            runtime: runtime.clone(),
+        })?;
+        if let Some(service) = task_service {
+            let stop = ctx.stop_token();
+            ctx.spawn(
+                "queue-depth-sampler",
+                publish_queue_depth(
+                    kernel.fabric.clone(),
+                    service,
+                    runtime.dispatch_load.clone(),
+                    stop,
+                ),
+            )?;
+        }
+        Ok(())
     }
 }
 

@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginReady, PluginShutdown};
+use kxed::plugin::{Plugin, PluginDrain, PluginReady, PluginResult, PluginShutdown};
 use kxed::{event, on, App, AppCtx, AppCtxEvents, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,14 +40,12 @@ async fn observe(event: LifecycleEvent) {
 struct EmitBeforeStartupFailure(Arc<AtomicBool>);
 
 impl Plugin for EmitBeforeStartupFailure {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let emitted = AppCtx::new(ctx.app_state()).emit(LifecycleEvent { held: false });
-            self.0
-                .store(emitted == Err(Reject::Closed), Ordering::Release);
-            ctx.spawn("startup-failure", async {
-                Err("injected service startup failure".into())
-            })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let emitted = AppCtx::new(ctx.app_state()).emit(LifecycleEvent { held: false });
+        self.0
+            .store(emitted == Err(Reject::Closed), Ordering::Release);
+        ctx.spawn("startup-failure", async {
+            Err("injected service startup failure".into())
         })
     }
 }
@@ -87,20 +85,16 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
 }
 
 impl Plugin for BusinessDependency {
-    fn drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async {
-            RELEASE.notify_one();
-            Ok(())
-        })
+    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
+        RELEASE.notify_one();
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0
-                .store(HANDLER_RELEASED.load(Ordering::Acquire), Ordering::Release);
-            DEPENDENCY_CLOSED.store(true, Ordering::Release);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+        self.0
+            .store(HANDLER_RELEASED.load(Ordering::Acquire), Ordering::Release);
+        DEPENDENCY_CLOSED.store(true, Ordering::Release);
+        Ok(())
     }
 }
 

@@ -4,7 +4,7 @@ use axum::routing::get;
 use axum::Router;
 use bytes::Bytes;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginFuture, PluginReady, PluginResult, PluginShutdown,
+    HttpStage, Plugin, PluginBuild,  PluginReady, PluginResult, PluginShutdown,
     PluginStart,
 };
 use kxed_core::{AppCtx, AppErr, RequestContext, Uid, Ws, WsRoutes, RESERVED_HTTP_PATHS};
@@ -75,32 +75,23 @@ impl Plugin for ChatPlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        let log = self.log.clone();
-        Box::pin(async move {
-            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-                graphs.merge_main(http_routes())
-            })?;
-            log.record("start");
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            graphs.merge_main(http_routes())
+        })?;
+        self.log.record("start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        let log = self.log.clone();
-        Box::pin(async move {
-            ctx.require_state::<Greeting>()?;
-            log.record("ready");
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<Greeting>()?;
+        self.log.record("ready");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        let log = self.log.clone();
-        Box::pin(async move {
-            log.record("shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.log.record("shutdown");
+        Ok(())
     }
 }
 

@@ -1,7 +1,5 @@
 use super::*;
-use crate::plugin::{
-    PluginBuild, PluginDrain, PluginFuture, PluginShutdown, PluginStart, PluginTasks,
-};
+use crate::plugin::{PluginBuild, PluginDrain, PluginShutdown, PluginStart, PluginTasks};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -18,32 +16,24 @@ impl Plugin for First {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "first.start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        record(&self.0, "first.start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: crate::plugin::PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "first.ready");
-            Ok(())
-        })
+    async fn ready(&mut self, _ctx: crate::plugin::PluginReady) -> PluginResult {
+        record(&self.0, "first.ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "first.drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        record(&self.0, "first.drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "first.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        record(&self.0, "first.shutdown");
+        Ok(())
     }
 }
 
@@ -59,32 +49,24 @@ impl Plugin for Second {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "second.start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        record(&self.0, "second.start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: crate::plugin::PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "second.ready");
-            Ok(())
-        })
+    async fn ready(&mut self, _ctx: crate::plugin::PluginReady) -> PluginResult {
+        record(&self.0, "second.ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "second.drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        record(&self.0, "second.drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "second.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        record(&self.0, "second.shutdown");
+        Ok(())
     }
 }
 
@@ -125,8 +107,8 @@ impl Plugin for StartFailure {
         dependencies.require::<First>();
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async { Err("start failed".into()) })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        Err("start failed".into())
     }
 }
 
@@ -168,12 +150,10 @@ async fn failed_start_rolls_back_but_keeps_the_app_guard_for_the_caller() {
 struct SlowDrain(Arc<AtomicBool>);
 
 impl Plugin for SlowDrain {
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-            self.0.store(true, Ordering::Release);
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        self.0.store(true, Ordering::Release);
+        Ok(())
     }
 }
 
@@ -212,19 +192,17 @@ impl Drop for DropSignal {
 }
 
 impl Plugin for OwnedService {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
         let entered = self.entered.take().unwrap();
-        Box::pin(async move {
-            let signal = DropSignal(self.stopped.clone());
-            ctx.spawn("owned", async move {
-                tokio::task::yield_now().await;
-                let _ = entered.send(());
-                let _signal = signal;
-                std::future::pending::<()>().await;
-                Ok(())
-            })?;
+        let signal = DropSignal(self.stopped.clone());
+        ctx.spawn("owned", async move {
+            tokio::task::yield_now().await;
+            let _ = entered.send(());
+            let _signal = signal;
+            std::future::pending::<()>().await;
             Ok(())
-        })
+        })?;
+        Ok(())
     }
 }
 
@@ -255,11 +233,9 @@ async fn manager_stops_and_joins_plugin_owned_services() {
 struct BlockingScope;
 
 impl Plugin for BlockingScope {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.provide(ctx.tasks()?)?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.provide(ctx.tasks()?)?;
+        Ok(())
     }
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady, PluginStart,
+    Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult, PluginStart,
 };
 use axum::extract::Request;
 use axum::middleware::Next;
@@ -45,14 +45,12 @@ impl<const N: u8> Plugin for StagePlugin<N> {
         }
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let incoming = self.incoming;
-            let outgoing = self.outgoing;
-            let log = self.log.clone();
-            ctx.http_transform(self.stage, move |graphs| {
-                record_layer(graphs, incoming, outgoing, log)
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let incoming = self.incoming;
+        let outgoing = self.outgoing;
+        let log = self.log.clone();
+        ctx.http_transform(self.stage, move |graphs| {
+            record_layer(graphs, incoming, outgoing, log)
         })
     }
 }
@@ -70,16 +68,14 @@ impl Plugin for SealPlugin {
         dependencies.require::<StagePlugin<3>>();
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let pipeline = ctx.seal_http_pipeline()?;
-            let rejected = ctx
-                .http_transform(HttpStage::ApplicationHooks, |graphs| graphs)
-                .is_err();
-            *self.rejected_after_seal.lock().unwrap() = rejected;
-            *self.pipeline.lock().unwrap() = Some(pipeline);
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let pipeline = ctx.seal_http_pipeline()?;
+        let rejected = ctx
+            .http_transform(HttpStage::ApplicationHooks, |graphs| graphs)
+            .is_err();
+        *self.rejected_after_seal.lock().unwrap() = rejected;
+        *self.pipeline.lock().unwrap() = Some(pipeline);
+        Ok(())
     }
 }
 
@@ -208,11 +204,9 @@ impl Plugin for RoutesPlugin {
         dependencies.require::<StagePlugin<5>>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
-                graphs.merge_main(Router::new().route("/extra", get(|| async { "extra" })))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            graphs.merge_main(Router::new().route("/extra", get(|| async { "extra" })))
         })
     }
 }
@@ -220,11 +214,9 @@ impl Plugin for RoutesPlugin {
 struct Sealer(Arc<Mutex<Option<SealedHttpPipeline>>>);
 
 impl Plugin for Sealer {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+        Ok(())
     }
 }
 
@@ -271,11 +263,9 @@ async fn a_required_hook_layer_wraps_routes_merged_by_its_dependent_in_any_regis
 struct RetainContext(Arc<Mutex<Option<PluginStart>>>);
 
 impl Plugin for RetainContext {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.lock().unwrap() = Some(ctx);
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        *self.0.lock().unwrap() = Some(ctx);
+        Ok(())
     }
 }
 

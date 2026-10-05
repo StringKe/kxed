@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginResult, PluginStart};
 use kxed::{
     App, ConfigLoader, DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService,
     RuntimeConfig,
@@ -23,11 +23,9 @@ struct Observed {
 struct StatePlugin(Observed);
 
 impl Plugin for StatePlugin {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.provide(self.0.clone())?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.provide(self.0.clone())?;
+        Ok(())
     }
 }
 

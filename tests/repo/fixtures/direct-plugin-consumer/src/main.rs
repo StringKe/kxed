@@ -1,5 +1,5 @@
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginStart,
+    LifecyclePhase, Plugin, PluginResult, PluginDependencies,  PluginManager, PluginStart,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
@@ -51,13 +51,12 @@ impl Plugin for ConsumerPlugin {
         dependencies.require::<CachePlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let cache = ctx.require_state::<Cache>()?;
-            ctx.provide(ConsumerState { cache })?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let cache = ctx.require_state::<Cache>()?;
+        ctx.provide(ConsumerState { cache })?;
+        Ok(())
     }
+    
 }
 
 #[tokio::main]

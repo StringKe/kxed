@@ -2,7 +2,7 @@ use crate::layer::{build_transform, InstalledStore};
 use crate::SessionBackend;
 use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
+    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginResult, PluginStart,
 };
 use kxed_core::ProcessTopology;
 
@@ -95,26 +95,24 @@ impl Plugin for SessionPlugin {
         }
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<SessionConfig>()?;
-            let topology = ctx.require_state::<ProcessTopology>()?;
-            let scope =
-                SessionStoreScope::evaluate(&topology, self.source.locality(), config.as_ref())?;
-            let installed = match &mut self.source {
-                StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
-                    kxed_core::plugin::PluginError::message(
-                        "session store installer was already consumed",
-                    )
-                })?(config.as_ref())?,
-                #[cfg(feature = "redis")]
-                StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
-            };
-            ctx.provide(installed.handle)?;
-            ctx.provide(installed.metrics)?;
-            ctx.provide(scope)?;
-            ctx.http_transform(HttpStage::Session, installed.transform)
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let config = ctx.config::<SessionConfig>()?;
+        let topology = ctx.require_state::<ProcessTopology>()?;
+        let scope =
+            SessionStoreScope::evaluate(&topology, self.source.locality(), config.as_ref())?;
+        let installed = match &mut self.source {
+            StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
+                kxed_core::plugin::PluginError::message(
+                    "session store installer was already consumed",
+                )
+            })?(config.as_ref())?,
+            #[cfg(feature = "redis")]
+            StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
+        };
+        ctx.provide(installed.handle)?;
+        ctx.provide(installed.metrics)?;
+        ctx.provide(scope)?;
+        ctx.http_transform(HttpStage::Session, installed.transform)
     }
 }
 

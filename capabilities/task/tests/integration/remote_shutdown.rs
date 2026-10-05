@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager, PluginShutdown,
+    Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult, PluginShutdown,
 };
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
@@ -32,11 +32,9 @@ impl Plugin for BusinessResource {
         dependencies.after::<TaskPlugin>();
     }
 
-    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async {
-            CLOSED_AFTER_HANDLER.store(DROPPED.load(Ordering::Acquire), Ordering::Release);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+        CLOSED_AFTER_HANDLER.store(DROPPED.load(Ordering::Acquire), Ordering::Release);
+        Ok(())
     }
 }
 
@@ -46,11 +44,9 @@ static LATER_DRAIN_BUDGET: std::sync::Mutex<Option<Duration>> = std::sync::Mutex
 struct LaterDrain;
 
 impl Plugin for LaterDrain {
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *LATER_DRAIN_BUDGET.lock().unwrap() = Some(ctx.remaining());
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        *LATER_DRAIN_BUDGET.lock().unwrap() = Some(ctx.remaining());
+        Ok(())
     }
 }
 

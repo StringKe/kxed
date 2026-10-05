@@ -35,8 +35,8 @@ pub mod sdui {
 use axum::extract::Json;
 use axum::response::IntoResponse;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginResult,
-    PluginShutdown, PluginStart,
+    HttpStage, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginResult, PluginShutdown,
+    PluginStart,
 };
 use kxed_core::WsRoutes;
 use std::sync::Arc;
@@ -227,90 +227,86 @@ impl Plugin for LivecellPlugin {
         )
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let runtime = ctx.require_state::<LivecellRuntime>()?;
-            hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
-            hardening::validate_http_hardening(
-                &ctx.app_state(),
-                ctx.config_repository()?.as_ref(),
-                &self.endpoint,
-                &runtime.config(),
-            )?;
-            #[cfg(feature = "fly")]
-            ctx.provide(FlyRecordAudit::new(
-                ctx.config::<kxed_core::audit::AuditConfig>()?
-                    .actor_id_kind(),
-            ))?;
-            route_authz::install(&runtime, &ctx.app_state());
-            upload_scope::guard(&runtime, &ctx.app_state())?;
-            let section = ctx.config::<LivecellSection>()?;
-            // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
-            // 配置项与它的范围校验都会变成空承诺。
-            runtime.host_limits(
-                section.recovery().max_store_bytes,
-                section.forward().max_pending_uploads,
-            )?;
-            let tasks = ctx.tasks()?;
-            tasks.reserve_after_drain(
-                shutdown::DRAIN_RESERVE_FRACTION,
-                shutdown::DRAIN_RESERVE_FLOOR,
-            );
-            let slot = ctx.require_state::<socket::ForwardSlot>()?;
-            slot.install_commands(tasks.clone());
-            cluster::assemble(
-                &ctx,
-                cluster::ClusterInputs {
-                    runtime: &runtime,
-                    layout: &self.layout,
-                    mesh: installed_mesh(&ctx.app_state()),
-                    section: &section,
-                    slot: slot.clone(),
-                    tasks: &tasks,
-                },
-            )?;
-            let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
-            let endpoint = self.endpoint.clone();
-            let layout = self.layout.clone();
-            let secure_cookie = section.session_cookie().secure;
-            let sweep_runtime = runtime.clone();
-            let sweep_interval = runtime.sweep_interval();
-            let stop = ctx.stop_token();
-            ctx.spawn("livecell-page-sweep", async move {
-                sweep::run(sweep_runtime, sweep_interval, stop).await;
-                Ok(())
-            })?;
-            ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let router = http::router(&endpoint, runtime, layout, slot, local_gate, tasks);
-                graphs.merge_main(session_cookie::finalize(router, secure_cookie))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let runtime = ctx.require_state::<LivecellRuntime>()?;
+        hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
+        hardening::validate_http_hardening(
+            &ctx.app_state(),
+            ctx.config_repository()?.as_ref(),
+            &self.endpoint,
+            &runtime.config(),
+        )?;
+        #[cfg(feature = "fly")]
+        ctx.provide(FlyRecordAudit::new(
+            ctx.config::<kxed_core::audit::AuditConfig>()?
+                .actor_id_kind(),
+        ))?;
+        route_authz::install(&runtime, &ctx.app_state());
+        upload_scope::guard(&runtime, &ctx.app_state())?;
+        let section = ctx.config::<LivecellSection>()?;
+        // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
+        // 配置项与它的范围校验都会变成空承诺。
+        runtime.host_limits(
+            section.recovery().max_store_bytes,
+            section.forward().max_pending_uploads,
+        )?;
+        let tasks = ctx.tasks()?;
+        tasks.reserve_after_drain(
+            shutdown::DRAIN_RESERVE_FRACTION,
+            shutdown::DRAIN_RESERVE_FLOOR,
+        );
+        let slot = ctx.require_state::<socket::ForwardSlot>()?;
+        slot.install_commands(tasks.clone());
+        cluster::assemble(
+            &ctx,
+            cluster::ClusterInputs {
+                runtime: &runtime,
+                layout: &self.layout,
+                mesh: installed_mesh(&ctx.app_state()),
+                section: &section,
+                slot: slot.clone(),
+                tasks: &tasks,
+            },
+        )?;
+        let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
+        let endpoint = self.endpoint.clone();
+        let layout = self.layout.clone();
+        let secure_cookie = section.session_cookie().secure;
+        let sweep_runtime = runtime.clone();
+        let sweep_interval = runtime.sweep_interval();
+        let stop = ctx.stop_token();
+        ctx.spawn("livecell-page-sweep", async move {
+            sweep::run(sweep_runtime, sweep_interval, stop).await;
+            Ok(())
+        })?;
+        ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+            let router = http::router(&endpoint, runtime, layout, slot, local_gate, tasks);
+            graphs.merge_main(session_cookie::finalize(router, secure_cookie))
         })
     }
 
     /// transport 在 begin_drain 停止接纳、到自己的 drain 才关连接并等满窗口；Livecell 必须同一轮停止接纳，
     /// 否则这段窗口里经 mesh 转发的首屏、重挂与握手仍会在本机建新 page。已有 page 照常服务到 drain。
-    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
         self.runtime.begin_drain();
         if let Ok(forward) = ctx.require_state::<LivecellForward>() {
             forward.attachments().close();
         }
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
         // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
         // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
         if let Ok(forward) = ctx.require_state::<LivecellForward>() {
             forward.attachments().reap_all();
         }
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            shutdown::run(&self.runtime, ctx)
-                .await
-                .map_err(|error| error.to_string().into())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        shutdown::run(&self.runtime, ctx)
+            .await
+            .map_err(|error| error.to_string().into())
     }
 }

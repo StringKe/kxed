@@ -2,9 +2,8 @@ use axum::http::{Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::{
-    HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginFuture,
-    PluginManager, PluginReady, PluginRegistry, PluginResult, PluginStart, PublicHttpGraphs,
-    SealedHttpPipeline,
+    HttpStage, LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginManager, PluginReady,
+    PluginRegistry, PluginResult, PluginStart, PublicHttpGraphs, SealedHttpPipeline,
 };
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -26,12 +25,10 @@ impl Plugin for StatePlugin {
 struct RoutePlugin;
 
 impl Plugin for RoutePlugin {
-    fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            context.http_transform(HttpStage::ApplicationHooks, |graphs| {
-                graphs.map_main(|router| {
-                    router.route("/plugin", get(|| async { StatusCode::NO_CONTENT }))
-                })
+    async fn start(&mut self, context: PluginStart) -> PluginResult {
+        context.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            graphs.map_main(|router| {
+                router.route("/plugin", get(|| async { StatusCode::NO_CONTENT }))
             })
         })
     }
@@ -46,11 +43,9 @@ impl Plugin for HostPlugin {
         dependencies.require::<RoutePlugin>();
     }
 
-    fn ready<'a>(&'a mut self, context: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.pipeline.lock().unwrap() = Some(context.seal_http_pipeline()?);
-            Ok(())
-        })
+    async fn ready(&mut self, context: PluginReady) -> PluginResult {
+        *self.pipeline.lock().unwrap() = Some(context.seal_http_pipeline()?);
+        Ok(())
     }
 }
 

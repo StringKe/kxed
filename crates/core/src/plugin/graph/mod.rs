@@ -1,8 +1,11 @@
+mod erased;
+
 use super::trace::catch_sync;
 use super::{
     Plugin, PluginCapabilityId, PluginDependencies, PluginError, PluginId, PluginPhase,
     PluginResult,
 };
+use erased::ErasedPlugin;
 use std::collections::{BTreeSet, HashMap};
 
 pub(crate) struct RegisteredPlugin {
@@ -12,7 +15,7 @@ pub(crate) struct RegisteredPlugin {
     pub(crate) required_capabilities: Vec<PluginCapabilityId>,
     pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
     pub(crate) cleanup: CleanupBarrier,
-    pub(crate) plugin: Box<dyn Plugin>,
+    pub(crate) plugin: Box<dyn ErasedPlugin>,
 }
 
 impl RegisteredPlugin {

@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginStart};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginResult, PluginStart};
 use kxed_core::ConfigSection;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapContext, MapReduceTask, MapReport, MapTask, NormalTask,
@@ -32,14 +32,12 @@ impl Plugin for BusinessPlugin {
         dependencies.after::<TaskPlugin>();
     }
 
-    fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            context.provide(BusinessService {
-                host: self.0,
-                stages: Mutex::new(Vec::new()),
-            })?;
-            Ok(())
-        })
+    async fn start(&mut self, context: PluginStart) -> PluginResult {
+        context.provide(BusinessService {
+            host: self.0,
+            stages: Mutex::new(Vec::new()),
+        })?;
+        Ok(())
     }
 }
 

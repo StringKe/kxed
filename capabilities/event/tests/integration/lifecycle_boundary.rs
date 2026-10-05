@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult};
 use kxed_core::AppCtx;
 use kxed_event::{
     encode_event_frame, event, on, postcard_bytes, AppCtxEvents, Event, EventPlugin, EventService,
@@ -57,21 +57,19 @@ impl Plugin for EmitBeforeStartupFailure {
         dependencies.require::<EventPlugin>();
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let service = ctx.require_state::<EventService>()?;
-            let app = AppCtx::new(ctx.app_state());
-            let rejected = self.rejected.clone();
-            if self.first_poll {
-                return ctx.spawn("startup-probe", async move {
-                    rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
-                    Err("injected service startup failure".into())
-                });
-            }
-            rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
-            ctx.spawn("startup-failure", async {
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let service = ctx.require_state::<EventService>()?;
+        let app = AppCtx::new(ctx.app_state());
+        let rejected = self.rejected.clone();
+        if self.first_poll {
+            return ctx.spawn("startup-probe", async move {
+                rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
                 Err("injected service startup failure".into())
-            })
+            });
+        }
+        rejected.store(rejects_local_and_remote(&app, &service), Ordering::Release);
+        ctx.spawn("startup-failure", async {
+            Err("injected service startup failure".into())
         })
     }
 }

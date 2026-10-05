@@ -1,8 +1,8 @@
 use crate::handle::{Backend, LocalCache};
 use crate::{Cache, CacheConfig, CacheLocality, CacheScope};
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginResult,
-    PluginShutdown, PluginStart, PluginStopToken,
+    Plugin, PluginCapability, PluginDependencies, PluginError, PluginResult, PluginShutdown,
+    PluginStart, PluginStopToken,
 };
 use kxed_core::ProcessTopology;
 use std::sync::Arc;
@@ -88,52 +88,48 @@ impl Plugin for CachePlugin {
         }
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<CacheConfig>()?;
-            let topology = ctx.require_state::<ProcessTopology>()?;
-            let scope = CacheScope::evaluate(
-                &topology,
-                self.locality(),
-                config.allow_process_local_in_cluster,
-            )?;
-            let backend = match self.source {
-                CacheSource::Local => {
-                    let cache = Arc::new(config.build_cache());
-                    self.local = Some(cache.clone());
-                    ctx.spawn(
-                        "cache-maintenance",
-                        maintain(cache.clone(), ctx.stop_token()),
-                    )?;
-                    Backend::Local {
-                        cache,
-                        max_bytes: config.max_capacity_bytes,
-                    }
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let config = ctx.config::<CacheConfig>()?;
+        let topology = ctx.require_state::<ProcessTopology>()?;
+        let scope = CacheScope::evaluate(
+            &topology,
+            self.locality(),
+            config.allow_process_local_in_cluster,
+        )?;
+        let backend = match self.source {
+            CacheSource::Local => {
+                let cache = Arc::new(config.build_cache());
+                self.local = Some(cache.clone());
+                ctx.spawn(
+                    "cache-maintenance",
+                    maintain(cache.clone(), ctx.stop_token()),
+                )?;
+                Backend::Local {
+                    cache,
+                    max_bytes: config.max_capacity_bytes,
                 }
-                #[cfg(feature = "redis")]
-                CacheSource::Redis => Backend::Redis(redis_backend(&ctx, &config)?),
-            };
-            ctx.provide(Cache::new(backend))?;
-            ctx.provide(scope)?;
-            Ok(())
-        })
+            }
+            #[cfg(feature = "redis")]
+            CacheSource::Redis => Backend::Redis(redis_backend(&ctx, &config)?),
+        };
+        ctx.provide(Cache::new(backend))?;
+        ctx.provide(scope)?;
+        Ok(())
     }
 
     /// Redis 后端不清数据：共享 key 属于整个集群，单个进程退出不能清空它。
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let Some(cache) = self.local.take() else {
-                return Ok(());
-            };
-            // 其他 plugin 或 handler 可能在退出后仍持有 `Cache`，清空让它们读不到旧值并释放 payload。
-            cache.invalidate_all();
-            timeout(
-                ctx.slice(CLEAR_FRACTION, CLEAR_FLOOR),
-                cache.run_pending_tasks(),
-            )
-            .await
-            .map_err(|_| PluginError::message("cache shutdown timed out"))
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        let Some(cache) = self.local.take() else {
+            return Ok(());
+        };
+        // 其他 plugin 或 handler 可能在退出后仍持有 `Cache`，清空让它们读不到旧值并释放 payload。
+        cache.invalidate_all();
+        timeout(
+            ctx.slice(CLEAR_FRACTION, CLEAR_FLOOR),
+            cache.run_pending_tasks(),
+        )
+        .await
+        .map_err(|_| PluginError::message("cache shutdown timed out"))
     }
 }
 

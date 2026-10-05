@@ -1,5 +1,5 @@
 use crate::article::{ensure_table, Article};
-use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginResult, PluginStart};
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed::plugins::search::sync::ImportOptions;
 use kxed::plugins::search::{Search, SearchBackend, SearchPlugin};
@@ -12,22 +12,20 @@ impl Plugin for CatalogPlugin {
         dependencies.require::<SearchPlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let db = ctx.require_state::<DatabaseConnection>()?;
-            ensure_table(&*db).await.map_err(|error| {
-                PluginError::message(format!("articles table setup failed: {error}"))
-            })?;
-            let search = ctx.require_state::<Search>()?;
-            search.prepare::<Article>().await.map_err(search_error)?;
-            if matches!(search.engine(), SearchBackend::Memory(_)) {
-                search
-                    .import::<Article>(ImportOptions::default())
-                    .await
-                    .map_err(search_error)?;
-            }
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        ensure_table(&*db).await.map_err(|error| {
+            PluginError::message(format!("articles table setup failed: {error}"))
+        })?;
+        let search = ctx.require_state::<Search>()?;
+        search.prepare::<Article>().await.map_err(search_error)?;
+        if matches!(search.engine(), SearchBackend::Memory(_)) {
+            search
+                .import::<Article>(ImportOptions::default())
+                .await
+                .map_err(search_error)?;
+        }
+        Ok(())
     }
 }
 

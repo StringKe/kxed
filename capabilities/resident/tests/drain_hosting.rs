@@ -1,7 +1,7 @@
 //! 经 `ResidentPlugin` 的 drain 顺序验证已激活实体的服务窗口。独立测试二进制：
 //! `install_active` 是进程级单例，与其他走 plugin 启动的用例同进程并行会互相抢占。
 
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult};
 use kxed_fabric::{CountingHandler, FabricConfig, FabricHandle};
 use kxed_resident::{
     Resident, ResidentCtx, ResidentId, ResidentPlugin, ResidentService, ResidentSettings,
@@ -64,18 +64,16 @@ impl Plugin for DrainCaller {
         dependencies.require::<ResidentPlugin>();
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let service = ctx.require_state::<ResidentService>()?;
-            // 超过数个 lease_tick：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
-            tokio::time::sleep(Duration::from_millis(250)).await;
-            let reply = room(&service)
-                .call(Ping)
-                .await
-                .map_err(|error| format!("{error:?}"));
-            *self.reply.lock().unwrap() = Some(reply);
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        let service = ctx.require_state::<ResidentService>()?;
+        // 超过数个 lease_tick：本机若在 begin_drain 时退出候选集，视图此时已 degraded。
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let reply = room(&service)
+            .call(Ping)
+            .await
+            .map_err(|error| format!("{error:?}"));
+        *self.reply.lock().unwrap() = Some(reply);
+        Ok(())
     }
 }
 

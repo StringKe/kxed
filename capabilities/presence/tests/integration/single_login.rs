@@ -1,4 +1,4 @@
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginStart};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginResult, PluginStart};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_fabric::{CountingHandler, FabricHandle};
 use kxed_presence::{PresencePlugin, PresenceService};
@@ -49,13 +49,11 @@ impl Plugin for EnableByCode {
         dependencies.require::<PresencePlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<PresenceService>()?
-                .runtime()
-                .set_single_connection(true);
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.require_state::<PresenceService>()?
+            .runtime()
+            .set_single_connection(true);
+        Ok(())
     }
 }
 

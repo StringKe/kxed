@@ -23,7 +23,7 @@ pub(crate) async fn run(
 mod tests {
     use super::*;
     use crate::LivecellPlugin;
-    use kxed_core::plugin::{Plugin, PluginFuture};
+    use kxed_core::plugin::{Plugin, PluginResult};
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
         ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext,
@@ -59,13 +59,11 @@ mod tests {
     struct Downstream(Arc<Mutex<Option<Instant>>>);
 
     impl Plugin for Downstream {
-        fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-            Box::pin(async move {
-                let started = Instant::now();
-                tokio::time::sleep(Duration::from_millis(10)).await;
-                *self.0.lock().unwrap() = Some(started);
-                Ok(())
-            })
+        async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+            let started = Instant::now();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            *self.0.lock().unwrap() = Some(started);
+            Ok(())
         }
     }
 

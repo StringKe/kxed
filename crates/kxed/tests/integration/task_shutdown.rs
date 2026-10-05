@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDrain, PluginResult, PluginStart};
 use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskContext, TaskOptions};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -21,34 +21,30 @@ struct Service {
 struct Dependency(Arc<Observed>);
 
 impl Plugin for Dependency {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let (requests, mut receiver) = mpsc::channel::<oneshot::Sender<()>>(1);
-            ctx.provide(Service {
-                requests,
-                observed: self.0.clone(),
-            })?;
-            let stop = ctx.stop_token();
-            ctx.spawn("business-service", async move {
-                loop {
-                    tokio::select! {
-                        biased;
-                        () = stop.cancelled() => return Ok(()),
-                        Some(reply) = receiver.recv() => { let _ = reply.send(()); }
-                    }
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let (requests, mut receiver) = mpsc::channel::<oneshot::Sender<()>>(1);
+        ctx.provide(Service {
+            requests,
+            observed: self.0.clone(),
+        })?;
+        let stop = ctx.stop_token();
+        ctx.spawn("business-service", async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    () = stop.cancelled() => return Ok(()),
+                    Some(reply) = receiver.recv() => { let _ = reply.send(()); }
                 }
-            })?;
-            Ok(())
-        })
+            }
+        })?;
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0
-                .drained_while_task_active
-                .store(self.0.active.load(Ordering::Acquire) > 0, Ordering::Release);
-            Ok(())
-        })
+    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
+        self.0
+            .drained_while_task_active
+            .store(self.0.active.load(Ordering::Acquire) > 0, Ordering::Release);
+        Ok(())
     }
 }
 

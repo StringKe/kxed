@@ -8,7 +8,7 @@ use axum::routing::{any, get};
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
-use kxed_core::plugin::{HttpStage, Plugin, PluginDependencies, PluginFuture, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginDependencies, PluginResult, PluginStart};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
 use kxed_plugin_auth::{AuthCapability, AuthConfig};
@@ -26,22 +26,20 @@ impl Plugin for TestAuthentication {
         dependencies.provide_capability::<AuthCapability>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let limit = ctx
-                .config::<AuthConfig>()?
-                .stateful_for("admin")
-                .operation_timeout;
-            let mut access = GuardAccessRegistry::new();
-            access.register(
-                GuardName::new("admin").unwrap(),
-                Arc::new(AdminAccess),
-                limit,
-            );
-            ctx.provide(access)?;
-            ctx.http_transform(HttpStage::Authentication, |graphs| {
-                graphs.layer_all(axum::middleware::from_fn(authenticate))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let limit = ctx
+            .config::<AuthConfig>()?
+            .stateful_for("admin")
+            .operation_timeout;
+        let mut access = GuardAccessRegistry::new();
+        access.register(
+            GuardName::new("admin").unwrap(),
+            Arc::new(AdminAccess),
+            limit,
+        );
+        ctx.provide(access)?;
+        ctx.http_transform(HttpStage::Authentication, |graphs| {
+            graphs.layer_all(axum::middleware::from_fn(authenticate))
         })
     }
 }

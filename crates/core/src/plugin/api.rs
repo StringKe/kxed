@@ -7,7 +7,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub type PluginResult<T = ()> = std::result::Result<T, PluginError>;
-pub type PluginFuture<'a> = Pin<Box<dyn Future<Output = PluginResult> + Send + 'a>>;
+/// 类型擦除后的 hook future，plugin 图按 `Box<dyn ErasedPlugin>` 存放各 plugin。
+pub(crate) type HookFuture<'a> = Pin<Box<dyn Future<Output = PluginResult> + Send + 'a>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PluginId {
@@ -109,26 +110,29 @@ pub trait Plugin: Send + 'static {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+    /// 实现方直接写 `async fn start(&mut self, ctx: PluginStart) -> PluginResult`；future 必须是 `Send`。
+    /// 超时或回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。
+    fn start(&mut self, _ctx: PluginStart) -> impl Future<Output = PluginResult> + Send {
+        async { Ok(()) }
     }
 
-    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn ready(&mut self, _ctx: PluginReady) -> impl Future<Output = PluginResult> + Send {
+        async { Ok(()) }
     }
 
     /// drain 的第一步：整个进程的全部 plugin 先按逆拓扑顺序各跑一遍 `begin_drain`，全部返回之后才开始跑第一个 `drain`。
     /// transport 在这里停止接纳新连接与新请求，已建立的连接保持可写到它自己的 `drain`；
     /// 需要给对端发最后一帧的 plugin 在自己的 `begin_drain` 里发，`drain` 时连接已经关闭。
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn begin_drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send {
+        async { Ok(()) }
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+    /// cleanup hook（`begin_drain`、`drain`、`shutdown`）超时被丢弃后不会回调；同一 hook 可能在回滚与停机里各跑一次，必须幂等。
+    fn drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send {
+        async { Ok(()) }
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn shutdown(&mut self, _ctx: PluginShutdown) -> impl Future<Output = PluginResult> + Send {
+        async { Ok(()) }
     }
 }

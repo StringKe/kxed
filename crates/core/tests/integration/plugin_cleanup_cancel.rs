@@ -1,6 +1,6 @@
 use futures_util::FutureExt;
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager,
+    LifecyclePhase, Plugin, PluginDependencies, PluginDrain, PluginManager, PluginResult,
     PluginShutdown, PluginStart,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,25 +23,21 @@ struct OwnedService {
 }
 
 impl Plugin for OwnedService {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let entered = self.entered.clone();
-            let guard = DropSignal(self.stopped.clone());
-            ctx.spawn("held-service", async move {
-                let _guard = guard;
-                entered.notify_one();
-                std::future::pending().await
-            })?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let entered = self.entered.clone();
+        let guard = DropSignal(self.stopped.clone());
+        ctx.spawn("held-service", async move {
+            let _guard = guard;
+            entered.notify_one();
+            std::future::pending().await
+        })?;
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.observed_shutdown
-                .store(self.stopped.load(Ordering::Acquire), Ordering::Release);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
+        self.observed_shutdown
+            .store(self.stopped.load(Ordering::Acquire), Ordering::Release);
+        Ok(())
     }
 }
 
@@ -96,19 +92,19 @@ impl Plugin for CountingDependent {
         dependencies.require::<OwnedService>();
     }
 
-    fn begin_drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
+    async fn begin_drain(&mut self, _: PluginDrain) -> PluginResult {
         self.0.lock().unwrap().push("dependent.begin_drain");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
+    async fn drain(&mut self, _: PluginDrain) -> PluginResult {
         self.0.lock().unwrap().push("dependent.drain");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
+    async fn shutdown(&mut self, _: PluginShutdown) -> PluginResult {
         self.0.lock().unwrap().push("dependent.shutdown");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

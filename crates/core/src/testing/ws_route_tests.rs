@@ -1,7 +1,5 @@
 use super::PluginHarness;
-use crate::plugin::{
-    Plugin, PluginBuild, PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
-};
+use crate::plugin::{Plugin, PluginBuild, PluginReady, PluginResult, PluginShutdown, PluginStart};
 use crate::WsRoutes;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -36,11 +34,9 @@ async fn harness_boots_a_plugin_that_registers_websocket_routes() {
 struct StartRoute;
 
 impl Plugin for StartRoute {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<WsRoutes>()?
-                .ws("/_start", |_socket| async { Ok(()) })
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.require_state::<WsRoutes>()?
+            .ws("/_start", |_socket| async { Ok(()) })
     }
 }
 
@@ -58,11 +54,9 @@ async fn harness_accepts_websocket_routes_registered_in_start() {
 struct ReadyRoute;
 
 impl Plugin for ReadyRoute {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<WsRoutes>()?
-                .ws("/_ready", |_socket| async { Ok(()) })
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<WsRoutes>()?
+            .ws("/_ready", |_socket| async { Ok(()) })
     }
 }
 
@@ -81,15 +75,13 @@ async fn harness_rejects_websocket_routes_registered_in_ready() {
 struct EarlySeal(Arc<AtomicBool>);
 
 impl Plugin for EarlySeal {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move { ctx.require_state::<WsRoutes>()?.seal().map(|_| ()) })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.require_state::<WsRoutes>()?.seal().map(|_| ())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.store(true, Ordering::SeqCst);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.0.store(true, Ordering::SeqCst);
+        Ok(())
     }
 }
 

@@ -1,8 +1,9 @@
+use crate::plugin::api::HookFuture;
 use crate::plugin::lifecycle::{ManagerState, PluginManager};
 use crate::plugin::trace::{hook_failed, hook_finished, hook_started};
 use crate::plugin::{
-    CleanupBarrier, LifecyclePhase, PluginDrain, PluginError, PluginFuture, PluginPhase,
-    PluginResult, PluginShutdown,
+    CleanupBarrier, LifecyclePhase, PluginDrain, PluginError, PluginPhase, PluginResult,
+    PluginShutdown,
 };
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -177,7 +178,7 @@ async fn bounded_hook<'a>(
     deadline: Instant,
     plugin: &'static str,
     phase: PluginPhase,
-    factory: impl FnOnce() -> PluginFuture<'a>,
+    factory: impl FnOnce() -> HookFuture<'a>,
 ) -> PluginResult {
     let timeout = deadline.saturating_duration_since(Instant::now());
     hook_started(plugin, phase);
@@ -225,7 +226,7 @@ async fn bounded_hook<'a>(
 async fn completion_barrier_hook<'a>(
     plugin: &'static str,
     phase: PluginPhase,
-    factory: impl FnOnce() -> PluginFuture<'a>,
+    factory: impl FnOnce() -> HookFuture<'a>,
 ) -> PluginResult {
     hook_started(plugin, phase);
     let guarded = AssertUnwindSafe(crate::plugin::trace::run_hook(factory))

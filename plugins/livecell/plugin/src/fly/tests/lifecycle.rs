@@ -1,7 +1,7 @@
 use super::service::Directory;
 use crate::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
 use kxed_core::{
-    plugin::{HttpStage, Plugin, PluginDependencies, PluginFuture, PluginStart},
+    plugin::{HttpStage, Plugin, PluginDependencies, PluginResult, PluginStart},
     testing::PluginHarness,
 };
 use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
@@ -108,8 +108,8 @@ impl Plugin for ConflictingAuthentication {
         dependencies.require::<FlyAccountPlugin>();
     }
 
-    fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move { context.http_transform(HttpStage::Authentication, |graphs| graphs) })
+    async fn start(&mut self, context: PluginStart) -> PluginResult {
+        context.http_transform(HttpStage::Authentication, |graphs| graphs)
     }
 }
 

@@ -1,5 +1,5 @@
 use kxed_core::plugin::{
-    Plugin, PluginActivation, PluginDependencies, PluginDrain, PluginFuture, PluginManager,
+    Plugin, PluginActivation, PluginDependencies, PluginDrain, PluginManager, PluginResult,
     PluginStart,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,17 +12,15 @@ struct Pool {
 }
 
 impl Plugin for Pool {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let stop = ctx.stop_token();
-            let released = self.released.clone();
-            ctx.spawn("pool", async move {
-                stop.cancelled().await;
-                released.store(true, Ordering::Release);
-                Ok(())
-            })?;
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let stop = ctx.stop_token();
+        let released = self.released.clone();
+        ctx.spawn("pool", async move {
+            stop.cancelled().await;
+            released.store(true, Ordering::Release);
             Ok(())
-        })
+        })?;
+        Ok(())
     }
 }
 
@@ -37,13 +35,11 @@ impl Plugin for Consumer {
         dependencies.require::<Pool>();
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let available = !self.released.load(Ordering::Acquire);
-            self.pool_during_drain.store(available, Ordering::Release);
-            self.drained.notify_one();
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        let available = !self.released.load(Ordering::Acquire);
+        self.pool_during_drain.store(available, Ordering::Release);
+        self.drained.notify_one();
+        Ok(())
     }
 }
 
@@ -80,9 +76,9 @@ async fn dropping_a_running_manager_drains_dependents_before_stopping_their_depe
 struct ActivationProbe(Arc<Mutex<Option<PluginActivation>>>);
 
 impl Plugin for ActivationProbe {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
         *self.0.lock().unwrap() = Some(ctx.activation());
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

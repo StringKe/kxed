@@ -239,38 +239,34 @@ struct RuntimeBarrierProbe {
 }
 
 impl Plugin for RuntimeBarrierProbe {
-    fn start<'a>(&'a mut self, ctx: plugin::PluginStart) -> plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            let state = ctx.require_state::<FabricState>()?;
-            state
-                .handler
-                .install(Arc::new(BarrierPendingHandler {
-                    started: self.started.clone(),
-                    dropped: self.dropped.clone(),
-                }))
-                .map_err(PluginError::message)?;
-            let ask = state.fabric.ask(
-                Dest::Local,
-                kxed_fabric::KIND_TASK_STATUS,
-                Bytes::new(),
-                Duration::from_secs(30),
-            );
-            tokio::pin!(ask);
-            tokio::select! {
-                biased;
-                _ = self.started.notified() => Ok(()),
-                result = &mut ask => Err(format!(
-                    "pending shutdown probe completed during startup: {result:?}"
-                ).into()),
-            }
-        })
+    async fn start(&mut self, ctx: plugin::PluginStart) -> plugin::PluginResult {
+        let state = ctx.require_state::<FabricState>()?;
+        state
+            .handler
+            .install(Arc::new(BarrierPendingHandler {
+                started: self.started.clone(),
+                dropped: self.dropped.clone(),
+            }))
+            .map_err(PluginError::message)?;
+        let ask = state.fabric.ask(
+            Dest::Local,
+            kxed_fabric::KIND_TASK_STATUS,
+            Bytes::new(),
+            Duration::from_secs(30),
+        );
+        tokio::pin!(ask);
+        tokio::select! {
+            biased;
+            _ = self.started.notified() => Ok(()),
+            result = &mut ask => Err(format!(
+                "pending shutdown probe completed during startup: {result:?}"
+            ).into()),
+        }
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            self.shutdown_polled.store(true, Ordering::Release);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginResult {
+        self.shutdown_polled.store(true, Ordering::Release);
+        Ok(())
     }
 }
 

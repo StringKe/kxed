@@ -1,7 +1,7 @@
 use crate::support;
 
 use bytes::Bytes;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult};
 use kxed_task::{
     CronSchedule, CronScheduleError, InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest,
     RemoteRejection, TaskId, TaskOptions, TaskOrigin, TaskOutcome, TaskPlugin, TaskService,
@@ -57,8 +57,8 @@ impl Plugin for FailingReady {
         dependencies.require::<TaskPlugin>();
     }
 
-    fn ready<'a>(&'a mut self, _: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async { Err("injected readiness failure".into()) })
+    async fn ready(&mut self, _: PluginReady) -> PluginResult {
+        Err("injected readiness failure".into())
     }
 }
 
@@ -103,15 +103,13 @@ impl Plugin for FailingService {
         dependencies.require::<TaskPlugin>();
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let service = ctx.require_state::<TaskService>()?;
-            service.register_normal::<CountingTask>().unwrap();
-            let rejected = self.0.clone();
-            ctx.spawn("startup-probe", async move {
-                rejected.store(root_and_cron_rejected(&service).await, Ordering::Release);
-                Err("injected service startup failure".into())
-            })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let service = ctx.require_state::<TaskService>()?;
+        service.register_normal::<CountingTask>().unwrap();
+        let rejected = self.0.clone();
+        ctx.spawn("startup-probe", async move {
+            rejected.store(root_and_cron_rejected(&service).await, Ordering::Release);
+            Err("injected service startup failure".into())
         })
     }
 }

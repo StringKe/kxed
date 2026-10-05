@@ -1,7 +1,7 @@
 //! `/readyz` 503 时正文逐行给出原因，运维不必再翻日志判断是哪个依赖或阶段挡住了流量。
 
 use crate::transport_limits::{http_get, transport_config};
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginHealth, PluginStart};
+use kxed::plugin::{Plugin, PluginDrain, PluginHealth, PluginResult, PluginStart};
 use kxed::prelude::*;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -17,19 +17,15 @@ struct Probe {
 struct ReasonProbe(Probe);
 
 impl Plugin for ReasonProbe {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.health.lock().unwrap() = Some(ctx.health());
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        *self.0.health.lock().unwrap() = Some(ctx.health());
+        Ok(())
     }
 
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.draining.notify_one();
-            self.0.release.notified().await;
-            Ok(())
-        })
+    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        self.0.draining.notify_one();
+        self.0.release.notified().await;
+        Ok(())
     }
 }
 

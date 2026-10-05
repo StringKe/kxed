@@ -4,7 +4,7 @@ use crate::registry::validate_events;
 use crate::{EventOn, EventService};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
-    PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
+    PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_core::AppCtx;
 use kxed_fabric::FabricHandle;
@@ -68,62 +68,54 @@ impl Plugin for EventPlugin {
         validate_events()
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let fabric = ctx.require_state::<FabricHandle>()?;
-            let metrics = Arc::new(EventMetrics::with_identities(
-                inventory::iter::<EventOn>
-                    .into_iter()
-                    .map(|handler| handler.identity),
-            ));
-            let (fanout, runners) = EventFanout::from_handlers(
-                inventory::iter::<EventOn>,
-                metrics,
-                AppCtx::new(ctx.app_state()),
-            );
-            let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()));
-            // 先钉住全图 activation 再 provide：服务对任何持有者可见的第一刻起就带着完整准入闸门，
-            // 不依赖 `open` 尚为 false 这一时序巧合来兜底。
-            service.bind_activation(ctx.activation());
-            let service = ctx.provide(service)?;
-            self.service = Some(service.clone());
-            for (index, runner) in runners.into_iter().enumerate() {
-                ctx.spawn(
-                    format!("subscriber:{index}"),
-                    runner.run(self.abandon.subscribe()),
-                )?;
-            }
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let fabric = ctx.require_state::<FabricHandle>()?;
+        let metrics = Arc::new(EventMetrics::with_identities(
+            inventory::iter::<EventOn>
+                .into_iter()
+                .map(|handler| handler.identity),
+        ));
+        let (fanout, runners) = EventFanout::from_handlers(
+            inventory::iter::<EventOn>,
+            metrics,
+            AppCtx::new(ctx.app_state()),
+        );
+        let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()));
+        // 先钉住全图 activation 再 provide：服务对任何持有者可见的第一刻起就带着完整准入闸门，
+        // 不依赖 `open` 尚为 false 这一时序巧合来兜底。
+        service.bind_activation(ctx.activation());
+        let service = ctx.provide(service)?;
+        self.service = Some(service.clone());
+        for (index, runner) in runners.into_iter().enumerate() {
+            ctx.spawn(
+                format!("subscriber:{index}"),
+                runner.run(self.abandon.subscribe()),
+            )?;
+        }
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.service()?.activate();
-            Ok(())
-        })
+    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+        self.service()?.activate();
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            // 前面的 plugin 已用掉大半窗口时，slice 会退化成全部剩余；最多取一半，Presence 的最终快照仍有时间发出。
-            let grace = ctx
-                .slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR)
-                .min(ctx.remaining() / 2);
-            self.abandon.send_replace(Some(Instant::now() + grace));
-            if let Some(service) = &self.service {
-                service.deactivate();
-                service.clear();
-            }
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        // 前面的 plugin 已用掉大半窗口时，slice 会退化成全部剩余；最多取一半，Presence 的最终快照仍有时间发出。
+        let grace = ctx
+            .slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR)
+            .min(ctx.remaining() / 2);
+        self.abandon.send_replace(Some(Instant::now() + grace));
+        if let Some(service) = &self.service {
+            service.deactivate();
+            service.clear();
+        }
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.close();
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.close();
+        Ok(())
     }
 }
 

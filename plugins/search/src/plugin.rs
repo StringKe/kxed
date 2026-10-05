@@ -1,7 +1,7 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
 use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, SearchConfig};
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginError, PluginFuture,
+    Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginError, PluginResult,
     PluginShutdown, PluginStart,
 };
 use kxed_core::ProcessTopology;
@@ -49,127 +49,121 @@ impl Plugin for SearchPlugin {
             .provide_capability::<SearchCapability>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let config = ctx.config::<SearchConfig>()?;
-            let db = ctx.require_state::<DatabaseConnection>()?;
-            let registry = match (config.sync.enabled, self.registry.clone()) {
-                (false, _) => None,
-                (true, Some(registry)) => Some(registry),
-                (true, None) => {
-                    return Err(PluginError::message(
-                        "search.sync.enabled requires SearchPlugin::with_sync(registry)",
-                    ))
-                }
-            };
-            let backend = match config.engine {
-                EngineKind::Memory => {
-                    let topology = ctx.require_state::<ProcessTopology>()?;
-                    if !config.allow_process_local_in_cluster {
-                        if topology.is_clustered() {
-                            return Err(PluginError::message(
-                                "search.engine = memory keeps a process-local index and cannot serve a cluster; set search.allow_process_local_in_cluster = true if a per-process index is intended",
-                            ));
-                        }
-                        topology.when_clustered(warn_memory_in_cluster);
-                    }
-                    SearchBackend::Memory(MemoryEngine::new())
-                }
-                EngineKind::Database => {
-                    let dialect = ctx.require_state::<DatabaseCapability>()?.dialect();
-                    let mut engine = DatabaseEngine::new(db.clone(), dialect)
-                        .with_text_search_config(config.postgres_text_search_config.clone());
-                    if let Some(options) = config.analytics_connect_options() {
-                        let analytics = Database::connect(options).await.map_err(|_| {
-                            tracing::warn!("search analytics connection setup failed");
-                            PluginError::message("search analytics connection setup failed")
-                        })?;
-                        let analytics = Arc::new(analytics);
-                        self.analytics = Some(analytics.clone());
-                        engine = engine.with_analytics_connection(analytics);
-                    }
-                    SearchBackend::Database(engine)
-                }
-                #[cfg(feature = "elasticsearch")]
-                EngineKind::Elasticsearch => {
-                    let section = &config.elasticsearch;
-                    SearchBackend::Elasticsearch(
-                        crate::ElasticsearchEngine::new(section.url(), section.options())
-                            .map_err(engine_error)?,
-                    )
-                }
-                #[cfg(feature = "opensearch")]
-                EngineKind::OpenSearch => {
-                    let section = &config.opensearch;
-                    SearchBackend::OpenSearch(
-                        crate::OpenSearchEngine::new(section.url(), section.options())
-                            .map_err(engine_error)?,
-                    )
-                }
-                #[cfg(feature = "clickhouse")]
-                EngineKind::ClickHouse => {
-                    SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
-                }
-                #[cfg(feature = "meilisearch")]
-                EngineKind::Meilisearch => {
-                    SearchBackend::Meilisearch(config.meilisearch.engine().map_err(engine_error)?)
-                }
-                #[cfg(feature = "typesense")]
-                EngineKind::Typesense => {
-                    SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
-                }
-            };
-            #[cfg(feature = "lake")]
-            if let Some(lake) = config.lake.engine().map_err(engine_error)? {
-                ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let config = ctx.config::<SearchConfig>()?;
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        let registry = match (config.sync.enabled, self.registry.clone()) {
+            (false, _) => None,
+            (true, Some(registry)) => Some(registry),
+            (true, None) => {
+                return Err(PluginError::message(
+                    "search.sync.enabled requires SearchPlugin::with_sync(registry)",
+                ))
             }
-            let search = ctx.provide(
-                Search::new(backend, db.clone())
-                    .with_limits(config.limits())
-                    .with_sync_settings(config.sync.settings()),
-            )?;
-            if let Some(registry) = registry {
-                sync::migrate(&db).await.map_err(|error| {
-                    PluginError::message(format!("search sync migration failed: {error}"))
-                })?;
-                let relay = ctx.provide(SyncRelay::new(search, registry))?;
-                ctx.spawn("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
-                self.relay = Some(relay);
+        };
+        let backend = match config.engine {
+            EngineKind::Memory => {
+                let topology = ctx.require_state::<ProcessTopology>()?;
+                if !config.allow_process_local_in_cluster {
+                    if topology.is_clustered() {
+                        return Err(PluginError::message(
+                            "search.engine = memory keeps a process-local index and cannot serve a cluster; set search.allow_process_local_in_cluster = true if a per-process index is intended",
+                        ));
+                    }
+                    topology.when_clustered(warn_memory_in_cluster);
+                }
+                SearchBackend::Memory(MemoryEngine::new())
             }
-            Ok(())
-        })
+            EngineKind::Database => {
+                let dialect = ctx.require_state::<DatabaseCapability>()?.dialect();
+                let mut engine = DatabaseEngine::new(db.clone(), dialect)
+                    .with_text_search_config(config.postgres_text_search_config.clone());
+                if let Some(options) = config.analytics_connect_options() {
+                    let analytics = Database::connect(options).await.map_err(|_| {
+                        tracing::warn!("search analytics connection setup failed");
+                        PluginError::message("search analytics connection setup failed")
+                    })?;
+                    let analytics = Arc::new(analytics);
+                    self.analytics = Some(analytics.clone());
+                    engine = engine.with_analytics_connection(analytics);
+                }
+                SearchBackend::Database(engine)
+            }
+            #[cfg(feature = "elasticsearch")]
+            EngineKind::Elasticsearch => {
+                let section = &config.elasticsearch;
+                SearchBackend::Elasticsearch(
+                    crate::ElasticsearchEngine::new(section.url(), section.options())
+                        .map_err(engine_error)?,
+                )
+            }
+            #[cfg(feature = "opensearch")]
+            EngineKind::OpenSearch => {
+                let section = &config.opensearch;
+                SearchBackend::OpenSearch(
+                    crate::OpenSearchEngine::new(section.url(), section.options())
+                        .map_err(engine_error)?,
+                )
+            }
+            #[cfg(feature = "clickhouse")]
+            EngineKind::ClickHouse => {
+                SearchBackend::ClickHouse(config.clickhouse.engine().map_err(engine_error)?)
+            }
+            #[cfg(feature = "meilisearch")]
+            EngineKind::Meilisearch => {
+                SearchBackend::Meilisearch(config.meilisearch.engine().map_err(engine_error)?)
+            }
+            #[cfg(feature = "typesense")]
+            EngineKind::Typesense => {
+                SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
+            }
+        };
+        #[cfg(feature = "lake")]
+        if let Some(lake) = config.lake.engine().map_err(engine_error)? {
+            ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
+        }
+        let search = ctx.provide(
+            Search::new(backend, db.clone())
+                .with_limits(config.limits())
+                .with_sync_settings(config.sync.settings()),
+        )?;
+        if let Some(registry) = registry {
+            sync::migrate(&db).await.map_err(|error| {
+                PluginError::message(format!("search sync migration failed: {error}"))
+            })?;
+            let relay = ctx.provide(SyncRelay::new(search, registry))?;
+            ctx.spawn("search-sync-relay", relay.clone().run(ctx.stop_token()))?;
+            self.relay = Some(relay);
+        }
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if let Some(relay) = self.relay.take() {
-                let reserve = ctx.slice(SURRENDER_FRACTION, SURRENDER_FLOOR);
-                let round = ctx.slice(ROUND_FRACTION, ROUND_FLOOR);
-                let remaining = ctx.remaining();
-                let grace = round.min(remaining.saturating_sub(reserve));
-                let now = Instant::now();
-                relay.stop_by(now + grace, now + (grace + reserve).min(remaining));
-            }
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        if let Some(relay) = self.relay.take() {
+            let reserve = ctx.slice(SURRENDER_FRACTION, SURRENDER_FLOOR);
+            let round = ctx.slice(ROUND_FRACTION, ROUND_FLOOR);
+            let remaining = ctx.remaining();
+            let grace = round.min(remaining.saturating_sub(reserve));
+            let now = Instant::now();
+            relay.stop_by(now + grace, now + (grace + reserve).min(remaining));
+        }
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let Some(analytics) = self.analytics.take() else {
-                return Ok(());
-            };
-            let release = ctx.config::<SearchConfig>()?.analytics_acquire_timeout();
-            match timeout(close_budget(&ctx, release), analytics.close_by_ref()).await {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(_)) => Err(PluginError::message(
-                    "search analytics connection close failed",
-                )),
-                Err(_) => Err(PluginError::message(
-                    "search analytics connection close timed out",
-                )),
-            }
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        let Some(analytics) = self.analytics.take() else {
+            return Ok(());
+        };
+        let release = ctx.config::<SearchConfig>()?.analytics_acquire_timeout();
+        match timeout(close_budget(&ctx, release), analytics.close_by_ref()).await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(_)) => Err(PluginError::message(
+                "search analytics connection close failed",
+            )),
+            Err(_) => Err(PluginError::message(
+                "search analytics connection close timed out",
+            )),
+        }
     }
 }
 

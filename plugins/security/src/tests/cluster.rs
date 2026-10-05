@@ -1,7 +1,7 @@
 //! 进程内限流在集群中会按进程数放大上限：启动时已在集群中须显式承认，运行期加入只告警。
 
 use crate::{SecurityMetrics, SecurityPlugin};
-use kxed_core::plugin::{Plugin, PluginFuture, PluginShutdown};
+use kxed_core::plugin::{Plugin, PluginResult, PluginShutdown};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ProcessTopology;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -47,11 +47,9 @@ impl Subscriber for Warnings {
 struct StartedBefore(Arc<AtomicBool>);
 
 impl Plugin for StartedBefore {
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.store(true, Ordering::SeqCst);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.0.store(true, Ordering::SeqCst);
+        Ok(())
     }
 }
 

@@ -6,39 +6,24 @@ struct DefaultLifecycleProbe {
 }
 
 impl kxed::plugin::Plugin for DefaultLifecycleProbe {
-    fn start<'a>(&'a mut self, _ctx: kxed::plugin::PluginStart) -> kxed::plugin::PluginFuture<'a> {
-        let phases = self.phases.clone();
-        Box::pin(async move {
-            phases.lock().unwrap().push("start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: kxed::plugin::PluginStart) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: kxed::plugin::PluginReady) -> kxed::plugin::PluginFuture<'a> {
-        let phases = self.phases.clone();
-        Box::pin(async move {
-            phases.lock().unwrap().push("ready");
-            Ok(())
-        })
+    async fn ready(&mut self, _ctx: kxed::plugin::PluginReady) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginFuture<'a> {
-        let phases = self.phases.clone();
-        Box::pin(async move {
-            phases.lock().unwrap().push("drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(
-        &'a mut self,
-        _ctx: kxed::plugin::PluginShutdown,
-    ) -> kxed::plugin::PluginFuture<'a> {
-        let phases = self.phases.clone();
-        Box::pin(async move {
-            phases.lock().unwrap().push("shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: kxed::plugin::PluginShutdown) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("shutdown");
+        Ok(())
     }
 }
 
@@ -116,16 +101,14 @@ struct TaskBarrierProbe {
 }
 
 impl kxed::plugin::Plugin for TaskBarrierProbe {
-    fn drain<'a>(&'a mut self, ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<TaskService>()?;
-            let submitted = AppCtx::new(ctx.app_state())
-                .submit(DrainOrderTask(1), TaskOptions::new(64).unwrap())
-                .await;
-            let closed = matches!(submitted, Err(kxed::TaskSubmitError::Closed));
-            *self.observed.lock().unwrap() = Some(closed);
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: kxed::plugin::PluginDrain) -> kxed::plugin::PluginResult {
+        ctx.require_state::<TaskService>()?;
+        let submitted = AppCtx::new(ctx.app_state())
+            .submit(DrainOrderTask(1), TaskOptions::new(64).unwrap())
+            .await;
+        let closed = matches!(submitted, Err(kxed::TaskSubmitError::Closed));
+        *self.observed.lock().unwrap() = Some(closed);
+        Ok(())
     }
 }
 

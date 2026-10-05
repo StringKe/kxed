@@ -5,7 +5,7 @@ use axum::http::Request;
 use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady, PublicHttpGraphs,
+    Plugin, PluginDependencies, PluginManager, PluginReady, PluginResult, PublicHttpGraphs,
     SealedHttpPipeline,
 };
 use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
@@ -22,11 +22,9 @@ impl Plugin for SealPipeline {
         dependencies.require::<SecurityPlugin>();
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+        Ok(())
     }
 }
 

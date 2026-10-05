@@ -1,7 +1,7 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
-use kxed::plugin::{HttpStage, Plugin, PluginFuture, PluginStart};
+use kxed::plugin::{HttpStage, Plugin, PluginStart};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
     LivecellPlugin, RenderContext, Viewer,
@@ -171,24 +171,22 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
 struct ExpiringCredential(Duration);
 
 impl Plugin for ExpiringCredential {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+    async fn start(&mut self, ctx: PluginStart) -> kxed::plugin::PluginResult {
         let lifetime = self.0;
-        Box::pin(async move {
-            ctx.http_transform(HttpStage::Authentication, move |graphs| {
-                graphs.layer_all(kxed::axum::middleware::from_fn(
-                    move |request: Request, next: Next| async move {
-                        let context = request.extensions().get::<RequestContext>().cloned();
-                        let guard = kxed::GuardName::new("user").unwrap();
-                        let identity = Identity::new(guard, "alice", "bearer").unwrap();
-                        let expires_at = SystemTime::now() + lifetime;
-                        context
-                            .expect("framework request context")
-                            .set_identity(Arc::new(identity.with_expires_at(expires_at)))
-                            .unwrap();
-                        next.run(request).await
-                    },
-                ))
-            })
+        ctx.http_transform(HttpStage::Authentication, move |graphs| {
+            graphs.layer_all(kxed::axum::middleware::from_fn(
+                move |request: Request, next: Next| async move {
+                    let context = request.extensions().get::<RequestContext>().cloned();
+                    let guard = kxed::GuardName::new("user").unwrap();
+                    let identity = Identity::new(guard, "alice", "bearer").unwrap();
+                    let expires_at = SystemTime::now() + lifetime;
+                    context
+                        .expect("framework request context")
+                        .set_identity(Arc::new(identity.with_expires_at(expires_at)))
+                        .unwrap();
+                    next.run(request).await
+                },
+            ))
         })
     }
 }

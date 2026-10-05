@@ -15,28 +15,24 @@ struct KernelOwnershipProbe {
 }
 
 impl Plugin for KernelOwnershipProbe {
-    fn start<'a>(&'a mut self, ctx: plugin::PluginStart) -> plugin::PluginFuture<'a> {
-        Box::pin(async move {
-            let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
-            self.fabric = Some(fabric.clone());
-            if let Some(sender) = self.sender.take() {
-                let _ = sender.send(fabric);
-            }
-            match self.start {
-                ProbeStart::Succeed => Ok(()),
-                ProbeStart::Fail => Err("kernel ownership probe start failure".into()),
-                ProbeStart::Stall => std::future::pending().await,
-            }
-        })
+    async fn start(&mut self, ctx: plugin::PluginStart) -> plugin::PluginResult {
+        let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
+        self.fabric = Some(fabric.clone());
+        if let Some(sender) = self.sender.take() {
+            let _ = sender.send(fabric);
+        }
+        match self.start {
+            ProbeStart::Succeed => Ok(()),
+            ProbeStart::Fail => Err("kernel ownership probe start failure".into()),
+            ProbeStart::Stall => std::future::pending().await,
+        }
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginFuture<'a> {
+    async fn shutdown(&mut self, _ctx: plugin::PluginShutdown) -> plugin::PluginResult {
         let fabric_running = self.fabric.as_ref().is_some_and(FabricHandle::is_running);
-        let observed = self.shutdown_saw_running.clone();
-        Box::pin(async move {
-            observed.store(fabric_running, Ordering::Release);
-            Ok(())
-        })
+        self.shutdown_saw_running
+            .store(fabric_running, Ordering::Release);
+        Ok(())
     }
 }
 

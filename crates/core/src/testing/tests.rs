@@ -1,7 +1,6 @@
 use super::*;
 use crate::plugin::{
-    LifecyclePhase, Plugin, PluginBuild, PluginFuture, PluginHealth, PluginReady, PluginShutdown,
-    PluginStart,
+    LifecyclePhase, Plugin, PluginBuild, PluginHealth, PluginReady, PluginShutdown, PluginStart,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -50,26 +49,20 @@ impl Plugin for ProbePlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.events.lock().unwrap().push("start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        self.events.lock().unwrap().push("start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.events.lock().unwrap().push("ready");
-            *self.health.lock().unwrap() = Some(ctx.health());
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        self.events.lock().unwrap().push("ready");
+        *self.health.lock().unwrap() = Some(ctx.health());
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.events.lock().unwrap().push("shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.events.lock().unwrap().push("shutdown");
+        Ok(())
     }
 }
 
@@ -143,15 +136,13 @@ impl Drop for ServiceDrop {
 }
 
 impl Plugin for ServicePlugin {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let dropped = ServiceDrop(self.0.clone());
-            let stop = ctx.stop_token();
-            ctx.spawn("test-service", async move {
-                let _dropped = dropped;
-                stop.cancelled().await;
-                Ok(())
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let dropped = ServiceDrop(self.0.clone());
+        let stop = ctx.stop_token();
+        ctx.spawn("test-service", async move {
+            let _dropped = dropped;
+            stop.cancelled().await;
+            Ok(())
         })
     }
 }
@@ -201,20 +192,18 @@ impl Plugin for HttpHookPlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.http_transform(crate::plugin::HttpStage::ApplicationHooks, |graphs| {
-                graphs.layer_all(axum::middleware::from_fn(
-                    |request: axum::extract::Request, next: axum::middleware::Next| async move {
-                        let mut response = next.run(request).await;
-                        response.headers_mut().insert(
-                            "x-plugin-hook",
-                            axum::http::HeaderValue::from_static("active"),
-                        );
-                        response
-                    },
-                ))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(crate::plugin::HttpStage::ApplicationHooks, |graphs| {
+            graphs.layer_all(axum::middleware::from_fn(
+                |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                    let mut response = next.run(request).await;
+                    response.headers_mut().insert(
+                        "x-plugin-hook",
+                        axum::http::HeaderValue::from_static("active"),
+                    );
+                    response
+                },
+            ))
         })
     }
 }
@@ -263,18 +252,14 @@ async fn http_harness_applies_plugin_hooks_and_shared_request_context() {
 struct PresealedPipeline(Arc<AtomicBool>);
 
 impl Plugin for PresealedPipeline {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let _pipeline = ctx.seal_http_pipeline()?;
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let _pipeline = ctx.seal_http_pipeline()?;
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.store(true, Ordering::Release);
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.0.store(true, Ordering::Release);
+        Ok(())
     }
 }
 

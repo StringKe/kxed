@@ -4,8 +4,7 @@
 
 use bytes::Bytes;
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginFuture, PluginResult, PluginShutdown,
-    PluginStart,
+    Plugin, PluginBuild, PluginDependencies, PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_core::Reject;
 use kxed_plugin_livecell::mesh::{
@@ -176,18 +175,14 @@ impl Plugin for Neighbour {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().expect("timeline").push("neighbour.start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        self.0.lock().expect("timeline").push("neighbour.start");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().expect("timeline").push("neighbour.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.0.lock().expect("timeline").push("neighbour.shutdown");
+        Ok(())
     }
 }
 
@@ -200,7 +195,7 @@ impl Plugin for FailAfterLivecell {
         dependencies.after::<LivecellPlugin>();
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async { Err("scripted start failure".into()) })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        Err("scripted start failure".into())
     }
 }

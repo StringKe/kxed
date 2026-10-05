@@ -1,7 +1,7 @@
 use super::support::{config, harness, policy, TestAuthentication};
 use crate::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart,
+    HttpStage, Plugin, PluginDependencies, PluginError, PluginResult, PluginStart,
 };
 use kxed_core::testing::{PluginHarness, PluginHarnessError};
 use kxed_core::Identity;
@@ -14,8 +14,8 @@ impl Plugin for ConflictingAuthorization {
         dependencies.require::<AuthorizationPlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move { ctx.http_transform(HttpStage::Authorization, |graphs| graphs) })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.http_transform(HttpStage::Authorization, |graphs| graphs)
     }
 }
 

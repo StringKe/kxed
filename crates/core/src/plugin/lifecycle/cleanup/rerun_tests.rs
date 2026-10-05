@@ -26,25 +26,19 @@ impl Rerun {
 }
 
 impl Plugin for Rerun {
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.enter(0, None).await;
-            Ok(())
-        })
+    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        self.enter(0, None).await;
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.enter(1, Some(Stall::Drain)).await;
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        self.enter(1, Some(Stall::Drain)).await;
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.enter(2, Some(Stall::Shutdown)).await;
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        self.enter(2, Some(Stall::Shutdown)).await;
+        Ok(())
     }
 }
 

@@ -16,22 +16,18 @@ macro_rules! phased_plugin {
                 $( _dependencies.require::<$dependency>(); )?
             }
 
-            fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-                Box::pin(async move {
-                    self.log.lock().unwrap().push(format!("{}.begin_drain", $label));
-                    if self.fails {
-                        let failure = format!("{} stopped accepting", $label);
-                        return Err(PluginError::message(failure));
-                    }
-                    Ok(())
-                })
+            async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+                self.log.lock().unwrap().push(format!("{}.begin_drain", $label));
+                if self.fails {
+                    let failure = format!("{} stopped accepting", $label);
+                    return Err(PluginError::message(failure));
+                }
+                Ok(())
             }
 
-            fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-                Box::pin(async move {
-                    self.log.lock().unwrap().push(format!("{}.drain", $label));
-                    Ok(())
-                })
+            async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+                self.log.lock().unwrap().push(format!("{}.drain", $label));
+                Ok(())
             }
         }
     };
@@ -87,11 +83,9 @@ struct ObservingDrain {
 }
 
 impl Plugin for ObservingDrain {
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.accepting.lock().unwrap() = Some(self.readiness.is_ready());
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        *self.accepting.lock().unwrap() = Some(self.readiness.is_ready());
+        Ok(())
     }
 }
 
@@ -102,8 +96,8 @@ impl Plugin for FailingDrain {
         dependencies.require::<ObservingDrain>();
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async { Err(PluginError::message("transport drain timed out")) })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        Err(PluginError::message("transport drain timed out"))
     }
 }
 
@@ -130,26 +124,20 @@ async fn a_failed_drain_keeps_admission_open_for_the_remaining_drains() {
 struct StopObserver(Arc<Mutex<Vec<bool>>>);
 
 impl Plugin for StopObserver {
-    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
-            Ok(())
-        })
+    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
-            ctx.stop_token().cancelled().await;
-            Ok(())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+        ctx.stop_token().cancelled().await;
+        Ok(())
     }
 }
 
@@ -181,18 +169,14 @@ async fn a_failed_begin_drain_still_runs_every_remaining_hook() {
 struct BudgetObserver(Arc<Mutex<Vec<Duration>>>);
 
 impl Plugin for BudgetObserver {
-    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(ctx.remaining());
-            Ok(())
-        })
+    async fn begin_drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.0.lock().unwrap().push(ctx.remaining());
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.lock().unwrap().push(ctx.remaining());
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        self.0.lock().unwrap().push(ctx.remaining());
+        Ok(())
     }
 }
 

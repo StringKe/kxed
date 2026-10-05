@@ -1,6 +1,6 @@
 use crate::plugin::{
-    LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture,
-    PluginManager, PluginReady, PluginShutdown, PluginStart,
+    LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginManager,
+    PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
 use std::sync::{Arc, Mutex};
 
@@ -18,32 +18,24 @@ impl Plugin for ReadyBase {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "base.start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        record(&self.0, "base.start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "base.ready");
-            Ok(())
-        })
+    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+        record(&self.0, "base.ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "base.drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        record(&self.0, "base.drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "base.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        record(&self.0, "base.shutdown");
+        Ok(())
     }
 }
 
@@ -54,32 +46,24 @@ impl Plugin for ReadyFailure {
         dependencies.require::<ReadyBase>();
     }
 
-    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "failure.start");
-            Ok(())
-        })
+    async fn start(&mut self, _ctx: PluginStart) -> PluginResult {
+        record(&self.0, "failure.start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "failure.ready");
-            Err("ready failed".into())
-        })
+    async fn ready(&mut self, _ctx: PluginReady) -> PluginResult {
+        record(&self.0, "failure.ready");
+        Err("ready failed".into())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "failure.drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        record(&self.0, "failure.drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "failure.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        record(&self.0, "failure.shutdown");
+        Ok(())
     }
 }
 
@@ -113,25 +97,19 @@ async fn ready_failure_rolls_back_every_started_plugin_in_reverse_order() {
 struct StartupTaskFailure(Log);
 
 impl Plugin for StartupTaskFailure {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "task.start");
-            ctx.spawn("startup-failure", async { Err("service failed".into()) })
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        record(&self.0, "task.start");
+        ctx.spawn("startup-failure", async { Err("service failed".into()) })
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "task.drain");
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        record(&self.0, "task.drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            record(&self.0, "task.shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        record(&self.0, "task.shutdown");
+        Ok(())
     }
 }
 
@@ -173,29 +151,25 @@ impl FlappingHealth {
 }
 
 impl Plugin for FlappingHealth {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let health = ctx.health();
-            let stop = self.stop.clone();
-            let spinning = Arc::new(std::sync::Barrier::new(2));
-            let started = spinning.clone();
-            self.worker = Some(std::thread::spawn(move || {
-                started.wait();
-                while !stop.load(std::sync::atomic::Ordering::Acquire) {
-                    health.not_ready("probe flapped");
-                    health.ready();
-                }
-            }));
-            spinning.wait();
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let health = ctx.health();
+        let stop = self.stop.clone();
+        let spinning = Arc::new(std::sync::Barrier::new(2));
+        let started = spinning.clone();
+        self.worker = Some(std::thread::spawn(move || {
+            started.wait();
+            while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                health.not_ready("probe flapped");
+                health.ready();
+            }
+        }));
+        spinning.wait();
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.stop();
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        self.stop();
+        Ok(())
     }
 }
 
@@ -221,11 +195,9 @@ async fn a_health_probe_racing_admission_activation_reports_an_error_instead_of_
 struct BlockingDrain;
 
 impl Plugin for BlockingDrain {
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        Ok(())
     }
 }
 
@@ -261,17 +233,14 @@ enum ReadyMark {
 struct MarksHealthInReady(ReadyMark);
 
 impl Plugin for MarksHealthInReady {
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        let mark = self.0;
-        Box::pin(async move {
-            let health = ctx.health();
-            match mark {
-                ReadyMark::Soft => health.not_ready_soft("probe flapped"),
-                ReadyMark::Hard => health.not_ready("probe flapped"),
-                ReadyMark::Fail => health.fail("dependency is gone"),
-            }
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        let health = ctx.health();
+        match self.0 {
+            ReadyMark::Soft => health.not_ready_soft("probe flapped"),
+            ReadyMark::Hard => health.not_ready("probe flapped"),
+            ReadyMark::Fail => health.fail("dependency is gone"),
+        }
+        Ok(())
     }
 }
 
@@ -298,15 +267,13 @@ async fn only_a_terminal_failure_inside_the_ready_hook_rolls_back_boot() {
 struct WarmsInService;
 
 impl Plugin for WarmsInService {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let health = ctx.health();
-            let stop = ctx.stop_token();
-            ctx.spawn("warm-cache", async move {
-                health.not_ready_soft("warming cache");
-                stop.cancelled().await;
-                Ok(())
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let health = ctx.health();
+        let stop = ctx.stop_token();
+        ctx.spawn("warm-cache", async move {
+            health.not_ready_soft("warming cache");
+            stop.cancelled().await;
+            Ok(())
         })
     }
 }

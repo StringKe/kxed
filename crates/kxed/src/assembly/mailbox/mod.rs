@@ -1,7 +1,7 @@
 use super::{RuntimeViewPlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginError, PluginFuture, PluginId, PluginResult,
-    PluginShutdown, PluginStart,
+    Plugin, PluginDependencies, PluginDrain, PluginError, PluginId, PluginResult, PluginShutdown,
+    PluginStart,
 };
 use crate::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
@@ -93,52 +93,46 @@ impl Plugin for MailboxPlugin {
         }
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let kernel = ctx.require_state::<FabricState>()?;
-            let view = ctx.require_state::<RuntimeViewState>()?;
-            let router = build_mailbox_router(&view)?;
-            kernel
-                .handler
-                .install(router.clone())
-                .map_err(PluginError::message)?;
-            self.router = Some(router);
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let kernel = ctx.require_state::<FabricState>()?;
+        let view = ctx.require_state::<RuntimeViewState>()?;
+        let router = build_mailbox_router(&view)?;
+        kernel
+            .handler
+            .install(router.clone())
+            .map_err(PluginError::message)?;
+        self.router = Some(router);
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let tasks = barrier::run_task_barrier(&ctx).await;
-            if let Some(router) = &self.router {
-                router.open.store(false, Ordering::Release);
-            }
-            let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
-            let window = ctx.remaining().saturating_sub(barrier::residual(&ctx));
-            let inbound = tokio::time::timeout(window, fabric.wait_mailbox_inbound_idle())
-                .await
-                .map_err(|_| {
-                    tracing::warn!(
-                        target: "kxed::mailbox",
-                        ?window,
-                        "mailbox inbound drain timed out; leaving the residual budget to later drains"
-                    );
-                    PluginError::message("mailbox inbound drain timed out")
-                });
-            match (tasks, inbound) {
-                (Ok(()), Ok(())) => Ok(()),
-                (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-                (Err(tasks), Err(inbound)) => Err(format!("{tasks}; {inbound}").into()),
-            }
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        let tasks = barrier::run_task_barrier(&ctx).await;
+        if let Some(router) = &self.router {
+            router.open.store(false, Ordering::Release);
+        }
+        let fabric = ctx.require_state::<FabricState>()?.fabric.clone();
+        let window = ctx.remaining().saturating_sub(barrier::residual(&ctx));
+        let inbound = tokio::time::timeout(window, fabric.wait_mailbox_inbound_idle())
+            .await
+            .map_err(|_| {
+                tracing::warn!(
+                    target: "kxed::mailbox",
+                    ?window,
+                    "mailbox inbound drain timed out; leaving the residual budget to later drains"
+                );
+                PluginError::message("mailbox inbound drain timed out")
+            });
+        match (tasks, inbound) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+            (Err(tasks), Err(inbound)) => Err(format!("{tasks}; {inbound}").into()),
+        }
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<FabricState>()?.handler.close();
-            self.router.take();
-            Ok(())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        ctx.require_state::<FabricState>()?.handler.close();
+        self.router.take();
+        Ok(())
     }
 }
 

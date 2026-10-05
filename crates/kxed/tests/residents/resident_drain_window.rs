@@ -2,7 +2,7 @@
 //! release 询问，Mailbox drain 也不等在途的 Resident 调用（RESIDENT.md 第 3 节 drain 合同）。
 
 use bytes::Bytes;
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDrain, PluginResult, PluginStart};
 use kxed::{App, ConfigLoader, Resident, ResidentCtx, ResidentId, RuntimeConfig};
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
@@ -31,20 +31,16 @@ struct Window {
 struct WindowPlugin(Window);
 
 impl Plugin for WindowPlugin {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.provide(self.0.clone())?;
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.provide(self.0.clone())?;
+        Ok(())
     }
 
     // custom plugin 排在 Mailbox 之后、Resident 之前 drain，停在这里就停在两者之间。
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            self.0.drain_entered.notify_one();
-            self.0.drain_release.notified().await;
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        self.0.drain_entered.notify_one();
+        self.0.drain_release.notified().await;
+        Ok(())
     }
 }
 

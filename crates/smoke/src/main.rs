@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginError, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDrain, PluginError, PluginResult, PluginStart};
 use kxed::prelude::*;
 
 /// 进程测试用它把启动或停机卡在一个 hook 里，或在 ready 之后注入终局失败，验证这些阶段的退出行为。
@@ -7,29 +7,25 @@ struct Stall {
 }
 
 impl Plugin for Stall {
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if self.phase == "start" {
-                stall("start").await;
-            }
-            if self.phase.starts_with("fail") {
-                ctx.spawn("terminal-failure", async {
-                    // 首次 poll 返回 Pending 服务才算启动成功，失败落在全图 Active 之后。
-                    tokio::task::yield_now().await;
-                    Err(PluginError::message("injected terminal failure"))
-                })?;
-            }
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        if self.phase == "start" {
+            stall("start").await;
+        }
+        if self.phase.starts_with("fail") {
+            ctx.spawn("terminal-failure", async {
+                // 首次 poll 返回 Pending 服务才算启动成功，失败落在全图 Active 之后。
+                tokio::task::yield_now().await;
+                Err(PluginError::message("injected terminal failure"))
+            })?;
+        }
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if self.phase.ends_with("drain") {
-                stall("drain").await;
-            }
-            Ok(())
-        })
+    async fn drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        if self.phase.ends_with("drain") {
+            stall("drain").await;
+        }
+        Ok(())
     }
 }
 
@@ -41,7 +37,7 @@ async fn stall(phase: &str) {
 /// 只在 `fabric-failure` feature 下编译，默认构建的 binary 没有这条注入路径。
 #[cfg(feature = "fabric-failure")]
 mod fabric_failure {
-    use kxed::plugin::{Plugin, PluginFuture, PluginReady};
+    use kxed::plugin::{Plugin, PluginReady, PluginResult};
     use kxed_fabric::FabricHandle;
     use std::time::Duration;
 
@@ -52,17 +48,15 @@ mod fabric_failure {
     }
 
     impl Plugin for InjectFabricFailure {
-        fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-            Box::pin(async move {
-                let fabric = ctx.require_state::<FabricHandle>()?;
-                let message = std::mem::take(&mut self.message);
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(200)).await;
-                    eprintln!("kxed-smoke: injecting Fabric task failure");
-                    fabric.inject_task_failure(&message);
-                });
-                Ok(())
-            })
+        async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+            let fabric = ctx.require_state::<FabricHandle>()?;
+            let message = std::mem::take(&mut self.message);
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                eprintln!("kxed-smoke: injecting Fabric task failure");
+                fabric.inject_task_failure(&message);
+            });
+            Ok(())
         }
     }
 }

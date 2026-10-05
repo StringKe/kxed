@@ -5,9 +5,7 @@ use crate::scripted::{plugin, ScriptedMesh};
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use bytes::Bytes;
-use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginResult, PluginShutdown,
-};
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginDrain, PluginResult, PluginShutdown};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::{LivecellRuntime, MountedPage};
 use kxed_plugin_livecell::mesh::{MeshInbound, OwnerId};
@@ -160,16 +158,14 @@ impl Plugin for DrainProbe {
         dependencies.after::<LivecellPlugin>();
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let taken = self.inbound.lock().unwrap().take();
-            if let Some((inbound, connect)) = taken {
-                let existing = ask(&inbound, LOCAL, "Message", 5, json!({})).await;
-                let fresh = ask(&inbound, LOCAL, "Connect", 6, connect).await;
-                self.probed.lock().unwrap().extend([existing, fresh]);
-            }
-            PluginResult::Ok(())
-        })
+    async fn shutdown(&mut self, _ctx: PluginShutdown) -> PluginResult {
+        let taken = self.inbound.lock().unwrap().take();
+        if let Some((inbound, connect)) = taken {
+            let existing = ask(&inbound, LOCAL, "Message", 5, json!({})).await;
+            let fresh = ask(&inbound, LOCAL, "Connect", 6, connect).await;
+            self.probed.lock().unwrap().extend([existing, fresh]);
+        }
+        PluginResult::Ok(())
     }
 }
 
@@ -233,18 +229,16 @@ struct BeginDrainProbe {
 }
 
 impl Plugin for BeginDrainProbe {
-    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let taken = self.inputs.lock().unwrap().take();
-            if let Some(inputs) = taken {
-                let render = json!({"path": "/probe", "query": null, "session": null});
-                let page = ask(&inputs.inbound, PEER, "Render", 0, render).await;
-                let socket = ask(&inputs.inbound, LOCAL, "Connect", 6, inputs.connect).await;
-                let existing = ask(&inputs.inbound, LOCAL, "Message", 5, inputs.event).await;
-                self.probed.lock().unwrap().extend([page, socket, existing]);
-            }
-            PluginResult::Ok(())
-        })
+    async fn begin_drain(&mut self, _ctx: PluginDrain) -> PluginResult {
+        let taken = self.inputs.lock().unwrap().take();
+        if let Some(inputs) = taken {
+            let render = json!({"path": "/probe", "query": null, "session": null});
+            let page = ask(&inputs.inbound, PEER, "Render", 0, render).await;
+            let socket = ask(&inputs.inbound, LOCAL, "Connect", 6, inputs.connect).await;
+            let existing = ask(&inputs.inbound, LOCAL, "Message", 5, inputs.event).await;
+            self.probed.lock().unwrap().extend([page, socket, existing]);
+        }
+        PluginResult::Ok(())
     }
 }
 

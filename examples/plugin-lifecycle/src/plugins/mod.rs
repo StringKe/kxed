@@ -1,5 +1,5 @@
 use kxed::plugin::{
-    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
+    Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginReady, PluginResult,
     PluginShutdown, PluginStart, PluginStopToken, PluginTasks,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -133,33 +133,25 @@ impl Plugin for StatePlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("state:start");
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("state:start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("state:ready");
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("state:ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("state:drain");
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("state:drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?
-                .record("state:shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?
+            .record("state:shutdown");
+        Ok(())
     }
 }
 
@@ -175,33 +167,25 @@ impl Plugin for AuditPlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("audit:start");
-            Ok(())
-        })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("audit:start");
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("audit:ready");
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("audit:ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?.record("audit:drain");
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?.record("audit:drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?
-                .record("audit:shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?
+            .record("audit:shutdown");
+        Ok(())
     }
 }
 
@@ -217,54 +201,46 @@ impl Plugin for WorkPlugin {
         Ok(())
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let state = ctx.require_state::<LifecycleState>()?;
-            state.record("work:start");
-            ctx.provide(WorkControl::new(ctx.tasks()?, ctx.stop_token()))?;
-            let service_state = state.clone();
-            let stop = ctx.stop_token();
-            ctx.spawn("heartbeat-service", async move {
-                let mut interval = kxed::tokio::time::interval(Duration::from_secs(1));
-                interval.set_missed_tick_behavior(kxed::tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    kxed::tokio::select! {
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = interval.tick() => {
-                            service_state.service_ticks.fetch_add(1, Ordering::Relaxed);
-                        }
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let state = ctx.require_state::<LifecycleState>()?;
+        state.record("work:start");
+        ctx.provide(WorkControl::new(ctx.tasks()?, ctx.stop_token()))?;
+        let service_state = state.clone();
+        let stop = ctx.stop_token();
+        ctx.spawn("heartbeat-service", async move {
+            let mut interval = kxed::tokio::time::interval(Duration::from_secs(1));
+            interval.set_missed_tick_behavior(kxed::tokio::time::MissedTickBehavior::Skip);
+            loop {
+                kxed::tokio::select! {
+                    _ = stop.cancelled() => return Ok(()),
+                    _ = interval.tick() => {
+                        service_state.service_ticks.fetch_add(1, Ordering::Relaxed);
                     }
                 }
-            })?;
-            Ok(())
-        })
+            }
+        })?;
+        Ok(())
     }
 
-    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<WorkControl>()?;
-            let state = ctx.require_state::<LifecycleState>()?;
-            state.set_ready(true);
-            state.record("work:ready");
-            Ok(())
-        })
+    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+        ctx.require_state::<WorkControl>()?;
+        let state = ctx.require_state::<LifecycleState>()?;
+        state.set_ready(true);
+        state.record("work:ready");
+        Ok(())
     }
 
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let state = ctx.require_state::<LifecycleState>()?;
-            state.set_ready(false);
-            state.record("work:drain");
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        let state = ctx.require_state::<LifecycleState>()?;
+        state.set_ready(false);
+        state.record("work:drain");
+        Ok(())
     }
 
-    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            ctx.require_state::<LifecycleState>()?
-                .record("work:shutdown");
-            Ok(())
-        })
+    async fn shutdown(&mut self, ctx: PluginShutdown) -> PluginResult {
+        ctx.require_state::<LifecycleState>()?
+            .record("work:shutdown");
+        Ok(())
     }
 }
 

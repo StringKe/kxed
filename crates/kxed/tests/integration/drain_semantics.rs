@@ -1,4 +1,4 @@
-use kxed::plugin::{Plugin, PluginDrain, PluginFuture};
+use kxed::plugin::{Plugin, PluginDrain, PluginResult};
 use kxed::prelude::*;
 use kxed::{App, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,11 +21,9 @@ type EmitOutcome = Arc<Mutex<Option<Result<(), Reject>>>>;
 struct EmitDuringDrain(EmitOutcome);
 
 impl Plugin for EmitDuringDrain {
-    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
-        Box::pin(async move {
-            *self.0.lock().unwrap() = Some(AppCtx::new(ctx.app_state()).emit(DrainNotice));
-            Ok(())
-        })
+    async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+        *self.0.lock().unwrap() = Some(AppCtx::new(ctx.app_state()).emit(DrainNotice));
+        Ok(())
     }
 }
 
