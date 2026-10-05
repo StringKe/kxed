@@ -2,7 +2,8 @@ use super::support::{runtime_config_values, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::{task, TaskSettings, TaskSubmitError};
+use kxed::task_storage::TaskStoreError;
+use kxed::{task, IdempotencyKey, ResultReadError, TaskSettings, TaskSubmitError};
 use std::sync::Arc;
 
 #[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64, kind = 61_100)]
@@ -123,30 +124,70 @@ struct Submit {
     sequence: u64,
 }
 
+enum Submitted {
+    Handle(TaskHandle<S11Echo>),
+    Rejected,
+}
+
+impl Submit {
+    /// `Overloaded` 与准入拒绝都确定未写入，记为有界拒绝；`CommitUnknown` 用同一幂等键重提，收敛到同一条记录，耗时计入延迟。
+    async fn submit(&self, sequence: u64) -> Result<Submitted, String> {
+        let key =
+            IdempotencyKey::new(format!("s12-{}-{sequence}", std::process::id())).map_err(text)?;
+        let options = self.options.clone().with_idempotency_key(key);
+        let submit = async {
+            loop {
+                let submitted = self
+                    .service
+                    .submit(S11Echo { sequence }, InstanceTrigger::Now, options.clone())
+                    .await;
+                return match submitted {
+                    Ok(handle) => Ok(Submitted::Handle(handle)),
+                    Err(
+                        TaskSubmitError::AdmissionTimeout
+                        | TaskSubmitError::ResultsFull
+                        | TaskSubmitError::Storage(TaskStoreError::Overloaded),
+                    ) => Ok(Submitted::Rejected),
+                    Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => continue,
+                    Err(error) => Err(format!("submit {sequence}: {error}")),
+                };
+            }
+        };
+        tokio::time::timeout(IO_LIMIT, submit)
+            .await
+            .map_err(|_| format!("submit {sequence} stayed CommitUnknown for {IO_LIMIT:?}"))?
+    }
+
+    /// 结果读取遇到 `Overloaded` 时语句没有发出，在同一上限内重读；`Unavailable` 仍是错误。
+    async fn result(
+        handle: &TaskHandle<S11Echo>,
+        sequence: u64,
+    ) -> Result<Arc<TaskOutcome<u64, String>>, String> {
+        let read = async {
+            loop {
+                match handle.result().await {
+                    Err(ResultReadError::Storage(TaskStoreError::Overloaded)) => {}
+                    other => return other,
+                }
+            }
+        };
+        tokio::time::timeout(IO_LIMIT, read)
+            .await
+            .map_err(|_| format!("Task {sequence} result timed out"))?
+            .map_err(|error| format!("Task {sequence} result: {error}"))
+    }
+}
+
 impl Client for Submit {
     fn call(&mut self) -> CallFuture<'_> {
         Box::pin(async move {
             self.sequence += 1;
             let sequence = self.sequence;
-            let handle = match self
-                .service
-                .submit(
-                    S11Echo { sequence },
-                    InstanceTrigger::Now,
-                    self.options.clone(),
-                )
-                .await
-            {
-                Ok(handle) => handle,
-                Err(TaskSubmitError::AdmissionTimeout | TaskSubmitError::ResultsFull) => {
-                    return Ok(Outcome::Rejected)
-                }
-                Err(error) => return Err(format!("submit {sequence}: {error}")),
+            let handle = match self.submit(sequence).await? {
+                Submitted::Handle(handle) => handle,
+                Submitted::Rejected => return Ok(Outcome::Rejected),
             };
-            let outcome = tokio::time::timeout(IO_LIMIT, handle.result())
-                .await
-                .map_err(|_| format!("Task {sequence} result timed out"))?
-                .map_err(|error| format!("Task {sequence} result: {error}"))?;
+            let outcome = Self::result(&handle, sequence).await?;
             match outcome.as_ref() {
                 TaskOutcome::Succeeded(value) if *value == sequence => Ok(Outcome::Accepted),
                 other => Err(format!("Task {sequence} finished as {other:?}")),
