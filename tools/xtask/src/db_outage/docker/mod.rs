@@ -41,8 +41,8 @@ impl Kind {
     fn image(self) -> &'static str {
         match self {
             Self::Postgres => "postgres:18.6-alpine",
-            Self::Mysql => "pkg.sup-any.com/dockerhub/library/mysql:8.4",
-            Self::Tidb => "pkg.sup-any.com/dockerhub/pingcap/tidb:v8.5.6",
+            Self::Mysql => "mysql:8.4.11",
+            Self::Tidb => "pingcap/tidb:v8.5.8",
             Self::Redis => "redis:8.10.1-alpine",
             Self::Valkey => "valkey/valkey:8.1.10-alpine",
         }
