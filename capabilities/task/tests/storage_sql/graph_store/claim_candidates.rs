@@ -183,9 +183,10 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
             .to_owned()
     };
     fixture.database.execute(&set_format(99)).await.unwrap();
+    // 隔离期按之后那次领取的 lease_for 计；先用不会到期的长租约证明仍被隔离，再换 1s 租约轮询到它被放回。
     let mut request = child_claim(2);
     request.limit = 8;
-    request.lease_for = Duration::from_secs(1);
+    request.lease_for = crate::service_support::UNTESTED_LEASE;
     let claimed = fixture.store.claim(request.clone()).await.unwrap();
     assert_eq!(
         claimed
@@ -213,8 +214,13 @@ async fn a_corrupt_graph_is_isolated_until_its_hold_expires() {
         .await
         .unwrap()
         .is_empty());
-    tokio::time::sleep(request.lease_for + Duration::from_millis(300)).await;
-    let retried = fixture.store.claim(request).await.unwrap();
+    request.lease_for = Duration::from_secs(1);
+    let mut retried = Vec::new();
+    crate::service_support::until_async(async || {
+        retried = fixture.store.claim(request.clone()).await.unwrap();
+        !retried.is_empty()
+    })
+    .await;
     assert_eq!(
         retried
             .iter()
