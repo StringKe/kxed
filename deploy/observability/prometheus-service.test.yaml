@@ -292,4 +292,4 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed rate limits are counted per process in a cluster
-              description: This process joined a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Use SecurityPlugin::redis() (facade feature security-redis), or set security.rate_limit.per_process_in_cluster to true if the multiplied budget is intended.
+              description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. security.rate_limit.per_process_in_cluster only lets such a process start and does not clear this gauge; switch to SecurityPlugin::redis() (facade feature security-redis), or silence this alert where the multiplied budget is intended.

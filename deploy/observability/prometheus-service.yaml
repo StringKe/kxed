@@ -86,7 +86,7 @@ groups:
           summary: kxed Task storage is local to one process in a cluster
           description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or set tasks.storage.allow_process_local_in_cluster to true if that is intended.
 
-      # 启动时已在集群里的进程未承认就拒绝启动，这几个 gauge 只在运行期才被别的进程加入时置 1。
+      # session 与 cache 的 gauge 只在运行期被加入且未承认时置 1；限流 gauge 只要进程内计数处于集群就为 1，承认键不清零。
       - alert: KxedSessionStoreProcessLocal
         expr: kxed_session_store_degraded == 1
         for: 5m
@@ -112,7 +112,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed rate limits are counted per process in a cluster
-          description: This process joined a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Use SecurityPlugin::redis() (facade feature security-redis), or set security.rate_limit.per_process_in_cluster to true if the multiplied budget is intended.
+          description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. security.rate_limit.per_process_in_cluster only lets such a process start and does not clear this gauge; switch to SecurityPlugin::redis() (facade feature security-redis), or silence this alert where the multiplied budget is intended.
 
       - alert: KxedTaskResultUnreadable
         expr: increase(kxed_task_unexplained_total{outcome="settled"}[1h]) > 0
