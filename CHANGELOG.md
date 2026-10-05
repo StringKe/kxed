@@ -97,6 +97,10 @@
 - Fly：`ResourceContract::Record` 要求 `Serialize`，`kxed-livecell-fly` 的 `serde` 依赖不再是可选项。迁移：给记录类型加 `#[derive(Serialize)]`；SeaORM `Model` 通常已有。
 - Fabric：`fabric.placement.quorum` 不再有缺省值 1。`fabric.seeds` 非空且未给 quorum 时取 `fabric.placement.expected_nodes / 2 + 1`；两项都没给时启动失败，错误只写 `fabric.placement.expected_nodes`。显式 quorum 仍然有效，给了 expected_nodes 时仍须是它的严格多数派。迁移：多进程部署写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，可以删掉 `PLACEMENT__QUORUM`。
 - Fabric：`kxed_fabric::FabricConfig::psk` 的类型由 `Option<SecretString>` 改为 `Option<FabricPsk>`（`primary` 加可选 `accept`）。迁移：direct assembly 写 `Some(FabricPsk::new(secret))`。
+- Security：CSRF 在 `Origin` 与 `Sec-Fetch-Site` 都缺失且请求带 `Cookie` 头时返回 403，计 `csrf`；不带 cookie 的 Bearer、API key 客户端照旧放行。迁移：带 cookie 发写请求的脚本与测试客户端补发与 `Host` 同源的 `Origin`。
+- Security：`SecurityPlugin::new()` 在启动时已处于集群中（配置了 Fabric seeds）的进程里 start 失败。迁移：改用 `SecurityPlugin::redis()`，或设 `security.rate_limit.per_process_in_cluster = true`（`KXED__SECURITY__RATE_LIMIT__PER_PROCESS_IN_CLUSTER`）承认按进程计数。
+- SDUI：`TextEntry::trusted_html()` 改名 `html()`，`Select::trusted_option_html()` 改名 `option_html()`，两个出口输出前都经 `sanitize_html` 白名单清洗，不再原样输出。`RichText` 的提交值默认经同一白名单清洗，附件产出的 `figure`、`img` 与全部 `class`、`style`、`data-*` 属性不再进入提交面。迁移：按新名替换调用；依赖白名单外标签的展示内容改用 `Html` 自行构造。
+- Livecell 与 Fly：`forwarded_headers` 模式下的转发准入与登录来源改用 `kxed_core::forwarded_client`，与 Security 限流同一规则：`X-Forwarded-For` 最右一项必须能解析为 IP，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 时取不到来源，回落到身份或连接对端。
 
 ### 新增
 
@@ -185,6 +189,10 @@
 - 文档：Redis plugin README 写明下游需要的 Fred `[patch.crates-io]`。
 - 文档：`third_party/README.md` 记录 chitchat、fred 与 sqlx-core 补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件。
 - SDUI：`Schema::field_names()` 按声明顺序列出表单的顶层非敏感字段名，`Schema::project(record)` 从记录里只取这些字段，`Table::from_schema(state, form)` 为每个字段生成一列文本。
+- Security：gauge `kxed_security_rate_limit_process_local_clustered`，`SecurityPlugin::new()` 所在进程处于集群中时为 1，覆盖运行期才被加入集群、无法再启动失败的进程；`SecurityMetrics::process_local_clustered()` 读取它。
+- kxed-core：`forwarded_client(&HeaderMap) -> Option<IpAddr>` 与 `MAX_FORWARDED_HEADER_BYTES`，可信单层代理来源头的唯一解析。
+- SDUI：`sanitize_html(&str) -> String`（基于 ammonia 4.2.1）与 `Dehydrate::sanitize_html`。
+- fuzz：新增 `canonical_path` 与 `forwarded_headers` 两个 target，共 21 个。
 - Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
 - CI：`readme-consumer` job 在仓库外按 README 快速开始生成工程，用当前 commit 的 git 依赖构建并运行 hello；`cargo xtask readme-consumer` 生成该工程。
 - CI：`.github/workflows/reliability.yml` 每日运行可靠性场景；Resident 与 Task 分区的 docker 放置只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 runner 上运行。
