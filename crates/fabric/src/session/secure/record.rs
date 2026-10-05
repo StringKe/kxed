@@ -116,6 +116,7 @@ impl<W: AsyncWrite + Unpin> RecordWriter<W> {
 }
 
 /// 把 `plain` 切成 record 追加到 `out`；空明文不产生 record。
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) fn seal_records(
     key: &RecordKey,
     nonce: &mut u64,
