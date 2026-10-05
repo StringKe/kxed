@@ -101,6 +101,7 @@
 - Security：`SecurityPlugin::new()` 在启动时已处于集群中（配置了 Fabric seeds）的进程里 start 失败。迁移：改用 `SecurityPlugin::redis()`，或设 `security.rate_limit.per_process_in_cluster = true`（`KXED__SECURITY__RATE_LIMIT__PER_PROCESS_IN_CLUSTER`）承认按进程计数。
 - SDUI：`TextEntry::trusted_html()` 改名 `html()`，`Select::trusted_option_html()` 改名 `option_html()`，两个出口输出前都经 `sanitize_html` 白名单清洗，不再原样输出。`RichText` 的提交值默认经同一白名单清洗，附件产出的 `figure`、`img` 与全部 `class`、`style`、`data-*` 属性不再进入提交面。迁移：按新名替换调用；依赖白名单外标签的展示内容改用 `Html` 自行构造。
 - Livecell 与 Fly：`forwarded_headers` 模式下的转发准入与登录来源改用 `kxed_core::forwarded_client`，与 Security 限流同一规则：`X-Forwarded-For` 最右一项必须能解析为 IP，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 时取不到来源，回落到身份或连接对端。
+- Task 存储：启动时已在集群中（配置了 `fabric.seeds`）的进程，`tasks.storage.url` 是相对路径或内存 SQLite 且未设 `tasks.storage.allow_process_local_in_cluster` 时，TaskPlugin 在 build 阶段拒绝启动，原来只写 warn。单进程启动后才被加入集群的进程仍只写 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。显式内存模式不受影响。迁移：多进程部署把 `tasks.storage.url` 指向共享数据源或绝对路径的共享 SQLite 文件，确实需要按进程分裂时设该承认键为 `true`。
 
 ### 新增
 
@@ -238,6 +239,8 @@
 - code-shape 不审计 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建，校验值记在同目录 README。
 - `vp test` 包含用本机 Chrome 的真实浏览器用例，`KXED_BROWSER_CHROME` 指定 Chrome 路径。
 - macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`），inventory 构造器经 ASan 插桩后 macOS ld 报错（dtolnay/inventory#90）；Linux 与 CI 仍用 ASan。
+- Task SQL 存储：连接池每条连接都在用时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期）返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_overloaded`），原来报 `Unavailable`；池未满时的超时来自新建连接失败，仍是 `Unavailable`。dispatcher、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 一样按瞬时错误退避。
+- benchmark：`kxed-task-orchestrator` 新增 `KXED_TASK_BENCH_NODES` 与 `KXED_TASK_BENCH_REPS`，用于单 N、单轮的短时复测，只给一个 N 时输出 `DURABLE_TASKS UNKNOWN single N=<n>`；`kxed-surfaces` 的 S12、S12b 把 `Overloaded` 记为有界拒绝，`CommitUnknown` 用同一幂等键重提，结果读取遇到 `Overloaded` 在 `IO_LIMIT` 内重读。
 
 ### 修复
 
