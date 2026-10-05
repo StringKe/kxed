@@ -1,11 +1,13 @@
 use super::{quoted, Dialect, Driver, Index, UnboundedDdl};
 use crate::storage::sql::claim::{decode_rows, window_keys, ClaimCandidate, WindowKey, WINDOW};
-use crate::storage::sql::SqlTaskStore;
+use crate::storage::sql::{SqlTaskStore, TABLE};
 use crate::storage::TaskStoreError;
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
-use sea_orm::sea_query::{Cond, SelectStatement};
-use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, IsolationLevel, Statement};
+use sea_orm::sea_query::{Cond, Query, SelectStatement};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, Statement,
+};
 use std::time::Duration;
 
 /// `lock_wait_timeout` 管元数据锁：并发 DDL 期间行锁上限不生效，语句会一直排在 MDL 之后。
@@ -177,6 +179,11 @@ pub(super) async fn lock_by_keys(
         }
         let (chunk, rest) = remaining.split_at(wanted);
         remaining = rest;
+        let chunk = still_claimable(store, transaction, &eligible, chunk).await?;
+        if chunk.is_empty() {
+            continue;
+        }
+        let chunk = chunk.as_slice();
         let base = store.select().cond_where(eligible.clone()).to_owned();
         let rows = chunk
             .iter()
@@ -188,4 +195,35 @@ pub(super) async fn lock_by_keys(
         locked.extend(decode_rows(found, store)?);
     }
     Ok(locked)
+}
+
+/// READ COMMITTED 下按主键 `FOR UPDATE` 命中、但已不满足条件的行（窗口读之后被其他进程领走并提交）
+/// 实测锁会持有到领取事务提交，owner 的检查点排在后面。加锁前先无锁重读，只锁仍可领取的键。
+async fn still_claimable(
+    store: &SqlTaskStore,
+    transaction: &DatabaseTransaction,
+    eligible: &Cond,
+    chunk: &[WindowKey],
+) -> Result<Vec<WindowKey>, TaskStoreError> {
+    let query = Query::select()
+        .column((TABLE, "id"))
+        .from(TABLE)
+        .cond_where(store.scope())
+        .cond_where(eligible.clone())
+        .cond_where(window_keys(chunk))
+        .to_owned();
+    let rows = transaction
+        .query_all(&query)
+        .await
+        .map_err(|error| store.acquire_or_unavailable(error))?;
+    let ids = rows
+        .iter()
+        .map(|row| row.try_get::<String>("", "id"))
+        .collect::<Result<std::collections::HashSet<_>, _>>()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok(chunk
+        .iter()
+        .filter(|key| ids.contains(&key.id))
+        .cloned()
+        .collect())
 }
