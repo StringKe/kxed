@@ -8,6 +8,7 @@ fn declaration(kind: u16, identity: &'static str, mode: TaskMode) -> TaskDeclara
     TaskDeclaration {
         kind,
         identity,
+        source: identity,
         version: 1,
         mode,
         register: no_op,
@@ -85,4 +86,33 @@ fn invalid_metadata_fails_before_installation() {
         Tasks::build([invalid as &_]),
         Err(TaskRegistryError::InvalidIdentity { .. })
     ));
+}
+
+/// 两个 module 里的同名类型得到同一个缺省 identity：报错要指出两处声明，而不是把同一个 identity 报成 kind 冲突。
+#[test]
+fn duplicate_identity_names_both_declaration_sources() {
+    let first = Box::leak(Box::new(TaskDeclaration {
+        source: "app::billing::Export",
+        ..declaration(5001, "app::Export", TaskMode::Normal)
+    }));
+    let second = Box::leak(Box::new(TaskDeclaration {
+        source: "app::reports::Export",
+        ..declaration(5001, "app::Export", TaskMode::Normal)
+    }));
+    let error = Tasks::build([first as &_, second as &_])
+        .err()
+        .expect("duplicate identity");
+    assert_eq!(
+        error,
+        TaskRegistryError::DuplicateIdentity {
+            identity: "app::Export",
+            first_source: "app::billing::Export",
+            second_source: "app::reports::Export",
+        }
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("app::billing::Export") && message.contains("app::reports::Export"),
+        "{message}"
+    );
 }

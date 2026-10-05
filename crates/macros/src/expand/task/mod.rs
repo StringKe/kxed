@@ -1,7 +1,8 @@
 use crate::support::postcard::{reject_postcard_incompatible, reject_self_describing};
 use crate::support::shape::{fingerprint, struct_body, type_text};
+use crate::support::wire::{declaration_source, default_identity};
 use crate::support::{add_serde_derives, task_path};
-use args::{parse_arguments, validate_arguments, Arguments, Mode};
+use args::{apply_defaults, parse_arguments, validate_arguments, Arguments, Mode};
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse_macro_input, ItemStruct};
@@ -22,10 +23,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     }
-    let arguments = match parse_arguments(attr) {
+    let mut arguments = match parse_arguments(attr) {
         Ok(arguments) => arguments,
         Err(error) => return error.to_compile_error().into(),
     };
+    apply_defaults(&mut arguments);
     if let Err(error) = validate_arguments(&arguments) {
         return error.to_compile_error().into();
     }
@@ -62,15 +64,18 @@ fn render(
     shape: u64,
 ) -> proc_macro2::TokenStream {
     let name = &input.ident;
-    let error = arguments.error.expect("validated error");
-    let max_input = arguments.max_input.expect("validated input limit");
-    let max_result = arguments.max_result.expect("validated result limit");
+    let error = arguments.error.expect("defaulted error");
+    let max_input = arguments.max_input.map_or_else(
+        || quote!(#task::DEFAULT_TASK_INPUT_BYTES),
+        |bytes| quote!(#bytes),
+    );
+    let max_result = arguments.max_result.map_or_else(
+        || quote!(#task::DEFAULT_TASK_RESULT_BYTES),
+        |bytes| quote!(#bytes),
+    );
     let version = arguments.version.unwrap_or(1);
-    // 显式 identity 同时固定派生 kind：移动 module 后持久记录与 Fabric kind 都不变。
-    let identity = match &arguments.identity {
-        Some(identity) => quote!(#identity),
-        None => quote!(concat!(module_path!(), "::", stringify!(#name))),
-    };
+    let identity = default_identity(arguments.identity.as_ref(), name);
+    let source = declaration_source(name);
     let kind = arguments
         .kind
         .map(|kind| quote!(#kind))
@@ -155,6 +160,7 @@ fn render(
             #task::TaskDeclaration {
                 kind: <#name as #task::TaskSpec>::KIND,
                 identity: <#name as #task::TaskSpec>::IDENTITY,
+                source: #source,
                 version: <#name as #task::TaskSpec>::VERSION,
                 mode: <#name as #task::TaskSpec>::MODE,
                 register: |service| #register,

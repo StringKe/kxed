@@ -24,11 +24,12 @@ mod first {
     }
 }
 
-/// 同名类型的 WebSocket `kind` 必须不同，否则启动期拒绝；第二个用 `name` 给出对外名字。
+/// 同一 crate 里的同名类型缺省 identity 与 WebSocket `kind` 都相同，启动期拒绝；
+/// 第二个用 `identity` 与 `name` 各给一个不同的值。
 mod second {
     use super::*;
 
-    #[event(name = "second.Same")]
+    #[event(identity = "integration.second.Same", name = "second.Same")]
     pub struct Same {
         pub second: u32,
     }
@@ -74,10 +75,11 @@ async fn wait_for_hits(counter: &AtomicUsize, expected: usize) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn same_type_names_keep_distinct_identities_and_wire_kinds() {
+async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_wire_kinds() {
     FIRST_HITS.store(0, Ordering::SeqCst);
     SECOND_HITS.store(0, Ordering::SeqCst);
-    assert_ne!(first::Same::IDENTITY, second::Same::IDENTITY);
+    assert_eq!(first::Same::IDENTITY, "integration::Same");
+    assert_eq!(second::Same::IDENTITY, "integration.second.Same");
     assert_eq!(first::Same::KIND, "Same");
     assert_eq!(second::Same::KIND, "second.Same");
 

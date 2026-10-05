@@ -14,7 +14,7 @@ struct Observed {
 
 static OBSERVED: LazyLock<[Observed; 4]> = LazyLock::new(Default::default);
 const KIND: u16 = 64_125;
-const IDENTITY: &str = concat!(module_path!(), "::", "controlled_dispatch");
+const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "controlled_dispatch");
 
 #[dispatch(kind = 64_125)]
 async fn controlled_dispatch(_ctx: &kxed::AppCtx, id: u8, wait: bool) -> Result<(), AppErr> {

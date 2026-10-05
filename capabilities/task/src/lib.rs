@@ -71,8 +71,9 @@ pub use kxed_macros::task;
 pub use mode::TaskMode;
 pub use options::{
     IdempotencyKey, RetryPolicy, RetryableFailure, TaskOptions, TaskOptionsError, TaskPriority,
-    MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT, MAX_IDEMPOTENCY_KEY_BYTES, MAX_RETRY_ATTEMPTS,
-    MAX_RETRY_BACKOFF, MIN_ENCODED_RESULT_BYTES,
+    DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES, MAX_ATTEMPT_TIMEOUT,
+    MAX_EXECUTION_TIMEOUT, MAX_IDEMPOTENCY_KEY_BYTES, MAX_RETRY_ATTEMPTS, MAX_RETRY_BACKOFF,
+    MIN_ENCODED_RESULT_BYTES,
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use registry::TaskRegistrationError;

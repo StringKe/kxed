@@ -16,6 +16,8 @@ pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 #[doc(hidden)]
 pub struct EventCodecReg {
     pub identity: &'static str,
+    /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
+    pub source: &'static str,
     pub kind: &'static str,
     pub version: u32,
     pub codec: [u8; 16],
@@ -119,6 +121,7 @@ fn validate_inventory<'a>(
     }
 
     let mut identities = HashMap::new();
+    let mut sources = HashMap::new();
     let mut by_codec = HashMap::new();
     // 覆盖整个二进制的 codec，而不只是显式声明的事件：前端按 kind 分辨，任意两条同名都会混淆。
     let mut by_kind: HashMap<&str, &str> = HashMap::new();
@@ -131,13 +134,11 @@ fn validate_inventory<'a>(
                 registration.identity
             )));
         }
-        if identities
-            .insert(registration.identity, registration.version)
-            .is_some()
-        {
+        identities.insert(registration.identity, registration.version);
+        if let Some(first) = sources.insert(registration.identity, registration.source) {
             return Err(PluginError::message(format!(
-                "event {} has duplicate codec registrations",
-                registration.identity
+                "event identity {} is declared twice: {first} and {}; give one an explicit identity",
+                registration.identity, registration.source
             )));
         }
         if let Some(previous) = by_codec.insert(registration.codec, registration.identity) {

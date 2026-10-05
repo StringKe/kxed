@@ -16,10 +16,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const DISPATCH_KIND: u16 = 64121;
 const DISPATCH_VERSION: u32 = 3;
-const DISPATCH_IDENTITY: &str = concat!(module_path!(), "::", "echo_dispatch");
+const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "echo_dispatch");
 
 const PANIC_KIND: u16 = 64122;
-const PANIC_IDENTITY: &str = concat!(module_path!(), "::", "panic_dispatch");
+const PANIC_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "panic_dispatch");
 
 #[dispatch(kind = 64121, version = 3)]
 async fn echo_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {

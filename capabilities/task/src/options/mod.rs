@@ -22,6 +22,10 @@ pub const MAX_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 pub const MAX_EXECUTION_TIMEOUT: Duration = Duration::from_secs(24 * 60 * 60);
 pub const MAX_IDEMPOTENCY_KEY_BYTES: usize = 256;
 pub const MIN_ENCODED_RESULT_BYTES: usize = 64;
+/// `#[task]` 省略 `max_input` 时的输入编码上限。
+pub const DEFAULT_TASK_INPUT_BYTES: usize = 16 * 1024;
+/// `#[task]` 省略 `max_result` 时的结果编码上限。
+pub const DEFAULT_TASK_RESULT_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TaskOptions {

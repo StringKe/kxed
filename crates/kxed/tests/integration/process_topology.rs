@@ -96,6 +96,8 @@ async fn a_process_that_starts_clustered_refuses_process_local_stores() {
         let repository = ConfigLoader::testing()
             .with_override("tasks.storage.url", "sqlite::memory:")
             .unwrap()
+            .with_override("tasks.storage.allow_process_local_in_cluster", true)
+            .unwrap()
             .with_override("fabric.cluster.bind", "127.0.0.1:0")
             .unwrap()
             .with_override("fabric.gossip.bind", "127.0.0.1:0")

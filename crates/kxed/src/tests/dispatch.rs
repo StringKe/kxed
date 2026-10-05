@@ -233,13 +233,17 @@ async fn local_dispatch_uses_the_default_deadline_and_cancels_work() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_explicit_dispatch_kind_replaces_the_derived_one() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
-    let derived = __task_kind_of(concat!(module_path!(), "::pinned_dispatch"));
+    let derived = __task_kind_of(concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch"));
     assert_ne!(derived, PINNED_DISPATCH_KIND);
     assert!(crate::mailbox::dispatch_registration(derived).is_none());
     let registration = crate::mailbox::dispatch_registration(PINNED_DISPATCH_KIND)
         .expect("the explicit kind is the registered one");
     assert_eq!(
         registration.name,
+        concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch")
+    );
+    assert_eq!(
+        registration.source,
         concat!(module_path!(), "::pinned_dispatch")
     );
 

@@ -152,31 +152,28 @@ fn parse_mode(value: LitStr) -> syn::Result<Mode> {
     }
 }
 
-pub(super) fn validate_arguments(arguments: &Arguments) -> syn::Result<()> {
-    let Some(mode) = arguments.mode else {
-        return Err(call_site(
-            "#[task] requires mode; add mode = \"normal\", \"map\" or \"map_reduce\"",
-        ));
-    };
-    for (present, name, example) in [
-        (arguments.error.is_some(), "error", "error = MyError"),
-        (
-            arguments.max_input.is_some(),
-            "max_input",
-            "max_input = 65536",
-        ),
-        (
-            arguments.max_result.is_some(),
-            "max_result",
-            "max_result = 65536",
-        ),
-    ] {
-        if !present {
-            return Err(call_site(&format!(
-                "#[task] requires {name}; add {example}"
-            )));
-        }
+/// 省略 `mode` 时按 `child` 与 `output` 推出：没有 child 是 normal，只有 child 是 map，两者都有是 map_reduce；
+/// 省略 `error` 取 `String`，normal 省略 `output` 取 `()`。补全发生在算指纹之前，省略与显式写出缺省值指纹相同。
+pub(super) fn apply_defaults(arguments: &mut Arguments) {
+    let mode = *arguments
+        .mode
+        .get_or_insert(match (&arguments.child, &arguments.output) {
+            (None, _) => Mode::Normal,
+            (Some(_), None) => Mode::Map,
+            (Some(_), Some(_)) => Mode::MapReduce,
+        });
+    arguments
+        .error
+        .get_or_insert_with(|| syn::parse_quote!(String));
+    if mode == Mode::Normal {
+        arguments
+            .output
+            .get_or_insert_with(|| syn::parse_quote!(()));
     }
+}
+
+pub(super) fn validate_arguments(arguments: &Arguments) -> syn::Result<()> {
+    let mode = arguments.mode.expect("defaults applied");
     if mode != Mode::Normal {
         if arguments.dead_letter.is_some() {
             return forbidden("dead_letter", mode.name());
@@ -186,9 +183,6 @@ pub(super) fn validate_arguments(arguments: &Arguments) -> syn::Result<()> {
         }
     }
     match mode {
-        Mode::Normal if arguments.output.is_none() => {
-            missing("output", "normal", "output = MyOutput")
-        }
         Mode::Normal if arguments.child.is_some() => forbidden("child", "normal"),
         Mode::Map if arguments.child.is_none() => missing("child", "map", "child = MyChild"),
         Mode::Map if arguments.output.is_some() => forbidden("output", "map"),

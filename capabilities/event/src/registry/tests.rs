@@ -11,6 +11,7 @@ fn call(_bytes: Bytes, _ctx: AppCtx) -> OnFut {
 fn codec(identity: &'static str, kind: &'static str, version: u32) -> EventCodecReg {
     EventCodecReg {
         identity,
+        source: identity,
         kind,
         version,
         codec: __event_codec(identity),
@@ -95,6 +96,27 @@ fn validation_rejects_a_kind_shared_by_two_identities() {
         std::iter::empty(),
     )
     .is_ok());
+}
+
+#[test]
+fn validation_names_both_sources_of_a_duplicate_identity() {
+    let first = EventCodecReg {
+        source: "app::billing::Notice",
+        ..codec("app::Notice", "Notice", 1)
+    };
+    let second = EventCodecReg {
+        source: "app::chat::Notice",
+        ..codec("app::Notice", "Notice", 1)
+    };
+    let error = message(validate_inventory(
+        std::iter::empty(),
+        [&first, &second].into_iter(),
+        std::iter::empty(),
+    ));
+    assert_eq!(
+        error,
+        "event identity app::Notice is declared twice: app::billing::Notice and app::chat::Notice; give one an explicit identity"
+    );
 }
 
 #[test]

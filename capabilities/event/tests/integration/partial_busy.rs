@@ -44,6 +44,7 @@ fn heard_on(_bytes: Bytes, _app: kxed_core::AppCtx) -> OnFut {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Heard::IDENTITY,
+        source: Heard::IDENTITY,
         kind: Heard::KIND,
         version: Heard::VERSION,
         codec: kxed_event::__event_codec(Heard::IDENTITY),
@@ -135,6 +136,7 @@ fn seen_on(_bytes: Bytes, _app: kxed_core::AppCtx) -> OnFut {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Seen::IDENTITY,
+        source: Seen::IDENTITY,
         kind: Seen::KIND,
         version: Seen::VERSION,
         codec: kxed_event::__event_codec(Seen::IDENTITY),

@@ -165,8 +165,9 @@ pub use kxed_task::{
     TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode,
     TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
     TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
-    TaskStatusError, TaskSubmitError, Tasks, DEFAULT_TASK_QUEUE, MAX_AFFINITY_KEY_BYTES,
-    MAX_AFFINITY_NAMESPACE_BYTES, MAX_TASK_QUEUES,
+    TaskStatusError, TaskSubmitError, Tasks, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_QUEUE,
+    DEFAULT_TASK_RESULT_BYTES, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    MAX_TASK_QUEUES,
 };
 #[cfg(test)]
 use plugin::Plugin;

@@ -15,7 +15,7 @@ use std::time::Duration;
 use tokio::task::JoinHandle;
 
 const DISPATCH_KIND: u16 = 63241;
-const DISPATCH_IDENTITY: &str = concat!(module_path!(), "::", "stalled_dispatch");
+const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "stalled_dispatch");
 const SILENT_ASK_DEADLINE: Duration = Duration::from_secs(60);
 
 #[kxed::dispatch(kind = 63241)]

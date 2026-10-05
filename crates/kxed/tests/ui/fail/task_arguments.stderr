@@ -1,115 +1,75 @@
-error: #[task] requires mode; add mode = "normal", "map" or "map_reduce"
+error: #[task] does not accept child for normal mode; remove child or change mode
  --> tests/ui/fail/task_arguments.rs:3:1
   |
-3 | #[task(output = (), error = String, max_input = 64, max_result = 64)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+3 | #[task(mode = "normal", output = (), child = (), error = String, max_input = 64, max_result = 64)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error: #[task] requires error; add error = MyError
- --> tests/ui/fail/task_arguments.rs:6:1
-  |
-6 | #[task(mode = "normal", output = (), max_input = 64, max_result = 64)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error: #[task] requires max_input; add max_input = 65536
- --> tests/ui/fail/task_arguments.rs:9:1
-  |
-9 | #[task(mode = "normal", output = (), error = String, max_result = 64)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error: #[task] requires max_result; add max_result = 65536
-  --> tests/ui/fail/task_arguments.rs:12:1
-   |
-12 | #[task(mode = "normal", output = (), error = String, max_input = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error: #[task] requires output for normal mode; add output = MyOutput
-  --> tests/ui/fail/task_arguments.rs:15:1
-   |
-15 | #[task(mode = "normal", error = String, max_input = 64, max_result = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error: #[task] does not accept child for normal mode; remove child or change mode
-  --> tests/ui/fail/task_arguments.rs:18:1
-   |
-18 | #[task(mode = "normal", output = (), child = (), error = String, max_input = 64, max_result = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: #[task] requires child for map mode; add child = MyChild
-  --> tests/ui/fail/task_arguments.rs:21:1
-   |
-21 | #[task(mode = "map", error = String, max_input = 64, max_result = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+ --> tests/ui/fail/task_arguments.rs:6:1
+  |
+6 | #[task(mode = "map", error = String, max_input = 64, max_result = 64)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: #[task] does not accept output for map mode; remove output or change mode
-  --> tests/ui/fail/task_arguments.rs:24:1
-   |
-24 | #[task(mode = "map", child = (), output = (), error = String, max_input = 64, max_result = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-   |
-   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+ --> tests/ui/fail/task_arguments.rs:9:1
+  |
+9 | #[task(mode = "map", child = (), output = (), error = String, max_input = 64, max_result = 64)]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: #[task] requires child for map_reduce mode; add child = MyChild
-  --> tests/ui/fail/task_arguments.rs:27:1
+  --> tests/ui/fail/task_arguments.rs:12:1
    |
-27 | #[task(mode = "map_reduce", output = (), error = String, max_input = 64, max_result = 64)]
+12 | #[task(mode = "map_reduce", output = (), error = String, max_input = 64, max_result = 64)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: #[task] requires output for map_reduce mode; add output = MyOutput
-  --> tests/ui/fail/task_arguments.rs:30:1
+  --> tests/ui/fail/task_arguments.rs:15:1
    |
-30 | #[task(mode = "map_reduce", child = (), error = String, max_input = 64, max_result = 64)]
+15 | #[task(mode = "map_reduce", child = (), error = String, max_input = 64, max_result = 64)]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: duplicate #[task] argument `mode`; keep a single `mode = ..`
-  --> tests/ui/fail/task_arguments.rs:33:25
+  --> tests/ui/fail/task_arguments.rs:18:25
    |
-33 | #[task(mode = "normal", mode = "map", output = (), error = String, max_input = 64, max_result = 64)]
+18 | #[task(mode = "normal", mode = "map", output = (), error = String, max_input = 64, max_result = 64)]
    |                         ^^^^^^^^^^^^
 
 error: unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, kind, version, identity, dead_letter, priority or queue
-  --> tests/ui/fail/task_arguments.rs:36:87
+  --> tests/ui/fail/task_arguments.rs:21:87
    |
-36 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retries = 3)]
+21 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retries = 3)]
    |                                                                                       ^^^^^^^
 
 error: task mode must be normal, map, or map_reduce; write mode = "normal", "map" or "map_reduce"
-  --> tests/ui/fail/task_arguments.rs:39:15
+  --> tests/ui/fail/task_arguments.rs:24:15
    |
-39 | #[task(mode = "stream", output = (), error = String, max_input = 64, max_result = 64)]
+24 | #[task(mode = "stream", output = (), error = String, max_input = 64, max_result = 64)]
    |               ^^^^^^^^
 
 error: invalid #[task] kind; use an integer in 32..=65535 or omit kind to derive it
-  --> tests/ui/fail/task_arguments.rs:42:97
+  --> tests/ui/fail/task_arguments.rs:27:97
    |
-42 | #[task(mode = "normal", output = (), error = String, max_input = 70000, max_result = 64, kind = 70000)]
+27 | #[task(mode = "normal", output = (), error = String, max_input = 70000, max_result = 64, kind = 70000)]
    |                                                                                                 ^^^^^
 
 error: #[task] requires a non-generic struct declaration; move the type parameter into a concrete field type
-  --> tests/ui/fail/task_arguments.rs:46:15
+  --> tests/ui/fail/task_arguments.rs:31:15
    |
-46 | struct Generic<T>(T);
+31 | struct Generic<T>(T);
    |               ^^^
 
 error: #[task] version must start at 1; write version = 1 or omit it
-  --> tests/ui/fail/task_arguments.rs:48:97
+  --> tests/ui/fail/task_arguments.rs:33:97
    |
-48 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, version = 0)]
+33 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, version = 0)]
    |                                                                                                 ^

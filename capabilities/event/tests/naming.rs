@@ -1,5 +1,5 @@
-//! 对外名字（WebSocket 信封的 `kind`）在整个二进制内唯一。本 binary 刻意放入两个同名 Event，
-//! 所以不启动 EventPlugin；能启动的用例在 integration binary。
+//! 缺省 identity 与对外名字（WebSocket 信封的 `kind`）都取类型名，在整个二进制内必须唯一。
+//! 本 binary 刻意放入两个同名 Event，所以不启动 EventPlugin；能启动的用例在 integration binary。
 
 use kxed_event::{event, EncodedEvent, Event, EventPlugin, Events};
 
@@ -25,12 +25,13 @@ struct Custom {
 #[test]
 fn two_events_with_the_same_type_name_fail_validation() {
     let error = EventPlugin::validate(&Events::default())
-        .expect_err("duplicate kind must be rejected")
+        .expect_err("duplicate identity must be rejected")
         .to_string();
-    assert_eq!(billing::Notice::KIND, chat::Notice::KIND);
-    assert!(error.contains(billing::Notice::IDENTITY), "{error}");
-    assert!(error.contains(chat::Notice::IDENTITY), "{error}");
-    assert!(error.contains("name = "), "{error}");
+    assert_eq!(billing::Notice::IDENTITY, "naming::Notice");
+    assert_eq!(billing::Notice::IDENTITY, chat::Notice::IDENTITY);
+    assert!(error.contains("naming::billing::Notice"), "{error}");
+    assert!(error.contains("naming::chat::Notice"), "{error}");
+    assert!(error.contains("explicit identity"), "{error}");
 }
 
 #[test]

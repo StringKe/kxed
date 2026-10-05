@@ -28,6 +28,8 @@ pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFut;
 pub struct DispatchReg {
     pub kind: u16,
     pub name: &'static str,
+    /// 声明所在的 `module_path!()::function`，只用于冲突诊断。
+    pub source: &'static str,
     pub version: u32,
     pub call: DispatchCall,
 }

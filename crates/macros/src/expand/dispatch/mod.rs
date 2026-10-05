@@ -3,6 +3,7 @@ mod signature;
 
 use crate::support::facade_path;
 use crate::support::shape::{fingerprint, return_text, type_text};
+use crate::support::wire::{declaration_source, default_identity};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
@@ -30,10 +31,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let name = &sig.ident;
     let version = args.version;
-    let identity = match &args.identity {
-        Some(identity) => quote! { #identity },
-        None => quote! { concat!(module_path!(), "::", stringify!(#name)) },
-    };
+    let identity = default_identity(args.identity.as_ref(), name);
+    let source = declaration_source(name);
     let kind = match args.kind {
         Some(kind) => quote! { #kind },
         None => quote! { #kxed::__task_kind_of(#identity) },
@@ -123,6 +122,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             #kxed::DispatchReg {
                 kind: #kind_const,
                 name: #identity_const,
+                source: #source,
                 version: #version_const,
                 call: #reg_fn,
             }

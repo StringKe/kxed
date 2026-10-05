@@ -1,3 +1,5 @@
+use proc_macro2::TokenStream;
+use quote::{quote, ToTokens};
 use syn::meta::ParseNestedMeta;
 use syn::{LitInt, LitStr};
 
@@ -55,4 +57,17 @@ pub(crate) fn validate_wire_name(
         literal,
         format!("#[{attribute}] {field} must be 1..={MAX_WIRE_NAME_BYTES} visible ASCII characters without spaces, for example {field} = \"orders.created\""),
     ))
+}
+
+/// 缺省 identity 是 crate 名加类型名或函数名：移动 module 不改变它，持久记录与派生 kind 随之稳定。
+pub(crate) fn default_identity(explicit: Option<&LitStr>, name: &impl ToTokens) -> TokenStream {
+    match explicit {
+        Some(identity) => quote!(#identity),
+        None => quote!(concat!(env!("CARGO_CRATE_NAME"), "::", stringify!(#name))),
+    }
+}
+
+/// 声明所在的完整路径，只用于冲突诊断，指出两条同 identity 声明各在哪里。
+pub(crate) fn declaration_source(name: &impl ToTokens) -> TokenStream {
+    quote!(concat!(module_path!(), "::", stringify!(#name)))
 }

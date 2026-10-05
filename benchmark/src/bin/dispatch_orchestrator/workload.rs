@@ -7,7 +7,7 @@ use tokio::task::JoinSet;
 
 pub static COMPLETED: AtomicU64 = AtomicU64::new(0);
 const KIND: u16 = 64_130;
-const IDENTITY: &str = concat!(module_path!(), "::calculate");
+const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::calculate");
 
 #[dispatch(kind = 64130)]
 async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {

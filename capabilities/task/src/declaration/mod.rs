@@ -10,6 +10,8 @@ pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
 pub struct TaskDeclaration {
     pub kind: u16,
     pub identity: &'static str,
+    /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
+    pub source: &'static str,
     pub version: u32,
     pub mode: TaskMode,
     pub register: TaskRegister,
@@ -32,18 +34,19 @@ impl Tasks {
         let mut by_identity = HashMap::new();
         for declaration in declarations {
             validate(declaration)?;
+            // 同 identity 必然派生同 kind，先查 identity 才能报出两处声明的位置。
+            if let Some(first) = by_identity.insert(declaration.identity, declaration) {
+                return Err(TaskRegistryError::DuplicateIdentity {
+                    identity: declaration.identity,
+                    first_source: first.source,
+                    second_source: declaration.source,
+                });
+            }
             if let Some(first) = by_kind.insert(declaration.kind, declaration) {
                 return Err(TaskRegistryError::DuplicateKind {
                     kind: declaration.kind,
                     first: first.identity,
                     second: declaration.identity,
-                });
-            }
-            if let Some(first) = by_identity.insert(declaration.identity, declaration) {
-                return Err(TaskRegistryError::DuplicateIdentity {
-                    identity: declaration.identity,
-                    first_version: first.version,
-                    second_version: declaration.version,
                 });
             }
             ordered.push(declaration);
@@ -143,11 +146,11 @@ pub enum TaskRegistryError {
         first: &'static str,
         second: &'static str,
     },
-    #[error("Task identity {identity} is declared more than once with versions {first_version} and {second_version}")]
+    #[error("Task identity {identity} is declared twice: {first_source} and {second_source}; give one an explicit identity")]
     DuplicateIdentity {
         identity: &'static str,
-        first_version: u32,
-        second_version: u32,
+        first_source: &'static str,
+        second_source: &'static str,
     },
     #[error("Task kind {kind} has invalid identity {identity}")]
     InvalidIdentity { kind: u16, identity: &'static str },

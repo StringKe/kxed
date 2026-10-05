@@ -141,7 +141,7 @@ fn argument_filling_frame() -> Vec<u8> {
 /// 信封恰好等于帧上限的 `sized_argument` 参数长度。信封依次是 identity、version 1、参数字节与操作者；
 /// 参数字节与其中的 `Vec<u8>` 都在 16 KiB 以上，两层长度前缀各占 3 字节。
 fn envelope_filling_len(actor_wire: usize) -> usize {
-    let identity = concat!(module_path!(), "::sized_argument").len();
+    let identity = concat!(env!("CARGO_CRATE_NAME"), "::sized_argument").len();
     let identity_wire = identity + if identity < 128 { 1 } else { 2 };
     kxed_fabric::MAX_PAYLOAD - identity_wire - 1 - 3 - 3 - actor_wire
 }

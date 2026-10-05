@@ -1,20 +1,5 @@
 use kxed::prelude::*;
 
-#[task(output = (), error = String, max_input = 64, max_result = 64)]
-struct MissingMode;
-
-#[task(mode = "normal", output = (), max_input = 64, max_result = 64)]
-struct MissingError;
-
-#[task(mode = "normal", output = (), error = String, max_result = 64)]
-struct MissingInputLimit;
-
-#[task(mode = "normal", output = (), error = String, max_input = 64)]
-struct MissingResultLimit;
-
-#[task(mode = "normal", error = String, max_input = 64, max_result = 64)]
-struct NormalWithoutOutput;
-
 #[task(mode = "normal", output = (), child = (), error = String, max_input = 64, max_result = 64)]
 struct NormalWithChild;
 

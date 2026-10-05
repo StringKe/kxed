@@ -1,6 +1,6 @@
 use crate::support::postcard::reject_postcard_incompatible;
 use crate::support::shape::{fingerprint, struct_body};
-use crate::support::wire::{parse_identity, parse_wire_name};
+use crate::support::wire::{declaration_source, default_identity, parse_identity, parse_wire_name};
 use crate::support::{add_serde_derives, event_path, parse_version, set_once};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -36,10 +36,8 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
     let event = &capability.tokens;
     let name = &input.ident;
     let version = args.version.unwrap_or(FIRST_VERSION);
-    let identity = match &args.identity {
-        Some(identity) => quote!(#identity),
-        None => quote!(concat!(module_path!(), "::", stringify!(#name))),
-    };
+    let identity = default_identity(args.identity.as_ref(), name);
+    let source = declaration_source(name);
     let kind = match &args.name {
         Some(kind) => quote!(#kind),
         None => {
@@ -67,6 +65,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
         #event::__inventory::submit! {
             #event::EventCodecReg {
                 identity: <#name as #event::Event>::IDENTITY,
+                source: #source,
                 kind: <#name as #event::Event>::KIND,
                 version: <#name as #event::Event>::VERSION,
                 codec: #event::__event_codec(<#name as #event::Event>::IDENTITY),
