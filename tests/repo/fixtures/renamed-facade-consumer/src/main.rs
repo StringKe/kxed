@@ -68,7 +68,7 @@ async fn main() -> backend::Result<()> {
         .runtime_config(RuntimeConfig::ephemeral()?)
         .start()
         .await?;
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     let options = TaskOptions::new(64).expect("task options");
 
     ctx.emit(Notice { value: 7 }).expect("event admission");

@@ -81,10 +81,7 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
         .start()
         .await
         .unwrap();
-    running
-        .app_ctx()
-        .emit(LifecycleEvent { held: false })
-        .unwrap();
+    running.app().emit(LifecycleEvent { held: false }).unwrap();
     running.shutdown().await.unwrap();
     assert_eq!(HANDLED.load(Ordering::Acquire), 1);
 }
@@ -120,7 +117,7 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
         .start()
         .await
         .unwrap();
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     ctx.emit(LifecycleEvent { held: true }).unwrap();
     tokio::time::timeout(Duration::from_secs(2), ENTERED.notified())
         .await

@@ -9,6 +9,7 @@ use std::sync::Arc;
 #[must_use = "a running plugin harness must be shut down explicitly"]
 pub struct RunningPluginHarness {
     manager: PluginManager,
+    app: AppCtx,
     http: Option<Router>,
     websocket: Option<Router>,
     ws_routes: Vec<WsRoute>,
@@ -18,6 +19,7 @@ pub struct RunningPluginHarness {
 impl RunningPluginHarness {
     pub(super) fn new(manager: PluginManager, ws_routes: Vec<WsRoute>) -> Self {
         Self {
+            app: AppCtx::new(manager.app_state()),
             manager,
             http: None,
             websocket: None,
@@ -34,6 +36,7 @@ impl RunningPluginHarness {
         let app = manager.app_state();
         let (http, websocket) = super::install_request_context(app, graphs.0, graphs.1);
         Self {
+            app: AppCtx::new(manager.app_state()),
             manager,
             http: Some(http),
             websocket,
@@ -47,8 +50,8 @@ impl RunningPluginHarness {
     }
 
     /// 没有 request scope 的应用上下文，与后台任务拿到的相同。
-    pub fn app_ctx(&self) -> AppCtx {
-        AppCtx::new(self.manager.app_state())
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     pub fn state<T>(&self) -> Option<Arc<T>>

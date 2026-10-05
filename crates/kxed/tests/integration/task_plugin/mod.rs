@@ -108,7 +108,7 @@ async fn start_service() -> (kxed::Running, kxed::AppCtx) {
         .await
         .unwrap();
     assert!(running.state::<TaskService>().is_some());
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     (running, ctx)
 }
 

@@ -143,6 +143,14 @@ impl AppCtx {
     }
 }
 
+/// 各能力的扩展 trait（提交 Task、发布 Event、取 Resident、推送）对 `AsRef<AppCtx>` 实现，
+/// 任何上下文都能直接调用，不必先取 `.app()`。
+impl AsRef<AppCtx> for AppCtx {
+    fn as_ref(&self) -> &AppCtx {
+        self
+    }
+}
+
 /// `#[tracing::instrument]` 记录全部参数，`#[dispatch]` 首参是 `&AppCtx`，只输出是否带 request scope。
 impl std::fmt::Debug for AppCtx {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

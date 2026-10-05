@@ -7,7 +7,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-/// 从 `AppCtx` 提交 Task 与 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`；
+/// 从任何带 `AppCtx` 的上下文提交 Task 与 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`；
 /// 停机后 service 自身的准入闸门同样返回 `Closed`，不会绕过 drain。
 pub trait AppCtxTasks {
     fn submit<T: TaskSpec>(
@@ -49,11 +49,11 @@ pub trait AppCtxTasks {
     ) -> impl Future<Output = Result<TaskHandle<T>, TaskSubmitError>> + Send;
 }
 
-fn service(ctx: &AppCtx) -> Option<Arc<TaskService>> {
-    ctx.state::<TaskService>()
+fn service<X: AsRef<AppCtx> + ?Sized>(ctx: &X) -> Option<Arc<TaskService>> {
+    ctx.as_ref().state::<TaskService>()
 }
 
-impl AppCtxTasks for AppCtx {
+impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
     fn submit<T: TaskSpec>(
         &self,
         task: T,

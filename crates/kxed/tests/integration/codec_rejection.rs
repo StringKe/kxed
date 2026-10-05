@@ -76,7 +76,7 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .await
         .unwrap();
     assert_eq!(read_frame(&mut stream).await, b"ready");
-    let context = running.app_ctx();
+    let context = running.app().clone();
     let pushed = context.push(Uid(Bytes::from_static(UID)), InvalidEvent { value: 2 });
     let broadcast = context.broadcast(TOPIC, InvalidEvent { value: 3 });
     let absent = tokio::time::timeout(Duration::from_millis(30), stream.read_u32_le()).await;

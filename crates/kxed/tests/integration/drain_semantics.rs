@@ -40,7 +40,7 @@ async fn drain_keeps_already_accepted_capabilities_alive() {
         .expect("start");
 
     running
-        .app_ctx()
+        .app()
         .emit(DrainNotice)
         .expect("Event emit before drain");
     running.shutdown().await.expect("shutdown");

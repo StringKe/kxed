@@ -71,7 +71,7 @@ async fn default_assembly_installs_the_resident_plugin_and_activates_on_first_ca
     let (running, service) = start_service().await;
     assert_eq!(service.active(), 0);
 
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     let room = ctx
         .resident::<Room>(ResidentId::new("room-1").unwrap())
         .unwrap();
@@ -133,7 +133,7 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
     let stopped_before = metric_line(&before, stopped);
 
     let room = running
-        .app_ctx()
+        .app()
         .resident::<Room>(ResidentId::new("room-metrics").unwrap())
         .unwrap();
     room.call(RoomCall::Tick).await.unwrap();

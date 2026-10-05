@@ -239,7 +239,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
         .expect("app start");
     let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
     assert!(app.state::<TaskService>().is_some());
-    let ctx = app.app_ctx();
+    let ctx = app.app().clone();
     wait_until(
         "the peer never became a dispatch candidate and host",
         || {

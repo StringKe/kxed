@@ -44,7 +44,7 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
         .await
         .unwrap();
     let service = running.state::<TaskService>().unwrap();
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     assert_eq!(ready_status(running.http).await, 200);
     let first = ctx
         .submit(HealthTask, TaskOptions::new(64).unwrap())

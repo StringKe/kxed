@@ -138,6 +138,7 @@ impl App {
             None => return Ok(Startup::Aborted(owner.abandon().await)),
         }
         Ok(Startup::Ready(Box::new(Running {
+            app: crate::AppCtx::new(runtime.plugin_state.clone()),
             runtime,
             owner: Some(owner),
             http: transport.http,

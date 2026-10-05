@@ -79,7 +79,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         .boot()
         .await
         .unwrap();
-    let ctx = app.app_ctx();
+    let ctx = app.app().clone();
     let handle = ctx
         .submit(Increment(41), TaskOptions::new(128).unwrap())
         .await

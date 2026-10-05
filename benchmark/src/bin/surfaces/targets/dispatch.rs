@@ -24,7 +24,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 .await
                 .map_err(text)?;
             (
-                Some(running.app_ctx()),
+                Some(running.app().clone()),
                 Box::pin(async move { running.shutdown().await.map_err(text) }),
             )
         }

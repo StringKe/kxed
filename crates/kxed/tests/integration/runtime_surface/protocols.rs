@@ -20,7 +20,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .await
         .expect("start");
 
-    let app = running.app_ctx();
+    let app = running.app().clone();
     let (status, body) = http_get(running.http, "/readyz").await;
     assert_eq!(status, 200);
     assert_eq!(body, "ready");

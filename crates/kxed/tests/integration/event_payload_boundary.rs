@@ -78,7 +78,7 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
         .await
         .expect("TCP connect");
     assert_eq!(read_frame(&mut stream).await, b"ready");
-    let app = running.app_ctx();
+    let app = running.app().clone();
 
     app.emit(emit_exact).expect("满额 Event emit");
     tokio::time::timeout(Duration::from_secs(30), async {

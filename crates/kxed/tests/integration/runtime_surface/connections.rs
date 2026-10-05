@@ -112,7 +112,7 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
         .start()
         .await
         .expect("start panic probe app");
-    let app = running.app_ctx();
+    let app = running.app().clone();
     let _client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
         .await
         .expect("TCP panic probe");

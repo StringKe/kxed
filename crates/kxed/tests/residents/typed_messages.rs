@@ -62,7 +62,7 @@ async fn each_message_returns_its_own_reply_type() {
         .await
         .unwrap();
     let room = running
-        .app_ctx()
+        .app()
         .resident::<ChatRoom>(ResidentId::new("typed-1").unwrap())
         .unwrap();
 

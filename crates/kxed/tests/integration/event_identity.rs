@@ -95,7 +95,7 @@ async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_
         .await
         .expect("start");
 
-    let app = running.app_ctx();
+    let app = running.app().clone();
     app.emit(first::Same { first: 3 }).expect("emit first");
     wait_for_hits(&FIRST_HITS, 3).await;
     assert_eq!(SECOND_HITS.load(Ordering::SeqCst), 0);

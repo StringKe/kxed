@@ -182,6 +182,24 @@ impl TaskContext {
     }
 }
 
+impl AsRef<kxed_core::AppCtx> for TaskContext {
+    fn as_ref(&self) -> &kxed_core::AppCtx {
+        &self.app
+    }
+}
+
+impl<C> AsRef<kxed_core::AppCtx> for MapContext<C> {
+    fn as_ref(&self) -> &kxed_core::AppCtx {
+        &self.task.app
+    }
+}
+
+impl<T> AsRef<kxed_core::AppCtx> for ReduceContext<T> {
+    fn as_ref(&self) -> &kxed_core::AppCtx {
+        &self.task.app
+    }
+}
+
 impl Debug for TaskContext {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -216,6 +234,11 @@ impl<C: 'static> MapContext<C> {
 
     pub fn task(&self) -> &TaskContext {
         &self.task
+    }
+
+    /// 执行进程的应用上下文，与 `task().app()` 相同。
+    pub fn app(&self) -> &kxed_core::AppCtx {
+        &self.task.app
     }
 
     pub async fn emit(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
@@ -262,6 +285,11 @@ impl<T: 'static> ReduceContext<T> {
 
     pub fn task(&self) -> &TaskContext {
         &self.task
+    }
+
+    /// 执行进程的应用上下文，与 `task().app()` 相同。
+    pub fn app(&self) -> &kxed_core::AppCtx {
+        &self.task.app
     }
 
     pub fn completed(&self) -> u32 {

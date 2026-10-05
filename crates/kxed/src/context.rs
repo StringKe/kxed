@@ -231,13 +231,13 @@ pub trait AppCtxPush {
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject>;
 }
 
-impl AppCtxPush for AppCtx {
+impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
     fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
-        push_with_runtime(&operational_runtime(self)?, &uid, &event)
+        push_with_runtime(&operational_runtime(self.as_ref())?, &uid, &event)
     }
 
     fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
-        broadcast_with_runtime(&operational_runtime(self)?, topic, &event)
+        broadcast_with_runtime(&operational_runtime(self.as_ref())?, topic, &event)
     }
 }
 

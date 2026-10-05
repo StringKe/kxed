@@ -248,6 +248,12 @@ impl ResidentCtx {
     }
 }
 
+impl AsRef<AppCtx> for ResidentCtx {
+    fn as_ref(&self) -> &AppCtx {
+        &self.app
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

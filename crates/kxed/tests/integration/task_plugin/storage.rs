@@ -45,7 +45,7 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         .await
         .unwrap();
     let service = first.state::<TaskService>().unwrap();
-    let ctx = first.app_ctx();
+    let ctx = first.app().clone();
     let normal = ctx.submit(FacadeTask(41), options()).await.unwrap().id();
     let delayed = ctx
         .submit_after(FacadeTask(42), Duration::from_millis(100), options())
@@ -149,7 +149,7 @@ async fn facade_uses_injected_storage_without_closing_the_callers_pool() {
         .await
         .unwrap();
     let task = running
-        .app_ctx()
+        .app()
         .submit(FacadeTask(8), options())
         .await
         .unwrap();

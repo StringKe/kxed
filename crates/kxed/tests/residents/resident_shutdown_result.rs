@@ -135,7 +135,7 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
         .await
         .unwrap();
     let service = running.state::<ResidentService>().unwrap();
-    let context = running.app_ctx();
+    let context = running.app().clone();
     let resident = service.of::<HeldResident>(ResidentId::new("held").unwrap());
     let call = tokio::spawn(async move { resident.call(Unit).await });
     tokio::time::timeout(Duration::from_secs(2), observed.started.notified())

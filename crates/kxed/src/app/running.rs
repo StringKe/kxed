@@ -14,6 +14,7 @@ pub struct Running {
     pub tcp: Option<SocketAddr>,
     pub udp: Option<SocketAddr>,
     pub management: Option<SocketAddr>,
+    pub(super) app: AppCtx,
     pub(super) runtime: Arc<Runtime>,
     pub(super) owner: Option<RuntimeOwner>,
 }
@@ -39,8 +40,9 @@ impl Running {
         self.management
     }
 
-    pub fn app_ctx(&self) -> AppCtx {
-        AppCtx::new(self.runtime.plugin_state.clone())
+    /// 没有 request scope 的应用上下文，与后台任务拿到的相同。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     pub fn state<T>(&self) -> Option<Arc<T>>

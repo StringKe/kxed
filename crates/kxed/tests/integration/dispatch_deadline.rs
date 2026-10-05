@@ -34,7 +34,7 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
         .start()
         .await
         .unwrap();
-    let route = kxed::dispatch_route(&running.app_ctx()).unwrap();
+    let route = kxed::dispatch_route(running.app()).unwrap();
     assert!(route.is_local());
     let payload =
         kxed::dispatch_request_bytes(IDENTITY, 1, kxed::postcard_bytes(&(0u8, false)).unwrap())
@@ -55,7 +55,7 @@ async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
         .start()
         .await
         .unwrap();
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     let mut call = Box::pin(controlled_dispatch(&ctx, 1, true));
     assert!(call
         .as_mut()
@@ -86,7 +86,7 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
         .await
         .unwrap();
     let fabric = running.state::<kxed_fabric::FabricHandle>().unwrap();
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     let mut call = Box::pin(controlled_dispatch(&ctx, 2, true));
     assert!(call
         .as_mut()
@@ -133,7 +133,7 @@ async fn the_configured_dispatch_timeout_bounds_a_macro_call() {
         .await
         .unwrap();
     let started = std::time::Instant::now();
-    let result = controlled_dispatch(&running.app_ctx(), 3, true).await;
+    let result = controlled_dispatch(running.app(), 3, true).await;
     let elapsed = started.elapsed();
     OBSERVED[3].release.notify_one();
     running.shutdown().await.unwrap();

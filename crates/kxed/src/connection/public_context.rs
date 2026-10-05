@@ -24,7 +24,15 @@ impl ConnCtx {
     pub fn app(&self) -> &AppCtx {
         &self.inner.app
     }
+}
 
+impl AsRef<AppCtx> for ConnCtx {
+    fn as_ref(&self) -> &AppCtx {
+        &self.inner.app
+    }
+}
+
+impl ConnCtx {
     pub fn bind(&self, uid: Uid) -> Result<(), Reject> {
         self.inner.bind(uid)
     }

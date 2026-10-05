@@ -64,7 +64,7 @@ async fn mapper_construction_panic_is_a_typed_failure_and_does_not_break_later_w
         .start()
         .await
         .unwrap();
-    let ctx = running.app_ctx();
+    let ctx = running.app().clone();
     let options = TaskOptions::new(64).unwrap();
     let failed = ctx
         .submit(Sum { panic: true }, options.clone())

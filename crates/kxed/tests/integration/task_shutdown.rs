@@ -93,7 +93,7 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
         .await
         .unwrap();
     let _task = running
-        .app_ctx()
+        .app()
         .submit(UsesService, TaskOptions::new(128).unwrap())
         .await
         .unwrap();

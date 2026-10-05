@@ -46,7 +46,7 @@ pub async fn run() -> Result<(), String> {
     let fabric = running
         .state::<FabricHandle>()
         .ok_or("missing FabricHandle")?;
-    let app = running.app_ctx();
+    let app = running.app().clone();
     let result = async {
         send(&Reply::Ready {
             pid: std::process::id(),

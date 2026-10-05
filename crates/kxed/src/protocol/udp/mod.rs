@@ -82,6 +82,12 @@ impl UdpCtx {
         crate::broadcast_with_runtime(&self.runtime()?, topic, &event)
     }
 }
+
+impl AsRef<AppCtx> for UdpCtx {
+    fn as_ref(&self) -> &AppCtx {
+        &self.app
+    }
+}
 use crate::{event_postcard_bytes, AppCtx, Event, Reject, Runtime, Uid};
 use bytes::Bytes;
 use std::net::SocketAddr;

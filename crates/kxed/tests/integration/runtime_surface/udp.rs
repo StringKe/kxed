@@ -74,7 +74,7 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
     let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP boundary client");
-    let app = running.app_ctx();
+    let app = running.app().clone();
     client
         .send_to(b"boundary", running.udp.expect("UDP listener"))
         .await
