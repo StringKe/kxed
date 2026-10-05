@@ -46,7 +46,7 @@ pub struct CachePlugin {
 }
 
 impl CachePlugin {
-    /// 进程内 moka cache；启动时已在集群里且未设 `cache.allow_process_local_in_cluster` 时拒绝启动。
+    /// 进程内 moka cache；启动时已在集群里且`fabric.allow_process_local` 未列出 `cache` 时拒绝启动。
     pub fn new() -> Self {
         Self {
             source: CacheSource::Local,
@@ -91,11 +91,7 @@ impl Plugin for CachePlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
         let topology = ctx.require_state::<ProcessTopology>()?;
-        let scope = CacheScope::evaluate(
-            &topology,
-            self.locality(),
-            config.allow_process_local_in_cluster,
-        )?;
+        let scope = CacheScope::evaluate(&topology, self.locality())?;
         let backend = match self.source {
             CacheSource::Local => {
                 let cache = Arc::new(config.build_cache());

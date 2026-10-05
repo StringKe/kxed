@@ -7,6 +7,7 @@ mod boot;
 mod detector;
 mod endpoint;
 mod placement;
+mod process_local;
 mod psk;
 mod section;
 mod seed;
@@ -17,6 +18,7 @@ pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
 use endpoint::gossip_bind;
 use placement::placement_quorum;
+pub use process_local::allowed_process_local;
 use psk::require_psk_off_loopback;
 pub use psk::{FabricPsk, MIN_PSK_BYTES};
 use section::FabricSection;
@@ -177,6 +179,7 @@ impl FabricConfig {
     }
 
     fn from_settings(settings: &FabricSection) -> Result<Self, ConfigError> {
+        process_local::parse(&settings.allow_process_local)?;
         let cluster_bind = parse_addr(&settings.cluster.bind)?;
         let gossip_bind = gossip_bind(cluster_bind, settings.gossip.bind.as_deref())?;
         let cluster_advertise = resolve_advertise(

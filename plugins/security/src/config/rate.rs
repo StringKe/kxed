@@ -19,8 +19,6 @@ pub struct RateLimitConfig {
     /// `SecurityPlugin::redis()` 每次限流判定等 Redis 的上限，超时按 503 拒绝。
     #[serde(with = "humantime_serde")]
     pub redis_timeout: Duration,
-    /// 承认 `SecurityPlugin::new()` 在集群中按进程计数；`SecurityPlugin::redis()` 忽略它。
-    pub per_process_in_cluster: bool,
 }
 
 /// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。

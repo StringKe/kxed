@@ -1,14 +1,16 @@
 use crate::{MokaStore, SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope};
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigLoader, ProcessTopology};
+use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 
 async fn try_boot_scope(
     plugin: SessionPlugin,
     topology: ProcessTopology,
     acknowledged: bool,
 ) -> Result<SessionStoreScope, String> {
+    if acknowledged {
+        topology.allow_process_local(ProcessLocalSurface::Session);
+    }
     let mut running = PluginHarness::new()
-        .config_override("session.allow_process_local_in_cluster", acknowledged)
         .topology(topology)
         .plugin(plugin)
         .boot()
@@ -53,7 +55,7 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
         .expect_err("must fail closed");
     assert!(
         error.contains("SessionPlugin::redis()")
-            && error.contains("allow_process_local_in_cluster"),
+            && error.contains("fabric.allow_process_local = [\"session\"]"),
         "{error}"
     );
 
@@ -91,27 +93,19 @@ async fn a_caller_supplied_store_is_never_reported_as_degraded() {
     assert!(!scope.is_degraded());
 }
 
+/// 承认只在 `fabric.allow_process_local` 一处表达，session 段里的同名旧键按未知字段拒绝。
 #[test]
-fn the_cluster_acknowledgement_defaults_to_false_and_rejects_unknown_fields() {
-    let config = ConfigLoader::testing()
-        .load()
-        .unwrap()
-        .section::<SessionConfig>()
-        .unwrap();
-    assert!(!config.allow_process_local_in_cluster);
-
+fn a_session_level_acknowledgement_key_fails_closed() {
     let error = ConfigLoader::testing()
-        .with_override("session.allow_process_local_in_clusters", true)
+        .with_override("session.allow_process_local_in_cluster", true)
         .unwrap()
         .load()
         .unwrap()
         .section::<SessionConfig>()
         .err()
-        .expect("a misspelled session key must fail closed");
+        .expect("the session section has no acknowledgement key");
     assert!(
-        error
-            .to_string()
-            .contains("allow_process_local_in_clusters"),
+        error.to_string().contains("allow_process_local_in_cluster"),
         "{error}"
     );
 }

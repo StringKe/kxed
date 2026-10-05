@@ -3,7 +3,7 @@ use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, Sea
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
 };
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalSurface, ProcessTopology};
 use kxed_plugin_seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed_plugin_seaorm::{close_budget, DatabaseCapability, SeaOrmPlugin};
 use std::sync::Arc;
@@ -63,10 +63,10 @@ impl Plugin for SearchPlugin {
         let backend = match config.engine {
             EngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;
-                if !config.allow_process_local_in_cluster {
+                if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
                     if topology.is_clustered() {
                         return Err(PluginError::message(
-                            "search.engine = memory keeps a process-local index and cannot serve a cluster; set search.allow_process_local_in_cluster = true if a per-process index is intended",
+                            "search.engine = memory keeps a process-local index and cannot serve a cluster; set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
                         ));
                     }
                     topology.when_clustered(warn_memory_in_cluster);
@@ -184,7 +184,7 @@ fn warn_memory_in_cluster() {
         "search: this process joined a cluster but `search.engine = memory` keeps a \
          process-local index; other processes neither see its documents nor receive its \
          writes. Switch to `search.engine = database` or an external engine, or set \
-         `search.allow_process_local_in_cluster = true` to record that a per-process index \
+         `fabric.allow_process_local = [\"search\"]` to record that a per-process index \
          is intended."
     );
 }

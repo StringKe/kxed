@@ -1,6 +1,5 @@
-use crate::SessionConfig;
 use kxed_core::plugin::PluginError;
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalSurface, ProcessTopology};
 use std::fmt::Write as _;
 
 const DEGRADED_GAUGE: &str = "kxed_session_store_degraded";
@@ -22,7 +21,6 @@ pub enum SessionStoreLocality {
 pub struct SessionStoreScope {
     locality: SessionStoreLocality,
     topology: ProcessTopology,
-    acknowledged: bool,
 }
 
 impl SessionStoreScope {
@@ -35,9 +33,10 @@ impl SessionStoreScope {
         self.topology.is_clustered()
     }
 
-    /// 是否由 `session.allow_process_local_in_cluster` 显式承认进程内语义。
+    /// 是否由 `fabric.allow_process_local` 列出 `session` 显式承认进程内语义。
     pub fn acknowledged(&self) -> bool {
-        self.acknowledged
+        self.topology
+            .acknowledges_process_local(ProcessLocalSurface::Session)
     }
 
     /// 只有确定是进程内 store 才判降级；`CallerDefined` 的作用域框架不知道，保持沉默。
@@ -46,18 +45,16 @@ impl SessionStoreScope {
     }
 
     fn degrades_in_cluster(&self) -> bool {
-        !self.acknowledged && matches!(self.locality, SessionStoreLocality::ProcessLocal)
+        !self.acknowledged() && matches!(self.locality, SessionStoreLocality::ProcessLocal)
     }
 
     pub(crate) fn evaluate(
         topology: &ProcessTopology,
         locality: SessionStoreLocality,
-        config: &SessionConfig,
     ) -> Result<Self, PluginError> {
         let scope = Self {
             locality,
             topology: topology.clone(),
-            acknowledged: config.allow_process_local_in_cluster,
         };
         if scope.degrades_in_cluster() {
             if topology.is_clustered() {
@@ -65,7 +62,7 @@ impl SessionStoreScope {
                     "session: this process starts as part of a cluster but the session store is process-local \
                      (`SessionPlugin::new()` keeps records in an in-process MokaStore); a client whose next request lands on \
                      another process would be handed an empty session. Use `SessionPlugin::redis()` or \
-                     `SessionPlugin::with_backend` with a shared backend, or set `session.allow_process_local_in_cluster = true` \
+                     `SessionPlugin::with_backend` with a shared backend, or set `fabric.allow_process_local = [\"session\"]` \
                      to record that per-process sessions are intended.",
                 ));
             }
@@ -97,7 +94,7 @@ fn warn_degraded() {
         "session: this process joined a cluster but the session store is process-local (`SessionPlugin::new()` keeps \
          records in an in-process MokaStore); a client whose next request lands on another process is handed an empty \
          session, and a restart drops every session the process held. Switch to `SessionPlugin::redis()` or \
-         `SessionPlugin::with_backend` with a shared backend, or set `session.allow_process_local_in_cluster = true` to \
+         `SessionPlugin::with_backend` with a shared backend, or set `fabric.allow_process_local = [\"session\"]` to \
          record that per-process sessions are intended."
     );
 }

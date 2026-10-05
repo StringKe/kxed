@@ -210,21 +210,18 @@ while IFS= read -r manifest; do
 done < <(rg --files deploy/compose deploy/k8s deploy/ec2 -g '*.yaml' -g '*.yml' -g '*.env')
 echo "PASS: manifests that disable tasks.execution also disable residents.hosting"
 
-# 进程内 cache 与 session store 在 N>1 下每个进程各存一份：命中率按进程数摊薄，一个进程上的
-# 失效或写入到不了其他进程。组成 mesh 的 manifest 必须对两者各写出一个显式取值，让「每进程一份」
-# 是被承认的语义而不是没人注意到的降级。
+# 进程内 cache 与 session store 在 N>1 下每个进程各存一份：组成 mesh 的 manifest 必须写出
+# KXED__FABRIC__ALLOW_PROCESS_LOCAL，让「每进程一份」是被承认的语义而不是没人注意到的降级。
+# 一个面也不承认时写空值，解析结果是空列表。
 seeds_set='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?[A-Za-z0-9]'
-acknowledged='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?(true|false)\b'
 while IFS= read -r manifest; do
   rg -U -q "KXED__FABRIC__SEEDS$seeds_set" "$manifest" || continue
-  for scope in CACHE SESSION; do
-    if ! rg -U -q "KXED__${scope}__ALLOW_PROCESS_LOCAL_IN_CLUSTER$acknowledged" "$manifest"; then
-      echo "FAIL: $manifest joins a mesh without declaring ${scope}.allow_process_local_in_cluster" >&2
-      exit 1
-    fi
-  done
+  if ! rg -q 'KXED__FABRIC__ALLOW_PROCESS_LOCAL\b' "$manifest"; then
+    echo "FAIL: $manifest joins a mesh without declaring fabric.allow_process_local" >&2
+    exit 1
+  fi
 done < <(rg --files deploy/compose deploy/k8s deploy/ec2 -g '*.yaml' -g '*.yml' -g '*.env')
-echo "PASS: clustered manifests declare cache and session process-local scope"
+echo "PASS: clustered manifests declare their process-local surfaces"
 
 if rg -n --glob '!static.sh' 'KXED__FABRIC__PSK[[:space:]]*[:=][[:space:]]*[^[:space:]]' deploy; then
   echo "FAIL: the shared Fabric PSK must come from a mounted secret, not an asset literal" >&2

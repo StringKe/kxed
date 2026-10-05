@@ -4,7 +4,7 @@ use crate::{SecurityConfig, SecurityMetrics};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalSurface, ProcessTopology};
 
 pub struct SecurityCapability;
 
@@ -17,8 +17,8 @@ pub struct SecurityPlugin {
 }
 
 impl SecurityPlugin {
-    /// 限流在进程内计数，N 个进程的整体上限是配置值的 N 倍；启动时已在集群中的进程须设
-    /// `security.rate_limit.per_process_in_cluster = true` 承认这一点，否则 start 失败。
+    /// 限流在进程内计数，N 个进程的整体上限是配置值的 N 倍；启动时已在集群中的进程须在
+    /// `fabric.allow_process_local` 列出 `rate_limit` 承认这一点，否则 start 失败。
     pub const fn new() -> Self {
         Self {
             #[cfg(feature = "redis")]
@@ -53,9 +53,9 @@ impl SecurityPlugin {
             return Ok(RateStage::Shared(limits));
         }
         let topology = ctx.require_state::<ProcessTopology>()?;
-        if topology.is_clustered() && !config.rate_limit.per_process_in_cluster {
+        if !topology.allows_process_local(ProcessLocalSurface::RateLimit) {
             return Err(PluginError::message(
-                "security rate limits are counted per process but this process is clustered; use SecurityPlugin::redis() (facade feature security-redis) or set security.rate_limit.per_process_in_cluster = true",
+                "security rate limits are counted per process but this process is clustered; use SecurityPlugin::redis() (facade feature security-redis) or set fabric.allow_process_local = [\"rate_limit\"]",
             ));
         }
         // seeds 为空、运行期才被加入集群的进程已经在服务，不能再失败，只能告警。

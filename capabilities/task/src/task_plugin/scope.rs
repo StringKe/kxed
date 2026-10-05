@@ -4,35 +4,32 @@ use kxed_core::plugin::AppState;
 use kxed_core::ProcessTopology;
 
 impl TaskPlugin {
-    /// 返回存储位置与是否已承认按进程分裂；只有自建 SQL 存储带承认位。
-    fn locality(&self) -> (TaskStoreLocality, bool) {
+    fn locality(&self) -> TaskStoreLocality {
         #[cfg(feature = "storage-sql")]
         if let Some(config) = &self.sql {
-            return (config.locality(), config.allow_process_local_in_cluster);
+            return config.locality();
         }
         #[cfg(feature = "storage-redis")]
         if self.redis.is_some() {
-            return (TaskStoreLocality::Shared, false);
+            return TaskStoreLocality::Shared;
         }
         if self.store.is_some() {
-            (TaskStoreLocality::CallerDefined, false)
+            TaskStoreLocality::CallerDefined
         } else {
-            (TaskStoreLocality::Memory, false)
+            TaskStoreLocality::Memory
         }
     }
 
     /// 拒绝放在 build：此时还没有连接存储，不需要回滚。
     pub(super) fn check_cluster_scope(&self, app_state: &AppState) -> Result<(), String> {
-        let (locality, acknowledged) = self.locality();
-        match crate::storage::scope::startup_error(locality, &topology(app_state), acknowledged) {
+        match crate::storage::scope::startup_error(self.locality(), &topology(app_state)) {
             Some(error) => Err(error),
             None => Ok(()),
         }
     }
 
     pub(super) fn store_scope(&self, app_state: &AppState) -> TaskStoreScope {
-        let (locality, acknowledged) = self.locality();
-        TaskStoreScope::evaluate(locality, &topology(app_state), acknowledged)
+        TaskStoreScope::evaluate(self.locality(), &topology(app_state))
     }
 }
 

@@ -56,6 +56,7 @@ impl App {
         super::config_report::log_sources(&repository);
         let strict_config = super::config_report::strict(&repository)?;
         let config_repository = repository.clone();
+        let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
             self.ws_addr = server.websocket;
@@ -101,7 +102,11 @@ impl App {
             fabric: fabric.clone(),
         };
         let mut owner = RuntimeOwner::new(plugins, kernel);
-        if let Err(error) = self.install(&mut owner, &fabric, settings, custom_plugins) {
+        let topology = crate::assembly::process_topology(&fabric);
+        process_local
+            .into_iter()
+            .for_each(|surface| topology.allow_process_local(surface));
+        if let Err(error) = self.install(&mut owner, &fabric, topology, settings, custom_plugins) {
             return Err(abandon_with(owner, error).await);
         }
         let readiness = owner.plugins().readiness();
@@ -161,13 +166,12 @@ impl App {
         &mut self,
         owner: &mut RuntimeOwner,
         fabric: &FabricHandle,
+        topology: kxed_core::ProcessTopology,
         settings: AssemblySettings,
         custom_plugins: PluginRegistry,
     ) -> Result<()> {
         owner.provide_kernel_state()?;
-        owner
-            .plugins_mut()
-            .provide_framework_state(crate::assembly::process_topology(fabric))?;
+        owner.plugins_mut().provide_framework_state(topology)?;
         // livecell plugin 在 build 期就按 mesh 判定 forward 与 fail-closed 守卫，
         // 注入必须早于任何 plugin 注册，否则 N>1 会静默走单进程路径。
         #[cfg(feature = "livecell")]

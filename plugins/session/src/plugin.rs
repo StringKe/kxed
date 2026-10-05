@@ -98,8 +98,7 @@ impl Plugin for SessionPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SessionConfig>()?;
         let topology = ctx.require_state::<ProcessTopology>()?;
-        let scope =
-            SessionStoreScope::evaluate(&topology, self.source.locality(), config.as_ref())?;
+        let scope = SessionStoreScope::evaluate(&topology, self.source.locality())?;
         let installed = match &mut self.source {
             StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
                 kxed_core::plugin::PluginError::message(

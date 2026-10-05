@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginError;
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalSurface, ProcessTopology};
 use std::fmt::Write as _;
 
 const DEGRADED_GAUGE: &str = "kxed_cache_degraded";
@@ -18,7 +18,6 @@ pub enum CacheLocality {
 pub struct CacheScope {
     locality: CacheLocality,
     topology: ProcessTopology,
-    acknowledged: bool,
 }
 
 impl CacheScope {
@@ -31,9 +30,10 @@ impl CacheScope {
         self.topology.is_clustered()
     }
 
-    /// 是否由 `cache.allow_process_local_in_cluster` 显式承认进程内语义。
+    /// 是否由 `fabric.allow_process_local` 列出 `cache` 显式承认进程内语义。
     pub fn acknowledged(&self) -> bool {
-        self.acknowledged
+        self.topology
+            .acknowledges_process_local(ProcessLocalSurface::Cache)
     }
 
     pub fn is_degraded(&self) -> bool {
@@ -41,25 +41,23 @@ impl CacheScope {
     }
 
     fn degrades_in_cluster(&self) -> bool {
-        !self.acknowledged && self.locality == CacheLocality::ProcessLocal
+        !self.acknowledged() && self.locality == CacheLocality::ProcessLocal
     }
 
     pub(crate) fn evaluate(
         topology: &ProcessTopology,
         locality: CacheLocality,
-        acknowledged: bool,
     ) -> Result<Self, PluginError> {
         let scope = Self {
             locality,
             topology: topology.clone(),
-            acknowledged,
         };
         if scope.degrades_in_cluster() {
             if topology.is_clustered() {
                 return Err(PluginError::message(
                     "cache: this process starts as part of a cluster but `CachePlugin::new()` is a process-local moka cache; \
                      every process would keep its own copy and an invalidation on one process never reaches the others. \
-                     Use `CachePlugin::redis()` for a cluster-wide cache, or set `cache.allow_process_local_in_cluster = true` \
+                     Use `CachePlugin::redis()` for a cluster-wide cache, or set `fabric.allow_process_local = [\"cache\"]` \
                      to record that a per-process cache is intended.",
                 ));
             }
@@ -90,7 +88,7 @@ fn warn_degraded() {
     tracing::warn!(
         "cache: this process joined a cluster but the `cache` plugin is a process-local moka cache; every process keeps \
          its own copy, so the hit rate is divided by the process count and an invalidation on one process never reaches \
-         the others. Switch to `CachePlugin::redis()`, or set `cache.allow_process_local_in_cluster = true` to record \
+         the others. Switch to `CachePlugin::redis()`, or set `fabric.allow_process_local = [\"cache\"]` to record \
          that a per-process cache is intended."
     );
 }

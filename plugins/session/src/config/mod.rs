@@ -31,7 +31,6 @@ pub struct SessionConfig {
     pub memory: SessionMemoryConfig,
     pub anonymous: SessionAnonymousConfig,
     pub always_save: bool,
-    pub allow_process_local_in_cluster: bool,
 }
 
 /// 两个容量各自约束 memory backend 的一个池：匿名请求只能挤占匿名池。
@@ -67,8 +66,7 @@ impl ConfigSection for SessionConfig {
             "backend_timeout": humantime(DEFAULT_BACKEND_TIMEOUT),
             "memory": { "max_capacity": 12_288, "anonymous_max_capacity": 4_096 },
             "anonymous": { "ttl": humantime(DEFAULT_ANONYMOUS_TTL) },
-            "always_save": false,
-            "allow_process_local_in_cluster": false
+            "always_save": false
         })
     }
 

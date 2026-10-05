@@ -95,7 +95,7 @@ async fn an_unacknowledged_clustered_process_fails_start_and_rolls_back() {
         .expect("process-local rate limits in a cluster must be acknowledged");
     let message = error.to_string();
     assert!(
-        message.contains("security.rate_limit.per_process_in_cluster"),
+        message.contains("fabric.allow_process_local = [\"rate_limit\"]"),
         "{message}"
     );
     assert!(message.contains("SecurityPlugin::redis()"), "{message}");
@@ -106,9 +106,10 @@ async fn an_unacknowledged_clustered_process_fails_start_and_rolls_back() {
 async fn an_acknowledged_clustered_process_starts_with_a_warning_and_the_gauge_raised() {
     let warnings = Warnings::default();
     let _guard = tracing::subscriber::set_default(warnings.clone());
+    let topology = ProcessTopology::cluster();
+    topology.allow_process_local(kxed_core::ProcessLocalSurface::RateLimit);
     let mut running = PluginHarness::new()
-        .topology(ProcessTopology::cluster())
-        .config_override("security.rate_limit.per_process_in_cluster", true)
+        .topology(topology)
         .plugin(SecurityPlugin::new())
         .boot()
         .await

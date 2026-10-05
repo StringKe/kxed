@@ -21,7 +21,6 @@ pub struct CacheConfig {
     pub time_to_live: Option<Duration>,
     #[serde(with = "humantime_serde")]
     pub time_to_idle: Option<Duration>,
-    pub allow_process_local_in_cluster: bool,
     pub redis: CacheRedisConfig,
 }
 
@@ -44,7 +43,6 @@ impl ConfigSection for CacheConfig {
             "max_entries": 65_536,
             "time_to_live": "5m",
             "time_to_idle": null,
-            "allow_process_local_in_cluster": false,
             "redis": {
                 "prefix": "default",
                 "max_value_bytes": 1_048_576,

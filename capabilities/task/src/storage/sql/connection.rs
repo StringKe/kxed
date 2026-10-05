@@ -17,9 +17,6 @@ pub struct SqlTaskStoreConfig {
     /// 来自全应用的 `[audit]` 配置，不属于 `tasks.storage`；TaskPlugin 在连接前覆盖。
     #[serde(skip, default = "bigint")]
     pub actor_id: ActorIdKind,
-    /// 承认集群里相对路径或内存 SQLite 按进程分裂是有意为之，不再 warn，`kxed_task_storage_degraded` 为 0。
-    #[serde(default)]
-    pub allow_process_local_in_cluster: bool,
 }
 
 impl Default for SqlTaskStoreConfig {
@@ -31,7 +28,6 @@ impl Default for SqlTaskStoreConfig {
             startup_timeout: Duration::from_secs(10),
             connect_timeout: Duration::from_secs(5),
             actor_id: bigint(),
-            allow_process_local_in_cluster: false,
         }
     }
 }

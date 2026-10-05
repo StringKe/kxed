@@ -61,7 +61,7 @@ pub(crate) fn config_with(overrides: &[(&str, Value)]) -> RuntimeConfig {
     let mut loader = kxed::ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
-        .with_override("tasks.storage.allow_process_local_in_cluster", true)
+        .with_override("fabric.allow_process_local", ["task_storage"])
         .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()

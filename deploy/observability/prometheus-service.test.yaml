@@ -224,7 +224,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Task storage is local to one process in a cluster
-              description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or set tasks.storage.allow_process_local_in_cluster to true if that is intended.
+              description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or list task_storage in fabric.allow_process_local if that is intended.
       - eval_time: 4m
         alertname: KxedTaskResultUnreadable
         exp_alerts:
@@ -272,7 +272,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed session store is local to one process in a cluster
-              description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store such as SessionPlugin::redis(), or set session.allow_process_local_in_cluster to true if every request of a user reaches this process.
+              description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store such as SessionPlugin::redis(), or list session in fabric.allow_process_local if every request of a user reaches this process.
       - eval_time: 8m
         alertname: KxedCacheProcessLocal
         exp_alerts:
@@ -282,7 +282,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed cache is local to one process in a cluster
-              description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Switch to CachePlugin::redis(), or set cache.allow_process_local_in_cluster to true if stale reads across processes are acceptable.
+              description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Switch to CachePlugin::redis(), or list cache in fabric.allow_process_local if stale reads across processes are acceptable.
       - eval_time: 8m
         alertname: KxedRateLimitProcessLocal
         exp_alerts:
@@ -292,4 +292,4 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed rate limits are counted per process in a cluster
-              description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. security.rate_limit.per_process_in_cluster only lets such a process start and does not clear this gauge; switch to SecurityPlugin::redis() (facade feature security-redis), or silence this alert where the multiplied budget is intended.
+              description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Listing rate_limit in fabric.allow_process_local only lets such a process start and does not clear this gauge; switch to SecurityPlugin::redis() (facade feature security-redis), or silence this alert where the multiplied budget is intended.

@@ -15,7 +15,6 @@ pub(super) struct StorageSection {
     pub lease_duration: Duration,
     #[serde(default, with = "humantime_serde")]
     poll_interval: Option<Duration>,
-    allow_process_local_in_cluster: bool,
 }
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -59,7 +58,6 @@ impl StorageSection {
             max_connections: self.max_connections,
             startup_timeout: self.startup_timeout,
             connect_timeout: self.connect_timeout,
-            allow_process_local_in_cluster: self.allow_process_local_in_cluster,
             ..Default::default()
         }))
     }
@@ -108,8 +106,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "startup_timeout": format!("{}s", sql.startup_timeout.as_secs()),
         "connect_timeout": format!("{}s", sql.connect_timeout.as_secs()),
         "lease_duration": "30s",
-        "poll_interval": null,
-        "allow_process_local_in_cluster": sql.allow_process_local_in_cluster
+        "poll_interval": null
     })
 }
 
@@ -187,26 +184,17 @@ mod tests {
     }
 
     #[test]
-    fn process_local_acknowledgement_is_a_typed_storage_key() {
-        let repository = ConfigLoader::testing()
-            .with_override("tasks.storage.allow_process_local_in_cluster", true)
-            .unwrap()
-            .load()
-            .unwrap();
-        let parts = RuntimeConfig::from_repository(repository)
-            .unwrap()
-            .into_parts();
-        match parts.task_storage {
-            super::TaskStorageBackend::Sql(config) => {
-                assert!(config.allow_process_local_in_cluster);
-            }
-            #[cfg(feature = "task-redis")]
-            super::TaskStorageBackend::Redis(_) => panic!("expected SQL storage"),
-        }
-        let error = storage_error("tasks.storage.allow_process_local_in_cluster", "maybe")
-            .expect("a non-boolean acknowledgement is rejected");
-        assert!(error.contains("tasks"), "{error}");
+    fn process_local_acknowledgement_lives_only_under_fabric() {
+        let error = storage_error("tasks.storage.allow_process_local_in_cluster", true)
+            .expect("the storage section has no acknowledgement key");
+        assert!(error.contains("allow_process_local_in_cluster"), "{error}");
         assert!(!error.contains("kxed-tasks.sqlite"), "{error}");
+
+        let error = storage_error("fabric.allow_process_local", ["tasks"])
+            .expect("an unknown surface fails closed");
+        assert!(error.contains("\"tasks\""), "{error}");
+        assert!(error.contains("task_storage"), "{error}");
+        assert!(storage_error("fabric.allow_process_local", ["task_storage"]).is_none());
     }
 
     #[test]

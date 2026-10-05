@@ -153,14 +153,15 @@ async fn memory_engine_rejects_an_unacknowledged_cluster() {
     .await;
     assert!(message.contains("search.engine = memory"), "{message}");
     assert!(
-        message.contains("allow_process_local_in_cluster"),
+        message.contains("fabric.allow_process_local = [\"search\"]"),
         "{message}"
     );
 
+    let topology = ProcessTopology::cluster();
+    topology.allow_process_local(kxed_core::ProcessLocalSurface::Search);
     let mut acknowledged = harness()
         .config_override("search.engine", "memory")
-        .config_override("search.allow_process_local_in_cluster", true)
-        .topology(ProcessTopology::cluster())
+        .topology(topology)
         .boot()
         .await
         .unwrap();

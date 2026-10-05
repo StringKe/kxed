@@ -23,6 +23,8 @@ pub(super) struct FabricSection {
     pub(super) detector: Detector,
     #[serde(default)]
     pub(super) session: SessionLimits,
+    #[serde(default)]
+    pub(super) allow_process_local: Seeds,
 }
 
 /// session 生命周期上界的原始取值；范围校验在 `config/session.rs`。
@@ -142,7 +144,8 @@ impl ConfigSection for FabricSection {
                 "gossip_interval": "500ms",
                 "dead_node_grace": "1h"
             },
-            "session": { "retire_deadline": "3s" }
+            "session": { "retire_deadline": "3s" },
+            "allow_process_local": []
         })
     }
 }

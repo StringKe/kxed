@@ -1,6 +1,6 @@
 use super::service_support::settings;
 use kxed_core::plugin::PluginManager;
-use kxed_core::{ConfigLoader, ProcessTopology};
+use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 use kxed_task::storage::{SqlTaskStoreConfig, TaskStoreLocality, TaskStoreScope};
 use kxed_task::{TaskPlugin, TaskService};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,10 +35,12 @@ async fn try_boot(
     url: &str,
     acknowledged: bool,
 ) -> Result<PluginManager, String> {
+    if acknowledged {
+        topology.allow_process_local(ProcessLocalSurface::TaskStorage);
+    }
     let config = SqlTaskStoreConfig {
         url: url.to_owned().into(),
         namespace: uuid::Uuid::new_v4().to_string(),
-        allow_process_local_in_cluster: acknowledged,
         ..Default::default()
     };
     let mut manager = PluginManager::new();
@@ -76,7 +78,7 @@ async fn a_process_local_store_fails_closed_when_the_process_starts_in_a_cluster
             Err(error) => error,
         };
         assert!(
-            error.contains("tasks.storage.allow_process_local_in_cluster"),
+            error.contains("fabric.allow_process_local = [\"task_storage\"]"),
             "{error}"
         );
         assert!(error.contains("shared PostgreSQL"), "{error}");

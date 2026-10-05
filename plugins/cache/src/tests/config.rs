@@ -43,7 +43,7 @@ fn unit_suffixed_and_misspelled_keys_are_rejected() {
     for key in [
         "cache.time_to_live_secs",
         "cache.time_to_idle_secs",
-        "cache.allow_process_local_in_clusters",
+        "cache.allow_process_local_in_cluster",
         "cache.redis.prefixx",
     ] {
         let message = section_error(key, 300);
@@ -55,13 +55,12 @@ fn unit_suffixed_and_misspelled_keys_are_rejected() {
 }
 
 #[test]
-fn defaults_keep_the_cluster_acknowledgement_off_and_a_bounded_redis_layout() {
+fn defaults_keep_a_bounded_redis_layout() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
         .section::<CacheConfig>()
         .unwrap();
-    assert!(!config.allow_process_local_in_cluster);
     assert_eq!(config.redis.prefix, "default");
     assert_eq!(config.redis.max_value_bytes, 1_048_576);
     assert_eq!(
@@ -115,13 +114,16 @@ fn environment_values_override_the_file_and_defaults() {
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__CACHE__REDIS__PREFIX=from-env\nKXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER=true\n",
+        "KXED__CACHE__REDIS__PREFIX=from-env\nKXED__CACHE__REDIS__GENERATION_REFRESH=2s\n",
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
     let file = loader().load().unwrap().section::<CacheConfig>().unwrap();
     assert_eq!(file.redis.prefix, "from-file");
-    assert!(!file.allow_process_local_in_cluster);
+    assert_eq!(
+        file.redis.generation_refresh,
+        std::time::Duration::from_secs(1)
+    );
     let env = loader()
         .read_dotenv(true)
         .load()
@@ -130,5 +132,8 @@ fn environment_values_override_the_file_and_defaults() {
         .unwrap();
     assert_eq!(env.redis.prefix, "from-env");
     assert_eq!(env.redis.max_value_bytes, 2048);
-    assert!(env.allow_process_local_in_cluster);
+    assert_eq!(
+        env.redis.generation_refresh,
+        std::time::Duration::from_secs(2)
+    );
 }

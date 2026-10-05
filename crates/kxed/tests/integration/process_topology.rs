@@ -89,14 +89,14 @@ async fn metrics(app: &Running) -> String {
 /// 启动时已带 seeds 的进程：未承认的进程内 Cache 或 Session store 让启动失败，而不是静默按进程分裂。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_process_that_starts_clustered_refuses_process_local_stores() {
-    for (cache_ack, session_ack, expected) in [
-        (false, true, "CachePlugin::redis()"),
-        (true, false, "SessionPlugin::redis()"),
+    for (acknowledged, expected) in [
+        (["task_storage", "session"], "CachePlugin::redis()"),
+        (["task_storage", "cache"], "SessionPlugin::redis()"),
     ] {
         let repository = ConfigLoader::testing()
             .with_override("tasks.storage.url", "sqlite::memory:")
             .unwrap()
-            .with_override("tasks.storage.allow_process_local_in_cluster", true)
+            .with_override("fabric.allow_process_local", acknowledged)
             .unwrap()
             .with_override("fabric.cluster.bind", "127.0.0.1:0")
             .unwrap()
@@ -109,10 +109,6 @@ async fn a_process_that_starts_clustered_refuses_process_local_stores() {
             .with_override("server.http.bind", "127.0.0.1:0")
             .unwrap()
             .with_override("server.public.enabled", false)
-            .unwrap()
-            .with_override("cache.allow_process_local_in_cluster", cache_ack)
-            .unwrap()
-            .with_override("session.allow_process_local_in_cluster", session_ack)
             .unwrap()
             .load()
             .unwrap();

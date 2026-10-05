@@ -1,6 +1,6 @@
 use crate::{CacheLocality, CachePlugin, CacheScope};
 use kxed_core::plugin::{PluginManager, PluginResult};
-use kxed_core::{ConfigLoader, ProcessTopology};
+use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tracing::span::{Attributes, Id, Record};
@@ -41,12 +41,11 @@ impl Subscriber for Warnings {
 }
 
 async fn boot_scope(topology: ProcessTopology, acknowledged: bool) -> PluginResult<CacheScope> {
+    if acknowledged {
+        topology.allow_process_local(ProcessLocalSurface::Cache);
+    }
     let mut manager = PluginManager::new();
-    let config = ConfigLoader::testing()
-        .with_override("cache.allow_process_local_in_cluster", acknowledged)
-        .unwrap()
-        .load()
-        .unwrap();
+    let config = ConfigLoader::testing().load().unwrap();
     manager.provide_framework_state(config).unwrap();
     manager.provide_framework_state(topology).unwrap();
     manager.register(CachePlugin::new()).unwrap();
@@ -64,7 +63,8 @@ async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
         .expect_err("must fail closed")
         .to_string();
     assert!(
-        error.contains("CachePlugin::redis()") && error.contains("allow_process_local_in_cluster"),
+        error.contains("CachePlugin::redis()")
+            && error.contains("fabric.allow_process_local = [\"cache\"]"),
         "{error}"
     );
 
