@@ -5,14 +5,15 @@ mod pricing;
 #[cfg(test)]
 mod tests;
 
-use error::{QuoteError, QuoteFailure, Retry};
+use error::QuoteFailure;
 use kxed::prelude::*;
 use pricing::Quote;
-use std::future::Future;
 use std::time::Duration;
 
-const MAX_ATTEMPTS: u32 = 3;
-const BACKOFF: Duration = Duration::from_millis(100);
+/// `quote` 只读价目表，是幂等调用，所以结果未知（超时、中断）时也重发。
+pub(crate) const QUOTE_RETRY: CallRetry = CallRetry::new(3)
+    .backoff(Duration::from_millis(100))
+    .idempotent(true);
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
@@ -39,41 +40,18 @@ async fn get_quote(
     ctx: AppCtx,
     Path((sku, quantity)): Path<(String, u32)>,
 ) -> Result<Json<QuoteReply>, QuoteFailure> {
-    let (quote, attempts) =
-        with_retry(true, || pricing::quote(&ctx, sku.clone(), quantity)).await?;
+    let quoted = QUOTE_RETRY
+        .run(|| pricing::quote(&ctx, sku.clone(), quantity))
+        .await
+        .map_err(|failed| QuoteFailure {
+            error: failed.value,
+            attempts: failed.attempts,
+        })?;
     Ok(Json(QuoteReply {
-        quote,
+        quote: quoted.value,
         gateway_pid: std::process::id(),
-        attempts,
+        attempts: quoted.attempts,
     }))
-}
-
-/// 只按框架错误 code 决定是否重发；业务错误重发也得到同一结果。
-pub(crate) async fn with_retry<T, F, Fut>(
-    idempotent: bool,
-    mut call: F,
-) -> Result<(T, u32), QuoteFailure>
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = Result<T, QuoteError>>,
-{
-    let mut attempts = 0;
-    loop {
-        attempts += 1;
-        let error = match call().await {
-            Ok(value) => return Ok((value, attempts)),
-            Err(error) => error,
-        };
-        let again = match error.retry() {
-            Retry::Safe => true,
-            Retry::IfIdempotent => idempotent,
-            Retry::Never => false,
-        };
-        if !again || attempts == MAX_ATTEMPTS {
-            return Err(QuoteFailure { error, attempts });
-        }
-        kxed::tokio::time::sleep(BACKOFF * attempts).await;
-    }
 }
 
 fn text(error: impl std::fmt::Display) -> String {

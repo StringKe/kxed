@@ -15,11 +15,17 @@ fn ask_errors_map_to_transport_specific_http_statuses() {
             StatusCode::SERVICE_UNAVAILABLE,
         ),
     ] {
-        assert_eq!(app_error_from_ask(error).status(), expected);
+        assert_eq!(
+            AppErr::from(dispatch_error_from_ask(error)).status(),
+            expected
+        );
     }
-    let handler = app_error_from_ask(AskErr::Handler(Bytes::from_static(b"handler failure")));
-    assert_eq!(handler.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(handler.to_string(), "handler failure");
+    let handler = dispatch_error_from_ask(AskErr::Handler(Bytes::from_static(b"handler failure")));
+    assert_eq!(handler, DispatchError::Failed);
+    assert_eq!(
+        AppErr::from(handler).status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }
 
 #[tokio::test(start_paused = true)]

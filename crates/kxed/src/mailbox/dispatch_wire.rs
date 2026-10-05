@@ -1,5 +1,5 @@
-use super::dispatch::{dispatch_error_from_reject, DispatchFut, DispatchReg};
-use crate::{AppCtx, AppErr, AskHandlerError, Bytes, Reject};
+use super::dispatch::{dispatch_error_from_reject, DispatchError, DispatchFut, DispatchReg};
+use crate::{AppCtx, AskHandlerError, Bytes, Reject};
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -67,7 +67,7 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     identity: &'static str,
     version: u32,
     args: &A,
-) -> std::result::Result<Bytes, AppErr> {
+) -> std::result::Result<Bytes, DispatchError> {
     let payload = crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, &error))?;
     dispatch_request_bytes(identity, version, payload).map_err(dispatch_error_from_reject)
@@ -78,20 +78,16 @@ pub(super) fn encode_argument_into<A: Serialize + ?Sized>(
     identity: &'static str,
     args: &A,
     buffer: Vec<u8>,
-) -> std::result::Result<Vec<u8>, AppErr> {
+) -> std::result::Result<Vec<u8>, DispatchError> {
     crate::serialization::postcard_encode_reusing(args, buffer, kxed_fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, &error))
 }
 
-fn argument_error(identity: &'static str, error: &postcard::Error) -> AppErr {
+fn argument_error(identity: &'static str, error: &postcard::Error) -> DispatchError {
     if exceeds_frame(identity, "argument", error) {
-        dispatch_error_from_reject(Reject::TooLarge)
+        DispatchError::TooLarge
     } else {
-        super::dispatch_error::dispatch_failure(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            "dispatch argument encode",
-            "dispatch_encode",
-        )
+        DispatchError::Encode
     }
 }
 

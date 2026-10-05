@@ -61,7 +61,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     let deadline = route.deadline();
     let reply = crate::dispatch_remote_until(route, registration.kind, frame, deadline)
         .await
-        .unwrap_or_else(|error| panic!("a refused call must be rerouted: {}", error.status()));
+        .unwrap_or_else(|error| panic!("a refused call must be rerouted: {error:?}"));
     drop(busy);
     drop(ctx);
     let decoded = crate::postcard_from::<DispatchReply<u32, StructuredDispatchError>>(&reply)

@@ -1,13 +1,15 @@
-pub(crate) use super::dispatch_error::app_error_from_ask;
+pub(crate) use super::dispatch_error::dispatch_error_from_ask;
 pub(super) use super::dispatch_error::local_handler_error;
-pub use super::dispatch_error::{dispatch_error_from_reject, dispatch_reply_undecodable};
-use super::dispatch_error::{dispatch_failure, dispatch_panic_error, dispatch_timeout_error};
+pub use super::dispatch_error::{dispatch_error_from_reject, DispatchError};
 use super::dispatch_guard::run_local_until;
 use super::dispatch_load::DispatchReservation;
 #[cfg(test)]
 use super::dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use super::dispatch_wire::{invoke_dispatch, SCHEMA_MISMATCH_PAYLOAD};
-use crate::{AppCtx, AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
+#[cfg(test)]
+use crate::AppErr;
+use crate::{AppCtx, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
+#[cfg(test)]
 use axum::http::StatusCode;
 use kxed_fabric::NodeId;
 use std::collections::HashMap;
@@ -65,24 +67,24 @@ impl DispatchRoute {
 
 #[doc(hidden)]
 pub enum DispatchRemoteError {
-    App(AppErr),
+    Dispatch(DispatchError),
     HandlerPanic,
     Timeout,
 }
 
 impl DispatchRemoteError {
-    pub(super) fn into_app(self) -> AppErr {
+    pub(super) fn into_dispatch(self) -> DispatchError {
         match self {
-            Self::App(error) => error,
-            Self::HandlerPanic => dispatch_panic_error(),
-            Self::Timeout => dispatch_timeout_error(),
+            Self::Dispatch(error) => error,
+            Self::HandlerPanic => DispatchError::Panic,
+            Self::Timeout => DispatchError::Timeout,
         }
     }
 }
 
 /// runtime 取自调用方 `AppCtx` 的 `AppState`；停机后 `AppState` 仍可达，所以按运行状态判定。
 #[doc(hidden)]
-pub fn dispatch_route(ctx: &AppCtx) -> std::result::Result<DispatchRoute, AppErr> {
+pub fn dispatch_route(ctx: &AppCtx) -> std::result::Result<DispatchRoute, DispatchError> {
     let runtime = crate::context::operational_runtime(ctx).map_err(dispatch_error_from_reject)?;
     reserve_route(runtime, &[]).map_err(dispatch_error_from_reject)
 }
@@ -121,7 +123,7 @@ pub async fn dispatch_remote(
     route: DispatchRoute,
     kind: u16,
     payload: Bytes,
-) -> std::result::Result<Bytes, AppErr> {
+) -> std::result::Result<Bytes, DispatchError> {
     let deadline = route.deadline();
     dispatch_remote_until(route, kind, payload, deadline).await
 }
@@ -134,10 +136,10 @@ pub async fn dispatch_remote_until(
     kind: u16,
     payload: Bytes,
     deadline: tokio::time::Instant,
-) -> std::result::Result<Bytes, AppErr> {
+) -> std::result::Result<Bytes, DispatchError> {
     dispatch_remote_until_detailed(route, kind, payload, deadline)
         .await
-        .map_err(DispatchRemoteError::into_app)
+        .map_err(DispatchRemoteError::into_dispatch)
 }
 
 /// Closed、PeerDead、NoRoute 证明从未送达，改投其他候选或本机，含首次投递最多这么多轮。Busy 与 Overloaded 只回落本机、不再压给别的远端节点；
@@ -169,9 +171,7 @@ pub async fn dispatch_remote_until_detailed(
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
     if payload.len() > kxed_fabric::MAX_PAYLOAD {
-        return Err(DispatchRemoteError::App(dispatch_error_from_reject(
-            Reject::TooLarge,
-        )));
+        return Err(DispatchRemoteError::Dispatch(DispatchError::TooLarge));
     }
     let mut rejected = Vec::new();
     loop {
@@ -182,7 +182,7 @@ pub async fn dispatch_remote_until_detailed(
             let execution = std::pin::pin!(Some(dispatch_local(app, kind, payload)));
             return run_local_until(&route.runtime, identity, execution, deadline)
                 .await?
-                .map_err(DispatchRemoteError::App);
+                .map_err(DispatchRemoteError::Dispatch);
         }
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
         if remaining.is_zero() {
@@ -206,7 +206,9 @@ pub async fn dispatch_remote_until_detailed(
         if !(error.is_never_delivered() || backpressure || mismatch)
             || rejected.len() + 1 >= MAX_DISPATCH_ROUTES
         {
-            return Err(DispatchRemoteError::App(app_error_from_ask(error)));
+            return Err(DispatchRemoteError::Dispatch(dispatch_error_from_ask(
+                error,
+            )));
         }
         rejected.push(route.target);
         let runtime = route.runtime.clone();
@@ -216,7 +218,7 @@ pub async fn dispatch_remote_until_detailed(
         } else {
             reserve_route(runtime, &rejected)
         };
-        route = next.map_err(|_| DispatchRemoteError::App(app_error_from_ask(error)))?;
+        route = next.map_err(|_| DispatchRemoteError::Dispatch(dispatch_error_from_ask(error)))?;
     }
 }
 
@@ -224,13 +226,9 @@ async fn dispatch_local(
     app: AppCtx,
     kind: u16,
     payload: Bytes,
-) -> std::result::Result<Bytes, AppErr> {
+) -> std::result::Result<Bytes, DispatchError> {
     let Some(registration) = dispatch_registration(kind) else {
-        return Err(dispatch_failure(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "no dispatch handler",
-            "dispatch_not_registered",
-        ));
+        return Err(DispatchError::NotRegistered);
     };
     invoke_dispatch(registration, app, payload)
         .await

@@ -9,7 +9,7 @@ mod reject_log_tests;
 mod slot;
 
 #[cfg(test)]
-pub(crate) use dispatch::app_error_from_ask;
+pub(crate) use dispatch::dispatch_error_from_ask;
 #[cfg(test)]
 pub(crate) use dispatch::dispatch_registration;
 #[cfg(not(test))]
@@ -17,8 +17,8 @@ use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
 pub use dispatch::{
     dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_reply_undecodable, dispatch_route, DispatchCall,
-    DispatchFut, DispatchReg, DispatchRemoteError, DispatchRoute,
+    dispatch_remote_until_detailed, dispatch_route, DispatchCall, DispatchError, DispatchFut,
+    DispatchReg, DispatchRemoteError, DispatchRoute,
 };
 pub(crate) use dispatch_load::DispatchLoad;
 pub use dispatch_local::dispatch_local_until;

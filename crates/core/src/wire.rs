@@ -57,11 +57,11 @@ impl crate::CallFailure for Reject {
         Reject::code(*self)
     }
 
-    fn is_retryable(&self) -> bool {
-        Reject::is_retryable(*self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        false
+    fn class(&self) -> crate::FailureClass {
+        if Reject::is_retryable(*self) {
+            crate::FailureClass::NotExecuted
+        } else {
+            crate::FailureClass::Settled
+        }
     }
 }

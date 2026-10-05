@@ -1,101 +1,84 @@
-use super::error::{QuoteError, Retry};
-use super::with_retry;
+use super::error::QuoteError;
 use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
 use kxed::serde_json::Value;
-use kxed::{AppErr, ConfigLoader};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-fn framework(status: StatusCode, code: &'static str) -> QuoteError {
-    QuoteError::from(AppErr::new(status, code).with_code(code))
-}
-
 #[test]
-fn dispatch_codes_decide_whether_a_call_may_be_sent_again() {
+fn business_errors_are_settled_and_framework_errors_keep_their_class() {
+    for error in [
+        QuoteError::UnknownSku("durian".into()),
+        QuoteError::InvalidQuantity { max: 1 },
+    ] {
+        assert_eq!(error.class(), FailureClass::Settled, "{error}");
+        assert!(error.may_have_executed(), "{error}");
+    }
     let cases = [
         (
+            DispatchError::Unavailable,
             StatusCode::SERVICE_UNAVAILABLE,
-            "dispatch_unavailable",
-            Retry::Safe,
+            FailureClass::NotExecuted,
         ),
         (
+            DispatchError::Timeout,
             StatusCode::GATEWAY_TIMEOUT,
-            "dispatch_timeout",
-            Retry::IfIdempotent,
+            FailureClass::Indeterminate,
         ),
         (
+            DispatchError::Interrupted,
             StatusCode::BAD_GATEWAY,
-            "dispatch_interrupted",
-            Retry::IfIdempotent,
+            FailureClass::Indeterminate,
         ),
         (
-            StatusCode::BAD_GATEWAY,
-            "dispatch_reply_undeliverable",
-            Retry::Never,
+            DispatchError::NoRoute,
+            StatusCode::NOT_FOUND,
+            FailureClass::Settled,
         ),
         (
-            StatusCode::BAD_GATEWAY,
-            "dispatch_reply_undecodable",
-            Retry::Never,
-        ),
-        (StatusCode::NOT_FOUND, "dispatch_no_route", Retry::Never),
-        (
+            DispatchError::TooLarge,
             StatusCode::PAYLOAD_TOO_LARGE,
-            "dispatch_too_large",
-            Retry::Never,
-        ),
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "dispatch_encode",
-            Retry::Never,
-        ),
-        (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "dispatch_panic",
-            Retry::Never,
+            FailureClass::Settled,
         ),
     ];
-    for (status, code, retry) in cases {
-        let error = framework(status, code);
+    for (dispatch, status, class) in cases {
+        let error = QuoteError::from(dispatch);
         assert_eq!(
-            (error.code(), error.status(), error.retry()),
-            (code, status, retry)
+            (error.code(), error.status(), error.class()),
+            (dispatch.code(), status, class)
         );
     }
-    assert_eq!(
-        QuoteError::UnknownSku("durian".into()).retry(),
-        Retry::Never
-    );
-    assert_eq!(QuoteError::InvalidQuantity { max: 1 }.retry(), Retry::Never);
 }
 
 async fn attempts_until(idempotent: bool, failure: QuoteError, failures: u32) -> (bool, u32) {
     let calls = AtomicU32::new(0);
-    let result = with_retry(idempotent, || {
-        let call = calls.fetch_add(1, Ordering::SeqCst);
-        let failure = failure.clone();
-        async move {
-            if call < failures {
-                Err(failure)
-            } else {
-                Ok(())
+    let result = CallRetry::new(3)
+        .idempotent(idempotent)
+        .run(|| {
+            let call = calls.fetch_add(1, Ordering::SeqCst);
+            let failure = failure.clone();
+            async move {
+                if call < failures {
+                    Err(failure)
+                } else {
+                    Ok(())
+                }
             }
-        }
-    })
-    .await;
+        })
+        .await;
     let attempts = match &result {
-        Ok((_, attempts)) => *attempts,
-        Err(failure) => failure.attempts,
+        Ok(done) => done.attempts,
+        Err(failed) => failed.attempts,
     };
     assert_eq!(attempts, calls.load(Ordering::SeqCst));
     (result.is_ok(), attempts)
 }
 
 #[tokio::test]
-async fn the_gateway_resends_only_what_the_code_allows() {
-    let unavailable = framework(StatusCode::SERVICE_UNAVAILABLE, "dispatch_unavailable");
-    let timeout = framework(StatusCode::GATEWAY_TIMEOUT, "dispatch_timeout");
+async fn the_gateway_resends_only_what_the_class_allows() {
+    let unavailable = QuoteError::from(DispatchError::Unavailable);
+    let timeout = QuoteError::from(DispatchError::Timeout);
     assert_eq!(
         attempts_until(false, unavailable.clone(), 1).await,
         (true, 2)
@@ -103,10 +86,8 @@ async fn the_gateway_resends_only_what_the_code_allows() {
     assert_eq!(attempts_until(false, unavailable, 5).await, (false, 3));
     assert_eq!(attempts_until(true, timeout.clone(), 1).await, (true, 2));
     assert_eq!(attempts_until(false, timeout, 1).await, (false, 1));
-    assert_eq!(
-        attempts_until(true, QuoteError::UnknownSku("x".into()), 1).await,
-        (false, 1)
-    );
+    let unknown = QuoteError::UnknownSku("x".into());
+    assert_eq!(attempts_until(true, unknown, 1).await, (false, 1));
 }
 
 async fn get(address: std::net::SocketAddr, path: &str) -> (u16, Value) {
@@ -155,7 +136,7 @@ async fn one_process_executes_locally_and_returns_business_errors_unchanged() {
             &unknown["retry"],
             &unknown["attempts"]
         ),
-        (404, &"unknown_sku".into(), &"never".into(), &1.into())
+        (404, &"unknown_sku".into(), &"settled".into(), &1.into())
     );
     let (status, invalid) = get(address, "/quotes/apple/0").await;
     assert_eq!(

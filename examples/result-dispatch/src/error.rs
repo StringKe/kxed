@@ -2,72 +2,63 @@ use kxed::axum::http::StatusCode;
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::prelude::*;
 
-/// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `AppErr` 转来。
+/// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `DispatchError` 转来。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum QuoteError {
     UnknownSku(String),
-    InvalidQuantity {
-        max: u32,
-    },
-    Dispatch {
-        status: u16,
-        code: Option<String>,
-        message: String,
-    },
+    InvalidQuantity { max: u32 },
+    Dispatch(DispatchError),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Retry {
-    /// 函数没有执行，原样重发不会重复副作用。
-    Safe,
-    /// 函数可能已经执行，只有幂等调用可以重发。
-    IfIdempotent,
-    Never,
+impl From<DispatchError> for QuoteError {
+    fn from(error: DispatchError) -> Self {
+        Self::Dispatch(error)
+    }
 }
 
-impl From<AppErr> for QuoteError {
-    fn from(error: AppErr) -> Self {
-        Self::Dispatch {
-            status: error.status().as_u16(),
-            code: error.code().map(str::to_owned),
-            message: error.to_string(),
+impl std::fmt::Display for QuoteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnknownSku(sku) => write!(f, "sku {sku} is not in the catalog"),
+            Self::InvalidQuantity { max } => write!(f, "quantity must be between 1 and {max}"),
+            Self::Dispatch(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for QuoteError {}
+
+/// 业务错误是函数执行后的确定结局，重发得到同一结果；框架错误按 `DispatchError` 自己的分类。
+impl CallFailure for QuoteError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::UnknownSku(_) => "unknown_sku",
+            Self::InvalidQuantity { .. } => "invalid_quantity",
+            Self::Dispatch(error) => error.code(),
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Dispatch(error) => error.class(),
+            Self::UnknownSku(_) | Self::InvalidQuantity { .. } => FailureClass::Settled,
+        }
+    }
+
+    fn may_have_executed(&self) -> bool {
+        match self {
+            Self::Dispatch(error) => error.may_have_executed(),
+            Self::UnknownSku(_) | Self::InvalidQuantity { .. } => true,
         }
     }
 }
 
 impl QuoteError {
-    pub(crate) fn code(&self) -> &str {
-        match self {
-            Self::UnknownSku(_) => "unknown_sku",
-            Self::InvalidQuantity { .. } => "invalid_quantity",
-            Self::Dispatch { code, .. } => code.as_deref().unwrap_or("dispatch_failed"),
-        }
-    }
-
     pub(crate) fn status(&self) -> StatusCode {
         match self {
             Self::UnknownSku(_) => StatusCode::NOT_FOUND,
             Self::InvalidQuantity { .. } => StatusCode::UNPROCESSABLE_ENTITY,
-            Self::Dispatch { status, .. } => {
-                StatusCode::from_u16(*status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
-            }
-        }
-    }
-
-    pub(crate) fn retry(&self) -> Retry {
-        match self.code() {
-            "dispatch_unavailable" => Retry::Safe,
-            "dispatch_timeout" | "dispatch_interrupted" => Retry::IfIdempotent,
-            _ => Retry::Never,
-        }
-    }
-
-    fn message(&self) -> String {
-        match self {
-            Self::UnknownSku(sku) => format!("sku {sku} is not in the catalog"),
-            Self::InvalidQuantity { max } => format!("quantity must be between 1 and {max}"),
-            Self::Dispatch { message, .. } => message.clone(),
+            Self::Dispatch(error) => AppErr::from(*error).status(),
         }
     }
 }
@@ -79,10 +70,10 @@ pub(crate) struct QuoteFailure {
 }
 
 #[derive(Serialize)]
-struct FailureBody<'a> {
-    error: &'a str,
+struct FailureBody {
+    error: &'static str,
     message: String,
-    retry: Retry,
+    retry: FailureClass,
     attempts: u32,
 }
 
@@ -90,8 +81,8 @@ impl IntoResponse for QuoteFailure {
     fn into_response(self) -> Response {
         let body = FailureBody {
             error: self.error.code(),
-            message: self.error.message(),
-            retry: self.error.retry(),
+            message: self.error.to_string(),
+            retry: self.error.class(),
             attempts: self.attempts,
         };
         (self.error.status(), Json(body)).into_response()

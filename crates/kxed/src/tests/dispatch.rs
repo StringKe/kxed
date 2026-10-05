@@ -6,8 +6,9 @@ pub(super) enum StructuredDispatchError {
     Transport { status: u16, message: String },
 }
 
-impl From<AppErr> for StructuredDispatchError {
-    fn from(error: AppErr) -> Self {
+impl From<DispatchError> for StructuredDispatchError {
+    fn from(error: DispatchError) -> Self {
+        let error = AppErr::from(error);
         Self::Transport {
             status: error.status().as_u16(),
             message: error.to_string(),
@@ -257,7 +258,7 @@ async fn dispatch_from_a_context_without_an_operational_runtime_is_unavailable()
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let unavailable = Err(StructuredDispatchError::Transport {
         status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
-        message: "dispatch closed".to_owned(),
+        message: "dispatch unavailable".to_owned(),
     });
     let detached = AppCtx::new(crate::plugin::AppState::default());
     assert_eq!(mapped_dispatch(&detached, 1).await, unavailable);

@@ -41,10 +41,10 @@ pub use kxed_core::access;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{
-    config_schema_error, Authenticated, CallFailure, ConfigError, ConfigLoader, ConfigRepository,
-    ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, Guard, GuardName,
-    GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError, RequestContext, Secret,
-    SecretString, WsRoutes,
+    config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
+    ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, FailureClass,
+    Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
+    RequestContext, Secret, SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -102,7 +102,7 @@ use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
 /// 以调用方 `&AppCtx` 加业务参数调用被标注的 `async fn` 就是一次 dispatch：`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；handler 声明的 `AppCtx` 由执行进程注入，不带调用方身份。
 /// # Errors
-/// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+/// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
 /// ```no_run
 /// use kxed::axum::http::StatusCode;
 /// use kxed::prelude::*;
@@ -110,12 +110,11 @@ pub use kxed_fabric::{Reject, Uid};
 /// #[derive(Serialize, Deserialize)]
 /// enum ReviewError {
 ///     Blocked(String),
-///     #[serde(skip)]
-///     Dispatch(AppErr),
+///     Dispatch(DispatchError),
 /// }
 ///
-/// impl From<AppErr> for ReviewError {
-///     fn from(error: AppErr) -> Self {
+/// impl From<DispatchError> for ReviewError {
+///     fn from(error: DispatchError) -> Self {
 ///         Self::Dispatch(error)
 ///     }
 /// }
@@ -131,7 +130,7 @@ pub use kxed_fabric::{Reject, Uid};
 /// async fn check(ctx: &AppCtx, text: String) -> Result<usize, AppErr> {
 ///     review(ctx, text).await.map_err(|error| match error {
 ///         ReviewError::Blocked(word) => AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, format!("text contains {word}")).with_code("text_blocked"),
-///         ReviewError::Dispatch(error) => error,
+///         ReviewError::Dispatch(error) => AppErr::from(error),
 ///     })
 /// }
 /// # fn main() {}
@@ -221,12 +220,12 @@ pub(crate) use events::{
 };
 pub(crate) use jobs::check_kind_collision;
 #[cfg(test)]
-pub(crate) use mailbox::app_error_from_ask;
+pub(crate) use mailbox::dispatch_error_from_ask;
 pub use mailbox::{
     dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_reply_undecodable,
-    dispatch_request, dispatch_request_bytes, dispatch_route, DispatchCall, DispatchFut,
-    DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest, DispatchRoute,
+    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request, dispatch_request_bytes,
+    dispatch_route, DispatchCall, DispatchError, DispatchFut, DispatchReg, DispatchRemoteError,
+    DispatchReply, DispatchRequest, DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub(crate) use outbound::datagram::{

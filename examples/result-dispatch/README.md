@@ -32,32 +32,42 @@ pub(crate) async fn quote(sku: String, quantity: u32) -> Result<Quote, QuoteErro
 
 ### 2. 定义错误类型
 
-返回值必须是 `Result<T, E>`，`E` 还要实现 `From<AppErr>`。错误有两个来源：
+返回值必须是 `Result<T, E>`，`E` 还要实现 `From<DispatchError>`。错误有两个来源：
 
 - 业务错误：函数自己返回的 `Err(E)`，由执行进程原样送回，调用方拿到的是同一个枚举值，不会变成字符串。
-- 框架错误：选路、传输、超时这类失败，框架先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+- 框架错误：选路、传输、超时这类失败，框架产生 `DispatchError`，再经 `From<DispatchError>` 转成 `E`。`E = AppErr` 时直接得到带 code 的 HTTP 错误。
 
-`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch { status, code, message }` 保存框架错误。框架错误一律带 code，业务错误没有框架 code，调用方据此区分两者。
+`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，并实现 `CallFailure`：业务错误是 `Settled`，框架错误沿用 `DispatchError` 自己的分类。
 
-### 3. 按 code 判断能否重发
+### 3. 按分类重发
 
-| code | HTTP 状态 | 函数是否执行过 | 本示例的判断 |
+`CallFailure::class()` 返回三种 `FailureClass`：
+
+| 分类 | 含义 | `CallRetry` 的处理 |
+| --- | --- | --- |
+| `not_executed` | 函数确定没有执行 | 退避后重发 |
+| `indeterminate` | 函数可能已执行，结果未知 | 只在 `idempotent(true)` 时重发 |
+| `settled` | 结局已定，重发得到同样结果 | 不重发 |
+
+| `DispatchError` | code | HTTP 状态 | 分类 |
 | --- | --- | --- | --- |
-| `dispatch_unavailable` | 503 | 没有执行（目标繁忙、关闭、失联，或版本不符被拒收） | `safe`：可以退避后重发 |
-| `dispatch_timeout` | 504 | 可能已执行 | `if_idempotent`：只有幂等调用可以重发 |
-| `dispatch_interrupted` | 502 | 可能已执行 | `if_idempotent` |
-| `dispatch_reply_undeliverable` | 502 | 已执行，应答超过 64 KiB 帧上限 | `never`：重发会再执行一次，应答同样过大 |
-| `dispatch_reply_undecodable` | 502 | 已执行，应答解不开 | `never`：通常是两端部署了不兼容的返回类型 |
-| `dispatch_no_route` | 404 | 没有执行，集群里没有可执行的进程 | `never`：先修正部署 |
-| `dispatch_too_large` | 413 | 没有执行，参数超过帧上限 | `never` |
-| `dispatch_encode` | 500 | 参数或应答无法编码 | `never` |
-| `dispatch_panic`、`dispatch_failed` | 500 | 函数 panic 或执行侧出错 | `never` |
+| `Unavailable` | `dispatch_unavailable` | 503 | `not_executed`（目标繁忙、关闭、失联，或版本不符被拒收） |
+| `Timeout` | `dispatch_timeout` | 504 | `indeterminate` |
+| `Interrupted` | `dispatch_interrupted` | 502 | `indeterminate` |
+| `ReplyUndeliverable` | `dispatch_reply_undeliverable` | 502 | `indeterminate`（已执行，应答超过 64 KiB 帧上限） |
+| `ReplyUndecodable` | `dispatch_reply_undecodable` | 502 | `indeterminate`（已执行，应答解不开，通常是两端返回类型不兼容） |
+| `ReplyEncode` | `dispatch_reply_encode` | 500 | `indeterminate`（已执行，应答无法编码） |
+| `Panic`、`Failed` | `dispatch_panic`、`dispatch_failed` | 500 | `indeterminate` |
+| `NoRoute` | `dispatch_no_route` | 404 | `settled`（集群里没有可执行的进程，先修正部署） |
+| `TooLarge` | `dispatch_too_large` | 413 | `settled`（参数超过帧上限） |
+| `Encode`、`Decode` | `dispatch_encode`、`dispatch_decode` | 500 | `settled`（参数无法编码或执行侧解不开） |
+| `NotRegistered` | `dispatch_not_registered` | 500 | `settled` |
 
-`src/main.rs` 的 `with_retry` 按这张表重发，最多 3 次，每次多等 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数调用 `with_retry(false, ...)`，超时后不重发，改为查询业务状态确认结果。
+`src/main.rs` 的 `QUOTE_RETRY` 是 `CallRetry::new(3).backoff(100ms).idempotent(true)`：最多 3 次，第 n 次失败后等 n × 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数不设 `idempotent(true)`，结果未知时不重发，改为查询业务状态确认结果。
 
 ### 4. 返回 HTTP 响应
 
-失败时网关返回 JSON：`error` 是 code，`retry` 是上表的判断，`attempts` 是实际调用次数。业务错误映射到自己的状态码：`unknown_sku` 为 404，`invalid_quantity` 为 422。
+失败时网关返回 JSON：`error` 是 code，`retry` 是上表的分类，`attempts` 是实际调用次数。业务错误映射到自己的状态码：`unknown_sku` 为 404，`invalid_quantity` 为 422。
 
 ## 运行
 
@@ -95,7 +105,7 @@ curl http://127.0.0.1:8080/quotes/apple/3
 ```
 
 ```json
-{"error":"dispatch_no_route","message":"dispatch route was not found","retry":"never","attempts":1}
+{"error":"dispatch_no_route","message":"dispatch route was not found","retry":"settled","attempts":1}
 ```
 
 worker：
@@ -119,8 +129,8 @@ curl http://127.0.0.1:8080/quotes/apple/0
 
 ```json
 {"quote":{"sku":"apple","quantity":3,"total_cents":360,"executed_by":51735},"gateway_pid":51728,"attempts":1}
-{"error":"unknown_sku","message":"sku durian is not in the catalog","retry":"never","attempts":1}
-{"error":"invalid_quantity","message":"quantity must be between 1 and 1000","retry":"never","attempts":1}
+{"error":"unknown_sku","message":"sku durian is not in the catalog","retry":"settled","attempts":1}
+{"error":"invalid_quantity","message":"quantity must be between 1 and 1000","retry":"settled","attempts":1}
 ```
 
 后两条是 worker 返回的业务错误，跨进程后仍是原来的枚举值。停掉 worker 后，网关再次返回 `dispatch_no_route`。
@@ -133,4 +143,4 @@ curl http://127.0.0.1:8080/quotes/apple/0
 cargo test --locked -p kxed-example-result-dispatch
 ```
 
-单元测试覆盖 code 到重发判断的映射、重发次数，以及单进程下的本机执行和业务错误。`tests/cluster.rs` 启动网关与 worker 两个真实进程，验证报价在 worker 执行、业务错误跨进程原样返回、worker 缺席时返回 `dispatch_no_route`。
+单元测试覆盖错误到分类的映射、`CallRetry` 的重发次数，以及单进程下的本机执行和业务错误。`tests/cluster.rs` 启动网关与 worker 两个真实进程，验证报价在 worker 执行、业务错误跨进程原样返回且不重发、worker 缺席时返回 `settled` 的 `dispatch_no_route`。

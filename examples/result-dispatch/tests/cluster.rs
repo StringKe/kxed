@@ -1,4 +1,5 @@
-//! 两个真实进程：网关关闭执行资格，报价只能在 worker 上执行；worker 缺席时网关得到 `dispatch_no_route`。
+//! 两个真实进程：网关关闭执行资格，报价只能在 worker 上执行；业务错误跨进程原样返回、不重发，
+//! worker 缺席时网关得到 `Settled` 的 `dispatch_no_route`，同样只调用一次。
 #![cfg(unix)]
 
 use kxed::serde_json::Value;
@@ -105,8 +106,18 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
 
     let alone = get(gateway.http, "/quotes/apple/3").expect("quote without a worker");
     assert_eq!(
-        (alone.0, &alone.1["error"], &alone.1["retry"]),
-        (404, &"dispatch_no_route".into(), &"never".into())
+        (
+            alone.0,
+            &alone.1["error"],
+            &alone.1["retry"],
+            &alone.1["attempts"]
+        ),
+        (
+            404,
+            &"dispatch_no_route".into(),
+            &"settled".into(),
+            &1.into()
+        )
     );
 
     let worker = spawn(dir.path(), "worker", worker_gossip, gateway_gossip, true);
@@ -117,13 +128,21 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
 
     let unknown = get(gateway.http, "/quotes/durian/1").expect("unknown sku");
     assert_eq!(
-        (unknown.0, &unknown.1["error"], &unknown.1["attempts"]),
-        (404, &"unknown_sku".into(), &1.into())
+        (
+            unknown.0,
+            &unknown.1["error"],
+            &unknown.1["retry"],
+            &unknown.1["attempts"]
+        ),
+        (404, &"unknown_sku".into(), &"settled".into(), &1.into())
     );
 
     drop(worker);
     let gone = wait_until(&mut gateway, "/quotes/apple/3", |_, body| {
         body["error"] == "dispatch_no_route"
     });
-    assert_eq!(gone["retry"], "never");
+    assert_eq!(
+        (&gone["retry"], &gone["attempts"]),
+        (&"settled".into(), &1.into())
+    );
 }

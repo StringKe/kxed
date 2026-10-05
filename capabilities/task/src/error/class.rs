@@ -1,10 +1,20 @@
 use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
 use crate::storage::TaskStoreError;
 use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId};
-use kxed_core::CallFailure;
+use kxed_core::{CallFailure, FailureClass};
 
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
 pub(super) const INTERNAL: &str = "task_internal";
+
+fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
+    if retryable {
+        FailureClass::NotExecuted
+    } else if may_have_executed {
+        FailureClass::Indeterminate
+    } else {
+        FailureClass::Settled
+    }
+}
 
 fn storage_code(error: &TaskStoreError) -> &'static str {
     match error {
@@ -58,12 +68,11 @@ impl CallFailure for TaskSubmitError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        TaskSubmitError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        TaskSubmitError::may_have_executed(self)
+    fn class(&self) -> FailureClass {
+        classify(
+            TaskSubmitError::is_retryable(self),
+            TaskSubmitError::may_have_executed(self),
+        )
     }
 }
 
@@ -87,12 +96,11 @@ impl CallFailure for TaskStatusError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        TaskStatusError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            TaskStatusError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -118,16 +126,13 @@ impl CallFailure for TaskControlError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        TaskControlError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        match self {
+    fn class(&self) -> FailureClass {
+        let may_have_executed = match self {
             Self::Timeout => true,
             Self::Storage(error) => error.may_have_committed(),
             _ => false,
-        }
+        };
+        classify(TaskControlError::is_retryable(self), may_have_executed)
     }
 }
 
@@ -152,12 +157,11 @@ impl CallFailure for ResultReadError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        ResultReadError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            ResultReadError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -183,12 +187,11 @@ impl CallFailure for TaskLookupError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        TaskLookupError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            TaskLookupError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -215,12 +218,11 @@ impl CallFailure for CronScheduleError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        CronScheduleError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            CronScheduleError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -238,12 +240,11 @@ impl CallFailure for CronLookupError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        CronLookupError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            CronLookupError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -265,12 +266,11 @@ impl CallFailure for CronControlError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        CronControlError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            CronControlError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -294,12 +294,11 @@ impl CallFailure for CronReadError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        CronReadError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
+    fn class(&self) -> FailureClass {
+        classify(
+            CronReadError::is_retryable(self),
+            matches!(self, Self::Storage(error) if error.may_have_committed()),
+        )
     }
 }
 
@@ -334,5 +333,19 @@ mod tests {
         assert!(TaskSubmitError::ResultsFull.is_retryable());
         assert!(!TaskSubmitError::ResultsFull.may_have_executed());
         assert!(!TaskSubmitError::TooLarge.is_retryable());
+    }
+
+    #[test]
+    fn storage_failures_map_to_their_failure_class() {
+        use kxed_core::{CallFailure, FailureClass};
+        let overloaded = TaskSubmitError::Storage(TaskStoreError::Overloaded);
+        assert_eq!(CallFailure::class(&overloaded), FailureClass::NotExecuted);
+        let unknown =
+            TaskSubmitError::Storage(TaskStoreError::CommitUnknown(TaskId::from_bytes([1; 16])));
+        assert_eq!(CallFailure::class(&unknown), FailureClass::Indeterminate);
+        assert_eq!(
+            CallFailure::class(&TaskSubmitError::TooLarge),
+            FailureClass::Settled
+        );
     }
 }

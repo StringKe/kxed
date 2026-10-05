@@ -1,134 +1,208 @@
 use super::dispatch_wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
-use crate::{AppErr, AskErr, AskHandlerError, Reject};
+use crate::{AppErr, AskErr, AskHandlerError, CallFailure, Reject};
 use axum::http::StatusCode;
+use kxed_core::{app_err_of, FailureClass};
+use serde::{Deserialize, Serialize};
 
-/// 框架产生的 dispatch 错误一律带 code，业务 `AppErr` 不带 code 或自带 code，调用方据此区分两者。
-pub(super) fn dispatch_failure(
-    status: StatusCode,
-    message: impl Into<String>,
-    code: &'static str,
-) -> AppErr {
-    AppErr::new(status, message).with_code(code)
+/// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。
+/// 错误类型 `E` 需要 `From<DispatchError>`，`E = AppErr` 时按 [`From<DispatchError> for AppErr`] 得到带 code 的 HTTP 错误。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DispatchError {
+    /// 没有可用的执行进程（繁忙、停机、对端离开或版本不符），调用确定没有执行。
+    Unavailable,
+    NoRoute,
+    TooLarge,
+    /// 参数无法用 postcard 编码。
+    Encode,
+    /// 执行侧解不开参数，在 handler 之前拒绝。
+    Decode,
+    NotRegistered,
+    Timeout,
+    Interrupted,
+    ReplyUndeliverable,
+    ReplyUndecodable,
+    /// handler 已返回，但应答无法编码。
+    ReplyEncode,
+    Panic,
+    /// 执行侧在 handler 之外失败。
+    Failed,
 }
 
-#[doc(hidden)]
-pub fn dispatch_error_from_reject(reject: Reject) -> AppErr {
-    let unavailable = |message: &'static str| {
-        dispatch_failure(
-            StatusCode::SERVICE_UNAVAILABLE,
-            message,
-            "dispatch_unavailable",
-        )
-    };
-    match reject {
-        Reject::Busy => unavailable("dispatch busy"),
-        Reject::Closed => unavailable("dispatch closed"),
-        Reject::PeerDead => unavailable("dispatch peer is unavailable"),
-        Reject::NoRoute => dispatch_failure(
-            StatusCode::NOT_FOUND,
-            "dispatch route was not found",
-            "dispatch_no_route",
-        ),
-        Reject::TooLarge => dispatch_failure(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "dispatch payload is too large",
-            "dispatch_too_large",
-        ),
-        Reject::Encode => dispatch_failure(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "dispatch payload cannot be encoded",
-            "dispatch_encode",
-        ),
-        _ => unavailable("dispatch rejected"),
+impl DispatchError {
+    fn status(self) -> StatusCode {
+        match self {
+            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NoRoute => StatusCode::NOT_FOUND,
+            Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
+            Self::Interrupted | Self::ReplyUndeliverable | Self::ReplyUndecodable => {
+                StatusCode::BAD_GATEWAY
+            }
+            Self::Encode
+            | Self::Decode
+            | Self::NotRegistered
+            | Self::ReplyEncode
+            | Self::Panic
+            | Self::Failed => StatusCode::INTERNAL_SERVER_ERROR,
+        }
     }
 }
 
-pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
+impl std::fmt::Display for DispatchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Unavailable => "dispatch unavailable",
+            Self::NoRoute => "dispatch route was not found",
+            Self::TooLarge => "dispatch payload is too large",
+            Self::Encode => "dispatch argument encode",
+            Self::Decode => "dispatch argument decode",
+            Self::NotRegistered => "no dispatch handler",
+            Self::Timeout => "dispatch timed out",
+            Self::Interrupted => "dispatch was interrupted before a reply arrived",
+            Self::ReplyUndeliverable => "dispatch reply undeliverable",
+            Self::ReplyUndecodable => "dispatch reply undecodable",
+            Self::ReplyEncode => "dispatch reply encode",
+            Self::Panic => "dispatch handler panicked",
+            Self::Failed => "dispatch handler failed",
+        })
+    }
+}
+
+impl std::error::Error for DispatchError {}
+
+impl CallFailure for DispatchError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Unavailable => "dispatch_unavailable",
+            Self::NoRoute => "dispatch_no_route",
+            Self::TooLarge => "dispatch_too_large",
+            Self::Encode => "dispatch_encode",
+            Self::Decode => "dispatch_decode",
+            Self::NotRegistered => "dispatch_not_registered",
+            Self::Timeout => "dispatch_timeout",
+            Self::Interrupted => "dispatch_interrupted",
+            Self::ReplyUndeliverable => "dispatch_reply_undeliverable",
+            Self::ReplyUndecodable => "dispatch_reply_undecodable",
+            Self::ReplyEncode => "dispatch_reply_encode",
+            Self::Panic => "dispatch_panic",
+            Self::Failed => "dispatch_failed",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Unavailable => FailureClass::NotExecuted,
+            Self::NoRoute | Self::TooLarge | Self::Encode | Self::Decode | Self::NotRegistered => {
+                FailureClass::Settled
+            }
+            Self::Timeout
+            | Self::Interrupted
+            | Self::ReplyUndeliverable
+            | Self::ReplyUndecodable
+            | Self::ReplyEncode
+            | Self::Panic
+            | Self::Failed => FailureClass::Indeterminate,
+        }
+    }
+}
+
+impl From<DispatchError> for AppErr {
+    fn from(error: DispatchError) -> Self {
+        app_err_of(&error, error.status())
+    }
+}
+
+#[doc(hidden)]
+pub fn dispatch_error_from_reject(reject: Reject) -> DispatchError {
+    match reject {
+        Reject::NoRoute => DispatchError::NoRoute,
+        Reject::TooLarge => DispatchError::TooLarge,
+        Reject::Encode => DispatchError::Encode,
+        _ => DispatchError::Unavailable,
+    }
+}
+
+pub(crate) fn dispatch_error_from_ask(error: AskErr) -> DispatchError {
     match error {
-        AskErr::Busy => dispatch_error_from_reject(Reject::Busy),
-        AskErr::Overloaded => dispatch_failure(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "dispatch overloaded",
-            "dispatch_unavailable",
-        ),
-        AskErr::Closed => dispatch_error_from_reject(Reject::Closed),
-        AskErr::PeerDead => dispatch_error_from_reject(Reject::PeerDead),
-        AskErr::NoRoute => dispatch_error_from_reject(Reject::NoRoute),
+        AskErr::Busy | AskErr::Overloaded | AskErr::Closed | AskErr::PeerDead => {
+            DispatchError::Unavailable
+        }
+        AskErr::NoRoute => DispatchError::NoRoute,
         // 请求帧在发出前已按帧上限判定，Ask 返回的 TooLarge 只可能来自 handler 执行后的应答。
-        AskErr::TooLarge => dispatch_reply_undeliverable(),
-        AskErr::Timeout => dispatch_timeout_error(),
-        // 与超时同级：请求可能已被对端执行，HTTP 语义上同样是网关层无法确认结果。
-        AskErr::Interrupted => dispatch_failure(
-            StatusCode::BAD_GATEWAY,
-            "dispatch was interrupted before a reply arrived",
-            "dispatch_interrupted",
-        ),
+        AskErr::TooLarge => DispatchError::ReplyUndeliverable,
+        AskErr::Timeout => DispatchError::Timeout,
+        AskErr::Interrupted => DispatchError::Interrupted,
         // 对端在 handler 之前拒绝，调用未执行，可以安全重试。
-        AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => dispatch_failure(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "dispatch schema mismatch",
-            "dispatch_unavailable",
-        ),
+        AskErr::Handler(bytes) if bytes.as_ref() == SCHEMA_MISMATCH_PAYLOAD => {
+            DispatchError::Unavailable
+        }
         AskErr::Handler(bytes) if bytes.as_ref() == DISPATCH_TIMEOUT_PAYLOAD => {
-            dispatch_timeout_error()
+            DispatchError::Timeout
         }
         AskErr::Handler(bytes) => handler_failure(&bytes),
     }
 }
 
 /// 执行侧在 handler 之外失败（应答编码等）时回的文本；业务错误走 `DispatchReply::BusinessErr`，不经过这里。
-fn handler_failure(bytes: &[u8]) -> AppErr {
-    let code = if bytes == b"dispatch reply encode" {
-        "dispatch_encode"
-    } else {
-        "dispatch_failed"
-    };
-    dispatch_failure(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        String::from_utf8_lossy(bytes),
-        code,
-    )
+fn handler_failure(bytes: &[u8]) -> DispatchError {
+    match bytes {
+        b"dispatch reply encode" => return DispatchError::ReplyEncode,
+        b"decode" => return DispatchError::Decode,
+        _ => {}
+    }
+    tracing::warn!(detail = %String::from_utf8_lossy(bytes), "dispatch failed outside the handler");
+    DispatchError::Failed
 }
 
-pub(super) fn dispatch_timeout_error() -> AppErr {
-    dispatch_failure(
-        StatusCode::GATEWAY_TIMEOUT,
-        "dispatch timed out",
-        "dispatch_timeout",
-    )
-}
-
-pub(super) fn dispatch_panic_error() -> AppErr {
-    dispatch_failure(
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "dispatch handler panicked",
-        "dispatch_panic",
-    )
-}
-
-/// handler 已执行、应答超出帧上限：与请求侧的 413 分开，调用方不会把它当成未执行而缩小参数重发。
-fn dispatch_reply_undeliverable() -> AppErr {
-    dispatch_failure(
-        StatusCode::BAD_GATEWAY,
-        "dispatch reply undeliverable",
-        "dispatch_reply_undeliverable",
-    )
-}
-
-/// 应答已从对端返回但解不开：handler 已经执行，与应答送不回同为网关错误，调用方不应盲目重试。
-#[doc(hidden)]
-pub fn dispatch_reply_undecodable() -> AppErr {
-    dispatch_failure(
-        StatusCode::BAD_GATEWAY,
-        "dispatch reply undecodable",
-        "dispatch_reply_undecodable",
-    )
-}
-
-/// 与远端 `AskErr::Handler` 经 `app_error_from_ask` 得到的错误相同。
-pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
+/// 与远端 `AskErr::Handler` 经 `dispatch_error_from_ask` 得到的错误相同。
+pub(super) fn local_handler_error(error: AskHandlerError) -> DispatchError {
     match error {
         AskHandlerError::Handler(bytes) => handler_failure(&bytes),
-        AskHandlerError::TooLarge => dispatch_reply_undeliverable(),
+        AskHandlerError::TooLarge => DispatchError::ReplyUndeliverable,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// HTTP 状态、code 与重发分类是同一张表，任一列漂移都会让调用方误判是否可以重发。
+    #[test]
+    fn every_dispatch_error_maps_to_one_status_code_and_class() {
+        use DispatchError::*;
+        use FailureClass::*;
+        let table = [
+            (Unavailable, 503, "dispatch_unavailable", NotExecuted),
+            (NoRoute, 404, "dispatch_no_route", Settled),
+            (TooLarge, 413, "dispatch_too_large", Settled),
+            (Encode, 500, "dispatch_encode", Settled),
+            (Decode, 500, "dispatch_decode", Settled),
+            (NotRegistered, 500, "dispatch_not_registered", Settled),
+            (Timeout, 504, "dispatch_timeout", Indeterminate),
+            (Interrupted, 502, "dispatch_interrupted", Indeterminate),
+            (
+                ReplyUndeliverable,
+                502,
+                "dispatch_reply_undeliverable",
+                Indeterminate,
+            ),
+            (
+                ReplyUndecodable,
+                502,
+                "dispatch_reply_undecodable",
+                Indeterminate,
+            ),
+            (ReplyEncode, 500, "dispatch_reply_encode", Indeterminate),
+            (Panic, 500, "dispatch_panic", Indeterminate),
+            (Failed, 500, "dispatch_failed", Indeterminate),
+        ];
+        for (error, status, code, class) in table {
+            let app = AppErr::from(error);
+            assert_eq!(app.status().as_u16(), status, "{error:?}");
+            assert_eq!(app.code(), Some(code), "{error:?}");
+            assert_eq!(app.to_string(), error.to_string(), "{error:?}");
+            assert_eq!(error.class(), class, "{error:?}");
+            assert_eq!(error.is_retryable(), status == 503, "{error:?}");
+        }
     }
 }

@@ -45,7 +45,7 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
     running.shutdown().await.unwrap();
 
     assert_eq!(effects, 0);
-    assert_eq!(result.unwrap_err().status().as_u16(), 504);
+    assert_eq!(result.unwrap_err(), kxed::DispatchError::Timeout);
 }
 
 #[tokio::test]

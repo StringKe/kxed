@@ -140,8 +140,8 @@ async fn a_dispatch_timing_out_with_a_panicking_drop_answers_gateway_timeout() {
 
     let error = executed.expect_err("the handler never answers");
     assert_eq!(
-        crate::mailbox::app_error_from_ask(error).status(),
-        StatusCode::GATEWAY_TIMEOUT
+        crate::mailbox::dispatch_error_from_ask(error),
+        DispatchError::Timeout
     );
     assert_eq!(
         in_process,

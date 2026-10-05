@@ -1,5 +1,5 @@
 use super::{ResidentCallError, ResidentError};
-use kxed_core::{app_err_of, AppErr, CallFailure, StatusCode};
+use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::convert::Infallible;
 use std::fmt::{Debug, Display};
 
@@ -22,8 +22,17 @@ impl<E: Debug + Display> CallFailure for ResidentCallError<E> {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        ResidentCallError::is_retryable(self)
+    /// 业务错误已执行且结局已定，是 `Settled`；`may_have_executed` 仍为 true。
+    fn class(&self) -> FailureClass {
+        if ResidentCallError::is_retryable(self) {
+            FailureClass::NotExecuted
+        } else if matches!(self, Self::Business(_)) {
+            FailureClass::Settled
+        } else if ResidentCallError::may_have_executed(self) {
+            FailureClass::Indeterminate
+        } else {
+            FailureClass::Settled
+        }
     }
 
     fn may_have_executed(&self) -> bool {
@@ -41,12 +50,12 @@ impl CallFailure for ResidentError {
         }
     }
 
-    fn is_retryable(&self) -> bool {
-        ResidentError::is_retryable(self)
-    }
-
-    fn may_have_executed(&self) -> bool {
-        false
+    fn class(&self) -> FailureClass {
+        if ResidentError::is_retryable(self) {
+            FailureClass::NotExecuted
+        } else {
+            FailureClass::Settled
+        }
     }
 }
 

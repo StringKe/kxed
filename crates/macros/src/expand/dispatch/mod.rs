@@ -171,7 +171,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 Ok(b) => match #kxed::postcard_from::<#kxed::DispatchReply<_, _>>(&b) {
                     Some(#kxed::DispatchReply::Ok(value)) => Ok(value),
                     Some(#kxed::DispatchReply::BusinessErr(error)) => Err(error),
-                    None => Err(::std::convert::From::from(#kxed::dispatch_reply_undecodable())),
+                    None => Err(::std::convert::From::from(#kxed::DispatchError::ReplyUndecodable)),
                 },
                 Err(e) => Err(::std::convert::From::from(e)),
             }

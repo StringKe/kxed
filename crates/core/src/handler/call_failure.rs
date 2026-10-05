@@ -1,18 +1,38 @@
 use crate::handler::AppErr;
 use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
 
-/// 跨能力出站调用的失败分类。Task、Event、Resident 与 Fabric 投递各自的错误实现它，
+/// 一次失败调用对重发的含义，[`CallRetry`](crate::CallRetry) 只按它决定是否重发。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailureClass {
+    /// 确定没有执行，原样重发可能成功。
+    NotExecuted,
+    /// 可能已经执行、结果未知；只有幂等的调用才能重发。
+    Indeterminate,
+    /// 结局已定（业务错误或永久拒绝），重发得到同样的结果。
+    Settled,
+}
+
+/// 跨能力出站调用的失败分类。Task、Event、Resident、dispatch 与 Fabric 投递各自的错误实现它，
 /// HTTP 映射与重试判断因此只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
 /// 可能已执行的不得是 503，调用方不能凭状态码盲目重发。
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
     fn code(&self) -> &'static str;
 
-    /// 确定没有执行，原样重发可能成功。
-    fn is_retryable(&self) -> bool;
+    fn class(&self) -> FailureClass;
 
-    /// 无法证明没有执行，副作用可能已提交。与 [`Self::is_retryable`] 不会同时为 true。
-    fn may_have_executed(&self) -> bool;
+    /// 确定没有执行，原样重发可能成功。
+    fn is_retryable(&self) -> bool {
+        self.class() == FailureClass::NotExecuted
+    }
+
+    /// 无法证明没有执行，副作用可能已提交。与 [`Self::is_retryable`] 不会同时为 true；
+    /// 已执行的业务错误是 `Settled` 且这里为 true，实现方覆盖默认值。
+    fn may_have_executed(&self) -> bool {
+        self.class() == FailureClass::Indeterminate
+    }
 }
 
 /// 按分类给出 HTTP 状态：可重试的固定 503，其余用调用方给的状态。

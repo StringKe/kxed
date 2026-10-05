@@ -1,7 +1,7 @@
-use super::dispatch::{dispatch_error_from_reject, local_handler_error, DispatchRoute};
+use super::dispatch::{local_handler_error, DispatchError, DispatchRoute};
 use super::dispatch_guard::run_local_until;
 use super::dispatch_wire::{encode_argument_into, encode_reply_into, varint_len, DispatchReply};
-use crate::{AppErr, AskHandlerError, Bytes, Reject};
+use crate::{AskHandlerError, Bytes};
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -31,7 +31,7 @@ pub fn dispatch_local_until<A, T, E, F, Fut>(
 where
     A: Serialize + DeserializeOwned,
     T: Serialize + DeserializeOwned,
-    E: Serialize + DeserializeOwned + From<AppErr>,
+    E: Serialize + DeserializeOwned + From<DispatchError>,
     F: FnOnce(A) -> Fut,
     Fut: Future<Output = std::result::Result<T, E>>,
 {
@@ -53,10 +53,10 @@ where
             Ok(Ok(reply)) => match decode_recycled::<DispatchReply<T, E>>(reply) {
                 Some(DispatchReply::Ok(value)) => Ok(value),
                 Some(DispatchReply::BusinessErr(error)) => Err(error),
-                None => Err(E::from(crate::dispatch_reply_undecodable())),
+                None => Err(E::from(DispatchError::ReplyUndecodable)),
             },
             Ok(Err(error)) => Err(E::from(local_handler_error(error))),
-            Err(error) => Err(E::from(error.into_app())),
+            Err(error) => Err(E::from(error.into_dispatch())),
         }
     }
 }
@@ -67,12 +67,12 @@ fn local_request_payload<A: Serialize + ?Sized>(
     identity: &'static str,
     version: u32,
     args: &A,
-) -> std::result::Result<(Vec<u8>, Actor), AppErr> {
+) -> std::result::Result<(Vec<u8>, Actor), DispatchError> {
     let payload = encode_argument_into(identity, args, take_buffer())?;
     let actor = current_actor();
     if envelope_len(identity, version, payload.len(), &actor) > kxed_fabric::MAX_PAYLOAD {
         recycle(payload);
-        return Err(dispatch_error_from_reject(Reject::TooLarge));
+        return Err(DispatchError::TooLarge);
     }
     Ok((payload, actor))
 }
