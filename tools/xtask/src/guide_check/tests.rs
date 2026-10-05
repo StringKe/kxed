@@ -194,10 +194,12 @@ fn both_repository_guides_parse_into_complete_projects() {
         names,
         [
             "Cargo.toml",
+            "config/auth.toml",
             "config/database.toml",
             "config/search.toml",
             "config/server.toml",
             "src/archive.rs",
+            "src/auth.rs",
             "src/jobs.rs",
             "src/main.rs",
             "src/review.rs",
@@ -233,6 +235,7 @@ fn repository_guide_verifications_run_on_the_first_complete_project_after_them()
             (at("6. Resident：有状态房间"), vec![6]),
             (at("7. 配置"), vec![7, 8]),
             (at("10. Search：全文检索"), vec![9, 10]),
+            (at("11. 认证：登录与受保护路由"), vec![11]),
         ]
     );
     let fly = std::fs::read_to_string(root.join("docs/FLY-GUIDE.md")).unwrap();

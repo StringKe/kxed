@@ -1,7 +1,7 @@
 //! 按教程一节的验证步骤运行构建好的 binary：启动、等就绪、执行命令并比对输出、停掉指定进程，
 //! 节末逐个 SIGTERM 并要求干净退出。没有 `bash run` 的节按教程开头的约定先用零配置 `cargo run` 起一个进程。
 
-use super::address::{port_of, PortMap, DEFAULT_ENV};
+use super::address::{launch_env, port_of, PortMap};
 use super::expect;
 use super::script::Step;
 use crate::protocol::http::request_to;
@@ -9,7 +9,6 @@ use crate::protocol::ws_client::WsClient;
 use crate::support::failure_log_tail;
 use crate::support::process::{ensure_running, stop_cleanly, ChildGuard};
 use anyhow::{bail, Context, Result};
-use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -80,11 +79,7 @@ pub(super) fn run(section: &Section<'_>, steps: &[Step]) -> Result<()> {
 impl Runner<'_> {
     /// 与已有进程同一 HTTP 地址的新进程是「改了配置重启」，先停掉旧进程。
     fn start(&mut self, line: usize, env: &[(String, String)]) -> Result<()> {
-        let mut merged: BTreeMap<String, String> = DEFAULT_ENV
-            .iter()
-            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-            .collect();
-        merged.extend(env.iter().cloned());
+        let merged = launch_env(env)?;
         let http = port_of(&merged["KXED__SERVER__HTTP__BIND"])?;
         self.stop_if_running(http)?;
         let log = self

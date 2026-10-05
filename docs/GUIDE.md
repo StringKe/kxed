@@ -6,7 +6,7 @@
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
 
-第 1 到第 10 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1` 的 `8080/tcp`、`7900/tcp` 与 `7901/udp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 11 节。
+第 1 到第 11 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1` 的 `8080/tcp`、`7900/tcp` 与 `7901/udp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 12 节。
 
 门禁的 `cargo xtask guide-check` 按本文重建工程，构建后照这些验证命令逐条运行，输出与本文写的预期输出逐行比对。代码块 info string 上的 `run`、`exec`、`input`、`output` 是给它读的标记，规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
@@ -32,7 +32,7 @@ rust-version = "1.98"
 kxed = "0.1"
 ```
 
-本教程里的 `Cargo.toml` 都按发布后的 crates.io 写法给出。kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。官方插件通过 feature 选入，git 依赖上写成 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session-memory"] }`；本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，到那一节再加。
+本教程里的 `Cargo.toml` 都按发布后的 crates.io 写法给出。kxed 发布到 crates.io 之前，`kxed = "0.1"` 要换成 [README 快速开始](../README.md#快速开始) 里的 git 依赖，并照抄同一节的 `[patch.crates-io]` 片段；在 kxed 仓库里联调时换成指向 `crates/kxed` 的 path 依赖，其余不变。官方插件通过 feature 选入，git 依赖上写成 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session-memory"] }`；本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，第 11 节再加 `auth`，都到对应那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
@@ -113,8 +113,9 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 
 | `AppErr` 构造 | HTTP 状态 |
 |---|---|
-| `AppErr::message(m)` | 500 |
-| `AppErr::new(status, m)` | 由 `status` 指定 |
+| `AppErr::internal(detail)` | 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志 `handler internal error`（字段 `error`、`at` 为调用位置、`suppressed`），同一调用位置每 10 秒至多一条 |
+| `AppErr::from(String)`、`AppErr::from(&str)` | 与 `internal` 相同，`?` 所在位置就是限频的调用位置 |
+| `AppErr::new(status, m)` | 由 `status` 指定；要把 500 的文案发给客户端时写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503，`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500；code 依次为 `busy`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode` |
 | `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志；同一 `ErrorKind` 全进程每 10 秒至多一条，字段 `suppressed` 是窗口内省略的条数 |
 | `AppErr::from(config_error)` | 500，同上，按 `ConfigError` 变体限频；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
@@ -136,7 +137,7 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 | 有 code 或 detail | `application/json` 平铺对象，例如 `{"error":"busy","message":"delivery capacity is exhausted"}` |
 | 状态码 503 且没有调用 `with_retry_after` | 额外带 `Retry-After: 1` |
 
-`AppErr::message` 与 `AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本。
+`AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本；`AppErr::internal` 与 `String` 转换的文本不进响应体。`String` 作为 Resident 或 dispatch 的业务错误经 `?` 转成 `AppErr` 时，客户端同样只看到 `internal error`，要给客户端看的业务错误用带状态码的 `AppErr` 或自定义错误枚举。
 
 框架自己产生的错误一律带 code，业务的 `AppErr` 可以不带 code，也可以自带，客户端据此区分两者。`AppErr` 实现 `From<Reject>`，所以 handler 里对返回 `Result<_, Reject>` 的框架调用可以直接写 `?`。`kxed::axum::http::StatusCode` 与 `kxed_core::StatusCode` 是同一个类型。
 
@@ -181,7 +182,7 @@ pub(crate) struct ConfigView {
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
     let repository = ctx
         .state::<ConfigRepository>()
-        .ok_or_else(|| AppErr::message("config repository is unavailable"))?;
+        .ok_or_else(|| AppErr::internal("config repository is unavailable"))?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
@@ -252,6 +253,39 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 {"text":"one two","bytes":7}
 400
 ```
+
+### 自动化测试
+
+上面的 curl 是手工验证。自动化测试用 facade 的 `testing` feature：在 `[dev-dependencies]` 里写 `kxed = { version = "0.1", features = ["testing"] }`，然后用 `kxed::testing::TestApp` 在回环临时端口上启动整个 `App`。
+
+```rust
+#[kxed::tokio::test]
+async fn echo_counts_bytes() {
+    let app = App::new().routes(|router| {
+        router.route("/echo", post(web::echo));
+    });
+    let running = kxed::testing::TestApp::start(app).await.unwrap();
+    let response = running
+        .post("/echo")
+        .json(&kxed::serde_json::json!({ "text": "one two" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    running.shutdown().await.unwrap();
+}
+```
+
+| `TestApp` 方法 | 作用 |
+|---|---|
+| `start(app)` | 没有调用 `runtime_config` 时用 `RuntimeConfig::ephemeral()`：全部 listener 绑 `127.0.0.1:0`，Task 存储为内存 SQLite |
+| `url(path)` | 完整 URL |
+| `get(path)`、`post(path)`、`request(method, path)` | 返回 `reqwest::RequestBuilder`，`kxed::testing::reqwest` 是同一个 crate 的再导出 |
+| `ws(path)`、`ws_with(path, headers)` | WebSocket 握手，返回 `TestWs`：`send_text`、`send_binary`、`recv_text`、`recv_binary`、`close`，接收等 5 秒；握手被拒时返回 `TestWsError::Rejected`，`.status()` 读状态码 |
+| `tcp()` | 连到业务 TCP 端口的 `TcpStream` |
+| `shutdown()` | 走完整停机路径 |
+
+HTTP 客户端不发 `Origin`，也不读代理环境变量；WebSocket 默认发同源 `Origin`，`ws_with` 的 `headers` 里给出的 `Origin` 覆盖它。注册了 SecurityPlugin 的应用里，带 Cookie 的写请求要显式加 `.header(ORIGIN, running.url(""))`，否则 CSRF 检查返回 403。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。
 
 ## 3. WebSocket
 
@@ -356,16 +390,13 @@ pub(crate) async fn chat(mut socket: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
 mod ws;
 ```
 
-`App` 的构建链在 `.routes(...)` 之后、`.run()` 之前插入两段。`App` 的每个 builder 方法都返回 `Self`，插在链上任何位置都等价：
+`App` 的构建链在 `.routes(...)` 之后、`.run()` 之前插入一段。`App` 的每个 builder 方法都返回 `Self`，插在链上任何位置都等价：
 
 ```rust
         .ws("/ws", ws::chat)
-        .events(|events| {
-            events.register::<ws::ChatPosted>();
-        })
 ```
 
-`events.register::<T>()` 不是投递的前提，`broadcast` 不注册也能工作；它做的是启动期校验，把 codec 冲突、重复声明和版本不一致挡在启动前。
+`ChatPosted` 不需要在 `App` 上注册。`#[event]` 与 `#[on]` 经 inventory 登记，`EventPlugin` 启动时统一校验二进制里的全部声明，codec 冲突、重复声明和版本不一致在启动前失败。
 
 Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 取 `#[event(name = "chat.posted")]` 写的名字，没写时取类型名，本例是 `ChatPosted`。整个 binary 里两个 Event 的 `kind` 相同会让启动失败，错误给出两条声明，给其中一条写 `name` 即可。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
 
@@ -409,25 +440,29 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 
 **声明即注册**。`#[task]` 生成 `TaskSpec` 实现，并把一条 `TaskDeclaration` 提交进 inventory；`TaskPlugin` 启动时把 inventory 里的全部声明注册进 `TaskService`。`App` 上没有、也不需要 Task 注册调用。
 
-| 参数 | 必填 | 取值 | 默认 |
-|---|---|---|---|
-| `mode` | 是 | `"normal"`、`"map"`、`"map_reduce"` | 无 |
-| `error` | 是 | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync` | 无 |
-| `max_input` | 是 | usize，输入编码后的字节上限 | 无 |
-| `max_result` | 是 | usize，结果编码后的字节上限 | 无 |
-| `output` | `normal` 与 `map_reduce` 必填，`map` 禁止 | 输出类型 | 无。`map` 模式固定为 `MapReport` |
-| `child` | `map` 与 `map_reduce` 必填，`normal` 禁止 | child Task 类型 | 无 |
-| `identity` | 否 | 1..=256 字节的 ASCII 可见字符，不含空白 | `module_path!()::类型名` |
-| `kind` | 否 | u16 wire kind，显式值落在 `0..=31` 时编译失败 | 由 `identity` 派生 |
-| `version` | 否 | u32 | `1`，改动 payload 形状要显式抬升 |
+全部参数都可以省略，最简写法是 `#[task] struct SendEmail { .. }`，它是一个输出 `()`、错误为 `String` 的 normal Task。
 
-`#[task]` 自动补 serde derive，不需要手写 `#[derive(Serialize, Deserialize)]`。
+| 参数 | 取值 | 省略时 |
+|---|---|---|
+| `mode` | `"normal"`、`"map"`、`"map_reduce"` | 没有 `child` 为 `normal`；只有 `child` 为 `map`；`child` 与 `output` 都有为 `map_reduce` |
+| `error` | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync` | `String` |
+| `output` | 输出类型，`map` 模式禁止，固定为 `MapReport` | `normal` 为 `()`；`map_reduce` 必填 |
+| `child` | child Task 类型，`map` 与 `map_reduce` 用 | 无 |
+| `max_input`、`max_result` | usize，输入与结果编码后的字节上限 | `kxed::DEFAULT_TASK_INPUT_BYTES` 与 `kxed::DEFAULT_TASK_RESULT_BYTES`，都是 16 KiB |
+| `identity` | 1..=256 字节的 ASCII 可见字符，不含空白 | `<crate 名>::类型名` |
+| `kind` | u16 wire kind，显式值落在 `0..=31` 时编译失败 | 由 `identity` 派生 |
+| `version` | u32 | `1`，改动 payload 形状要显式抬升 |
+| `dead_letter` | 无值标志，只接受 normal 模式，需要持久存储 | 不进死信 |
+| `priority` | `"high"`、`"normal"`、`"low"` | `"normal"` |
+| `queue` | 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`，只接受 normal 模式，必须在 `tasks.queues` 里配置 | `default` |
 
-`identity` 是持久记录认领 Task 的依据。缺省值含 module 路径，把类型移到别的 module 会改变它，已经落库的旧记录就找不到 handler 了；已上线的持久 Task 应写显式 `identity`，之后移动代码不受影响。宏还会按字段形状算出一个指纹，多进程间形状不同的 Task 不会被派给对方执行。
+省略参数与显式写出缺省值得到同一个形状指纹。`dead_letter`、`priority` 与 `queue` 不进入形状指纹。`#[task]` 自动补 serde derive，不需要手写 `#[derive(Serialize, Deserialize)]`。
 
-`kind` 派生值可能与另一条 `#[task]`、`#[dispatch]` 或 `#[resident]` 声明撞车。启动期的统一校验会拒绝启动，错误里给出两条冲突声明的完整标识和补救方式：给其中一条显式写 `kind = N`（大于 `31`）或 `identity`。
+`identity` 是持久记录认领 Task 的依据。缺省值取 crate 名（`CARGO_CRATE_NAME`）加类型名，把类型移到同一 crate 的别的 module 不改变它；改 crate 名或类型名会改变它，已经落库的旧记录就找不到 handler 了。同一 package 的 lib、bin 与集成测试是不同的 crate 名，所以已上线的持久 Task 仍建议写显式 `identity`。同一 crate 不同 module 里同名的两个声明启动失败，错误写出两处声明位置，给其中一条写显式 `identity` 即可。宏还会按字段形状算出一个指纹，多进程间形状不同的 Task 不会被派给对方执行。
 
-提交从 `&AppCtx` 发起，入口是 prelude 导出的 `AppCtxTasks` trait：
+`kind` 派生值可能与另一条 `#[task]`、`#[dispatch]` 或 `#[resident]` 声明撞车。启动期的统一校验会拒绝启动，错误里给出两条冲突声明的位置和补救方式：给其中一条显式写 `kind = N`（大于 `31`）或 `identity`。
+
+提交从任何上下文发起，入口是 prelude 导出的 `AppCtxTasks` trait：
 
 | 方法 | 触发 | 返回 |
 |---|---|---|
@@ -437,20 +472,20 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 | `ctx.schedule_cron(task, schedule, options)` | 周期 | `Result<CronHandle<T>, CronScheduleError>` |
 | `ctx.submit_in(&conn, task, trigger, options)` | 在调用方的 sea-orm 连接或事务里接纳，只在 `storage-sql` feature 下存在 | 同 `submit` |
 
-HTTP handler 直接提取 `AppCtx`；WebSocket、业务 TCP 与 UDP 用 `ConnCtx::app()`、`UdpCtx::app()`，Resident 用 `ResidentCtx::app()`，Task handler 用 `context.app()`，测试里用 `Running::app_ctx()`。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
+`use kxed::prelude::*` 之后，`AppCtx`、`ConnCtx`、`UdpCtx`、`ResidentCtx`、`TaskContext`、`MapContext` 与 `ReduceContext` 都能直接调用 `submit`、`submit_at`、`submit_after`、`schedule_cron`、`emit`、`resident`、`push` 与 `broadcast`。需要 `&AppCtx` 本身时调用 `.app()`，测试里用 `Running::app()`，要所有权时再 `.clone()`。例外是 `MapContext` 自带的 `emit(key, child)`，它产出 child，发布 Event 要写 `ctx.app().emit(..)`。prelude 以匿名方式引入四个扩展 trait，具名路径 `kxed::AppCtxTasks` 等仍可用。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
 
-Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `context.app().config::<YourConfig>()` 读取 typed config。Map 与 Reduce 使用 `context.task().app()`。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `context.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。
+Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `context.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样用 `context.app()`。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `context.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。
 
-`TaskOptions::default()` 的结果上限跟随该 Task 声明的 `max_result`。`TaskOptions::new(max_encoded_result_bytes)` 只用于把上限收得更紧，参数不得小于 `64`，也不得大于声明的 `max_result`。可选项用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`。
+`TaskOptions::default()` 的结果上限跟随该 Task 声明的 `max_result`。`TaskOptions::new(max_encoded_result_bytes)` 只用于把上限收得更紧，参数不得小于 `64`，也不得大于声明的 `max_result`。可选项用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`、`with_priority`。
 
 `TaskHandle<T>` 有四个方法：`id()` 返回 opaque `TaskId`，`status().await` 返回 `TaskStatus`，`result().await` 等到终态并返回 `Arc<TaskOutcome<T::Output, T::Error>>`，`cancel().await` 请求取消。Drop 一个 handle 不取消 Task。
 
 | `TaskStatus` | 含义 |
 |---|---|
 | `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing` | 非终态 |
-| `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost` | 终态，`is_terminal()` 为真 |
+| `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead` | 终态，`is_terminal()` 为真 |
 
-`TaskOutcome` 的变体与终态一一对应：`Succeeded(O)`、`Failed(TaskFailure<E>)`、`Cancelled`、`DeadlineExceeded`、`Lost`。`TaskFailure::Business(E)` 是 handler 自己返回的 `Err`，其余变体是超时、panic、编解码、结果超限、重试耗尽、确定未执行（`NotExecuted`）、结果未知（`Indeterminate`）、记录无法读取（`Unreadable`）和无可用 executor。`TaskFailure::business_error()` 从 `Business`、`Map`、`Reduce` 与 `RetryExhausted` 里取出业务错误。
+`TaskOutcome` 的变体与终态对应：`Succeeded(O)`、`Failed(TaskFailure<E>)`、`Cancelled`、`DeadlineExceeded`、`Lost`。`Dead` 是 `dead_letter` 声明的失败终态，`TaskHandle::status()` 读到 `Dead`，结果仍是 `TaskOutcome::Failed`。`TaskFailure::Business(E)` 是 handler 自己返回的 `Err`，其余变体是超时、panic、编解码、结果超限、重试耗尽、确定未执行（`NotExecuted`）、结果未知（`Indeterminate`）、记录无法读取（`Unreadable`）和无可用 executor。`TaskFailure::business_error()` 从 `Business`、`Map`、`Reduce` 与 `RetryExhausted` 里取出业务错误。
 
 ### 重试与错误分类
 
@@ -487,18 +522,45 @@ Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin �
 
 `status()` 不阻塞，返回当前状态的快照；`result()` 一直等到终态才返回。提交之后立刻调 `status()` 通常拿到 `Queued` 或 `Running`，用 `TaskStatus::is_terminal()` 判断是否已经结束。要让 HTTP 请求立即返回、调用方稍后再来查，就把 `handle.id()` 交给调用方，之后在 `TaskService` 上调 `lookup::<T>(id)` 重新拿回一个 typed handle。
 
+### 死信、优先级与队列
+
+失败后要人工处理的 Task 声明 `dead_letter`。重试用尽、不可重试的业务错误、panic、attempt 超时、编解码失败与接管用尽丢失都让它进入 `Dead`，按 `tasks.dead_letter_retention`（默认 `7d`）保留；`Cancelled` 与 `DeadlineExceeded` 不进入死信。运维入口在 `TaskService` 上：
+
+```rust
+#[task(dead_letter, output = (), error = String)]
+pub(crate) struct ChargeCard {
+    order: u64,
+}
+
+async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
+    let service = ctx.state::<TaskService>().ok_or_else(|| AppErr::internal("task service is unavailable"))?;
+    let page = service.dead_letters(kxed::DeadLetterQuery::default()).await?;
+    for letter in page.letters {
+        service.requeue_dead(letter.id).await?;
+    }
+    Ok(())
+}
+```
+
+`dead_letters` 按死信时刻分页，`identity` 可过滤某一类声明，`limit` 取 1..=256（默认 64），`next` 是下一页的游标。`requeue_dead(id)` 原子地删除死信，用同一声明、输入、幂等键与优先级接纳一个新 `TaskId`，attempt 从 0 开始，不带原来的截止时刻；旧 id 之后读作不存在。`purge_dead(ids)` 让至多 256 条死信立即过期，由终态回收删除。内存模式没有死信，`dead_letter` 声明在内存模式下注册失败。
+
+优先级用 `#[task(priority = "high")]` 声明，单次提交用 `TaskOptions::default().with_priority(kxed::TaskPriority::Low)` 覆盖，覆盖值不进入幂等指纹。同一队列内先领取、先执行高优先级，同级按到期时刻；持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。Cron occurrence 用声明的优先级，`schedule_cron` 的 options 给出不同优先级时返回 `TaskOptionsError::CronPriority`。
+
+队列把一类 Task 的并发与其他 Task 隔开，例如报表导出不应占满全部执行槽：
+
+```toml
+[queues.reports]
+concurrency = 2
+```
+
+这段写在 `config/tasks.toml`，声明处写 `#[task(queue = "reports")]`。同队列的 Task 在每个进程（含入站的远端执行）同时运行不超过 `concurrency` 个，名额用尽时其他队列照常执行。`consume = false` 的进程不从存储领取这个队列，本机提交仍受它的并发约束。环境变量写法是 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`，队列名在环境变量里写小写。声明了未配置的队列时 `TaskPlugin` 在注册阶段拒绝启动。
+
 下面的 `/digest` 走的是最直接的一种：提交后等结果，把结果直接写进响应。新建 `src/jobs.rs`：
 
 ```rust
 use kxed::prelude::*;
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 4096,
-    max_result = 256
-)]
+#[task(output = u32, max_input = 4096, max_result = 256)]
 pub(crate) struct WordCount {
     text: String,
 }
@@ -530,7 +592,7 @@ pub(crate) async fn digest(
     let outcome = handle.result().await?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
-        other => Err(AppErr::message(format!(
+        other => Err(AppErr::internal(format!(
             "word count did not succeed: {:?}",
             other.status()
         ))),
@@ -596,13 +658,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static HEARTBEATS: AtomicU64 = AtomicU64::new(0);
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[task]
 pub(crate) struct Heartbeat;
 
 impl NormalTask for Heartbeat {
@@ -629,7 +685,7 @@ pub(crate) fn render_metrics() -> String {
 
 计划的 id（`CronScheduleId`）由 Task 的 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次 `schedule_cron` 得到同一个计划，不会重复触发，所以每次启动都排一次是安全的。反过来，改了表达式、payload 或 options 就是另一个计划：持久模式下旧计划仍在数据库里，和新计划一起触发。
 
-改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时用 `Running::app_ctx()` 或 handler 里的 `AppCtx` 调用 `ctx.schedule_cron(task, schedule, options)`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
+改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时用 `Running::app()` 或 handler 里的 `AppCtx` 调用 `ctx.schedule_cron(task, schedule, options)`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -657,9 +713,6 @@ async fn main() -> kxed::Result<()> {
                 .route("/digest", post(jobs::digest));
         })
         .ws("/ws", ws::chat)
-        .events(|events| {
-            events.register::<ws::ChatPosted>();
-        })
         .cron(
             jobs::Heartbeat,
             CronSchedule::parse("0/5 * * * * *")?,
@@ -691,21 +744,24 @@ chat_heartbeats_total <n>
 
 聊天室需要一个「这个房间当前的消息数」这样的对象：调用要串行，状态要能从存储重建，全集群同一时刻只能有一个实例在改它。这就是 Resident。
 
-`#[kxed::resident(...)]` 落在业务手写的 `impl Resident for Type { .. }` 块上，补齐块里没写的关联类型和常量。
+`#[kxed::resident(...)]` 落在业务手写的 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型、常量与消息分派。每种消息是一个独立类型，写一个 `impl Handles<Message> for Type`，在里面声明这种消息的 `Reply` 并实现 `handle`。
 
 | 参数 | 必填 | 说明 |
 |---|---|---|
-| `call`、`reply`、`error` | 是 | `Call`/`Reply` 需 `Serialize + DeserializeOwned`，`Error` 额外需要 `Clone` |
+| `messages` | 是 | `[Say => u64, Snapshot => RoomSnapshot]` 形式的有序清单，至少一项；消息类型是不带泛型实参的路径，末段名不能重复；消息与 reply 需 `Serialize + DeserializeOwned` |
+| `error` | 是 | 全部消息共用的业务错误类型，需 `Serialize + DeserializeOwned + Clone` |
 | `max_call`、`max_reply` | 是 | 编码后字节上限，上限是 `65024`（64 KiB 减去 512 字节帧头预留） |
 | `namespace` | 否 | 默认取类型名。它是实体类别的唯一身份，也是默认 `KIND` 的唯一派生来源，改它等于换一类实体 |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即不安排周期回调 |
 | `idle` | 否 | humantime 字符串，`"0s"` 表示常驻直到迁移或退出；省略时改用进程级 `residents.idle_timeout`（默认 `5m`） |
-| `version` | 否 | 默认 `1`；owner 侧版本对不上时调用方收到 `NotRegistered` |
+| `version` | 否 | 默认 `1`；owner 侧版本对不上时调用方收到 `NotRegistered`。调整消息顺序、增删消息或改 reply 类型都改变形状指纹，要抬升 `version` |
 | `kind` | 否 | 默认由 `namespace` 派生，冲突时显式指定 |
+
+wire 上的调用按 `messages` 的声明顺序编码，帧格式与上限不随消息数变化。两端消息清单不一致时调用返回 `ResidentCallError::Codec`。
 
 `activate` 是唯一的重建入口。框架不跨进程搬运内存：归属迁到别的进程时，旧 owner 以 `Relocated` 停用，新 owner 重跑一次 `activate`，业务在那里从自己的存储读回状态。`deactivate` 决定是否落盘，`ctx.fence()` 是一个单调递增的 64 位 token，供存储层做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的乐观锁防脑裂；同一次激活内 fence 不变，相等必须放行，存储里的 fence 更大才说明已被接管。真实存储上 `activate` 要先做一次只写 fence 的条件更新再读回状态（例如带 `RETURNING` 的单条 `UPDATE`），否则前任的迟到写入仍会成功，或落在读与抬 fence 之间，都会在新 owner 下一次保存时被覆盖。完整的 SQL 写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。
 
-`tick` 与 `handle` 走同一条 actor loop，天然独占 `&mut self`，不会与调用并发，也只在当前 owner 上触发。第一次 tick 要等满一个间隔，进程被卡住后不补跑积压的 tick，tick 也不重置空闲计时。
+`tick` 与各个 `handle` 走同一条 actor loop，天然独占 `&mut self`，不会与调用并发，也只在当前 owner 上触发。第一次 tick 要等满一个间隔，进程被卡住后不补跑积压的 tick，tick 也不重置空闲计时。
 
 新建 `src/rooms.rs`：
 
@@ -748,22 +804,23 @@ pub(crate) struct ChatRoom {
     unsaved: u64,
 }
 
+/// 写入一条消息，reply 是写入后的消息数。
 #[derive(Deserialize, Serialize)]
-pub(crate) enum RoomCall {
-    Say(String),
-    Snapshot,
-}
+pub(crate) struct Say(String);
 
 #[derive(Deserialize, Serialize)]
-pub(crate) enum RoomReply {
-    Accepted { posts: u64 },
-    Snapshot { posts: u64, last: String, unsaved: u64 },
+pub(crate) struct Snapshot;
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct RoomSnapshot {
+    posts: u64,
+    last: String,
+    unsaved: u64,
 }
 
 #[kxed::resident(
     namespace = "chat.room",
-    call = RoomCall,
-    reply = RoomReply,
+    messages = [Say => u64, Snapshot => RoomSnapshot],
     error = String,
     max_call = 1024,
     max_reply = 1024,
@@ -781,24 +838,6 @@ impl Resident for ChatRoom {
         })
     }
 
-    async fn handle(&mut self, call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
-        match call {
-            RoomCall::Say(text) => {
-                self.state.posts += 1;
-                self.state.last = text;
-                self.unsaved += 1;
-                Ok(RoomReply::Accepted {
-                    posts: self.state.posts,
-                })
-            }
-            RoomCall::Snapshot => Ok(RoomReply::Snapshot {
-                posts: self.state.posts,
-                last: self.state.last.clone(),
-                unsaved: self.unsaved,
-            }),
-        }
-    }
-
     async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), String> {
         if self.unsaved > 0 {
             save(&self.room, &self.state);
@@ -813,6 +852,29 @@ impl Resident for ChatRoom {
     }
 }
 
+impl Handles<Say> for ChatRoom {
+    type Reply = u64;
+
+    async fn handle(&mut self, Say(text): Say, _ctx: &ResidentCtx) -> Result<u64, String> {
+        self.state.posts += 1;
+        self.state.last = text;
+        self.unsaved += 1;
+        Ok(self.state.posts)
+    }
+}
+
+impl Handles<Snapshot> for ChatRoom {
+    type Reply = RoomSnapshot;
+
+    async fn handle(&mut self, _: Snapshot, _ctx: &ResidentCtx) -> Result<RoomSnapshot, String> {
+        Ok(RoomSnapshot {
+            posts: self.state.posts,
+            last: self.state.last.clone(),
+            unsaved: self.unsaved,
+        })
+    }
+}
+
 #[derive(Deserialize)]
 pub(crate) struct SayRequest {
     text: String,
@@ -823,44 +885,20 @@ pub(crate) struct SayResponse {
     posts: u64,
 }
 
-#[derive(Serialize)]
-pub(crate) struct SnapshotResponse {
-    posts: u64,
-    last: String,
-    unsaved: u64,
-}
-
 pub(crate) async fn say(
     ctx: AppCtx,
     Path(room): Path<String>,
     Json(request): Json<SayRequest>,
 ) -> Result<Json<SayResponse>, AppErr> {
-    let reply = room_ref(&ctx, &room)?
-        .call(RoomCall::Say(request.text))
-        .await?;
-    match reply {
-        RoomReply::Accepted { posts } => Ok(Json(SayResponse { posts })),
-        RoomReply::Snapshot { .. } => Err(AppErr::message("room returned an unexpected reply")),
-    }
+    let posts = room_ref(&ctx, &room)?.call(Say(request.text)).await?;
+    Ok(Json(SayResponse { posts }))
 }
 
 pub(crate) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
-) -> Result<Json<SnapshotResponse>, AppErr> {
-    let reply = room_ref(&ctx, &room)?.call(RoomCall::Snapshot).await?;
-    match reply {
-        RoomReply::Snapshot {
-            posts,
-            last,
-            unsaved,
-        } => Ok(Json(SnapshotResponse {
-            posts,
-            last,
-            unsaved,
-        })),
-        RoomReply::Accepted { .. } => Err(AppErr::message("room returned an unexpected reply")),
-    }
+) -> Result<Json<RoomSnapshot>, AppErr> {
+    Ok(Json(room_ref(&ctx, &room)?.call(Snapshot).await?))
 }
 
 fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
@@ -899,9 +937,6 @@ async fn main() -> kxed::Result<()> {
                 .route("/rooms/{room}/say", post(rooms::say));
         })
         .ws("/ws", ws::chat)
-        .events(|events| {
-            events.register::<ws::ChatPosted>();
-        })
         .cron(
             jobs::Heartbeat,
             CronSchedule::parse("0/5 * * * * *")?,
@@ -916,13 +951,13 @@ async fn index() -> &'static str {
 }
 ```
 
-`ctx.resident::<R>(id)` 来自 prelude 导出的 `AppCtxResidents` trait，进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until` 显式指定。
+`ctx.resident::<R>(id)` 来自 prelude 导出的 `AppCtxResidents` trait，进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call(message)` 按消息类型返回该消息声明的 reply，`call(Say(..))` 直接得到 `u64`，没有需要匹配的其他 reply 分支；`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until(message, deadline)` 显式指定，`notify(message)` 只投递不等 reply。
 
 调用方不写重试循环。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（默认 3 次）在同一个调用 deadline 内吸收：重试次数没用完也不会为了重试而超时。
 
-`N=1` 时候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发。`N>1` 时同一份代码不变，每个 `(namespace, id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活它、只有 owner 触发它的 tick。放置只在参与进程看到同一份成员视图时有效：同意本机视图指纹的成员数低于 `fabric.placement.quorum` 时，激活与调用一律返回 `ResidentCallError::Unavailable`，框架不会为了可用性制造第二个 owner。
+`N=1` 时候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发。`N>1` 时同一份代码不变，每个 `(namespace, id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活它、只有 owner 触发它的 tick。放置只在参与进程看到同一份成员视图时有效：同意本机视图指纹的成员数低于 quorum（由 `fabric.placement.expected_nodes` 推出，见第 8 节）时，激活与调用一律返回 `ResidentCallError::Unavailable`，框架不会为了可用性制造第二个 owner。
 
-`ResidentCallError` 与 `ResidentError` 都实现了到 `AppErr` 的转换，handler 里直接写 `?`。业务错误（本例的 `String`）按它自己到 `AppErr` 的转换透传，框架错误按下表转换，响应带 code：
+`ResidentCallError` 与 `ResidentError` 都实现了到 `AppErr` 的转换，handler 里直接写 `?`。业务错误按它自己到 `AppErr` 的转换透传，本例的 `String` 因此成为 500 `internal error`，给客户端看的业务错误要用自己的错误枚举；框架错误按下表转换，响应带 code：
 
 | `ResidentCallError` | 状态码 | code | 含义 |
 |---|---|---|---|
@@ -934,7 +969,7 @@ async fn index() -> &'static str {
 
 `ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered` 为 500。
 
-框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用两个谓词判断：`is_retryable()` 对 `Unavailable`、`Busy`、`Superseded`、`Closed` 为真，与 503 一致；`may_have_executed()` 对 `Business`、`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 为真；两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
+框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`。`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
 到这一步工程的完整文件树：
 
@@ -993,7 +1028,8 @@ ConfigLoader::with_default
 
 | Config key | 环境变量 | 默认 | 谁读它 |
 |---|---|---|---|
-| `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP、WebSocket upgrade、`/healthz`、`/readyz`、`/metrics` |
+| `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP、WebSocket upgrade；没有配置 management 时也承载 `/healthz`、`/readyz`、`/metrics` |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空 | 运维端点的独立 listener；HTTP 或 WebSocket 绑定非回环地址时必填 |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443` | 业务 TCP listener，只在注册了 `on_tcp` 时绑定 |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444` | 业务 UDP listener，只在注册了 `on_udp` 时绑定 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | 关掉后只保留三个运维 endpoint |
@@ -1003,9 +1039,9 @@ ConfigLoader::with_default
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | `ResidentRef::call` 的默认截止时间 |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | 声明省略 `idle` 时的空闲回收时间 |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` | 进程间 TCP |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` | 进程间 gossip UDP |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | cluster bind 的同一 IP、端口加 1，即 `127.0.0.1:7901` | 进程间 gossip UDP |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址 |
-| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1` | `seeds` 为空时必须是 `1`，非空时必须 `>= 2` |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空 | 集群规模；`seeds` 非空时必填，Resident 放置的 quorum 取 `expected_nodes / 2 + 1` |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本教程第 2 节的 `ChatConfig` |
 | `database.url` | `KXED__DATABASE__URL` | 空 | 第 10 节的 `SeaOrmPlugin` |
 | `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | 第 10 节的 Search outbox 与 relay |
@@ -1068,20 +1104,19 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 ## 8. 跑多进程
 
-同一个 binary 起两个进程只需要配置，不改代码。每个进程要有自己的 HTTP 与两个 Fabric 监听地址（注册了业务 TCP 或 UDP handler 的应用还要各给一个 `server.tcp.bind`、`server.udp.bind`），并通过 `fabric.seeds` 互相知道对方的 gossip 地址。
+同一个 binary 起两个进程只需要配置，不改代码。每个进程要有自己的 HTTP 与 Fabric cluster 监听地址（注册了业务 TCP 或 UDP handler 的应用还要各给一个 `server.tcp.bind`、`server.udp.bind`），通过 `fabric.seeds` 互相知道对方的 gossip 地址，并用 `fabric.placement.expected_nodes` 声明集群规模。gossip 地址缺省取 cluster bind 的同一 IP、端口加 1，所以本机只需要给 cluster bind。
 
 先 `cargo build` 一次，再开两个终端，避免两条 `cargo run` 争同一把 target 锁。两个终端都停在项目目录里，配置文件按工作目录解析。
 
-两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。框架只看配置判断存储是否共享：相对路径或内存 SQLite 在集群里被判为每个进程一份，启动写 warn 并把 `kxed_task_storage_degraded` 置 1。跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
+两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。框架只看配置判断存储是否共享：配置了 `fabric.seeds` 的进程，`tasks.storage.url` 是相对路径或内存 SQLite 时，`TaskPlugin` 在 build 阶段拒绝启动；确实要每个进程一份时设 `KXED__TASKS__STORAGE__ALLOW_PROCESS_LOCAL_IN_CLUSTER=true`。跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
 
 进程 A：
 
 ```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
-KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901 \
 KXED__FABRIC__SEEDS=127.0.0.1:7911 \
-KXED__FABRIC__PLACEMENT__QUORUM=2 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
 KXED__TASKS__STORAGE__NAMESPACE=chat \
   cargo run
@@ -1092,17 +1127,16 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 ```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
-KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7911 \
 KXED__FABRIC__SEEDS=127.0.0.1:7901 \
-KXED__FABRIC__PLACEMENT__QUORUM=2 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
 KXED__TASKS__STORAGE__NAMESPACE=chat \
   cargo run
 ```
 
-`fabric.placement.quorum` 在 `seeds` 非空时必须至少是 `2`。两进程部署设 `2` 没有放置容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用返回 `Unavailable`。所以下面的房间验证要等两个进程都起来再做。N 进程部署设 `N/2 + 1`。持久 Cron 使用共享数据库协调，不依赖该 quorum。
+Resident 放置的 quorum 由 `expected_nodes` 推出：`expected_nodes / 2 + 1`，2 个进程是 2，3 个是 2，4 个是 3，5 个是 3。`seeds` 非空却没给 `expected_nodes` 时启动失败，报 `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`。两进程部署的 quorum 是 2，没有放置容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用返回 `Unavailable`。扩缩容时只改进程数与 `expected_nodes` 两处。持久 Cron 使用共享数据库协调，不依赖该 quorum。
 
-跨机部署还要设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`，因为对端要用宣告地址回连，不能用 bind 地址。本机教程的 Fabric 端点都在回环上，可以不配 `fabric.psk`，框架用回环默认 key 加密。任一 bind 或 advertise 离开回环时必须给全部进程配置同一个至少 32 字节的 `KXED__FABRIC__PSK`，否则启动失败；Fabric 流量经 Noise 握手后加密，集群端口仍建议限制在私网里，边界见 [`SECURITY.md`](../SECURITY.md)。
+跨机部署时每个进程加同一个至少 32 字节的 `KXED__FABRIC__PSK`：任一 bind 或 advertise 离开回环时缺 PSK 会启动失败。cluster bind 写具体 IP 时宣告地址取 bind，可以不写 advertise；bind 是 `0.0.0.0` 或经过 NAT 时再设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。本机教程的 Fabric 端点都在回环上，可以不配 PSK，框架用回环默认 key 加密。Fabric 流量经 Noise 握手后加密，集群端口仍建议限制在私网里，边界见 [`SECURITY.md`](../SECURITY.md)。
 
 什么不变：
 
@@ -1116,17 +1150,15 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 - Cron occurrence 的接纳和游标推进在同一数据库事务内提交。并发调度不会重复创建 occurrence，其 handler 可由不同进程执行；故障接管仍要求业务副作用幂等。
 - 每个房间 `(chat.room, id)` 的归属由 HRW 决定，只有 owner 进程激活它、只有 owner 触发它的 tick。往 8081 打的房间请求会被透明地路由到 owner，业务看不到 `NodeId`。
 - 放置视图 degraded 或 quorum 不成立时，房间调用返回 `Unavailable`。普通持久 Task 与 Cron 在共享数据库仍可访问时继续处理。
-- 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写，写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。同样，进程内 cache 与 session store 在 N>1 下每个进程各存一份，跨进程不可见。
+- 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写，写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。同样，`CachePlugin::new()` 与 `SessionPlugin::new()` 在 N>1 下每个进程各存一份：配置了 `fabric.seeds` 的进程注册它们会启动失败，要改用 `CachePlugin::redis()`、`SessionPlugin::redis()`，或设 `cache.allow_process_local_in_cluster`、`session.allow_process_local_in_cluster` 承认按进程分裂；单进程启动后才被加入集群的进程只写一次 warn，并把 `kxed_cache_degraded`、`kxed_session_store_degraded` 置 1。
 
 Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透明代理，不是 sticky session，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。
 
 ### 验证
 
-两个进程的 `/readyz` 都返回 200 之后，大约还有 8 秒房间调用返回 503 `resident_unavailable`。这是 Resident 的接管门控：进程就绪后要等满一个接管跨度（默认 7.5 秒）才放行新的冷激活，防止启动前已离开的旧 owner 仍持有房间。`/readyz` 不等这段时间；`/metrics` 上 `kxed_placement_takeover_settled` 变为 1 后，冷激活只剩一轮握手，调用会直接成功。下面先轮询到两个端口都能读房间，再写入：
+承载 Resident 的进程在接管门控第一次放行之前，`/readyz` 返回 503，原因行是 `reason: resident takeover pending`。门控要等满一个接管跨度（默认 7.5 秒）才放行新的冷激活，防止启动前已离开的旧 owner 仍持有房间；放行一次后锁存，之后租约恢复不会让 `/readyz` 回到 503。所以两个进程的 `/readyz` 都返回 200 之后，直接调用房间即可：
 
 ```bash exec
-until curl --fail --silent --output /dev/null http://127.0.0.1:8080/rooms/lobby; do sleep 1; done
-until curl --fail --silent --output /dev/null http://127.0.0.1:8081/rooms/lobby; do sleep 1; done
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
 sleep 6
 curl --fail http://127.0.0.1:8080/rooms/lobby; echo
@@ -1167,12 +1199,12 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 只通知，不等结果 | Event（第 3 节） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。宏生成的调用函数首参是调用方的 `&AppCtx`，`async fn f(x: T)` 写成 `f(&ctx, x).await`，所以业务参数不能命名为 `app`。选路取自调用方 `AppCtx` 所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数自己声明 `AppCtx` 参数时，它由执行进程注入，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型可以用别名），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。首参缺失、按值传递或不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx`。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
-参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<AppErr>`。错误有两个来源：
+其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`。错误有两个来源：
 
 - 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
-- 框架错误是选路、传输和超时这类失败。调用进程先产生带 code 的 `AppErr`，再经 `From<AppErr>` 转成 `E`。
+- 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。`E = AppErr` 也可以，状态码与 code 不变。
 
 本节给聊天消息加一道审核：含屏蔽词的消息返回业务错误 `text_blocked`。
 
@@ -1190,25 +1222,21 @@ pub(crate) struct Review {
     reviewed_by: u32,
 }
 
-/// `Dispatch` 只在调用进程由 `From<AppErr>` 产生，从不经过网络，所以不参与编码。
 #[derive(Serialize, Deserialize)]
 pub(crate) enum ReviewError {
-    Blocked {
-        word: String,
-    },
-    #[serde(skip)]
-    Dispatch(AppErr),
+    Blocked { word: String },
+    Dispatch(DispatchError),
 }
 
-impl From<AppErr> for ReviewError {
-    fn from(error: AppErr) -> Self {
+impl From<DispatchError> for ReviewError {
+    fn from(error: DispatchError) -> Self {
         Self::Dispatch(error)
     }
 }
 
 /// 只读检查，重复执行没有副作用，调用方遇到超时也可以重发。
 #[dispatch]
-pub(crate) async fn review(text: String) -> Result<Review, ReviewError> {
+pub(crate) async fn review(_ctx: &AppCtx, text: String) -> Result<Review, ReviewError> {
     if let Some(word) = text.split_whitespace().find(|word| BLOCKED.contains(word)) {
         return Err(ReviewError::Blocked {
             word: word.to_owned(),
@@ -1236,20 +1264,32 @@ pub(crate) async fn check(
             format!("text contains {word}"),
         )
         .with_code("text_blocked")),
-        Err(ReviewError::Dispatch(error)) => Err(error),
+        Err(ReviewError::Dispatch(error)) => Err(error.into()),
     }
 }
 ```
 
-`Review::reviewed_by` 记录执行进程的 pid，用来观察调用在哪个进程执行。函数体只返回 `Blocked`；`Dispatch` 变体标了 `#[serde(skip)]`，执行进程若返回它，应答无法编码，调用方收到 `dispatch_encode`。
+`Review::reviewed_by` 记录执行进程的 pid，用来观察调用在哪个进程执行。
 
-框架错误原样转回 `AppErr`，状态码与 code 不变。按 code 决定能否重发：
+`DispatchError` 转成 `AppErr` 时带 code，code 是 `dispatch_` 加变体名的 snake_case，例如 `NoRoute` 是 `dispatch_no_route`。`class()` 给出能否重发：
 
-| code | 函数是否执行过 | 能否重发 |
+| `DispatchError` | 状态码 | 分类 |
 |---|---|---|
-| `dispatch_unavailable`（503） | 没有执行 | 可以退避后重发 |
-| `dispatch_timeout`（504）、`dispatch_interrupted`（502） | 可能已执行 | 只有幂等调用可以重发 |
-| 其余 `dispatch_*` | 见 [SPEC 第 5.1 节](SPEC.md#51-http) 的 dispatch 错误表 | 不重发 |
+| `Unavailable` | 503 | `NotExecuted`，可以退避后重发 |
+| `NoRoute`、`TooLarge`、`Encode`、`Decode`、`NotRegistered` | 404、413、500、500、500 | `Settled`，重发得到同样结果 |
+| `Timeout`、`Interrupted`、`ReplyUndeliverable`、`ReplyUndecodable`、`ReplyEncode`、`Panic`、`Failed` | 504、502、502、502、500、500、500 | `Indeterminate`，函数可能已执行，只有幂等调用可以重发 |
+
+重发不用手写循环。`CallRetry` 按分类决定：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。构造函数是 `const fn`，可以写成常量：
+
+```rust
+const REVIEW_RETRY: CallRetry = CallRetry::new(3)
+    .backoff(std::time::Duration::from_millis(100))
+    .idempotent(true);
+
+let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
+```
+
+`run` 返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与实际调用次数 `attempts`。完整写法见 [result-dispatch 示例](../examples/result-dispatch/README.md) 的 `QUOTE_RETRY`。
 
 `src/main.rs` 加模块声明：
 
@@ -1283,7 +1323,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 ### 跨能力调用一览
 
-全部出站调用都从 `&AppCtx` 发起。prelude 导出四个扩展 trait 与失败分类 trait `CallFailure`：
+全部出站调用都从上下文发起，`AppCtx` 与第 4 节列出的各种上下文都可以直接调用。prelude 匿名引入四个扩展 trait，并导出失败分类 trait `CallFailure`、`FailureClass` 与 `CallRetry`：
 
 | 入口 | 方法 | 错误类型 |
 |---|---|---|
@@ -1291,18 +1331,18 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `AppCtxEvents` | `emit(event)` | `Reject` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event)`、`broadcast(topic, event)` | `Reject` |
-| `#[dispatch]` 生成的函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误经 `From<AppErr>` 转入 |
+| `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 
-`CallFailure` 给每个错误三个判断：`code()` 是写进响应 `error` 字段的稳定机器码，`is_retryable()` 表示确定没有执行、原样重发可能成功，`may_have_executed()` 表示无法证明没有执行。两者不会同时为真。到 `AppErr` 的转换按分类推导状态码：
+`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真。到 `AppErr` 的转换按分类推导状态码：
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
-| 可重试（确定未执行） | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
-| 可能已执行 | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502） |
-| 不可重试、未执行 | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`（400）、`encode` 与 `task_internal`（500） |
+| `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
+| `Indeterminate` | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502） |
+| `Settled` | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`（400）、`encode` 与 `task_internal`（500） |
 
-`ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`，HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。
+`ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`，`Business` 归 `Settled`，HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。
 
 ## 10. Search：全文检索
 
@@ -1359,7 +1399,7 @@ enabled = true
 
 ```rust
 use kxed::axum::http::StatusCode;
-use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
+use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginResult, PluginStart};
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
 };
@@ -1428,16 +1468,14 @@ impl Plugin for ArchivePlugin {
         dependencies.require::<SearchPlugin>();
     }
 
-    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
-        Box::pin(async move {
-            let db = ctx.require_state::<DatabaseConnection>()?;
-            create_table(&*db).await.map_err(|error| {
-                PluginError::message(format!("messages table setup failed: {error}"))
-            })?;
-            let search = ctx.require_state::<Search>()?;
-            search.prepare::<Message>().await.map_err(|error| {
-                PluginError::message(format!("messages index setup failed: {error}"))
-            })
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        create_table(&*db).await.map_err(|error| {
+            PluginError::message(format!("messages table setup failed: {error}"))
+        })?;
+        let search = ctx.require_state::<Search>()?;
+        search.prepare::<Message>().await.map_err(|error| {
+            PluginError::message(format!("messages index setup failed: {error}"))
         })
     }
 }
@@ -1550,16 +1588,16 @@ pub(crate) async fn find(
 fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
     let db = ctx
         .state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::message("database unavailable"))?;
+        .ok_or_else(|| AppErr::internal("database unavailable"))?;
     let search = ctx
         .state::<Search>()
-        .ok_or_else(|| AppErr::message("search unavailable"))?;
+        .ok_or_else(|| AppErr::internal("search unavailable"))?;
     Ok((db, search))
 }
 
-/// 数据库错误文本可能含表名与连接信息，不写进响应。
-fn database(_: DbErr) -> AppErr {
-    AppErr::message("database error").with_code("database_error")
+/// 数据库错误文本可能含表名与连接信息，`internal` 只把它写进日志。
+fn database(error: DbErr) -> AppErr {
+    AppErr::internal(error).with_code("database_error")
 }
 
 fn search_failure(error: SearchError) -> AppErr {
@@ -1571,7 +1609,7 @@ fn search_failure(error: SearchError) -> AppErr {
         SearchError::InvalidRequest(message) => {
             AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
         }
-        _ => AppErr::message("search failed").with_code("search_failed"),
+        other => AppErr::internal(other).with_code("search_failed"),
     }
 }
 ```
@@ -1618,9 +1656,6 @@ async fn main() -> kxed::Result<()> {
                 .route("/archive/search", get(archive::find));
         })
         .ws("/ws", ws::chat)
-        .events(|events| {
-            events.register::<ws::ChatPosted>();
-        })
         .cron(
             jobs::Heartbeat,
             CronSchedule::parse("0/5 * * * * *")?,
@@ -1669,7 +1704,219 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 
 多进程时数据库引擎只要求各进程连同一个数据库：第 8 节的两个进程在同一目录下打开同一个 `chat.sqlite`，跨主机换成 PostgreSQL 或 MySQL，PostgreSQL 用 `to_tsvector` 排相关度。内存引擎每个进程一份，`N>1` 时 `SearchPlugin` 拒绝启动。换 Elasticsearch、OpenSearch 这类外部引擎时启用对应 feature、改 `search.engine`，已有数据先用 `Search::import` 导入一次，步骤见 [search 示例](../examples/search/README.md)，各引擎的配置键见 [Search README](../plugins/search/README.md)。
 
-## 11. 排查
+## 11. 认证：登录与受保护路由
+
+到目前为止所有路由都是公开的。本节加一个登录入口：用户名和密码校验通过后签发一个可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它。
+
+`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。账户表与密码哈希属于应用：插件只提供 `PasswordVerifier` 校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
+
+`Cargo.toml` 的 `features` 加上 `auth`，完整内容是：
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+
+[dependencies]
+kxed = { version = "0.1", features = ["seaorm-sqlite", "search", "auth"] }
+```
+
+`auth.default_policy` 默认是 `required`：没有列进 `auth.anonymous_paths` 的路径都要求身份。本教程前面的路由要保持公开，所以改成默认匿名，只把 `/me` 开头的路径列为必须登录。
+
+新建 `config/auth.toml`：
+
+```toml
+default_policy = "anonymous"
+required_paths = ["/me"]
+```
+
+新建 `src/auth.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugins::auth::{
+    AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    PasswordVerifier, PasswordVerifyError, StoredAuthSession,
+};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+struct Account {
+    id: &'static str,
+    name: &'static str,
+    password_hash: &'static str,
+}
+
+/// 演示用的账户表，密码是 `correct horse battery`。真实应用把账户与 Argon2id 哈希存在数据库里。
+const ACCOUNTS: [Account; 1] = [Account {
+    id: "1",
+    name: "alice",
+    password_hash: "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw",
+}];
+
+/// 每次用 token 认证都会问一次：账户被删除后，它签发过的 token 随即失效。
+pub(crate) struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(ACCOUNTS
+                .iter()
+                .any(|account| account.id == session.principal.subject))
+        })
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    name: String,
+    password: String,
+}
+
+pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
+    let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
+        return Err(rejected());
+    };
+    let verifier = ctx
+        .state::<PasswordVerifier>()
+        .ok_or_else(|| AppErr::internal("password verifier is unavailable"))?;
+    let matched = verifier
+        .verify(
+            SecretString::from(login.password),
+            account.password_hash.to_owned(),
+        )
+        .await
+        .map_err(|error| match error {
+            PasswordVerifyError::Busy | PasswordVerifyError::Unavailable => {
+                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "try again later")
+            }
+            other => AppErr::internal(other),
+        })?;
+    if !matched {
+        return Err(rejected());
+    }
+    let issued = sessions(&ctx)?
+        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
+        .await
+        .map_err(AppErr::internal)?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+
+pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    Ok(format!("{}\n", identity.subject()))
+}
+
+pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    sessions(&ctx)?
+        .revoke_current(&identity)
+        .await
+        .map_err(AppErr::internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
+    ctx.state::<AuthSessions>()
+        .ok_or_else(|| AppErr::internal("auth sessions are unavailable"))
+}
+
+/// 用户名不存在与密码错误给同一个答复，不暴露哪些用户名存在。
+fn rejected() -> AppErr {
+    AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials")
+}
+```
+
+账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要换成 `SqlAuthStore`（feature `auth-sqlite`、`auth-postgres` 或 `auth-mysql`）指向共享数据库。浏览器用 cookie 登录、JWT 与有状态 token 的边界、撤销合同见 [`AUTH.md`](AUTH.md)。
+
+到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod archive;
+mod auth;
+mod jobs;
+mod review;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
+    // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(1024)?),
+            Arc::new(auth::Accounts),
+        ))
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find))
+                .route("/login", post(auth::login))
+                .route("/me", get(auth::me))
+                .route("/me/logout", post(auth::logout));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(jobs::render_metrics);
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### 验证
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"name":"alice","password":"wrong"}' http://127.0.0.1:8080/login
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+```
+
+预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token：
+
+```text output
+401
+401
+1
+204
+401
+```
+
+## 12. 排查
 
 先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，后者的前提是第 1 节装好了 `kxed::logging::init()`。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。
 
@@ -1680,22 +1927,25 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 | 启动失败，错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指向的环境目录与 `.env.<env>` 都不存在 | 改正环境名，或建出 `config/environments/<env>/` |
 | 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 要在 `App::start` 之前读一次，见第 7 节 |
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
-| `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节 |
+| `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
+| 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |
+| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session 或限流 | 进程内的存储在集群里每个进程一份 | 换共享数据源或 Redis 后端，或设对应的 `allow_process_local_in_cluster`、`per_process_in_cluster` 承认键，见 [配置参考](CONFIGURATION.md) |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |
 
-## 12. 下一步读哪一份
+## 13. 下一步读哪一份
 
 | 接下来要做的事 | 读这一份 |
 |---|---|
 | 给应用加业务 state、数据库连接池、后台常驻 service 或自己的 HTTP 中间件 | [`PLUGIN.md`](PLUGIN.md)，Plugin 是唯一扩展点，第 1 节五分钟能跑通一个 |
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](RESIDENT.md) |
+| 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](AUTH.md) |
 | 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../examples/result-dispatch/README.md) |
 | 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../examples/search/README.md)，引擎与配置见 [Search](../plugins/search/README.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](SDUI.md)，自定义字段与主题见 [扩展指南](LIVECELL-COMPONENT.md) |
 | 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../examples/resident-sql/README.md) |
-| 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
+| 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，自有应用的镜像见 [打包自有应用](../deploy/README.md#打包自有应用)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |
 
 可运行的参考实现在 [`examples/full-backend`](../examples/full-backend/README.md)：它在一个 binary 里覆盖本教程的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth 官方插件；WebSocket uid 取自 JWT subject，推送、广播与重型 Task 入口要求 operator JWT。
