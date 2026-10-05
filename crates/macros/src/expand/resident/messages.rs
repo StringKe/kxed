@@ -29,7 +29,7 @@ pub(super) fn variants(arms: &[MessageArm]) -> syn::Result<Vec<Ident>> {
                 "#[resident] message types must be plain type paths without generic arguments",
             ));
         };
-        if seen.iter().any(|variant| *variant == segment.ident) {
+        if seen.contains(&segment.ident) {
             return Err(syn::Error::new_spanned(
                 &arm.message,
                 "#[resident] message types must have distinct last path segments; rename one of them",
