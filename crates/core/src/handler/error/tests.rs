@@ -43,6 +43,47 @@ fn string_conversions_and_internal_hide_the_text_from_the_response() {
     }
 }
 
+/// 限频按调用位置分组：同一函数里两处 `?` 各自记一条，不会互相压制。
+#[test]
+fn each_conversion_site_logs_its_own_internal_error() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    struct Count(Arc<AtomicUsize>);
+
+    impl tracing::Subscriber for Count {
+        fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+            *metadata.level() == tracing::Level::ERROR
+        }
+        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+            tracing::span::Id::from_u64(1)
+        }
+        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+        fn event(&self, _: &tracing::Event<'_>) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+        fn enter(&self, _: &tracing::span::Id) {}
+        fn exit(&self, _: &tracing::span::Id) {}
+    }
+
+    fn two_sites(first: Result<(), String>, second: Result<(), String>) -> Result<(), AppErr> {
+        first?;
+        second?;
+        Ok(())
+    }
+
+    let count = Arc::new(AtomicUsize::new(0));
+    tracing::subscriber::with_default(Count(count.clone()), || {
+        crate::testing::pin_callsite_interest();
+        let first = two_sites(Err("first site".into()), Ok(()));
+        let second = two_sites(Ok(()), Err("second site".into()));
+        assert_eq!(first.unwrap_err().to_string(), "internal error");
+        assert_eq!(second.unwrap_err().to_string(), "internal error");
+    });
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
 #[test]
 fn an_explicit_internal_status_keeps_its_public_message() {
     let error = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "search failed");
