@@ -207,3 +207,20 @@ async fn websocket_upgrades_over_tls_on_the_http_port() {
     let echoed = echoed.expect("frame").expect("frame ok");
     assert_eq!(echoed.into_text().expect("text").as_str(), "ping");
 }
+
+/// 公开连接关闭的进程只有运维 HTTP 面，探针按明文访问，不需要证书。
+#[tokio::test]
+async fn a_process_without_public_connections_keeps_its_http_listener_plain() {
+    let id = identity();
+    let files = CertFiles::new(&id);
+    let running = app(&files, &[("server.public.enabled", "false")])
+        .start()
+        .await
+        .expect("start");
+    let response = reqwest::get(format!("http://{}/healthz", running.http_addr()))
+        .await
+        .expect("plaintext probe");
+    let status = response.status();
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(status, 200);
+}

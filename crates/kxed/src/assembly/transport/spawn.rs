@@ -91,10 +91,10 @@ impl TransportPlugin {
         } else {
             (public_router, HttpListener::BusinessWithProbes)
         };
-        // 公网端口（含同端口的 WebSocket upgrade）按 ALPN 或 h2c 前言协商 HTTP/2。
+        // 公网端口（含同端口的 WebSocket upgrade）按 ALPN 或 h2c 前言协商 HTTP/2；公开连接关闭时只是运维面，保持 HTTP/1。
         let public_options = ServeOptions {
             tls: tls.http.clone(),
-            h2: self.serve.h2,
+            h2: self.serve.h2.filter(|_| self.public_enabled),
         };
         spawn_http(
             &runtime,

@@ -23,7 +23,9 @@ impl TransportPlugin {
             .ok_or_else(|| PluginError::message("server.http.bind is unavailable"))?;
         let (ws_addr, tcp_addr, udp_addr) = self.public_addresses()?;
         // 证书与私钥和监听在同一阶段加载：失败时走 start rollback，不留下已绑定的端口。
-        let tls = TlsAcceptors::load(self.serve.tls.as_ref(), self.serve.h2.is_some())?;
+        // 公开连接关闭的进程只有运维 HTTP 面，与 management 一样保持明文。
+        let settings = self.serve.tls.as_ref().filter(|_| self.public_enabled);
+        let tls = TlsAcceptors::load(settings, self.serve.h2.is_some())?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
             .map_err(bind_failed("server.http.bind", http_addr))?;
