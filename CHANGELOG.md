@@ -284,6 +284,8 @@
 - Task SQL 存储：连接池每条连接都在用时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期）返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_overloaded`），原来报 `Unavailable`；池未满时的超时来自新建连接失败，仍是 `Unavailable`。数据库黑洞或暂停时连接全部被挂住的语句占用，池同样是满的，这段时间的等连接超时也记为 `Overloaded`，HTTP 仍为 503，`kxed_task_reject_total{reason}` 与 `kxed_task_storage_errors_total` 的分类随之变化。dispatcher、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 一样按瞬时错误退避。
 - Task MySQL 与 TiDB 存储：领取在逐批加锁前按可领取条件无锁重读候选键，只锁仍可领取的键，不再锁住窗口读之后已被其他进程领走的行、让它们的 attempt 检查点等到领取事务提交（见 [MySQL 持久 Task 判别试验](docs/verification/2026-10-05-mysql-task-probe.md)）。
 - benchmark：`kxed-task-orchestrator` 新增 `KXED_TASK_BENCH_NODES` 与 `KXED_TASK_BENCH_REPS`，用于单 N、单轮的短时复测，只给一个 N 时输出 `DURABLE_TASKS UNKNOWN single N=<n>`；`kxed-surfaces` 的 S12、S12b 把 `Overloaded` 记为有界拒绝，`CommitUnknown` 用同一幂等键重提，结果读取遇到 `Overloaded` 在 `IO_LIMIT` 内重读。
+- 依赖：`kxed-macros` 与 `kxed-plugin-seaorm-macros` 改用 syn 3；`kxed::testing`、benchmark 与 xtask 的 WebSocket 客户端改用 tokio-tungstenite 与 tungstenite 0.30，`kxed::testing` 的 `TestWsError::Transport` 因此携带 tungstenite 0.30 的错误类型。`kxed-core` 的 tungstenite 保持与 axum 0.8 内部相同的 0.29，Redis 适配器的 socket2 保持与 fred 10.1 相同的 0.5。
+- advisory 门禁去掉 `RUSTSEC-2026-0235` 的 ignore 与 `rkyv@0.7.46` reachability 检查：rust_decimal 1.43 不再声明 rkyv 0.7 optional 依赖，`rkyv 0.7.46` 已离开根锁与 fuzz 锁，根锁、fuzz 锁与 third_party 补丁都不带 ignore 审计。
 
 ### 修复
 
