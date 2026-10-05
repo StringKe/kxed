@@ -1,5 +1,6 @@
 use super::spawn::BoundSockets;
 use super::{TransportPlugin, TransportState};
+use crate::protocol::tls::TlsAcceptors;
 use crate::{http_bind, PluginError, PluginResult, Router, Runtime};
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -8,6 +9,7 @@ pub(super) struct PendingTransport {
     pub(super) runtime: Arc<Runtime>,
     pub(super) router: Router,
     pub(super) sockets: BoundSockets,
+    pub(super) tls: TlsAcceptors,
 }
 
 impl TransportPlugin {
@@ -19,6 +21,8 @@ impl TransportPlugin {
             .http_addr
             .ok_or_else(|| PluginError::message("server.http.bind is unavailable"))?;
         let (ws_addr, tcp_addr, udp_addr) = self.public_addresses()?;
+        // 证书与私钥和监听在同一阶段加载：失败时走 start rollback，不留下已绑定的端口。
+        let tls = TlsAcceptors::load(self.serve.tls.as_ref(), self.serve.h2.is_some())?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
             .map_err(bind_failed("server.http.bind", http_addr))?;
@@ -82,12 +86,12 @@ impl TransportPlugin {
                 router,
                 sockets: BoundSockets {
                     http_listener,
-                    actual_http,
                     ws_listener,
                     tcp_listener,
                     udp_socket,
                     management_listener,
                 },
+                tls,
             },
         ))
     }

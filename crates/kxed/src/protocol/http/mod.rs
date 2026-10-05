@@ -1,12 +1,15 @@
 mod admission;
 mod deadline;
+#[cfg(feature = "http2")]
+mod executor;
 mod handler_deadline;
 mod linger;
+mod negotiate;
 mod server;
 mod trace;
 
 pub(crate) use admission::track_http_requests;
-pub(crate) use server::serve;
+pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 #[cfg(feature = "fuzz")]
 pub(crate) use trace::{inbound_request_id, trace_parent};
 

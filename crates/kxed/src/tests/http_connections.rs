@@ -46,9 +46,13 @@ async fn serve_limited(
         listener,
         router,
         receiver,
-        (TaskTracker::new(), TaskTracker::new()),
-        CancellationToken::new(),
+        crate::protocol::http::ConnectionScope {
+            connections: TaskTracker::new(),
+            lingers: TaskTracker::new(),
+            cancel: CancellationToken::new(),
+        },
         limit,
+        crate::protocol::http::ServeOptions::default(),
     );
     Served {
         addr,

@@ -1,4 +1,7 @@
+use super::bind::PendingTransport;
 use super::TransportPlugin;
+use crate::protocol::http::{ConnectionScope, ServeOptions};
+use crate::protocol::tls::TlsHandshake;
 use crate::{
     health_router, http_serve, mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer,
     spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter, DatagramSender,
@@ -22,7 +25,6 @@ const OPERATIONS_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct BoundSockets {
     pub(super) http_listener: TcpListener,
-    pub(super) actual_http: SocketAddr,
     pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) tcp_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) udp_socket: Option<(UdpSocket, SocketAddr)>,
@@ -32,14 +34,17 @@ pub(super) struct BoundSockets {
 impl TransportPlugin {
     pub(super) fn spawn_servers(
         &mut self,
-        runtime: Arc<Runtime>,
-        router: Router,
-        sockets: BoundSockets,
+        pending: PendingTransport,
         pipeline: SealedHttpPipeline,
     ) -> PluginResult {
+        let PendingTransport {
+            runtime,
+            router,
+            sockets,
+            tls,
+        } = pending;
         let BoundSockets {
             http_listener,
-            actual_http,
             ws_listener,
             tcp_listener,
             udp_socket,
@@ -59,7 +64,6 @@ impl TransportPlugin {
                     .unwrap_or_default()
             }),
         }));
-        let has_ws = !router.ws.is_empty();
         let separate_ws = ws_listener.is_some();
         let separate_mgmt = management_listener.is_some();
         // 公开连接关闭时 HTTP listener 本身就是 operations HTTP，此时即使另有管理端口也没有业务面需要隔离。
@@ -85,90 +89,65 @@ impl TransportPlugin {
         } else {
             (public_router, HttpListener::BusinessWithProbes)
         };
-        self.spawn_http(runtime.clone(), http_listener, public_router, public_kind);
+        // 公网端口（含同端口的 WebSocket upgrade）按 ALPN 或 h2c 前言协商 HTTP/2。
+        let public_options = ServeOptions {
+            tls: tls.http.clone(),
+            h2: self.serve.h2,
+        };
+        spawn_http(
+            &runtime,
+            http_listener,
+            public_router,
+            public_kind,
+            public_options,
+        );
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
-            self.spawn_http(
-                runtime.clone(),
+            let options = ServeOptions::default();
+            spawn_http(
+                &runtime,
                 mgmt_listener,
                 router,
                 HttpListener::Operations,
+                options,
             );
         }
-        self.spawn_websocket(
-            runtime.clone(),
-            actual_http,
-            separate_ws_router,
-            ws_listener,
-            has_ws,
-        );
-        self.spawn_tcp(runtime.clone(), tcp_listener);
-        self.spawn_udp(runtime, udp_socket);
-        Ok(())
-    }
-
-    fn spawn_http(
-        &self,
-        runtime: Arc<Runtime>,
-        listener: TcpListener,
-        router: AxumRouter,
-        kind: HttpListener,
-    ) {
-        runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
-            listener,
-            router,
-            runtime.shutdown_tx.subscribe(),
-            (
-                runtime.http_connections.clone(),
-                runtime.http_lingers.clone(),
-            ),
-            runtime.http_connection_cancel.clone(),
-            runtime.http_connection_limit(kind),
-        )));
-    }
-
-    fn spawn_websocket(
-        &self,
-        runtime: Arc<Runtime>,
-        actual_http: SocketAddr,
-        router: Option<AxumRouter>,
-        listener: Option<(TcpListener, SocketAddr)>,
-        has_routes: bool,
-    ) -> Option<SocketAddr> {
-        if let Some((listener, addr)) = listener {
+        if let Some((listener, _)) = ws_listener {
             let router = track_http_requests(
-                router.expect("separate WebSocket router was built"),
+                separate_ws_router.expect("separate WebSocket router was built"),
                 runtime.clone(),
             );
             // 独立 WebSocket 端口从不提供 operations 端点，但准入按路径分类：不挡住这三个路径，
             // 打向它的 GET /metrics 照样能吃掉 health 端口的 operations 预算。
             let router = isolate_operations_paths(router);
-            self.spawn_http(runtime, listener, router, HttpListener::Business);
-            Some(addr)
-        } else if self.public_enabled && has_routes {
-            Some(actual_http)
-        } else {
-            None
+            let options = ServeOptions {
+                tls: tls.websocket.clone(),
+                h2: None,
+            };
+            spawn_http(&runtime, listener, router, HttpListener::Business, options);
         }
+        self.spawn_tcp(runtime.clone(), tcp_listener, tls.tcp.clone());
+        self.spawn_udp(runtime, udp_socket);
+        Ok(())
     }
 
     fn spawn_tcp(
         &mut self,
         runtime: Arc<Runtime>,
         listener: Option<(TcpListener, SocketAddr)>,
-    ) -> Option<SocketAddr> {
-        let (listener, addr) = listener?;
-        let handler = self.tcp.take()?;
-        runtime
-            .tasks
-            .lock()
-            .push(RuntimeTask::Plain(spawn_tcp_accept(
-                listener,
-                handler,
-                self.tcp_framer.take(),
-                runtime.clone(),
-            )));
-        Some(addr)
+        tls: Option<TlsHandshake>,
+    ) {
+        let (Some((listener, _)), Some(handler)) = (listener, self.tcp.take()) else {
+            return;
+        };
+        let accept = spawn_tcp_accept(
+            listener,
+            handler,
+            self.tcp_framer.take(),
+            tls,
+            runtime.clone(),
+        );
+        runtime.tasks.lock().push(RuntimeTask::Plain(accept));
     }
 
     fn spawn_udp(
@@ -203,6 +182,24 @@ impl TransportPlugin {
             ))));
         Some(addr)
     }
+}
+
+fn spawn_http(
+    runtime: &Arc<Runtime>,
+    listener: TcpListener,
+    router: AxumRouter,
+    kind: HttpListener,
+    options: ServeOptions,
+) {
+    let scope = ConnectionScope {
+        connections: runtime.http_connections.clone(),
+        lingers: runtime.http_lingers.clone(),
+        cancel: runtime.http_connection_cancel.clone(),
+    };
+    let limit = runtime.http_connection_limit(kind);
+    let shutdown = runtime.shutdown_tx.subscribe();
+    let served = http_serve(listener, router, shutdown, scope, limit, options);
+    runtime.tasks.lock().push(RuntimeTask::Http(served));
 }
 
 /// management 端口分离时 operations 端点只由它提供。公网 listener 必须在准入之前就把三个保留

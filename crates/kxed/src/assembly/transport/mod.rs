@@ -155,12 +155,15 @@ impl Plugin for TransportPlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = Self::runtime(&ctx)?;
-            let pending = self
+            let mut pending = self
                 .pending
                 .take()
                 .ok_or_else(|| PluginError::message("transport resources were not prepared"))?;
+            if let Some(reload) = pending.tls.take_reload_task(ctx.stop_token()) {
+                ctx.spawn("tls-reload", reload)?;
+            }
             let pipeline = ctx.seal_http_pipeline()?;
-            self.spawn_servers(pending.runtime, pending.router, pending.sockets, pipeline)?;
+            self.spawn_servers(pending, pipeline)?;
             if !transport_tasks_healthy(&runtime) {
                 return Err("a transport task exited during startup".into());
             }

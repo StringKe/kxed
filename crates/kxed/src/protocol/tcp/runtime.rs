@@ -4,26 +4,31 @@ use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
 use crate::protocol::linger::linger_close;
+use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
+use crate::protocol::tls::TlsHandshake;
 use crate::{
-    wait_for_watch, ConnInner, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
-    LengthPrefixTcpFramer, RequestContext, Runtime, Tcp, TcpDecoder, TcpFn, TcpFramer,
+    wait_for_watch, ClientFrameReceiver, ConnCtx, ConnInner, ConnectionOwnerGuard,
+    ConnectionProtocol, ConnectionWire, LengthPrefixTcpFramer, RequestContext, Runtime, Tcp,
+    TcpDecoder, TcpFn, TcpFramer,
 };
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, ReadBuf};
-use tokio::net::tcp::OwnedReadHalf;
-use tokio::sync::oneshot;
+use tokio::net::TcpStream;
+use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 /// handler 丢弃 `Tcp` 时把 read half 交回 owner：写端 shutdown 之后 socket 仍要能读，
 /// 收尾才能读掉对端在途数据，不让带着未读数据的 close 发出 RST 冲掉已排队的尾帧。
-struct ReturnedRead {
-    half: Option<OwnedReadHalf>,
-    back: Option<oneshot::Sender<OwnedReadHalf>>,
+struct ReturnedRead<R> {
+    half: Option<R>,
+    back: Option<oneshot::Sender<R>>,
 }
 
-impl AsyncRead for ReturnedRead {
+impl<R: AsyncRead + Unpin> AsyncRead for ReturnedRead<R> {
     fn poll_read(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
@@ -34,7 +39,7 @@ impl AsyncRead for ReturnedRead {
     }
 }
 
-impl Drop for ReturnedRead {
+impl<R> Drop for ReturnedRead<R> {
     fn drop(&mut self) {
         if let (Some(half), Some(back)) = (self.half.take(), self.back.take()) {
             let _ = back.send(half);
@@ -42,10 +47,28 @@ impl Drop for ReturnedRead {
     }
 }
 
+/// 一条已准入连接在握手之后需要的全部状态。
+struct TcpConnection {
+    ctx: ConnCtx,
+    receiver: ClientFrameReceiver,
+    handler: TcpFn,
+    framer: Arc<dyn TcpFramer>,
+    default_framer: bool,
+    max_frame_len: usize,
+    read_timeouts: TcpReadTimeouts,
+    scope: RequestContext,
+    connection_shutdown: watch::Receiver<bool>,
+    /// 连接 task 不持有 Runtime 的强引用，停机后 Runtime 能按时释放。
+    runtime: Weak<Runtime>,
+    lingers: TaskTracker,
+    linger_cancel: CancellationToken,
+}
+
 pub(crate) fn spawn_tcp_accept(
     listener: tokio::net::TcpListener,
     handler: TcpFn,
     framer: Option<Arc<dyn TcpFramer>>,
+    tls: Option<TlsHandshake>,
     runtime: Arc<Runtime>,
 ) -> JoinHandle<()> {
     let default_framer = framer.is_none();
@@ -79,16 +102,7 @@ pub(crate) fn spawn_tcp_accept(
                         continue;
                     }
                 };
-            // decoder 是用户代码：先过准入，过载时不为必然被拒的连接执行它；panic 也不能带走 accept 循环。
-            let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
-                drop(stream);
-                continue;
-            };
             crate::protocol::accept::enable_liveness_bounds(&stream, "tcp");
-            let (read, write) = stream.into_split();
-            let (read_back, mut returned_read) = oneshot::channel();
-            let lingers = runtime.http_lingers.clone();
-            let linger_cancel = runtime.http_connection_cancel.clone();
             // 业务 TCP 没有 HTTP 认证层，context 只携带 plugin state，identity 恒为 None。
             let request_id = runtime.next_request_id();
             let request =
@@ -100,72 +114,21 @@ pub(crate) fn spawn_tcp_accept(
                 &admission,
                 Some(request),
             );
-            let connection_shutdown = runtime.shutdown_tx.subscribe();
-            let mut task_shutdown = connection_shutdown.clone();
-            let framer = framer.clone();
-            let handler = handler.clone();
-            let task = async move {
-                let _owner = ConnectionOwnerGuard(ctx.inner.clone());
-                let mut connection_close = ctx.inner.termination.subscribe();
-                let writer_close = connection_close.clone();
-                let writer = tcp_writer(
-                    write,
-                    receiver,
-                    writer_close,
-                    framer,
-                    default_framer,
-                    max_frame_len,
-                );
-                tokio::pin!(writer);
-                let handler_ctx = ctx.clone();
-                let socket = Tcp::new(
-                    Box::new(ReturnedRead {
-                        half: Some(read),
-                        back: Some(read_back),
-                    }),
-                    decoder,
-                    max_frame_len,
-                    ctx.clone(),
-                    connection_shutdown,
-                    read_timeouts,
-                );
-                let finished = tokio::select! {
-                    biased;
-                    _ = wait_for_watch(&mut connection_close) => None,
-                    _ = wait_for_watch(&mut task_shutdown) => None,
-                    result = kxed_core::within_handler_future(kxed_core::audit::within_request(
-                        scope,
-                        async move { handler(socket, handler_ctx).await },
-                    )) => {
-                        if let Err(error) = result {
-                            let request_id = ctx.request_context().map(RequestContext::request_id);
-                            log_protocol_error("tcp", "connection", "finished", request_id, &error);
-                        }
-                        None
-                    },
-                    finished = &mut writer => Some(finished),
-                };
-                ctx.inner.terminate();
-                drop(ctx);
-                let finished = match finished {
-                    Some(finished) => Some(finished),
-                    None => tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer)
-                        .await
-                        .map_err(|_| log_connection_drain_timeout("tcp"))
-                        .ok(),
-                };
-                let Some((write, result)) = finished else {
-                    return;
-                };
-                let shut_down = result.is_ok();
-                log_tcp_writer_result(result);
-                // handler 把 `Tcp` 挪进别的 task 时 read half 不在手里，不做 lingering close。
-                if let (true, Ok(read)) = (shut_down, returned_read.try_recv()) {
-                    if let Ok(stream) = read.reunite(write) {
-                        linger_close(stream, &lingers, &linger_cancel);
-                    }
-                }
+            let connection = TcpConnection {
+                ctx,
+                receiver,
+                handler: handler.clone(),
+                framer: framer.clone(),
+                default_framer,
+                max_frame_len,
+                read_timeouts,
+                scope,
+                connection_shutdown: runtime.shutdown_tx.subscribe(),
+                runtime: Arc::downgrade(&runtime),
+                lingers: runtime.http_lingers.clone(),
+                linger_cancel: runtime.http_connection_cancel.clone(),
             };
+            let task = serve_connection(stream, tls.clone(), connection);
             runtime.track_connection_task(
                 task,
                 ConnectionProtocol::Tcp,
@@ -177,11 +140,124 @@ pub(crate) fn spawn_tcp_accept(
     })
 }
 
-fn new_decoder(framer: &dyn TcpFramer, runtime: &Runtime) -> Option<Box<dyn TcpDecoder>> {
+/// TLS 握手在连接 task 里完成，慢握手不阻塞 accept；握手占用已准入的连接槽，
+/// 同时受 `server.tcp.first_frame_timeout` 约束，因为握手期间对端同样没有发来首帧。
+async fn serve_connection(stream: TcpStream, tls: Option<TlsHandshake>, connection: TcpConnection) {
+    let _owner = ConnectionOwnerGuard(connection.ctx.inner.clone());
+    let Some(tls) = tls else {
+        let (read, write) = stream.into_split();
+        return serve_halves::<PlainHalves>(read, write, connection).await;
+    };
+    serve_tls(stream, tls, connection).await;
+}
+
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+async fn serve_tls(stream: TcpStream, tls: TlsHandshake, connection: TcpConnection) {
+    use crate::protocol::tls::tcp_io::{split_tls, TlsHalves};
+    let timeout = tls.timeout().min(connection.read_timeouts.first_frame);
+    let mut shutdown = connection.connection_shutdown.clone();
+    let accepted = tokio::select! {
+        biased;
+        _ = wait_for_watch(&mut shutdown) => None,
+        accepted = tls.accept(stream, timeout) => accepted,
+    };
+    let Some(Ok((read, write))) = accepted.map(split_tls) else {
+        return;
+    };
+    serve_halves::<TlsHalves>(read, write, connection).await;
+}
+
+#[cfg(not(any(feature = "tls", feature = "tls-ring")))]
+async fn serve_tls(_stream: TcpStream, tls: TlsHandshake, _connection: TcpConnection) {
+    match tls {}
+}
+
+async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: TcpConnection) {
+    let TcpConnection {
+        ctx,
+        receiver,
+        handler,
+        framer,
+        default_framer,
+        max_frame_len,
+        read_timeouts,
+        scope,
+        connection_shutdown,
+        runtime,
+        lingers,
+        linger_cancel,
+    } = connection;
+    // decoder 是用户代码：只为已准入且握手成功的连接执行，panic 只结束这条连接。
+    let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
+        return;
+    };
+    let (read_back, mut returned_read) = oneshot::channel();
+    let mut connection_close = ctx.inner.termination.subscribe();
+    let mut task_shutdown = connection_shutdown.clone();
+    let writer = tcp_writer(
+        write,
+        receiver,
+        connection_close.clone(),
+        framer,
+        default_framer,
+        max_frame_len,
+    );
+    tokio::pin!(writer);
+    let handler_ctx = ctx.clone();
+    let socket = Tcp::new(
+        Box::new(ReturnedRead::<H::Read> {
+            half: Some(read),
+            back: Some(read_back),
+        }),
+        decoder,
+        max_frame_len,
+        ctx.clone(),
+        connection_shutdown,
+        read_timeouts,
+    );
+    let finished = tokio::select! {
+        biased;
+        _ = wait_for_watch(&mut connection_close) => None,
+        _ = wait_for_watch(&mut task_shutdown) => None,
+        result = kxed_core::within_handler_future(kxed_core::audit::within_request(
+            scope,
+            async move { handler(socket, handler_ctx).await },
+        )) => {
+            if let Err(error) = result {
+                let request_id = ctx.request_context().map(RequestContext::request_id);
+                log_protocol_error("tcp", "connection", "finished", request_id, &error);
+            }
+            None
+        },
+        finished = &mut writer => Some(finished),
+    };
+    ctx.inner.terminate();
+    drop(ctx);
+    let finished = match finished {
+        Some(finished) => Some(finished),
+        None => tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer)
+            .await
+            .map_err(|_| log_connection_drain_timeout("tcp"))
+            .ok(),
+    };
+    let Some((write, result)) = finished else {
+        return;
+    };
+    let shut_down = result.is_ok();
+    log_tcp_writer_result(result);
+    // handler 把 `Tcp` 挪进别的 task 时 read half 不在手里，不做 lingering close。
+    if let (true, Ok(read)) = (shut_down, returned_read.try_recv()) {
+        if let Some(stream) = H::rejoin(read, write) {
+            linger_close(stream, &lingers, &linger_cancel);
+        }
+    }
+}
+
+fn new_decoder(framer: &dyn TcpFramer, runtime: &Weak<Runtime>) -> Option<Box<dyn TcpDecoder>> {
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         kxed_core::within_handler(|| framer.decoder())
     }));
-    if built.is_err() {
+    if let (Err(_), Some(runtime)) = (&built, runtime.upgrade()) {
         runtime.handler_panicked("tcp", "decoder", None);
     }
     built.ok()

@@ -58,12 +58,13 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
         listener,
         router,
         runtime.shutdown_tx.subscribe(),
-        (
-            runtime.http_connections.clone(),
-            runtime.http_lingers.clone(),
-        ),
-        runtime.http_connection_cancel.clone(),
+        crate::protocol::http::ConnectionScope {
+            connections: runtime.http_connections.clone(),
+            lingers: runtime.http_lingers.clone(),
+            cancel: runtime.http_connection_cancel.clone(),
+        },
         runtime.http_connection_limit(crate::HttpListener::Operations),
+        crate::protocol::http::ServeOptions::default(),
     )));
     addr
 }

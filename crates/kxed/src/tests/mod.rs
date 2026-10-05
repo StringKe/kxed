@@ -4,6 +4,7 @@ use ::tokio;
 
 mod config;
 mod config_http;
+mod config_http_protocols;
 mod config_livecell;
 mod config_residents;
 mod config_task_storage;

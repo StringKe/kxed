@@ -2435,6 +2435,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "trybuild",
+ "x509-parser",
 ]
 
 [[package]]

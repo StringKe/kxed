@@ -24,6 +24,8 @@ mod exposure_policy;
 #[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
 mod fly_accounts;
 mod handler_setup_panic;
+#[cfg(all(feature = "http2", feature = "tls"))]
+mod http2_protocol;
 mod http_body_limit;
 mod http_handler_deadline;
 mod http_handler_panic;
@@ -100,6 +102,12 @@ mod tcp_framer_panic;
 mod tcp_lingering_close;
 #[cfg(feature = "testing")]
 mod testing_harness;
+#[cfg(feature = "tls")]
+mod tls_http;
+#[cfg(feature = "tls")]
+mod tls_support;
+#[cfg(feature = "tls")]
+mod tls_tcp;
 mod transport_begin_drain;
 mod transport_limits;
 mod transport_read_timeouts;

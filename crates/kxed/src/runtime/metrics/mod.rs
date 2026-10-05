@@ -156,6 +156,7 @@ impl Runtime {
         crate::protocol::render_linger_metrics(&mut output);
         crate::protocol::render_write_timeout_metrics(&mut output);
         crate::protocol::render_listener_error_metrics(&mut output);
+        crate::protocol::tls::render_tls_metrics(&mut output);
         crate::outbound::render_outbound_metrics(&mut output);
         write_scalar(
             &mut output,

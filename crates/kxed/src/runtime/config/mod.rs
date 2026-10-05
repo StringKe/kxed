@@ -15,7 +15,8 @@ pub use limits::{
 };
 pub(crate) use residents::ResidentsSection;
 pub(crate) use server::{
-    process_capabilities, validate_udp_idle_timeout, HttpServeConfig, ServerBindings, ServerSection,
+    process_capabilities, validate_udp_idle_timeout, H2Settings, HttpServeConfig, ServerBindings,
+    ServerSection, TlsSettings,
 };
 pub(crate) use tasks::{
     validate_task_concurrency, validate_task_settings, TaskStorageBackend, TasksSection,

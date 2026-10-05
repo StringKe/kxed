@@ -1,5 +1,6 @@
 use super::codec;
-use crate::protocol::accept::{peer_failed, write_before_deadline, IDLE_LIVENESS_CHECK};
+use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
+use crate::protocol::tls::tcp_io::TcpWriteHalf;
 use crate::Reject;
 use crate::{
     AppErr, BytePermits, ClientFrameReceiver, QueuedClientFrame, TcpFramer, MAX_TCP_PAYLOAD,
@@ -9,21 +10,20 @@ use bytes::BytesMut;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
-use tokio::net::tcp::OwnedWriteHalf;
 use tokio::sync::watch;
 
 /// 交回 write half：写端正常 shutdown 后 owner 还要把它与 read half 合回，读掉对端的在途数据再关闭。
-pub(super) async fn tcp_writer(
-    mut write: OwnedWriteHalf,
+pub(super) async fn tcp_writer<W: TcpWriteHalf>(
+    mut write: W,
     mut receiver: ClientFrameReceiver,
     termination: watch::Receiver<bool>,
     framer: Arc<dyn TcpFramer>,
     default_framer: bool,
     max_frame_len: usize,
-) -> (OwnedWriteHalf, std::result::Result<(), AppErr>) {
+) -> (W, std::result::Result<(), AppErr>) {
     let result = if default_framer {
-        default_tcp_writer(&mut write, receiver, termination, |write| {
-            socket_failed(write)
+        default_tcp_writer(&mut write, receiver, termination, |write: &&mut W| {
+            write.peer_failed()
         })
         .await
     } else {
@@ -39,8 +39,8 @@ pub(super) async fn tcp_writer(
     (write, result)
 }
 
-async fn custom_and_shutdown(
-    write: &mut OwnedWriteHalf,
+async fn custom_and_shutdown<W: TcpWriteHalf>(
+    write: &mut W,
     receiver: &mut ClientFrameReceiver,
     termination: watch::Receiver<bool>,
     framer: Arc<dyn TcpFramer>,
@@ -48,10 +48,6 @@ async fn custom_and_shutdown(
 ) -> std::result::Result<(), AppErr> {
     custom_tcp_writer(write, receiver, termination, framer, max_frame_len).await?;
     bounded_write(write.shutdown()).await
-}
-
-fn socket_failed(write: &OwnedWriteHalf) -> bool {
-    peer_failed(write.as_ref())
 }
 
 /// 写超时已由 `write_before_deadline` 记 WARN；其余写失败来自对端停止读取、RST 或断开，
@@ -142,16 +138,17 @@ fn queue_default_frame(
     Ok(())
 }
 
-async fn custom_tcp_writer(
-    write: &mut OwnedWriteHalf,
+async fn custom_tcp_writer<W: TcpWriteHalf>(
+    write: &mut W,
     receiver: &mut ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
     framer: Arc<dyn TcpFramer>,
     max_frame_len: usize,
 ) -> std::result::Result<(), AppErr> {
     let mut framed = BytesMut::new();
+    let failed = |write: &W| write.peer_failed();
     loop {
-        let queued = match next_frame(receiver, &mut termination, &*write, &socket_failed).await {
+        let queued = match next_frame(receiver, &mut termination, &*write, &failed).await {
             Idle::Frame(queued) => queued,
             Idle::Closed => break,
             Idle::Departed => return Ok(()),

@@ -12,8 +12,8 @@ readme = "README.md"
 default = []
 testing = ["kxed-core/testing", "dep:reqwest", "dep:tokio-tungstenite"]
 fuzz = []
-tls = ["dep:rustls", "dep:tokio-rustls", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
-tls-ring = ["dep:rustls", "dep:tokio-rustls", "rustls/ring", "tokio-rustls/ring"]
+tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
+tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 compression = ["tower-http/compression-gzip", "tower-http/compression-br", "tower-http/compression-zstd"]
 static-files = ["tower-http/fs", "tower-http/set-header"]
@@ -109,6 +109,7 @@ tracing = "0.1"
 tracing-appender = "0.2.5"
 tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "std", "json"] }
+x509-parser = { version = "0.18", default-features = false, optional = true }
 
 [dev-dependencies]
 base64 = "0.23"

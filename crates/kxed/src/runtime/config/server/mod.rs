@@ -1,4 +1,9 @@
+mod h2;
 mod http;
+mod tls;
+
+pub(crate) use h2::H2Settings;
+pub(crate) use tls::TlsSettings;
 
 use super::limits::{
     TransportLimits, DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
@@ -26,6 +31,8 @@ pub(crate) struct ServerBindings {
 #[derive(Clone, Default)]
 pub(crate) struct HttpServeConfig {
     pub(crate) allow_without_security: bool,
+    pub(crate) tls: Option<TlsSettings>,
+    pub(crate) h2: Option<H2Settings>,
 }
 
 #[derive(serde::Deserialize)]
@@ -40,6 +47,7 @@ pub(crate) struct ServerSection {
     connections: ConnectionsSection,
     #[serde(default)]
     management: OptionalListenerSection,
+    tls: tls::TlsSection,
 }
 
 #[derive(serde::Deserialize)]
@@ -102,7 +110,8 @@ impl ConfigSection for ServerSection {
                 "max_per_source": null,
                 "exempt_sources": ["127.0.0.0/8", "::1/128"]
             },
-            "management": { "bind": null }
+            "management": { "bind": null },
+            "tls": tls::defaults()
         })
     }
 
@@ -187,6 +196,8 @@ impl TryFrom<&ServerSection> for ServerBindings {
             limits,
             serve: HttpServeConfig {
                 allow_without_security: config.http.allow_without_security,
+                tls: config.tls.settings()?,
+                h2: config.http.h2.settings()?,
             },
         })
     }
