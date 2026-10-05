@@ -104,10 +104,7 @@ fn status_of(error: impl Into<AppErr>) -> u16 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires KXED_TEST_VALKEY_FAKETIME_IMAGE (docker compose --profile tools build valkey-faketime)"]
 async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_ends() {
-    let Ok(image) = std::env::var("KXED_TEST_VALKEY_FAKETIME_IMAGE") else {
-        eprintln!("UNKNOWN: wall clock jump case needs KXED_TEST_VALKEY_FAKETIME_IMAGE");
-        return;
-    };
+    let image = std::env::var("KXED_TEST_VALKEY_FAKETIME_IMAGE").expect("KXED_TEST_VALKEY_FAKETIME_IMAGE must name the image built by `docker compose --profile tools build valkey-faketime`");
     let server = FakeClockServer::start(&image);
     let fixture = Fixture::at(server.url.clone()).await;
     let mut configured = settings();

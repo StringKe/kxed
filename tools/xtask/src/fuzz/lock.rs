@@ -1,4 +1,4 @@
-use super::{metadata, MANIFEST};
+use super::{fuzz_metadata, MANIFEST};
 use crate::support;
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
@@ -30,8 +30,8 @@ pub(super) fn derive() -> Result<()> {
 
 pub(super) fn check() -> Result<()> {
     let root = support::workspace_root();
-    let shared = metadata(&root, None)?;
-    let fuzz = metadata(&root, Some(MANIFEST))?;
+    let shared = support::metadata(&root, None)?;
+    let fuzz = fuzz_metadata(&root)?;
     let problems = drift(&shared, &fuzz)?;
     if !problems.is_empty() {
         bail!(

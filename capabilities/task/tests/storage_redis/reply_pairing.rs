@@ -82,11 +82,13 @@ fn docker(args: &[&str]) {
 
 /// Fred 在冻结、服务端挂起、连接被杀、重启与黑洞下断连重连；每个成功回复都必须是本次调用的 token。
 #[tokio::test(flavor = "multi_thread", worker_threads = 8)]
-#[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER and KXED_TEST_TASK_REDIS_URL; KXED_TEST_NETFILTER_IMAGE adds a blackhole"]
+#[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER, KXED_TEST_TASK_REDIS_URL and KXED_TEST_NETFILTER_IMAGE"]
 async fn fred_replies_stay_paired_through_pause_kill_restart_and_blackhole() {
     let _exclusive = EXCLUSIVE.lock().await;
     let container =
         super::pause_scenario::container("KXED_TEST_TASK_REDIS_CONTAINER", "kxed-task-");
+    let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
+        .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
     let fixture = Fixture::new().await;
     let pool = pool(fixture.config.url.expose_secret());
     let drivers = pool.connect_pool();
@@ -118,7 +120,7 @@ async fn fred_replies_stay_paired_through_pause_kill_restart_and_blackhole() {
     tokio::time::sleep(SETTLE).await;
     docker(&["restart", "-t", "0", &container]);
     tokio::time::sleep(SETTLE * 2).await;
-    if let Ok(image) = std::env::var("KXED_TEST_NETFILTER_IMAGE") {
+    {
         let _blackhole = Blackhole::new(&container, &image);
         tokio::time::sleep(Duration::from_secs(5)).await;
     }

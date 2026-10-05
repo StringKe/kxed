@@ -19,10 +19,8 @@ async fn admissions_abandoned_during_a_blackhole_are_not_written_after_it_lifts(
     let container =
         super::pause_scenario::container("KXED_TEST_TASK_REDIS_CONTAINER", "kxed-task-");
     let _exclusive = super::pause_scenario::EXCLUSIVE.lock().await;
-    let Ok(image) = std::env::var("KXED_TEST_NETFILTER_IMAGE") else {
-        eprintln!("UNKNOWN: blackhole case needs KXED_TEST_NETFILTER_IMAGE with iptables");
-        return;
-    };
+    let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
+        .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
     let baseline = super::blackhole::clients(&container);
     let fixture = Fixture::new().await;
     fixture.store.admit(admission()).await.unwrap();

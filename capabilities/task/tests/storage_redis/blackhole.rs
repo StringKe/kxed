@@ -86,15 +86,13 @@ fn iptables(container: &str, image: &str, action: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER and KXED_TEST_TASK_REDIS_URL; KXED_TEST_NETFILTER_IMAGE enables the blackhole"]
+#[ignore = "requires dedicated KXED_TEST_TASK_REDIS_CONTAINER, KXED_TEST_TASK_REDIS_URL and KXED_TEST_NETFILTER_IMAGE"]
 async fn a_blackholed_server_fails_bounded_and_recovers_without_a_new_store() {
     let _exclusive = super::pause_scenario::EXCLUSIVE.lock().await;
     let container =
         super::pause_scenario::container("KXED_TEST_TASK_REDIS_CONTAINER", "kxed-task-");
-    let Ok(image) = std::env::var("KXED_TEST_NETFILTER_IMAGE") else {
-        eprintln!("UNKNOWN: blackhole case needs KXED_TEST_NETFILTER_IMAGE with iptables");
-        return;
-    };
+    let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
+        .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
     let baseline = clients(&container);
     let fixture = Fixture::new().await;
     let store = fixture.store.clone();

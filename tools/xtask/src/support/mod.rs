@@ -11,7 +11,7 @@ use serde_json::Value;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 
 pub fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -107,6 +107,51 @@ pub fn cargo_metadata(root: &Path) -> Result<Value> {
         "1",
     ]))?;
     serde_json::from_slice(&output.stdout).context("invalid cargo metadata")
+}
+
+/// 含依赖与全部 feature 的解析结果；`manifest` 选根以外的独立 workspace（如 `fuzz/Cargo.toml`）。
+pub fn metadata(root: &Path, manifest: Option<&str>) -> Result<Value> {
+    let mut command = Command::new("cargo");
+    command.current_dir(root).args([
+        "metadata",
+        "--locked",
+        "--all-features",
+        "--format-version",
+        "1",
+    ]);
+    if let Some(manifest) = manifest {
+        command.args(["--manifest-path", manifest]);
+    }
+    // stdout 只留结果，`fuzz list --json` 的输出直接写进 CI 的 matrix。
+    eprintln!("+ {}", command_display(&command));
+    let output = command
+        .stderr(Stdio::inherit())
+        .output()
+        .with_context(|| format!("could not run {}", command_display(&command)))?;
+    if !output.status.success() {
+        bail!("{} returned {}", command_display(&command), output.status);
+    }
+    serde_json::from_slice(&output.stdout).context("invalid cargo metadata")
+}
+
+/// 本地构建的辅助镜像缺失时，用到它的用例会在中途失败，开跑前一次报出全部缺失项与构建命令。
+pub fn require_images(images: &[(&str, &str)]) -> Result<()> {
+    let mut missing = Vec::new();
+    for (image, build) in images {
+        let present = Command::new("docker")
+            .args(["image", "inspect", image])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !present {
+            missing.push(format!("{image} (build it with `{build}`)"));
+        }
+    }
+    if !missing.is_empty() {
+        bail!("missing docker images: {}", missing.join(", "));
+    }
+    Ok(())
 }
 
 pub fn metadata_target_directory(metadata: &Value) -> Result<PathBuf> {

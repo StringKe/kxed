@@ -35,10 +35,10 @@ jobs:
             setup: docker compose --profile tidb up --detach --wait tidb && docker compose --profile tidb run --rm tidb-init
           - name: kv-redis
             rounds: --kv redis
-            setup: docker compose --profile tools build netfilter
+            setup: docker compose --profile tools build netfilter valkey-faketime
           - name: kv-valkey
             rounds: --kv valkey
-            setup: docker compose --profile tools build netfilter
+            setup: docker compose --profile tools build netfilter valkey-faketime
           - name: redis-cluster
             rounds: --only redis-cluster
             setup: 'true'

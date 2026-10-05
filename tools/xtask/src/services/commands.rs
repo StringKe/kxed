@@ -1,0 +1,104 @@
+use super::rounds::Target;
+use super::{Sql, FAKETIME_IMAGE, NETFILTER_IMAGE};
+
+const ALL_FEATURES: &str = "target/all-features";
+/// 冻结用例会 `docker pause` 数据库容器，单独成轮串行运行；lib 里只有这几组用例读真实库变量。
+const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+/// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
+const SQLITE_ONLY: &str = "test(/::sqlite_/)";
+const PG_ONLY: &str = "test(/^concurrent_index::/) | test(=storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
+const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup)";
+const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
+const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
+const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
+const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
+
+#[derive(Debug, PartialEq)]
+pub(super) struct Step {
+    pub(super) program: &'static str,
+    pub(super) args: Vec<String>,
+    pub(super) target_dir: Option<&'static str>,
+}
+
+fn step(program: &'static str, args: &str, target_dir: Option<&'static str>) -> Step {
+    Step {
+        program,
+        args: args.split(' ').map(str::to_owned).collect(),
+        target_dir,
+    }
+}
+
+fn cargo(args: &str, target_dir: Option<&'static str>) -> Step {
+    step("cargo", args, target_dir)
+}
+
+/// 命令与各 crate README、`CONTRIBUTING.md` 的轮次说明一致；ignored 用例只在这里被跑到。
+pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
+    let all = Some(ALL_FEATURES);
+    match (name, target) {
+        ("task-sql", Target::Sql(sql)) => {
+            let mut step = cargo("nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E", all);
+            step.args.push(task_sql_filter(sql));
+            vec![step]
+        }
+        ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored", all)],
+        // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
+        ("task-kv", _) => vec![
+            step("docker", "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey", None),
+            cargo("test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1", None),
+        ],
+        ("seaorm", Target::Sql(sql)) => {
+            // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
+            let features = if sql == Sql::Pg { "--features postgres" } else { "--no-default-features --features mysql" };
+            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit -- --ignored"), None)]
+        }
+        ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored", all)],
+        ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored", all)],
+        ("search-db", Target::Sql(sql)) => {
+            let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored", None)];
+            let fts = match sql {
+                Sql::Pg => None,
+                Sql::Mysql => Some("full_text_hits_rank_and_bind_through_fts_match_word"),
+                Sql::Tidb => Some("tidb_without_full_text_falls_back_to_like"),
+            };
+            if let Some(test) = fts {
+                steps.push(cargo(&format!("test --locked -p kxed-plugin-search --all-features --lib database::tidb_fts::tests::{test} -- --ignored --exact"), all));
+            }
+            steps
+        }
+        ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored", None)],
+        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored", None)],
+        ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored", all)],
+        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib shared -- --ignored", None)],
+        ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored", None)],
+        // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
+        ("redis-cluster", _) => vec![
+            step("docker", &format!("compose --profile redis-cluster up --detach --wait --force-recreate --renew-anon-volumes {REDIS_CLUSTER_NODES}"), None),
+            step("docker", "compose --profile redis-cluster run --rm redis-cluster-init", None),
+            cargo(&format!("{REDIS_TOPOLOGY_TEST} cluster::"), all),
+        ],
+        ("redis-sentinel", _) => vec![
+            step("docker", &format!("compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}"), None),
+            cargo(&format!("{REDIS_TOPOLOGY_TEST} sentinel::"), all),
+        ],
+        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync", None)],
+        (other, target) => unreachable!("round {other} has no command for {}", target.label()),
+    }
+}
+
+/// 轮次用例按本地构建的镜像启动辅助容器；镜像缺失时用例会在中途失败，所以开跑前先核对。
+pub(super) fn required_images(name: &str) -> &'static [&'static str] {
+    match name {
+        "task-kv" => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
+        _ => &[],
+    }
+}
+
+pub(super) fn task_sql_filter(sql: Sql) -> String {
+    let excluded = match sql {
+        Sql::Pg => [SQLITE_ONLY, MYSQL_PROTOCOL_ONLY].join(" | "),
+        Sql::Mysql => [SQLITE_ONLY, PG_ONLY].join(" | "),
+        Sql::Tidb => [SQLITE_ONLY, PG_ONLY, NOT_TIDB].join(" | "),
+    };
+    format!("({TASK_SQL_FILTER}) & !({excluded})")
+}

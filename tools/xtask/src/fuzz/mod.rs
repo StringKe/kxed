@@ -7,7 +7,6 @@ use crate::support;
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 pub const USAGE: &str = "fuzz list [--json] | lock | check | run [--seconds <n>] [--target <name>]... [--jobs <k>] | replay | cmin --target <name>";
 const MANIFEST: &str = "fuzz/Cargo.toml";
@@ -63,38 +62,12 @@ fn cmin_target(args: &[String]) -> Result<String> {
 }
 
 fn targets() -> Result<Vec<Target>> {
-    parse_targets(&metadata(&support::workspace_root(), Some(MANIFEST))?)
+    parse_targets(&fuzz_metadata(&support::workspace_root())?)
 }
 
-pub(super) fn metadata(root: &Path, manifest: Option<&str>) -> Result<Value> {
-    let mut command = Command::new("cargo");
-    command.current_dir(root).args([
-        "metadata",
-        "--locked",
-        "--all-features",
-        "--format-version",
-        "1",
-    ]);
-    if let Some(manifest) = manifest {
-        command.args(["--manifest-path", manifest]);
-    }
-    // stdout 只留结果，`fuzz list --json` 的输出直接写进 CI 的 matrix。
-    eprintln!("+ {}", support::command_display(&command));
-    let output = command
-        .stderr(Stdio::inherit())
-        .output()
-        .with_context(|| format!("could not run {}", support::command_display(&command)))?;
-    if !output.status.success() {
-        match manifest {
-            Some(_) => bail!("fuzz/Cargo.lock is missing or stale; run `cargo xtask fuzz lock`"),
-            None => bail!(
-                "{} returned {}",
-                support::command_display(&command),
-                output.status
-            ),
-        }
-    }
-    serde_json::from_slice(&output.stdout).context("invalid cargo metadata")
+pub(super) fn fuzz_metadata(root: &Path) -> Result<Value> {
+    support::metadata(root, Some(MANIFEST))
+        .context("fuzz/Cargo.lock is missing or stale; run `cargo xtask fuzz lock`")
 }
 
 /// target 与 `-max_len` 都从 `fuzz/Cargo.toml` 推导，新增 target 不需要改 xtask。

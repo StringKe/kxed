@@ -106,6 +106,9 @@ pub fn evidence(names: &[String]) -> Result<Evidence> {
     let netfilter = std::env::var(NETFILTER_IMAGE)
         .ok()
         .filter(|image| !image.is_empty());
+    if let Some(image) = &netfilter {
+        support::require_images(&[(image, "docker compose --profile tools build netfilter")])?;
+    }
     let placement = Placement::from_env()?;
     println!("C4 data sources via {}", placement.describe());
     for cell in selected {
