@@ -17,7 +17,14 @@ impl DeadLetterStore for RedisTaskStore {
             let after = scan
                 .after
                 .map(|after| json!({"score": after.dead_unix_millis, "id": after.id.to_string()}));
-            let request = json!({"identity": scan.identity, "after": after, "limit": scan.limit});
+            // cjson 把 null 解成真值 `cjson.null`，可选字段没有值时不写进请求。
+            let mut request = json!({"limit": scan.limit});
+            if let Some(identity) = scan.identity {
+                request["identity"] = identity.into();
+            }
+            if let Some(after) = after {
+                request["after"] = after;
+            }
             let rows: Vec<(String, u16, String, u32, i64)> = self
                 .eval(&scripts::DEAD, "list", request, &[])
                 .await?
