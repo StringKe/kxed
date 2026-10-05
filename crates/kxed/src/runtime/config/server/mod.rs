@@ -117,6 +117,8 @@ struct OptionalListenerSection {
     bind: Option<String>,
 }
 
+kxed_core::config_section!(ServerSection);
+
 impl ConfigSection for ServerSection {
     const NAMESPACE: &'static str = "server";
 

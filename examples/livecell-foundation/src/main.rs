@@ -13,7 +13,6 @@ use pages::{detail, editors, events, panel, plan, users, widgets, PageA, PageB, 
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let _logs = kxed::logging::init()?;
     pages::SAVES.store(0, std::sync::atomic::Ordering::Release);
     let users = users::Users::seed();
     let orders = detail::Orders::seed();

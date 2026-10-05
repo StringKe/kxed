@@ -34,6 +34,8 @@ pub struct CacheRedisConfig {
     pub generation_refresh: Duration,
 }
 
+kxed_core::config_section!(CacheConfig, cluster_consistent = ["redis.prefix"]);
+
 impl ConfigSection for CacheConfig {
     const NAMESPACE: &'static str = "cache";
 

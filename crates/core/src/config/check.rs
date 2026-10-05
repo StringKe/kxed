@@ -7,6 +7,7 @@ pub struct SectionCheck {
     pub type_name: &'static str,
     /// 集群内所有进程必须取相同值的键（相对 namespace 的路径）。
     pub cluster_consistent: &'static [&'static str],
+    pub defaults: fn() -> serde_json::Value,
     pub check: fn(&ConfigRepository) -> Result<(), ConfigError>,
 }
 
@@ -21,10 +22,12 @@ pub fn section_checks() -> Vec<&'static SectionCheck> {
     checks
 }
 
-/// 逐个读取全部登记的 section，返回所有失败（不在第一个失败处停下）。
+/// 逐个读取有配置值的已登记 section，返回所有失败（不在第一个失败处停下）。没有任何配置值的
+/// section 只有默认值，它属于未使用的 plugin 时缺省必填项不算错误，由 plugin 启动时自己判定。
 pub fn check_sections(repository: &ConfigRepository) -> Vec<ConfigError> {
     section_checks()
         .into_iter()
+        .filter(|check| repository.contains(check.namespace).unwrap_or(true))
         .filter_map(|check| (check.check)(repository).err())
         .collect()
 }
@@ -61,6 +64,7 @@ macro_rules! config_section {
                 namespace: <$section as $crate::ConfigSection>::NAMESPACE,
                 type_name: ::core::stringify!($section),
                 cluster_consistent: &[$($key),*],
+                defaults: <$section as $crate::ConfigSection>::defaults,
                 check: |repository| repository.section::<$section>().map(|_| ()),
             }
         }

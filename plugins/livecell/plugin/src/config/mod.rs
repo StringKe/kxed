@@ -171,6 +171,8 @@ impl LivecellSection {
     }
 }
 
+kxed_core::config_section!(LivecellSection);
+
 impl ConfigSection for LivecellSection {
     const NAMESPACE: &'static str = LIVECELL_SECTION_NAMESPACE;
 

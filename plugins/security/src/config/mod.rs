@@ -29,6 +29,8 @@ pub struct CsrfConfig {
     pub enabled: bool,
 }
 
+kxed_core::config_section!(SecurityConfig);
+
 impl ConfigSection for SecurityConfig {
     const NAMESPACE: &'static str = "security";
 

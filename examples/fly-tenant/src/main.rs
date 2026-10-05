@@ -20,7 +20,6 @@ const TOTP_ISSUER: &str = "kxed-fly-tenant";
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let _logs = kxed::logging::init()?;
     // 未声明的路径默认要求登录；账户路由自己校验会话，登录与二次验证入口必须匿名可达。
     let repository = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))

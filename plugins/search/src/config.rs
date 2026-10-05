@@ -72,6 +72,8 @@ pub struct AnalyticsConfig {
     pub statement_timeout: Duration,
 }
 
+kxed_core::config_section!(SearchConfig);
+
 impl ConfigSection for SearchConfig {
     const NAMESPACE: &'static str = "search";
 

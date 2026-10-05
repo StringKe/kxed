@@ -22,7 +22,6 @@ use std::time::Duration;
 ///
 /// #[kxed::tokio::main]
 /// async fn main() -> kxed::Result<()> {
-///     let _logs = kxed::logging::init()?;
 ///     App::new()
 ///         .version(env!("CARGO_PKG_VERSION"))
 ///         .routes(|router| {
@@ -51,6 +50,7 @@ pub struct App {
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) startup_errors: Vec<String>,
+    pub(crate) logging: super::log_setup::LogSetup,
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -80,6 +80,7 @@ impl App {
             provided: Vec::new(),
             crons: Vec::new(),
             startup_errors: Vec::new(),
+            logging: super::log_setup::LogSetup::FromEnv,
         }
     }
 

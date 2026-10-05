@@ -1,5 +1,6 @@
 mod addr_file;
 mod app_cron;
+mod app_logging;
 mod app_slot;
 #[cfg(all(
     feature = "authz",
@@ -11,6 +12,7 @@ mod auth_outage;
 mod codec_rejection;
 #[cfg(feature = "compression")]
 mod compression_responses;
+mod config_check;
 mod config_repository;
 mod config_strict;
 mod dispatch_deadline;

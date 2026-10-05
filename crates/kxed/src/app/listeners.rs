@@ -1,4 +1,5 @@
 use crate::runtime::validate_listener_name;
+use crate::ListenerBinds;
 use std::panic::Location;
 
 /// `App::tcp` / `App::udp` 登记的一个具名监听，记下注册位置供同名冲突报错。
@@ -45,5 +46,19 @@ impl<S> Listeners<S> {
             }
         }
         Ok(())
+    }
+
+    /// 配置了地址却没有对应注册的名字多半是拼写错误，按 fail-closed 拒绝。
+    pub(crate) fn check_configured(
+        &self,
+        method: &str,
+        binds: &ListenerBinds,
+    ) -> Result<(), String> {
+        match binds.named.keys().find(|name| !self.contains(name)) {
+            Some(name) => Err(format!(
+                "server.{method}.listeners.{name} is configured but no App::{method}(\"{name}\") is registered"
+            )),
+            None => Ok(()),
+        }
     }
 }

@@ -124,6 +124,8 @@ impl Scalar {
     }
 }
 
+kxed_core::config_section!(FabricSection, cluster_consistent = ["cluster_id"]);
+
 impl ConfigSection for FabricSection {
     const NAMESPACE: &'static str = "fabric";
 

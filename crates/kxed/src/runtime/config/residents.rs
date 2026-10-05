@@ -181,6 +181,8 @@ fn public_key(field: &'static str) -> &'static str {
     }
 }
 
+kxed_core::config_section!(ResidentsSection);
+
 impl ConfigSection for ResidentsSection {
     const NAMESPACE: &'static str = "residents";
 

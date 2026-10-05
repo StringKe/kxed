@@ -39,6 +39,8 @@ fn default_cache_control() -> String {
     "public, max-age=3600".to_owned()
 }
 
+kxed_core::config_section!(StaticFilesSection);
+
 impl ConfigSection for StaticFilesSection {
     const NAMESPACE: &'static str = "static_files";
 

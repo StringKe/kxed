@@ -2446,6 +2446,7 @@ dependencies = [
  "arc-swap",
  "axum",
  "base64 0.23.1",
+ "blake3",
  "bytes",
  "const-hex",
  "futures-util",

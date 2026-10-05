@@ -1,0 +1,143 @@
+use super::App;
+use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
+use std::fmt;
+
+/// 设为 `1` 时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
+/// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。
+pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
+const EX_CONFIG: i32 = 78;
+
+/// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。
+#[derive(Clone, Debug, Default)]
+pub struct ConfigReport {
+    pub environment: String,
+    pub files: Vec<String>,
+    pub errors: Vec<String>,
+    /// 没有 schema 认领的 namespace；未用 `config_section!` 登记的第三方 section 也会列在这里。
+    pub unclaimed: Vec<String>,
+    /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
+    pub cluster_consistent: Vec<(String, String)>,
+}
+
+impl ConfigReport {
+    pub fn is_ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+}
+
+impl fmt::Display for ConfigReport {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let status = if self.is_ok() { "PASS" } else { "FAIL" };
+        writeln!(formatter, "config check: {status}")?;
+        writeln!(formatter, "environment: {}", self.environment)?;
+        for file in &self.files {
+            writeln!(formatter, "file: {file}")?;
+        }
+        for error in &self.errors {
+            writeln!(formatter, "error: {error}")?;
+        }
+        for namespace in &self.unclaimed {
+            writeln!(formatter, "unclaimed: {namespace}")?;
+        }
+        for (path, fingerprint) in &self.cluster_consistent {
+            writeln!(formatter, "cluster_consistent: {path} {fingerprint}")?;
+        }
+        Ok(())
+    }
+}
+
+impl App {
+    /// 加载并校验全部配置：framework section、`config_section!` 登记的 plugin section 与具名监听名，
+    /// 不启动任何 plugin。配置来源与 `start` 相同。
+    pub fn check_config(&self) -> ConfigReport {
+        let mut report = ConfigReport::default();
+        let runtime = match &self.runtime_config {
+            Some(config) => config.clone(),
+            None => {
+                let loaded = ConfigLoader::new().load().map_err(Into::into).and_then(
+                    |repository| -> crate::Result<RuntimeConfig> {
+                        report.describe(&repository);
+                        RuntimeConfig::from_repository(repository)
+                    },
+                );
+                match loaded {
+                    Ok(config) => config,
+                    Err(error) => {
+                        report.errors.push(error.to_string());
+                        return report;
+                    }
+                }
+            }
+        };
+        let repository = runtime.repository();
+        if self.runtime_config.is_some() {
+            report.describe(repository);
+        }
+        let (tcp, udp) = runtime.listener_binds();
+        let listeners = [
+            self.tcp.check_configured("tcp", tcp),
+            self.udp.check_configured("udp", udp),
+        ];
+        report
+            .errors
+            .extend(listeners.into_iter().filter_map(Result::err));
+        if let Err(error) = kxed_fabric::allowed_process_local(repository) {
+            report.errors.push(error.to_string());
+        }
+        let checks = kxed_core::section_checks();
+        report.errors.extend(
+            kxed_core::check_sections(repository)
+                .iter()
+                .map(ToString::to_string),
+        );
+        report.unclaimed = repository.unclaimed_namespaces();
+        for check in checks {
+            for key in check.cluster_consistent {
+                let path = format!("{}.{key}", check.namespace);
+                let pointer = format!("/{}", key.replace('.', "/"));
+                let effective = match repository.get::<serde_json::Value>(&path) {
+                    Ok(value) => value,
+                    Err(_) => (check.defaults)()
+                        .pointer(&pointer)
+                        .cloned()
+                        .unwrap_or_default(),
+                };
+                report
+                    .cluster_consistent
+                    .push((path, fingerprint(&effective)));
+            }
+        }
+        report
+    }
+
+    /// `KXED_CONFIG_CHECK=1` 时打印报告并以 0 或 78 结束进程。
+    pub(super) fn exit_if_config_check(&self) {
+        if std::env::var(CONFIG_CHECK_VARIABLE).as_deref() != Ok("1") {
+            return;
+        }
+        let report = self.check_config();
+        print!("{report}");
+        std::process::exit(if report.is_ok() { 0 } else { EX_CONFIG });
+    }
+}
+
+impl ConfigReport {
+    fn describe(&mut self, repository: &ConfigRepository) {
+        let sources = repository.sources();
+        self.environment = sources.environment.clone();
+        self.files = sources
+            .files
+            .iter()
+            .map(|file| file.display().to_string())
+            .collect();
+    }
+}
+
+/// 环境变量里的标量总是文本，文件里可能是数字或布尔；按文本取指纹，同一取值在不同来源下指纹相同。
+fn fingerprint(value: &serde_json::Value) -> String {
+    let text = match value {
+        serde_json::Value::String(text) => text.clone(),
+        other => other.to_string(),
+    };
+    blake3::hash(text.as_bytes()).to_hex()[..16].to_owned()
+}

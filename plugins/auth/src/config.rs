@@ -112,6 +112,8 @@ pub struct PasswordConfig {
     pub max_parallelism: u32,
 }
 
+kxed_core::config_section!(AuthConfig);
+
 impl ConfigSection for AuthConfig {
     const NAMESPACE: &'static str = "auth";
 

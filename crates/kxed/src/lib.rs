@@ -210,7 +210,7 @@ pub mod testing;
 mod topic;
 
 pub use api::{AppErr, Result};
-pub use app::{AddrFile, App, Running, Supervised};
+pub use app::{AddrFile, App, ConfigReport, Running, Supervised, CONFIG_CHECK_VARIABLE};
 pub(crate) use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,

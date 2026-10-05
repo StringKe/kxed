@@ -17,6 +17,8 @@ impl DispatchSection {
     }
 }
 
+kxed_core::config_section!(DispatchSection);
+
 impl ConfigSection for DispatchSection {
     const NAMESPACE: &'static str = "dispatch";
 

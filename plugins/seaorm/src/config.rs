@@ -58,6 +58,8 @@ pub enum SqliteJournalMode {
     Off,
 }
 
+kxed_core::config_section!(DatabaseConfig);
+
 impl ConfigSection for DatabaseConfig {
     const NAMESPACE: &'static str = "database";
 

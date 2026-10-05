@@ -18,7 +18,6 @@ pub(crate) const QUOTE_RETRY: CallRetry = CallRetry::new(3)
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
-    let _logs = kxed::logging::init().map_err(text)?;
     app(ConfigLoader::new())?.run().await.map_err(text)
 }
 

@@ -1,6 +1,5 @@
 use super::spawn::{BoundSockets, BoundTcp, BoundUdp};
 use super::{TransportPlugin, TransportState};
-use crate::app::Listeners;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
 use crate::{http_bind, ListenerBinds, PluginError, PluginResult, Router, Runtime};
@@ -137,27 +136,14 @@ impl TransportPlugin {
         Ok(bound)
     }
 
-    /// 配置了地址却没有对应 `App::tcp` / `App::udp` 的名字多半是拼写错误，按 fail-closed 拒绝启动。
     pub(super) fn check_configured_names(&self) -> PluginResult {
-        unregistered("tcp", self.tcp_binds.as_ref(), &self.tcp)?;
-        unregistered("udp", self.udp_binds.as_ref(), &self.udp)
-    }
-}
-
-fn unregistered<S>(
-    protocol: &str,
-    binds: Option<&ListenerBinds>,
-    registered: &Listeners<S>,
-) -> PluginResult {
-    let Some(binds) = binds else {
-        return Ok(());
-    };
-    match binds.named.keys().find(|name| !registered.contains(name)) {
-        Some(name) => Err(format!(
-            "server.{protocol}.listeners.{name} is configured but no App::{protocol}(\"{name}\") is registered"
-        )
-        .into()),
-        None => Ok(()),
+        if let Some(binds) = &self.tcp_binds {
+            self.tcp.check_configured("tcp", binds)?;
+        }
+        if let Some(binds) = &self.udp_binds {
+            self.udp.check_configured("udp", binds)?;
+        }
+        Ok(())
     }
 }
 

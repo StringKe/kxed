@@ -78,6 +78,10 @@ impl RuntimeConfig {
         &self.repository
     }
 
+    pub(crate) fn listener_binds(&self) -> (&super::ListenerBinds, &super::ListenerBinds) {
+        (&self.server.tcp, &self.server.udp)
+    }
+
     pub(crate) fn into_parts(self) -> RuntimeConfigParts {
         RuntimeConfigParts {
             fabric: self.inner,

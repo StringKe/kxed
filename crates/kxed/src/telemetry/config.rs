@@ -57,6 +57,8 @@ pub(crate) struct TelemetrySettings {
     pub(crate) metrics: Option<Duration>,
 }
 
+kxed_core::config_section!(TelemetrySection);
+
 impl ConfigSection for TelemetrySection {
     const NAMESPACE: &'static str = "telemetry";
 

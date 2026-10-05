@@ -64,7 +64,9 @@ async fn main() -> kxed::Result<()> {
 
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
     let resource_mode = resources::mode(runtime.repository())?;
+    // 日志由 main 自己安装，丢行计数要进 /metrics。
     let app = App::new()
+        .without_logging()
         .version(env!("CARGO_PKG_VERSION"))
         .runtime_config(runtime)
         .routes(|router| {

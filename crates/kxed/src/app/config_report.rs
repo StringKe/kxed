@@ -7,6 +7,8 @@ struct ConfigPolicySection {
     strict: bool,
 }
 
+kxed_core::config_section!(ConfigPolicySection);
+
 impl ConfigSection for ConfigPolicySection {
     const NAMESPACE: &'static str = "config";
 

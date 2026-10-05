@@ -63,6 +63,7 @@ search-typesense = ["search", "kxed-plugin-search/typesense"]
 [dependencies]
 arc-swap = "1"
 axum = { version = "0.8", features = ["ws"] }
+blake3 = "1"
 bytes = "1"
 const-hex = "1"
 inventory = "0.3"

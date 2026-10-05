@@ -47,6 +47,8 @@ pub struct SessionAnonymousConfig {
     pub ttl: Duration,
 }
 
+kxed_core::config_section!(SessionConfig, cluster_consistent = ["cookie.name"]);
+
 impl ConfigSection for SessionConfig {
     const NAMESPACE: &'static str = "session";
 

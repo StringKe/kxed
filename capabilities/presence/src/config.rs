@@ -21,6 +21,8 @@ impl Default for PresenceConfig {
     }
 }
 
+kxed_core::config_section!(PresenceConfig);
+
 impl ConfigSection for PresenceConfig {
     const NAMESPACE: &'static str = "presence";
 

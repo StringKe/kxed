@@ -189,6 +189,8 @@ fn limit_error(field: &str, limit: String) -> ConfigError {
     )
 }
 
+kxed_core::config_section!(TasksSection, cluster_consistent = ["storage.namespace"]);
+
 impl ConfigSection for TasksSection {
     const NAMESPACE: &'static str = "tasks";
 

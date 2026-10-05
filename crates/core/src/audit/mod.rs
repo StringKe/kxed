@@ -50,6 +50,11 @@ impl AuditConfig {
     }
 }
 
+crate::config_section!(
+    AuditConfig,
+    cluster_consistent = ["actor_id_type", "actor_id_length"]
+);
+
 impl ConfigSection for AuditConfig {
     const NAMESPACE: &'static str = "audit";
 

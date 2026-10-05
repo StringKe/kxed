@@ -74,6 +74,8 @@ pub struct GroupingRule {
     pub domain: String,
 }
 
+kxed_core::config_section!(AuthorizationConfig);
+
 impl ConfigSection for AuthorizationConfig {
     const NAMESPACE: &'static str = "authorization";
 

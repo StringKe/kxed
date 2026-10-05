@@ -1463,6 +1463,7 @@ version = "0.1.0"
 dependencies = [
  "arc-swap",
  "axum",
+ "blake3",
  "bytes",
  "const-hex",
  "futures-util",
@@ -3406,6 +3407,7 @@ dependencies = [
  "futures-core",
  "futures-sink",
  "futures-util",
+ "libc",
  "pin-project-lite",
  "tokio",
 ]

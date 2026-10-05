@@ -1,7 +1,9 @@
 mod addr_file;
 mod builder;
+mod config_check;
 mod config_report;
 mod listeners;
+mod log_setup;
 mod running;
 mod start;
 mod supervised;
@@ -10,6 +12,7 @@ mod tests;
 
 pub use addr_file::AddrFile;
 pub use builder::App;
+pub use config_check::{ConfigReport, CONFIG_CHECK_VARIABLE};
 pub(crate) use listeners::Listeners;
 pub use running::Running;
 pub use supervised::Supervised;

@@ -1,5 +1,6 @@
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::{App, Running};
+use crate::logging::LogGuard;
 use crate::{Result, ShutdownSignals};
 use std::future::Future;
 use std::ops::Deref;
@@ -18,6 +19,7 @@ const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 pub struct Supervised {
     running: Running,
     signals: ShutdownSignals,
+    _logs: Option<LogGuard>,
 }
 
 impl Deref for Supervised {
@@ -54,7 +56,9 @@ impl App {
     /// `None` 表示启动期收到停机信号且回滚已正常完成，进程应以成功状态退出。
     /// # Errors
     /// 停机信号注册失败或 [`Self::start`] 的任一启动失败时返回错误。
-    pub async fn supervise(self) -> Result<Option<Supervised>> {
+    pub async fn supervise(mut self) -> Result<Option<Supervised>> {
+        self.exit_if_config_check();
+        let logs = self.install_logging()?;
         // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
         let mut signals = ShutdownSignals::register()?;
         let (abort, aborted) = oneshot::channel();
@@ -62,7 +66,7 @@ impl App {
         tokio::pin!(startup);
         tokio::select! {
             started = &mut startup => match started? {
-                Startup::Ready(running) => Ok(Some(Supervised { running: *running, signals })),
+                Startup::Ready(running) => Ok(Some(Supervised { running: *running, signals, _logs: logs })),
                 Startup::Aborted(result) => {
                     result?;
                     Err(aborted_startup())
@@ -100,6 +104,7 @@ impl Supervised {
         let Self {
             running,
             mut signals,
+            _logs,
         } = self;
         let failed = tokio::select! {
             signal = signals.recv() => {
@@ -127,6 +132,7 @@ impl Supervised {
         let Self {
             running,
             mut signals,
+            _logs,
         } = self;
         or_force_exit(&mut signals, false, running.shutdown()).await
     }
