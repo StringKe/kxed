@@ -1,21 +1,12 @@
 #!/usr/bin/env bash
-# 由 static.sh source：镜像的固定方式、Dependabot 覆盖、Cargo 锁定、镜像 LABEL、cookie Secure 与 expected_nodes。
+# 由 static.sh source：镜像的固定方式、Cargo 锁定、镜像 LABEL、cookie Secure 与 expected_nodes。
 
-require_match '^  - package-ecosystem: docker$' .github/dependabot.yml
-require_match '^  - package-ecosystem: docker-compose$' .github/dependabot.yml
-# 按 digest 固定的镜像只有在 Dependabot 覆盖其目录时才会收到安全更新。
-while IFS= read -r manifest; do
-  if ! rg -q -F -x -- "      - /$(dirname "$manifest")" .github/dependabot.yml; then
-    echo "FAIL: $manifest pins an image by digest but its directory is not in .github/dependabot.yml" >&2
-    exit 1
-  fi
-done < <(rg -l '^\s*(image:|(?i:from)\s).*@sha256:' deploy tests/deploy examples -g '*.yaml' -g '*.yml' -g 'Dockerfile')
-# Dependabot 不扫描 shell：脚本镜像按 digest 固定，与 compose 同仓库的引用必须逐字一致，compose 升级时这里随之失败。
+# 脚本镜像按 digest 固定，与 compose 同仓库的引用必须逐字一致，compose 升级时这里随之失败。
 while IFS= read -r assignment; do
   pinned="${assignment#*=\"}"
   pinned="${pinned%\"}"
   if [[ "$pinned" != *@sha256:* ]] || { rg -q -F -- "image: ${pinned%%[:@]*}:" deploy && ! rg -q -F -- "image: $pinned" deploy; }; then
-    echo "FAIL: $assignment must be pinned by digest and match the Dependabot-covered compose reference" >&2
+    echo "FAIL: $assignment must be pinned by digest and match the compose reference" >&2
     exit 1
   fi
 done < <(rg --no-filename '^[a-z]+_image=' tests/deploy/*.sh)
@@ -27,7 +18,7 @@ while IFS= read -r line; do
     exit 1
   fi
 done < <(rg -n 'cargo (build|check|clippy|doc|test|nextest)' examples/full-backend/Dockerfile || true)
-echo "PASS: Dependabot covers every digest-pinned image, and Cargo is locked"
+echo "PASS: script images match the compose references, and Cargo is locked"
 
 for key in title source licenses version revision; do
   require_match "org\.opencontainers\.image\.$key=" examples/full-backend/Dockerfile

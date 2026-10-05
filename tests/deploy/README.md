@@ -9,7 +9,7 @@
 - 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；`KXED__FABRIC__PSK_ACCEPT` 同样只能来自 Secret 引用；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。
 - 通过 Rust xtask 的 `ec2-env-contract` 解析 EC2 env preset，验证 proxy fd 上限、YAML、systemd 和 Dockerfile。
 
-`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard；`static-manifests.sh` 检查 Dependabot 覆盖全部按 digest 固定的镜像、Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。
+`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard；`static-manifests.sh` 检查脚本里按 digest 固定的镜像与 compose 引用一致、Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。
 
 promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走按 digest 固定的容器；shellcheck 与 yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。本机条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
 
@@ -29,7 +29,7 @@ tests/deploy/static.sh
 cargo xtask default-process-smoke
 ```
 
-设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`。Dependabot 不扫描 shell 脚本，所以 `tests/deploy/*.sh` 里的 `*_image` 必须按 digest 固定，与 compose 同仓库的镜像还必须和 compose 的引用逐字一致，compose 升级后 `static.sh` 会要求同步脚本：
+设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`。`tests/deploy/*.sh` 里的 `*_image` 必须按 digest 固定，与 compose 同仓库的镜像还必须和 compose 的引用逐字一致，compose 升级后 `static.sh` 会要求同步脚本：
 
 ```bash
 KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
