@@ -73,6 +73,34 @@ async fn dispatch_local_ask() {
     running.shutdown().await.expect("shutdown");
 }
 
+/// 声明了 `expected_nodes` 的集群在成员未到齐前拒绝 dispatch，而不是把调用全压到先起的进程上。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dispatch_answers_503_until_the_declared_membership_forms() {
+    let repository = kxed::ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .and_then(|loader| loader.with_override("fabric.allow_process_local", ["task_storage"]))
+        .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("fabric.seeds", ["127.0.0.1:9"]))
+        .and_then(|loader| loader.with_override("fabric.placement.expected_nodes", 2))
+        .and_then(|loader| loader.load())
+        .expect("config repository");
+    let running = App::new()
+        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("start");
+    let error = add_one(running.app(), 3)
+        .await
+        .expect_err("a lone member of a two-node cluster must not dispatch");
+    assert_eq!(
+        error.status(),
+        kxed::axum::http::StatusCode::SERVICE_UNAVAILABLE
+    );
+    running.shutdown().await.expect("shutdown");
+}
+
 /// 远端执行进程把 handler panic 收成 500；N=1 的本机路径必须给出同一结果，而不是打断 HTTP 连接。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_local_dispatch_answers_500_and_is_counted() {
