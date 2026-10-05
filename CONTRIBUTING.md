@@ -172,7 +172,7 @@ cargo audit --file <target>/advisory/third-party.lock
 
 ### Fuzz
 
-`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），不进日常 gate：
+`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），当前有 21 个 target，不进日常 gate：
 
 ```bash
 cargo xtask fuzz list [--json]
@@ -188,8 +188,8 @@ cargo xtask fuzz cmin --target T
 | `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target，`--json` 供 CI matrix 使用 |
 | `lock` | 从根锁派生 `fuzz/Cargo.lock` |
 | `check` | 核对 fuzz 锁与根锁一致，即 gate 的 `fuzz-check` |
-| `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml` 校验种子并写出到 `fuzz/corpus/<target>/`，再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
-| `replay` | 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
+| `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml`：校验种子并写出到 `fuzz/corpus/<target>/`，`fuzz/tests/regressions.rs` 回放全部回归样本；再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
+| `replay` | 用 cargo-fuzz 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
 | `cmin` | 最小化一个 target 的 corpus |
 
 `list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上不带 sanitizer（`-s none`），原因见 [`SECURITY.md`](SECURITY.md)；Linux 与 CI 使用 ASan。
@@ -207,14 +207,17 @@ cargo xtask fuzz cmin --target T
 
 ### CI 覆盖
 
-`.github/workflows/` 里的四个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
+`.github/workflows/` 里的五个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
 
 | workflow | 运行内容 | 触发 |
 |---|---|---|
 | `fuzz.yml` | `cargo xtask fuzz check`、`list --json` 与每个 target 的 `fuzz run` | 每天 18:43 UTC，或手动触发 |
-| `ci.yml` | gate 的 msrv、fmt、xtask-test、code-shape、docs-check、advisory、fuzz-check、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，以及 release 的 rustdoc | push 到 main 与 pull request |
+| `ci.yml` | gate 的 msrv、fmt、xtask-test、code-shape、docs-check、advisory、fuzz-check、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，release 的 rustdoc，以及 `readme-consumer` job：`cargo xtask readme-consumer --rev <commit> --out <dir>` 从 README「快速开始」的第一个 toml 与 rust 代码块生成仓库外工程，给每个 git 依赖补上当前 commit 的 `rev`，再构建并运行 hello，验证 git 依赖加补丁表的用户路径 | push 到 main 与 pull request |
 | `deploy.yml` | 以 `KXED_DEPLOY_DOCKER=1` 跑 release 的 compose 与 deploy-static，再跑 image、容器、EC2 与 Compose smoke | push 到 main 与 pull request |
-| `services.yml` | `cargo xtask services rounds` 的真实库轮次 | 每天 19:17 UTC |
+| `services.yml` | 先 `docker compose --profile tools build netfilter valkey-faketime`，再跑 `cargo xtask services rounds` 的真实库轮次 | 每天 19:17 UTC |
+| `reliability.yml` | 标准 runner 上跑 `db-outage`、`slow-disk`、`disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster`；`resident-orchestrator` 与 `task-partition` 只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 4 vCPU 以上 Linux runner 上跑，未设置时记 UNKNOWN | 每天定时 |
+
+`readme-consumer` 原样使用 README 的 `[patch.crates-io]` 代码块，fence 里已经写了 `rev` 时报错；README 的补丁表一改，CI 就按新内容构建。
 
 browser-check、browser-test、browser-bundle、browser-assets-clean 与 browser-regression 只在本地运行。引用 CI 结果作为证据时写明 commit SHA 与 workflow run id，历史 run 不能证明当前 HEAD。
 
@@ -233,7 +236,7 @@ cargo xtask reliability
 | `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库，网络切断需要 docker 或 ssh 放置的 netfilter |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
-| `slow-disk` | Linux root |
+| `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
 | `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster` | 本机多进程 |
 
 | 结果 | 退出 |
@@ -273,6 +276,8 @@ cargo xtask services rounds --sql mysql --kv valkey
 cargo xtask services rounds --only search-engines
 cargo xtask services rounds --list
 ```
+
+kv 轮次要先 `docker compose --profile tools build netfilter valkey-faketime`。`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检，缺失时一次列出全部缺失项和构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
 
 `--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 只能用 `--only` 选择。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
 
@@ -324,7 +329,7 @@ tests/deploy/ec2-proxy-smoke.sh
 deploy/compose/smoke.sh n1
 ```
 
-Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API schema 使用固定 v1.6.1 standard CRD；真实 Gateway runtime、Ingress、EC2 proxy 和 N=1 rollback 按对应部署 README 复现。
+部署镜像的 `/healthz`、`/readyz`、`/metrics` 只在 management 端口 9090 应答：`deploy/compose/smoke.sh` 的 `n1` 与 `split` 给协议检查传 `--management-port`，`tests/deploy/ec2-proxy-smoke.sh` 全部经 9090 读 readiness。Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API schema 使用固定 v1.6.1 standard CRD；真实 Gateway runtime、Ingress、EC2 proxy 和 N=1 rollback 按对应部署 README 复现。
 
 性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出，完整命令、覆盖范围与成功标记见 [性能与容量验收第 5 节](docs/BENCH.md#5-可重复运行命令)。
 
