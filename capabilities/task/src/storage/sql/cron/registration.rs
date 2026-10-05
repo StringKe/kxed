@@ -63,7 +63,7 @@ impl SqlTaskStore {
         transaction
             .execute(&insert)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         let mut select = self
             .select_cron()
             .and_where(Expr::col("id").eq(schedule.id.to_string()))
@@ -74,7 +74,7 @@ impl SqlTaskStore {
         let row = transaction
             .query_one(&select)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .ok_or(TaskStoreError::CorruptRecord)?;
         let mut record = record::decode(row, self.audit)?;
         // 已取消的记录只为旧代次保留历史，重建开启新代次，可以换成新的模板。
@@ -104,7 +104,7 @@ impl SqlTaskStore {
             if transaction
                 .execute(&statement)
                 .await
-                .map_err(crate::storage::backend::unavailable)?
+                .map_err(|error| self.acquire_or_unavailable(error))?
                 .rows_affected()
                 != 1
             {
@@ -158,7 +158,7 @@ impl SqlTaskStore {
             Ok(result) => result.rows_affected() == 1,
             Err(error) => {
                 let _ = transaction.rollback().await;
-                return Err(crate::storage::backend::unavailable(error));
+                return Err(self.acquire_or_unavailable(error));
             }
         };
         if !replaced {
@@ -172,7 +172,7 @@ impl SqlTaskStore {
         let record = match transaction.query_one(&select).await {
             Ok(Some(row)) => record::decode(row, self.audit),
             Ok(None) => Err(TaskStoreError::CorruptRecord),
-            Err(error) => Err(crate::storage::backend::unavailable(error)),
+            Err(error) => Err(self.acquire_or_unavailable(error)),
         };
         let record = match record {
             Ok(record) => record,

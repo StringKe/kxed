@@ -13,8 +13,9 @@ pub enum TaskStoreError {
     },
     #[error("task storage is unavailable")]
     Unavailable,
-    /// 写入队列已满，或排队写入在开始执行前就到期：确定没有写入，可以重试；与存储故障的 `Unavailable` 分开统计。
-    #[error("task storage write queue is overloaded and the write was not applied")]
+    /// 写入队列已满、排队写入在开始执行前就到期，或 SQL 连接池每条连接都在用时等连接超时：语句没有发出，
+    /// 确定没有写入，可以重试；与存储故障的 `Unavailable` 分开统计。
+    #[error("task storage is overloaded and the operation was not applied")]
     Overloaded,
     #[error("task storage commit outcome is unknown for {0}")]
     CommitUnknown(TaskId),

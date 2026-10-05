@@ -25,7 +25,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .map(|row| record::decode(row, self.audit))
             .transpose()
     }
@@ -56,7 +56,7 @@ impl SqlTaskStore {
             .database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         let mut schedules = Vec::with_capacity(rows.len());
         let mut corrupt = Vec::new();
         for row in rows {
@@ -107,7 +107,7 @@ impl SqlTaskStore {
         self.database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
             .map(|row| {
                 let corrupt = |_| TaskStoreError::CorruptRecord;

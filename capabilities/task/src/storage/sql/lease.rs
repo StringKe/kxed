@@ -28,7 +28,7 @@ impl SqlTaskStore {
             .database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         else {
             return Ok(None);
         };
@@ -95,7 +95,7 @@ impl SqlTaskStore {
         if self
             .execute_write(&statement)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .rows_affected()
             == 1
         {
@@ -110,7 +110,7 @@ impl SqlTaskStore {
             .database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .is_some())
     }
 
@@ -130,7 +130,7 @@ impl SqlTaskStore {
         Ok(self
             .execute_write(&statement)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .rows_affected()
             == 1)
     }

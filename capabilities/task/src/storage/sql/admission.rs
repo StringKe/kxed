@@ -93,7 +93,7 @@ impl SqlTaskStore {
             connection
                 .execute(&released)
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
         }
         let replaced = Query::delete()
             .from_table(TABLE)
@@ -103,7 +103,7 @@ impl SqlTaskStore {
         connection
             .execute(&replaced)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         if self.insert_new(connection, task, by).await? && counted {
             return Ok(task.id);
         }
@@ -147,7 +147,7 @@ impl SqlTaskStore {
         let outcome = connection.execute(&statement).await.map_err(|error| {
             // 连接都没取到时语句没有发出，结果确定未写入。
             if matches!(error, DbErr::ConnectionAcquire(_)) {
-                return crate::storage::backend::unavailable(error);
+                return self.acquire_or_unavailable(error);
             }
             crate::storage::backend::commit_unknown(error);
             TaskStoreError::CommitUnknown(task.id)

@@ -106,7 +106,7 @@ impl SqlTaskStore {
         for row in transaction
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         {
             let number = |name| {
                 u32::try_from(row.try_get::<i64>("", name).map_err(corrupt)?)

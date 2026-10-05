@@ -22,6 +22,7 @@ mod linked;
 mod metrics;
 mod notifications;
 mod outbox;
+mod overloaded;
 mod pause_consistency;
 mod pause_scenario;
 mod permanent;

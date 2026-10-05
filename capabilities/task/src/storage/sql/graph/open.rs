@@ -66,7 +66,7 @@ impl SqlTaskStore {
         transaction
             .execute(&insert)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         let graph = self
             .read_graph_record(transaction, root.id, root.incarnation)
             .await?

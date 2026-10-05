@@ -42,7 +42,7 @@ impl SqlTaskStore {
                     transaction
                         .rollback()
                         .await
-                        .map_err(crate::storage::backend::unavailable)?;
+                        .map_err(|error| store.acquire_or_unavailable(error))?;
                     other
                 }
             }
@@ -88,7 +88,7 @@ impl SqlTaskStore {
         if transaction
             .execute(&statement)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .rows_affected()
             != 1
         {
@@ -103,7 +103,7 @@ impl SqlTaskStore {
         if transaction
             .query_one(&occupied)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .is_some()
         {
             return Err(TaskStoreError::IdempotencyConflict);
@@ -112,7 +112,7 @@ impl SqlTaskStore {
         transaction
             .execute(&self.insert_task(&advance.task, incarnation, task)?)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         let values: Vec<Expr> = vec![
             self.namespace.clone().into(),
             advance.id.to_string().into(),
@@ -130,7 +130,7 @@ impl SqlTaskStore {
         transaction
             .execute(&occurrence)
             .await
-            .map_err(crate::storage::backend::unavailable)?;
+            .map_err(|error| self.acquire_or_unavailable(error))?;
         Ok(true)
     }
 

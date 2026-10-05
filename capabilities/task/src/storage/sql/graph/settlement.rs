@@ -42,7 +42,7 @@ impl SqlTaskStore {
         let children = transaction
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
             .map(|row| {
                 let corrupt = |_| TaskStoreError::CorruptRecord;
@@ -71,7 +71,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&close)
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
         }
         Ok(())
     }

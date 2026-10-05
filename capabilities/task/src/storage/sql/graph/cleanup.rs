@@ -43,7 +43,7 @@ impl SqlTaskStore {
                 .database
                 .query_all_raw(self.limited(&query, limit as u64 - removed))
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
             if rows.is_empty() {
                 continue;
             }
@@ -76,7 +76,7 @@ impl SqlTaskStore {
             removed += self
                 .execute_write(&delete)
                 .await
-                .map_err(crate::storage::backend::unavailable)?
+                .map_err(|error| self.acquire_or_unavailable(error))?
                 .rows_affected();
         }
         Ok(removed)

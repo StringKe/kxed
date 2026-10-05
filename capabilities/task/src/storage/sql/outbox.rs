@@ -49,7 +49,7 @@ impl SqlTaskStore {
         let Some(row) = connection
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         else {
             return Ok(None);
         };

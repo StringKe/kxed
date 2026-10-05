@@ -132,7 +132,7 @@ impl SqlTaskStore {
         connection
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .iter()
             .map(link)
             .collect()
@@ -163,7 +163,7 @@ impl SqlTaskStore {
             for row in connection
                 .query_all(&query)
                 .await
-                .map_err(crate::storage::backend::unavailable)?
+                .map_err(|error| self.acquire_or_unavailable(error))?
             {
                 let corrupt = |_| TaskStoreError::CorruptRecord;
                 let key = (
@@ -196,7 +196,7 @@ impl SqlTaskStore {
             for row in connection
                 .query_all(&query)
                 .await
-                .map_err(crate::storage::backend::unavailable)?
+                .map_err(|error| self.acquire_or_unavailable(error))?
             {
                 let corrupt = |_| TaskStoreError::CorruptRecord;
                 let key = (

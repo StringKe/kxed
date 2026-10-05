@@ -17,7 +17,7 @@ impl SqlTaskStore {
         let updated = self
             .execute_write(&statement)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .rows_affected();
         if updated != 1 {
             return Ok(None);
@@ -31,7 +31,7 @@ impl SqlTaskStore {
             .database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         else {
             return Ok(None);
         };

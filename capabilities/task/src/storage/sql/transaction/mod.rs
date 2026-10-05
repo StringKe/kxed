@@ -292,15 +292,16 @@ async fn begin_within(
     deadline: Option<Instant>,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
     let begin = database.begin_with_config(isolation, access);
+    let unavailable = |error| super::acquire::acquire_or_unavailable(&database, error);
     let Some(limit) = limit else {
-        return begin.await.map_err(crate::storage::backend::unavailable);
+        return begin.await.map_err(unavailable);
     };
     let until = Instant::now() + limit;
     let stop = deadline.map_or(until, |deadline| deadline.min(until));
     match tokio::time::timeout_at(stop, begin).await {
-        Ok(begun) => begun.map_err(crate::storage::backend::unavailable),
+        Ok(begun) => begun.map_err(unavailable),
         Err(_) if stop < until => Err(TaskStoreError::Overloaded),
-        Err(elapsed) => Err(crate::storage::backend::unavailable(elapsed)),
+        Err(elapsed) => Err(super::acquire::begin_timed_out(&database, elapsed)),
     }
 }
 

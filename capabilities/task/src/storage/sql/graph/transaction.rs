@@ -31,7 +31,7 @@ impl SqlTaskStore {
             transaction
                 .rollback()
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
             return Ok(None);
         }
         Ok(Some(transaction))
@@ -50,7 +50,7 @@ impl SqlTaskStore {
             transaction
                 .rollback()
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
             return Ok(None);
         }
         Ok(Some(transaction))
@@ -71,7 +71,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&lock)
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
         } else {
             // 行锁不需要制造一份新行版本；图快照也不能为了互斥产生无效 UPDATE。
             let lock = Query::select()
@@ -83,7 +83,7 @@ impl SqlTaskStore {
             transaction
                 .query_one(&lock)
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
         }
         // 等待锁期间租约可能过期，必须在取得锁后重新检查数据库时钟与 fence。
         self.root_is_live(transaction, condition).await
@@ -102,7 +102,7 @@ impl SqlTaskStore {
         Ok(transaction
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .is_some())
     }
 
@@ -123,7 +123,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&lock)
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
         }
         let base = Query::select()
             .columns(record::COLUMNS.map(|column| (GRAPHS, column)))
@@ -138,7 +138,7 @@ impl SqlTaskStore {
             .driver
             .lock_skipping(transaction, base, self.graph_keys(GRAPHS, roots), rows)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         {
             let key = super::claim::graph_key(&row)?;
             let graph = match record::decode(row) {
@@ -165,7 +165,7 @@ impl SqlTaskStore {
         transaction
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
             .map(|row| {
                 let id: TaskId = row
@@ -192,7 +192,7 @@ impl SqlTaskStore {
         transaction
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .iter()
             .map(super::claim::graph_key)
             .collect()
@@ -226,7 +226,7 @@ impl SqlTaskStore {
         connection
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .map(record::decode)
             .transpose()
     }

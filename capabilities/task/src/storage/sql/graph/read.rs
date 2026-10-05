@@ -64,7 +64,7 @@ impl SqlTaskStore {
             let rows = transaction
                 .query_all_raw(self.limited(&statement, query.limit as u64))
                 .await
-                .map_err(crate::storage::backend::unavailable)?;
+                .map_err(|error| self.acquire_or_unavailable(error))?;
             let start = query.after.map_or(0, |ordinal| u64::from(ordinal) + 1);
             let expected = std::cmp::min(
                 u64::from(graph.emitted).saturating_sub(start),

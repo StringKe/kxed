@@ -9,6 +9,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBac
 use std::sync::Arc;
 use std::time::Duration;
 
+mod acquire;
 mod admission;
 mod audit;
 mod checkpoint;
@@ -138,7 +139,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .map(|row| record::decode(row, self.audit))
             .transpose()
     }
@@ -149,7 +150,7 @@ impl SqlTaskStore {
             .database
             .query_one(&clock)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .ok_or(TaskStoreError::Unavailable)?;
         if current
             .try_get::<i64>("", "clock")
@@ -166,7 +167,7 @@ impl SqlTaskStore {
             .database
             .query_one_raw(self.limited(&query, 1))
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         {
             record::corrupt_row(&row);
             return Err(TaskStoreError::CorruptRecord);
@@ -191,7 +192,7 @@ impl SqlTaskStore {
             .database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
         else {
             return Ok(Inspection::Absent);
         };
@@ -230,7 +231,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .map(|row| record::snapshot(&row))
             .transpose()
     }
@@ -252,7 +253,7 @@ impl SqlTaskStore {
             .database
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
             .map(|row| row.try_get::<String>("", "id"))
             .collect::<Result<std::collections::HashSet<_>, _>>()

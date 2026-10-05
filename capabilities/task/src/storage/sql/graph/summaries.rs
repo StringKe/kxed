@@ -130,7 +130,7 @@ impl SqlTaskStore {
         connection
             .query_all(&query)
             .await
-            .map_err(crate::storage::backend::unavailable)?
+            .map_err(|error| self.acquire_or_unavailable(error))?
             .iter()
             .map(|row| Ok((graph_key(row)?, aggregated(row)?)))
             .collect()

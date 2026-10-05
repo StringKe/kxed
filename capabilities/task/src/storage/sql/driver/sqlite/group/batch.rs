@@ -42,11 +42,11 @@ impl SqlTaskStore {
         let transaction = match self.database.begin_with_options(options).await {
             Ok(transaction) => transaction,
             Err(error) => {
-                let _ = crate::storage::backend::unavailable(error);
+                let error = self.acquire_or_unavailable(error);
                 return settle(
                     batch
                         .into_iter()
-                        .map(|write| rejected(write, TaskStoreError::Unavailable))
+                        .map(|write| rejected(write, error.clone()))
                         .collect(),
                     Commit::RolledBack,
                 );
