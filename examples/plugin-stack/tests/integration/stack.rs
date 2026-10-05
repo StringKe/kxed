@@ -5,7 +5,7 @@ use kxed::{Identity, Running};
 use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
 use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
-use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugin_redis::RedisConfig;
 use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
 use kxed_plugin_security::SecurityPlugin;
@@ -44,11 +44,11 @@ async fn stack_behavior() {
     assert_ready::<CachePlugin>(&running);
     assert_ready::<SeaOrmPlugin>(&running);
 
-    let cache = running.state::<LocalCache>().unwrap();
-    let key: CacheKey = Arc::from("account:alice");
+    let cache = running.state::<Cache>().unwrap();
+    let key = "account:alice";
     let value: CacheValue = Arc::from(&b"cached-profile"[..]);
-    cache.insert(key.clone(), value.clone()).await;
-    assert!(Arc::ptr_eq(&cache.get(&key).await.unwrap(), &value));
+    cache.insert(key, value.clone()).await.unwrap();
+    assert!(Arc::ptr_eq(&cache.get(key).await.unwrap().unwrap(), &value));
 
     running
         .state::<DatabaseConnection>()
@@ -81,7 +81,7 @@ async fn stack_behavior() {
         .unwrap());
 
     running.shutdown().await.unwrap();
-    assert!(cache.get(&key).await.is_none());
+    assert!(cache.get(key).await.unwrap().is_none());
 }
 
 #[test]

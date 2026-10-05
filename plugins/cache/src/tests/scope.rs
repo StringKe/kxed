@@ -1,5 +1,5 @@
-use crate::{CachePlugin, CacheScope};
-use kxed_core::plugin::PluginManager;
+use crate::{CacheLocality, CachePlugin, CacheScope};
+use kxed_core::plugin::{PluginManager, PluginResult};
 use kxed_core::{ConfigLoader, ProcessTopology};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,91 +40,80 @@ impl Subscriber for Warnings {
     fn exit(&self, _: &Id) {}
 }
 
-async fn boot_scope(topology: ProcessTopology, acknowledged: bool) -> CacheScope {
+async fn boot_scope(topology: ProcessTopology, acknowledged: bool) -> PluginResult<CacheScope> {
     let mut manager = PluginManager::new();
-    manager
-        .provide_framework_state(
-            ConfigLoader::testing()
-                .with_override("cache.allow_process_local_in_cluster", acknowledged)
-                .unwrap()
-                .load()
-                .unwrap(),
-        )
+    let config = ConfigLoader::testing()
+        .with_override("cache.allow_process_local_in_cluster", acknowledged)
+        .unwrap()
+        .load()
         .unwrap();
+    manager.provide_framework_state(config).unwrap();
     manager.provide_framework_state(topology).unwrap();
     manager.register(CachePlugin::new()).unwrap();
-    manager.boot().await.unwrap();
+    manager.boot().await?;
     let scope = manager.app_state().require::<CacheScope>().unwrap();
     manager.shutdown().await.unwrap();
-    scope.as_ref().clone()
+    Ok(scope.as_ref().clone())
 }
 
+/// 启动时已在集群里且未承认：start 失败，错误给出两个出路；承认后正常启动。
 #[tokio::test]
-async fn a_process_local_cache_reports_degraded_only_in_an_unacknowledged_cluster() {
-    let single = boot_scope(ProcessTopology::single_process(), false).await;
-    assert!(!single.clustered());
-    assert!(!single.is_degraded());
+async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
+    let error = boot_scope(ProcessTopology::cluster(), false)
+        .await
+        .err()
+        .expect("must fail closed")
+        .to_string();
+    assert!(
+        error.contains("CachePlugin::redis()") && error.contains("allow_process_local_in_cluster"),
+        "{error}"
+    );
 
-    let clustered = boot_scope(ProcessTopology::cluster(), false).await;
-    assert!(clustered.clustered());
-    assert!(!clustered.acknowledged());
-    assert!(clustered.is_degraded());
-
-    let acknowledged = boot_scope(ProcessTopology::cluster(), true).await;
+    let acknowledged = boot_scope(ProcessTopology::cluster(), true).await.unwrap();
     assert!(acknowledged.clustered());
     assert!(acknowledged.acknowledged());
     assert!(!acknowledged.is_degraded());
+    assert_eq!(acknowledged.locality(), CacheLocality::ProcessLocal);
+
+    let single = boot_scope(ProcessTopology::single_process(), false)
+        .await
+        .unwrap();
+    assert!(!single.clustered());
+    assert!(!single.is_degraded());
+    assert!(single.render_metrics().contains("kxed_cache_degraded 0\n"));
 }
 
+/// 运行期被远端加入不关掉正在运行的进程：只判降级、置 gauge 并写一次 warn。
 #[tokio::test]
-async fn a_member_joining_after_start_turns_the_scope_degraded() {
+async fn a_member_joining_after_start_degrades_without_failing() {
+    let warnings = Warnings::default();
+    let _guard = tracing::subscriber::set_default(warnings.clone());
+    kxed_core::testing::pin_callsite_interest();
     let topology = ProcessTopology::single_process();
-    let scope = boot_scope(topology.clone(), false).await;
+    let scope = boot_scope(topology.clone(), false).await.unwrap();
     assert!(!scope.is_degraded());
+    assert_eq!(warnings.count(), 0);
+
+    topology.mark_clustered();
     topology.mark_clustered();
     assert!(scope.clustered());
     assert!(scope.is_degraded());
-}
-
-/// 启动时已 clustered 在 start 时写一条 warn；N=1 不写。
-#[tokio::test]
-async fn the_degraded_warning_is_written_once_at_start_in_a_cluster() {
-    let warnings = Warnings::default();
-    let _guard = tracing::subscriber::set_default(warnings.clone());
-    kxed_core::testing::pin_callsite_interest();
-
-    boot_scope(ProcessTopology::single_process(), false).await;
-    assert_eq!(warnings.count(), 0);
-
-    boot_scope(ProcessTopology::cluster(), false).await;
+    assert!(scope.render_metrics().contains("kxed_cache_degraded 1\n"));
     assert_eq!(warnings.count(), 1);
 }
 
-/// 运行期被远端加入时只在 latch 翻转那一刻写一次，重复标记不再写。
-#[tokio::test]
-async fn a_late_join_writes_the_degraded_warning_exactly_once() {
-    let warnings = Warnings::default();
-    let _guard = tracing::subscriber::set_default(warnings.clone());
-    kxed_core::testing::pin_callsite_interest();
-    let topology = ProcessTopology::single_process();
-    boot_scope(topology.clone(), false).await;
-    assert_eq!(warnings.count(), 0);
-
-    topology.mark_clustered();
-    topology.mark_clustered();
-    assert_eq!(warnings.count(), 1);
-}
-
-/// 显式承认进程内语义后，启动即 clustered 与运行期加入都不写 warn。
+/// 显式承认进程内语义后，启动即 clustered 与运行期加入都不写 warn，gauge 保持 0。
 #[tokio::test]
 async fn an_acknowledged_cache_never_writes_the_degraded_warning() {
     let warnings = Warnings::default();
     let _guard = tracing::subscriber::set_default(warnings.clone());
     kxed_core::testing::pin_callsite_interest();
-    boot_scope(ProcessTopology::cluster(), true).await;
+    boot_scope(ProcessTopology::cluster(), true).await.unwrap();
 
     let topology = ProcessTopology::single_process();
-    boot_scope(topology.clone(), true).await;
+    let scope = boot_scope(topology.clone(), true).await.unwrap();
     topology.mark_clustered();
     assert_eq!(warnings.count(), 0);
+    assert!(scope.render_metrics().contains("kxed_cache_degraded 0\n"));
+    assert_eq!(CacheScope::idle_metrics(), scope.render_metrics());
 }

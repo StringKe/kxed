@@ -8,7 +8,7 @@ use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
 use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
-use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugin_security::SecurityPlugin;
 use kxed_plugin_session::{Session, SessionPlugin};
 use std::sync::Arc;
@@ -38,11 +38,11 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     assert!(running.state::<PasswordVerifier>().is_some());
     assert!(running.state::<AuthorizationService>().is_some());
 
-    let cache = running.require_state::<LocalCache>()?;
-    let key: CacheKey = Arc::from("official:consumer");
+    let cache = running.require_state::<Cache>()?;
+    let key = "official:consumer";
     let value: CacheValue = Arc::from(&b"shared"[..]);
-    cache.insert(key.clone(), value.clone()).await;
-    let loaded = cache.get(&key).await.expect("cache value");
+    cache.insert(key, value.clone()).await?;
+    let loaded = cache.get(key).await?.expect("cache value");
     assert!(Arc::ptr_eq(&value, &loaded));
 
     let router = running.http().expect("HTTP graph");
@@ -83,7 +83,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
 
     running.shutdown().await?;
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
-    assert!(cache.get(&key).await.is_none());
+    assert!(cache.get(key).await?.is_none());
     Ok(())
 }
 

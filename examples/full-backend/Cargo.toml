@@ -12,7 +12,7 @@ path = "src/main.rs"
 [dependencies]
 kxed = { path = "../../crates/kxed", features = [
     "auth",
-    "cache",
+    "cache-redis",
     "redis",
     "seaorm-mysql",
     "seaorm-postgres",

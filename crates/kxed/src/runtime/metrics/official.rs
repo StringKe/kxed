@@ -10,6 +10,21 @@ impl Runtime {
         self.render_session_metrics(output);
         self.render_auth_metrics(output);
         self.render_authz_metrics(output);
+        self.render_cache_metrics(output);
+    }
+
+    #[cfg(not(feature = "cache"))]
+    fn render_cache_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "cache")]
+    fn render_cache_metrics(&self, output: &mut String) {
+        use crate::plugins::cache::CacheScope;
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<CacheScope>()
+                .map_or_else(CacheScope::idle_metrics, |scope| scope.render_metrics()),
+        );
     }
 
     #[cfg(not(feature = "auth"))]
@@ -57,13 +72,21 @@ impl Runtime {
         feature = "auth-session"
     ))]
     fn render_session_metrics(&self, output: &mut String) {
-        use crate::plugins::session::SessionMetrics;
+        use crate::plugins::session::{SessionMetrics, SessionStoreScope};
         output.push_str(
             &self
                 .plugin_state
                 .get::<SessionMetrics>()
                 .map_or_else(SessionMetrics::idle_metrics, |metrics| {
                     metrics.render_metrics()
+                }),
+        );
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<SessionStoreScope>()
+                .map_or_else(SessionStoreScope::idle_metrics, |scope| {
+                    scope.render_metrics()
                 }),
         );
     }

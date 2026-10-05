@@ -57,6 +57,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("security-shared", PG, true),
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),
+    spec("cache", KV, true),
     spec("search-engines", PG, false),
     spec("redis-cluster", PG, false),
     spec("redis-sentinel", PG, false),

@@ -60,6 +60,7 @@ fred = { version = "10.1.0", default-features = false, features = ["i-scripts"] 
 kxed = { path = "../crates/kxed", features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session-memory", "task-postgres", "task-mysql", "task-redis"] }
 kxed-fabric = { path = "../crates/fabric", features = ["testing"] }
 kxed-presence = { path = "../capabilities/presence" }
+moka = { version = "0.12.16", features = ["future"] }
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
 sha2 = "0.11"
 tempfile = "3"

@@ -1,39 +1,76 @@
 # kxed-plugin-cache
 
-`kxed-plugin-cache` 是基于 Moka 的官方有界本地 cache plugin。key 和 value 使用共享 allocation，容量与 expiry 由 typed `cache` 配置控制，shutdown 会清空并完成 pending maintenance。
+`kxed-plugin-cache` 是官方 cache plugin，提供两种后端：`CachePlugin::new()` 是进程内有界 Moka cache，`CachePlugin::redis()` 经 `kxed-plugin-redis` 连接池读写全集群共享的 cache。两种后端发布同一个 `Cache` 句柄，业务代码换后端不改调用。
 
 ```toml
 [dependencies]
 kxed-core = "0.1"
-kxed-plugin-cache = "0.1"
+kxed-plugin-cache = "0.1"                                   # 进程内后端
+# kxed-plugin-cache = { version = "0.1", features = ["redis"] }  # 加上 Redis 后端
 ```
 
 这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
 
-应用可直接把 `CachePlugin` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `cache` feature 后使用 `kxed::plugins::cache` 便利 re-export。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
+应用可直接把 `CachePlugin` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `cache`（或 `cache-redis`）feature 后使用 `kxed::plugins::cache` 便利 re-export。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
+
+## `Cache` 句柄
+
+Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin 用 `ctx.require_state::<Cache>()` 取得。
+
+| 方法 | 行为 |
+| --- | --- |
+| `get(key)` | `Result<Option<CacheValue>, CacheError>`；未命中、过期或已失效返回 `Ok(None)` |
+| `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>` |
+| `invalidate(key)` | 删除一个 key |
+| `invalidate_all()` | 清空本 cache；Redis 后端对其他进程的可见延迟见下文 |
+| `local_usage()` | Local 后端跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
+
+`CacheError` 有三种：`Unavailable`（Redis 不可达或返回错误，原因按进程每 10 秒至多写一条 `warn`）、`ValueTooLarge`（值超过后端上限）、`KeyTooLarge`（key 超过 `MAX_KEY_BYTES` = 1024 字节）。错误文本不回显 key 与值。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据。Local 后端的方法只会返回后两种错误。
+
+`CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；Local 后端读取只增加引用计数，不复制 payload。
 
 ## Config
 
 | key | default | contract |
 |---|---:|---|
-| `cache.max_capacity_bytes` | `67108864` | `1..=1073741824`，按 key 与 value payload bytes 加权 |
-| `cache.max_entries` | `65536` | `1..=1048576`，限制低 payload 条目的数量 |
+| `cache.max_capacity_bytes` | `67108864` | `1..=1073741824`，Local 按 key 与 value payload bytes 加权 |
+| `cache.max_entries` | `65536` | `1..=1048576`，Local 限制低 payload 条目的数量 |
 | `cache.time_to_live` | `5m` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
 | `cache.time_to_idle` | `null` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
-| `cache.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 cache 发降级告警 |
+| `cache.allow_process_local_in_cluster` | `false` | `true` 承认 N>1 下每进程一份 Local cache：集群中启动不再失败，运行期加入也不 warn、不置 gauge |
+| `cache.redis.prefix` | `default` | 1 到 64 字节可打印 ASCII，不含空白与 `:`；共用一个 Redis 的不同应用各用一个前缀 |
+| `cache.redis.max_value_bytes` | `1048576` | `1..=16777216`，Redis 后端单值上限 |
+| `cache.redis.generation_refresh` | `1s` | `100ms..=60s`，其他进程 `invalidate_all` 在本进程生效的最长延迟 |
 
-每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限。key 与 value 合计超过 `max_capacity_bytes` 的记录不会被保留：写入新 key 时 Moka 在下一次 maintenance 拒绝这一条；更新已有 key 时 Moka 先淘汰其余全部记录，最后淘汰这条记录。单值大小由调用方在写入前限制。Moka 的 expiry 最大值是 1000 个 365 天，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。整数或旧的 `time_to_live_secs`、`time_to_idle_secs` 在 section 解析期报错。
+环境变量按 `KXED__CACHE__REDIS__PREFIX` 这样的双下划线分层。未知键（包括旧的 `time_to_live_secs`）在 section 解析期报错。
 
-## State 与 lifecycle
+Local 后端每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，空 key/value 也不能绕过 entry 上限；key 与 value 合计超过 `max_capacity_bytes` 的写入返回 `ValueTooLarge`。Moka 的 expiry 最大值是 1000 个 365 天，typed config 在构建 cache 前拒绝更大值，配置错误不会变成 startup panic。
 
-Plugin start 发布 `LocalCache`，handler 或其他 plugin 可从 `AppState` 取得 `Arc<LocalCache>`。`CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；读取和 fan-out 只增加引用计数，不复制 payload。
+## Local 后端
 
 Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写日志满时 insert 等待 maintenance 发出的就绪事件，而这一通知可能在等待者注册前发出，所有写者都在等时就没有调用方再触发 maintenance。plugin 因此在 start 时登记受管任务 `cache-maintenance`，每 300ms（与 Moka 内部的日志同步间隔相同）执行一次 pending maintenance，insert 的等待最长一个间隔；任务随 plugin stop token 结束。
 
-shutdown 先 `invalidate_all`，再在退出窗口的十分之一（至少 250ms，不超过剩余 deadline）内执行 Moka pending maintenance；退出后仍持有 `Arc<LocalCache>` 的组件读不到旧值，payload 随 maintenance 释放。该 cache 是单进程资源，不提供跨进程一致性或持久性。
+两轮 drain 期间 cache 照常可读写。shutdown 先 `invalidate_all`，再在退出窗口的十分之一（至少 250ms，不超过剩余 deadline）内执行 pending maintenance；退出后仍持有 `Cache` 的组件读不到旧值，payload 随 maintenance 释放。
 
-## N>1 下的降级判定
+## Redis 后端
 
-Plugin start 同时发布 `CacheScope`。它读框架注入的 `ProcessTopology`：N>1 且 `cache.allow_process_local_in_cluster` 为 `false` 时 `CacheScope::is_degraded()` 为 `true`，并发出一条 `tracing::warn`，说明每个进程各存一份、命中率按进程数摊薄、失效不跨进程。把数据放到集群可读的 store，或把该开关置 `true` 承认每进程 cache 是有意为之。
+`CachePlugin::redis()` 依赖 `RedisCapability`，没有注册 `RedisPlugin` 时启动失败；cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
+
+- 必须且只能配置 `time_to_live` 与 `time_to_idle` 之一，两者都为 `null` 或都有值时 start 失败：共享 Redis 上不允许无界写入，Redis 也没有「空闲续期但不超过绝对期限」的原语。设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期。
+- 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前加一字节标记，空值与未命中可以区分。读取用 `GETRANGE` 最多取上限加两字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
+- `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh` 之后读到。
+- 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。
+- 启动回滚与 shutdown 不删 Redis 里的数据：共享 key 属于整个集群，单个进程退出不能清空它。
+
+## N>1 下的进程内 cache
+
+Plugin start 同时发布 `CacheScope`，`locality()` 为 `ProcessLocal`（`new()`）或 `Shared`（`redis()`）。只有 `ProcessLocal` 且 `cache.allow_process_local_in_cluster = false` 时：
+
+| 时机 | 行为 |
+| --- | --- |
+| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `CachePlugin::redis()` 与该开关 |
+| start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_cache_degraded` 变为 1 |
+
+运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_cache_degraded` 写进 `/metrics`。
 
 API 文档：https://docs.rs/kxed-plugin-cache

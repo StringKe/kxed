@@ -42,8 +42,8 @@ pub mod authz {
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache {
     pub use kxed_plugin_cache::{
-        moka, CacheCapability, CacheConfig, CacheKey, CachePlugin, CacheScope, CacheValue,
-        LocalCache,
+        Cache, CacheCapability, CacheConfig, CacheError, CacheKey, CacheLocality, CachePlugin,
+        CacheRedisConfig, CacheScope, CacheUsage, CacheValue, MAX_KEY_BYTES,
     };
 }
 
@@ -168,7 +168,7 @@ pub mod session {
     #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
     pub use kxed_plugin_session::RedisStore;
     pub use kxed_plugin_session::{
-        clear_authenticated, cycle_id_keep_old, is_authenticated, mark_authenticated,
+        async_trait, clear_authenticated, cycle_id_keep_old, is_authenticated, mark_authenticated,
         tower_sessions, CookieProtection, Expiry, LoadedRecord, SameSiteConfig, Session,
         SessionAnonymousConfig, SessionBackend, SessionCapability, SessionClass, SessionConfig,
         SessionCookieConfig, SessionExpiry, SessionMemoryConfig, SessionMetrics, SessionPlugin,

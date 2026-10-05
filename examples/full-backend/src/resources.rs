@@ -1,5 +1,5 @@
 use kxed::axum::http::StatusCode;
-use kxed::plugins::cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed::plugins::cache::{Cache, CachePlugin};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
@@ -7,7 +7,6 @@ use kxed::plugins::session::tower_sessions::{session, session_store};
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 
@@ -64,12 +63,12 @@ pub(super) fn install(app: App, mode: ResourceMode) -> App {
             router.route("/plugins", get(status));
         })
         .plugin(SecurityPlugin::new())
-        .plugin(CachePlugin::new())
         .plugin(SeaOrmPlugin::new());
     match mode {
-        ResourceMode::Local => app.plugin(SessionPlugin::new()),
+        ResourceMode::Local => app.plugin(CachePlugin::new()).plugin(SessionPlugin::new()),
         ResourceMode::External => app
             .plugin(RedisPlugin::new())
+            .plugin(CachePlugin::redis())
             .plugin(SessionPlugin::redis()),
     }
 }
@@ -90,16 +89,25 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
         .map_err(|error| session_error("session write failed", error))?;
 
     let cache = ctx
-        .state::<LocalCache>()
+        .state::<Cache>()
         .ok_or_else(|| internal("cache unavailable"))?;
-    // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入。
+    // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入；Redis 后端下多个进程共用 key 空间，key 带进程号。
     let probe = CACHE_PROBES.fetch_add(1, Ordering::Relaxed);
-    let key: CacheKey = Arc::from(format!("full-backend:resource-check:{probe}"));
-    let value: CacheValue = Arc::from(probe.to_le_bytes().as_slice());
-    cache.insert(key.clone(), value.clone()).await;
-    let cached = cache.get(&key).await.is_some_and(|cached| cached == value);
-    cache.invalidate(&key).await;
-    if !cached {
+    let key = format!("full-backend:resource-check:{}:{probe}", std::process::id());
+    let value = probe.to_le_bytes();
+    cache
+        .insert(key.as_str(), value.as_slice())
+        .await
+        .map_err(|error| unavailable("cache write failed", error))?;
+    let cached = cache
+        .get(&key)
+        .await
+        .map_err(|error| unavailable("cache read failed", error))?;
+    cache
+        .invalidate(&key)
+        .await
+        .map_err(|error| unavailable("cache invalidate failed", error))?;
+    if cached.as_deref() != Some(value.as_slice()) {
         return Err(internal("cache verification failed"));
     }
 

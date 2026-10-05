@@ -1,14 +1,35 @@
 use super::*;
+use crate::handle::{Backend, LocalCache};
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginError, PluginFuture, PluginManager, PluginStart,
+    Plugin, PluginDependencies, PluginDrain, PluginError, PluginFuture, PluginManager, PluginStart,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
+mod config;
 mod limits;
 mod scope;
 
-struct FailAfterCache(Arc<Mutex<Option<Arc<LocalCache>>>>);
+fn local(cache: &Cache) -> Arc<LocalCache> {
+    match cache.backend() {
+        Backend::Local { cache, .. } => cache.clone(),
+        #[cfg(feature = "redis")]
+        Backend::Redis(_) => panic!("expected the local backend"),
+    }
+}
+
+fn manager() -> PluginManager {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::default())
+        .unwrap();
+    manager
+}
+
+struct FailAfterCache(Arc<Mutex<Option<Cache>>>);
 
 impl Plugin for FailAfterCache {
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
@@ -17,121 +38,123 @@ impl Plugin for FailAfterCache {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let cache = ctx.require_state::<LocalCache>()?;
-            cache
-                .insert(Arc::from("rollback"), Arc::from(&b"value"[..]))
-                .await;
-            cache.run_pending_tasks().await;
-            assert_eq!(cache.entry_count(), 1);
-            *self.0.lock().unwrap() = Some(cache);
+            let cache = ctx.require_state::<Cache>()?;
+            cache.insert("rollback", &b"value"[..]).await.unwrap();
+            assert_eq!(cache.local_usage().await.unwrap().entries, 1);
+            *self.0.lock().unwrap() = Some(cache.as_ref().clone());
             Err(PluginError::message("dependent startup failed"))
         })
     }
 }
 
-#[test]
-fn invalid_capacity_and_entry_bounds_are_rejected() {
-    for (path, value) in [
-        ("cache.max_capacity_bytes", 0_u64),
-        ("cache.max_capacity_bytes", 1_073_741_825),
-        ("cache.max_entries", 0),
-        ("cache.max_entries", 1_048_577),
-    ] {
-        let repository = ConfigLoader::testing()
-            .with_override(path, value)
-            .unwrap()
-            .load()
-            .unwrap();
-        let error = repository
-            .section::<CacheConfig>()
-            .err()
-            .expect("invalid cache bounds must fail");
-        assert!(error
-            .to_string()
-            .contains(path.trim_start_matches("cache.")));
+/// 依赖方写入一条后 start 一直挂起，boot 被外部取消。
+struct HangAfterCache(Arc<Mutex<Option<Cache>>>);
+
+impl Plugin for HangAfterCache {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<CachePlugin>();
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let cache = ctx.require_state::<Cache>()?;
+            cache.insert("cancelled", &b"value"[..]).await.unwrap();
+            *self.0.lock().unwrap() = Some(cache.as_ref().clone());
+            std::future::pending().await
+        })
     }
 }
 
-#[test]
-fn expiration_outside_one_second_and_the_moka_limit_is_rejected_before_build() {
-    for key in ["cache.time_to_live", "cache.time_to_idle"] {
-        for value in ["0s", "31536000001s"] {
-            let repository = ConfigLoader::testing()
-                .with_override(key, value)
-                .unwrap()
-                .load()
-                .unwrap();
-            let error = repository
-                .section::<CacheConfig>()
-                .err()
-                .expect("out of range expiration must fail");
-            let message = error.to_string();
-            assert!(
-                message.contains(key.trim_start_matches("cache."))
-                    && message.contains("must be between"),
-                "{key}={value}: {message}"
-            );
+/// 两轮 drain 期间读写 cache，记录是否一直可用。
+struct DrainProbe(Arc<Mutex<Vec<&'static str>>>);
+
+impl DrainProbe {
+    async fn probe(
+        &self,
+        ctx: &PluginDrain,
+        round: &'static str,
+    ) -> kxed_core::plugin::PluginResult {
+        let cache = ctx.require_state::<Cache>()?;
+        cache.insert(round, &b"drain"[..]).await.unwrap();
+        if cache.get(round).await.unwrap().is_some()
+            && cache.get("account:42").await.unwrap().is_some()
+        {
+            self.0.lock().unwrap().push(round);
         }
+        Ok(())
     }
 }
 
-#[test]
-fn unit_suffixed_expiration_keys_are_rejected() {
-    for key in ["cache.time_to_live_secs", "cache.time_to_idle_secs"] {
-        let message = ConfigLoader::testing()
-            .with_override(key, 300)
-            .unwrap()
-            .load()
-            .unwrap()
-            .section::<CacheConfig>()
-            .err()
-            .unwrap_or_else(|| panic!("{key} must fail closed"))
-            .to_string();
-        assert!(
-            message.contains(key.trim_start_matches("cache.")),
-            "{message}"
-        );
+impl Plugin for DrainProbe {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<CachePlugin>();
+    }
+
+    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move { self.probe(&ctx, "begin_drain").await })
+    }
+
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move { self.probe(&ctx, "drain").await })
     }
 }
 
 #[tokio::test]
 async fn lifecycle_publishes_zero_copy_values_and_clears_on_shutdown() {
-    let repository = ConfigLoader::testing().load().unwrap();
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository).unwrap();
-    manager
-        .provide_framework_state(ProcessTopology::default())
-        .unwrap();
+    let rounds = Arc::new(Mutex::new(Vec::new()));
+    let mut manager = manager();
+    manager.register(DrainProbe(rounds.clone())).unwrap();
     manager.register(CachePlugin::new()).unwrap();
     manager.boot().await.unwrap();
 
-    let cache = manager.app_state().require::<LocalCache>().unwrap();
-    let key: CacheKey = Arc::from("account:42");
+    let cache = manager.app_state().require::<Cache>().unwrap();
     let value: CacheValue = Arc::from(&b"cached-value"[..]);
-    cache.insert(key.clone(), value.clone()).await;
-    let loaded = cache.get(&key).await.unwrap();
+    cache.insert("account:42", value.clone()).await.unwrap();
+    let loaded = cache.get("account:42").await.unwrap().unwrap();
     assert!(Arc::ptr_eq(&value, &loaded));
-    cache.run_pending_tasks().await;
-    assert_eq!(cache.entry_count(), 1);
+    assert_eq!(cache.local_usage().await.unwrap().entries, 1);
 
     manager.shutdown().await.unwrap();
-    assert_maintenance_removed_every_entry(&cache);
-    assert!(cache.get(&key).await.is_none());
+    assert_eq!(
+        *rounds.lock().unwrap(),
+        ["begin_drain", "drain"],
+        "entries stay readable through both drain rounds"
+    );
+    assert_eq!(
+        cache.local_usage().await.unwrap(),
+        CacheUsage {
+            entries: 0,
+            weighted_bytes: 0
+        }
+    );
+    assert!(cache.get("account:42").await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn invalidation_removes_one_key_or_every_key() {
+    let mut manager = manager();
+    manager.register(CachePlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let cache = manager.app_state().require::<Cache>().unwrap();
+    for key in ["a", "b", "c"] {
+        cache.insert(key, &b"v"[..]).await.unwrap();
+    }
+    cache.invalidate("a").await.unwrap();
+    assert!(cache.get("a").await.unwrap().is_none());
+    assert!(cache.get("b").await.unwrap().is_some());
+    cache.invalidate_all().await.unwrap();
+    assert!(cache.get("b").await.unwrap().is_none());
+    assert!(cache.get("c").await.unwrap().is_none());
+    manager.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn the_plugin_runs_maintenance_without_further_cache_calls() {
-    let mut manager = PluginManager::new();
-    manager
-        .provide_framework_state(ConfigLoader::testing().load().unwrap())
-        .unwrap();
-    manager
-        .provide_framework_state(ProcessTopology::default())
-        .unwrap();
+    let mut manager = manager();
     manager.register(CachePlugin::new()).unwrap();
     manager.boot().await.unwrap();
 
-    let cache = manager.app_state().require::<LocalCache>().unwrap();
+    let cache = local(&manager.app_state().require::<Cache>().unwrap());
     cache
         .insert(Arc::from("idle"), Arc::from(&b"value"[..]))
         .await;
@@ -146,152 +169,33 @@ async fn the_plugin_runs_maintenance_without_further_cache_calls() {
     manager.shutdown().await.unwrap();
 }
 
-// entry_count 与 weighted_size 只在 maintenance 结束时更新，invalidate_all 本身不改变它们。
-fn assert_maintenance_removed_every_entry(cache: &LocalCache) {
-    assert_eq!(cache.entry_count(), 0);
-    assert_eq!(cache.weighted_size(), 0);
-}
-
-#[tokio::test]
-async fn empty_payloads_still_consume_the_entry_budget() {
-    let repository = ConfigLoader::testing()
-        .with_override("cache.max_capacity_bytes", 4)
-        .unwrap()
-        .with_override("cache.max_entries", 2)
-        .unwrap()
-        .load()
-        .unwrap();
-    let config = repository.section::<CacheConfig>().unwrap();
-    let cache = config.build_cache();
-    for key in ["a", "b", "c"] {
-        cache.insert(Arc::from(key), Arc::from(&b""[..])).await;
-    }
-    cache.run_pending_tasks().await;
-    assert!(cache.entry_count() <= 2);
-    assert!(cache.weighted_size() <= 4);
-}
-
 #[tokio::test]
 async fn later_start_failure_rolls_back_cache_maintenance() {
     let observed = Arc::new(Mutex::new(None));
-    let mut manager = PluginManager::new();
-    manager
-        .provide_framework_state(ConfigLoader::testing().load().unwrap())
-        .unwrap();
-    manager
-        .provide_framework_state(ProcessTopology::default())
-        .unwrap();
+    let mut manager = manager();
     manager.register(FailAfterCache(observed.clone())).unwrap();
     manager.register(CachePlugin::new()).unwrap();
     assert!(manager.boot().await.is_err());
 
     let cache = observed.lock().unwrap().take().unwrap();
-    assert_maintenance_removed_every_entry(&cache);
-    let key: CacheKey = Arc::from("rollback");
-    assert!(cache.get(&key).await.is_none());
+    let raw = local(&cache);
+    assert_eq!((raw.entry_count(), raw.weighted_size()), (0, 0));
+    assert!(cache.get("rollback").await.unwrap().is_none());
 }
 
 #[tokio::test]
-async fn a_value_larger_than_the_byte_budget_is_never_kept() {
-    let cache = ConfigLoader::testing()
-        .with_override("cache.max_capacity_bytes", 64)
+async fn a_cancelled_boot_rolls_back_the_started_cache() {
+    let observed = Arc::new(Mutex::new(None));
+    let mut manager = manager();
+    manager.register(HangAfterCache(observed.clone())).unwrap();
+    manager.register(CachePlugin::new()).unwrap();
+    let boot = tokio::time::timeout(std::time::Duration::from_millis(200), manager.boot()).await;
+    assert!(boot.is_err(), "the hanging dependent never finishes start");
+    let _ = manager.shutdown().await;
+    let cache = observed
+        .lock()
         .unwrap()
-        .with_override("cache.max_entries", 8)
-        .unwrap()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    for key in ["a", "b", "c"] {
-        cache.insert(Arc::from(key), Arc::from(&b"v"[..])).await;
-    }
-    cache.run_pending_tasks().await;
-    assert_eq!(cache.entry_count(), 3);
-
-    let oversized: CacheValue = Arc::from(vec![0_u8; 64]);
-    cache.insert(Arc::from("fresh"), oversized.clone()).await;
-    cache.run_pending_tasks().await;
-    assert!(cache.get("fresh").await.is_none());
-    assert_eq!(cache.entry_count(), 3);
-
-    cache.insert(Arc::from("a"), oversized).await;
-    cache.run_pending_tasks().await;
-    assert!(cache.get("a").await.is_none());
-    assert_eq!(cache.entry_count(), 0);
-}
-
-#[tokio::test]
-async fn configured_expiration_reaches_the_matching_cache_policy() {
-    let defaults = ConfigLoader::testing()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    assert_eq!(
-        defaults.policy().time_to_live(),
-        Some(std::time::Duration::from_secs(300))
-    );
-    assert_eq!(defaults.policy().time_to_idle(), None);
-
-    let idle = ConfigLoader::testing()
-        .with_override("cache.time_to_idle", "2s")
-        .unwrap()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    assert_eq!(
-        idle.policy().time_to_live(),
-        Some(std::time::Duration::from_secs(300))
-    );
-    assert_eq!(
-        idle.policy().time_to_idle(),
-        Some(std::time::Duration::from_secs(2))
-    );
-}
-
-#[tokio::test]
-async fn an_entry_whose_expiration_has_not_elapsed_is_still_readable() {
-    let cache = ConfigLoader::testing()
-        .with_override("cache.time_to_live", "365days")
-        .unwrap()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    let key: CacheKey = Arc::from("account:7");
-    let value: CacheValue = Arc::from(&b"cached"[..]);
-    cache.insert(key.clone(), value.clone()).await;
-    cache.run_pending_tasks().await;
-    let loaded = cache.get(&key).await.expect("entry is not expired yet");
-    assert!(Arc::ptr_eq(&value, &loaded));
-}
-
-#[test]
-fn the_cluster_acknowledgement_defaults_to_false_and_rejects_unknown_fields() {
-    let config = ConfigLoader::testing()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap();
-    assert!(!config.allow_process_local_in_cluster);
-
-    let error = ConfigLoader::testing()
-        .with_override("cache.allow_process_local_in_clusters", true)
-        .unwrap()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .err()
-        .expect("a misspelled cache key must fail closed");
-    assert!(
-        error
-            .to_string()
-            .contains("allow_process_local_in_clusters"),
-        "{error}"
-    );
+        .take()
+        .expect("the dependent saw the cache");
+    assert_eq!(cache.local_usage().await.unwrap().entries, 0);
 }

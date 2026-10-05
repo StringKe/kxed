@@ -215,6 +215,7 @@ fn variables(round: &Round, secrets: &Secrets) -> Vec<(&'static str, String)> {
             "KXED_TEST_PLUGIN_STACK_DATABASE_URL",
             sql("kxed_plugin_stack_test"),
         ),
+        ("KXED_TEST_CACHE_REDIS_URL", kv_url.clone()),
         ("KXED_TEST_TASK_REDIS_URL", kv_url),
         ("KXED_TEST_TASK_REDIS_CONTAINER", kv_container.into()),
         ("KXED_TEST_SESSION_REDIS_URL", redis_url(secrets)),

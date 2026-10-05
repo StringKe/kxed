@@ -7,12 +7,12 @@ use kxed_livecell::{
     EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext,
     Viewer, PROTOCOL_VERSION,
 };
-use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
 use serde_json::json;
 use std::sync::Arc;
 
 struct ConsumerState {
-    cache: Arc<LocalCache>,
+    cache: Arc<Cache>,
 }
 
 struct ConsumerPlugin;
@@ -53,7 +53,7 @@ impl Plugin for ConsumerPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let cache = ctx.require_state::<LocalCache>()?;
+            let cache = ctx.require_state::<Cache>()?;
             ctx.provide(ConsumerState { cache })?;
             Ok(())
         })
@@ -78,15 +78,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(manager.readiness().is_ready());
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Ready);
     let consumer = manager.app_state().require::<ConsumerState>()?;
-    let key: CacheKey = Arc::from("direct:consumer");
+    let key = "direct:consumer";
     let value: CacheValue = Arc::from(&b"composable"[..]);
-    consumer.cache.insert(key.clone(), value.clone()).await;
-    let loaded = consumer.cache.get(&key).await.expect("cache value");
+    consumer.cache.insert(key, value.clone()).await?;
+    let loaded = consumer.cache.get(key).await?.expect("cache value");
     assert!(Arc::ptr_eq(&value, &loaded));
 
     manager.shutdown().await?;
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
-    assert!(consumer.cache.get(&key).await.is_none());
+    assert!(consumer.cache.get(key).await?.is_none());
 
     let livecell = LivecellRuntime::default();
     livecell.page("/direct", || DirectPage { visits: 0 })?;

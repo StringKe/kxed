@@ -61,10 +61,10 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
 }
 
 #[test]
-fn a_kv_backend_selects_only_the_task_kv_round() {
+fn a_kv_backend_selects_the_task_kv_and_cache_rounds() {
     assert_eq!(
         planned(&["--kv", "valkey"]).unwrap(),
-        [("task-kv", "valkey")]
+        [("task-kv", "valkey"), ("cache", "valkey")]
     );
 }
 

@@ -11,6 +11,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 struct Silent;
 
@@ -65,6 +66,67 @@ async fn join_as_peer(seed: String) -> FabricHandle {
         .expect("peer Fabric boot")
 }
 
+async fn metrics(app: &Running) -> String {
+    let mut stream = tokio::net::TcpStream::connect(app.http)
+        .await
+        .expect("HTTP connect");
+    let request = format!(
+        "GET /metrics HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        app.http
+    );
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .expect("HTTP request");
+    let mut response = String::new();
+    stream
+        .read_to_string(&mut response)
+        .await
+        .expect("HTTP response");
+    response
+}
+
+/// 启动时已带 seeds 的进程：未承认的进程内 Cache 或 Session store 让启动失败，而不是静默按进程分裂。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_process_that_starts_clustered_refuses_process_local_stores() {
+    for (cache_ack, session_ack, expected) in [
+        (false, true, "CachePlugin::redis()"),
+        (true, false, "SessionPlugin::redis()"),
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override("tasks.storage.url", "sqlite::memory:")
+            .unwrap()
+            .with_override("fabric.cluster.bind", "127.0.0.1:0")
+            .unwrap()
+            .with_override("fabric.gossip.bind", "127.0.0.1:0")
+            .unwrap()
+            .with_override("fabric.seeds", vec!["127.0.0.1:9"])
+            .unwrap()
+            .with_override("fabric.placement.expected_nodes", 2)
+            .unwrap()
+            .with_override("server.http.bind", "127.0.0.1:0")
+            .unwrap()
+            .with_override("server.public.enabled", false)
+            .unwrap()
+            .with_override("cache.allow_process_local_in_cluster", cache_ack)
+            .unwrap()
+            .with_override("session.allow_process_local_in_cluster", session_ack)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = App::new()
+            .runtime_config(RuntimeConfig::from_repository(repository).unwrap())
+            .plugin(CachePlugin::new())
+            .plugin(SessionPlugin::new())
+            .start()
+            .await
+            .err()
+            .expect("a clustered start with an unacknowledged process-local store must fail")
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
 fn degraded(app: &Running) -> (bool, bool) {
     let cache = app.state::<CacheScope>().expect("CacheScope state");
     let session = app
@@ -83,6 +145,12 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
         .await
         .expect("app start");
     assert_eq!(degraded(&app), (false, false), "N=1 不是降级");
+    let before = metrics(&app).await;
+    assert!(
+        before.contains("\nkxed_cache_degraded 0\n")
+            && before.contains("\nkxed_session_store_degraded 0\n"),
+        "{before}"
+    );
 
     let seed = app
         .state::<FabricHandle>()
@@ -101,6 +169,16 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    let after = metrics(&app).await;
+    assert!(
+        after.contains("\nkxed_cache_degraded 1\n")
+            && after.contains("\nkxed_session_store_degraded 1\n"),
+        "{after}"
+    );
+    assert!(
+        after.starts_with("HTTP/1.1 200"),
+        "运行期加入不摘 readiness，也不关掉进程"
+    );
 
     peer.shutdown().await;
     // Departing 只有 50ms 发送预算，负载下可能丢失；此时 app 要等 membership 判死对端，

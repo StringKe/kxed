@@ -1,21 +1,25 @@
-//! 为 kxed 提供基于 Moka 的有界本地 cache lifecycle。
+//! 为 kxed 提供 cache lifecycle：进程内有界 moka 后端，或经 Redis plugin 的全集群共享后端。
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 mod config;
+mod error;
+mod handle;
 mod plugin;
+#[cfg(feature = "redis")]
+mod redis;
 mod topology;
 
 use std::sync::Arc;
 
-pub use config::CacheConfig;
-pub use moka;
+pub use config::{CacheConfig, CacheRedisConfig};
+pub use error::CacheError;
+pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES};
 pub use plugin::{CacheCapability, CachePlugin};
-pub use topology::CacheScope;
+pub use topology::{CacheLocality, CacheScope};
 
 pub type CacheKey = Arc<str>;
 pub type CacheValue = Arc<[u8]>;
-pub type LocalCache = moka::future::Cache<CacheKey, CacheValue>;
 
 #[cfg(test)]
 mod tests;

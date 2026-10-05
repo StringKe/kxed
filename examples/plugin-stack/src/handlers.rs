@@ -3,7 +3,7 @@ use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
-use kxed_plugin_cache::{CacheKey, CacheValue, LocalCache};
+use kxed_plugin_cache::{Cache, CacheError};
 use kxed_plugin_seaorm::DatabaseConnection;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
@@ -144,9 +144,10 @@ pub(crate) async fn cache_put(
     Json(input): Json<CacheInput>,
 ) -> Result<Json<CacheOutput>, AppErr> {
     let cache = cache(&ctx)?;
-    let cache_key: CacheKey = Arc::from(key.as_str());
-    let cache_value: CacheValue = Arc::from(input.value.as_bytes());
-    cache.insert(cache_key, cache_value).await;
+    cache
+        .insert(key.as_str(), input.value.as_bytes())
+        .await
+        .map_err(cache_failed)?;
     Ok(Json(CacheOutput {
         key,
         value: input.value,
@@ -158,10 +159,10 @@ pub(crate) async fn cache_get(
     ctx: AppCtx,
 ) -> Result<Json<CacheOutput>, AppErr> {
     let cache = cache(&ctx)?;
-    let cache_key: CacheKey = Arc::from(key.as_str());
     let value = cache
-        .get(&cache_key)
+        .get(&key)
         .await
+        .map_err(cache_failed)?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "cache entry not found"))?;
     Ok(Json(CacheOutput {
         key,
@@ -191,9 +192,19 @@ pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr
     }))
 }
 
-fn cache(ctx: &AppCtx) -> Result<Arc<LocalCache>, AppErr> {
-    ctx.state::<LocalCache>()
+fn cache(ctx: &AppCtx) -> Result<Arc<Cache>, AppErr> {
+    ctx.state::<Cache>()
         .ok_or_else(|| internal("cache unavailable"))
+}
+
+fn cache_failed(error: CacheError) -> AppErr {
+    match error {
+        CacheError::ValueTooLarge => {
+            AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "cache value is too large")
+        }
+        CacheError::KeyTooLarge => AppErr::new(StatusCode::URI_TOO_LONG, "cache key is too long"),
+        _ => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "cache unavailable"),
+    }
 }
 
 fn internal(message: &'static str) -> AppErr {

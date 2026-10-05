@@ -1,4 +1,4 @@
-use crate::LocalCache;
+use crate::handle::LocalCache;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -8,6 +8,10 @@ use std::time::Duration;
 const MAX_EXPIRATION: Duration = Duration::from_secs(31_536_000_000);
 const MAX_CAPACITY_BYTES: u64 = 1_073_741_824;
 const MAX_ENTRIES: u64 = 1_048_576;
+const MAX_PREFIX_BYTES: usize = 64;
+const MAX_REDIS_VALUE_BYTES: u64 = 16_777_216;
+const MIN_GENERATION_REFRESH: Duration = Duration::from_millis(100);
+const MAX_GENERATION_REFRESH: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Deserialize)]
 pub struct CacheConfig {
@@ -18,6 +22,17 @@ pub struct CacheConfig {
     #[serde(with = "humantime_serde")]
     pub time_to_idle: Option<Duration>,
     pub allow_process_local_in_cluster: bool,
+    pub redis: CacheRedisConfig,
+}
+
+/// 只被 `CachePlugin::redis()` 读取；容量由 Redis 的 `maxmemory` 承担，`max_capacity_bytes` 与 `max_entries` 只约束 Local。
+#[derive(Clone, Deserialize)]
+pub struct CacheRedisConfig {
+    pub prefix: String,
+    pub max_value_bytes: u64,
+    /// 其他进程 `invalidate_all` 在本进程可见的最长延迟。
+    #[serde(with = "humantime_serde")]
+    pub generation_refresh: Duration,
 }
 
 impl ConfigSection for CacheConfig {
@@ -29,7 +44,12 @@ impl ConfigSection for CacheConfig {
             "max_entries": 65_536,
             "time_to_live": "5m",
             "time_to_idle": null,
-            "allow_process_local_in_cluster": false
+            "allow_process_local_in_cluster": false,
+            "redis": {
+                "prefix": "default",
+                "max_value_bytes": 1_048_576,
+                "generation_refresh": "1s"
+            }
         })
     }
 
@@ -49,7 +69,39 @@ impl ConfigSection for CacheConfig {
             MAX_ENTRIES,
         )?;
         validate_optional("time_to_live", self.time_to_live)?;
-        validate_optional("time_to_idle", self.time_to_idle)
+        validate_optional("time_to_idle", self.time_to_idle)?;
+        self.redis.validate()
+    }
+}
+
+impl CacheRedisConfig {
+    fn validate(&self) -> Result<(), ConfigError> {
+        let prefix = &self.prefix;
+        if prefix.is_empty()
+            || prefix.len() > MAX_PREFIX_BYTES
+            || !prefix
+                .bytes()
+                .all(|byte| byte.is_ascii_graphic() && byte != b':')
+        {
+            return Err(ConfigError::Section {
+                namespace: CacheConfig::NAMESPACE,
+                message: format!("redis.prefix must be 1 to {MAX_PREFIX_BYTES} printable ASCII bytes without ':' or whitespace"),
+            });
+        }
+        ConfigError::ensure_range(
+            CacheConfig::NAMESPACE,
+            "redis.max_value_bytes",
+            self.max_value_bytes,
+            1,
+            MAX_REDIS_VALUE_BYTES,
+        )?;
+        ConfigError::ensure_duration_range(
+            CacheConfig::NAMESPACE,
+            "redis.generation_refresh",
+            self.generation_refresh,
+            MIN_GENERATION_REFRESH,
+            MAX_GENERATION_REFRESH,
+        )
     }
 }
 

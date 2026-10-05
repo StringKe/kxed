@@ -2498,6 +2498,7 @@ dependencies = [
  "kxed-fabric",
  "kxed-presence",
  "libc",
+ "moka",
  "sea-orm",
  "sha2 0.11.0",
  "tempfile",
@@ -2816,9 +2817,11 @@ version = "0.1.0"
 dependencies = [
  "humantime-serde",
  "kxed-core",
+ "kxed-plugin-redis",
  "moka",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tracing",
 ]
