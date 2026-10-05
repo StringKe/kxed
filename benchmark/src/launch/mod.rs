@@ -270,3 +270,23 @@ pub fn bind_host() -> Result<IpAddr, String> {
         .parse()
         .map_err(|_| format!("{HOST_ENV} must be an IP address"))
 }
+
+/// 裸 kxed 对照组绑定 [`bind_host`] 这类非回环地址且不注册 SecurityPlugin：显式承认，并把运维端点放到回环 management 端口。
+pub fn bare_kxed_loader() -> Result<kxed::ConfigLoader, String> {
+    let mut loader = kxed::ConfigLoader::testing();
+    for (key, value) in [
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+        ("server.http.bind", "127.0.0.1:0"),
+        ("server.tcp.bind", "127.0.0.1:0"),
+        ("server.udp.bind", "127.0.0.1:0"),
+        ("server.management.bind", "127.0.0.1:0"),
+        ("server.http.allow_without_security", "true"),
+        ("tasks.storage.url", "sqlite::memory:"),
+    ] {
+        loader = loader
+            .with_override(key, value)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(loader)
+}

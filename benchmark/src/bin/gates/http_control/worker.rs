@@ -1,7 +1,7 @@
 use super::Sample;
 use futures_util::future::try_join_all;
 use kxed::axum::{routing::get, Router};
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::{App, RuntimeConfig};
 use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     match mode {
         "kxed" => {
             let running = App::new()
-                .runtime_config(RuntimeConfig::ephemeral().map_err(|error| error.to_string())?)
+                .runtime_config(runtime_config(false)?)
                 .http_bind(bind)
                 .tcp_bind(bind)
                 .udp_bind(bind)
@@ -69,7 +69,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
         }
         "kxed-authz" => {
             let running = App::new()
-                .runtime_config(authz_runtime_config().map_err(|error| error.to_string())?)
+                .runtime_config(runtime_config(true)?)
                 .http_bind(bind)
                 .tcp_bind(bind)
                 .udp_bind(bind)
@@ -93,27 +93,15 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     }
 }
 
-/// 与 `kxed` 模式共用基础配置与路由，只多出认证、授权中间件和 Authorization 请求头，同轮两者之差即鉴权开销。
-fn authz_runtime_config() -> Result<RuntimeConfig, String> {
-    let mut loader = ConfigLoader::testing();
-    for key in [
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-        "server.http.bind",
-        "server.tcp.bind",
-        "server.udp.bind",
-    ] {
-        loader = loader
-            .with_override(key, "127.0.0.1:0")
-            .map_err(|error| error.to_string())?;
-    }
-    loader = loader
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .map_err(|error| error.to_string())?;
-    for (key, value) in authz::overrides(true) {
-        loader = loader
-            .with_override(key, value)
-            .map_err(|error| error.to_string())?;
+/// `kxed-authz` 与 `kxed` 共用基础配置与路由，只多出认证、授权中间件和 Authorization 请求头，同轮两者之差即鉴权开销。
+fn runtime_config(authz: bool) -> Result<RuntimeConfig, String> {
+    let mut loader = kxed_bench::launch::bare_kxed_loader()?;
+    if authz {
+        for (key, value) in authz::overrides(true) {
+            loader = loader
+                .with_override(key, value)
+                .map_err(|error| error.to_string())?;
+        }
     }
     let repository = loader.load().map_err(|error| error.to_string())?;
     RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
