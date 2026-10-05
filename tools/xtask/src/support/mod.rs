@@ -123,7 +123,6 @@ pub fn metadata(root: &Path, manifest: Option<&str>) -> Result<Value> {
     if let Some(manifest) = manifest {
         command.args(["--manifest-path", manifest]);
     }
-    // stdout 只留结果，`fuzz list --json` 的输出直接写进 CI 的 matrix。
     eprintln!("+ {}", command_display(&command));
     let output = command
         .stderr(Stdio::inherit())

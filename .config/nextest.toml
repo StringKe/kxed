@@ -19,7 +19,7 @@ filter = '''
 '''
 priority = 100
 
-# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，4 核 CI 冷缓存时超过 3 分钟。
+# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，4 核机器冷缓存时超过 3 分钟。
 [[profile.default.overrides]]
 filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugin-seaorm) & binary(audit_ui))'
 slow-timeout = { period = "60s", terminate-after = 10 }

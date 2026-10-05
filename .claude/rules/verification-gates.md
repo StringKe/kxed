@@ -10,13 +10,13 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
 - gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的固定端口。`docs-check` 紧跟 `code-shape`，核对 `docs/LAYOUT.md` 目录树、Markdown 相对链接与标题锚点、README 补丁表覆盖根 `[patch.crates-io]`，以及文档里引用的 feature 名真实存在。
 - 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。
-- 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景），`.github/workflows/reliability.yml` 每日运行同一组场景。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
+- 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
 - all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
-- fuzz 运行不进日常 gate，入口是 `cargo xtask fuzz run` 与每日定时的 `.github/workflows/fuzz.yml`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
+- fuzz 运行不进日常 gate，入口是本机的 `cargo xtask fuzz run`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
 ## 额外触发
 

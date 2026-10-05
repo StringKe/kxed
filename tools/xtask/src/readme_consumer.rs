@@ -1,5 +1,5 @@
 //! 按 README「快速开始」原样生成仓库外的应用工程：`Cargo.toml` 与 `src/main.rs` 取自该节的代码块，
-//! 每个指向本仓库的 git 依赖与补丁固定到给定 commit。CI 用它在仓库外构建并运行，验证用户照抄 README 的路径。
+//! 每个指向本仓库的 git 依赖与补丁固定到给定 commit。发布前用它在仓库外构建并运行，验证用户照抄 README 的路径。
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -65,7 +65,7 @@ pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
     }
 }
 
-/// README 不写 rev，用户首次解析时取默认分支；CI 要验证的是当前 commit，所以每处仓库引用都补同一个 rev。
+/// README 不写 rev，用户首次解析时取默认分支；发布检查要验证的是给定 commit，所以每处仓库引用都补同一个 rev。
 pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
     if !manifest.contains(REPOSITORY) {
         bail!("the README Cargo.toml has no {REPOSITORY} dependency");

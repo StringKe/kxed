@@ -164,13 +164,13 @@ cargo audit --file target/advisory/third-party.lock
 
 `rust_decimal` 1.43 不再声明 `rkyv` 0.7 的 optional 依赖，`rkyv 0.7.46` 已离开根锁与 fuzz 锁，所以当前没有被 ignore 的 advisory。
 
-这道门禁同时在本地与 CI 运行：本地是 `cargo xtask gate` 的 `advisory` 步；CI 的 `advisory` job 用 `taiki-e/install-action` 安装 cargo-audit 后运行同一步。Dependabot 覆盖 cargo、GitHub Actions、Docker 与 Docker Compose 四个生态，workflow 里的 action 全部固定到 commit SHA。
+这道门禁是 `cargo xtask gate` 的 `advisory` 步，在本机运行。Dependabot 覆盖 cargo、Docker 与 Docker Compose 三个生态。
 
 供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
 
 Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。密码学原语来自 ring 0.17（AES-256-GCM、SHA-256、随机数）与 curve25519-dalek 4.1.3（X25519）。snow 0.10 只开 `use-aes-gcm` 时编译失败（缺 `KeyInit` 导入），因此额外编入 chacha20poly1305、sha2 与 blake2，运行时不选用它们。
 
-不可信输入的解码入口有 fuzz target，入口与运行方式见 [贡献指南](CONTRIBUTING.md)。macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90）。Linux 与 CI 使用 ASan。
+不可信输入的解码入口有 fuzz target，入口与运行方式见 [贡献指南](CONTRIBUTING.md)。macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90）。Linux 使用 ASan。
 
 ## 发布与响应
 

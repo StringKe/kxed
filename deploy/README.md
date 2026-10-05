@@ -20,7 +20,7 @@ KXED_DEPLOY_DOCKER=1 cargo xtask release --only compose
 KXED_DEPLOY_DOCKER=1 cargo xtask release --only deploy-static
 ```
 
-改动本目录任何资产都要跑这两条，另见 `verification-gates` rule 的额外触发条款。`KXED_DEPLOY_DOCKER=1` 让本机缺少的 promtool、kubeconform、actionlint、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行；在 CI（`CI=true`）里缺任一校验工具都是 `FAIL`，不允许 `SKIP`。仓库的 `.github/workflows/deploy.yml` 在每次 push 与 pull request 上运行这两步，并构建 image、核对 `org.opencontainers.image.revision` 等于提交 SHA，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke。
+改动本目录任何资产都要跑这两条，另见 `verification-gates` rule 的额外触发条款。`KXED_DEPLOY_DOCKER=1` 让本机缺少的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行。改动部署拓扑时另外在本机构建 image、核对 `org.opencontainers.image.revision` 等于提交 SHA，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，步骤见 [部署验证](../tests/deploy/README.md)。
 
 image 构建时传入 revision 与版本，`kxed_build_info` 与 image LABEL 都据此标出运行的是哪次提交：
 

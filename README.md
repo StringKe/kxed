@@ -25,7 +25,7 @@ fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给 `[dependencies]` 与 `[patch.crates-io]` 的每一项都加同一个 `rev = "<commit>"`。CI 的 `readme-consumer` job 在仓库外按这两个代码块原样建工程，用当前 commit 构建并运行。
+`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给 `[dependencies]` 与 `[patch.crates-io]` 的每一项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
 
 在 `src/main.rs` 中注册 HTTP 路由：
 

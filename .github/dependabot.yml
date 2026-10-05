@@ -9,11 +9,6 @@ updates:
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
   # docker ecosystem 同时更新 Dockerfile 与 Kubernetes manifest 中的 image。
   - package-ecosystem: docker
     directories:

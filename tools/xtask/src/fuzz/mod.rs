@@ -8,7 +8,7 @@ use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::path::Path;
 
-pub const USAGE: &str = "fuzz list [--json] | lock | check | run [--seconds <n>] [--target <name>]... [--jobs <k>] | replay | cmin --target <name>";
+pub const USAGE: &str = "fuzz list | lock | check | run [--seconds <n>] [--target <name>]... [--jobs <k>] | replay | cmin --target <name>";
 const MANIFEST: &str = "fuzz/Cargo.toml";
 const PACKAGE: &str = "kxed-fuzz";
 const DEFAULT_MAX_LEN: u64 = 4096;
@@ -40,17 +40,12 @@ pub(super) struct Target {
 }
 
 fn list(args: &[String]) -> Result<()> {
-    let json = match args {
-        [] => false,
-        [flag] if flag == "--json" => true,
-        _ => bail!("usage: cargo xtask fuzz list [--json]"),
-    };
-    let names: Vec<String> = targets()?.into_iter().map(|target| target.name).collect();
-    if json {
-        println!("{}", serde_json::to_string(&names)?);
-    } else {
-        names.iter().for_each(|name| println!("{name}"));
+    if !args.is_empty() {
+        bail!("usage: cargo xtask fuzz list");
     }
+    targets()?
+        .into_iter()
+        .for_each(|target| println!("{}", target.name));
     Ok(())
 }
 

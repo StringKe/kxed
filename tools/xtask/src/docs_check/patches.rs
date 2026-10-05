@@ -1,4 +1,4 @@
-//! README 的快速开始片段被下游原样复制，CI 的 readme-consumer 也按它构建；补丁表漏一项时，
+//! README 的快速开始片段被下游原样复制，`readme-consumer` 也按它构建；补丁表漏一项时，
 //! 下游会静默用上未修复的上游版本，所以片段与「依赖补丁」表都要覆盖根 manifest 的全部补丁。
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};

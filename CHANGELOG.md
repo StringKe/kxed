@@ -187,7 +187,7 @@
 - Livecell：`LiveError`、`LiveErrorKind`、`LiveResult`、`LiveResultExt`；`CommandError` 与 `KxedCommandError` 新增可选 `field`，HTTP 错误体在组件错误时带 `code` 与 `field`；带 field 的 `Invalid` 自动写入字段校验信息。
 - Livecell：runtime 注册 16 个 `Alpine.data` 组件（`kxedDisclosure`、`kxedMenu`、`kxedDrawer` 等）与 7 个委托属性和 directive，见 [LIVECELL](docs/LIVECELL.md#alpine-csp-子集)。
 - Fly：`impl From<ResourceError> for LiveError`。
-- fuzz：`fuzz/` nightly 独立 workspace 与 21 个 target（含 `canonical_path` 与 `forwarded_headers`），各 crate 的 `fuzz` feature 打开 `fuzz_entry` 入口；`cargo xtask fuzz list|lock|check|run|replay|cmin`；gate 在 `advisory` 后新增 `fuzz-check`，advisory 另审计 `fuzz/Cargo.lock`；`.github/workflows/fuzz.yml` 每日定时运行，CI lint job 运行 `fuzz-check`。
+- fuzz：`fuzz/` nightly 独立 workspace 与 21 个 target（含 `canonical_path` 与 `forwarded_headers`），各 crate 的 `fuzz` feature 打开 `fuzz_entry` 入口；`cargo xtask fuzz list|lock|check|run|replay|cmin`；gate 在 `advisory` 后新增 `fuzz-check`，advisory 另审计 `fuzz/Cargo.lock`。
 - xtask：`cargo xtask db-outage` 的 PASS 行新增 `read_expired=` 与 `reply_mismatch=`，`reply_mismatch>0` 判 FAIL。
 - Presence：`presence.single_connection` 在每个进程 start 时打开单登录；只用 `set_single_connection` 打开且进程处于集群时写 warn。
 - Livecell：`UploadHandler::locality(UploadLocality::{Unspecified, ProcessLocal, Shared})`，集群中声明 `ProcessLocal` 时启动失败；`LivecellRuntime::upload_locality()`、`report_upload_store_degraded()`、`recovery_enabled()`。
@@ -199,7 +199,6 @@
 - 指标：`kxed_http_request_duration_seconds{method,route,class}`、`kxed_http_handler_timeout_total`、`kxed_build_info{kxed_version,app_version,hello_version,revision}`、`kxed_connection_limit`、`kxed_connections_open`、`kxed_udp_binding_limit`、`kxed_connection_read_timeout_total{protocol,reason}`、`kxed_udp_reply_reject_total{reason}`、`kxed_connection_admission_reject_total{reason="source_busy"}`、`kxed_task_storage_degraded`、`kxed_task_unexplained_total`、`kxed_task_storage_clock_jump_total`、`kxed_task_storage_clock_offset_seconds`、`kxed_fabric_wire_shape_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`、`kxed_livecell_upload_store_degraded`。
 - 可观测性：`deploy/observability/prometheus-service.yaml`（kxed-service 组 14 条告警，其中 `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal` 分别在 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_security_rate_limit_process_local_clustered` 为 1 持续 5 分钟时告警）与 Grafana dashboard `grafana-kxed.json`。
 - 部署：镜像接受 `KXED_REVISION` 与 `KXED_VERSION` 构建参数并带 5 个 OCI LABEL；多进程 preset 写出 `expected_nodes`；k8s 副本按节点分散；`deploy/README.md` 补数据层运维手册。
-- CI：`ci.yml`、`deploy.yml`、`services.yml`、`fuzz.yml` 四个 workflow，action 固定到 commit SHA，Dependabot 覆盖 github-actions。
 - xtask：`cargo xtask docs-check` 核对 LAYOUT 目录树、相对链接与标题锚点。
 - xtask：`cargo xtask reliability` 聚合发布前的可靠性场景。
 - xtask：`cargo xtask services rounds` 是真实库轮次的唯一来源。
@@ -210,7 +209,7 @@
 - benchmark：基线记录与比较（`KXED_BENCH_RECORD`、`KXED_BENCH_BASELINE`、`KXED_BENCH_BASELINE_TOLERANCE`、`KXED_BENCH_REVISION`），surfaces 绝对下限只在参照画像上判定，ssh 放置预检硬件画像与 binary SHA-256，Resident R11 不可传递分区，Task `--partition` 场景。
 - benchmark：S24 Fly Resource 表格事件面，测排序、翻页、筛选的服务端每事件耗时与回执字节。
 - xtask：`cargo xtask bench-compare <基线.json> <本次.json> [--tolerance <x>]` 离线比较两份基线记录，逐项输出比值与判定，有回退时非零退出；判定由 `kxed-bench-compare` 与 `kxed_bench::baseline::compare_files` 完成，与运行时的 `KXED_BENCH_BASELINE` 比较相同。
-- xtask：gate 第一步 `msrv` 核对 `rust-version`、`rust-toolchain.toml` 与 PATH 上 rustc 的版本一致，CI 的 lint job 同样运行。
+- xtask：gate 第一步 `msrv` 核对 `rust-version`、`rust-toolchain.toml` 与 PATH 上 rustc 的版本一致。
 - 示例：`examples/resident-sql` 把 Resident 状态存在 SQL 里，用激活 fence 做条件写。
 - 示例：`examples/result-dispatch` 与 `examples/search`。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。
@@ -227,8 +226,7 @@
 - kxed-core：`forwarded_client(&HeaderMap) -> Option<IpAddr>` 与 `MAX_FORWARDED_HEADER_BYTES`，可信单层代理来源头的唯一解析。
 - SDUI：`sanitize_html(&str) -> String`（基于 ammonia 4.2.1）与 `Dehydrate::sanitize_html`。
 - Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
-- CI：`readme-consumer` job 在仓库外按 README 快速开始生成工程，用当前 commit 的 git 依赖构建并运行 hello；`cargo xtask readme-consumer` 生成该工程。
-- CI：`.github/workflows/reliability.yml` 每日运行可靠性场景；Resident 与 Task 分区的 docker 放置只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 runner 上运行。
+- xtask：`cargo xtask readme-consumer` 在仓库外按 README 快速开始生成工程，用给定 commit 的 git 依赖构建并运行 hello。
 - advisory 门禁同时审计 `third_party/` 补丁包对应的上游版本。
 - `cargo xtask slow-disk` 接受无密码 sudo，不再要求以 root 运行。
 
@@ -275,7 +273,7 @@
 - 示例 livecell-foundation 默认装载 SecurityPlugin，页面在 `REQUIRED_CSP` 下运行。
 - code-shape 不审计 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建，校验值记在同目录 README。
 - `vp test` 包含用本机 Chrome 的真实浏览器用例，`KXED_BROWSER_CHROME` 指定 Chrome 路径。
-- macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`），inventory 构造器经 ASan 插桩后 macOS ld 报错（dtolnay/inventory#90）；Linux 与 CI 仍用 ASan。
+- macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`），inventory 构造器经 ASan 插桩后 macOS ld 报错（dtolnay/inventory#90）；Linux 仍用 ASan。
 - Task SQL 存储：连接池每条连接都在用时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期）返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_overloaded`），原来报 `Unavailable`；池未满时的超时来自新建连接失败，仍是 `Unavailable`。数据库黑洞或暂停时连接全部被挂住的语句占用，池同样是满的，这段时间的等连接超时也记为 `Overloaded`，HTTP 仍为 503，`kxed_task_reject_total{reason}` 与 `kxed_task_storage_errors_total` 的分类随之变化。dispatcher、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 一样按瞬时错误退避。
 - Task MySQL 与 TiDB 存储：领取在逐批加锁前按可领取条件无锁重读候选键，只锁仍可领取的键，不再锁住窗口读之后已被其他进程领走的行、让它们的 attempt 检查点等到领取事务提交（见 [MySQL 持久 Task 判别试验](docs/verification/2026-10-05-mysql-task-probe.md)）。
 - benchmark：`kxed-task-orchestrator` 新增 `KXED_TASK_BENCH_NODES` 与 `KXED_TASK_BENCH_REPS`，用于单 N、单轮的短时复测，只给一个 N 时输出 `DURABLE_TASKS UNKNOWN single N=<n>`；`kxed-surfaces` 的 S12、S12b 把 `Overloaded` 记为有界拒绝，`CommitUnknown` 用同一幂等键重提，结果读取遇到 `Overloaded` 在 `IO_LIMIT` 内重读。

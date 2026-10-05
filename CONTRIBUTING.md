@@ -54,7 +54,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
 | cargo-fuzz、nightly | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；nightly 由 `fuzz/rust-toolchain.toml` 自动安装 | fuzz 命令 FAIL |
 | docker | ignored 真实库测试、`cargo xtask db-outage`、`cargo xtask reliability`、部署验证；`KXED_DEPLOY_DOCKER=1` 时 deploy-static 用容器跑校验工具 | Docker Desktop 或 OrbStack | 相关轮次无法运行 |
-| promtool、kubeconform、systemd-analyze、caddy、nginx | release 的 `deploy-static` | 各自官方发行包；或设 `KXED_DEPLOY_DOCKER=1` 改用容器 | 本机记 SKIP；CI（`CI=true`）里为 FAIL |
+| promtool、kubeconform、systemd-analyze、caddy、nginx | release 的 `deploy-static` | 各自官方发行包；或设 `KXED_DEPLOY_DOCKER=1` 改用容器 | 该项记 SKIP |
 | stdagent | 只在修改 `.stdai/standards/` 时需要 | 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`；`stdagent version` 在维护者本机输出 `0.0.22` | 不影响 gate |
 
 gate 的 `cluster-smokes` 固定占用 `default-process-smoke` 的 TCP 8080、9443、7900 与 UDP 9444、7901，以及另外两个 smoke 的 181xx、182xx 端口；计划含这一步时 gate 在第一步之前检查这些端口，被占用就直接失败。
@@ -175,7 +175,7 @@ cargo audit --file <target>/advisory/third-party.lock
 `fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），当前有 21 个 target，不进日常 gate：
 
 ```bash
-cargo xtask fuzz list [--json]
+cargo xtask fuzz list
 cargo xtask fuzz lock
 cargo xtask fuzz check
 cargo xtask fuzz run [--seconds N] [--target T]... [--jobs K]
@@ -185,14 +185,14 @@ cargo xtask fuzz cmin --target T
 
 | 命令 | 作用 |
 |---|---|
-| `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target，`--json` 供 CI matrix 使用 |
+| `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target |
 | `lock` | 从根锁派生 `fuzz/Cargo.lock` |
 | `check` | 核对 fuzz 锁与根锁一致，即 gate 的 `fuzz-check` |
 | `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml`：校验种子并写出到 `fuzz/corpus/<target>/`，`fuzz/tests/regressions.rs` 回放全部回归样本；再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
 | `replay` | 用 cargo-fuzz 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
 | `cmin` | 最小化一个 target 的 corpus |
 
-`list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上不带 sanitizer（`-s none`），原因见 [`SECURITY.md`](SECURITY.md)；Linux 与 CI 使用 ASan。
+`list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上不带 sanitizer（`-s none`），原因见 [`SECURITY.md`](SECURITY.md)；Linux 使用 ASan。
 
 新增 target：
 
@@ -203,23 +203,20 @@ cargo xtask fuzz cmin --target T
 
 被测入口由各 crate 的 `fuzz` feature 打开的 `#[doc(hidden)] pub mod fuzz_entry` 提供，签名为 `fn(&[u8]) -> bool`。postcard 接受冗长 varint，同一个值有多种字节编码，postcard 解码 target 用「重编码后再解码得到同值」判定，不用「重编码与原输入逐字节相等」。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`。依赖拉进 sqlx-core 或 chitchat 时 `fuzz/Cargo.toml` 要镜像根 manifest 对应的 `[patch.crates-io]` 项，路径改成 `../third_party/<crate>`。
 
-`.github/workflows/fuzz.yml` 每天 18:43 UTC 定时运行，也可以手动触发并输入 `seconds`（默认 1200）：plan job 先跑 `fuzz check` 再跑 `fuzz list --json`，fuzz job 按 target 起 matrix。
+改动解码入口、fuzz target 或发布前，在本机跑一轮长时间 fuzz：`cargo xtask fuzz run --seconds 1200`。
 
-### CI 覆盖
+### README consumer
 
-`.github/workflows/` 里的五个 workflow 覆盖 gate 的一部分，完成声明仍以本地 gate 的运行结果为准：
+README「快速开始」的工程由 `readme-consumer` 在仓库外验证，不进日常 gate。它从 git 拉取依赖，所以 commit 必须已推送：
 
-| workflow | 运行内容 | 触发 |
-|---|---|---|
-| `fuzz.yml` | `cargo xtask fuzz check`、`list --json` 与每个 target 的 `fuzz run` | 每天 18:43 UTC，或手动触发 |
-| `ci.yml` | gate 的 msrv、fmt、xtask-test、code-shape、docs-check、advisory、fuzz-check、clippy、test-build、test、doctest、examples-and-guides、smoke-build、cluster-smokes，release 的 rustdoc，以及 `readme-consumer` job：`cargo xtask readme-consumer --rev <commit> --out <dir>` 从 README「快速开始」的第一个 toml 与 rust 代码块生成仓库外工程，给每个 git 依赖补上当前 commit 的 `rev`，再构建并运行 hello，验证 git 依赖加补丁表的用户路径 | push 到 main 与 pull request |
-| `deploy.yml` | 以 `KXED_DEPLOY_DOCKER=1` 跑 release 的 compose 与 deploy-static，再跑 image、容器、EC2 与 Compose smoke | push 到 main 与 pull request |
-| `services.yml` | 先 `docker compose --profile tools build netfilter valkey-faketime`，再跑 `cargo xtask services rounds` 的真实库轮次 | 每天 19:17 UTC |
-| `reliability.yml` | 标准 runner 上跑 `db-outage`、`slow-disk`、`disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster`；`resident-orchestrator` 与 `task-partition` 只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 4 vCPU 以上 Linux runner 上跑，未设置时记 UNKNOWN | 每天定时 |
+```bash
+cargo xtask readme-consumer --rev <已推送的 commit> --out <仓库外目录>
+cd <仓库外目录> && cargo run
+```
 
-`readme-consumer` 原样使用 README 的 `[patch.crates-io]` 代码块，fence 里已经写了 `rev` 时报错；README 的补丁表一改，CI 就按新内容构建。
+命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`；`cargo run` 构建并运行 hello，验证 git 依赖加补丁表的用户路径。代码块原样使用 README 的 `[patch.crates-io]`，fence 里已经写了 `rev` 时报错。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
 
-browser-check、browser-test、browser-bundle、browser-assets-clean 与 browser-regression 只在本地运行。引用 CI 结果作为证据时写明 commit SHA 与 workflow run id，历史 run 不能证明当前 HEAD。
+真实库轮次（[本地测试服务](#本地测试服务)）、可靠性场景（[可靠性聚合](#可靠性聚合)）与长时间 fuzz 都不进日常 gate，改动对应范围时在本机运行，结果按 revision 记入 `docs/verification/`。
 
 ## 可靠性聚合
 

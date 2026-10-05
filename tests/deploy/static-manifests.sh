@@ -1,15 +1,6 @@
 #!/usr/bin/env bash
-# 由 static.sh source：Action 与镜像的固定方式、Dependabot 覆盖、Cargo 锁定、镜像 LABEL、cookie Secure 与 expected_nodes。
+# 由 static.sh source：镜像的固定方式、Dependabot 覆盖、Cargo 锁定、镜像 LABEL、cookie Secure 与 expected_nodes。
 
-# tag 可以被改指向，只有完整 commit SHA 能保证每次运行的是审过的代码。
-while IFS= read -r use; do
-  action_ref="${use##*@}"
-  if [[ "$use" != *@* ]] || ! [[ "$action_ref" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "FAIL: GitHub Action is not pinned to a full commit SHA: $use" >&2
-    exit 1
-  fi
-done < <(rg --no-filename --only-matching 'uses:\s+[^[:space:]]+' .github/workflows)
-require_match '^  - package-ecosystem: github-actions$' .github/dependabot.yml
 require_match '^  - package-ecosystem: docker$' .github/dependabot.yml
 require_match '^  - package-ecosystem: docker-compose$' .github/dependabot.yml
 # 按 digest 固定的镜像只有在 Dependabot 覆盖其目录时才会收到安全更新。
@@ -35,8 +26,8 @@ while IFS= read -r line; do
     echo "FAIL: reproducible Cargo command must use --locked: $line" >&2
     exit 1
   fi
-done < <(rg -n 'cargo (build|check|clippy|doc|test|nextest)' .github examples/full-backend/Dockerfile || true)
-echo "PASS: Actions are SHA-pinned, Dependabot covers Actions and every digest-pinned image, and Cargo is locked"
+done < <(rg -n 'cargo (build|check|clippy|doc|test|nextest)' examples/full-backend/Dockerfile || true)
+echo "PASS: Dependabot covers every digest-pinned image, and Cargo is locked"
 
 for key in title source licenses version revision; do
   require_match "org\.opencontainers\.image\.$key=" examples/full-backend/Dockerfile

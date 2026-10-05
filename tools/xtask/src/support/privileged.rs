@@ -1,4 +1,4 @@
-//! 挂载、卸载与冻结卷需要 root；CI runner 以普通用户运行但有无密码 sudo，所以非 root 时经 `sudo -n` 执行。
+//! 挂载、卸载与冻结卷需要 root；普通用户有无密码 sudo 时可以运行，所以非 root 时经 `sudo -n` 执行。
 
 use anyhow::Result;
 use std::process::Command;

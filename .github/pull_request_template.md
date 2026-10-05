@@ -31,8 +31,6 @@
   - [ ] cluster-smokes
   - [ ] browser-regression
 
-CI 的 `ci.yml` 运行 fmt 到 doctest、examples-and-guides、smoke-build、cluster-smokes 与 release 的 rustdoc 步；browser 各步与 browser-regression 需要 vp 与本机 Chrome，只在本地运行。`deploy.yml` 以 `KXED_DEPLOY_DOCKER=1` 运行 release 的 compose 与 deploy-static 步，并构建 image 跑容器、EC2 与 Compose smoke。`services.yml` 每天运行真实库轮次。
-
 按改动范围另外提供：
 
 - [ ] 发布 crate 或改动部署资产：`KXED_DEPLOY_DOCKER=1 cargo xtask release`，deploy-static 不得出现 SKIP

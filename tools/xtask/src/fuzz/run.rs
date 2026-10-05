@@ -12,8 +12,8 @@ const DEFAULT_SECONDS: u64 = 60;
 /// ASan 加 debug assertions 下本机 M 系列每秒数千次；低于此值说明 target 卡在慢路径，结果不能算覆盖。
 pub(super) const MIN_EXECS_PER_SECOND: u64 = 200;
 const ARTIFACT_PREFIXES: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
-/// macOS 的 ld 拒绝链接被 ASan 插桩的 inventory 构造器（dtolnay/inventory#90），本机只能不带 sanitizer；
-/// CI 在 Linux 上跑 ASan。
+/// macOS 的 ld 拒绝链接被 ASan 插桩的 inventory 构造器（dtolnay/inventory#90），macOS 只能不带 sanitizer；
+/// Linux 上跑 ASan。
 const SANITIZER: &str = if cfg!(target_os = "macos") {
     "none"
 } else {

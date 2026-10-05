@@ -68,8 +68,6 @@ CHANGELOG.md               按版本记录用户可见的行为变化
 CONTRIBUTING.md            贡献、代码规则和验证入口
 SECURITY.md                安全边界和漏洞报告
 
-.github/workflows/         CI：ci.yml 跑 gate 的 Rust 子集，deploy.yml 跑部署校验，services.yml 每天跑真实库轮次
-
 crates/                    契约内核与 facade，均不实现 Plugin
   core/                    config、Plugin SPI、lifecycle、state、request pipeline、wire 形状登记、testing
   fabric/                  membership、session、mailbox、credit、ack、cancel、transport
