@@ -104,6 +104,15 @@ browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.t
 - 改动 Resident 或放置逻辑时覆盖归属唯一、`activate` 从存储重建、quorum 未成立时 `Unavailable`，多进程行为用真实进程证明 crash 与 SIGSTOP；网络分区用 `kxed-resident-orchestrator` docker 放置的 R10 证明（`docs/BENCH.md` 第 3.5 节），多机 ssh 放置的分区标 `UNKNOWN`。
 - 新增不可信输入的解码入口时，同时在 `fuzz/src/lib.rs` 的 `TARGETS` 登记 fuzz target 并补种子。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`，由 `cargo xtask fuzz replay` 回放。
 - 修复一类错误时搜索全部同模式位置。
+- 只在 `services rounds` 等真实环境运行的 ignored 用例，缺必需变量时用 `expect` 或 `panic` 失败，不打印 UNKNOWN 后 return，否则缺环境会被计为通过。
+
+时序用例约定：
+
+- 真实存储用例不用本机 sleep 等存储时钟到期，改用公开 API 立即触发（renew 1ms、保留期 1ms），再在 `STORAGE_SETTLE`（30s）内用 `until_async` 轮询可观测结果；要证明「尚未到期」时，用同保留期的独立记录作因果见证，或断言接手者此刻领不到。
+- 被测范围之外的期限用 `UNTESTED_LEASE`（1h）与 `UNTESTED_DEADLINE`（30s），`CommitUnknown` 用 `submit_idempotently` 按幂等键收敛。
+- 等待事件的守护上限统一用 `EVENT_LIMIT`（55s，低于 nextest 的 60s），不逐个调大。
+- 耗时上下界改为断言因果；只在区分相差 5 倍以上的两个期限时保留上界，并取两者的几何中点。
+- 不用 tokio paused time 修真实库用例：运行时空闲时会自动跳过 timer，测不到真实存储的时钟。
 
 harness 用 `kxed::testing::PluginHarness`（facade 或 `kxed-core` 的 `testing` feature）。
 
@@ -117,9 +126,9 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
 - gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
-- gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的固定端口。`docs-check` 紧跟 `code-shape`，核对 `docs/LAYOUT.md` 目录树与 Markdown 相对链接、标题锚点。
+- gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的固定端口。`docs-check` 紧跟 `code-shape`，核对 `docs/LAYOUT.md` 目录树、Markdown 相对链接与标题锚点、README 补丁表覆盖根 `[patch.crates-io]`，以及文档里引用的 feature 名真实存在。
 - 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。
-- 发布前在 Linux root 环境运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
+- 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景），`.github/workflows/reliability.yml` 每日运行同一组场景。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
 - all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
@@ -139,7 +148,7 @@ Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask 
 
 ## 依赖 advisory
 
-`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`fuzz/Cargo.lock` 按同一条件单独审计：不含 `rkyv@0.7.46` 时不带 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`advisory` 步骤审计三份锁：根 `Cargo.lock`、`fuzz/Cargo.lock`，以及按 `third_party/` 补丁的上游名与版本合成的 `target/advisory/third-party.lock`。三份都不带 ignore，任何 advisory 一律 FAIL；补丁所基于的上游版本有 advisory 时升级到上游修复版并删除补丁，不开 ignore。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 
