@@ -1,25 +1,41 @@
 use super::seal::{HEADER_LEN, OVERHEAD};
-use super::{GossipKeys, GossipTransport};
-use crate::auth::FabricKey;
+use super::{GossipAuthCounters, GossipKeys, GossipTransport};
+use crate::auth::{FabricKeyring, KeySlot};
+use crate::FabricPsk;
 use chitchat::transport::{Socket, Transport, UdpTransport};
 use chitchat::{ChitchatEnvelope, ChitchatMessage, ProtocolVersion};
 use futures_util::FutureExt;
 use kxed_core::SecretString;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
 const ALPHA: &str = "gossip-secret-alpha-0123456789abcdef";
 const BETA: &str = "gossip-secret-beta-0123456789abcdefg";
 
-fn transport_in(cluster: &str, secret: &str) -> GossipTransport {
-    let key = FabricKey::from_secret(&SecretString::from(secret));
+fn transport_with(cluster: &str, secret: &str, accept: Option<&str>) -> GossipTransport {
+    let psk = FabricPsk {
+        primary: SecretString::from(secret),
+        accept: accept.map(SecretString::from),
+    };
     GossipTransport {
-        keys: GossipKeys::new(&key, cluster),
-        rejects: Arc::new(AtomicU64::new(0)),
+        keys: GossipKeys::new(&FabricKeyring::for_config(Some(&psk)), cluster),
+        counters: Arc::new(GossipAuthCounters::default()),
         retention: Duration::from_secs(3600),
     }
+}
+
+fn transport_in(cluster: &str, secret: &str) -> GossipTransport {
+    transport_with(cluster, secret, None)
+}
+
+fn rejects(transport: &GossipTransport) -> u64 {
+    transport.counters.rejects.load(Ordering::Relaxed)
+}
+
+fn accepted(transport: &GossipTransport, slot: KeySlot) -> u64 {
+    transport.counters.accepted[slot as usize].load(Ordering::Relaxed)
 }
 
 fn transport(secret: &str) -> GossipTransport {
@@ -83,7 +99,7 @@ async fn tampered_header_or_ciphertext_never_reaches_chitchat() {
     }
     raw.send_to(&plain_datagram().await, target).await.unwrap();
     assert_dropped(&mut receiver, "a tampered or unsealed datagram").await;
-    assert_eq!(receiving.rejects.load(Ordering::Relaxed), 0);
+    assert_eq!(rejects(&receiving), 0);
     raw.send_to(&original, target).await.unwrap();
     assert_delivered(&mut receiver).await;
 }
@@ -114,12 +130,12 @@ async fn only_a_key_mismatch_inside_the_cluster_counts_as_an_auth_reject() {
         .unwrap();
     foreign.send(target, bad_cluster()).await.unwrap();
     assert_dropped(&mut receiver, "another cluster's datagram").await;
-    assert_eq!(receiving.rejects.load(Ordering::Relaxed), 0);
+    assert_eq!(rejects(&receiving), 0);
 
     let mut stranger = transport(BETA).open(loopback()).await.unwrap();
     stranger.send(target, bad_cluster()).await.unwrap();
     assert_dropped(&mut receiver, "a datagram sealed with another PSK").await;
-    assert_eq!(receiving.rejects.load(Ordering::Relaxed), 1);
+    assert_eq!(rejects(&receiving), 1);
 
     let mut peer = transport(ALPHA).open(loopback()).await.unwrap();
     peer.send(target, bad_cluster()).await.unwrap();
@@ -204,4 +220,55 @@ async fn a_send_dropped_mid_encode_does_not_leak_into_the_next_send() {
     }
     let extra = tokio::time::timeout(Duration::from_millis(300), receiver.recv()).await;
     assert!(extra.is_err(), "a dropped encode leaked a datagram");
+}
+
+const GAMMA: &str = "gossip-secret-gamma-0123456789abcdef";
+
+/// 轮换中途：持旧 primary、接受新钥的进程能收新钥封装的 datagram，并按 accept 槽计数；
+/// 没配 accept 的进程照旧计入认证拒绝。
+#[tokio::test]
+async fn an_accept_key_admits_datagrams_sealed_with_the_next_key() {
+    let rotating = transport_with("kxed", ALPHA, Some(BETA));
+    let mut receiver = rotating.open(loopback()).await.unwrap();
+    let target = receiver.local_addr().unwrap();
+    let mut rotated = transport(BETA).open(loopback()).await.unwrap();
+    rotated.send(target, bad_cluster()).await.unwrap();
+    assert_delivered(&mut receiver).await;
+    let mut current = transport(ALPHA).open(loopback()).await.unwrap();
+    current.send(target, bad_cluster()).await.unwrap();
+    assert_delivered(&mut receiver).await;
+    assert_eq!(accepted(&rotating, KeySlot::Accept), 1);
+    assert_eq!(accepted(&rotating, KeySlot::Primary), 1);
+    assert_eq!(rejects(&rotating), 0);
+
+    let mut stranger = transport(GAMMA).open(loopback()).await.unwrap();
+    stranger.send(target, bad_cluster()).await.unwrap();
+    assert_dropped(&mut receiver, "a datagram sealed with a third key").await;
+    assert_eq!(rejects(&rotating), 1);
+}
+
+/// 重放窗口按 (key_id, salt) 区分发送方：两把钥碰巧用同一 salt 时互不冒充，也不被判伪造。
+#[test]
+fn the_same_salt_under_two_keys_is_two_senders() {
+    use super::replay::ReplayWindow;
+    use super::seal::{open, GossipSealer};
+    let receiving = transport_with("kxed", ALPHA, Some(BETA));
+    let mut window = ReplayWindow::new(Duration::from_secs(60));
+    let body = b"delta";
+    let mut sealed = |sender: &GossipTransport| {
+        let mut buf = vec![0u8; body.len() + OVERHEAD];
+        buf[HEADER_LEN..HEADER_LEN + body.len()].copy_from_slice(body);
+        let len = GossipSealer::resume(sender.keys.clone(), [9; 16], 0).seal(&mut buf, body.len());
+        open(&receiving.keys, &mut window, &mut buf, len)
+    };
+    assert_eq!(sealed(&transport(ALPHA)).unwrap().1, KeySlot::Primary);
+    assert_eq!(sealed(&transport(BETA)).unwrap().1, KeySlot::Accept);
+    assert_eq!(
+        sealed(&transport(ALPHA)).unwrap_err(),
+        super::seal::Dropped::Replayed
+    );
+    assert_eq!(
+        sealed(&transport(GAMMA)).unwrap_err(),
+        super::seal::Dropped::KeyMismatch
+    );
 }

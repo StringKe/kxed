@@ -33,10 +33,6 @@ impl FabricKey {
         Self::from_material(LOOPBACK_MATERIAL)
     }
 
-    pub fn for_config(psk: Option<&crate::FabricPsk>) -> Self {
-        psk.map_or_else(Self::loopback, |psk| Self::from_secret(&psk.primary))
-    }
-
     fn from_material(material: &[u8]) -> Self {
         Self {
             root: blake3::derive_key(ROOT_CONTEXT, material),
@@ -68,6 +64,64 @@ impl FabricKey {
 impl Drop for FabricKey {
     fn drop(&mut self) {
         self.root.fill(0);
+    }
+}
+
+/// 认证成功用的是哪把钥。指标按它分序列：轮换收尾前 `Accept` 必须停止增长。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeySlot {
+    Primary = 0,
+    Accept = 1,
+}
+
+impl KeySlot {
+    pub const ALL: [KeySlot; 2] = [KeySlot::Primary, KeySlot::Accept];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Primary => "primary",
+            Self::Accept => "accept",
+        }
+    }
+}
+
+/// 发送一律用 primary；接收按 primary、accept 的顺序试，任一把通过即认证成功。
+#[derive(Clone)]
+pub struct FabricKeyring {
+    primary: FabricKey,
+    accept: Option<FabricKey>,
+}
+
+impl FabricKeyring {
+    /// 未配置 PSK 时只有回环 key，回环 key 永远不进入 accept。
+    pub fn for_config(psk: Option<&crate::FabricPsk>) -> Self {
+        match psk {
+            None => Self::single(FabricKey::loopback()),
+            Some(psk) => Self {
+                primary: FabricKey::from_secret(&psk.primary),
+                accept: psk.accept.as_ref().map(FabricKey::from_secret),
+            },
+        }
+    }
+
+    pub fn single(primary: FabricKey) -> Self {
+        Self {
+            primary,
+            accept: None,
+        }
+    }
+
+    pub fn primary(&self) -> &FabricKey {
+        &self.primary
+    }
+
+    pub fn has_accept(&self) -> bool {
+        self.accept.is_some()
+    }
+
+    pub fn candidates(&self) -> impl Iterator<Item = (KeySlot, &FabricKey)> {
+        std::iter::once((KeySlot::Primary, &self.primary))
+            .chain(self.accept.iter().map(|key| (KeySlot::Accept, key)))
     }
 }
 
@@ -114,5 +168,34 @@ mod tests {
         assert_ne!(loopback.noise_psk(), configured.noise_psk());
         assert_ne!(loopback.key_id(), configured.key_id());
         assert!(LOOPBACK_MATERIAL.len() < crate::MIN_PSK_BYTES);
+    }
+
+    #[test]
+    fn the_keyring_tries_primary_before_accept_and_never_accepts_the_loopback_key() {
+        let psk = crate::FabricPsk {
+            primary: SecretString::from("keyring-primary-0123456789abcdefgh"),
+            accept: Some(SecretString::from("keyring-accept-0123456789abcdefghi")),
+        };
+        let keyring = FabricKeyring::for_config(Some(&psk));
+        let slots: Vec<_> = keyring
+            .candidates()
+            .map(|(slot, key)| (slot, key.key_id()))
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                (
+                    KeySlot::Primary,
+                    FabricKey::from_secret(&psk.primary).key_id()
+                ),
+                (
+                    KeySlot::Accept,
+                    FabricKey::from_secret(psk.accept.as_ref().unwrap()).key_id()
+                ),
+            ]
+        );
+        let loopback = FabricKeyring::for_config(None);
+        assert!(!loopback.has_accept());
+        assert_eq!(loopback.primary().key_id(), FabricKey::loopback().key_id());
     }
 }

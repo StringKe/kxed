@@ -1,6 +1,6 @@
 use super::secure::{handshake, SecureStream};
 use super::{PeerHello, HELLO_LEN, HELLO_VERSION};
-use crate::auth::{FabricKey, HandshakeRole};
+use crate::auth::{FabricKeyring, HandshakeRole};
 use crate::wire_shape::WireShapes;
 use tokio::net::TcpStream;
 
@@ -14,10 +14,10 @@ pub(crate) async fn exchange_hello(
     stream: TcpStream,
     local: PeerHello,
     shapes: &WireShapes,
-    key: &FabricKey,
+    keys: &FabricKeyring,
     role: HandshakeRole,
 ) -> std::io::Result<(SecureStream, PeerHello, WireShapes)> {
-    let mut secure = handshake(stream, key, role).await?;
+    let mut secure = handshake(stream, keys, role).await?;
     secure.send(&encode_hello(local, shapes)).await?;
     let fixed = secure.recv_exact(HELLO_LEN + SHAPE_COUNT).await?;
     let count = shape_count([fixed[HELLO_LEN], fixed[HELLO_LEN + 1]])?;

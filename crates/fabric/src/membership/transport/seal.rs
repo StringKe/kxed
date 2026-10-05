@@ -2,8 +2,8 @@
 //! u64 BE 计数器，共 44 字节，整体作 AAD）后接 AES-256-GCM 密文与 16 字节 tag。
 //! 发送 key 由组密钥与每个 socket 实例随机的 salt 派生，计数器单调，nonce 不会复用。
 
-use super::replay::ReplayWindow;
-use crate::auth::{generate_salt, FabricKey, KEY_ID_LEN, SALT_LEN};
+use super::replay::{ReplayWindow, SenderId};
+use crate::auth::{generate_salt, FabricKeyring, KeySlot, KEY_ID_LEN, SALT_LEN};
 use crate::HELLO_VERSION;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
 
@@ -19,27 +19,16 @@ const KEY_ID_AT: usize = CLUSTER_TAG_AT + CLUSTER_TAG_LEN;
 const SALT_AT: usize = KEY_ID_AT + KEY_ID_LEN;
 const COUNTER_AT: usize = SALT_AT + SALT_LEN;
 
-/// 一个集群的 gossip 密钥上下文，收发两侧共用。
+/// 钥环里一把钥的 gossip 组密钥。
 #[derive(Clone)]
-pub(crate) struct GossipKeys {
+struct GroupKey {
     group: [u8; 32],
-    cluster_tag: [u8; CLUSTER_TAG_LEN],
     key_id: [u8; KEY_ID_LEN],
+    slot: KeySlot,
 }
 
-impl GossipKeys {
-    pub(crate) fn new(key: &FabricKey, cluster_id: &str) -> Self {
-        let tag = blake3::derive_key(CLUSTER_TAG_CONTEXT, cluster_id.as_bytes());
-        let mut cluster_tag = [0u8; CLUSTER_TAG_LEN];
-        cluster_tag.copy_from_slice(&tag[..CLUSTER_TAG_LEN]);
-        Self {
-            group: key.gossip_key(cluster_id),
-            cluster_tag,
-            key_id: key.key_id(),
-        }
-    }
-
-    pub(super) fn sender_key(&self, salt: &[u8; SALT_LEN]) -> LessSafeKey {
+impl GroupKey {
+    fn sender_key(&self, salt: &[u8; SALT_LEN]) -> LessSafeKey {
         let mut material = [0u8; 32 + SALT_LEN];
         material[..32].copy_from_slice(&self.group);
         material[32..].copy_from_slice(salt);
@@ -48,9 +37,41 @@ impl GossipKeys {
     }
 }
 
-impl Drop for GossipKeys {
+impl Drop for GroupKey {
     fn drop(&mut self) {
         self.group.fill(0);
+    }
+}
+
+/// 一个集群的 gossip 密钥上下文，收发两侧共用：封装只用 primary，接收按 header 的 key_id 选钥。
+#[derive(Clone)]
+pub(crate) struct GossipKeys {
+    keys: Vec<GroupKey>,
+    cluster_tag: [u8; CLUSTER_TAG_LEN],
+}
+
+impl GossipKeys {
+    pub(crate) fn new(keyring: &FabricKeyring, cluster_id: &str) -> Self {
+        let tag = blake3::derive_key(CLUSTER_TAG_CONTEXT, cluster_id.as_bytes());
+        let mut cluster_tag = [0u8; CLUSTER_TAG_LEN];
+        cluster_tag.copy_from_slice(&tag[..CLUSTER_TAG_LEN]);
+        let keys = keyring
+            .candidates()
+            .map(|(slot, key)| GroupKey {
+                group: key.gossip_key(cluster_id),
+                key_id: key.key_id(),
+                slot,
+            })
+            .collect();
+        Self { keys, cluster_tag }
+    }
+
+    fn primary(&self) -> &GroupKey {
+        &self.keys[0]
+    }
+
+    fn by_key_id(&self, key_id: &[u8]) -> Option<&GroupKey> {
+        self.keys.iter().find(|key| key.key_id == key_id)
     }
 }
 
@@ -81,7 +102,7 @@ impl GossipSealer {
     /// 指定 salt 与下一个计数器建 sealer。生产路径只经 `new` 用随机 salt 从 0 开始。
     pub(crate) fn resume(keys: GossipKeys, salt: [u8; SALT_LEN], counter: u64) -> Self {
         Self {
-            send_key: keys.sender_key(&salt),
+            send_key: keys.primary().sender_key(&salt),
             keys,
             salt,
             counter,
@@ -116,7 +137,7 @@ pub(crate) fn write_header(
     header[..3].copy_from_slice(&MAGIC);
     header[3] = HELLO_VERSION;
     header[CLUSTER_TAG_AT..KEY_ID_AT].copy_from_slice(&keys.cluster_tag);
-    header[KEY_ID_AT..SALT_AT].copy_from_slice(&keys.key_id);
+    header[KEY_ID_AT..SALT_AT].copy_from_slice(&keys.primary().key_id);
     header[SALT_AT..COUNTER_AT].copy_from_slice(salt);
     header[COUNTER_AT..HEADER_LEN].copy_from_slice(&counter.to_be_bytes());
 }
@@ -127,14 +148,14 @@ fn nonce(counter: u64) -> Nonce {
     Nonce::assume_unique_for_key(bytes)
 }
 
-/// 验证并原地解密 `buf[..len]`，返回明文长度（明文从 `HEADER_LEN` 开始）。
+/// 验证并原地解密 `buf[..len]`，返回明文长度（明文从 `HEADER_LEN` 开始）与认证用的钥。
 /// 计数器只在 AEAD 通过后提交，伪造报文不能占用重放窗口。
 pub(crate) fn open(
     keys: &GossipKeys,
     window: &mut ReplayWindow,
     buf: &mut [u8],
     len: usize,
-) -> Result<usize, Dropped> {
+) -> Result<(usize, KeySlot), Dropped> {
     if len < OVERHEAD
         || buf[..3] != MAGIC
         || buf[3] != HELLO_VERSION
@@ -142,25 +163,28 @@ pub(crate) fn open(
     {
         return Err(Dropped::Foreign);
     }
-    if buf[KEY_ID_AT..SALT_AT] != keys.key_id {
+    let Some(group) = keys.by_key_id(&buf[KEY_ID_AT..SALT_AT]) else {
         return Err(Dropped::KeyMismatch);
-    }
-    let salt: [u8; SALT_LEN] = buf[SALT_AT..COUNTER_AT].try_into().expect("salt slice");
+    };
+    let sender: SenderId = (
+        group.key_id,
+        buf[SALT_AT..COUNTER_AT].try_into().expect("salt slice"),
+    );
     let counter = u64::from_be_bytes(
         buf[COUNTER_AT..HEADER_LEN]
             .try_into()
             .expect("counter slice"),
     );
-    if window.is_replayed(&salt, counter) {
+    if window.is_replayed(&sender, counter) {
         return Err(Dropped::Replayed);
     }
-    let derived = match window.key(&salt) {
+    let derived = match window.key(&sender) {
         Some(_) => None,
-        None => Some(keys.sender_key(&salt)),
+        None => Some(group.sender_key(&sender.1)),
     };
     let key = derived
         .as_ref()
-        .or_else(|| window.key(&salt))
+        .or_else(|| window.key(&sender))
         .expect("known or derived sender key");
     let (header, body) = buf.split_at_mut(HEADER_LEN);
     let opened = key
@@ -171,6 +195,6 @@ pub(crate) fn open(
         )
         .map(|plain| plain.len())
         .map_err(|_| Dropped::Forged)?;
-    window.commit(salt, counter, derived);
-    Ok(opened)
+    window.commit(sender, counter, derived);
+    Ok((opened, group.slot))
 }

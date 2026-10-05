@@ -15,6 +15,7 @@ mod local_lifecycle;
 mod local_mailbox;
 mod presence_backpressure;
 mod psk_auth;
+mod psk_rotation;
 mod tell_credit;
 mod tell_panic;
 mod topic;

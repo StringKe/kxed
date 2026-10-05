@@ -1,6 +1,7 @@
-//! 按发送方 salt 记录的 gossip 重放窗口（RFC 6479 的滑动位图）：每个 salt 保留最高计数器与其下
+//! 按发送方 (key_id, salt) 记录的 gossip 重放窗口（RFC 6479 的滑动位图）：每个发送方保留最高计数器与其下
 //! 1024 个计数器的已见位。表项只在 AEAD 通过后建立；空闲超过保留期或表满时逐出最久未见的项。
 
+use crate::auth::{KEY_ID_LEN, SALT_LEN};
 use ring::aead::LessSafeKey;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -9,6 +10,9 @@ use tokio::time::Instant;
 const WINDOW_WORDS: usize = 16;
 pub(crate) const WINDOW: u64 = (WINDOW_WORDS * 64) as u64;
 pub(super) const MAX_SENDERS: usize = 4096;
+
+/// 同一 salt 在两把钥下是两个发送方：轮换期间伪造的 key_id 不能借用另一把钥已缓存的 sender key。
+pub(crate) type SenderId = ([u8; KEY_ID_LEN], [u8; SALT_LEN]);
 
 struct Entry {
     key: LessSafeKey,
@@ -56,7 +60,7 @@ fn shift(seen: &mut [u64; WINDOW_WORDS], distance: u64) {
 }
 
 pub(crate) struct ReplayWindow {
-    entries: HashMap<[u8; 16], Entry>,
+    entries: HashMap<SenderId, Entry>,
     retention: Duration,
     capacity: usize,
 }
@@ -74,20 +78,20 @@ impl ReplayWindow {
         }
     }
 
-    pub(super) fn key(&self, salt: &[u8; 16]) -> Option<&LessSafeKey> {
-        self.entries.get(salt).map(|entry| &entry.key)
+    pub(super) fn key(&self, sender: &SenderId) -> Option<&LessSafeKey> {
+        self.entries.get(sender).map(|entry| &entry.key)
     }
 
-    pub(super) fn is_replayed(&self, salt: &[u8; 16], counter: u64) -> bool {
+    pub(super) fn is_replayed(&self, sender: &SenderId, counter: u64) -> bool {
         self.entries
-            .get(salt)
+            .get(sender)
             .is_some_and(|entry| entry.is_replayed(counter))
     }
 
-    /// `key` 为 `Some` 表示这是该 salt 第一次通过 AEAD，需要建项。
-    pub(super) fn commit(&mut self, salt: [u8; 16], counter: u64, key: Option<LessSafeKey>) {
+    /// `key` 为 `Some` 表示这是该发送方第一次通过 AEAD，需要建项。
+    pub(super) fn commit(&mut self, sender: SenderId, counter: u64, key: Option<LessSafeKey>) {
         let now = Instant::now();
-        if let Some(entry) = self.entries.get_mut(&salt) {
+        if let Some(entry) = self.entries.get_mut(&sender) {
             entry.mark(counter);
             entry.last_seen = now;
             return;
@@ -101,7 +105,7 @@ impl ReplayWindow {
             last_seen: now,
         };
         entry.mark(counter);
-        self.entries.insert(salt, entry);
+        self.entries.insert(sender, entry);
     }
 
     fn evict(&mut self, now: Instant) {
@@ -113,7 +117,7 @@ impl ReplayWindow {
                 .entries
                 .iter()
                 .min_by_key(|(_, entry)| entry.last_seen)
-                .map(|(salt, _)| *salt)
+                .map(|(sender, _)| *sender)
                 .expect("a full replay window has entries");
             self.entries.remove(&oldest);
         }
@@ -134,10 +138,10 @@ mod tests {
         LessSafeKey::new(UnboundKey::new(&AES_256_GCM, &[7; 32]).unwrap())
     }
 
-    fn salt(index: usize) -> [u8; 16] {
+    fn salt(index: usize) -> SenderId {
         let mut salt = [0u8; 16];
         salt[..8].copy_from_slice(&(index as u64).to_le_bytes());
-        salt
+        ([0; KEY_ID_LEN], salt)
     }
 
     #[test]

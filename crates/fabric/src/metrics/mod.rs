@@ -81,6 +81,7 @@ pub struct Metrics {
     pub(crate) handshake_reject: AtomicU64,
     pub(crate) auth_reject: AtomicU64,
     pub(crate) gossip_auth_reject: AtomicU64,
+    pub(crate) keys: KeyMetrics,
     pub(crate) foreign_settle: AtomicU64,
     foreign_settle_warnings: Mutex<WarnWindow>,
     pub(crate) placement_quorum_undersized: AtomicU64,
@@ -157,6 +158,7 @@ impl Default for Metrics {
             handshake_reject: AtomicU64::new(0),
             auth_reject: AtomicU64::new(0),
             gossip_auth_reject: AtomicU64::new(0),
+            keys: KeyMetrics::default(),
             foreign_settle: AtomicU64::new(0),
             foreign_settle_warnings: Mutex::new(WarnWindow::default()),
             placement_quorum_undersized: AtomicU64::new(0),
@@ -282,9 +284,11 @@ impl Metrics {
     }
 }
 
+mod keys;
 mod render;
 mod warn;
 
+use keys::KeyMetrics;
 pub(crate) use warn::WarnWindow;
 #[cfg(test)]
 pub(crate) use warn::WARN_INTERVAL;

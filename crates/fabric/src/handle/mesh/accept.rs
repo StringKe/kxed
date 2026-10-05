@@ -63,10 +63,12 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     stream,
                     local_hello(&child_handle.inner),
                     &child_handle.inner.wire_shapes,
-                    &child_handle.inner.fabric_key,
+                    &child_handle.inner.fabric_keys,
                     HandshakeRole::Responder,
                 )
                 .await?;
+                let metrics = &child_handle.inner.metrics;
+                metrics.keys.record_psk_accepted(stream.key_slot());
                 let admitted = session_admissible(&child_handle.inner, remote);
                 confirm_admission(&mut stream, HandshakeRole::Responder, admitted).await?;
                 Ok::<_, std::io::Error>((stream, remote, shapes, admitted))

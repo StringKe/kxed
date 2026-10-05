@@ -143,6 +143,7 @@ impl Metrics {
                 (scalar.value)(self).load(Ordering::Relaxed)
             );
         }
+        self.keys.render(&mut out);
         let _ = writeln!(
             out,
             "# HELP kxed_fabric_credit Outbound send credit left on each open session."

@@ -1,4 +1,4 @@
-use crate::auth::{FabricKey, HandshakeRole};
+use crate::auth::{FabricKey, FabricKeyring, HandshakeRole};
 use crate::session::{exchange_hello, hello_version_mismatch, preamble, PeerHello, PREAMBLE_LEN};
 use crate::wire_shape::WireShapes;
 use crate::{NodeCapabilities, NodeId, TaskAdmissionGates, HELLO_VERSION};
@@ -33,9 +33,16 @@ async fn hello(
     key: &FabricKey,
     role: HandshakeRole,
 ) -> std::io::Result<PeerHello> {
-    exchange_hello(stream, sample_hello(id), &WireShapes::default(), key, role)
-        .await
-        .map(|(_, remote, _)| remote)
+    let keys = FabricKeyring::single(key.clone());
+    exchange_hello(
+        stream,
+        sample_hello(id),
+        &WireShapes::default(),
+        &keys,
+        role,
+    )
+    .await
+    .map(|(_, remote, _)| remote)
 }
 
 /// 起一个只接一条连接的 responder，返回它的地址与握手结果。

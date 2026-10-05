@@ -1,5 +1,6 @@
 //! Fabric TCP 的加密通道：明文 preamble、Noise NNpsk0 握手，之后全部字节走 record 层。
 
+use crate::auth::KeySlot;
 use snow::StatelessTransportState;
 use std::io;
 use std::sync::Arc;
@@ -29,16 +30,23 @@ const _: fn() = || {
 pub(crate) struct SecureStream {
     reader: RecordReader<OwnedReadHalf>,
     writer: RecordWriter<OwnedWriteHalf>,
+    slot: KeySlot,
 }
 
 impl SecureStream {
-    fn new(stream: TcpStream, transport: StatelessTransportState) -> Self {
+    fn new(stream: TcpStream, transport: StatelessTransportState, slot: KeySlot) -> Self {
         let transport = Arc::new(transport);
         let (read, write) = stream.into_split();
         Self {
             reader: RecordReader::new(read, transport.clone()),
             writer: RecordWriter::new(write, transport),
+            slot,
         }
+    }
+
+    /// 握手认证用的钥；initiator 恒为 `Primary`。
+    pub(crate) fn key_slot(&self) -> KeySlot {
+        self.slot
     }
 
     pub(crate) async fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -57,7 +65,7 @@ impl SecureStream {
 /// 回环 TCP 上完成真实握手的一对加密通道，供只需要已建立 session 的测试使用。
 #[cfg(test)]
 pub(crate) async fn secure_pair() -> (SecureStream, SecureStream) {
-    let key = crate::auth::FabricKey::loopback();
+    let key = crate::auth::FabricKeyring::single(crate::auth::FabricKey::loopback());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let responder_key = key.clone();

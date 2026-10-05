@@ -177,7 +177,7 @@ async fn an_initiator_refusal_is_counted_as_a_peer_reject() {
         stream,
         local_hello(&stranger.inner),
         &WireShapes::default(),
-        &stranger.inner.fabric_key,
+        &stranger.inner.fabric_keys,
         HandshakeRole::Initiator,
     )
     .await

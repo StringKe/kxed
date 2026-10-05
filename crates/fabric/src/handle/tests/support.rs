@@ -13,7 +13,7 @@ pub(super) async fn connect_direct(
             stream,
             local_hello(&right_inner),
             &right_inner.wire_shapes,
-            &right_inner.fabric_key,
+            &right_inner.fabric_keys,
             HandshakeRole::Responder,
         )
         .await?;
@@ -26,7 +26,7 @@ pub(super) async fn connect_direct(
         stream,
         local_hello(&left.inner),
         &left.inner.wire_shapes,
-        &left.inner.fabric_key,
+        &left.inner.fabric_keys,
         HandshakeRole::Initiator,
     )
     .await?;
@@ -81,6 +81,7 @@ pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
             peers: peers.to_vec(),
             observed_nodes: peers.len() + 1,
             auth_rejects: 0,
+            gossip_accepted: [0; 2],
         },
     );
 }

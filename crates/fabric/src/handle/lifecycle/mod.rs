@@ -9,7 +9,7 @@ use super::{
     PlacementProbeHandler, PlacementProbes,
 };
 use crate::ask_table::{AckTable, AskTable};
-use crate::auth::FabricKey;
+use crate::auth::FabricKeyring;
 use crate::budget::{Budgeted, ByteBudget};
 use crate::config::{ConfigError, FabricConfig};
 use crate::inbound::InboundTracker;
@@ -113,6 +113,8 @@ where
     config.validate_for_boot()?;
     let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(crate::types::LOCAL_MAILBOX_ITEMS);
     let metrics = Arc::new(Metrics::default());
+    let fabric_keys = FabricKeyring::for_config(config.psk.as_ref());
+    metrics.keys.set_accept_configured(fabric_keys.has_accept());
     let asks = Arc::new(AskTable::new(metrics.clone()));
     let acks = Arc::new(AckTable::new(metrics.clone()));
     let (membership_epoch_tx, _) = watch::channel(0);
@@ -160,7 +162,7 @@ where
         metrics,
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),
-        fabric_key: FabricKey::for_config(config.psk.as_ref()),
+        fabric_keys,
         wire_shapes,
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),

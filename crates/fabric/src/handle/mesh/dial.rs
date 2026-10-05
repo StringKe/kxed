@@ -110,7 +110,7 @@ pub(in crate::handle) async fn dial_peer(
             stream,
             local_hello(&handle.inner),
             &handle.inner.wire_shapes,
-            &handle.inner.fabric_key,
+            &handle.inner.fabric_keys,
             HandshakeRole::Initiator,
         )
         .await?;

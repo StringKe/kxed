@@ -1,5 +1,5 @@
 use super::*;
-use crate::auth::FabricKey;
+use crate::auth::{FabricKey, FabricKeyring};
 use kxed_core::SecretString;
 
 const ALPHA: &str = "cluster-secret-alpha-0123456789abcdef";
@@ -208,7 +208,7 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
         stream,
         stranger_hello(999),
         &WireShapes::default(),
-        &FabricKey::loopback(),
+        &FabricKeyring::single(FabricKey::loopback()),
         HandshakeRole::Initiator,
     )
     .await;
@@ -242,7 +242,7 @@ async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {
             stream,
             stranger_hello(500),
             &WireShapes::default(),
-            &FabricKey::from_secret(&SecretString::from(BETA)),
+            &FabricKeyring::single(FabricKey::from_secret(&SecretString::from(BETA))),
             HandshakeRole::Responder,
         )
         .await;

@@ -4,13 +4,14 @@
 
 use super::replay::ReplayWindow;
 use super::seal::{open, Dropped, GossipSealer, HEADER_LEN, OVERHEAD};
+use super::GossipAuthCounters;
 use anyhow::Context;
 use async_trait::async_trait;
 use chitchat::transport::{RecvOutcome, SendOutcome, Socket, UdpSocket};
 use chitchat::ChitchatEnvelope;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{timeout, timeout_at, Instant};
@@ -37,7 +38,7 @@ pub(super) struct SealedSocket {
     tap_addr: SocketAddr,
     sealer: GossipSealer,
     replay: ReplayWindow,
-    rejects: Arc<AtomicU64>,
+    counters: Arc<GossipAuthCounters>,
     buf: Box<[u8]>,
     decoding: Option<PendingDecode>,
     encoding: bool,
@@ -48,7 +49,7 @@ impl SealedSocket {
         listen_addr: SocketAddr,
         sealer: GossipSealer,
         replay: ReplayWindow,
-        rejects: Arc<AtomicU64>,
+        counters: Arc<GossipAuthCounters>,
     ) -> anyhow::Result<Self> {
         let wire = tokio::net::UdpSocket::bind(listen_addr)
             .await
@@ -65,7 +66,7 @@ impl SealedSocket {
             tap,
             sealer,
             replay,
-            rejects,
+            counters,
             buf: vec![0; HEADER_LEN + MAX_DATAGRAM + OVERHEAD].into_boxed_slice(),
             decoding: None,
             encoding: false,
@@ -179,9 +180,12 @@ impl Socket for SealedSocket {
                 Err(error) => return Err(error).context("fatal UDP recv error"),
             };
             let payload_len = match open(self.sealer.keys(), &mut self.replay, &mut self.buf, len) {
-                Ok(payload_len) => payload_len,
+                Ok((payload_len, slot)) => {
+                    self.counters.accepted[slot as usize].fetch_add(1, Ordering::Relaxed);
+                    payload_len
+                }
                 Err(Dropped::KeyMismatch) => {
-                    self.rejects.fetch_add(1, Ordering::Relaxed);
+                    self.counters.rejects.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
                 Err(Dropped::Foreign | Dropped::Forged | Dropped::Replayed) => continue,

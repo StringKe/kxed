@@ -25,6 +25,11 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .metrics
         .gossip_auth_reject
         .store(observed.auth_rejects, Ordering::Relaxed);
+    handle
+        .inner
+        .metrics
+        .keys
+        .store_gossip_accepted(observed.gossip_accepted);
     if !next.peers.is_empty() && !handle.inner.observed_peers.swap(true, Ordering::AcqRel) {
         warn_passive_join(&handle.inner);
     }

@@ -38,6 +38,7 @@ mod network;
 mod peak_departure;
 mod placement;
 mod psk_cluster;
+mod psk_rotation;
 mod quorum;
 mod scheduling_exclusion;
 mod seed_refresh;

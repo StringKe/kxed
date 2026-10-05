@@ -29,7 +29,7 @@ pub async fn tcp_pair(
             stream,
             local_hello(&accept_inner),
             &accept_inner.wire_shapes,
-            &accept_inner.fabric_key,
+            &accept_inner.fabric_keys,
             HandshakeRole::Responder,
         )
         .await?;
@@ -42,7 +42,7 @@ pub async fn tcp_pair(
         stream,
         local_hello(&a.inner),
         &a.inner.wire_shapes,
-        &a.inner.fabric_key,
+        &a.inner.fabric_keys,
         HandshakeRole::Initiator,
     )
     .await?;

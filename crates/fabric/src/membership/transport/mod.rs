@@ -24,9 +24,16 @@ pub(crate) use seal::HEADER_LEN;
 #[cfg(feature = "fuzz")]
 pub(crate) use seal::{open, Dropped, GossipSealer, OVERHEAD};
 
+/// gossip 认证结果的累计数：socket 内累加，membership 快照读出后写进 metrics。
+#[derive(Default)]
+pub(crate) struct GossipAuthCounters {
+    pub(crate) rejects: AtomicU64,
+    pub(crate) accepted: [AtomicU64; 2],
+}
+
 pub(super) struct GossipTransport {
     pub(super) keys: GossipKeys,
-    pub(super) rejects: Arc<AtomicU64>,
+    pub(super) counters: Arc<GossipAuthCounters>,
     /// 重放窗口表项的空闲保留期，与 chitchat 删除死成员的时限对齐。
     pub(super) retention: Duration,
 }
@@ -38,7 +45,7 @@ impl Transport for GossipTransport {
             listen_addr,
             seal::GossipSealer::new(self.keys.clone()),
             replay::ReplayWindow::new(self.retention),
-            self.rejects.clone(),
+            self.counters.clone(),
         )
         .await?;
         Ok(Box::new(socket))

@@ -203,7 +203,7 @@ async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
         stream,
         local_hello(&stranger.inner),
         &WireShapes::default(),
-        &stranger.inner.fabric_key,
+        &stranger.inner.fabric_keys,
         HandshakeRole::Initiator,
     )
     .await

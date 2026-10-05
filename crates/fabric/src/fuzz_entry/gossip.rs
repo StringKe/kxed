@@ -1,3 +1,4 @@
+use crate::auth::FabricKeyring;
 use crate::membership::{
     capability_gossip_value, fuzz_gossip_liveness, fuzz_parse_live_peer, key, open_gossip,
     parse_capabilities, parse_placement_silent, parse_placement_view, parse_task_gates,
@@ -18,7 +19,12 @@ const OP_LEN: usize = 5;
 
 fn keys() -> &'static GossipKeys {
     static KEYS: OnceLock<GossipKeys> = OnceLock::new();
-    KEYS.get_or_init(|| GossipKeys::new(super::loopback_key(), CLUSTER))
+    KEYS.get_or_init(|| {
+        GossipKeys::new(
+            &FabricKeyring::single(super::loopback_key().clone()),
+            CLUSTER,
+        )
+    })
 }
 
 /// 每个 salt 的参照状态：已接受的最高计数器与全部已接受计数器。
@@ -76,7 +82,7 @@ pub fn gossip(data: &[u8]) -> bool {
         let sender = senders.entry(salt).or_default();
         let expected = sender.accepts(counter);
         match open_gossip(keys(), &mut window, &mut datagram, len) {
-            Ok(plain) => {
+            Ok((plain, _)) => {
                 assert!(expected, "salt {salt} counter {counter} was replayed");
                 assert_eq!(
                     &datagram[GOSSIP_HEADER_LEN..GOSSIP_HEADER_LEN + plain],
@@ -150,7 +156,10 @@ pub(super) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     }
     let mut raw = vec![0u8; BODY.len() + GOSSIP_OVERHEAD];
     raw[GOSSIP_HEADER_LEN..GOSSIP_HEADER_LEN + BODY.len()].copy_from_slice(BODY);
-    let other = GossipKeys::new(super::loopback_key(), "another-cluster");
+    let other = GossipKeys::new(
+        &FabricKeyring::single(super::loopback_key().clone()),
+        "another-cluster",
+    );
     GossipSealer::resume(other, SALTS[0], 0).seal(&mut raw, BODY.len());
     raw.insert(0, 0);
     let node = NodeId(0x00ab_cdef);

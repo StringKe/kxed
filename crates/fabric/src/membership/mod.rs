@@ -1,4 +1,4 @@
-use crate::auth::FabricKey;
+use crate::auth::FabricKeyring;
 use crate::config::FabricConfig;
 use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, Mutex as TokioMutex};
@@ -28,7 +28,7 @@ pub struct Membership {
     state: Arc<TokioMutex<Chitchat>>,
     live_nodes: watch::Receiver<BTreeMap<ChitchatId, NodeState>>,
     pub node_id: NodeId,
-    auth_rejects: Arc<AtomicU64>,
+    gossip_auth: Arc<GossipAuthCounters>,
 }
 
 impl Membership {
@@ -46,8 +46,11 @@ impl Membership {
             initial_interval: cfg.detector.initial_interval(),
             dead_node_grace_period: cfg.detector.dead_node_grace,
         };
-        let keys = GossipKeys::new(&FabricKey::for_config(cfg.psk.as_ref()), &cfg.cluster_id);
-        let auth_rejects = Arc::new(AtomicU64::new(0));
+        let keys = GossipKeys::new(
+            &FabricKeyring::for_config(cfg.psk.as_ref()),
+            &cfg.cluster_id,
+        );
+        let gossip_auth = Arc::new(GossipAuthCounters::default());
         let config = ChitchatConfig {
             chitchat_id,
             cluster_id: cfg.cluster_id.clone(),
@@ -79,7 +82,7 @@ impl Membership {
         .collect();
         let transport = GossipTransport {
             keys,
-            rejects: auth_rejects.clone(),
+            counters: gossip_auth.clone(),
             retention: cfg.detector.dead_node_grace + REPLAY_RETENTION_MARGIN,
         };
         let handle = spawn_chitchat(config, kvs, &transport).await?;
@@ -92,7 +95,7 @@ impl Membership {
                 state,
                 live_nodes,
                 node_id: cfg.node_id,
-                auth_rejects,
+                gossip_auth,
             },
             termination,
         ))
@@ -131,7 +134,12 @@ impl Membership {
         LivePeerSnapshot {
             peers,
             observed_nodes,
-            auth_rejects: self.auth_rejects.load(Ordering::Relaxed),
+            auth_rejects: self.gossip_auth.rejects.load(Ordering::Relaxed),
+            gossip_accepted: self
+                .gossip_auth
+                .accepted
+                .each_ref()
+                .map(|count| count.load(Ordering::Relaxed)),
         }
     }
 
@@ -278,6 +286,8 @@ pub struct LivePeerSnapshot {
     pub observed_nodes: usize,
     /// 集群名相同、密钥不同而被丢弃的 gossip datagram 累计数。
     pub auth_rejects: u64,
+    /// 本集群 gossip datagram 认证通过的累计数，按 `KeySlot` 下标。
+    pub gossip_accepted: [u64; 2],
 }
 
 fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
@@ -306,7 +316,6 @@ pub(crate) use gossip_values::{
 #[cfg(test)]
 pub(crate) use transport::write_header;
 pub(crate) use transport::GossipKeys;
-use transport::GossipTransport;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use transport::HEADER_LEN as GOSSIP_HEADER_LEN;
 #[cfg(feature = "fuzz")]
@@ -314,3 +323,4 @@ pub(crate) use transport::{
     open as open_gossip, Dropped, GossipSealer, ReplayWindow, OVERHEAD as GOSSIP_OVERHEAD,
     WINDOW as REPLAY_WINDOW,
 };
+use transport::{GossipAuthCounters, GossipTransport};

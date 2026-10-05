@@ -1,7 +1,7 @@
 //! Fabric wire 字节的 golden：preamble、Noise 参数、Hello、全部 Frame、放置探针 payload、
 //! gossip header 与 kv、kind/flag 常量。任何一段变化都必须抬升 `HELLO_VERSION` 并在 `PINNED` 末尾追加新版本的指纹。
 
-use crate::auth::FabricKey;
+use crate::auth::{FabricKey, FabricKeyring};
 use crate::codec::*;
 use crate::handle::ProbeFrame;
 use crate::membership::{
@@ -33,7 +33,8 @@ const PINNED: &[(u8, &str)] = &[
 fn gossip_header() -> Vec<u8> {
     let key = FabricKey::from_secret(&SecretString::from("golden-shared-secret-0123456789abc"));
     let mut header = vec![0u8; GOSSIP_HEADER_LEN];
-    write_header(&mut header, &GossipKeys::new(&key, "kxed"), &[0x11; 16], 5);
+    let keys = GossipKeys::new(&FabricKeyring::single(key), "kxed");
+    write_header(&mut header, &keys, &[0x11; 16], 5);
     header
 }
 
