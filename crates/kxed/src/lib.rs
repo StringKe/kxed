@@ -52,9 +52,9 @@ pub use kxed_core::audit;
 pub use kxed_core::{
     config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
     ConfigRepository, ConfigSection, ConfigSources, ConnectionSink, EnvironmentSource,
-    ExposeSecret, FailureClass, Guard, GuardName, GuardNameError, Identity, IdentityError,
-    IdentitySet, IdentitySetError, PushError, RequestContext, Retried, Secret, SecretString,
-    WsRoutes,
+    ExposeSecret, FailureClass, Guard, GuardName, GuardNameError, HttpDrainSignal, Identity,
+    IdentityError, IdentitySet, IdentitySetError, PushError, RequestContext, Retried, Secret,
+    SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -210,7 +210,7 @@ pub mod testing;
 mod topic;
 
 pub use api::{AppErr, Result};
-pub use app::{App, Running, Supervised};
+pub use app::{AddrFile, App, Running, Supervised};
 pub(crate) use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,

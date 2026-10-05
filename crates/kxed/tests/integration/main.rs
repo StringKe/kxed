@@ -1,3 +1,4 @@
+mod addr_file;
 mod app_cron;
 mod app_slot;
 #[cfg(all(
@@ -29,6 +30,7 @@ mod handler_setup_panic;
 #[cfg(all(feature = "http2", feature = "tls"))]
 mod http2_protocol;
 mod http_body_limit;
+mod http_drain_signal;
 mod http_handler_deadline;
 mod http_handler_panic;
 mod http_io_deadlines;

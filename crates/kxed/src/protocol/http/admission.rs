@@ -24,7 +24,11 @@ use tower_service::Service;
 /// 下游 service、再装箱两层 future，这里只为下游 future 装箱一次。
 /// `DefaultBodyLimit` 在最外层，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
 pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
-    let max_body = runtime.limits.http_max_body_bytes;
+    // 准入层按请求类型逐个截断字节数，extractor 层的上限取两类请求的较大者，gRPC 消息才不被它先挡住。
+    let max_body = runtime
+        .limits
+        .http_max_body_bytes
+        .max(runtime.limits.grpc.max_message_bytes);
     router
         .layer(DefaultBodyLimit::max(max_body))
         .layer(HttpAdmissionLayer { runtime })
@@ -108,11 +112,10 @@ where
             let response = websocket_admission_rejection(ConnectionReject::Busy);
             return AdmittedResponse::finished(attach_request_guard(response, guard));
         }
-        let max_body = self.runtime.limits.http_max_body_bytes;
+        let (max_body, timeouts) = request_bounds(&self.runtime, request.headers());
         request.extensions_mut().insert(guard.request_context());
         let set_cookie = DeadlineSetCookie::default();
         request.extensions_mut().insert(set_cookie.clone());
-        let timeouts = self.runtime.limits.http_timeouts;
         let (body_fault, clock) = bound_request_body(&mut request, timeouts, max_body);
         let deadline = HandlerDeadline::new(timeouts.handler, clock, set_cookie);
         let inner = &mut self.inner;
@@ -262,6 +265,20 @@ fn bound_request_body(
         clock.clone(),
     ));
     (Some(fault), Some(clock))
+}
+
+/// gRPC 请求的请求体上限取 `server.http.grpc.max_message_bytes`；流式开启时总期限放到上限，只留空闲期限。
+fn request_bounds(runtime: &Runtime, headers: &axum::http::HeaderMap) -> (usize, HttpTimeouts) {
+    let limits = &runtime.limits;
+    let mut timeouts = limits.http_timeouts;
+    if !crate::runtime::is_grpc(headers) {
+        return (limits.http_max_body_bytes, timeouts);
+    }
+    if limits.grpc.streaming {
+        timeouts.body_total = crate::runtime::MAX_HTTP_TIMEOUT_LIMIT;
+        timeouts.handler = crate::runtime::MAX_HTTP_TIMEOUT_LIMIT;
+    }
+    (limits.grpc.max_message_bytes, timeouts)
 }
 
 fn body_fault_response(fault: BodyFault) -> Response {

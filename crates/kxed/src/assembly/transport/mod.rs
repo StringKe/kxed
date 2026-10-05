@@ -178,6 +178,9 @@ impl Plugin for TransportPlugin {
     /// 之前，业务在那里给客户端发最后一帧，此刻连接必须还在。这里只关准入，关闭留给 `drain`。
     async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         Self::runtime(&ctx)?.stop_admission();
+        ctx.require_state::<kxed_core::HttpDrainSignal>()?
+            .0
+            .cancel();
         Ok(())
     }
 

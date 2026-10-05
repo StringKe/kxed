@@ -21,6 +21,7 @@ pub(super) struct HttpListenerSection {
     pub(super) allow_without_security: bool,
     pub(super) h2: super::h2::H2Section,
     pub(super) compression: super::compression::CompressionSection,
+    pub(super) grpc: super::grpc::GrpcSection,
 }
 
 pub(super) fn defaults() -> serde_json::Value {
@@ -34,7 +35,8 @@ pub(super) fn defaults() -> serde_json::Value {
         "handler_timeout": "30s",
         "allow_without_security": false,
         "h2": super::h2::defaults(),
-        "compression": super::compression::defaults()
+        "compression": super::compression::defaults(),
+        "grpc": super::grpc::defaults()
     })
 }
 

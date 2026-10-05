@@ -132,3 +132,29 @@ fn dead_letter_retention_follows_source_precedence_and_fails_closed() {
         assert!(!error.contains(invalid), "{error}");
     }
 }
+
+/// 只调短租期时控制期限与轮询间隔的缺省值随租期收窄；显式值仍原样生效并照常校验。
+#[test]
+fn control_timeout_and_poll_interval_default_to_a_third_of_the_lease() {
+    let settings = |overrides: &[(&str, &str)]| {
+        let mut loader = ConfigLoader::testing();
+        for (key, value) in overrides {
+            loader = loader.with_override(key, value).unwrap();
+        }
+        RuntimeConfig::from_repository(loader.load().unwrap())
+            .map(|config| config.into_parts().task)
+    };
+    let defaults = settings(&[]).unwrap();
+    assert_eq!(defaults.control_deadline, Duration::from_secs(1));
+    assert_eq!(defaults.storage_poll_interval, Duration::from_millis(100));
+    let short = settings(&[("tasks.storage.lease_duration", "240ms")]).unwrap();
+    assert_eq!(short.control_deadline, Duration::from_millis(80));
+    assert_eq!(short.storage_poll_interval, Duration::from_millis(80));
+    let explicit = settings(&[("tasks.control_timeout", "200ms")]).unwrap();
+    assert_eq!(explicit.control_deadline, Duration::from_millis(200));
+    assert!(settings(&[
+        ("tasks.storage.lease_duration", "3s"),
+        ("tasks.control_timeout", "2s")
+    ])
+    .is_err());
+}

@@ -70,15 +70,18 @@ impl App {
             task.running_concurrency = validate_task_concurrency(concurrency)?;
             validate_task_settings(&task)?;
         }
+        let addr_file = server.addr_file;
         let mut transport = server.limits;
         transport.udp_idle_timeout =
             validate_udp_idle_timeout(self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout))?;
+        kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
         let custom_plugins = std::mem::take(&mut self.plugins);
         crate::assembly::DefaultAssembly::validate(&self)?;
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
         plugins.provide_framework_state(crate::WsRoutes::default())?;
+        plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,
         ))?;
@@ -136,6 +139,11 @@ impl App {
             Some(Ok(())) => {}
             Some(Err(error)) => return Err(abandon_with(owner, error).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
+        }
+        if let Some(path) = addr_file {
+            if let Err(error) = super::addr_file::write(&path, &transport, &fabric) {
+                return Err(abandon_with(owner, error).await);
+            }
         }
         Ok(Startup::Ready(Box::new(Running {
             app: crate::AppCtx::new(runtime.plugin_state.clone()),

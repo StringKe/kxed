@@ -1,20 +1,28 @@
 mod compression;
+mod grpc;
 mod h2;
 mod http;
 mod listeners;
 mod tls;
+mod values;
 
 #[cfg(feature = "compression")]
 pub(crate) use compression::CompressionLevel;
 pub(crate) use compression::CompressionSettings;
+pub(crate) use grpc::{is_grpc, GrpcLimits};
 pub(crate) use h2::H2Settings;
 pub(crate) use listeners::{validate_name as validate_listener_name, ListenerBinds};
 pub(crate) use tls::TlsSettings;
+pub(crate) use values::validate_udp_idle_timeout;
+use values::{
+    bounded_count, bounded_duration, config_addr, exempt_sources, optional_config_addr,
+    slow_poll_threshold,
+};
 
 use super::limits::{
     TransportLimits, DEFAULT_CONNECTIONS, DEFAULT_CONNECTIONS_PER_SOURCE, DEFAULT_DISPATCH_TIMEOUT,
     DEFAULT_UDP_BINDINGS, DEFAULT_WEBSOCKET_READ_IDLE, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT,
-    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
 };
 use super::tasks::TasksSection;
 use super::{config_error, ConfigError, ConfigSection, EnabledSection};
@@ -22,6 +30,7 @@ use http::HttpListenerSection;
 use listeners::NamedBindSection;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 #[derive(Clone)]
@@ -31,6 +40,8 @@ pub(crate) struct ServerBindings {
     pub(crate) tcp: ListenerBinds,
     pub(crate) udp: ListenerBinds,
     pub(crate) management: Option<SocketAddr>,
+    /// `server.addr_file`：就绪后把实际监听地址原子写成 JSON。
+    pub(crate) addr_file: Option<PathBuf>,
     pub(crate) limits: TransportLimits,
     pub(crate) serve: HttpServeConfig,
 }
@@ -59,6 +70,10 @@ pub(crate) struct ServerSection {
     #[serde(default)]
     management: OptionalListenerSection,
     tls: tls::TlsSection,
+    #[serde(default)]
+    addr_file: Option<String>,
+    #[serde(with = "humantime_serde")]
+    slow_poll_threshold: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -128,7 +143,9 @@ impl ConfigSection for ServerSection {
                 "exempt_sources": ["127.0.0.0/8", "::1/128"]
             },
             "management": { "bind": null },
-            "tls": tls::defaults()
+            "tls": tls::defaults(),
+            "addr_file": null,
+            "slow_poll_threshold": "100ms"
         })
     }
 
@@ -198,6 +215,11 @@ impl TryFrom<&ServerSection> for ServerBindings {
             )?,
             dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
             dispatch_expected_nodes: 0,
+            grpc: config
+                .http
+                .grpc
+                .limits(config.http.h2.settings()?.is_some())?,
+            slow_poll_threshold: slow_poll_threshold(config.slow_poll_threshold)?,
         };
         Ok(Self {
             http: config_addr("server.http.bind", &config.http.bind)?,
@@ -211,6 +233,11 @@ impl TryFrom<&ServerSection> for ServerBindings {
                 "server.management.bind",
                 config.management.bind.as_deref(),
             )?,
+            addr_file: config
+                .addr_file
+                .as_deref()
+                .filter(|path| !path.trim().is_empty())
+                .map(PathBuf::from),
             limits,
             serve: HttpServeConfig {
                 allow_without_security: config.http.allow_without_security,
@@ -238,83 +265,4 @@ pub(crate) fn process_capabilities(
         capabilities |= kxed_core::ProcessCapabilities::TASK_SCHEDULING;
     }
     capabilities
-}
-
-fn bounded_count(key: &str, value: usize, max: usize) -> Result<usize, ConfigError> {
-    if (1..=max).contains(&value) {
-        Ok(value)
-    } else {
-        Err(config_error(
-            ServerSection::NAMESPACE,
-            format!("{key} must be in 1..={max}"),
-        ))
-    }
-}
-
-fn bounded_duration(
-    key: &str,
-    value: Duration,
-    min: Duration,
-    max: Duration,
-) -> Result<Duration, ConfigError> {
-    if (min..=max).contains(&value) {
-        Ok(value)
-    } else {
-        Err(config_error(
-            ServerSection::NAMESPACE,
-            format!("{key} must be between {min:?} and {max:?}"),
-        ))
-    }
-}
-
-/// 错误只给出下标，不回显配置值。
-fn exempt_sources(values: &[String]) -> Result<Vec<ipnet::IpNet>, ConfigError> {
-    values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| {
-            let value = value.trim();
-            value
-                .parse::<ipnet::IpNet>()
-                .or_else(|_| value.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
-                .map_err(|_| {
-                    config_error(
-                        ServerSection::NAMESPACE,
-                        format!(
-                            "connections.exempt_sources[{index}] must be an IP address or CIDR network"
-                        ),
-                    )
-                })
-        })
-        .collect()
-}
-
-fn config_addr(path: &str, value: &str) -> std::result::Result<SocketAddr, ConfigError> {
-    value
-        .parse::<SocketAddr>()
-        .map_err(|error| ConfigError::Value {
-            path: path.into(),
-            message: error.to_string(),
-        })
-}
-
-fn optional_config_addr(
-    path: &str,
-    value: Option<&str>,
-) -> std::result::Result<Option<SocketAddr>, ConfigError> {
-    value
-        .filter(|value| !value.trim().is_empty())
-        .map(|value| config_addr(path, value))
-        .transpose()
-}
-
-pub(crate) fn validate_udp_idle_timeout(timeout: Duration) -> Result<Duration, ConfigError> {
-    if timeout.is_zero() || timeout > MAX_UDP_IDLE_TIMEOUT_LIMIT {
-        Err(config_error(
-            ServerSection::NAMESPACE,
-            format!("udp.idle_timeout must be positive and at most {MAX_UDP_IDLE_TIMEOUT_LIMIT:?}"),
-        ))
-    } else {
-        Ok(timeout)
-    }
 }

@@ -13,12 +13,20 @@ pub(super) struct StorageSection {
     connect_timeout: Duration,
     #[serde(with = "humantime_serde")]
     pub lease_duration: Duration,
-    #[serde(with = "humantime_serde")]
-    pub poll_interval: Duration,
+    #[serde(default, with = "humantime_serde")]
+    poll_interval: Option<Duration>,
     allow_process_local_in_cluster: bool,
 }
 
+const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
 impl StorageSection {
+    /// 未配置时取 100ms 与租期三分之一中较小者。
+    pub(super) fn poll_interval(&self, lease_third: Duration) -> Duration {
+        self.poll_interval
+            .unwrap_or(DEFAULT_POLL_INTERVAL.min(lease_third))
+    }
+
     pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {
         let scheme = self
             .url
@@ -100,7 +108,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "startup_timeout": format!("{}s", sql.startup_timeout.as_secs()),
         "connect_timeout": format!("{}s", sql.connect_timeout.as_secs()),
         "lease_duration": "30s",
-        "poll_interval": "100ms",
+        "poll_interval": null,
         "allow_process_local_in_cluster": sql.allow_process_local_in_cluster
     })
 }

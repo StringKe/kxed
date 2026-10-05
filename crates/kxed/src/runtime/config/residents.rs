@@ -17,8 +17,9 @@ pub(crate) struct ResidentsSection {
     call_timeout: Duration,
     #[serde(with = "humantime_serde")]
     activate_timeout: Duration,
-    #[serde(with = "humantime_serde")]
-    deactivate_timeout: Duration,
+    /// 未配置时取 2s、`call_timeout` 与停机余量（`9s600ms - call_timeout`）三者中最小者。
+    #[serde(default, with = "humantime_serde")]
+    deactivate_timeout: Option<Duration>,
     #[serde(with = "humantime_serde")]
     idle_timeout: Duration,
     placement: PlacementSection,
@@ -66,7 +67,11 @@ impl ResidentsSection {
             capacity_id_bytes: self.capacity.id_bytes,
             call_timeout: self.call_timeout,
             activate_timeout: self.activate_timeout,
-            deactivate_timeout: self.deactivate_timeout,
+            deactivate_timeout: self.deactivate_timeout.unwrap_or_else(|| {
+                DEFAULT_DEACTIVATE_TIMEOUT
+                    .min(self.call_timeout)
+                    .min(shutdown_limit().saturating_sub(self.call_timeout))
+            }),
             idle_timeout: self.idle_timeout,
             placement_lease_tick: self.placement.lease_tick,
             placement_lease_ttl: self.placement.lease_ttl,
@@ -92,7 +97,7 @@ impl ResidentsSection {
 /// 各留一成停机窗口；超出时 `deactivate` 必然被截断，实体状态来不及写回。
 fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigError> {
     let window = crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
-    let limit = window.saturating_sub(window / SHUTDOWN_RESERVE_DIVISOR * 2);
+    let limit = shutdown_limit();
     if settings
         .call_timeout
         .saturating_add(settings.deactivate_timeout)
@@ -111,6 +116,12 @@ fn validate_shutdown_window(settings: &ResidentSettings) -> Result<(), ConfigErr
 }
 
 const SHUTDOWN_RESERVE_DIVISOR: u32 = 10;
+const DEFAULT_DEACTIVATE_TIMEOUT: Duration = Duration::from_secs(2);
+
+fn shutdown_limit() -> Duration {
+    let window = crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
+    window.saturating_sub(window / SHUTDOWN_RESERVE_DIVISOR * 2)
+}
 
 fn describe(error: ResidentSettingsError) -> String {
     let field = public_key(error.field);
@@ -185,7 +196,7 @@ impl ConfigSection for ResidentsSection {
             },
             "call_timeout": "5s",
             "activate_timeout": "5s",
-            "deactivate_timeout": "2s",
+            "deactivate_timeout": null,
             "idle_timeout": "5m",
             "placement": {
                 "lease_tick": "500ms",
@@ -284,5 +295,17 @@ mod tests {
             loader = loader.with_override(key, value).unwrap();
         }
         assert!(RuntimeConfig::from_repository(loader.load().unwrap()).is_ok());
+
+        // 只调长 call_timeout 时 deactivate_timeout 的缺省值随之收窄，不必两个一起改。
+        let loader = ConfigLoader::testing()
+            .with_override("residents.call_timeout", "9s")
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(loader.load().unwrap())
+            .unwrap()
+            .into_parts();
+        assert_eq!(
+            parts.resident.deactivate_timeout,
+            std::time::Duration::from_millis(600)
+        );
     }
 }

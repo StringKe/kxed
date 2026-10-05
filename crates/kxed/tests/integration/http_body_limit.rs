@@ -8,11 +8,19 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 async fn start(max_body_bytes: usize) -> Running {
+    start_with(max_body_bytes, None).await
+}
+
+async fn start_with(max_body_bytes: usize, grpc_max_message_bytes: Option<usize>) -> Running {
     let repository = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
         .and_then(|loader| loader.with_override("server.http.max_body_bytes", max_body_bytes))
+        .and_then(|loader| match grpc_max_message_bytes {
+            Some(limit) => loader.with_override("server.http.grpc.max_message_bytes", limit),
+            None => Ok(loader),
+        })
         .and_then(|loader| loader.load())
         .expect("config repository");
     App::new()
@@ -55,6 +63,27 @@ async fn post_sized(addr: SocketAddr, path: &str, len: usize) -> String {
         "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
     );
     exchange(addr, head, vec![b'x'; len]).await
+}
+
+async fn post_grpc(addr: SocketAddr, len: usize) -> String {
+    let head = format!(
+        "POST /stream HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/grpc+proto\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+    );
+    exchange(addr, head, vec![b'x'; len]).await
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn grpc_requests_are_bounded_by_the_grpc_message_limit() {
+    let running = start_with(1024, Some(2048)).await;
+    let grpc_within = post_grpc(running.http, 2048).await;
+    let grpc_over = post_grpc(running.http, 2049).await;
+    let plain_over = post_sized(running.http, "/stream", 2048).await;
+    running.shutdown().await.expect("shutdown");
+
+    assert!(grpc_within.starts_with("HTTP/1.1 200"), "{grpc_within:?}");
+    assert!(grpc_within.ends_with("2048"), "{grpc_within:?}");
+    assert!(grpc_over.starts_with("HTTP/1.1 413"), "{grpc_over:?}");
+    assert!(plain_over.starts_with("HTTP/1.1 413"), "{plain_over:?}");
 }
 
 async fn post_chunked(addr: SocketAddr, path: &str, len: usize) -> String {

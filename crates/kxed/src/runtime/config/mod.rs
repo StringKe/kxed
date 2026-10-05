@@ -9,7 +9,7 @@ mod static_files;
 mod tasks;
 
 pub(crate) use dispatch::DispatchSection;
-pub(crate) use limits::TransportLimits;
+pub(crate) use limits::{TransportLimits, MAX_HTTP_TIMEOUT_LIMIT};
 pub use limits::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT,
@@ -18,8 +18,9 @@ pub(crate) use residents::ResidentsSection;
 #[cfg(feature = "compression")]
 pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
-    process_capabilities, validate_listener_name, validate_udp_idle_timeout, CompressionSettings,
-    H2Settings, HttpServeConfig, ListenerBinds, ServerBindings, ServerSection, TlsSettings,
+    is_grpc, process_capabilities, validate_listener_name, validate_udp_idle_timeout,
+    CompressionSettings, H2Settings, HttpServeConfig, ListenerBinds, ServerBindings, ServerSection,
+    TlsSettings,
 };
 pub(crate) use static_files::{StaticFilesSection, StaticMount};
 pub(crate) use tasks::{

@@ -37,6 +37,9 @@ pub(crate) struct TransportLimits {
     pub(crate) dispatch_timeout: Duration,
     /// `fabric.placement.expected_nodes`；membership 未达这个规模时 dispatch 以 503 拒绝，0 表示不检查。
     pub(crate) dispatch_expected_nodes: usize,
+    pub(crate) grpc: super::server::GrpcLimits,
+    /// `server.slow_poll_threshold`；零表示不统计。
+    pub(crate) slow_poll_threshold: Duration,
 }
 
 impl Default for TransportLimits {
@@ -58,6 +61,8 @@ impl Default for TransportLimits {
             udp_max_bindings: DEFAULT_UDP_BINDINGS,
             dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
             dispatch_expected_nodes: 0,
+            grpc: super::server::GrpcLimits::default(),
+            slow_poll_threshold: kxed_core::DEFAULT_SLOW_POLL_THRESHOLD,
         }
     }
 }

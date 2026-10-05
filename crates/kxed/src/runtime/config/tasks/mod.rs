@@ -34,11 +34,14 @@ pub(crate) struct TasksSection {
     queues: std::collections::BTreeMap<String, queues::QueueSection>,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
-    #[serde(with = "humantime_serde")]
-    control_timeout: Duration,
+    /// 未配置时取 1s 与 `storage.lease_duration / 3` 中较小者，只调短租期的部署不必同时改它。
+    #[serde(default, with = "humantime_serde")]
+    control_timeout: Option<Duration>,
     #[serde(with = "humantime_serde")]
     remote_execute_timeout: Duration,
 }
+
+const DEFAULT_CONTROL_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(serde::Deserialize)]
 struct ItemByteSection {
@@ -136,10 +139,13 @@ impl TasksSection {
         settings.graph_reorder_window = self.map.reorder_window;
         settings.scheduling_enabled = self.scheduling.enabled;
         settings.admission_deadline = self.admission_timeout;
-        settings.control_deadline = self.control_timeout;
+        let lease_third = self.storage.lease_duration / 3;
+        settings.control_deadline = self
+            .control_timeout
+            .unwrap_or(DEFAULT_CONTROL_TIMEOUT.min(lease_third));
         settings.remote_execute_deadline = self.remote_execute_timeout;
         settings.storage_lease_duration = self.storage.lease_duration;
-        settings.storage_poll_interval = self.storage.poll_interval;
+        settings.storage_poll_interval = self.storage.poll_interval(lease_third);
         settings.storage_startup_deadline = self.storage.startup_timeout;
         settings.queues = queues::settings(&self.queues);
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
@@ -225,7 +231,7 @@ impl ConfigSection for TasksSection {
                 "reorder_window": defaults.graph_reorder_window
             },
             "admission_timeout": "1s",
-            "control_timeout": "1s",
+            "control_timeout": null,
             "remote_execute_timeout": "5s",
             "queues": {},
             "storage": storage::defaults()
