@@ -3,8 +3,12 @@
 
 require_match 'server 127\.0\.0\.1:19443;' deploy/ec2/nginx/nginx.conf
 require_match 'server 127\.0\.0\.1:19444;' deploy/ec2/nginx/nginx.conf
-require_match '^        server 127\.0\.0\.1:8080 max_fails=0;$' deploy/ec2/nginx/nginx.conf
-require_match '^        server 127\.0\.0\.1:9090 max_fails=0 backup;$' deploy/ec2/nginx/nginx.conf
+require_match '^        server 127\.0\.0\.1:9090 max_fails=0;$' deploy/ec2/nginx/nginx.conf
+require_match 'reverse_proxy @ready 127\.0\.0\.1:9090$' deploy/ec2/caddy/Caddyfile
+for nginx_config in deploy/compose/nginx/nginx.conf deploy/compose/full-stack/nginx.conf; do
+  require_match '^        server app:9090 resolve;$' "$nginx_config"
+done
+require_match 'reverse_proxy @ready app:9090$' deploy/compose/caddy/Caddyfile
 require_match 'proxy_timeout 60s;' deploy/ec2/nginx/nginx.conf
 require_match '^worker_rlimit_nofile 65536;$' deploy/ec2/nginx/nginx.conf
 require_match '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf

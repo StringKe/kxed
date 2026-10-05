@@ -28,6 +28,7 @@ services:
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       KXED__SERVER__TCP__BIND: 0.0.0.0:9443
       KXED__SERVER__UDP__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "true"
@@ -42,6 +43,7 @@ services:
       KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64: ${KXED_SESSION_KEY_BASE64:-}
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
+      - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
       - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
     healthcheck:
@@ -50,7 +52,7 @@ services:
         - curl
         - --fail
         - --silent
-        - http://127.0.0.1:8080/readyz
+        - http://127.0.0.1:9090/readyz
       interval: 5s
       timeout: 2s
       retries: 12

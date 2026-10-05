@@ -13,8 +13,9 @@ const PROCESS_LOCAL_KEYS: &[&str] = &[
     "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER",
 ];
 
-/// N>1 拓扑必须同时做到两件事：mesh 上的对端经 PSK 认证，运维 endpoint 离开公网
-/// 业务端口。PSK 只能来自挂载的 TOML secret，写成环境变量就会落进仓库与进程表。
+/// 非回环 HTTP 绑定的进程不带 management 端口就拒绝启动，所以每个拓扑都把运维 endpoint
+/// 放到 9090 并只在 loopback 发布。N>1 拓扑另外要求 mesh 上的对端经 PSK 认证，
+/// PSK 只能来自挂载的 TOML secret，写成环境变量就会落进仓库与进程表。
 pub(super) fn validate(
     topology: &str,
     name: &str,
@@ -26,19 +27,9 @@ pub(super) fn validate(
         !env.contains_key(PSK_KEY),
         format!("{topology}/{name} must read the Fabric PSK from a mounted secret, not {PSK_KEY}"),
     )?;
-    if !clustered {
-        return contract(
-            !env.contains_key(MANAGEMENT_KEY),
-            format!("{topology}/{name} has no separate mesh to isolate operations from"),
-        );
-    }
     contract(
         env.get(MANAGEMENT_KEY).and_then(Value::as_str) == Some(MANAGEMENT_BIND),
         format!("{topology}/{name} must bind the operations port to {MANAGEMENT_BIND}"),
-    )?;
-    contract(
-        mounts_fabric_secret(service),
-        format!("{topology}/{name} must mount the shared Fabric PSK at {FABRIC_SECRET}"),
     )?;
     contract(
         probes_management_port(service),
@@ -47,6 +38,13 @@ pub(super) fn validate(
     contract(
         published_management_ports(service).all(|host| host == "127.0.0.1"),
         format!("{topology}/{name} must keep the operations port on loopback"),
+    )?;
+    if !clustered {
+        return Ok(());
+    }
+    contract(
+        mounts_fabric_secret(service),
+        format!("{topology}/{name} must mount the shared Fabric PSK at {FABRIC_SECRET}"),
     )?;
     validate_process_local_scope(topology, name, env)
 }

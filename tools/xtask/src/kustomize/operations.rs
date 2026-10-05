@@ -8,6 +8,7 @@ pub(crate) const MANAGEMENT_PORT: i64 = 9090;
 
 const MANAGEMENT_KEY: &str = "KXED__SERVER__MANAGEMENT__BIND";
 const PSK_KEY: &str = "KXED__FABRIC__PSK";
+const PSK_ACCEPT_KEY: &str = "KXED__FABRIC__PSK_ACCEPT";
 /// `/healthz` 要等全部 plugin start 跑完才应答，预算须大于各 startup_timeout 之和；与 EC2 liveness 的 60 秒启动宽限一致。
 const STARTUP_PROBE_BUDGET_SECS: i64 = 60;
 
@@ -111,21 +112,25 @@ fn validate_scrape(template: &Value, separate: bool, name: &str) -> Result<()> {
     )
 }
 
-/// PSK 是全集群共享密钥。明文写进 manifest 等于提交进仓库，因此只接受 Secret 引用。
+/// PSK 与轮换用的 accept 钥都是全集群共享密钥。明文写进 manifest 等于提交进仓库，因此只接受 Secret 引用。
 fn validate_psk(env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
-    let Some(entry) = env.get(PSK_KEY) else {
-        return Ok(());
-    };
-    contract(
-        entry.get("value").is_none(),
-        format!("Deployment/{name} must not carry a literal {PSK_KEY}"),
-    )?;
-    let secret = &["valueFrom", "secretKeyRef"];
-    contract(
-        text(entry, &[secret[0], secret[1], "name"]).is_some_and(|value| !value.is_empty())
-            && text(entry, &[secret[0], secret[1], "key"]).is_some_and(|value| !value.is_empty()),
-        format!("Deployment/{name} must read {PSK_KEY} from a named Secret key"),
-    )
+    for key in [PSK_KEY, PSK_ACCEPT_KEY] {
+        let Some(entry) = env.get(key) else {
+            continue;
+        };
+        contract(
+            entry.get("value").is_none(),
+            format!("Deployment/{name} must not carry a literal {key}"),
+        )?;
+        let secret = &["valueFrom", "secretKeyRef"];
+        contract(
+            text(entry, &[secret[0], secret[1], "name"]).is_some_and(|value| !value.is_empty())
+                && text(entry, &[secret[0], secret[1], "key"])
+                    .is_some_and(|value| !value.is_empty()),
+            format!("Deployment/{name} must read {key} from a named Secret key"),
+        )?;
+    }
+    Ok(())
 }
 
 pub(crate) fn require_cluster_authentication(
@@ -144,8 +149,23 @@ pub(crate) fn require_cluster_authentication(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_probes;
+    use super::{validate_probes, validate_psk};
     use serde_json::{json, Value};
+    use std::collections::HashMap;
+
+    #[test]
+    fn the_rotation_accept_key_is_only_read_from_a_secret() {
+        let reference = serde_yaml_ng::to_value(json!({"valueFrom": {"secretKeyRef": {"name": "kxed-fabric", "key": "psk_accept", "optional": true}}})).unwrap();
+        let literal = serde_yaml_ng::to_value(json!({"value": "shared"})).unwrap();
+        let env = HashMap::from([("KXED__FABRIC__PSK_ACCEPT", &reference)]);
+        validate_psk(&env, "kxed-test").unwrap();
+        let env = HashMap::from([("KXED__FABRIC__PSK_ACCEPT", &literal)]);
+        let error = validate_psk(&env, "kxed-test").unwrap_err().to_string();
+        assert!(
+            error.contains("literal KXED__FABRIC__PSK_ACCEPT"),
+            "{error}"
+        );
+    }
 
     fn probes(mut startup: Value) -> anyhow::Result<()> {
         startup["httpGet"] = json!({ "path": "/healthz", "port": "http" });

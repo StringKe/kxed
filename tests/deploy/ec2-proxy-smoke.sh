@@ -69,9 +69,8 @@ wait_for_proxy() {
 }
 
 wait_for_application() {
-  local readiness_port="${1:-8080}"
   for ((attempt = 1; attempt <= 40; attempt += 1)); do
-    if docker exec "$app_container" curl --fail --silent "http://127.0.0.1:$readiness_port/readyz" >/dev/null 2>&1; then
+    if docker exec "$app_container" curl --fail --silent "http://127.0.0.1:9090/readyz" >/dev/null 2>&1; then
       return
     fi
     if [[ "$(docker container inspect --format '{{.State.Running}}' "$app_container")" != "true" ]]; then
@@ -184,8 +183,8 @@ start_split_public() {
     --env KXED__FABRIC__CLUSTER__ADVERTISE=127.0.0.1:7900 \
     --env KXED__FABRIC__GOSSIP__ADVERTISE=127.0.0.1:7901 \
     --env KXED__FABRIC__SEEDS= \
-    --env KXED__FABRIC__PLACEMENT__QUORUM=1 \
     --env KXED__FABRIC__PLACEMENT__EXPECTED_NODES=1 \
+    --env KXED__RESOURCES__MODE=local \
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \
@@ -194,10 +193,10 @@ start_split_public() {
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
     "$image" >/dev/null
-  wait_for_application 9090
+  wait_for_application
 }
 
-# 拆分 public preset 的 8080 不提供 /readyz；target group 经 80 探测时必须读到 9090 的 readiness，业务流量也不能被代理判为不健康。
+# 8080 不提供 /readyz；target group 经 80 探测时必须读到 9090 的 readiness，业务流量也不能被代理判为不健康。
 assert_split_public_proxy() {
   local host="$1"
   local port
@@ -234,7 +233,7 @@ run_split_public_caddy() {
   docker run --detach \
     --name "$proxy_container" \
     --network "container:$app_container" \
-    --env-file deploy/ec2/caddy/caddy-public.env \
+    --env-file deploy/ec2/caddy/caddy.env \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
     "$caddy_image" >/dev/null
   wait_for_proxy

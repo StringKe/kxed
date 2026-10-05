@@ -11,8 +11,7 @@ started="$(systemctl show "$unit" --property=ActiveEnterTimestamp --value)"
 age=$(($(date +%s) - $(date -d "$started" +%s)))
 [ "$age" -ge "$grace_seconds" ] || exit 0
 
-# split public 与 background 的 /healthz 只在运维端口，其余 preset 在业务端口。
-bind="${KXED__SERVER__MANAGEMENT__BIND:-${KXED__SERVER__HTTP__BIND:-127.0.0.1:8080}}"
+bind="${KXED__SERVER__MANAGEMENT__BIND:?every preset sets KXED__SERVER__MANAGEMENT__BIND}"
 if curl --fail --silent --output /dev/null --max-time 3 \
   --retry 2 --retry-delay 2 --retry-all-errors "http://${bind}/healthz"; then
   exit 0

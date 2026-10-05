@@ -25,6 +25,7 @@ services:
       KXED_ENV: production
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
       # 全部 WS 与业务 TCP 连接都从 NGINX 容器的同一个地址进来，按来源计的连接上限放到与总上限相同。
       KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE: "4096"
@@ -63,7 +64,7 @@ services:
         - curl
         - --fail
         - --silent
-        - http://127.0.0.1:8080/readyz
+        - http://127.0.0.1:9090/readyz
       interval: 5s
       timeout: 2s
       retries: 12

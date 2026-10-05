@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 pub(crate) const JWT_KEY_FILE: &str = "access_jwt_key";
+const PSK_ACCEPT_FILE: &str = "fabric_psk_accept";
 
 pub(crate) fn run(topology: &str) -> Result<()> {
     let directory = support::workspace_root().join(format!("deploy/compose/{topology}/secrets"));
@@ -45,7 +46,13 @@ pub(crate) fn prepare(directory: &Path, topology: &str) -> Result<()> {
     )?;
     if topology == "split" {
         let psk = token(directory, "fabric_psk", 32)?;
-        config(directory, "fabric.toml", &format!("psk = \"{psk}\"\n"))?;
+        let mut fabric = format!("psk = \"{psk}\"\n");
+        // 轮换时运维手工放入只用于接收的第二把钥，生成器不会自己创建它。
+        if directory.join(PSK_ACCEPT_FILE).try_exists()? {
+            let accept = token(directory, PSK_ACCEPT_FILE, 32)?;
+            writeln!(fabric, "psk_accept = \"{accept}\"")?;
+        }
+        config(directory, "fabric.toml", &fabric)?;
     } else {
         let redis = token(directory, "redis_password", 32)?;
         config(
@@ -171,6 +178,25 @@ mod tests {
             fs::read_to_string(directory.path().join("access.toml")).unwrap(),
             format!("jwt_key_base64 = \"{key}\"\n")
         );
+    }
+
+    #[test]
+    fn a_rotation_accept_key_is_rendered_only_while_its_file_exists() {
+        let directory = tempfile::tempdir().unwrap();
+        prepare(directory.path(), "split").unwrap();
+        let fabric = || fs::read_to_string(directory.path().join("fabric.toml")).unwrap();
+        assert!(!fabric().contains("psk_accept"), "{}", fabric());
+        let accept = "ab".repeat(32);
+        fs::write(directory.path().join(PSK_ACCEPT_FILE), &accept).unwrap();
+        prepare(directory.path(), "split").unwrap();
+        assert!(
+            fabric().ends_with(&format!("psk_accept = \"{accept}\"\n")),
+            "{}",
+            fabric()
+        );
+        fs::remove_file(directory.path().join(PSK_ACCEPT_FILE)).unwrap();
+        prepare(directory.path(), "split").unwrap();
+        assert!(!fabric().contains("psk_accept"), "{}", fabric());
     }
 
     #[test]

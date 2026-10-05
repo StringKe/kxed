@@ -1,6 +1,7 @@
 use super::helpers::{
     contract, display_name, first, integer, keyed_by, resource_names, resources, sequence, text,
 };
+use super::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use super::{hardening, operations, rollout, services};
 use crate::support::config_layer::{shadows_config_base, SECRET_DIR};
 use anyhow::Result;
@@ -162,15 +163,18 @@ fn validate_environment(
         env_text("KXED__FABRIC__SEEDS", &["value"]) == Some(expected_seed),
         format!("Deployment/{name} must use the selected mesh seed contract"),
     )?;
-    let quorum = env_text("KXED__FABRIC__PLACEMENT__QUORUM", &["value"])
-        .and_then(|value| value.parse::<u16>().ok());
+    let quorum = effective_quorum(
+        !expected_seed.is_empty(),
+        env_text(QUORUM_KEY, &["value"]),
+        env_text(EXPECTED_KEY, &["value"]),
+    );
     contract(
         if rollback {
-            quorum == Some(1)
+            quorum == Ok(1)
         } else {
-            quorum.is_some_and(|quorum| quorum >= 2)
+            quorum.is_ok_and(|quorum| quorum >= 2)
         },
-        format!("Deployment/{name} must declare a placement quorum matching its seed contract"),
+        format!("Deployment/{name} must derive a placement quorum matching its seed contract from {EXPECTED_KEY}"),
     )?;
     validate_capabilities(env, component, name)
 }

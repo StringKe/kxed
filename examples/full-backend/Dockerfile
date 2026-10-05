@@ -38,13 +38,15 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__PUBLIC__ENABLED=true \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
+    KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090 \
     KXED__SERVER__TCP__BIND=0.0.0.0:9443 \
     KXED__SERVER__UDP__BIND=0.0.0.0:9444 \
     KXED__TASKS__EXECUTION__ENABLED=true \
     KXED__TASKS__SCHEDULING__ENABLED=true
 
-EXPOSE 8080/tcp 9443/tcp 9444/udp
+# 非回环 HTTP 绑定必须带 management 端口，/healthz、/readyz 与 /metrics 只在 9090 上应答。
+EXPOSE 8080/tcp 9090/tcp 9443/tcp 9444/udp
 USER 10001:10001
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
-    CMD ["curl", "--fail", "--silent", "http://127.0.0.1:8080/healthz"]
+    CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/kxed-full-backend"]

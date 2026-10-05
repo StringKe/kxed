@@ -172,3 +172,37 @@ fn replicated_workloads_spread_across_nodes() {
     raw(&[with_expected(deployment("kxed", 1, 0, 1, 1), 1)])
         .expect("a single replica has nothing to spread");
 }
+
+/// 只写 seeds 与 EXPECTED_NODES 时按 `expected / 2 + 1` 推出 quorum，滚动不变量按推出值检验。
+fn seeded(name: &str, replicas: i64, surge: i64, unavailable: i64) -> Value {
+    serde_yaml_ng::from_str(&format!(
+        "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    metadata:\n      labels:\n        app.kubernetes.io/name: kxed-full-backend\n        app.kubernetes.io/component: {name}\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__SEEDS\n              value: kxed-mesh:7901\n"
+    ))
+    .expect("fixture is valid YAML")
+}
+
+#[test]
+fn a_seeded_overlay_derives_its_quorum_from_expected_nodes() {
+    check(&[seeded("kxed", 3, 0, 1)]).expect("three replicas derive a quorum of two");
+    let split = [
+        seeded("kxed-public", 2, 0, 1),
+        seeded("kxed-background", 2, 1, 0),
+    ];
+    check(&split).expect("four replicas derive a quorum of three");
+    let error = check(&[
+        seeded("kxed-public", 2, 0, 1),
+        seeded("kxed-background", 2, 0, 1),
+    ])
+    .expect_err("rolling both workloads drops below the derived quorum of three");
+    assert!(error.contains("below the placement quorum of 3"), "{error}");
+    let error = raw(&[with_spread(
+        seeded("kxed", 3, 0, 1),
+        hostname_spread("kxed"),
+    )])
+    .expect_err("seeds without a size or an explicit quorum cannot derive a majority");
+    assert!(error.contains("EXPECTED_NODES is required"), "{error}");
+    let explicit = with_expected(deployment("kxed", 4, 0, 1, 2), 4);
+    let error = raw(&[with_spread(explicit, hostname_spread("kxed"))])
+        .expect_err("an explicit quorum still has to be a strict majority");
+    assert!(error.contains("strict majority"), "{error}");
+}

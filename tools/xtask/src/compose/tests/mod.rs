@@ -1,7 +1,10 @@
+mod split;
+
 use super::validate_model;
 use serde_json::{json, Value};
+use split::split_model;
 
-pub(super) fn hardened(image: &str) -> Value {
+pub(in crate::compose) fn hardened(image: &str) -> Value {
     json!({
         "image": image,
         "init": true,
@@ -15,12 +18,17 @@ pub(super) fn hardened(image: &str) -> Value {
             "KXED_ENV": "production",
             "KXED__SESSION__COOKIE__SECURE": "false",
             "KXED__SERVER__PUBLIC__ENABLED": "true",
+            "KXED__SERVER__MANAGEMENT__BIND": "0.0.0.0:9090",
             "KXED__TASKS__EXECUTION__ENABLED": "true",
             "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true",
             "KXED__ACCESS__JWT_KEY_BASE64": "",
             "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": ""
-        }
+        },
+        "healthcheck": {
+            "test": ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9090/readyz"]
+        },
+        "ports": [{"host_ip": "127.0.0.1", "target": 9090, "protocol": "tcp"}]
     })
 }
 
@@ -85,6 +93,42 @@ fn rejects_an_application_without_an_injected_cookie_key() {
 fn accepts_normalized_n1_model() {
     let model = json!({"services": {"app": hardened("application:test")}});
     validate_model("n1", &model, "application:test").unwrap();
+}
+
+/// 0.0.0.0 上的 HTTP 绑定缺 management 端口时进程拒绝启动，单进程拓扑同样适用。
+#[test]
+fn rejects_an_application_without_the_operations_port() {
+    let mut app = hardened("application:test");
+    app["environment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("KXED__SERVER__MANAGEMENT__BIND");
+    let model = json!({"services": {"app": app}});
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("operations port"), "{error}");
+}
+
+#[test]
+fn rejects_probing_readiness_on_the_public_port() {
+    let public =
+        json!({"test": ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/readyz"]});
+    let mut model = json!({"services": {"app": hardened("application:test")}});
+    model["services"]["app"]["healthcheck"] = public.clone();
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("probe readiness"), "{error}");
+    let mut model = split_model();
+    model["services"]["public"]["healthcheck"] = public;
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("probe readiness"), "{error}");
+}
+
+#[test]
+fn rejects_publishing_the_operations_port_beyond_loopback() {
+    let mut model = json!({"services": {"app": hardened("application:test")}});
+    model["services"]["app"]["ports"] =
+        json!([{"host_ip": "0.0.0.0", "target": 9090, "protocol": "tcp"}]);
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("loopback"), "{error}");
 }
 
 #[test]
@@ -171,168 +215,4 @@ fn rejects_an_unexpected_service() {
     });
     let error = validate_model("n1", &model, "application:test").unwrap_err();
     assert!(error.to_string().contains("wrong service set"));
-}
-
-fn split_member(public: bool) -> Value {
-    let mut service = hardened("application:test");
-    let environment = service["environment"].as_object_mut().expect("object");
-    environment.remove("KXED__TASKS__STORAGE__URL");
-    environment.remove("KXED__ACCESS__JWT_KEY_BASE64");
-    environment.remove("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64");
-    environment.insert(
-        "KXED__SERVER__PUBLIC__ENABLED".into(),
-        json!(public.to_string()),
-    );
-    environment.insert(
-        "KXED__TASKS__EXECUTION__ENABLED".into(),
-        json!((!public).to_string()),
-    );
-    environment.insert(
-        "KXED__TASKS__SCHEDULING__ENABLED".into(),
-        json!((!public).to_string()),
-    );
-    environment.insert(
-        "KXED__SERVER__MANAGEMENT__BIND".into(),
-        json!("0.0.0.0:9090"),
-    );
-    environment.insert(
-        "KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
-        json!("true"),
-    );
-    environment.insert(
-        "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
-        json!("false"),
-    );
-    service["secrets"] = json!([
-        {"source": "fabric_config", "target": "/etc/kxed/environments/production/fabric.toml"},
-        {"source": "tasks_config", "target": "/etc/kxed/environments/production/tasks.toml"},
-        {"source": "access_config", "target": "/etc/kxed/environments/production/access.toml"},
-        {"source": "session_config", "target": "/etc/kxed/environments/production/session.toml"}
-    ]);
-    service["depends_on"] = json!({"postgres": {"condition": "service_healthy"}});
-    service["healthcheck"] = json!({
-        "test": ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9090/readyz"]
-    });
-    service["ports"] = json!([{"host_ip": "127.0.0.1", "target": 9090, "protocol": "tcp"}]);
-    service
-}
-
-fn split_model() -> Value {
-    let mut postgres = hardened(
-        "postgres:18@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873",
-    );
-    postgres["volumes"] =
-        json!([{"type": "volume", "source": "postgres", "target": "/var/lib/postgresql"}]);
-    json!({"services": {
-        "public": split_member(true),
-        "background": split_member(false),
-        "postgres": postgres
-    }})
-}
-
-#[test]
-fn accepts_an_authenticated_split_mesh_with_an_isolated_operations_port() {
-    validate_model("split", &split_model(), "application:test").unwrap();
-}
-
-/// 换配置目录会丢掉 image 基础层，同一 image 在各拓扑下的 cookie、容量与超时就不再一致。
-#[test]
-fn rejects_a_secret_directory_that_replaces_the_image_config() {
-    let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED_CONFIG_DIR"] = json!("/run/kxed-config");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(
-        error.to_string().contains("image config base layer"),
-        "{error}"
-    );
-}
-
-#[test]
-fn rejects_a_split_mesh_without_a_mounted_fabric_secret() {
-    let mut model = split_model();
-    model["services"]["background"]
-        .as_object_mut()
-        .expect("object")
-        .remove("secrets");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("shared Fabric PSK"), "{error}");
-}
-
-#[test]
-fn rejects_a_literal_psk_in_the_process_environment() {
-    let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED__FABRIC__PSK"] = json!("shared");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("mounted secret"), "{error}");
-}
-
-#[test]
-fn rejects_probing_readiness_on_the_public_port_once_operations_move() {
-    let mut model = split_model();
-    model["services"]["public"]["healthcheck"]["test"] = json!([
-        "CMD",
-        "curl",
-        "--fail",
-        "--silent",
-        "http://127.0.0.1:8080/readyz"
-    ]);
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("probe readiness"), "{error}");
-}
-
-#[test]
-fn rejects_publishing_the_operations_port_beyond_loopback() {
-    let mut model = split_model();
-    model["services"]["public"]["ports"] =
-        json!([{"host_ip": "0.0.0.0", "target": 9090, "protocol": "tcp"}]);
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("loopback"), "{error}");
-}
-
-#[test]
-fn rejects_a_split_mesh_that_leaves_the_process_local_session_scope_undeclared() {
-    let mut model = split_model();
-    model["services"]["background"]["environment"]
-        .as_object_mut()
-        .expect("object")
-        .remove("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER"),
-        "{error}"
-    );
-}
-
-/// 空串或任意字符串不是一个决定；判据必须只接受 true 与 false。
-#[test]
-fn rejects_a_process_local_scope_that_is_not_a_boolean_decision() {
-    let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER"] =
-        json!("");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("true or false"), "{error}");
-}
-
-#[test]
-fn rejects_task_storage_lost_with_a_container() {
-    let mut app = hardened("application:test");
-    app["volumes"] = json!([]);
-    let error =
-        validate_model("n1", &json!({"services": {"app": app}}), "application:test").unwrap_err();
-    assert!(error.to_string().contains("persist"));
-    let mut model = split_model();
-    model["services"]["postgres"]["volumes"] = json!([]);
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("persist"));
-}
-
-#[test]
-fn rejects_overriding_shared_task_storage_with_process_local_data() {
-    let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED__TASKS__STORAGE__URL"] =
-        json!("sqlite::memory:");
-    let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("shared Task storage"));
 }

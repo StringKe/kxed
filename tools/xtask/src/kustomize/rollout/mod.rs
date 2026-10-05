@@ -2,8 +2,9 @@ use super::helpers::{at, contract, display_name, integer, sequence_or_empty, tex
 use anyhow::Result;
 use serde_yaml_ng::{Mapping, Value};
 
-const QUORUM_KEY: &str = "KXED__FABRIC__PLACEMENT__QUORUM";
-const EXPECTED_KEY: &str = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
+pub(crate) const QUORUM_KEY: &str = "KXED__FABRIC__PLACEMENT__QUORUM";
+pub(crate) const EXPECTED_KEY: &str = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
+pub(crate) const SEEDS_KEY: &str = "KXED__FABRIC__SEEDS";
 
 /// 滚动更新期间放置面必须保持一致，靠两条只依赖 manifest 数字的不变量成立：
 /// quorum 严格大于滚动峰值节点数的一半，且一次 apply 并发滚动全部 Deployment 时活节点
@@ -137,22 +138,59 @@ fn step(deployment: &Value, key: &str, name: &str) -> Result<i64> {
 }
 
 pub(crate) fn quorum_of(deployment: &Value, name: &str) -> Result<i64> {
-    env_integer(deployment, name, QUORUM_KEY)
+    let seeded = env_value(deployment, name, SEEDS_KEY)?.is_some_and(|seeds| !seeds.is_empty());
+    effective_quorum(
+        seeded,
+        env_value(deployment, name, QUORUM_KEY)?,
+        env_value(deployment, name, EXPECTED_KEY)?,
+    )
+    .map_err(|error| anyhow::anyhow!("Deployment/{name}: {error}"))
+}
+
+/// 与 `fabric.placement.quorum` 的启动期推导一致：显式值优先，seeds 为空时取 1，
+/// 否则取 `expected_nodes / 2 + 1`；部署门禁与框架因此对同一份 manifest 得出同一个 quorum。
+pub(crate) fn effective_quorum(
+    seeded: bool,
+    explicit: Option<&str>,
+    expected: Option<&str>,
+) -> Result<i64, String> {
+    let parse = |key: &str, value: &str| {
+        value
+            .parse::<i64>()
+            .ok()
+            .filter(|value| *value >= 1)
+            .ok_or_else(|| format!("{key} must be a positive integer"))
+    };
+    match (
+        explicit.filter(|value| !value.is_empty()),
+        expected.filter(|value| !value.is_empty()),
+    ) {
+        (Some(quorum), _) => parse(QUORUM_KEY, quorum),
+        (None, _) if !seeded => Ok(1),
+        (None, Some(expected)) => Ok(parse(EXPECTED_KEY, expected)? / 2 + 1),
+        (None, None) => Err(format!(
+            "{EXPECTED_KEY} is required when {SEEDS_KEY} is set and {QUORUM_KEY} is not"
+        )),
+    }
 }
 
 fn env_integer(deployment: &Value, name: &str, key: &str) -> Result<i64> {
+    env_value(deployment, name, key)?
+        .and_then(|value| value.parse::<i64>().ok())
+        .ok_or_else(|| anyhow::anyhow!("Deployment/{name} must declare an integer {key}"))
+}
+
+fn env_value<'a>(deployment: &'a Value, name: &str, key: &str) -> Result<Option<&'a str>> {
     let containers = super::helpers::first(
         deployment,
         &["spec", "template", "spec", "containers"],
         &format!("Deployment/{name} containers"),
     )?;
     let env = super::helpers::sequence(containers, &["env"], &format!("Deployment/{name} env"))?;
-    let value = env
+    Ok(env
         .iter()
         .find(|entry| text(entry, &["name"]) == Some(key))
-        .and_then(|entry| text(entry, &["value"]))
-        .and_then(|value| value.parse::<i64>().ok());
-    value.ok_or_else(|| anyhow::anyhow!("Deployment/{name} must declare an integer {key}"))
+        .and_then(|entry| text(entry, &["value"])))
 }
 
 #[cfg(test)]

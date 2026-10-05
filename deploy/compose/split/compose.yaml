@@ -39,7 +39,6 @@ services:
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7901
       KXED__FABRIC__SEEDS: background:7901
-      KXED__FABRIC__PLACEMENT__QUORUM: "2"
       KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"
       # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
       # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
@@ -120,7 +119,6 @@ services:
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7901
       KXED__FABRIC__SEEDS: public:7901
-      KXED__FABRIC__PLACEMENT__QUORUM: "2"
       KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"
       # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
       # 这三个值只能按机房实际抖动定，下面写的是框架默认值。

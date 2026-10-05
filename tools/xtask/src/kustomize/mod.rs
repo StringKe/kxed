@@ -3,7 +3,7 @@ mod hardening;
 mod helpers;
 mod network;
 mod operations;
-mod rollout;
+pub(crate) mod rollout;
 mod routes;
 mod services;
 mod workloads;

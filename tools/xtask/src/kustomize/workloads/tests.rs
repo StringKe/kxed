@@ -134,7 +134,7 @@ fn app_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
             "KXED__FABRIC__SEEDS",
             value("kxed-mesh.kxed.svc.cluster.local:7901"),
         ),
-        ("KXED__FABRIC__PLACEMENT__QUORUM", value("2")),
+        ("KXED__FABRIC__PLACEMENT__EXPECTED_NODES", value("3")),
     ];
     if let Some(secure) = secure {
         env.push(("KXED__SESSION__COOKIE__SECURE", value(secure)));
@@ -143,9 +143,24 @@ fn app_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
 }
 
 fn environment_check(secure: Option<&str>) -> anyhow::Result<()> {
-    let entries = app_environment(secure);
+    check_entries(&app_environment(secure))
+}
+
+fn check_entries(entries: &[(&str, Value)]) -> anyhow::Result<()> {
     let env: HashMap<&str, &Value> = entries.iter().map(|(key, entry)| (*key, entry)).collect();
     validate_environment(&env, Some("app"), "kxed-test", false)
+}
+
+/// seeds 非空时 quorum 由 expected_nodes 推出；两者都缺时框架拒绝启动，门禁提前拦住。
+#[test]
+fn a_seeded_workload_derives_its_quorum_from_expected_nodes() {
+    let mut entries = app_environment(Some("true"));
+    check_entries(&entries).unwrap();
+    entries.retain(|(key, _)| *key != "KXED__FABRIC__PLACEMENT__EXPECTED_NODES");
+    let error = check_entries(&entries).unwrap_err().to_string();
+    assert!(error.contains("EXPECTED_NODES"), "{error}");
+    entries.push(("KXED__FABRIC__PLACEMENT__QUORUM", value("2")));
+    check_entries(&entries).unwrap();
 }
 
 /// `kxed-resources` Secret 整卷挂在 production 目录上，image 里 production/session.toml 的 `secure = true` 读不到。

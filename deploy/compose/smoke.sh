@@ -114,7 +114,7 @@ args=(
 )
 case "$topology" in
   nginx|caddy|full-stack) args+=(--public-metrics-denied) ;;
-  split) args+=(--management-port "$management_port") ;;
+  n1|split) args+=(--management-port "$management_port") ;;
 esac
 
 run_protocol_smoke() {

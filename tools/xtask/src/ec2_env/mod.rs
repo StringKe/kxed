@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 
+use crate::kustomize::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use crate::support;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -151,15 +152,28 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
 
 /// PSK 是全 mesh 共享密钥，写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
 /// N>1 preset 因此只声明挂载目录，由运维在 `/etc/kxed/config/environments/production/fabric.toml` 里提供取值。
-/// 拆分角色的 preset 另外把 ops endpoint 移到只监听 loopback 的运维端口。
+/// 每个 preset 都把 ops endpoint 放到只监听 loopback 的运维端口，代理与 liveness 脚本只认这一个地址。
 fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
     absent(env, "KXED__FABRIC__PSK")?;
     expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
-    let management = "KXED__SERVER__MANAGEMENT__BIND";
+    expect(env, "KXED__SERVER__MANAGEMENT__BIND", "127.0.0.1:9090")?;
+    validate_resources(env, preset)
+}
+
+/// 多个实例同时对外服务 HTTP 时进程内 session 不成立，未承认的进程内 store 在集群里启动即失败；
+/// 这些 preset 因此选 Redis session，其余 preset 保持示例默认的 local。
+fn validate_resources(env: &Environment, preset: &Preset) -> Result<()> {
+    let key = "KXED__RESOURCES__MODE";
     match (preset.network, preset.workload) {
-        (Network::Local, _) => absent(env, management),
-        (Network::Distributed, Workload::App) => absent(env, management),
-        (Network::Distributed, _) => expect(env, management, "127.0.0.1:9090"),
+        (Network::Distributed, Workload::App | Workload::Public) => {
+            expect(
+                env,
+                "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER",
+                "false",
+            )?;
+            expect(env, key, "external")
+        }
+        _ => absent(env, key),
     }
 }
 
@@ -175,8 +189,8 @@ fn validate_network(env: &Environment, network: Network) -> Result<()> {
             expect(env, "KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:7900")?;
             expect(env, "KXED__FABRIC__GOSSIP__BIND", "127.0.0.1:7901")?;
             expect(env, "KXED__FABRIC__SEEDS", "")?;
-            absent(env, "KXED__FABRIC__PLACEMENT__QUORUM")?;
-            absent(env, "KXED__FABRIC__PLACEMENT__EXPECTED_NODES")?;
+            absent(env, QUORUM_KEY)?;
+            absent(env, EXPECTED_KEY)?;
             absent(env, "KXED__FABRIC__CLUSTER__ADVERTISE")?;
             absent(env, "KXED__FABRIC__GOSSIP__ADVERTISE")
         }
@@ -191,27 +205,28 @@ fn validate_network(env: &Environment, network: Network) -> Result<()> {
     }
 }
 
-/// N>1 preset 必须显式声明放置 quorum，且不能是 1：seeds 非空而 quorum 为 1 会被
-/// framework 拒绝启动，这里在部署资产层提前拦住。expected_nodes 是启动期多数派校验的唯一规模来源。
+/// N>1 preset 只声明规模：quorum 由 expected_nodes 推出，显式写出的 quorum 仍须是不为 1 的严格多数派，
+/// 否则 framework 拒绝启动，这里在部署资产层提前拦住。
 fn expect_quorum(env: &Environment) -> Result<()> {
-    let key = "KXED__FABRIC__PLACEMENT__QUORUM";
-    let quorum = match env.get(key).and_then(|value| value.parse::<u16>().ok()) {
-        Some(quorum) if quorum >= 2 => quorum,
-        _ => bail!("expected {key} to be an integer >= 2 for a distributed preset"),
-    };
-    let expected_key = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
-    match env
+    let expected_key = EXPECTED_KEY;
+    let Some(expected) = env
         .get(expected_key)
-        .and_then(|value| value.parse::<u16>().ok())
-    {
-        Some(expected) if 2 * quorum > expected && expected >= quorum => Ok(()),
-        Some(expected) => {
-            bail!("{key}={quorum} must be a strict majority of {expected_key}={expected}")
-        }
-        None => bail!(
+        .and_then(|value| value.parse::<i64>().ok())
+    else {
+        bail!(
             "expected {expected_key} to be the steady-state process count of a distributed preset"
-        ),
+        )
+    };
+    let quorum = effective_quorum(
+        true,
+        env.get(QUORUM_KEY).map(String::as_str),
+        env.get(expected_key).map(String::as_str),
+    )
+    .map_err(anyhow::Error::msg)?;
+    if quorum < 2 || 2 * quorum <= expected || quorum > expected {
+        bail!("placement quorum {quorum} must be a strict majority of {expected_key}={expected} and at least 2");
     }
+    Ok(())
 }
 
 fn validate_workload(env: &Environment, workload: Workload) -> Result<()> {

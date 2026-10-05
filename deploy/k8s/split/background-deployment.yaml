@@ -103,9 +103,7 @@ spec:
               value: 0.0.0.0:7901
             - name: KXED__FABRIC__SEEDS
               value: kxed-mesh.kxed.svc.cluster.local:7901
-            - name: KXED__FABRIC__PLACEMENT__QUORUM
-              value: "3"
-            # 稳态副本数是 public 与 background 之和；启动期据此拒绝不是多数派的 quorum。
+            # 稳态副本数是 public 与 background 之和；放置 quorum 由它推出（expected / 2 + 1）。
             - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
               value: "4"
             # PSK 只能来自集群外部创建的 Secret；写进 manifest 就等于把共享密钥提交进仓库。
@@ -114,6 +112,13 @@ spec:
                 secretKeyRef:
                   name: kxed-fabric
                   key: psk
+            # 轮换期间只用于接收的第二把钥；Secret 没有这个键时不注入。
+            - name: KXED__FABRIC__PSK_ACCEPT
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-fabric
+                  key: psk_accept
+                  optional: true
             # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
             # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
             - name: KXED__FABRIC__DETECTOR__PHI_THRESHOLD

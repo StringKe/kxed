@@ -56,17 +56,20 @@ docker run --detach \
   --cap-drop ALL \
   --security-opt no-new-privileges \
   --publish 127.0.0.1::8080/tcp \
+  --publish 127.0.0.1::9090/tcp \
   --publish 127.0.0.1::9443/tcp \
   --publish 127.0.0.1::9444/udp \
   "$image" >/dev/null
 
 http_port="$(published_port 8080 tcp)"
+management_port="$(published_port 9090 tcp)"
 tcp_port="$(published_port 9443 tcp)"
 udp_port="$(published_port 9444 udp)"
 
 if ! cargo xtask protocol-smoke \
   --jwt-key-file "$jwt_key_file" \
   --http-port "$http_port" \
+  --management-port "$management_port" \
   --tcp-port "$tcp_port" \
   --udp-port "$udp_port"; then
   docker logs "$container" >&2
@@ -74,7 +77,7 @@ if ! cargo xtask protocol-smoke \
 fi
 
 # dashboard 与服务告警引用的框架指标必须出现在真实进程的输出里，指标改名时这里失败而不是面板静默变空。
-metrics="$(curl --fail --silent "http://127.0.0.1:$http_port/metrics")"
+metrics="$(curl --fail --silent "http://127.0.0.1:$management_port/metrics")"
 missing=()
 while IFS= read -r family; do
   family="${family%_bucket}"

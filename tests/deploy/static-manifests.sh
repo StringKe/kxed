@@ -48,7 +48,11 @@ echo "PASS: the image carries OCI labels and builds with the pinned Rust toolcha
 require_match '^secure = true$' examples/full-backend/config/environments/production/session.toml
 echo "PASS: the production config marks the session cookie Secure"
 
-# 没有 expected_nodes 时启动期不做多数派校验，quorum 写小了也能组成两个 owner；写法同 ALLOW_PROCESS_LOCAL 检查。
+# seeds 非空时 quorum 由 expected_nodes 推出，缺它进程拒绝启动；manifest 只写规模，不另写 quorum，扩缩容只改一个值。
+if rg -n 'KXED__FABRIC__PLACEMENT__QUORUM' deploy/compose deploy/k8s deploy/ec2 -g '*.yaml' -g '*.yml' -g '*.env'; then
+  echo "FAIL: deploy manifests must derive fabric.placement.quorum from expected_nodes instead of declaring it" >&2
+  exit 1
+fi
 mesh_seeds='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?[A-Za-z0-9]'
 expected_nodes='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?[1-9]'
 while IFS= read -r manifest; do

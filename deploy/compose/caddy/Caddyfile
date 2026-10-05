@@ -9,6 +9,9 @@
 	route {
 		@metrics path /metrics
 		respond @metrics 404
+		# 8080 不再应答运维路径，入口的 readiness 转到 app 的 management 端口。
+		@ready path /readyz
+		reverse_proxy @ready app:9090
 		reverse_proxy app:8080 {
 			# 短于应用 30s 的读头时限：应用先关的空闲连接被复用时，非幂等请求不重试而回 502。
 			transport http {
