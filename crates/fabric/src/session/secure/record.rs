@@ -11,6 +11,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 const LEN_PREFIX: usize = 2;
 /// Noise 单条消息上限 65535 字节，扣掉 tag。
 pub(crate) const MAX_RECORD_PLAIN: usize = u16::MAX as usize - TAG_LEN;
+const MAX_RECORD: usize = LEN_PREFIX + MAX_RECORD_PLAIN + TAG_LEN;
 /// 超大批次过后缓冲退回这个容量，避免一次大帧让每条 session 长期占着数百 KiB。
 const RETAINED_BUFFER: usize = 256 * 1024;
 
@@ -165,10 +166,9 @@ impl<R: AsyncRead + Unpin> RecordReader<R> {
                 if self.cipher.len() >= LEN_PREFIX + len {
                     return self.open(len);
                 }
-                self.cipher.reserve(LEN_PREFIX + len - self.cipher.len());
-            } else {
-                self.cipher.reserve(4096);
             }
+            // 每次至少留出一整条最大 record 的空间，一次 read 就能收下完整 record。
+            self.cipher.reserve(MAX_RECORD);
             if self.inner.read_buf(&mut self.cipher).await? == 0 {
                 return Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
@@ -178,14 +178,28 @@ impl<R: AsyncRead + Unpin> RecordReader<R> {
         }
     }
 
-    /// 原地解密后只把明文追加一次；失败的 record 不推进 nonce，session 随即关闭。
+    /// 明文缓冲为空时把这条 record 从密文缓冲切下来原地解密直接当明文，不再拷贝；
+    /// 还有半帧明文时只能追加。失败的 record 不推进 nonce，session 随即关闭。
     fn open(&mut self, len: usize) -> io::Result<()> {
         let record = &mut self.cipher[LEN_PREFIX..LEN_PREFIX + len];
         let plain = self.key.open(self.nonce, record)?;
-        self.plain.extend_from_slice(plain);
-        self.cipher.advance(LEN_PREFIX + len);
+        if self.plain.is_empty() {
+            let plain_len = plain.len();
+            let mut opened = self.cipher.split_to(LEN_PREFIX + len);
+            opened.advance(LEN_PREFIX);
+            opened.truncate(plain_len);
+            self.plain = opened;
+        } else {
+            self.plain.extend_from_slice(plain);
+            self.cipher.advance(LEN_PREFIX + len);
+        }
         self.nonce += 1;
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn nonce(&self) -> u64 {
+        self.nonce
     }
 
     pub(crate) async fn read_exact(&mut self, count: usize) -> io::Result<Bytes> {
