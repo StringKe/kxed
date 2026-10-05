@@ -247,3 +247,49 @@ tests:
             exp_annotations:
               summary: kxed observed a jump in the Task storage clock
               description: Between two samples the Task storage clock drifted by more than one second plus two round trips against this process's monotonic clock; the direction label says which way. Leases, due times and Cron occurrences use that clock, so a jump can expire leases early or fire schedules late. Check NTP on the database host and any failover that switched to a server with another clock.
+
+  # app-1 在第 2 分钟被别的进程加入集群；app-2 一直是单进程或已承认。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_session_store_degraded{job="kxed",instance="app-1"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1'
+      - series: 'kxed_session_store_degraded{job="kxed",instance="app-2"}'
+        values: '0+0x10'
+      - series: 'kxed_cache_degraded{job="kxed",instance="app-1"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1'
+      - series: 'kxed_security_rate_limit_process_local_clustered{job="kxed",instance="app-1"}'
+        values: '0 0 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedSessionStoreProcessLocal
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedSessionStoreProcessLocal
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed session store is local to one process in a cluster
+              description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store such as SessionPlugin::redis(), or set session.allow_process_local_in_cluster to true if every request of a user reaches this process.
+      - eval_time: 8m
+        alertname: KxedCacheProcessLocal
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed cache is local to one process in a cluster
+              description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Switch to CachePlugin::redis(), or set cache.allow_process_local_in_cluster to true if stale reads across processes are acceptable.
+      - eval_time: 8m
+        alertname: KxedRateLimitProcessLocal
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed rate limits are counted per process in a cluster
+              description: This process joined a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Use SecurityPlugin::redis() (facade feature security-redis), or set security.rate_limit.per_process_in_cluster to true if the multiplied budget is intended.

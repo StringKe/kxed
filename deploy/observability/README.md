@@ -121,6 +121,7 @@ receivers:
 50. `KxedPresenceAdmissionSaturated`：Presence 连续 10 分钟因 route 名额或 uid 字节预算用尽拒绝新 route（`kxed_presence_admission_reject_total`），这些 bind 返回 `Busy`，发给对应用户的推送找不到 route。每个进程的 Presence table 上限是 262144 条 route 与 64MiB uid 字节，对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes`，查异常长的 uid 与连接结束后没有释放的 bind。
 51. `KxedListenerErrors`：最近 10 分钟 HTTP、TCP 或 UDP listener 遇到 EMFILE、ENFILE、ENOBUFS 一类本端错误（`kxed_listener_error_total{protocol}`）。listener 退避 1 秒后重试、不退出，新客户端在此期间等待或超时，readiness 仍为绿。error 日志 `listener I/O failed; retrying after backoff` 的 `error` 字段给出原因；对照进程与主机的文件描述符上限，查泄漏的连接或文件句柄。
 52. `KxedLivecellUploadStoreProcessLocal`：进程已在多节点 mesh 里，Livecell `UploadHandler` 却声明 `ProcessLocal` 或没有声明 `UploadLocality`（`kxed_livecell_upload_store_degraded == 1`），其他进程上的页面读不到它保存的文件。把上传写到全集群可读的共享存储，并在 handler 上声明 `UploadLocality::Shared`，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md)。
+53. `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal`：进程启动时没有 seeds、运行期才被别的进程加入集群，而 session store、cache 或 `SecurityPlugin` 限流计数仍在本进程内存里（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_security_rate_limit_process_local_clustered` 为 1）。启动时已带 seeds 的进程在同样情况下未承认就拒绝启动，所以这三条只覆盖运行期加入。session 落到别的进程就丢失，cache 失效不跨进程，限流额度按进程数放大。分别改用 `SessionPlugin::redis()`、`CachePlugin::redis()`、`SecurityPlugin::redis()`；确属预期时设 `session.allow_process_local_in_cluster`、`cache.allow_process_local_in_cluster` 或 `security.rate_limit.per_process_in_cluster` 为 `true`。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 
@@ -128,7 +129,7 @@ receivers:
 |---|---|---|
 | `KxedAdmissionSaturated`、`KxedUdpHandlerSaturated`、`KxedPresenceAdmissionSaturated`、`KxedResidentMailboxSaturated`、`KxedResidentTimeoutRatioHigh`、`KxedSecurityRateLimitSustained`、`KxedDatabasePoolExhausted`、`KxedDatabaseReleaseCheckFailing`、`KxedSearchSyncLagHigh`、`KxedSearchSyncRelayStalled`、`KxedLivecellRejecting`、`KxedLivecellUploadFailing` | `for: 10m` | warning |
 | `KxedResidentTickStuck`、`KxedEventHandlerStuck` | 10 分钟窗口加 `for: 5m` | warning |
-| `KxedSearchSyncStatusStale`、`KxedLivecellUploadStoreProcessLocal` | `for: 5m` | warning |
+| `KxedSearchSyncStatusStale`、`KxedLivecellUploadStoreProcessLocal`、`KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`、`KxedRateLimitProcessLocal` | `for: 5m` | warning |
 | `KxedAuthSessionStoreFailing`、`KxedSecurityRateBackendFailing` | `for: 5m` | critical |
 | `KxedSearchDeadLettered`、`KxedFabricMeshTickStall`、`KxedLivecellUploadDiscardFailed`、`KxedListenerErrors` | 无 `for`，最近 10 分钟出现一次即成立 | warning |
 | `KxedResidentDeactivateForced` | 无 `for`，最近 10 分钟出现一次即成立 | critical |

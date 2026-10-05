@@ -86,6 +86,34 @@ groups:
           summary: kxed Task storage is local to one process in a cluster
           description: This process runs in a multi-node mesh while its Task storage is an in-memory or relative-path SQLite database, so tasks, results and Cron state are invisible to the other processes and lost with this one. Point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB or Redis, or set tasks.storage.allow_process_local_in_cluster to true if that is intended.
 
+      # 启动时已在集群里的进程未承认就拒绝启动，这几个 gauge 只在运行期才被别的进程加入时置 1。
+      - alert: KxedSessionStoreProcessLocal
+        expr: kxed_session_store_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed session store is local to one process in a cluster
+          description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store such as SessionPlugin::redis(), or set session.allow_process_local_in_cluster to true if every request of a user reaches this process.
+
+      - alert: KxedCacheProcessLocal
+        expr: kxed_cache_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed cache is local to one process in a cluster
+          description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Switch to CachePlugin::redis(), or set cache.allow_process_local_in_cluster to true if stale reads across processes are acceptable.
+
+      - alert: KxedRateLimitProcessLocal
+        expr: kxed_security_rate_limit_process_local_clustered == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed rate limits are counted per process in a cluster
+          description: This process joined a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Use SecurityPlugin::redis() (facade feature security-redis), or set security.rate_limit.per_process_in_cluster to true if the multiplied budget is intended.
+
       - alert: KxedTaskResultUnreadable
         expr: increase(kxed_task_unexplained_total{outcome="settled"}[1h]) > 0
         for: 1m
