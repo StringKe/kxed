@@ -3,6 +3,7 @@ pub mod evidence;
 pub mod idempotent;
 pub mod jwt;
 pub mod ports;
+pub mod privileged;
 pub mod process;
 pub mod rate_limit;
 

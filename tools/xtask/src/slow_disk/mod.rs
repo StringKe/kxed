@@ -46,14 +46,12 @@ pub fn evidence() -> Result<Evidence> {
     Ok(Evidence::Pass)
 }
 
-#[allow(unsafe_code)]
 fn missing_condition() -> Option<String> {
     if !cfg!(target_os = "linux") {
         return Some("needs a Linux host: fsfreeze on a loop-mounted ext4".to_owned());
     }
-    // SAFETY: geteuid 没有前置条件，只读取进程凭据；std 没有对应的安全封装。
-    if unsafe { libc::geteuid() } != 0 {
-        return Some("needs root for the loop mount and fsfreeze".to_owned());
+    if !support::privileged::available() {
+        return Some("needs root or passwordless sudo for the loop mount and fsfreeze".to_owned());
     }
     let paths: Vec<_> = std::env::var_os("PATH")
         .map(|value| std::env::split_paths(&value).collect())

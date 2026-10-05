@@ -2,6 +2,7 @@
 //! Linux 挂 16 MiB tmpfs（非 root 时用 `sudo -n`），macOS 建 16 MiB RAM disk（无需 root）。
 
 use crate::support;
+use crate::support::privileged::run as privileged;
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::io::Write;
@@ -123,21 +124,4 @@ impl Drop for Volume {
 
 fn path_str(path: &Path) -> Result<&str> {
     path.to_str().context("volume path is not UTF-8")
-}
-
-#[allow(unsafe_code)]
-fn privileged(args: &[&str]) -> Result<()> {
-    // SAFETY: geteuid 没有前置条件，只读取进程凭据；std 没有对应的安全封装。
-    let root = unsafe { libc::geteuid() } == 0;
-    let mut command = if root {
-        Command::new(args[0])
-    } else {
-        Command::new("sudo")
-    };
-    if root {
-        command.args(&args[1..]);
-    } else {
-        command.arg("-n").args(args);
-    }
-    support::run(&mut command)
 }
