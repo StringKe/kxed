@@ -57,24 +57,34 @@ fn password(url: &str) -> Option<String> {
 }
 
 /// 直连单个节点的 standalone client，用来读节点角色、执行 CLUSTER 与 SENTINEL 管理命令；刚 `docker start` 的节点要重试到能连上。
+/// docker 的端口代理在节点就绪前就接受连接再关闭，所以首连交给重连策略，init 仍报错时换一个新 client 重来。
 async fn node(port: u16, password: Option<String>) -> Client {
-    let config = Config {
-        server: ServerConfig::new_centralized("127.0.0.1", port),
-        password,
-        ..Config::default()
-    };
-    // 没有重连策略时首次连接被拒后 Fred 的 init 不返回；带策略则一直重试到节点开始监听。
-    let client = Builder::from_config(config)
-        .set_policy(ReconnectPolicy::new_constant(0, 100))
-        .build()
-        .unwrap();
-    timeout(RECOVERY_LIMIT, client.init())
-        .await
-        .unwrap_or_else(|_| {
-            panic!("127.0.0.1:{port} did not accept a connection within {RECOVERY_LIMIT:?}")
-        })
-        .unwrap();
-    client
+    let started = Instant::now();
+    loop {
+        let config = Config {
+            server: ServerConfig::new_centralized("127.0.0.1", port),
+            password: password.clone(),
+            fail_fast: false,
+            ..Config::default()
+        };
+        let client = Builder::from_config(config)
+            .set_policy(ReconnectPolicy::new_constant(0, 100))
+            .build()
+            .unwrap();
+        let remaining = RECOVERY_LIMIT.saturating_sub(started.elapsed());
+        let error = match timeout(remaining, client.init()).await {
+            Ok(Ok(_)) => return client,
+            Ok(Err(error)) => error.to_string(),
+            Err(_) => "init timed out".to_owned(),
+        };
+        let _ = client.quit().await;
+        if started.elapsed() >= RECOVERY_LIMIT {
+            panic!(
+                "127.0.0.1:{port} did not accept a connection within {RECOVERY_LIMIT:?}: {error}"
+            );
+        }
+        sleep(Duration::from_millis(100)).await;
+    }
 }
 
 async fn command<R: FromValue>(

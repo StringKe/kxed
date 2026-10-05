@@ -417,7 +417,9 @@ impl ExclusiveConnection {
     match self.transport.next().await {
       // kxed patch: an exclusive connection never subscribes.
       Some(result) => result.map(|f| f.into_resp3_reply(false)),
-      None => Ok(Resp3Frame::Null),
+      // kxed patch: the stream ends only on EOF (a RESP null arrives as `Some`), so a peer that closes during the
+      // handshake is an IO error that reconnects instead of a null reply misread as a protocol error.
+      None => Err(Error::new(ErrorKind::IO, "Connection closed before reply.")),
     }
   }
 

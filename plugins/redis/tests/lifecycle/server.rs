@@ -13,6 +13,7 @@ struct Behaviour {
     replica: AtomicBool,
     replica_below: AtomicUsize,
     hold_first: AtomicUsize,
+    close_first: AtomicUsize,
     accepted: AtomicUsize,
     open: AtomicUsize,
     list: Mutex<Vec<String>>,
@@ -58,6 +59,11 @@ impl FakeRedis {
     /// 只让最早建立的 `count` 个连接停止读取，其余连接照常应答；0 表示恢复。
     pub fn hold_first_connections(&self, count: usize) {
         self.behaviour.hold_first.store(count, Ordering::SeqCst);
+    }
+
+    /// 最早建立的 `count` 个连接读到第一条命令后不回复直接关闭，如同端口代理已接受连接而节点尚未就绪。
+    pub fn close_first_handshakes(&self, count: usize) {
+        self.behaviour.close_first.store(count, Ordering::SeqCst);
     }
 
     /// 模拟 REPLICAOF 降级：PING 照常成功，INFO replication 报告 `role:slave`。
@@ -152,6 +158,9 @@ async fn serve(stream: TcpStream, connection: OpenConnection, index: usize) {
             return;
         };
         wait_while_held(&behaviour, index).await;
+        if index < behaviour.close_first.load(Ordering::SeqCst) {
+            return;
+        }
         if behaviour.silent.load(Ordering::SeqCst) {
             continue;
         }
