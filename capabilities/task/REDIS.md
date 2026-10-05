@@ -39,7 +39,9 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 每个脚本的回复包成 `[nonce, reply]`。客户端每次调用生成一个 nonce 写进请求，回复的 nonce 不符说明连接把别的调用的回复交给了这次调用：读操作返回 `Unavailable`，写操作按 `CommitUnknown` 交给持久协议按 id 恢复，同时写 error 日志 `Redis reply does not belong to this call`（带 `operation` 与 `expected_nonce`）。错位因此不会被当成「记录不存在」或「租约已失」。上游 Fred 会把首元素是 `message`、`subscribe` 等 pubsub 前缀的数组回复当成 pubsub 帧吞掉，使这条连接此后的回复错后一位；封套首元素是 nonce，不会命中这个判定，补丁后的 Fred 也只在发过订阅命令的连接上做这个判定，见 `third_party/README.md`。`get` 与 `inspect` 的回复带 `found`、`expired`、`absent` 标签，过期时刻取记录生效的 `expires`：图已关闭的未结束 child 取图的 `expires`。
 
-按任务声明维护 ready ZSET。领取在声明间轮转，在声明内部按可领取时间和 TaskId 排序。未知声明不会占用领取名额。
+按（任务声明, 优先级码）维护 ready ZSET `:ready:<声明摘要>:<码>`，码取 -1（High）、0（Normal）、1（Low），缺 `priority` 字段的旧记录按 0；分数仍是可领取时间。领取先扫完全部声明的 High 集合，再扫 Normal 与 Low；同一优先级内在声明间轮转，在声明内部按可领取时间和 TaskId 排序。候选的优先级与所在集合不符时移回它自己的集合。未知声明不会占用领取名额。
+
+死信记录同时进入 `:dead`（全部死信）与 `:dead:<identity>`（按声明 identity），分数是进入死信的服务端时刻；列表按（分数, TaskId）翻页并跳过已过保留期的记录，重投、清理与回收在同一脚本里移出这两个集合。
 
 单次 Lua 至多检查 128 个候选或队列，客户端分批继续扫描，一次领取至多 8 批。已领到记录且累计耗时达到 250ms 时不再续领，直接返回已领到的记录，剩余积压留给下一次领取。每批各自生效，后续批次失败时返回已领取的记录，不丢弃已写入的租约。
 

@@ -108,8 +108,17 @@
 - 部署：full-backend image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090` 并 `EXPOSE 9090`，Compose 全部拓扑、EC2 全部 preset 与 image `HEALTHCHECK` 的 `/healthz`、`/readyz`、`/metrics` 改走 `9090`（EC2 为 `127.0.0.1:9090`），业务端口 `8080` 对它们返回 404。Compose 的 NGINX、Caddy 与 EC2 的代理把 `/readyz` 转到 `9090`；`deploy/ec2/caddy/caddy-public.env` 删除，全部 preset 共用 `caddy.env`；`kxed-liveness.sh` 只读 `KXED__SERVER__MANAGEMENT__BIND`。迁移：自建的探针、抓取与 target group 健康检查改打 `9090` 或代理的 `/readyz`。
 - 部署：Compose、EC2 与 Kubernetes 清单删除 `KXED__FABRIC__PLACEMENT__QUORUM`，只写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，quorum 由它推出，扩缩容只改副本数与这一项；`tests/deploy/static.sh` 拒绝清单另写 quorum。`kustomize-contract` 与 `ec2-env-contract` 用同一个 `effective_quorum`（显式值优先，seeds 为空时取 1，否则 `expected_nodes / 2 + 1`）检查滚动不变量与多数派。
 - 部署：EC2 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env`、`kxed-public-caddy.env` 加 `KXED__RESOURCES__MODE=external`，session 与 cache 走 Redis，production overlay 必须提供带 `url` 的 `redis.toml`，否则 `RedisPlugin` 启动失败；进程内 session 在这些带 seeds 的实例上未承认就拒绝启动。
+- Task：`TaskStatus` 新增 `Dead`（状态码 11）；`TaskStore` 新增 supertrait `DeadLetterStore`（`list_dead`、`requeue_dead`、`purge_dead`），`TaskAdmission` 新增 `priority`，`TaskSpec` 新增带默认值的 `DEAD_LETTER`、`PRIORITY` 与 `QUEUE`。迁移：穷举匹配 `TaskStatus` 的代码补 `Dead` 分支；自定义 `TaskStore` 与测试包装 store 实现 `DeadLetterStore`，构造 `TaskAdmission` 处补 `priority`，`claim` 在同一批声明内先返回高优先级。
+- Task SQL 存储：`kxed_task_records` 新增 `dead_unix_millis` 与 `priority` 列（已有表启动时自动补列，默认 Normal）与死信索引 `kxed_task_dead`；新建表的 `kxed_task_due` 改为 `(namespace, state, priority, due_unix_millis, id)`，已有表保留旧列序，领取结果相同。回退到旧 binary 前先清理死信。
+- Task Redis 存储：ready 集合改为每个（声明, 优先级）一个 `:ready:<声明摘要>:<码>`，旧布局下排队中的记录不会被领取。迁移：升级前让 namespace 里的待执行任务跑完，或换新 namespace。
+- Task：`TaskOptionsError` 新增 `CronPriority`；`schedule_cron` 的 options 指定与声明不同的优先级时拒绝调度。
 
 ### 新增
+
+- Task 死信：`#[task(dead_letter)]`（只接受 normal 模式，需要持久存储，内存模式与图 child 注册时 fail-closed）的 Task 重试用尽、最终失败或接管用尽丢失后进入 `TaskStatus::Dead`，结果与 `Failed` 相同，按 `tasks.dead_letter_retention`（默认 7d，1m..=365d）保留。`TaskService::dead_letters` 按死信时刻分页列出、可按 identity 过滤，`requeue_dead` 原子地删除死信并以同一声明与输入接纳新 Task（幂等键改指新记录，旧 id 读作不存在），`purge_dead` 让死信立即过期交给回收。终态指标 `status` 标签新增 `dead`，存储操作指标新增 `operation="dead_letter"`。
+- Task 优先级：`TaskPriority::{High, Normal, Low}`，`TaskOptions::with_priority` 与 `#[task(priority = "high")]`；同一批声明内先领取、先执行高优先级，同级按到期时刻与 TaskId，持续的高优先级流量会让低优先级等待。Cron occurrence 用声明的优先级。
+- Task 队列分组：`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`（`KXED__TASKS__QUEUES__<NAME>__CONCURRENCY`，至多 16 个，并发 1..=`tasks.concurrency`）。同队列的 Normal Task 在本进程（含入站远端执行）同时执行不超过 `concurrency` 个，名额用尽时其他队列照常执行；持久模式下每个消费的队列一条领取 lane，`consume = false` 的进程不领取该队列。声明了未配置队列的类型在注册时 fail-closed。
+- Task 持久领取：一次领满一批时把接纳提示接力给下一个进程，积压不必等存储轮询才被其他进程领取；wire 不变。
 
 - Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
 - Fabric：`fabric.psk_accept`（`KXED__FABRIC__PSK_ACCEPT`）是只用于接收的第二把钥，PSK 可以按三阶段滚动重启轮换，不必整批重启；新增指标 `kxed_fabric_psk_accepted_total{key}`、`kxed_fabric_gossip_accepted_total{key}` 与 gauge `kxed_fabric_psk_accept_configured`。流程与判据见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。wire 格式与 `HELLO_VERSION` 不变。
