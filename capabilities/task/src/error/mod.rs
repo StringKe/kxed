@@ -2,6 +2,8 @@ use crate::{ChildKey, TaskOptionsError};
 use std::time::Duration;
 
 mod class;
+#[cfg(test)]
+mod class_tests;
 mod http;
 #[cfg(test)]
 mod http_tests;
