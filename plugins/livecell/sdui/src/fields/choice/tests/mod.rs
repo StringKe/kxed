@@ -106,32 +106,43 @@ fn searchable_select_names_its_listbox_after_the_field_label() {
 }
 
 #[test]
-fn option_labels_stay_escaped_until_trusted_html_is_asked_for() {
+fn option_labels_stay_escaped_until_option_html_is_asked_for_and_then_are_sanitized() {
+    let label = "<strong>Dubai</strong><b onclick=\"alert(1)\">!</b><script>alert(2)</script>";
     let escaped = render(
         json!({}),
         Select::make("city")
-            .options([SelectOption::new("dxb", "<b>Dubai</b>")])
+            .options([SelectOption::new("dxb", label)])
             .searchable(),
     );
-    assert!(escaped.contains("&lt;b&gt;Dubai&lt;/b&gt;"), "{escaped}");
+    assert!(
+        escaped.contains("&lt;strong&gt;Dubai&lt;/strong&gt;"),
+        "{escaped}"
+    );
 
-    let trusted = render(
+    let html = render(
         json!({}),
         Select::make("city")
-            .options([SelectOption::new("dxb", "<b>Dubai</b>")])
+            .options([SelectOption::new("dxb", label)])
             .searchable()
-            .trusted_option_html(),
+            .option_html(),
     );
-    assert!(trusted.contains("<b>Dubai</b>"), "{trusted}");
+    assert!(html.contains("<strong>Dubai</strong>!"), "{html}");
+    // 搜索匹配用的转义纯文本副本仍带原文，这里只看真实标签。
+    for removed in ["<b>", "<b ", "<script"] {
+        assert!(!html.contains(removed), "{removed}: {html}");
+    }
 
-    // 原生 <option> 的内容模型不接受元素，因此不转义出口在这条路径上不成立。
+    // 原生 <option> 的内容模型不接受元素，因此 HTML 出口在这条路径上不成立。
     let native = render(
         json!({}),
         Select::make("city")
-            .options([SelectOption::new("dxb", "<b>Dubai</b>")])
-            .trusted_option_html(),
+            .options([SelectOption::new("dxb", label)])
+            .option_html(),
     );
-    assert!(native.contains("&lt;b&gt;Dubai&lt;/b&gt;"), "{native}");
+    assert!(
+        native.contains("&lt;strong&gt;Dubai&lt;/strong&gt;"),
+        "{native}"
+    );
 }
 
 #[test]

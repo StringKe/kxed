@@ -72,12 +72,12 @@ pub(super) fn apply_grid(
     }
 }
 
-/// 一条选项的可见文案。`trusted` 是显式的不转义出口，默认关；
+/// 一条选项的可见文案。`html` 是显式出口，默认关，打开时经 `sanitize_html` 清洗后不转义；
 /// 作者不主动打开时标签与描述一律经 `Html::text`。
 pub(super) struct OptionText<'a> {
     label: &'a str,
     description: Option<&'a str>,
-    trusted: bool,
+    html: bool,
     wrap: bool,
 }
 
@@ -87,7 +87,7 @@ impl<'a> OptionText<'a> {
         Self {
             label,
             description: None,
-            trusted: false,
+            html: false,
             wrap: true,
         }
     }
@@ -97,8 +97,8 @@ impl<'a> OptionText<'a> {
         self
     }
 
-    pub fn with_trusted(mut self, trusted: bool) -> Self {
-        self.trusted = trusted;
+    pub fn with_html(mut self, html: bool) -> Self {
+        self.html = html;
         self
     }
 
@@ -136,8 +136,8 @@ impl<'a> OptionText<'a> {
     }
 
     fn markup(&self, text: &str) -> Html {
-        if self.trusted {
-            Html::trusted(text)
+        if self.html {
+            Html::trusted(crate::sanitize_html(text))
         } else {
             Html::text(text)
         }

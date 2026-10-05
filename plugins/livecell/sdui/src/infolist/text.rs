@@ -1,21 +1,21 @@
-//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式交出 raw HTML 出口。
+//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式按清洗后的 HTML 输出。
 
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::value::truncate;
-use crate::Html;
+use crate::{sanitize_html, Html};
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；
-/// 除非显式调用 `trusted_html`，结果一律经 `Html::text` 转义。
+/// 除非显式调用 `html`，结果一律经 `Html::text` 转义。
 pub struct TextEntry {
     entry: Entry,
     text: Option<Closure<String>>,
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
     limit: Option<usize>,
-    trusted: bool,
+    html: bool,
 }
 
 impl TextEntry {
@@ -26,7 +26,7 @@ impl TextEntry {
             prefix: None,
             suffix: None,
             limit: None,
-            trusted: false,
+            html: false,
         }
     }
 
@@ -53,10 +53,10 @@ impl TextEntry {
         self
     }
 
-    /// 把取值当作已经可信的 HTML 直接输出，不经 `Html::text` 转义。调用方必须自己清洗内容：
-    /// 记录里的一段 `<script>` 会原样进入页面。截断与前后缀会切坏标签，因此对它不生效。
-    pub fn trusted_html(mut self) -> Self {
-        self.trusted = true;
+    /// 把取值当作 HTML 输出：先经 `sanitize_html` 按 `RichText` 白名单清洗，再不转义地进入页面。
+    /// 截断与前后缀会切坏标签，因此对它不生效。
+    pub fn html(mut self) -> Self {
+        self.html = true;
         self
     }
 }
@@ -74,8 +74,8 @@ impl InfolistEntry for TextEntry {
         if text.is_empty() {
             return prepared.placeholder();
         }
-        if self.trusted {
-            return Html::trusted(text);
+        if self.html {
+            return Html::trusted(sanitize_html(&text));
         }
         if let Some(limit) = self.limit {
             text = truncate(&text, limit);

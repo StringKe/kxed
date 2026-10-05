@@ -33,7 +33,7 @@ pub struct Select {
     pub(super) load_more_action: Option<Closure<String>>,
     pub(super) load_more_label: Closure<String>,
     pub(super) wrap_option_labels: Closure<bool>,
-    pub(super) trusted_option_html: bool,
+    pub(super) option_html: bool,
 }
 
 impl Select {
@@ -59,7 +59,7 @@ impl Select {
             load_more_action: None,
             load_more_label: Closure::value("Load more".to_string()),
             wrap_option_labels: Closure::value(true),
-            trusted_option_html: false,
+            option_html: false,
         }
     }
 
@@ -103,10 +103,10 @@ impl Select {
         self
     }
 
-    /// 显式放弃选项文案的转义，只在可搜索面板生效。标签与描述会原样进入 DOM，
-    /// 调用方要自己保证内容不含用户输入；不调用它时一律经 `Html::text`。
-    pub fn trusted_option_html(mut self) -> Self {
-        self.trusted_option_html = true;
+    /// 选项标签与描述按 HTML 输出，只在可搜索面板生效。内容先经 `sanitize_html` 白名单清洗，
+    /// 选项来自记录时也不会带入脚本；不调用它时一律经 `Html::text`。
+    pub fn option_html(mut self) -> Self {
+        self.option_html = true;
         self
     }
 
@@ -201,7 +201,7 @@ impl Select {
                     search_value: &self.search_text(&prepared.name, &ctx),
                     multiple,
                     wrap_labels: self.wrap_option_labels.get(&ctx),
-                    trusted_html: self.trusted_option_html,
+                    option_html: self.option_html,
                 },
             );
             return prepared.wrap(panel, FieldChrome::Group, None);

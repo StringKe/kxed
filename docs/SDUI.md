@@ -354,7 +354,7 @@ entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_
 
 Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画成带边框的格子，`horizontal()`（或 `layout(DescriptionsLayout::Horizontal)`）把 label 放到值左侧，`label_width("10rem")` 定 label 列宽，`size(Size::Small | Size::Large)` 调整密度，`columns` 与 `columns_sm|md|lg` 按断点给列数。这些选项只改 `<dl>` 的 class 与 `--kxed-cols*`、`--kxed-infolist-label-width` 变量，条目 DOM 不变；label 宽度只接受带单位的 CSS 长度，其他取值整条丢弃。一项都不用时 `<dl class="kxed-infolist">` 与资产集合保持原样。
 
-自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::trusted_html` 是唯一的 raw HTML 逃生口，调用方必须自己清洗，且它不与 `limit`、`prefix`、`suffix` 组合。
+自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成全套链式 builder，`entry_common_builders!` 是不含 `icon` 与 `color` 的变体，供 `IconEntry`、`ColorEntry` 这类把两者当作取值映射的 entry 使用。`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。`TextEntry::html` 是唯一按 HTML 输出取值的出口，输出前经 `sanitize_html` 白名单清洗（白名单见下文编辑器字段的安全边界），且它不与 `limit`、`prefix`、`suffix` 组合。
 
 `Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、extra、footer、跨度与可见性，所有卡片共用同一套外壳。卡片外观对标 Mantine Card：`--kxed-border` 边框、`--kxed-radius-md` 圆角、`--kxed-shadow-xs` 阴影与 `--kxed-space-4` 内边距。标题行左侧是标题与说明，右侧 `extra` 放「查看详情」这类下钻入口或时间范围切换；`footer` 画在通栏分割线下，放数据来源与更新时间这类注释。
 
@@ -606,7 +606,7 @@ if !contact::validator().report(&self.form, context) {
 
 字段集合有两种来源。`Validator::new().field(&x)` 逐个列出字段；`Validator::from_schema(schema)` 从表单派生，判定时按当前取值把 schema 收集渲染一遍（HTML 丢弃），取回渲染中经过 `Field::prepare`、`bind`、`bind_bool` 或 `bind_values` 的全部字段，非当前页签、折叠面板与 `Repeater`、`Builder` 条目里的字段都在内；`Wizard` 在收集渲染时渲染全部步骤，正常渲染仍只渲染当前步。不可见容器（`visible(false)` 的 `Group`、`FusedGroup`、`Collapse` 面板与容器字段）下的字段不校验。名字以 `$` 开头的框架命名空间字段（modal、表格状态）不在派生范围内。`.child(Html)` 里预先渲染好的字段没有经过这次渲染，也不在派生范围内，需要时用 `.field(&x)` 补上。两种来源可以组合：`.field(&x)` 追加字段或替换同名派生字段的声明，`.without("name")` 去掉一个字段及其子字段，`.schema(...)` 再追加一份派生来源。
 
-提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator::from_schema(schema)` 是白名单模式：提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键都不出现；store 里缺席且转换结果为 `null` 的字段不写；容器字段按自身取值写入，再逐条应用子字段声明。只用 `.field(&x)` 构造的 `Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留。两种模式下被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
+提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先按 `sanitize_html` 字段清洗 HTML（`RichText` 默认打开），再跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator::from_schema(schema)` 是白名单模式：提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键都不出现；store 里缺席且转换结果为 `null` 的字段不写；容器字段按自身取值写入，再逐条应用子字段声明。只用 `.field(&x)` 构造的 `Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留。两种模式下被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
 
 集合字段与标量字段用同一条取值规则：field store 与组件 state 的合并视图里已有该路径的数组时以它为准，`TagsInput::tags`/`values`、`KeyValue::entries`、`Repeater::items` 与 `Builder::blocks` 的声明值只是 default。可见的集合字段在渲染时把渲染方式登记给 runtime（按视图或按声明值，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），第一次 `$field.*` 或下标写入之前 runtime 据此在 store 里建立数组，删除第一个声明项因此只删掉这一项。`Repeater` 与 `Builder` 的条目 key 取 `id`，其次 `key`（字符串或整数），缺席时退回下标，与 runtime 引用条目的身份同一规则；从 store 重建条目时按 key 对回声明项，沿用其 schema 与标题。`FormState::current(context.fields())` 与 `submit` 取 `FieldView::merge`：runtime 的 field store 按渲染的同一规则叠在装载值上，再补上按声明值展示的集合，因此同一条消息里 runtime 消费的 `$field.*`、声明值物化、重挂回放以及用户没动过的声明值集合都进入提交面。
 
@@ -655,7 +655,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 
 三条安全边界：
 
-1. Trix 产出的是浏览器来的 HTML，属于不可信输入。字段只把值写进 hidden input 的 `value` 属性并按属性规则转义，`<trix-editor>` 永远渲染成空元素。框架不提供把这个值当 trusted HTML 回写页面的方法，直接回写就是存储型 XSS；要展示富文本的产品必须自己在 service 层清洗。
+1. Trix 产出的是浏览器来的 HTML，属于不可信输入。编辑时字段只把值写进 hidden input 的 `value` 属性并按属性规则转义，`<trix-editor>` 永远渲染成空元素。提交面由 `RichText` 默认打开的 `Dehydrate::sanitize_html` 先经 `sanitize_html` 清洗，handler 与 `dehydrate_state_using` 拿到的都是清洗后的文本。展示出口是 `TextEntry::html()` 与可搜索 `Select` 的 `option_html()`，二者输出前按同一白名单再清洗一次，因此改动白名单之前存入的数据也受约束。白名单基于 ammonia：标签只有 `div`、`br`、`strong`、`em`、`del`、`a`、`h1`、`blockquote`、`pre`、`ul`、`ol`、`li`（Trix 默认工具栏实际产出的元素）；`a` 只保留 `href`，scheme 限 `http`、`https`、`mailto`，相对地址整条去掉，并补 `rel="noopener noreferrer nofollow"`；`class`、`style`、`id` 与全部 `data-*`（含 `data-trix-*`）都不保留；`script` 与 `style` 连内容删除，注释删除，其余标签剥掉外壳保留文本。附件产出的 `figure` 与 `img` 不在白名单内，清洗后丢失。
 2. Markdown 不透传原始 HTML。过滤器是有状态的：`Tag::HtmlBlock` 开始到结束之间的全部事件整段丢弃，块外的 `Event::Html` 与 `Event::InlineHtml` 逐个丢弃，跨空行的 `<script>`、注释与拆成多个事件的行内标签都不会到达页面，标签之间的文字按普通文本保留。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 连同承载它们的标签一起丢掉；开始标签的判定按嵌套顺序入栈，结束标签取栈顶判定，链接里嵌图片时各自成对放行或丢弃；判定前先剥掉空白与控制字符，认不出的 scheme 按拒绝处理。
 3. 代码高亮是客户端行为，首屏 `<code>` 是转义后的纯文本。浏览器只写 `textContent` 不写 `innerHTML`，代码里的 `<script>` 与 `<img onerror>` 始终是文本节点。morph 会把 token 元素换回纯文本，`kxedCodeEditor` 因此在 `kxed:morph.updated` 后重新上色，组件只写 `textContent`。重新上色派发的 `input` 事件不冒泡，否则它会与 document 上的 model 监听互相触发成环。
 

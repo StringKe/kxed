@@ -25,6 +25,7 @@ pub mod pagination;
 pub mod panel;
 mod render;
 pub mod resource;
+mod sanitize;
 pub mod schema;
 pub mod table;
 pub mod timeline;
@@ -117,6 +118,7 @@ pub use panel::{
 };
 pub use render::SchemaRender;
 pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
+pub use sanitize::sanitize_html;
 pub use schema::dehydrate::Value;
 pub use schema::{
     AsField, Closure, ClosureCtx, Color, ColumnSpan, Dehydrate, Dehydrator, ElementKind, Field,

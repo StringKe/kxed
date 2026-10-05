@@ -141,15 +141,23 @@ fn formatted_text_replaces_the_default_state_and_still_escapes() {
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;12&gt;</dd>"));
 }
 
-/// raw HTML 是显式出口而不是默认：同一段记录内容只有调用了 `trusted_html` 才不转义。
+/// HTML 是显式出口而不是默认：同一段记录内容只有调用了 `html` 才不转义，且出口先按白名单清洗。
 #[test]
-fn trusted_html_is_the_only_way_out_of_escaping() {
-    let html = render(json!({"note": "<b>bold</b>"}), |infolist| {
+fn html_is_the_only_way_out_of_escaping_and_it_is_sanitized() {
+    let note = "<strong onclick=\"alert(1)\">bold</strong><script>alert(2)</script>";
+    let html = render(json!({ "note": note }), |infolist| {
         infolist
-            .entry(TextEntry::make("note").trusted_html())
+            .entry(TextEntry::make("note").html())
             .entry(TextEntry::make("note").label("Escaped"))
     });
 
-    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\"><b>bold</b></dd>"));
-    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;b&gt;bold&lt;/b&gt;</dd>"));
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\"><strong>bold</strong></dd>"),
+        "{html}"
+    );
+    assert!(!html.contains("<script"), "{html}");
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;strong"),
+        "{html}"
+    );
 }

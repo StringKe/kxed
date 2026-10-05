@@ -27,6 +27,8 @@ pub enum TextTransform {
 #[derive(Clone, Default)]
 pub struct Dehydrate {
     pub saved: Option<Closure<bool>>,
+    /// 管线第一步按 `sanitize_html` 白名单清洗，后续步骤与 `state_using` 只看到清洗后的文本。
+    pub sanitize_html: bool,
     pub trim: bool,
     pub strip_characters: Vec<char>,
     pub transform: Option<TextTransform>,
@@ -57,6 +59,13 @@ impl Dehydrate {
     }
 
     fn pipe_text(&self, text: &str) -> String {
+        let sanitized;
+        let text = if self.sanitize_html {
+            sanitized = crate::sanitize_html(text);
+            sanitized.as_str()
+        } else {
+            text
+        };
         let stripped = if self.strip_characters.is_empty() {
             text.to_string()
         } else {

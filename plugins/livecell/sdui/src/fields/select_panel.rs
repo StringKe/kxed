@@ -23,7 +23,7 @@ pub(super) struct ComboboxState<'a> {
     pub search_value: &'a str,
     pub multiple: bool,
     pub wrap_labels: bool,
-    pub trusted_html: bool,
+    pub option_html: bool,
 }
 
 /// 一条已求值的面板选项。分组按相邻同名项合并，因此还要留着 group 与 label 供后续折叠。
@@ -219,7 +219,7 @@ fn panel_option(
     let selected = state.selected_values.iter().any(|item| item == &value);
     let text = OptionText::plain(&label)
         .describe(description.as_deref())
-        .with_trusted(state.trusted_html)
+        .with_html(state.option_html)
         .with_wrap(state.wrap_labels);
     // 多选发 `$field.toggle`：只带被点的这一项，已选值由服务端在应用时按合并视图取，
     // 同一次渲染上连点两项不会互相覆盖。

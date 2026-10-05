@@ -1,7 +1,7 @@
 use super::*;
 use crate::layouts::{Step, Wizard};
 use crate::schema::{AsField, ElementKind, Field, Schema};
-use crate::{RenderOperation, TextInput, Viewer};
+use crate::{RenderOperation, RichText, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -48,6 +48,35 @@ fn the_declarative_pipeline_runs_before_the_author_closure() {
         authored.as_field().dehydrated(state.get("code"), &ctx),
         Some(json!("<AB12>"))
     );
+}
+
+/// Trix 的提交值来自浏览器：进提交面前先按白名单清洗，作者闭包读到的也是清洗后的文本。
+#[test]
+fn rich_text_submissions_are_sanitized_before_the_author_closure() {
+    let errors = BTreeMap::new();
+    let raw = "<div class=\"x\">hi<script>alert(1)</script><a href=\"javascript:x\">a</a></div>";
+    let state = json!({ "note": raw });
+    let viewer = Viewer::anonymous();
+    let ctx = render_ctx(&errors, &state, &viewer);
+    let cleaned = "<div>hi<a rel=\"noopener noreferrer nofollow\">a</a></div>";
+
+    let submitted = RichText::make("note")
+        .as_field()
+        .dehydrated(state.get("note"), &ctx);
+    assert_eq!(submitted, Some(json!(cleaned)));
+
+    let authored = RichText::make("note").dehydrate_state_using(Closure::new(|ctx| {
+        json!(format!("[{}]", ctx.state().unwrap_or_default()))
+    }));
+    assert_eq!(
+        authored.as_field().dehydrated(state.get("note"), &ctx),
+        Some(json!(format!("[{cleaned}]")))
+    );
+
+    let plain = TextInput::make("note")
+        .as_field()
+        .dehydrated(state.get("note"), &ctx);
+    assert_eq!(plain, Some(json!(raw)));
 }
 
 #[test]

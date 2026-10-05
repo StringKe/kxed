@@ -18,9 +18,9 @@ use crate::schema::{
 };
 use crate::{Assets, Html, HtmlDiv, ToHtml};
 
-/// 富文本字段，对齐 FilamentPHP 的 RichEditor。安全边界：Trix 产出的 HTML 来自浏览器，
-/// 是不可信输入；本字段只把它写进 hidden input 的 `value` 属性并按属性规则转义，
-/// 不提供把它当 trusted HTML 渲染回页面的方法，直接回写就是存储型 XSS。
+/// 富文本字段，对齐 FilamentPHP 的 RichEditor。Trix 产出的 HTML 来自浏览器，是不可信输入：
+/// 提交面先经 `sanitize_html` 白名单清洗，白名单取自 Trix 工具栏实际产出的元素；
+/// 展示时用 `TextEntry::html`，它按同一白名单再清洗一次。
 pub struct RichText {
     pub(super) field: Field,
     value: Closure<String>,
@@ -38,6 +38,7 @@ impl RichText {
             .styles([crate::style!(file: "assets/richtext.css")])
             .scripts([crate::script!(file: "assets/vendor/trix.umd.min.js")]);
         field.wrapper_data = Closure::value(control::SCOPE.to_string());
+        field.dehydrate.sanitize_html = true;
         Self {
             field,
             value: Closure::value(String::new()),
