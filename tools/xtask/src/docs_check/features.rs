@@ -36,9 +36,11 @@ pub(super) fn check(path: &str, source: &str, known: &BTreeSet<String>) -> Vec<S
 /// `seaorm-*` 这类简写至少要匹配一个真实 feature。
 fn exists(name: &str, known: &BTreeSet<String>) -> bool {
     match name.split_once('*') {
-        Some((prefix, suffix)) => known
-            .iter()
-            .any(|feature| feature.len() > prefix.len() + suffix.len() && feature.starts_with(prefix) && feature.ends_with(suffix)),
+        Some((prefix, suffix)) => known.iter().any(|feature| {
+            feature.len() > prefix.len() + suffix.len()
+                && feature.starts_with(prefix)
+                && feature.ends_with(suffix)
+        }),
         None => known.contains(name),
     }
 }
@@ -47,7 +49,9 @@ fn references(source: &str) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     let mut run: Vec<(usize, String)> = Vec::new();
     let mut fence: Option<(usize, String)> = None;
-    for (event, range) in Parser::new_ext(source, pulldown_cmark::Options::ENABLE_TABLES).into_offset_iter() {
+    for (event, range) in
+        Parser::new_ext(source, pulldown_cmark::Options::ENABLE_TABLES).into_offset_iter()
+    {
         match event {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
                 run.clear();

@@ -36,12 +36,21 @@ fn readme(patched: &[&str], rows: &[&str]) -> String {
 #[test]
 fn the_readme_patch_block_must_match_the_root_manifest() {
     let all = ["chitchat", "fred", "sqlx-core"];
-    assert_eq!(patches::check(ROOT_MANIFEST, &readme(&all, &all)), Vec::<String>::new());
+    assert_eq!(
+        patches::check(ROOT_MANIFEST, &readme(&all, &all)),
+        Vec::<String>::new()
+    );
     let missing = patches::check(ROOT_MANIFEST, &readme(&["fred", "sqlx-core"], &all));
     assert_eq!(missing.len(), 1, "{missing:#?}");
     assert!(missing[0].contains("omits `chitchat`"), "{missing:#?}");
-    let extra = patches::check(ROOT_MANIFEST, &readme(&["chitchat", "fred", "sqlx-core", "tokio"], &all));
-    assert!(extra.iter().any(|line| line.contains("lists `tokio`")), "{extra:#?}");
+    let extra = patches::check(
+        ROOT_MANIFEST,
+        &readme(&["chitchat", "fred", "sqlx-core", "tokio"], &all),
+    );
+    assert!(
+        extra.iter().any(|line| line.contains("lists `tokio`")),
+        "{extra:#?}"
+    );
 }
 
 #[test]
@@ -56,10 +65,20 @@ fn the_patch_table_must_have_a_row_for_every_patched_crate() {
 
 #[test]
 fn a_patch_entry_must_point_at_the_kxed_repository() {
-    let wrong = readme(&["chitchat", "fred", "sqlx-core"], &["chitchat", "fred", "sqlx-core"])
-        .replacen("chitchat = { git = \"https://github.com/StringKe/kxed.git\" }", "chitchat = \"0.13\"", 1);
+    let wrong = readme(
+        &["chitchat", "fred", "sqlx-core"],
+        &["chitchat", "fred", "sqlx-core"],
+    )
+    .replacen(
+        "chitchat = { git = \"https://github.com/StringKe/kxed.git\" }",
+        "chitchat = \"0.13\"",
+        1,
+    );
     let found = patches::check(ROOT_MANIFEST, &wrong);
-    assert!(found.iter().any(|line| line.contains("`chitchat` must be")), "{found:#?}");
+    assert!(
+        found.iter().any(|line| line.contains("`chitchat` must be")),
+        "{found:#?}"
+    );
 }
 
 #[test]

@@ -50,7 +50,11 @@ fn root_patches(manifest: &str) -> Result<BTreeSet<String>, String> {
 fn fence_failures(fence: &str, expected: &BTreeSet<String>) -> Vec<String> {
     let table: toml::Table = match fence.parse() {
         Ok(table) => table,
-        Err(error) => return vec![format!("the [patch.crates-io] block does not parse: {error}")],
+        Err(error) => {
+            return vec![format!(
+                "the [patch.crates-io] block does not parse: {error}"
+            )]
+        }
     };
     let Some(patches) = table
         .get("patch")
@@ -63,11 +67,9 @@ fn fence_failures(fence: &str, expected: &BTreeSet<String>) -> Vec<String> {
     let mut failures: Vec<String> = expected
         .difference(&listed)
         .map(|name| format!("[patch.crates-io] omits `{name}` that the root Cargo.toml patches"))
-        .chain(
-            listed
-                .difference(expected)
-                .map(|name| format!("[patch.crates-io] lists `{name}` that the root Cargo.toml does not patch")),
-        )
+        .chain(listed.difference(expected).map(|name| {
+            format!("[patch.crates-io] lists `{name}` that the root Cargo.toml does not patch")
+        }))
         .collect();
     for (name, value) in patches {
         if value.get("git").and_then(toml::Value::as_str) != Some(REPOSITORY) {
