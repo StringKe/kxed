@@ -1,3 +1,4 @@
+mod check;
 mod dotenv;
 mod error;
 mod layer;
@@ -10,6 +11,7 @@ mod sources;
 mod text;
 mod unclaimed;
 
+pub use check::{check_sections, section_checks, SectionCheck};
 pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};

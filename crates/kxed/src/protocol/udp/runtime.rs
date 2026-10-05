@@ -179,7 +179,7 @@ enum UdpHandlerOutcome {
 
 async fn run_udp_handler(handler: UdpFn, datagram: Datagram, ctx: UdpCtx) -> UdpHandlerOutcome {
     // handler 在 `async move` 之前的同步段也是用户代码，推迟到首次 poll 才能落进作用域与 catch_unwind。
-    let future = AssertUnwindSafe(kxed_core::within_handler_future(async move {
+    let future = AssertUnwindSafe(kxed_core::within_handler_future("udp", async move {
         handler(datagram, ctx).await
     }));
     match futures_util::FutureExt::catch_unwind(future).await {

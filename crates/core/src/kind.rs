@@ -19,6 +19,12 @@ pub const fn kind_of(identity: &str, reserved_max: u16) -> u16 {
     kind
 }
 
+/// Task、Resident 与 dispatch 的 64 位稳定键：`identity` 的 xxHash64（seed 0）。
+/// 64 位下撞车概率可以忽略，不再需要保留段与人工连号；撞车仍由注册表在启动期拒绝。
+pub const fn key_of(identity: &str) -> u64 {
+    xxhash64(identity.as_bytes())
+}
+
 const fn xxhash64(bytes: &[u8]) -> u64 {
     let len = bytes.len();
     let (mut hash, mut offset) = if len >= 32 {
@@ -134,6 +140,12 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn key_of_keeps_all_64_bits_of_the_hash() {
+        assert_eq!(key_of("stable::Identity"), xxhash64(b"stable::Identity"));
+        assert_ne!(key_of("a"), key_of("b"));
     }
 
     #[test]

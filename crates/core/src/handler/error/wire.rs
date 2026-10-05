@@ -1,5 +1,5 @@
 //! dispatch 应答与 Resident 业务错误把 `AppErr` 编进 wire，形状是
-//! `(status, message, code, retry_after_secs, details)` 五元组。
+//! `(status, message, code, retry_after_secs, details, fields)` 六元组。
 
 use super::{is_reserved_key, AppErr};
 use axum::http::StatusCode;
@@ -10,6 +10,7 @@ type Owned = (
     String,
     Option<String>,
     Option<u32>,
+    Vec<(String, String)>,
     Vec<(String, String)>,
 );
 
@@ -30,6 +31,7 @@ impl serde::Serialize for AppErr {
                 self.code.as_deref(),
                 self.retry_after_secs,
                 details,
+                &self.fields,
             ),
             serializer,
         )
@@ -41,7 +43,7 @@ impl<'de> serde::Deserialize<'de> for AppErr {
     where
         D: serde::Deserializer<'de>,
     {
-        let (status, message, code, retry_after_secs, details) =
+        let (status, message, code, retry_after_secs, details, fields) =
             <Owned as serde::Deserialize>::deserialize(deserializer)?;
         let status = StatusCode::from_u16(status).map_err(serde::de::Error::custom)?;
         if let Some((key, _)) = details.iter().find(|(key, _)| is_reserved_key(key)) {
@@ -58,6 +60,7 @@ impl<'de> serde::Deserialize<'de> for AppErr {
                 .into_iter()
                 .map(|(key, value)| (Cow::Owned(key), value))
                 .collect(),
+            fields,
         })
     }
 }

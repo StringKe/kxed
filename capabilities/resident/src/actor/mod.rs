@@ -196,7 +196,7 @@ async fn run_activate<R: Resident>(
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
     let activating = timeout(
         deadline,
-        catch_handler_panic(async { R::activate(ctx).await }),
+        catch_handler_panic("resident", async { R::activate(ctx).await }),
     );
     let token = guard.token();
     let outcome = tokio::select! {

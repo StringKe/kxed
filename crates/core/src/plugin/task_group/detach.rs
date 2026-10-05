@@ -153,7 +153,7 @@ impl<T: Send + 'static> Drop for PluginDetachable<T> {
         let name = std::mem::take(&mut self.name);
         let task = self.handle.spawn(Handover {
             future: Box::pin(async move {
-                let failure = catch_handler_panic(future)
+                let failure = catch_handler_panic("plugin", future)
                     .await
                     .err()
                     .map(|caught| bounded_failure(panicked(&caught)));

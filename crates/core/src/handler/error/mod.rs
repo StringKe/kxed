@@ -36,6 +36,7 @@ pub struct AppErr {
     code: Option<Cow<'static, str>>,
     retry_after_secs: Option<u32>,
     details: Vec<(Cow<'static, str>, String)>,
+    fields: Vec<(String, String)>,
 }
 
 impl AppErr {
@@ -46,7 +47,24 @@ impl AppErr {
             code: None,
             retry_after_secs: None,
             details: Vec::new(),
+            fields: Vec::new(),
         }
+    }
+
+    /// 字段级校验错误，JSON 响应体按字段聚合为 `fields: {field: [message, ..]}`；同一字段可多次调用。
+    #[must_use]
+    pub fn with_field_error(
+        mut self,
+        field: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        self.fields.push((field.into(), message.into()));
+        self
+    }
+
+    /// 按添加顺序返回 `(field, message)`。
+    pub fn field_errors(&self) -> &[(String, String)] {
+        &self.fields
     }
 
     /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频）。
@@ -129,7 +147,7 @@ fn is_code(code: &str) -> bool {
 }
 
 fn is_reserved_key(key: &str) -> bool {
-    key == "error" || key == "message"
+    key == "error" || key == "message" || key == "fields"
 }
 
 impl std::fmt::Display for AppErr {

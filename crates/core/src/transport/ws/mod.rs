@@ -154,6 +154,13 @@ impl Ws {
     }
 }
 
+/// 让 `ws.submit(..)`、`ws.emit(..)`、`ws.push(..)` 等能力扩展方法直接作用在连接句柄上。
+impl AsRef<AppCtx> for Ws {
+    fn as_ref(&self) -> &AppCtx {
+        &self.app
+    }
+}
+
 impl Inbound {
     /// `Ok(None)` 表示对端正常关闭或已离开；两种来源都可安全取消，供 `recv` 与关停信号 select。
     async fn next(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {

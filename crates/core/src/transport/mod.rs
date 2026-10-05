@@ -5,7 +5,23 @@ mod departure;
 mod handler_panic;
 mod reserved;
 mod routes;
+pub(crate) mod slow_poll;
 mod ws;
+
+/// HTTP transport 进入 drain 时取消。SSE、long-poll 这类长响应在 handler 里 select 它，
+/// 主动结束响应，而不是等 drain 切片到期后被强制取消。
+#[derive(Clone, Debug, Default)]
+pub struct HttpDrainSignal(pub tokio_util::sync::CancellationToken);
+
+impl HttpDrainSignal {
+    pub fn is_draining(&self) -> bool {
+        self.0.is_cancelled()
+    }
+
+    pub async fn draining(&self) {
+        self.0.cancelled().await;
+    }
+}
 
 pub use connection::ConnectionSink;
 pub use departure::peer_departed_io;

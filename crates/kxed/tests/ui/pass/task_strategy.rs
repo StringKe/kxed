@@ -27,6 +27,9 @@ fn strategy_arguments_set_declaration_constants() {
     const { assert!(!<Ordinary as TaskSpec>::DEAD_LETTER) };
     assert_eq!(<Ordinary as TaskSpec>::PRIORITY, TaskPriority::Normal);
     assert_eq!(<Urgent as TaskSpec>::QUEUE, "reports");
-    assert_eq!(<Ordinary as TaskSpec>::QUEUE, kxed::DEFAULT_TASK_QUEUE);
+    assert_eq!(
+        <Ordinary as TaskSpec>::QUEUE,
+        kxed::limits::DEFAULT_TASK_QUEUE
+    );
     assert_eq!(Urgent::__KXED_TASK_SHAPE, Ordinary::__KXED_TASK_SHAPE);
 }

@@ -161,7 +161,10 @@ fn run_isolated(
     let task_id = context.id();
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
-        let work = catch_handler_panic(runner.execute_normal(payload, context, result_limit));
+        let work = catch_handler_panic(
+            "task",
+            runner.execute_normal(payload, context, result_limit),
+        );
         let work = async {
             match &lease {
                 Some(lease) => lease.guard(work).await,

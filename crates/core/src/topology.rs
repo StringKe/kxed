@@ -1,5 +1,5 @@
 use std::fmt::{Debug, Formatter};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 type ClusteredHook = Box<dyn FnOnce() + Send>;
@@ -15,10 +15,68 @@ pub struct ProcessTopology {
 #[derive(Default)]
 struct Latch {
     clustered: AtomicBool,
+    process_local: AtomicU8,
     hooks: Mutex<Vec<ClusteredHook>>,
 }
 
+/// N>1 下默认拒绝启动的进程内实现面；运维经 `fabric.allow_process_local` 显式承认后才放行。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ProcessLocalSurface {
+    Session,
+    Cache,
+    RateLimit,
+    TaskStorage,
+    Search,
+}
+
+impl ProcessLocalSurface {
+    pub const ALL: [Self; 5] = [
+        Self::Session,
+        Self::Cache,
+        Self::RateLimit,
+        Self::TaskStorage,
+        Self::Search,
+    ];
+
+    /// 配置里的写法。
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Session => "session",
+            Self::Cache => "cache",
+            Self::RateLimit => "rate_limit",
+            Self::TaskStorage => "task_storage",
+            Self::Search => "search",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|surface| surface.name() == name)
+    }
+
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
 impl ProcessTopology {
+    /// 由 facade 按 `fabric.allow_process_local` 在启动前写入，之后只读。
+    pub fn allow_process_local(&self, surface: ProcessLocalSurface) {
+        self.latch
+            .process_local
+            .fetch_or(surface.bit(), Ordering::AcqRel);
+    }
+
+    /// 单进程恒为 true；集群下只有被显式承认的面返回 true。
+    pub fn allows_process_local(&self, surface: ProcessLocalSurface) -> bool {
+        !self.is_clustered()
+            || self.latch.process_local.load(Ordering::Acquire) & surface.bit() != 0
+    }
+
+    /// 是否被显式承认，与当前是否集群无关；进程内 store 在 latch 翻转前据此决定是否预先拒绝。
+    pub fn acknowledges_process_local(&self, surface: ProcessLocalSurface) -> bool {
+        self.latch.process_local.load(Ordering::Acquire) & surface.bit() != 0
+    }
+
     pub fn single_process() -> Self {
         Self::default()
     }
@@ -88,6 +146,21 @@ mod tests {
         topology.mark_clustered();
         assert!(observer.is_clustered());
         assert!(ProcessTopology::cluster().is_clustered());
+    }
+
+    #[test]
+    fn process_local_surfaces_need_acknowledgement_only_in_a_cluster() {
+        let topology = ProcessTopology::single_process();
+        assert!(topology.allows_process_local(ProcessLocalSurface::Session));
+        topology.mark_clustered();
+        assert!(!topology.allows_process_local(ProcessLocalSurface::Session));
+        topology.allow_process_local(ProcessLocalSurface::Session);
+        assert!(topology.allows_process_local(ProcessLocalSurface::Session));
+        assert!(!topology.allows_process_local(ProcessLocalSurface::Cache));
+        for surface in ProcessLocalSurface::ALL {
+            assert_eq!(ProcessLocalSurface::parse(surface.name()), Some(surface));
+        }
+        assert_eq!(ProcessLocalSurface::parse("sessions"), None);
     }
 
     #[test]

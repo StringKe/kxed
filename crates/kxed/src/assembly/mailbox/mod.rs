@@ -254,7 +254,7 @@ impl MailboxHandler for MailboxRouter {
         match self.ask.get(&envelope.kind) {
             Some(route) => {
                 let future = kxed_core::within_handler(|| (route.handler)(envelope));
-                Box::pin(kxed_core::within_handler_future(future))
+                Box::pin(kxed_core::within_handler_future("mailbox", future))
             }
             None => {
                 tracing::warn!(

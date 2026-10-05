@@ -123,7 +123,7 @@ impl MailboxRouter {
         match self.ask_parts.get(&parts.envelope().kind) {
             Some(route) => {
                 let future = kxed_core::within_handler(|| (route.handler)(parts));
-                Box::pin(kxed_core::within_handler_future(future))
+                Box::pin(kxed_core::within_handler_future("mailbox", future))
             }
             None => {
                 tracing::warn!(

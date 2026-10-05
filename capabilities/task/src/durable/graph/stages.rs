@@ -136,7 +136,7 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        let mapped = match catch_handler_panic(future).await {
+        let mapped = match catch_handler_panic("task", future).await {
             Ok(mapped) => mapped,
             Err(panic) => return Ok(Some(self.panicked(PanicStage::Map, &panic))),
         };
@@ -231,7 +231,7 @@ impl GraphExecution {
             GraphScope::Durable(self.clone()),
             self.envelope.result_limit,
         );
-        Ok(match catch_handler_panic(future).await {
+        Ok(match catch_handler_panic("task", future).await {
             Ok(Execution::Success(bytes)) => {
                 (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
             }

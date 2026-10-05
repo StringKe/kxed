@@ -111,6 +111,7 @@ pub(crate) fn mount_ws_routes(
                                         }
                                     };
                                     let invocation = kxed_core::within_handler_future(
+                                        "ws",
                                         kxed_core::audit::within_request(scope, invocation),
                                     );
                                     let writer_finished = tokio::select! {

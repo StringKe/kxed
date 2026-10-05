@@ -23,11 +23,12 @@ impl IntoResponse for AppErr {
             .retry_after_secs
             .or((self.status == StatusCode::SERVICE_UNAVAILABLE).then_some(1));
         let code = self.code.clone().map(AppErrCode);
-        let mut response = if self.code.is_none() && self.details.is_empty() {
-            (self.status, self.message).into_response()
-        } else {
-            json_response(self)
-        };
+        let mut response =
+            if self.code.is_none() && self.details.is_empty() && self.fields.is_empty() {
+                (self.status, self.message).into_response()
+            } else {
+                json_response(self)
+            };
         if let Some(secs) = retry_after {
             response
                 .headers_mut()
@@ -50,6 +51,18 @@ fn json_response(error: AppErr) -> Response {
         if !is_reserved_key(&key) {
             body.insert(key.into_owned(), Value::String(value));
         }
+    }
+    if !error.fields.is_empty() {
+        let mut fields = Map::new();
+        for (field, message) in error.fields {
+            if let Value::Array(messages) = fields
+                .entry(field)
+                .or_insert_with(|| Value::Array(Vec::new()))
+            {
+                messages.push(Value::String(message));
+            }
+        }
+        body.insert("fields".to_owned(), Value::Object(fields));
     }
     let mut response = Response::new(Body::from(Value::Object(body).to_string()));
     *response.status_mut() = error.status;

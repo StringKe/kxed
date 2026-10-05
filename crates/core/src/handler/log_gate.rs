@@ -13,24 +13,30 @@ struct Window {
 
 /// ENOSPC、EROFS 或依赖持续超时期间每个请求都会失败，逐条日志随请求量放大：同一类错误每个窗口只放行一条。
 /// key 是有限的错误类别，表不会无界增长。
-pub(super) struct LogGate<K> {
+pub(crate) struct LogGate<K> {
+    window: Duration,
     windows: Mutex<HashMap<K, Window>>,
 }
 
 impl<K: Eq + Hash> LogGate<K> {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
+        Self::with_window(WINDOW)
+    }
+
+    pub(crate) fn with_window(window: Duration) -> Self {
         Self {
+            window,
             windows: Mutex::new(HashMap::new()),
         }
     }
 
     /// 返回 `Some(窗口内省略的条数)` 表示本次应写日志。
-    pub(super) fn admit(&self, key: K, now: Instant) -> Option<u64> {
+    pub(crate) fn admit(&self, key: K, now: Instant) -> Option<u64> {
         let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
         let window = windows.entry(key).or_default();
         if window
             .logged_at
-            .is_some_and(|logged_at| now.saturating_duration_since(logged_at) < WINDOW)
+            .is_some_and(|logged_at| now.saturating_duration_since(logged_at) < self.window)
         {
             window.suppressed += 1;
             return None;

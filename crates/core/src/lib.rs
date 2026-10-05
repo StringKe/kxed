@@ -13,11 +13,13 @@ mod handler;
 mod http_limit;
 mod kind;
 pub mod plugin;
+mod push_error;
 mod request;
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 mod topology;
+pub mod trace;
 mod transport;
 mod wire;
 mod wire_shape;
@@ -26,20 +28,36 @@ mod wire_shape;
 pub use axum::http::StatusCode;
 pub use capability::ProcessCapabilities;
 pub use http_limit::HttpBodyLimit;
-pub use topology::ProcessTopology;
+pub use push_error::PushError;
+pub use topology::{ProcessLocalSurface, ProcessTopology};
+pub use trace::TraceContext;
+#[doc(hidden)]
+pub use transport::slow_poll::{
+    set_slow_poll_threshold, slow_poll_threshold, timed as timed_poll, DEFAULT_SLOW_POLL_THRESHOLD,
+    SLOW_POLL_METRIC,
+};
 
 pub use config::{
-    config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ConfigSources,
-    EnvironmentSource, ExposeSecret, Secret, SecretString,
+    check_sections, config_schema_error, section_checks, ConfigError, ConfigLoader,
+    ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, Secret,
+    SecretString, SectionCheck,
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
+#[cfg(feature = "validate")]
+#[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+pub use garde;
 pub use handler::{
     app_err_of, call_failure_status, AppCtx, AppErr, AppErrCode, Authenticated, CallFailure,
     CallRetry, FailureClass, Guard, Retried,
 };
+#[cfg(feature = "validate")]
+#[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+pub use handler::{validation_error, Valid, VALIDATION_FAILED};
 #[doc(hidden)]
-pub use kind::kind_of;
+pub use inventory as __inventory;
+#[doc(hidden)]
+pub use kind::{key_of, kind_of};
 pub use request::{
     canonical_path, forwarded_client, is_path_rule, DeadlineSetCookie, GuardName, GuardNameError,
     Identity, IdentityError, IdentitySet, IdentitySetError, PathPrefixTable, RequestContext,
@@ -54,7 +72,8 @@ pub use transport::{
 };
 pub use transport::{
     catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink,
-    ReadPumpExit, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
+    HttpDrainSignal, ReadPumpExit, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes,
+    RESERVED_HTTP_PATHS,
 };
 pub use wire::{Reject, Uid};
 #[doc(hidden)]

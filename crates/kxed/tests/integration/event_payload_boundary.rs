@@ -58,10 +58,11 @@ async fn assert_no_frame(stream: &mut tokio::net::TcpStream) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broadcast() {
     EVENT_HITS.store(0, Ordering::Release);
-    let exact = event_with_postcard_len(kxed::MAX_TCP_PAYLOAD);
-    let oversized = event_with_postcard_len(kxed::MAX_TCP_PAYLOAD + 1);
-    let emit_limit =
-        kxed::MAX_TCP_PAYLOAD - EVENT_ENVELOPE_HEAD - <BoundaryEvent as Event>::IDENTITY.len();
+    let exact = event_with_postcard_len(kxed::limits::MAX_TCP_PAYLOAD);
+    let oversized = event_with_postcard_len(kxed::limits::MAX_TCP_PAYLOAD + 1);
+    let emit_limit = kxed::limits::MAX_TCP_PAYLOAD
+        - EVENT_ENVELOPE_HEAD
+        - <BoundaryEvent as Event>::IDENTITY.len();
     let emit_exact = event_with_postcard_len(emit_limit);
     let emit_oversized = event_with_postcard_len(emit_limit + 1);
     let running = App::new()
@@ -96,7 +97,10 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
 
     app.push(Uid(Bytes::from_static(UID)), exact.clone())
         .expect("64KiB Event push");
-    assert_eq!(read_frame(&mut stream).await.len(), kxed::MAX_TCP_PAYLOAD);
+    assert_eq!(
+        read_frame(&mut stream).await.len(),
+        kxed::limits::MAX_TCP_PAYLOAD
+    );
     assert_eq!(
         app.push(Uid(Bytes::from_static(UID)), oversized.clone()),
         Err(Reject::TooLarge)
@@ -104,7 +108,10 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     assert_no_frame(&mut stream).await;
 
     app.broadcast(TOPIC, exact).expect("64KiB Event broadcast");
-    assert_eq!(read_frame(&mut stream).await.len(), kxed::MAX_TCP_PAYLOAD);
+    assert_eq!(
+        read_frame(&mut stream).await.len(),
+        kxed::limits::MAX_TCP_PAYLOAD
+    );
     assert_eq!(app.broadcast(TOPIC, oversized), Err(Reject::TooLarge));
     assert_no_frame(&mut stream).await;
 

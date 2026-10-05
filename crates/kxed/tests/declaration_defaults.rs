@@ -78,11 +78,11 @@ fn a_bare_task_declaration_takes_the_documented_defaults() {
     assert_eq!(<Minimal as TaskSpec>::MODE, kxed::TaskMode::Normal);
     assert_eq!(
         <Minimal as TaskSpec>::MAX_ENCODED_INPUT_BYTES,
-        kxed::DEFAULT_TASK_INPUT_BYTES
+        kxed::limits::DEFAULT_TASK_INPUT_BYTES
     );
     assert_eq!(
         <Minimal as TaskSpec>::MAX_ENCODED_RESULT_BYTES,
-        kxed::DEFAULT_TASK_RESULT_BYTES
+        kxed::limits::DEFAULT_TASK_RESULT_BYTES
     );
     assert_eq!(<Minimal as TaskSpec>::VERSION, 1);
     assert_eq!(

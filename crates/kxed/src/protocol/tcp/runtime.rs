@@ -219,7 +219,7 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
         biased;
         _ = wait_for_watch(&mut connection_close) => None,
         _ = wait_for_watch(&mut task_shutdown) => None,
-        result = kxed_core::within_handler_future(kxed_core::audit::within_request(
+        result = kxed_core::within_handler_future("tcp", kxed_core::audit::within_request(
             scope,
             async move { handler(socket, handler_ctx).await },
         )) => {

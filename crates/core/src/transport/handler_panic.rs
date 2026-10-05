@@ -44,8 +44,13 @@ pub fn within_handler<R>(run: impl FnOnce() -> R) -> R {
 }
 
 /// 逐次 poll 与析构都进入 handler 作用域；捕获 panic 的一方必须与 poll、drop 在同一线程。
-pub fn within_handler_future<F: Future>(future: F) -> impl Future<Output = F::Output> {
+/// `surface` 是慢 poll 计数的标签（`ws`、`tcp`、`task` 等）。
+pub fn within_handler_future<F: Future>(
+    surface: &'static str,
+    future: F,
+) -> impl Future<Output = F::Output> {
     HandlerFuture {
+        surface,
         future: Some(future),
     }
 }
@@ -53,6 +58,7 @@ pub fn within_handler_future<F: Future>(future: F) -> impl Future<Output = F::Ou
 pin_project_lite::pin_project! {
     /// 在 await 点被丢弃时用户状态的 `Drop` 也是 handler 代码，panic 原文同样不能经默认 hook 外泄。
     struct HandlerFuture<F> {
+        surface: &'static str,
         #[pin]
         future: Option<F>,
     }
@@ -69,13 +75,17 @@ impl<F: Future> Future for HandlerFuture<F> {
     type Output = F::Output;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
-        let mut future = self.project().future;
+        let this = self.project();
+        let surface = *this.surface;
+        let mut future = this.future;
         within_handler(|| {
-            let polled = future
-                .as_mut()
-                .as_pin_mut()
-                .expect("handler future polled after completion")
-                .poll(context);
+            let polled = super::slow_poll::timed(surface, || {
+                future
+                    .as_mut()
+                    .as_pin_mut()
+                    .expect("handler future polled after completion")
+                    .poll(context)
+            });
             if polled.is_ready() {
                 future.set(None);
             }
@@ -104,8 +114,11 @@ impl CaughtPanic {
 }
 
 /// 在 handler 作用域内执行 `future` 并在同一次 poll 中兜住 panic，供 capability 记入自己的 ERROR 日志。
-pub async fn catch_handler_panic<F: Future>(future: F) -> Result<F::Output, CaughtPanic> {
-    AssertUnwindSafe(within_handler_future(future))
+pub async fn catch_handler_panic<F: Future>(
+    surface: &'static str,
+    future: F,
+) -> Result<F::Output, CaughtPanic> {
+    AssertUnwindSafe(within_handler_future(surface, future))
         .catch_unwind()
         .await
         .map_err(|_| CaughtPanic::take())
@@ -177,7 +190,7 @@ mod tests {
     #[test]
     fn an_async_caught_panic_keeps_its_location_past_the_scoped_drop() {
         install_handler_panic_hook();
-        let mut caught = Box::pin(catch_handler_panic(async { panic!("caught") }));
+        let mut caught = Box::pin(catch_handler_panic("test", async { panic!("caught") }));
         let mut context = Context::from_waker(std::task::Waker::noop());
         let Poll::Ready(Err(caught)) = caught.as_mut().poll(&mut context) else {
             panic!("the panic is caught on the first poll");
@@ -190,7 +203,7 @@ mod tests {
     #[test]
     fn an_unwinding_drop_in_scope_keeps_the_recorded_location() {
         install_handler_panic_hook();
-        let mut future = Box::pin(within_handler_future(std::future::pending::<()>()));
+        let mut future = Box::pin(within_handler_future("test", std::future::pending::<()>()));
         let mut context = Context::from_waker(std::task::Waker::noop());
         assert!(future.as_mut().poll(&mut context).is_pending());
         let caught = catch_unwind(AssertUnwindSafe(move || {
@@ -214,7 +227,7 @@ mod tests {
     #[test]
     fn a_handler_future_dropped_at_an_await_point_drops_its_state_in_scope() {
         install_handler_panic_hook();
-        let mut future = Box::pin(within_handler_future(async {
+        let mut future = Box::pin(within_handler_future("test", async {
             let _state = PanicsOnDrop;
             std::future::pending::<()>().await;
         }));

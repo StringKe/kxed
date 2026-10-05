@@ -27,7 +27,16 @@ pub mod extract {
     #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
     pub use axum::extract::{multipart::MultipartError, Multipart};
     pub use axum::extract::{Json, Path, Query, State};
+    pub use axum::Form;
+    #[cfg(feature = "validate")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+    pub use kxed_core::Valid;
 }
+
+/// 请求校验规则的 derive 与类型；`#[derive(kxed::garde::Validate)]` 配合 [`extract::Valid`] 使用。
+#[cfg(feature = "validate")]
+#[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+pub use kxed_core::garde;
 
 #[cfg(test)]
 use axum::http::StatusCode;
@@ -145,12 +154,7 @@ pub use kxed_resident::{
     ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
     ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
     ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
-    ResidentSettingsError, IDLE_TIMEOUT_UNSET, MAX_RESIDENT_CALL_ATTEMPTS,
-    MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT,
-    MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
-    MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_ID_BYTES,
-    MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX,
-    MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
+    ResidentSettingsError,
 };
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};
@@ -165,9 +169,7 @@ pub use kxed_task::{
     TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode,
     TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
     TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
-    TaskStatusError, TaskSubmitError, Tasks, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_QUEUE,
-    DEFAULT_TASK_RESULT_BYTES, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
-    MAX_TASK_QUEUES,
+    TaskStatusError, TaskSubmitError, Tasks,
 };
 #[cfg(test)]
 use plugin::Plugin;
@@ -185,6 +187,7 @@ mod events;
 #[doc(hidden)]
 pub mod fuzz_entry;
 mod jobs;
+pub mod limits;
 mod log_window;
 pub mod logging;
 mod mailbox;
@@ -203,7 +206,6 @@ mod topic;
 
 pub use api::{AppErr, Result};
 pub use app::{App, Running, Supervised};
-pub use assembly::MAX_TCP_FRAME_LEN;
 pub use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
@@ -220,6 +222,8 @@ pub(crate) use events::{
     event_json_bytes, fanout_local, websocket_event_frame, UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS,
 };
 pub(crate) use jobs::check_kind_collision;
+#[allow(unused_imports)]
+pub(crate) use limits::*;
 #[cfg(test)]
 pub(crate) use mailbox::dispatch_error_from_ask;
 pub use mailbox::{
@@ -243,9 +247,9 @@ pub(crate) use protocol::{
 #[cfg(test)]
 pub(crate) use protocol::{new_connection, new_ws_connection};
 pub use protocol::{
-    Datagram, LengthPrefixTcpFramer, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws, WsExt,
-    WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    Datagram, LengthPrefixTcpFramer, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws, WsExt, WsFrame,
 };
+pub use runtime::RuntimeConfig;
 #[cfg(test)]
 pub(crate) use runtime::{
     boot_runtime, boot_runtime_with, TrackedChildTask, HTTP_OPERATIONS_CAPACITY,
@@ -259,13 +263,6 @@ pub(crate) use runtime::{
     UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
 };
 pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
-pub use runtime::{
-    RuntimeConfig, MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT,
-    MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
-    MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
-    MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
-    MIN_TASK_CRON_RESUME_FENCE,
-};
 pub(crate) use serialization::{event_postcard_bytes, postcard_encode};
 #[doc(hidden)]
 pub use serialization::{postcard_bytes, postcard_bytes_prefixed};

@@ -21,7 +21,7 @@ pub(crate) async fn invoke_event_on(
     let invocation = within_execution_origin(ExecutionOrigin::EventHandler, async move {
         as_actor(Actor::event(), (handler.call)(payload, app)).await
     });
-    match catch_handler_panic(invocation).await {
+    match catch_handler_panic("event", invocation).await {
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::DecodeRejected) => {
             metrics.record_decode_reject();

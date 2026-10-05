@@ -58,7 +58,7 @@ where
     if !activated {
         return None;
     }
-    let mut future = Box::pin(catch_handler_panic(future));
+    let mut future = Box::pin(catch_handler_panic("plugin", future));
     let first = poll_fn(|context| {
         Poll::Ready(match future.as_mut().poll(context) {
             Poll::Pending => None,
@@ -89,7 +89,7 @@ pub(crate) async fn run_work<F>(future: F) -> Option<String>
 where
     F: Future<Output = PluginResult> + Send + 'static,
 {
-    let result = catch_handler_panic(future).await;
+    let result = catch_handler_panic("plugin", future).await;
     task_failure(&result, true, false)
 }
 

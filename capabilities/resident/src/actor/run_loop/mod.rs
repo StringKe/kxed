@@ -160,7 +160,7 @@ fn ownership_lost(shutdown: &ShutdownSignal) -> DeactivateReason {
 async fn run_tick<R: Resident>(resident: &mut R, ctx: &ResidentCtx, metrics: &ResidentMetrics) {
     let _timer = metrics.start_tick();
     let namespace = R::NAMESPACE;
-    match catch_handler_panic(async { R::tick(resident, ctx).await }).await {
+    match catch_handler_panic("resident", async { R::tick(resident, ctx).await }).await {
         Ok(Ok(())) => metrics.record_tick(false),
         Ok(Err(_business)) => {
             metrics.record_tick(true);

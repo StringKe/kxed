@@ -48,7 +48,7 @@ fn prefixed_encoding_keeps_codec_and_size_rejections_distinct() {
         Err(Reject::Encode)
     );
     assert_eq!(
-        kxed::postcard_bytes_prefixed(&1_u8, &vec![0; kxed::MAX_TCP_PAYLOAD]),
+        kxed::postcard_bytes_prefixed(&1_u8, &vec![0; kxed::limits::MAX_TCP_PAYLOAD]),
         Err(Reject::TooLarge)
     );
 }

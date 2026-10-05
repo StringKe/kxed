@@ -1509,6 +1509,7 @@ dependencies = [
  "humantime",
  "inventory",
  "libc",
+ "metrics",
  "parking_lot",
  "percent-encoding",
  "pin-project-lite",
