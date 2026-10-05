@@ -12,19 +12,22 @@ async fn frames_queued_before_the_handler_returns_are_drained_in_order() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(|socket: Tcp, _ctx: ConnCtx| async move {
-            for seq in 0..FRAMES {
-                socket.send_bytes(Bytes::copy_from_slice(&seq.to_le_bytes()))?;
-            }
-            Ok(())
-        })
+        .tcp(
+            "main",
+            TcpService::new(|socket: Tcp| async move {
+                for seq in 0..FRAMES {
+                    socket.send_bytes(Bytes::copy_from_slice(&seq.to_le_bytes()))?;
+                }
+                Ok(())
+            }),
+        )
         .start()
         .await
         .expect("start drain app");
-    let mut client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
-        .await
-        .expect("TCP connect");
+    let mut client =
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
+            .await
+            .expect("TCP connect");
     let mut received = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), client.read_to_end(&mut received))
         .await
@@ -51,25 +54,29 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(move |socket: Tcp, _ctx: ConnCtx| {
-            let returned_tx = returned_tx.clone();
-            async move {
-                let payload = Bytes::from(vec![0_u8; 64 * 1024]);
-                let mut stalled = tokio::time::Instant::now();
-                while stalled.elapsed() < Duration::from_millis(300) {
-                    match socket.send_bytes(payload.clone()) {
-                        Ok(()) => stalled = tokio::time::Instant::now(),
-                        Err(Reject::Busy) => tokio::time::sleep(Duration::from_millis(10)).await,
-                        Err(reject) => return Err(AppErr::from(reject)),
+        .tcp(
+            "main",
+            TcpService::new(move |socket: Tcp| {
+                let returned_tx = returned_tx.clone();
+                async move {
+                    let payload = Bytes::from(vec![0_u8; 64 * 1024]);
+                    let mut stalled = tokio::time::Instant::now();
+                    while stalled.elapsed() < Duration::from_millis(300) {
+                        match socket.send_bytes(payload.clone()) {
+                            Ok(()) => stalled = tokio::time::Instant::now(),
+                            Err(Reject::Busy) => {
+                                tokio::time::sleep(Duration::from_millis(10)).await
+                            }
+                            Err(reject) => return Err(AppErr::from(reject)),
+                        }
                     }
+                    if let Some(sender) = returned_tx.lock().unwrap().take() {
+                        let _ = sender.send(tokio::time::Instant::now());
+                    }
+                    Ok(())
                 }
-                if let Some(sender) = returned_tx.lock().unwrap().take() {
-                    let _ = sender.send(tokio::time::Instant::now());
-                }
-                Ok(())
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("start stalled peer app");
@@ -79,7 +86,7 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
         .set_recv_buffer_size(4096)
         .expect("small receive buffer");
     let _client = socket
-        .connect(running.tcp.expect("TCP listener"))
+        .connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP connect");
     let returned = tokio::time::timeout(Duration::from_secs(10), returned_rx)

@@ -1,12 +1,14 @@
 mod compression;
 mod h2;
 mod http;
+mod listeners;
 mod tls;
 
 #[cfg(feature = "compression")]
 pub(crate) use compression::CompressionLevel;
 pub(crate) use compression::CompressionSettings;
 pub(crate) use h2::H2Settings;
+pub(crate) use listeners::{validate_name as validate_listener_name, ListenerBinds};
 pub(crate) use tls::TlsSettings;
 
 use super::limits::{
@@ -17,6 +19,8 @@ use super::limits::{
 use super::tasks::TasksSection;
 use super::{config_error, ConfigError, ConfigSection, EnabledSection};
 use http::HttpListenerSection;
+use listeners::NamedBindSection;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -24,8 +28,8 @@ use std::time::Duration;
 pub(crate) struct ServerBindings {
     pub(crate) http: SocketAddr,
     pub(crate) websocket: Option<SocketAddr>,
-    pub(crate) tcp: SocketAddr,
-    pub(crate) udp: SocketAddr,
+    pub(crate) tcp: ListenerBinds,
+    pub(crate) udp: ListenerBinds,
     pub(crate) management: Option<SocketAddr>,
     pub(crate) limits: TransportLimits,
     pub(crate) serve: HttpServeConfig,
@@ -60,6 +64,8 @@ pub(crate) struct ServerSection {
 #[derive(serde::Deserialize)]
 struct TcpListenerSection {
     bind: String,
+    #[serde(default)]
+    listeners: BTreeMap<String, NamedBindSection>,
     #[serde(with = "humantime_serde")]
     first_frame_timeout: Duration,
     #[serde(with = "humantime_serde")]
@@ -69,6 +75,8 @@ struct TcpListenerSection {
 #[derive(serde::Deserialize)]
 struct UdpListenerSection {
     bind: String,
+    #[serde(default)]
+    listeners: BTreeMap<String, NamedBindSection>,
     #[serde(with = "humantime_serde")]
     idle_timeout: Duration,
     max_bindings: usize,
@@ -104,11 +112,13 @@ impl ConfigSection for ServerSection {
             "websocket": { "bind": null, "read_idle_timeout": "60s" },
             "tcp": {
                 "bind": "127.0.0.1:9443",
+                "listeners": {},
                 "first_frame_timeout": "10s",
                 "read_idle_timeout": "5m"
             },
             "udp": {
                 "bind": "127.0.0.1:9444",
+                "listeners": {},
                 "idle_timeout": "30s",
                 "max_bindings": DEFAULT_UDP_BINDINGS
             },
@@ -195,8 +205,8 @@ impl TryFrom<&ServerSection> for ServerBindings {
                 "server.websocket.bind",
                 config.websocket.bind.as_deref(),
             )?,
-            tcp: config_addr("server.tcp.bind", &config.tcp.bind)?,
-            udp: config_addr("server.udp.bind", &config.udp.bind)?,
+            tcp: ListenerBinds::parse("tcp", &config.tcp.bind, &config.tcp.listeners)?,
+            udp: ListenerBinds::parse("udp", &config.udp.bind, &config.udp.listeners)?,
             management: optional_config_addr(
                 "server.management.bind",
                 config.management.bind.as_deref(),

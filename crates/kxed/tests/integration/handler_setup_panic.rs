@@ -109,30 +109,34 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .ws("/socket", |_socket, _ctx| {
+        .ws("/socket", |_socket: Ws| {
             setup_fuse("websocket");
             async { Ok::<(), AppErr>(()) }
         })
-        .on_tcp(|_socket, _ctx| {
-            setup_fuse("tcp");
-            async { Ok::<(), AppErr>(()) }
-        })
-        .on_udp(|datagram, ctx| {
-            if datagram.bytes.is_empty() {
-                setup_fuse("udp");
-            }
-            async move {
-                ctx.reply_bytes(datagram.bytes)?;
-                Ok(())
-            }
-        })
+        .tcp(
+            "main",
+            TcpService::new(|_socket: Tcp| {
+                setup_fuse("tcp");
+                async { Ok::<(), AppErr>(()) }
+            }),
+        )
+        .udp(
+            "main",
+            UdpService::new(|datagram: Udp| {
+                if datagram.bytes().is_empty() {
+                    setup_fuse("udp");
+                }
+                async move {
+                    datagram.reply_bytes(datagram.bytes().clone())?;
+                    Ok(())
+                }
+            }),
+        )
         .start()
         .await
         .expect("start");
 
-    let udp_target = running.udp.expect("UDP listener");
+    let udp_target = running.udp_addr("main").expect("UDP listener");
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP client");
@@ -148,7 +152,7 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
         .expect("echo");
 
     drop(
-        tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
             .await
             .expect("TCP connect"),
     );

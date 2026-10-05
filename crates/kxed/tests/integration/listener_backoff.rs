@@ -73,21 +73,23 @@ async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp({
-            let accepted = accepted.clone();
-            move |_socket: Tcp, _ctx: ConnCtx| {
+        .tcp(
+            "main",
+            TcpService::new({
                 let accepted = accepted.clone();
-                async move {
-                    accepted.fetch_add(1, Ordering::AcqRel);
-                    std::future::pending::<Result<(), AppErr>>().await
+                move |_socket: Tcp| {
+                    let accepted = accepted.clone();
+                    async move {
+                        accepted.fetch_add(1, Ordering::AcqRel);
+                        std::future::pending::<Result<(), AppErr>>().await
+                    }
                 }
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("start TCP app");
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
     let mut exhausted = Exhausted::new();
     exhausted.held.pop();
     let starved = tokio::net::TcpStream::connect(tcp)

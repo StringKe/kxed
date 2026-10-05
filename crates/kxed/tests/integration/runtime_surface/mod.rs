@@ -14,7 +14,9 @@ mod ws_read_ahead;
 
 use futures_util::StreamExt;
 use helpers::*;
+use kxed::limits::{MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD};
 use kxed::prelude::*;
+use kxed::{BytesMut, ConfigRepository, RequestContext, TaskService};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -141,7 +143,7 @@ async fn with_context(_ctx: AppCtx) -> &'static str {
     "context-ok"
 }
 
-async fn websocket(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
     socket.bind(Uid(Bytes::from_static(WS_UID)))?;
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::from_static(&[0xff, 0x00]))?;
@@ -149,7 +151,7 @@ async fn websocket(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     socket.bind(Uid(Bytes::from_static(TCP_UID)))?;
     socket.send(Notice { value: 2 })?;
     socket.send_bytes(Bytes::new())?;
@@ -157,10 +159,10 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    if packet.bytes == Bytes::from_static(b"limit") {
-        let raw = ctx.reply_bytes(Bytes::from(vec![0_u8; 65_537]));
-        let event = ctx.reply(BigNotice {
+async fn udp(packet: Udp) -> Result<(), AppErr> {
+    if packet.bytes() == &Bytes::from_static(b"limit") {
+        let raw = packet.reply_bytes(Bytes::from(vec![0_u8; 65_537]));
+        let event = packet.reply(BigNotice {
             payload: vec![0_u8; 65_537],
         });
         let marker = if raw == Err(Reject::TooLarge) && event == Err(Reject::TooLarge) {
@@ -168,15 +170,15 @@ async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
         } else {
             Bytes::from_static(b"wrong")
         };
-        ctx.reply_bytes(marker)?;
+        packet.reply_bytes(marker)?;
         return Ok(());
     }
-    ctx.bind(Uid(Bytes::from_static(UDP_UID)))?;
-    ctx.reply(Notice { value: 3 })?;
+    packet.bind(Uid(Bytes::from_static(UDP_UID)))?;
+    packet.reply(Notice { value: 3 })?;
     Ok(())
 }
 
-async fn saturated_udp(_packet: Datagram, _ctx: UdpCtx) -> Result<(), AppErr> {
+async fn saturated_udp(_packet: Udp) -> Result<(), AppErr> {
     UDP_HANDLER_HITS.fetch_add(1, Ordering::AcqRel);
     while !UDP_HANDLER_RELEASE.load(Ordering::Acquire) {
         tokio::task::yield_now().await;
@@ -184,65 +186,46 @@ async fn saturated_udp(_packet: Datagram, _ctx: UdpCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn udp_payload_boundary(_packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    ctx.bind(Uid(Bytes::from_static(UDP_BOUNDARY_UID)))?;
-    let oversized = ctx.reply_bytes(Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1]));
+async fn udp_payload_boundary(packet: Udp) -> Result<(), AppErr> {
+    packet.bind(Uid(Bytes::from_static(UDP_BOUNDARY_UID)))?;
+    let oversized = packet.reply_bytes(Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1]));
     let marker = if oversized == Err(Reject::TooLarge) {
         Bytes::from_static(b"ok")
     } else {
         Bytes::from_static(b"bad")
     };
-    ctx.reply_bytes(marker)?;
-    ctx.reply_bytes(Bytes::from(vec![7_u8; MAX_UDP_PAYLOAD]))?;
+    packet.reply_bytes(marker)?;
+    packet.reply_bytes(Bytes::from(vec![7_u8; MAX_UDP_PAYLOAD]))?;
     Ok(())
 }
 
 /// 未绑定来源收到 10 字节：回复累计不超过 30 字节，第 31 字节起计入反放大拒绝。
-async fn udp_amplification(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    if packet.bytes.as_ref() == b"bind-first" {
-        ctx.bind(Uid(Bytes::from_static(UDP_AMPLIFICATION_UID)))?;
-        ctx.reply_bytes(Bytes::from(vec![9_u8; MAX_UDP_PAYLOAD]))?;
+async fn udp_amplification(packet: Udp) -> Result<(), AppErr> {
+    if packet.bytes().as_ref() == b"bind-first" {
+        packet.bind(Uid(Bytes::from_static(UDP_AMPLIFICATION_UID)))?;
+        packet.reply_bytes(Bytes::from(vec![9_u8; MAX_UDP_PAYLOAD]))?;
         return Ok(());
     }
-    if ctx.reply_bytes(Bytes::from(vec![1_u8; 31])) != Err(Reject::TooLarge) {
+    if packet.reply_bytes(Bytes::from(vec![1_u8; 31])) != Err(Reject::TooLarge) {
         return Ok(());
     }
-    ctx.reply_bytes(Bytes::from(vec![2_u8; 30]))?;
+    packet.reply_bytes(Bytes::from(vec![2_u8; 30]))?;
     Ok(())
 }
 
-async fn panicking_tcp(_socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
-    ctx.bind(Uid(Bytes::from_static(PANIC_UID)))?;
+async fn panicking_tcp(socket: Tcp) -> Result<(), AppErr> {
+    socket.bind(Uid(Bytes::from_static(PANIC_UID)))?;
     panic!("intentional TCP handler panic")
 }
 
-#[derive(Clone, Copy)]
-struct BigEndianTcpFramer;
+/// 大端 `u32` 长度前缀；写端拒绝 `[0xee]`，用来验证 codec 编码失败的处置。
+struct BigEndianCodec;
 
-impl TcpFramer for BigEndianTcpFramer {
-    fn max_frame_len(&self) -> usize {
-        MAX_TCP_PAYLOAD + 4
-    }
+impl kxed::codec::Decoder for BigEndianCodec {
+    type Item = BytesMut;
+    type Error = AppErr;
 
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        Box::new(*self)
-    }
-
-    fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {
-        if payload == [0xee] {
-            return Err(AppErr::new(
-                kxed::axum::http::StatusCode::BAD_REQUEST,
-                "intentional custom encoder rejection",
-            ));
-        }
-        destination.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-        destination.extend_from_slice(payload);
-        Ok(())
-    }
-}
-
-impl TcpDecoder for BigEndianTcpFramer {
-    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<BytesMut>, AppErr> {
         if source.len() < 4 {
             return Ok(None);
         }
@@ -257,11 +240,27 @@ impl TcpDecoder for BigEndianTcpFramer {
             return Ok(None);
         }
         let _ = source.split_to(4);
-        Ok(Some(source.split_to(payload_len).freeze()))
+        Ok(Some(source.split_to(payload_len)))
     }
 }
 
-async fn custom_framed_tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+impl kxed::codec::Encoder<Bytes> for BigEndianCodec {
+    type Error = AppErr;
+
+    fn encode(&mut self, payload: Bytes, destination: &mut BytesMut) -> Result<(), AppErr> {
+        if payload.as_ref() == [0xee] {
+            return Err(AppErr::new(
+                kxed::axum::http::StatusCode::BAD_REQUEST,
+                "intentional custom encoder rejection",
+            ));
+        }
+        destination.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        destination.extend_from_slice(&payload);
+        Ok(())
+    }
+}
+
+async fn custom_framed_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     socket.send(Notice { value: 77 })?;
     while let Some(frame) = socket.recv().await? {
         if frame == Bytes::from_static(b"writer-error") {

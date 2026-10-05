@@ -29,9 +29,9 @@ pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
 #[cfg(feature = "compression")]
 pub(crate) use config::CompressionLevel;
 pub(crate) use config::{
-    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, wait_for_watch,
-    CompressionSettings, H2Settings, HttpServeConfig, ShutdownSignals, StaticMount, TlsSettings,
-    TransportLimits,
+    validate_listener_name, validate_task_concurrency, validate_task_settings,
+    validate_udp_idle_timeout, wait_for_watch, CompressionSettings, H2Settings, HttpServeConfig,
+    ListenerBinds, ShutdownSignals, StaticMount, TlsSettings, TransportLimits,
 };
 pub use config::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT,
@@ -56,7 +56,7 @@ pub(crate) use public_config::RuntimeConfigParts;
 #[cfg(test)]
 pub(crate) use types::TrackedChildTask;
 pub(crate) use types::{
-    ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT,
+    ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsRoute, APP_SLOT,
     UDP_HANDLER_CAPACITY,
 };
 pub(crate) use udp::bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};

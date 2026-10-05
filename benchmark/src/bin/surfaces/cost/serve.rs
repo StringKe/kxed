@@ -4,7 +4,7 @@ use kxed::axum::extract::ws::WebSocketUpgrade;
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
 use kxed::serde_json::json;
-use kxed::{App, AppErr, ConnCtx, Ws};
+use kxed::{App, AppErr, Ws};
 use std::time::Instant;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
@@ -74,7 +74,7 @@ async fn usage() -> String {
 }
 
 /// 测量端直接丢弃连接而不发 close 帧，与 axum 对照一致按连接结束处理。
-async fn hold_kxed(mut ws: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn hold_kxed(mut ws: Ws) -> Result<(), AppErr> {
     while let Ok(Some(_)) = ws.recv().await {}
     Ok(())
 }

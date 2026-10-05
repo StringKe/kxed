@@ -33,12 +33,12 @@ fn prefix(id: &str) -> &str {
     &id[..17]
 }
 
-async fn tcp_request_id(_socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
-    let id = ctx
+async fn tcp_request_id(socket: Tcp) -> Result<(), AppErr> {
+    let id = socket
         .request_context()
         .map(|request| request.request_id().to_owned())
         .unwrap_or_default();
-    ctx.send_bytes(Bytes::from(id))?;
+    socket.send_bytes(Bytes::from(id))?;
     Ok(())
 }
 
@@ -48,7 +48,7 @@ async fn start() -> Running {
         .routes(|router| {
             router.get("/id", || async { "id" });
         })
-        .on_tcp(tcp_request_id)
+        .tcp("main", TcpService::new(tcp_request_id))
         .start()
         .await
         .expect("start")
@@ -59,7 +59,7 @@ async fn generated_request_ids_carry_a_per_process_prefix() {
     let first_app = start().await;
     let first = request_id(&http_get(first_app.http, "/id", "").await);
     let second = request_id(&http_get(first_app.http, "/id", "").await);
-    let mut tcp = tokio::net::TcpStream::connect(first_app.tcp.unwrap())
+    let mut tcp = tokio::net::TcpStream::connect(first_app.tcp_addr("main").unwrap())
         .await
         .unwrap();
     let mut frame = Vec::new();

@@ -1,11 +1,22 @@
 use super::TransportState;
 use crate::Runtime;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 /// 就绪时写一条带版本与全部监听地址的 info，跨副本排障时据此确认每个进程跑的是哪个版本、开了哪些端口。
 pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
     let bound =
         |addr: Option<SocketAddr>| addr.map_or_else(|| "off".to_owned(), |addr| addr.to_string());
+    let named = |listeners: &BTreeMap<String, SocketAddr>| {
+        if listeners.is_empty() {
+            return "off".to_owned();
+        }
+        let entries: Vec<String> = listeners
+            .iter()
+            .map(|(name, addr)| format!("{name}={addr}"))
+            .collect();
+        entries.join(",")
+    };
     tracing::info!(
         target: "kxed::runtime",
         kxed_version = crate::runtime::metrics::build_info::KXED_VERSION,
@@ -13,8 +24,8 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
         node = %runtime.fabric.local_id().hex(),
         http = %addresses.http,
         websocket = %bound(addresses.ws),
-        tcp = %bound(addresses.tcp),
-        udp = %bound(addresses.udp),
+        tcp = %named(&addresses.tcp),
+        udp = %named(&addresses.udp),
         management = %bound(addresses.management),
         "kxed ready"
     );

@@ -1,8 +1,8 @@
 use crate::protocol::connection::log_protocol_error;
 use crate::runtime::UdpDropReason;
 use crate::{
-    wait_for_watch, AppErr, Datagram, DatagramReceiver, QueuedDatagram, Runtime, UdpCtx, UdpFn,
-    MAX_UDP_PAYLOAD, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+    wait_for_watch, AppErr, DatagramReceiver, QueuedDatagram, Runtime, Udp, UdpFn, MAX_UDP_PAYLOAD,
+    UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
 };
 use bytes::Bytes;
 use futures_util::stream::FuturesUnordered;
@@ -99,7 +99,8 @@ impl Drop for UdpCleanup {
 
 pub(crate) fn spawn_udp_receive(
     socket: Arc<tokio::net::UdpSocket>,
-    handler: Option<UdpFn>,
+    listener: u16,
+    handler: UdpFn,
     runtime: Arc<Runtime>,
 ) -> JoinHandle<()> {
     let mut shutdown = runtime.shutdown_tx.subscribe();
@@ -139,20 +140,14 @@ pub(crate) fn spawn_udp_receive(
                         runtime.udp_inbound.record_drop(UdpDropReason::TooLarge);
                         continue;
                     }
-                    runtime.touch_udp(src);
-                    let Some(handler) = handler.clone() else {
-                        continue;
-                    };
+                    runtime.touch_udp(listener, src);
                     if handlers.len() >= UDP_HANDLER_CAPACITY {
                         runtime.udp_inbound.record_drop(UdpDropReason::HandlerCapacity);
                         continue;
                     }
-                    let ctx = UdpCtx::new(&runtime, src, length);
-                    let datagram = Datagram {
-                        src,
-                        bytes: Bytes::copy_from_slice(&buffer[..length]),
-                    };
-                    handlers.push(run_udp_handler(handler, datagram, ctx));
+                    let bytes = Bytes::copy_from_slice(&buffer[..length]);
+                    let datagram = Udp::new(&runtime, listener, src, bytes);
+                    handlers.push(run_udp_handler(handler.clone(), datagram));
                     runtime.udp_inbound.set_in_flight(handlers.len());
                 }
             };
@@ -177,10 +172,10 @@ enum UdpHandlerOutcome {
     Panicked,
 }
 
-async fn run_udp_handler(handler: UdpFn, datagram: Datagram, ctx: UdpCtx) -> UdpHandlerOutcome {
+async fn run_udp_handler(handler: UdpFn, datagram: Udp) -> UdpHandlerOutcome {
     // handler 在 `async move` 之前的同步段也是用户代码，推迟到首次 poll 才能落进作用域与 catch_unwind。
     let future = AssertUnwindSafe(kxed_core::within_handler_future("udp", async move {
-        handler(datagram, ctx).await
+        handler(datagram).await
     }));
     match futures_util::FutureExt::catch_unwind(future).await {
         Ok(result) => UdpHandlerOutcome::Finished(result),

@@ -14,7 +14,6 @@ use crate::{
     EventService, FabricHandle, NodeCapabilities, PresenceRuntime, TopicFanout,
     PROCESS_OUTBOUND_BYTE_CAPACITY,
 };
-use arc_swap::ArcSwapOption;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
@@ -114,7 +113,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         completed_child_tasks: std::sync::atomic::AtomicUsize::new(0),
         next_child_task: std::sync::atomic::AtomicU64::new(1),
         udp_bindings: UdpBindingRegistry::new(limits.udp_max_bindings),
-        udp_out: ArcSwapOption::empty(),
+        udp_out: parking_lot::RwLock::new(Vec::new()),
         udp_reply_amplification: std::sync::atomic::AtomicU64::new(0),
         metrics_override: settings.metrics_override,
         remote_task_rejects: parts.remote_task_rejects,

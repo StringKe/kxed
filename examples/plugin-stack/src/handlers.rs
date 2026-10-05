@@ -1,6 +1,7 @@
 use crate::{logged, AppConfig};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
+use kxed::ConfigRepository;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
 use kxed_plugin_cache::{Cache, CacheError};

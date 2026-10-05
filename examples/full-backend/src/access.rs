@@ -8,6 +8,7 @@ use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::ConfigError;
+use kxed::{RequestContext, SecretString};
 
 pub(super) const ISSUER: &str = "kxed-full-backend";
 pub(super) const AUDIENCE: &str = "kxed-full-backend";

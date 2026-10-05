@@ -4,6 +4,7 @@
 mod remote_caller;
 
 use kxed::prelude::*;
+use kxed::DeactivateReason;
 use kxed::ResidentService;
 use remote_caller::RemoteCaller;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -114,16 +115,18 @@ async fn start(phases: &[Phase]) -> Running {
             });
         });
     if phases.contains(&Phase::Udp) {
-        app = app.udp_bind(any).on_udp(|_packet, _ctx| async move {
+        let service = UdpService::new(|_packet: Udp| async move {
             enter(Phase::Udp);
             std::future::pending::<Result<(), AppErr>>().await
         });
+        app = app.udp("main", service.bind(any));
     }
     if phases.contains(&Phase::Tcp) {
-        app = app.tcp_bind(any).on_tcp(|_socket, _ctx| async move {
+        let service = TcpService::new(|_socket: Tcp| async move {
             enter(Phase::Tcp);
             std::future::pending::<Result<(), AppErr>>().await
         });
+        app = app.tcp("main", service.bind(any));
     }
     app.start().await.expect("start")
 }
@@ -161,7 +164,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
             Some(Held::Connection(client))
         }
         Phase::Udp => {
-            let target = running.udp.expect("UDP listener");
+            let target = running.udp_addr("main").expect("UDP listener");
             let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
             for _ in 0..250 {
                 if ENTERED[phase as usize].load(Ordering::Acquire) != before {
@@ -173,7 +176,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
             None
         }
         Phase::Tcp => Some(Held::Connection(
-            TcpStream::connect(running.tcp.expect("TCP listener"))
+            TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
                 .await
                 .unwrap(),
         )),

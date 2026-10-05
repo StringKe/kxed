@@ -3,6 +3,7 @@ use crate::submission::with_client_key;
 use kxed::axum::http::{HeaderMap, StatusCode};
 use kxed::prelude::*;
 use kxed::{CancelOutcome, TaskId, TaskStatus};
+use kxed::{TaskHandle, TaskService};
 use std::str::FromStr;
 use std::time::Duration;
 

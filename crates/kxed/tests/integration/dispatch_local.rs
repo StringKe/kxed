@@ -63,8 +63,6 @@ async fn dispatch_local_ask() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("start");

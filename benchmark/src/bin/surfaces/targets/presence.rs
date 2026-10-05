@@ -1,7 +1,7 @@
 use super::support::{connect, payload, read_frame, runtime_config, text, write_frame, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use bytes::Bytes;
-use kxed::{event, App, AppErr, ConnCtx, PushError, Reject, Tcp, Uid};
+use kxed::{event, App, AppCtx, AppCtxPush, AppErr, PushError, Reject, Tcp, TcpService, Uid};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -19,7 +19,7 @@ struct SurfacePush {
     payload: Vec<u8>,
 }
 
-/// 每条客户端持有两条业务 TCP 连接：target 绑定独占 uid，trigger 发帧让服务端经 `ConnCtx::push` 按 uid 查路由并投递到 target。
+/// 每条客户端持有两条业务 TCP 连接：target 绑定独占 uid，trigger 发帧让服务端经 `push` 按 uid 查路由并投递到 target。
 /// 一次操作从 trigger 发帧起到 target 收到同序号事件为止，覆盖 presence 路由查找、事件编码与目标连接写队列。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
     if mode != "kxed" {
@@ -27,12 +27,12 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     }
     let running = App::new()
         .runtime_config(runtime_config(&[])?)
-        .on_tcp(serve)
+        .tcp("main", TcpService::new(serve))
         .start()
         .await
         .map_err(text)?;
     let addr = running
-        .tcp_addr()
+        .tcp_addr("main")
         .ok_or("business TCP listener is disabled")?;
     let serial = Arc::new(AtomicU64::new(0));
     let open = move || -> OpenFuture {
@@ -45,7 +45,8 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     ))
 }
 
-async fn serve(mut tcp: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
+async fn serve(mut tcp: Tcp) -> Result<(), AppErr> {
+    let ctx = tcp.app().clone();
     while let Some(frame) = tcp.recv().await? {
         let reply = match frame.first() {
             Some(&BIND) => match tcp.bind(Uid(frame.slice(1..))) {
@@ -63,7 +64,7 @@ async fn serve(mut tcp: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
 }
 
 /// push 帧体为 1 字节 uid 长度、uid、事件 payload；应答 1 字节状态，其他拒绝附带原因文本。
-async fn push(ctx: &ConnCtx, body: Bytes) -> Bytes {
+async fn push(ctx: &AppCtx, body: Bytes) -> Bytes {
     let Some(&len) = body.first() else {
         return Bytes::from_static(b"\x02empty push frame");
     };

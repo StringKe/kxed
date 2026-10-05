@@ -148,36 +148,40 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/explode", || async { explode(true) });
         })
-        .ws("/panic", |_socket, _ctx| async move {
+        .ws("/panic", |_socket: Ws| async move {
             explode(true);
             Ok(())
         })
-        .ws("/socket", |mut socket, _ctx| async move {
+        .ws("/socket", |mut socket: Ws| async move {
             while socket.recv().await?.is_some() {}
             Ok(())
         })
-        .on_tcp(|mut socket, _ctx| async move {
-            while socket.recv().await?.is_some() {}
-            Ok(())
-        })
-        .on_udp(|datagram, _ctx| async move {
-            match datagram.bytes.as_ref() {
-                b"client" => Err(AppErr::new(
-                    kxed::axum::http::StatusCode::BAD_REQUEST,
-                    "client",
-                )),
-                b"internal" => Err(AppErr::internal("internal")),
-                _ => {
-                    explode(true);
-                    Ok(())
+        .tcp(
+            "main",
+            TcpService::new(|mut socket: Tcp| async move {
+                while socket.recv().await?.is_some() {}
+                Ok(())
+            }),
+        )
+        .udp(
+            "main",
+            UdpService::new(|datagram: Udp| async move {
+                match datagram.bytes().as_ref() {
+                    b"client" => Err(AppErr::new(
+                        kxed::axum::http::StatusCode::BAD_REQUEST,
+                        "client",
+                    )),
+                    b"internal" => Err(AppErr::internal("internal")),
+                    _ => {
+                        explode(true);
+                        Ok(())
+                    }
                 }
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("start level probe");
@@ -203,17 +207,17 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
     )
     .await;
 
-    let mut tcp = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
+    let mut tcp = tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP connection");
     tcp.write_all(&[0xff; 8]).await.expect("oversized prefix");
-    let tcp_decode = wait_for(&events, &[("handler", "framer"), ("lifecycle", "decode")]).await;
+    let tcp_decode = wait_for(&events, &[("handler", "codec"), ("lifecycle", "decode")]).await;
     let tcp_finished = wait_for(&events, &[("protocol", "tcp"), ("lifecycle", "finished")]).await;
 
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP client");
-    let target = running.udp.expect("UDP listener");
+    let target = running.udp_addr("main").expect("UDP listener");
     for payload in [&b"client"[..], b"internal", b"panic"] {
         udp.send_to(payload, target).await.expect("UDP probe");
     }

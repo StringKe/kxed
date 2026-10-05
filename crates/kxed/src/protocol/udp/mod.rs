@@ -2,11 +2,6 @@ mod runtime;
 
 pub(crate) use runtime::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 
-pub struct Datagram {
-    pub src: SocketAddr,
-    pub bytes: Bytes,
-}
-
 /// kxed 在常规 IPv4 和 IPv6 部署中接受的最大 UDP payload。
 pub const MAX_UDP_PAYLOAD: usize = 65_507;
 
@@ -14,25 +9,77 @@ pub const MAX_UDP_PAYLOAD: usize = 65_507;
 /// UDP 来源地址可以伪造，不设上限时服务端会被当成反射放大器。
 const UNBOUND_REPLY_FACTOR: usize = 3;
 
-/// 回复只发往本数据报的来源；来源经 `bind` 视为已认证之前，回复总量受反放大预算约束。
-#[derive(Clone)]
-pub struct UdpCtx {
-    pub(crate) runtime: Weak<Runtime>,
-    pub(crate) src: SocketAddr,
-    reply_budget: Arc<AtomicUsize>,
+/// 一个具名业务 UDP 监听：handler 每个数据报调用一次，交给 `App::udp(name, service)`。
+/// 同时在途超过 256 个时新数据报被丢弃，见 `kxed_udp_drop_total{reason="handler_capacity"}`。
+pub struct UdpService {
+    pub(crate) handler: UdpFn,
+    pub(crate) bind: Option<SocketAddr>,
+}
+
+impl UdpService {
+    pub fn new<H, Fut>(handler: H) -> Self
+    where
+        H: Fn(Udp) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
+    {
+        let handler = Arc::new(handler);
+        Self {
+            handler: Arc::new(move |datagram| Box::pin(handler(datagram))),
+            bind: None,
+        }
+    }
+
+    /// 显式监听地址，优先于 `server.udp.listeners.<name>.bind` 与 `server.udp.bind`。
+    #[must_use]
+    pub fn bind(mut self, addr: SocketAddr) -> Self {
+        self.bind = Some(addr);
+        self
+    }
+}
+
+/// 一个入站数据报与它的回复面。回复只发往本数据报的来源，经同一个监听发出；
+/// 来源经 `bind` 视为已认证之前，回复总量受反放大预算约束。
+pub struct Udp {
+    runtime: Weak<Runtime>,
+    listener: u16,
+    src: SocketAddr,
+    bytes: Bytes,
+    reply_budget: AtomicUsize,
     app: AppCtx,
 }
 
-impl UdpCtx {
-    pub(crate) fn new(runtime: &Arc<Runtime>, src: SocketAddr, inbound_bytes: usize) -> Self {
+impl Udp {
+    pub(crate) fn new(
+        runtime: &Arc<Runtime>,
+        listener: u16,
+        src: SocketAddr,
+        bytes: Bytes,
+    ) -> Self {
         Self {
             runtime: Arc::downgrade(runtime),
             app: AppCtx::new(runtime.plugin_state.clone()),
+            listener,
             src,
-            reply_budget: Arc::new(AtomicUsize::new(
-                inbound_bytes.saturating_mul(UNBOUND_REPLY_FACTOR),
-            )),
+            reply_budget: AtomicUsize::new(bytes.len().saturating_mul(UNBOUND_REPLY_FACTOR)),
+            bytes,
         }
+    }
+
+    pub fn src(&self) -> SocketAddr {
+        self.src
+    }
+
+    pub fn bytes(&self) -> &Bytes {
+        &self.bytes
+    }
+
+    pub fn into_bytes(self) -> Bytes {
+        self.bytes
+    }
+
+    /// 所在进程的应用上下文；数据报没有 request scope，也不带身份。
+    pub fn app(&self) -> &AppCtx {
+        &self.app
     }
 
     fn runtime(&self) -> std::result::Result<Arc<Runtime>, Reject> {
@@ -41,7 +88,7 @@ impl UdpCtx {
 
     fn send(&self, bytes: Bytes) -> std::result::Result<(), Reject> {
         let runtime = self.runtime()?;
-        if !runtime.udp_bound(self.src) {
+        if !runtime.udp_bound(self.listener, self.src) {
             let spent =
                 self.reply_budget
                     .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
@@ -54,7 +101,7 @@ impl UdpCtx {
                 return Err(Reject::TooLarge);
             }
         }
-        runtime.push_udp(self.src, bytes)
+        runtime.push_udp(self.listener, self.src, bytes)
     }
 
     pub fn reply<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
@@ -65,31 +112,21 @@ impl UdpCtx {
         self.send(bytes)
     }
 
+    /// 把来源地址绑到用户：此后 `push(uid, ..)` 经这个监听发往该地址，回复不再受反放大预算约束。
     pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
-        self.runtime()?.bind_udp(self.src, uid)
-    }
-
-    /// 所在进程的应用上下文；数据报没有 request scope，也不带身份。
-    pub fn app(&self) -> &AppCtx {
-        &self.app
-    }
-
-    pub async fn push<E: Event>(&self, uid: Uid, event: E) -> Result<(), kxed_core::PushError> {
-        crate::push_with_runtime(self.runtime(), uid, &event).await
-    }
-
-    pub fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
-        crate::broadcast_with_runtime(&self.runtime()?, topic, &event)
+        self.runtime()?.bind_udp(self.listener, self.src, uid)
     }
 }
 
-impl AsRef<AppCtx> for UdpCtx {
+impl AsRef<AppCtx> for Udp {
     fn as_ref(&self) -> &AppCtx {
         &self.app
     }
 }
-use crate::{event_postcard_bytes, AppCtx, Event, Reject, Runtime, Uid};
+
+use crate::{event_postcard_bytes, AppCtx, AppErr, Event, Reject, Runtime, UdpFn, Uid};
 use bytes::Bytes;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};

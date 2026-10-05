@@ -201,7 +201,7 @@ async fn shutdown_releases_websocket_handlers_and_closes_the_socket() {
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
-            router.ws("/socket", |mut socket: Ws, _ctx: ConnCtx| async move {
+            router.ws("/socket", |mut socket: Ws| async move {
                 let _probe = WsHandlerProbe;
                 WS_HANDLER_ENTERED.fetch_add(1, Ordering::Release);
                 while socket.recv().await?.is_some() {}

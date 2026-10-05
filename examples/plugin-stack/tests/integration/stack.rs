@@ -1,7 +1,7 @@
 use crate::support;
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
-use kxed::{Identity, Running};
+use kxed::{Identity, Running, SecretString};
 use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
 use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};

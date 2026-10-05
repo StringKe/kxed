@@ -23,9 +23,9 @@ async fn observe(event: BoundaryEvent) {
     EVENT_HITS.store(event.payload.len(), Ordering::Release);
 }
 
-async fn tcp(mut socket: Tcp, context: ConnCtx) -> Result<(), AppErr> {
-    context.bind(Uid(Bytes::from_static(UID)))?;
-    context.join(TOPIC)?;
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
+    socket.bind(Uid(Bytes::from_static(UID)))?;
+    socket.join(TOPIC)?;
     socket.send_bytes(Bytes::from_static(b"ready"))?;
     while socket.recv().await?.is_some() {}
     Ok(())
@@ -68,14 +68,12 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(tcp)
+        .tcp("main", TcpService::new(tcp))
         .start()
         .await
         .expect("start");
 
-    let mut stream = tokio::net::TcpStream::connect(running.tcp.unwrap())
+    let mut stream = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .expect("TCP connect");
     assert_eq!(read_frame(&mut stream).await, b"ready");

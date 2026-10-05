@@ -7,7 +7,7 @@ use crate::protocol::connection::{
 use crate::protocol::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::{
     wait_for_watch, AppErr, AxumRouter, ConnInner, ConnectionOwnerGuard, ConnectionProtocol,
-    ConnectionReject, ConnectionWire, RequestContext, Runtime, Ws, WsHandler, WsRoute,
+    ConnectionReject, ConnectionWire, RequestContext, Runtime, Ws, WsRoute,
 };
 use axum::extract::{ConnectInfo, WebSocketUpgrade};
 use axum::http::StatusCode;
@@ -100,16 +100,8 @@ pub(crate) fn mount_ws_routes(
                                         shutdown,
                                         Some(read_idle),
                                     );
-                                    let handler_ctx = ctx.clone();
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
-                                    let invocation = async move {
-                                        match handler {
-                                            WsHandler::App(handler) => {
-                                                handler(ws, handler_ctx).await
-                                            }
-                                            WsHandler::Plugin(handler) => handler(ws).await,
-                                        }
-                                    };
+                                    let invocation = async move { handler(ws).await };
                                     let invocation = kxed_core::within_handler_future(
                                         "ws",
                                         kxed_core::audit::within_request(scope, invocation),

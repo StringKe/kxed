@@ -27,8 +27,6 @@ async fn default_assembly_reuses_the_public_presence_plugin() {
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .plugin(PresenceConsumer {
             observed: observed.clone(),
         })

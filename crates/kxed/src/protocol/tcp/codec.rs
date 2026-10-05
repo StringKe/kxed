@@ -50,6 +50,7 @@ pub(crate) fn decode_frame(buf: &mut BytesMut) -> std::io::Result<Option<Bytes>>
     Ok(Some(buf.split_to(payload_len).freeze()))
 }
 
+#[cfg(test)]
 pub(crate) fn encode_frame(payload: &[u8], destination: &mut BytesMut) -> std::io::Result<()> {
     validate_payload(payload.len(), std::io::ErrorKind::InvalidInput)?;
     destination.extend_from_slice(&(payload.len() as u32).to_le_bytes());

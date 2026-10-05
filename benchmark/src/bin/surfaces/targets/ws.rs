@@ -4,7 +4,7 @@ use kxed::axum;
 use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
-use kxed::{App, AppErr, ConnCtx, Ws, WsFrame};
+use kxed::{App, AppErr, Ws, WsFrame};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
@@ -57,7 +57,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     ))
 }
 
-async fn echo_kxed(mut ws: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn echo_kxed(mut ws: Ws) -> Result<(), AppErr> {
     while let Some(frame) = ws.recv().await? {
         let WsFrame::Binary(bytes) = frame else {
             let status = axum::http::StatusCode::BAD_REQUEST;

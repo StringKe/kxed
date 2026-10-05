@@ -13,8 +13,6 @@ pub(super) async fn start() -> Result<Running, String> {
     App::new()
         .runtime_config(config)
         .http_bind(bind)
-        .tcp_bind(bind)
-        .udp_bind(bind)
         .routes(|router| {
             router.route("/capacity", get(|| async { "ok" }));
         })

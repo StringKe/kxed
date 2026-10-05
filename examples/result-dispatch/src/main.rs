@@ -7,6 +7,7 @@ mod tests;
 
 use error::QuoteFailure;
 use kxed::prelude::*;
+use kxed::CallRetry;
 use pricing::Quote;
 use std::time::Duration;
 

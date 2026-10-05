@@ -8,36 +8,38 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp({
-            let started_tx = started_tx.clone();
-            move |socket: Tcp, _ctx: ConnCtx| {
+        .tcp(
+            "main",
+            TcpService::new({
                 let started_tx = started_tx.clone();
-                async move {
-                    let payload = Bytes::from(vec![0_u8; 64 * 1024]);
-                    loop {
-                        match socket.send_bytes(payload.clone()) {
-                            Ok(()) => {}
-                            Err(Reject::Busy) => break,
-                            Err(reject) => return Err(AppErr::from(reject)),
+                move |socket: Tcp| {
+                    let started_tx = started_tx.clone();
+                    async move {
+                        let payload = Bytes::from(vec![0_u8; 64 * 1024]);
+                        loop {
+                            match socket.send_bytes(payload.clone()) {
+                                Ok(()) => {}
+                                Err(Reject::Busy) => break,
+                                Err(reject) => return Err(AppErr::from(reject)),
+                            }
                         }
+                        if let Some(sender) = started_tx.lock().unwrap().take() {
+                            let _ = sender.send(());
+                        }
+                        let result = std::future::pending::<Result<(), AppErr>>().await;
+                        drop(socket);
+                        result
                     }
-                    if let Some(sender) = started_tx.lock().unwrap().take() {
-                        let _ = sender.send(());
-                    }
-                    let result = std::future::pending::<Result<(), AppErr>>().await;
-                    drop(socket);
-                    result
                 }
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("start hung connection app");
-    let mut client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
-        .await
-        .expect("TCP connect");
+    let mut client =
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
+            .await
+            .expect("TCP connect");
     tokio::time::timeout(Duration::from_secs(2), started_rx)
         .await
         .expect("writer did not saturate")
@@ -67,10 +69,10 @@ async fn websocket_request_cancellation_lasts_until_the_connection_ends() {
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let observed = observed.clone();
-            move |socket: Ws, ctx: ConnCtx| {
+            move |socket: Ws| {
                 let observed = observed.clone();
                 async move {
-                    let request = ctx.request_context().expect("request context").clone();
+                    let request = socket.request_context().expect("request context").clone();
                     // 给 101 响应体留出结束时间，upgrade 请求的 guard 此时已经释放。
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     let cancelled = request.cancellation().expect("token").is_cancelled();
@@ -106,14 +108,12 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(panicking_tcp)
+        .tcp("main", TcpService::new(panicking_tcp))
         .start()
         .await
         .expect("start panic probe app");
     let app = running.app().clone();
-    let _client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
+    let _client = tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP panic probe");
     tokio::time::timeout(Duration::from_secs(30), async {
@@ -134,19 +134,19 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn custom_tcp_framer_handles_streaming_errors_and_shutdown() {
+async fn custom_tcp_codec_handles_streaming_errors_and_shutdown() {
     let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_framer(BigEndianTcpFramer)
-        .on_tcp(custom_framed_tcp)
+        .tcp(
+            "main",
+            TcpService::new(custom_framed_tcp).codec(|| BigEndianCodec),
+        )
         .start()
         .await
         .expect("start custom framed app");
-    let target = running.tcp.expect("TCP listener");
+    let target = running.tcp_addr("main").expect("TCP listener");
 
     let mut streaming = tokio::net::TcpStream::connect(target)
         .await

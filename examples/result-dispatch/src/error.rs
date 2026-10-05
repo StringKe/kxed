@@ -1,6 +1,7 @@
 use kxed::axum::http::StatusCode;
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::prelude::*;
+use kxed::{CallFailure, FailureClass};
 
 /// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `DispatchError` 转来。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

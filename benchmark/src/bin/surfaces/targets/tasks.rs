@@ -4,6 +4,7 @@ use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::task_storage::TaskStoreError;
 use kxed::{task, IdempotencyKey, ResultReadError, TaskSettings, TaskSubmitError};
+use kxed::{InstanceTrigger, TaskHandle, TaskService};
 use std::sync::Arc;
 
 #[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]

@@ -5,6 +5,7 @@ use kxed::plugins::livecell::fly::seaorm::account::{TotpKey, MIN_PASSWORD_CHARS}
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::ConfigError;
+use kxed::SecretString;
 
 #[derive(Deserialize)]
 #[serde(crate = "kxed::serde")]

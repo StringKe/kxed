@@ -1,5 +1,6 @@
 use super::writer::{log_tcp_writer_result, tcp_writer};
 use super::TcpReadTimeouts;
+use super::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer, TcpService};
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
@@ -8,8 +9,7 @@ use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
 use crate::protocol::tls::TlsHandshake;
 use crate::{
     wait_for_watch, ClientFrameReceiver, ConnCtx, ConnInner, ConnectionOwnerGuard,
-    ConnectionProtocol, ConnectionWire, LengthPrefixTcpFramer, RequestContext, Runtime, Tcp,
-    TcpDecoder, TcpFn, TcpFramer,
+    ConnectionProtocol, ConnectionWire, RequestContext, Runtime, Tcp, TcpFn,
 };
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -52,8 +52,8 @@ struct TcpConnection {
     ctx: ConnCtx,
     receiver: ClientFrameReceiver,
     handler: TcpFn,
-    framer: Arc<dyn TcpFramer>,
-    default_framer: bool,
+    /// `None` 是默认分帧，写端走批量写的快速路径。
+    framer: Option<Arc<dyn TcpFramer>>,
     max_frame_len: usize,
     read_timeouts: TcpReadTimeouts,
     scope: RequestContext,
@@ -66,14 +66,16 @@ struct TcpConnection {
 
 pub(crate) fn spawn_tcp_accept(
     listener: tokio::net::TcpListener,
-    handler: TcpFn,
-    framer: Option<Arc<dyn TcpFramer>>,
+    service: TcpService,
     tls: Option<TlsHandshake>,
     runtime: Arc<Runtime>,
 ) -> JoinHandle<()> {
-    let default_framer = framer.is_none();
-    let framer = framer.unwrap_or_else(|| Arc::new(LengthPrefixTcpFramer));
-    let max_frame_len = framer.max_frame_len();
+    let TcpService {
+        handler,
+        framer,
+        max_frame_len,
+        bind: _,
+    } = service;
     let mut shutdown = runtime.shutdown_tx.subscribe();
     let read_timeouts = TcpReadTimeouts {
         first_frame: runtime.limits.tcp_first_frame_timeout,
@@ -119,7 +121,6 @@ pub(crate) fn spawn_tcp_accept(
                 receiver,
                 handler: handler.clone(),
                 framer: framer.clone(),
-                default_framer,
                 max_frame_len,
                 read_timeouts,
                 scope,
@@ -178,7 +179,6 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
         receiver,
         handler,
         framer,
-        default_framer,
         max_frame_len,
         read_timeouts,
         scope,
@@ -187,8 +187,8 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
         lingers,
         linger_cancel,
     } = connection;
-    // decoder 是用户代码：只为已准入且握手成功的连接执行，panic 只结束这条连接。
-    let Some(decoder) = new_decoder(framer.as_ref(), &runtime) else {
+    // codec 工厂是用户代码：只为已准入且握手成功的连接执行，panic 只结束这条连接。
+    let Some((decoder, encoder)) = new_codec(framer.as_deref(), &runtime) else {
         return;
     };
     let (read_back, mut returned_read) = oneshot::channel();
@@ -198,12 +198,10 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
         write,
         receiver,
         connection_close.clone(),
-        framer,
-        default_framer,
+        encoder,
         max_frame_len,
     );
     tokio::pin!(writer);
-    let handler_ctx = ctx.clone();
     let socket = Tcp::new(
         Box::new(ReturnedRead::<H::Read> {
             half: Some(read),
@@ -221,7 +219,7 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
         _ = wait_for_watch(&mut task_shutdown) => None,
         result = kxed_core::within_handler_future("tcp", kxed_core::audit::within_request(
             scope,
-            async move { handler(socket, handler_ctx).await },
+            async move { handler(socket).await },
         )) => {
             if let Err(error) = result {
                 let request_id = ctx.request_context().map(RequestContext::request_id);
@@ -253,12 +251,18 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
     }
 }
 
-fn new_decoder(framer: &dyn TcpFramer, runtime: &Weak<Runtime>) -> Option<Box<dyn TcpDecoder>> {
+type ConnectionCodec = (Box<dyn TcpDecoder>, Option<Box<dyn TcpEncoder>>);
+
+/// 默认分帧没有 encoder：写端直接按 `u32le` 前缀批量写。
+fn new_codec(framer: Option<&dyn TcpFramer>, runtime: &Weak<Runtime>) -> Option<ConnectionCodec> {
+    let Some(framer) = framer else {
+        return Some((Box::new(LengthPrefix), None));
+    };
     let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        kxed_core::within_handler(|| framer.decoder())
+        kxed_core::within_handler(|| (framer.decoder(), Some(framer.encoder())))
     }));
     if let (Err(_), Some(runtime)) = (&built, runtime.upgrade()) {
-        runtime.handler_panicked("tcp", "decoder", None);
+        runtime.handler_panicked("tcp", "codec", None);
     }
     built.ok()
 }

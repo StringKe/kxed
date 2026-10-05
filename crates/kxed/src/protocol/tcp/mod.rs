@@ -1,60 +1,15 @@
 mod codec;
 mod runtime;
+mod service;
 #[cfg(test)]
 mod tests;
 mod writer;
 
 pub(crate) use runtime::spawn_tcp_accept;
+pub use service::TcpService;
+pub(crate) use service::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer};
 
 pub const MAX_TCP_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
-
-/// 业务 TCP 连接使用的 streaming codec，所有连接共享一个实例。
-/// 解码状态属于连接：`decoder` 在每条连接建立时调用一次。
-/// `encode` 追加一个 frame，解码后的 payload 仍限制为 64KiB。
-pub trait TcpFramer: Send + Sync + 'static {
-    fn max_frame_len(&self) -> usize;
-
-    fn decoder(&self) -> Box<dyn TcpDecoder>;
-
-    fn encode(&self, payload: &[u8], destination: &mut BytesMut)
-        -> std::result::Result<(), AppErr>;
-}
-
-/// 单条连接的解码器。`decode` 每次最多消耗一个 frame；`Ok(None)` 表示需要更多 bytes，
-/// 此后 `source` 只在尾部追加，解码器可记住已扫描的前缀，不必每次从头重扫。
-pub trait TcpDecoder: Send + 'static {
-    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr>;
-}
-
-/// 默认的 `u32le payload_length | payload` 业务 TCP framing。
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LengthPrefixTcpFramer;
-
-impl TcpDecoder for LengthPrefixTcpFramer {
-    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
-        codec::decode_frame(source)
-            .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
-    }
-}
-
-impl TcpFramer for LengthPrefixTcpFramer {
-    fn max_frame_len(&self) -> usize {
-        MAX_TCP_PAYLOAD + 4
-    }
-
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        Box::new(*self)
-    }
-
-    fn encode(
-        &self,
-        payload: &[u8],
-        destination: &mut BytesMut,
-    ) -> std::result::Result<(), AppErr> {
-        codec::encode_frame(payload, destination)
-            .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
-    }
-}
 
 /// 只在 handler 等待入站数据时计时：只推送、从不调用 `recv` 的 handler 不受约束。
 #[derive(Clone, Copy, Debug)]
@@ -193,8 +148,22 @@ impl Tcp {
             .ctx
             .request_context()
             .map(|request| request.request_id());
-        super::connection::log_protocol_error("tcp", "framer", "decode", request_id, &error);
+        super::connection::log_protocol_error("tcp", "codec", "decode", request_id, &error);
         error
+    }
+
+    /// 所在进程的应用上下文；业务 TCP 没有 HTTP 认证层，不带身份。
+    pub fn app(&self) -> &AppCtx {
+        self.ctx.app()
+    }
+
+    pub fn request_context(&self) -> Option<&RequestContext> {
+        self.ctx.request_context()
+    }
+
+    /// 连接的写入面，可以移出 handler 单独持有，与 `Ws::sink` 同一个合同。
+    pub fn sink(&self) -> Arc<dyn ConnectionSink> {
+        self.ctx.inner.clone()
     }
 
     pub fn send<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
@@ -226,10 +195,18 @@ impl Tcp {
     }
 }
 
+impl AsRef<AppCtx> for Tcp {
+    fn as_ref(&self) -> &AppCtx {
+        self.ctx.app()
+    }
+}
+
 use super::read_timeout::{record_read_timeout, ReadTimeout};
-use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, RequestContext, Uid};
+use crate::{wait_for_watch, AppCtx, AppErr, ConnCtx, Event, Reject, RequestContext, Uid};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
+use kxed_core::ConnectionSink;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::watch;

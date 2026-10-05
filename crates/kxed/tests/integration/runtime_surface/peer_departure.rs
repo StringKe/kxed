@@ -35,12 +35,14 @@ async fn abrupt_client_departure_ends_recv_without_error() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let outcomes = outcomes.clone();
-            move |socket: Ws, _ctx: ConnCtx| drain_ws(socket, outcomes.clone())
+            move |socket: Ws| drain_ws(socket, outcomes.clone())
         })
-        .on_tcp(move |tcp: Tcp, _ctx: ConnCtx| drain_tcp(tcp, outcomes.clone()))
+        .tcp(
+            "main",
+            TcpService::new(move |tcp: Tcp| drain_tcp(tcp, outcomes.clone())),
+        )
         .start()
         .await
         .expect("start peer departure app");
@@ -66,9 +68,10 @@ async fn abrupt_client_departure_ends_recv_without_error() {
             .expect("outcome");
         assert_eq!(outcome, Ok(()), "WebSocket departure reset={reset}");
     }
-    let mut stream = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
-        .await
-        .expect("TCP connect");
+    let mut stream =
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
+            .await
+            .expect("TCP connect");
     stream.write_all(b"\x05\x00\x00\x00hello").await.unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
     stream.set_zero_linger().expect("zero linger");
@@ -81,7 +84,7 @@ async fn abrupt_client_departure_ends_recv_without_error() {
     running.shutdown().await.expect("shutdown");
 }
 
-async fn push_only(socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn push_only(socket: Ws) -> Result<(), AppErr> {
     socket.send_text("ready").expect("push");
     std::future::pending::<()>().await;
     Ok(())
@@ -147,10 +150,9 @@ async fn a_push_only_handler_is_released_after_its_peer_leaves() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let released = released.clone();
-            move |mut socket: Ws, _ctx: ConnCtx| {
+            move |mut socket: Ws| {
                 let guard = Released(released.clone(), "websocket");
                 async move {
                     let _guard = guard;
@@ -160,15 +162,18 @@ async fn a_push_only_handler_is_released_after_its_peer_leaves() {
                 }
             }
         })
-        .on_tcp(move |mut tcp: Tcp, _ctx: ConnCtx| {
-            let guard = Released(released.clone(), "tcp");
-            async move {
-                let _guard = guard;
-                tcp.recv().await?;
-                std::future::pending::<()>().await;
-                Ok(())
-            }
-        })
+        .tcp(
+            "main",
+            TcpService::new(move |mut tcp: Tcp| {
+                let guard = Released(released.clone(), "tcp");
+                async move {
+                    let _guard = guard;
+                    tcp.recv().await?;
+                    std::future::pending::<()>().await;
+                    Ok(())
+                }
+            }),
+        )
         .start()
         .await
         .expect("start push-only app");
@@ -182,7 +187,7 @@ async fn a_push_only_handler_is_released_after_its_peer_leaves() {
     let tokio_tungstenite::MaybeTlsStream::Plain(ws_stream) = socket.into_inner() else {
         panic!("plain WebSocket stream");
     };
-    let mut tcp = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
+    let mut tcp = tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP connect");
     tcp.write_all(b"\x05\x00\x00\x00hello").await.unwrap();

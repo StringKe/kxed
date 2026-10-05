@@ -2,7 +2,7 @@ use super::client::{metric, IO_LIMIT};
 use super::support::{raise_fd_limit, runtime_config, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed::{App, AppErr, Datagram, Reject, UdpCtx, Uid};
+use kxed::{App, AppErr, Reject, Udp, UdpService, Uid};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -21,13 +21,14 @@ const BUSY: &[u8] = b"busy";
 type Sources = Arc<Vec<Mutex<UdpSocket>>>;
 
 /// 数据报正文即 uid：handler 只能绑定本数据报的来源，回 `ok` 或 `busy` 告诉客户端结果。
-async fn bind_source(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    let reply = match ctx.bind(Uid(packet.bytes)) {
+async fn bind_source(packet: Udp) -> Result<(), AppErr> {
+    let reply = match packet.bind(Uid(packet.bytes().clone())) {
         Ok(()) => BOUND,
         Err(Reject::Busy) => BUSY,
         Err(other) => return Err(AppErr::from(other)),
     };
-    ctx.reply_bytes(Bytes::from_static(reply))
+    packet
+        .reply_bytes(Bytes::from_static(reply))
         .map_err(AppErr::from)
 }
 
@@ -64,12 +65,12 @@ pub(crate) async fn udp_bindings(window: Duration) -> Result<Report, String> {
             "server.udp.idle_timeout",
             IDLE_TIMEOUT,
         )])?)
-        .on_udp(bind_source)
+        .udp("main", UdpService::new(bind_source))
         .start()
         .await
         .map_err(text)?;
     let udp = running
-        .udp_addr()
+        .udp_addr("main")
         .ok_or("the business UDP listener did not start")?;
     let http = running.http_addr();
     let held = sources(BINDING_CAPACITY).await?;

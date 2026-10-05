@@ -1,4 +1,4 @@
-use crate::{AppErr, AxumRouter, ConnCtx, Ws, WsHandler, WsRoute};
+use crate::{AppErr, AxumRouter, Ws, WsRoute};
 use axum::handler::Handler;
 use axum::routing::MethodRouter;
 use kxed_core::is_reserved_http_path;
@@ -89,9 +89,10 @@ impl Router {
         self.map_axum(|router| router.fallback(handler))
     }
 
+    /// handler 拿到的 `Ws` 同时是应用上下文：`push`、`emit`、`submit` 等直接在它上面调用。
     pub fn ws<H, Fut>(&mut self, path: &str, handler: H) -> &mut Self
     where
-        H: Fn(Ws, ConnCtx) -> Fut + Send + Sync + 'static,
+        H: Fn(Ws) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
         if is_reserved_http_path(path) {
@@ -107,7 +108,7 @@ impl Router {
         let handler = Arc::new(handler);
         self.ws.push(WsRoute {
             path: path.to_string(),
-            handler: WsHandler::App(Arc::new(move |socket, ctx| Box::pin(handler(socket, ctx)))),
+            handler: Arc::new(move |socket| Box::pin(handler(socket))),
             get: None,
         });
         self

@@ -2,6 +2,7 @@ use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
 use crate::{
     plugin, AppCtx, ConfigError, ConfigRepository, ConfigSection, Result, Runtime, RuntimeOwner,
 };
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,9 +12,9 @@ const FABRIC_FAILURE_SOURCE: &str = "fabric";
 pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
-    pub tcp: Option<SocketAddr>,
-    pub udp: Option<SocketAddr>,
     pub management: Option<SocketAddr>,
+    pub(super) tcp: BTreeMap<String, SocketAddr>,
+    pub(super) udp: BTreeMap<String, SocketAddr>,
     pub(super) app: AppCtx,
     pub(super) runtime: Arc<Runtime>,
     pub(super) owner: Option<RuntimeOwner>,
@@ -28,12 +29,14 @@ impl Running {
         self.ws
     }
 
-    pub fn tcp_addr(&self) -> Option<SocketAddr> {
-        self.tcp
+    /// `App::tcp(name, ..)` 实际绑定的地址；公开连接关闭或没有这个名字时为 `None`。
+    pub fn tcp_addr(&self, name: &str) -> Option<SocketAddr> {
+        self.tcp.get(name).copied()
     }
 
-    pub fn udp_addr(&self) -> Option<SocketAddr> {
-        self.udp
+    /// `App::udp(name, ..)` 实际绑定的地址；公开连接关闭或没有这个名字时为 `None`。
+    pub fn udp_addr(&self, name: &str) -> Option<SocketAddr> {
+        self.udp.get(name).copied()
     }
 
     pub fn management_addr(&self) -> Option<SocketAddr> {

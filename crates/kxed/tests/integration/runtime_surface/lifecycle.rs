@@ -5,8 +5,6 @@ async fn explicit_shutdown_releases_the_app_slot_before_returning() {
     let first = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("first app");
@@ -15,8 +13,6 @@ async fn explicit_shutdown_releases_the_app_slot_before_returning() {
     let second = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("app slot was not released synchronously");
@@ -29,8 +25,6 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes({
             let entered = entered.clone();
             let release = release.clone();
@@ -141,34 +135,36 @@ async fn full_outbound_queue_and_retained_context_do_not_keep_writer_alive() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp({
-            let retained_tx = retained_tx.clone();
-            move |_socket: Tcp, ctx: ConnCtx| {
+        .tcp(
+            "main",
+            TcpService::new({
                 let retained_tx = retained_tx.clone();
-                async move {
-                    let payload = Bytes::from(vec![0_u8; MAX_TCP_PAYLOAD]);
-                    loop {
-                        match ctx.send_bytes(payload.clone()) {
-                            Ok(()) => {}
-                            Err(Reject::Busy) => break,
-                            Err(reject) => return Err(AppErr::from(reject)),
+                move |socket: Tcp| {
+                    let retained_tx = retained_tx.clone();
+                    async move {
+                        let payload = Bytes::from(vec![0_u8; MAX_TCP_PAYLOAD]);
+                        loop {
+                            match socket.send_bytes(payload.clone()) {
+                                Ok(()) => {}
+                                Err(Reject::Busy) => break,
+                                Err(reject) => return Err(AppErr::from(reject)),
+                            }
                         }
+                        if let Some(sender) = retained_tx.lock().unwrap().take() {
+                            let _ = sender.send(socket);
+                        }
+                        Ok(())
                     }
-                    if let Some(sender) = retained_tx.lock().unwrap().take() {
-                        let _ = sender.send(ctx.clone());
-                    }
-                    Ok(())
                 }
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("start retained context app");
-    let mut client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
-        .await
-        .expect("retained context client");
+    let mut client =
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
+            .await
+            .expect("retained context client");
     let retained = tokio::time::timeout(Duration::from_secs(2), retained_rx)
         .await
         .expect("outbound queue did not fill")

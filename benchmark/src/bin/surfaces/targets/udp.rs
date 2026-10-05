@@ -1,6 +1,6 @@
 use super::support::{payload, runtime_config, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::{App, AppErr, Datagram, UdpCtx};
+use kxed::{App, AppErr, Udp, UdpService};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -18,14 +18,19 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         "kxed" => {
             let running = App::new()
                 .runtime_config(runtime_config(&[])?)
-                .on_udp(|packet: Datagram, ctx: UdpCtx| async move {
-                    ctx.reply_bytes(packet.bytes).map_err(AppErr::from)
-                })
+                .udp(
+                    "main",
+                    UdpService::new(|packet: Udp| async move {
+                        packet
+                            .reply_bytes(packet.bytes().clone())
+                            .map_err(AppErr::from)
+                    }),
+                )
                 .start()
                 .await
                 .map_err(text)?;
             let addr = running
-                .udp_addr()
+                .udp_addr("main")
                 .ok_or("business UDP listener is disabled")?;
             (
                 addr,

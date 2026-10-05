@@ -11,17 +11,20 @@ async fn length_prefixed_frames_round_trip_over_tls() {
     let files = CertFiles::new(&id);
     let running = App::new()
         .runtime_config(runtime(&files, &[("server.tls.listeners.tcp", "true")]))
-        .on_tcp(|mut socket: Tcp, _ctx: ConnCtx| async move {
-            if let Some(frame) = socket.recv().await? {
-                socket.send_bytes(frame)?;
-            }
-            socket.send_bytes(Bytes::from_static(b"BYE"))?;
-            Ok(())
-        })
+        .tcp(
+            "main",
+            TcpService::new(|mut socket: Tcp| async move {
+                if let Some(frame) = socket.recv().await? {
+                    socket.send_bytes(frame)?;
+                }
+                socket.send_bytes(Bytes::from_static(b"BYE"))?;
+                Ok(())
+            }),
+        )
         .start()
         .await
         .expect("start");
-    let addr = running.tcp_addr().expect("TCP listener");
+    let addr = running.tcp_addr("main").expect("TCP listener");
     let mut stream = connect(addr, client_config(&[&id], &[]))
         .await
         .expect("TLS connect");
@@ -46,17 +49,20 @@ async fn a_plaintext_client_on_a_tls_tcp_listener_never_reaches_the_handler() {
     let seen = handled.clone();
     let running = App::new()
         .runtime_config(runtime(&files, &[("server.tls.listeners.tcp", "true")]))
-        .on_tcp(move |_socket: Tcp, _ctx: ConnCtx| {
-            let seen = seen.clone();
-            async move {
-                seen.store(true, std::sync::atomic::Ordering::SeqCst);
-                Ok(())
-            }
-        })
+        .tcp(
+            "main",
+            TcpService::new(move |_socket: Tcp| {
+                let seen = seen.clone();
+                async move {
+                    seen.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(())
+                }
+            }),
+        )
         .start()
         .await
         .expect("start");
-    let mut plain = tokio::net::TcpStream::connect(running.tcp_addr().expect("TCP listener"))
+    let mut plain = tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("connect");
     plain

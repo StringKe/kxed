@@ -92,8 +92,8 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
             TaskOptions::new(64)?,
         )
         .ws("/ws", websocket)
-        .on_tcp(tcp)
-        .on_udp(udp)
+        .tcp("game", TcpService::new(tcp))
+        .udp("game", UdpService::new(udp))
         .metrics_renderer(|| {
             format!(
                 "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n# TYPE full_backend_log_dropped_lines_total counter\nfull_backend_log_dropped_lines_total {}\n",
@@ -157,7 +157,7 @@ async fn broadcast_to_topic(
 }
 
 /// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
-async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppErr> {
+async fn websocket(mut socket: Ws) -> std::result::Result<(), AppErr> {
     let identity = socket
         .identity()
         .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
@@ -167,7 +167,7 @@ async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppE
 
     while let Some(frame) = socket.recv().await? {
         let message: ClientMessage = frame.json()?;
-        ctx.broadcast(
+        socket.broadcast(
             "lobby",
             ServerMessage {
                 message_type: ServerMessageType::ChatPosted,
@@ -178,7 +178,7 @@ async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppE
     Ok(())
 }
 
-async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> {
+async fn tcp(mut socket: Tcp) -> std::result::Result<(), AppErr> {
     let Some(login) = socket.recv().await? else {
         return Ok(());
     };
@@ -190,9 +190,9 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
     Ok(())
 }
 
-async fn udp(packet: Datagram, ctx: UdpCtx) -> std::result::Result<(), AppErr> {
-    ctx.bind(claimed_uid(b"udp:", &packet.bytes))?;
-    ctx.reply_bytes(packet.bytes)?;
+async fn udp(packet: Udp) -> std::result::Result<(), AppErr> {
+    packet.bind(claimed_uid(b"udp:", packet.bytes()))?;
+    packet.reply_bytes(packet.bytes().clone())?;
     Ok(())
 }
 

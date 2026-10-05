@@ -18,7 +18,7 @@ mod create;
 mod public_context;
 mod sink;
 pub(crate) use create::create_connection;
-pub use public_context::ConnCtx;
+pub(crate) use public_context::ConnCtx;
 
 pub(crate) struct ConnInner {
     id: ConnId,
@@ -70,7 +70,7 @@ impl ConnInner {
         }
     }
 
-    fn send_text(&self, text: Utf8Bytes) -> std::result::Result<(), Reject> {
+    pub(crate) fn send_text(&self, text: Utf8Bytes) -> std::result::Result<(), Reject> {
         if self.termination.is_requested() {
             return Err(Reject::Closed);
         }

@@ -6,6 +6,7 @@ use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::tower_sessions::{session, session_store};
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
+use kxed::ConfigRepository;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);

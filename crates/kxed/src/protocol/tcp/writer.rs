@@ -1,40 +1,40 @@
-use super::codec;
+use super::{codec, TcpEncoder};
 use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::tls::tcp_io::TcpWriteHalf;
 use crate::Reject;
-use crate::{
-    AppErr, BytePermits, ClientFrameReceiver, QueuedClientFrame, TcpFramer, MAX_TCP_PAYLOAD,
-};
+use crate::{AppErr, BytePermits, ClientFrameReceiver, QueuedClientFrame, MAX_TCP_PAYLOAD};
 use axum::http::StatusCode;
 use bytes::BytesMut;
 use std::future::Future;
-use std::sync::Arc;
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 
 /// 交回 write half：写端正常 shutdown 后 owner 还要把它与 read half 合回，读掉对端的在途数据再关闭。
+/// `encoder` 为 `None` 是默认分帧，走批量写的快速路径。
 pub(super) async fn tcp_writer<W: TcpWriteHalf>(
     mut write: W,
     mut receiver: ClientFrameReceiver,
     termination: watch::Receiver<bool>,
-    framer: Arc<dyn TcpFramer>,
-    default_framer: bool,
+    encoder: Option<Box<dyn TcpEncoder>>,
     max_frame_len: usize,
 ) -> (W, std::result::Result<(), AppErr>) {
-    let result = if default_framer {
-        default_tcp_writer(&mut write, receiver, termination, |write: &&mut W| {
-            write.peer_failed()
-        })
-        .await
-    } else {
-        custom_and_shutdown(
-            &mut write,
-            &mut receiver,
-            termination,
-            framer,
-            max_frame_len,
-        )
-        .await
+    let result = match encoder {
+        None => {
+            default_tcp_writer(&mut write, receiver, termination, |write: &&mut W| {
+                write.peer_failed()
+            })
+            .await
+        }
+        Some(encoder) => {
+            custom_and_shutdown(
+                &mut write,
+                &mut receiver,
+                termination,
+                encoder,
+                max_frame_len,
+            )
+            .await
+        }
     };
     (write, result)
 }
@@ -43,10 +43,10 @@ async fn custom_and_shutdown<W: TcpWriteHalf>(
     write: &mut W,
     receiver: &mut ClientFrameReceiver,
     termination: watch::Receiver<bool>,
-    framer: Arc<dyn TcpFramer>,
+    encoder: Box<dyn TcpEncoder>,
     max_frame_len: usize,
 ) -> std::result::Result<(), AppErr> {
-    custom_tcp_writer(write, receiver, termination, framer, max_frame_len).await?;
+    custom_tcp_writer(write, receiver, termination, encoder, max_frame_len).await?;
     bounded_write(write.shutdown()).await
 }
 
@@ -142,7 +142,7 @@ async fn custom_tcp_writer<W: TcpWriteHalf>(
     write: &mut W,
     receiver: &mut ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
-    framer: Arc<dyn TcpFramer>,
+    mut encoder: Box<dyn TcpEncoder>,
     max_frame_len: usize,
 ) -> std::result::Result<(), AppErr> {
     let mut framed = BytesMut::new();
@@ -162,14 +162,14 @@ async fn custom_tcp_writer<W: TcpWriteHalf>(
             ));
         }
         framed.clear();
-        if let Err(error) = kxed_core::within_handler(|| framer.encode(&bytes, &mut framed)) {
+        if let Err(error) = kxed_core::within_handler(|| encoder.encode(bytes, &mut framed)) {
             log_framer_encode_failed(&error);
             return Err(error);
         }
-        // 越界输出是应用 framer 的缺陷而不是对端问题，必须与 encode 报错同级可见。
+        // 越界输出是应用 codec 的缺陷而不是对端问题，必须与 encode 报错同级可见。
         if framed.is_empty() || framed.len() > max_frame_len {
             let error = AppErr::internal(format_args!(
-                "TcpFramer encoded {} bytes outside its 1..={} wire bound",
+                "TCP codec encoded {} bytes outside its 1..={} wire bound",
                 framed.len(),
                 max_frame_len
             ));
@@ -189,10 +189,10 @@ fn log_framer_encode_failed(error: &AppErr) {
     tracing::error!(
         category = "app_error",
         status = error.status().as_u16(),
-        handler = "framer",
+        handler = "codec",
         protocol = "tcp",
         lifecycle = "encode",
-        "protocol framer failed"
+        "protocol codec failed"
     );
 }
 
@@ -218,6 +218,7 @@ mod tests {
     use crate::{ClientFrameSender, ConnectionTermination};
     use kxed_presence::ClientFrame;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
     use tracing::Level;
 
     /// 对端断开属于对端问题：写失败结束 writer，但不按 handler 内部错误记 ERROR。

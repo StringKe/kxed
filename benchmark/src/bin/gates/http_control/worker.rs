@@ -24,8 +24,6 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
             let running = App::new()
                 .runtime_config(runtime_config(false)?)
                 .http_bind(bind)
-                .tcp_bind(bind)
-                .udp_bind(bind)
                 .routes(|routes| {
                     routes.route("/capacity", get(|| async { "ok" }));
                 })
@@ -71,8 +69,6 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
             let running = App::new()
                 .runtime_config(runtime_config(true)?)
                 .http_bind(bind)
-                .tcp_bind(bind)
-                .udp_bind(bind)
                 .routes(|routes| {
                     routes.route("/capacity", get(|| async { "ok" }));
                 })

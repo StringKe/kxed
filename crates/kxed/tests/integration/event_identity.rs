@@ -40,9 +40,9 @@ mod second {
     }
 }
 
-async fn websocket(mut socket: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
-    ctx.bind(Uid(Bytes::from_static(UID)))?;
-    ctx.join(TOPIC)?;
+async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
+    socket.bind(Uid(Bytes::from_static(UID)))?;
+    socket.join(TOPIC)?;
     socket.send(first::Same { first: 11 })?;
     socket.send(second::Same { second: 12 })?;
     while socket.recv().await?.is_some() {}
@@ -86,8 +86,6 @@ async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.ws("/socket", websocket);
         })

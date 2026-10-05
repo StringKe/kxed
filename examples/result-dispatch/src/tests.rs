@@ -2,6 +2,7 @@ use super::error::QuoteError;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::serde_json::Value;
+use kxed::{CallRetry, FailureClass};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;

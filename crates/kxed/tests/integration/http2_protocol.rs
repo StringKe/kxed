@@ -185,7 +185,7 @@ impl Drop for DropFlag {
 async fn websocket_stays_on_http1_when_h2c_is_enabled() {
     let running = App::new()
         .runtime_config(plaintext_runtime(&[]))
-        .ws("/echo", |mut socket: Ws, _ctx: ConnCtx| async move {
+        .ws("/echo", |mut socket: Ws| async move {
             while let Some(frame) = socket.recv().await? {
                 if let WsFrame::Text(text) = frame {
                     socket.send_text(text)?;

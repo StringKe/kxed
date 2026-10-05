@@ -81,7 +81,7 @@ async fn send_ws_route_get(addr: SocketAddr, upgrade: &str) -> String {
 async fn a_websocket_upgrade_without_a_free_connection_slot_skips_the_user_pipeline() {
     let runtime = http_shutdown_runtime().await;
     let mut routes = Router::new();
-    routes.ws("/ws", |_ws, _ctx| async { Ok::<(), AppErr>(()) });
+    routes.ws("/ws", |_ws| async { Ok::<(), AppErr>(()) });
     let router = mount_ws_routes(AxumRouter::new(), &routes.ws, runtime.clone()).layer(
         axum::middleware::from_fn(
             |request: axum::extract::Request, next: axum::middleware::Next| async move {

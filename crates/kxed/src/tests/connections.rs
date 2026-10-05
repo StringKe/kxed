@@ -9,11 +9,11 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
         .expect("runtime");
     let (udp_out, mut udp_receiver) =
         DatagramSender::channel(runtime.process_outbound_bytes.clone());
-    runtime.udp_out.store(Some(Arc::new(udp_out)));
+    runtime.register_udp_out(udp_out);
     assert_eq!(runtime.fabric.connection_count(), 0);
     let udp_target: SocketAddr = "127.0.0.1:32000".parse().unwrap();
     runtime
-        .push_udp(udp_target, Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD]))
+        .push_udp(0, udp_target, Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD]))
         .expect("portable UDP maximum is accepted");
     assert_eq!(
         udp_receiver
@@ -25,11 +25,12 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
         MAX_UDP_PAYLOAD
     );
     assert_eq!(
-        runtime.push_udp(udp_target, Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1])),
+        runtime.push_udp(0, udp_target, Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD + 1])),
         Err(Reject::TooLarge)
     );
     assert_eq!(
         runtime.bind_udp(
+            0,
             "127.0.0.1:31999".parse().unwrap(),
             Uid(Bytes::from(vec![0_u8; kxed_presence::MAX_UID_BYTES + 1]))
         ),
@@ -50,7 +51,7 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
     let src: SocketAddr = "127.0.0.1:32001".parse().unwrap();
     let first_uid = Uid(Bytes::from_static(b"first"));
     runtime
-        .bind_udp(src, first_uid.clone())
+        .bind_udp(0, src, first_uid.clone())
         .expect("bind UDP mapping");
     assert_eq!(runtime.fabric.connection_count(), 1);
     runtime
@@ -75,7 +76,7 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
     tokio::task::yield_now().await;
     assert!(udp_receiver.receiver.try_recv().is_err());
     runtime
-        .bind_udp(src, Uid(Bytes::from_static(b"second")))
+        .bind_udp(0, src, Uid(Bytes::from_static(b"second")))
         .expect("rebind UDP mapping");
     assert_eq!(runtime.fabric.connection_count(), 1);
     tokio::time::sleep(Duration::from_millis(2)).await;
@@ -83,13 +84,13 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
     assert_eq!(runtime.fabric.connection_count(), 0);
 
     runtime
-        .bind_udp(src, Uid(Bytes::from_static(b"third")))
+        .bind_udp(0, src, Uid(Bytes::from_static(b"third")))
         .expect("bind UDP mapping before shutdown");
     assert_eq!(runtime.fabric.connection_count(), 1);
     runtime.clear_udp_bindings();
     assert_eq!(runtime.fabric.connection_count(), 0);
-    assert_eq!(runtime.push_udp(src, Bytes::new()), Err(Reject::Closed));
-    assert!(runtime.udp_out.load_full().is_none());
+    assert_eq!(runtime.push_udp(0, src, Bytes::new()), Err(Reject::Closed));
+    assert!(runtime.udp_out.read().is_empty());
     assert!(runtime.render_metrics().contains("kxed_connections 0"));
     runtime.shutdown().await.expect("shutdown");
 }
@@ -121,7 +122,10 @@ async fn websocket_connection_inherits_upgrade_request_context() {
         "upgrade"
     );
     assert!(Arc::ptr_eq(
-        &connection.identity().expect("WebSocket identity"),
+        &connection
+            .request_context()
+            .and_then(RequestContext::identity)
+            .expect("WebSocket identity"),
         &identity
     ));
     assert!(connection.app().state::<ConfigRepository>().is_some());
@@ -145,7 +149,7 @@ async fn concurrent_udp_binding_and_expiry_leave_no_connection_count_after_shutd
     .await
     .unwrap();
     let (sender, _receiver) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
-    runtime.udp_out.store(Some(Arc::new(sender)));
+    runtime.register_udp_out(sender);
     let finished = std::sync::atomic::AtomicBool::new(false);
     std::thread::scope(|scope| {
         let expiry = scope.spawn(|| {
@@ -161,7 +165,7 @@ async fn concurrent_udp_binding_and_expiry_leave_no_connection_count_after_shutd
                     let src: SocketAddr = format!("127.0.0.1:{}", 32_100 + index).parse().unwrap();
                     let uid = Uid(Bytes::from(format!("udp-expiry-{index}")));
                     for _ in 0..2_000 {
-                        runtime.bind_udp(src, uid.clone()).unwrap();
+                        runtime.bind_udp(0, src, uid.clone()).unwrap();
                         std::thread::yield_now();
                     }
                 })
@@ -198,7 +202,6 @@ async fn non_http_connection_has_no_request_identity() {
     let (connection, _receiver) = create_connection(&runtime, ConnectionWire::Binary, None);
 
     assert!(connection.request_context().is_none());
-    assert!(connection.identity().is_none());
     assert!(connection.app().identity().is_none());
     assert!(connection.app().state::<ConfigRepository>().is_some());
 
@@ -251,7 +254,7 @@ async fn waiting_websocket_send_is_bounded_by_the_connection_window() {
     let (ws, mut receiver) = new_ws_connection(&runtime);
     // 占满 1MiB 连接字节预算，等待型发送因此拿不到 permit。
     let filler = "f".repeat(crate::protocol::MAX_WEBSOCKET_PAYLOAD);
-    while ws.send_text(filler.clone()).is_ok() {}
+    while ws.inner.send_text(filler.clone().into()).is_ok() {}
 
     let started = std::time::Instant::now();
     assert_eq!(
@@ -283,10 +286,15 @@ async fn websocket_text_reaches_the_writer_as_the_same_allocation_and_keeps_the_
     let limit = crate::protocol::MAX_WEBSOCKET_PAYLOAD;
     let text = axum::extract::ws::Utf8Bytes::from("t".repeat(limit));
     let sent = text.as_str().as_ptr();
-    ws.send_text(text).expect("frame at the limit is accepted");
+    ws.inner
+        .send_text(text)
+        .expect("frame at the limit is accepted");
     let received = receiver.try_recv_websocket_text().expect("queued text");
     assert_eq!((received.len(), received.as_str().as_ptr()), (limit, sent));
-    assert_eq!(ws.send_text("t".repeat(limit + 1)), Err(Reject::TooLarge));
+    assert_eq!(
+        ws.inner.send_text("t".repeat(limit + 1).into()),
+        Err(Reject::TooLarge)
+    );
     assert!(receiver.try_recv_websocket_text().is_err());
     runtime.shutdown().await.expect("shutdown");
 }

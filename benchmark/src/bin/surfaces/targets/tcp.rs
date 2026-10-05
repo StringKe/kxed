@@ -1,6 +1,6 @@
 use super::support::{connect, payload, read_frame, runtime_config, text, write_frame, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
-use kxed::{App, AppErr, ConnCtx, Tcp};
+use kxed::{App, AppErr, Tcp, TcpService};
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -12,19 +12,22 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         "kxed" => {
             let running = App::new()
                 .runtime_config(runtime_config(&[])?)
-                .on_tcp(|mut tcp: Tcp, _ctx: ConnCtx| async move {
-                    while let Some(frame) = tcp.recv().await? {
-                        if tcp.send_bytes(frame).is_err() {
-                            break;
+                .tcp(
+                    "main",
+                    TcpService::new(|mut tcp: Tcp| async move {
+                        while let Some(frame) = tcp.recv().await? {
+                            if tcp.send_bytes(frame).is_err() {
+                                break;
+                            }
                         }
-                    }
-                    Ok::<(), AppErr>(())
-                })
+                        Ok::<(), AppErr>(())
+                    }),
+                )
                 .start()
                 .await
                 .map_err(text)?;
             let addr = running
-                .tcp_addr()
+                .tcp_addr("main")
                 .ok_or("business TCP listener is disabled")?;
             (
                 addr,

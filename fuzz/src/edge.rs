@@ -3,17 +3,16 @@
 
 use bytes::{Bytes, BytesMut};
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
-use kxed::{LengthPrefixTcpFramer, TcpFramer, MAX_TCP_PAYLOAD};
+use kxed::limits::MAX_TCP_PAYLOAD;
 
 /// 把 `chunks` 依次追加进同一个缓冲并尽量切帧，返回切出的帧与是否以错误结束。
 fn frames<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> (Vec<Bytes>, bool) {
-    let mut decoder = LengthPrefixTcpFramer.decoder();
     let mut buffer = BytesMut::new();
     let mut frames = Vec::new();
     for chunk in chunks {
         buffer.extend_from_slice(chunk);
         loop {
-            match decoder.decode(&mut buffer) {
+            match kxed::fuzz_entry::tcp_frame(&mut buffer) {
                 Ok(Some(frame)) => frames.push(frame),
                 Ok(None) => break,
                 Err(_) => return (frames, true),
@@ -50,9 +49,9 @@ pub fn tcp_length_prefix(data: &[u8]) -> bool {
     let mut encoded = BytesMut::new();
     for frame in &whole.0 {
         assert!(frame.len() <= MAX_TCP_PAYLOAD);
-        LengthPrefixTcpFramer
-            .encode(frame, &mut encoded)
-            .expect("a decoded frame re-encodes");
+        let length = u32::try_from(frame.len()).expect("a decoded frame fits u32");
+        encoded.extend_from_slice(&length.to_le_bytes());
+        encoded.extend_from_slice(frame);
     }
     assert!(bytes.starts_with(&encoded));
     !whole.0.is_empty()

@@ -1,5 +1,6 @@
 mod builder;
 mod config_report;
+mod listeners;
 mod running;
 mod start;
 mod supervised;
@@ -7,5 +8,6 @@ mod supervised;
 mod tests;
 
 pub use builder::App;
+pub(crate) use listeners::Listeners;
 pub use running::Running;
 pub use supervised::Supervised;

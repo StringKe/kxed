@@ -20,7 +20,7 @@ async fn ping_behind_an_untaken_data_frame_is_answered_after_recv() {
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let release = release.clone();
-            move |socket: Ws, _ctx: ConnCtx| recv_after_release(socket, release.clone())
+            move |socket: Ws| recv_after_release(socket, release.clone())
         })
         .start()
         .await

@@ -14,7 +14,7 @@ fn app(files: &CertFiles, overrides: &[(&str, &str)]) -> App {
         .routes(|router| {
             router.get("/hello", || async { "world" });
         })
-        .ws("/echo", |mut socket: Ws, _ctx: ConnCtx| async move {
+        .ws("/echo", |mut socket: Ws| async move {
             while let Some(frame) = socket.recv().await? {
                 if let WsFrame::Text(text) = frame {
                     socket.send_text(text)?;

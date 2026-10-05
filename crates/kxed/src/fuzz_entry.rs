@@ -1,7 +1,14 @@
 //! `fuzz/` 的入口：只转调 facade 私有的入站请求头解析，不变式由 fuzz target 断言。
 
 use axum::http::HeaderMap;
+use bytes::{Bytes, BytesMut};
 use std::sync::Arc;
+
+/// 业务 TCP 默认分帧 `u32le payload_length | payload` 的解码：每次至多切出一帧，`Ok(None)` 表示需要更多字节。
+pub fn tcp_frame(buffer: &mut BytesMut) -> Result<Option<Bytes>, crate::AppErr> {
+    use crate::protocol::TcpDecoder as _;
+    crate::protocol::LengthPrefix.decode(buffer)
+}
 
 /// 入站 `x-request-id`：接受时原样沿用。
 pub fn request_id(headers: &HeaderMap) -> Option<Arc<str>> {

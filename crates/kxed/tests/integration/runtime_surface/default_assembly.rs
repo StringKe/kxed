@@ -35,8 +35,6 @@ async fn default_assembly_and_custom_plugin_share_one_lifecycle() {
     let running = App::new()
         .runtime_config(test_runtime_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .plugin(DefaultLifecycleProbe {
             phases: phases.clone(),
         })
@@ -64,8 +62,6 @@ async fn scheduling_without_execution_still_starts_task_plugin() {
     let running = App::new()
         .runtime_config(test_runtime_config(true, false, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("scheduling-only default set");

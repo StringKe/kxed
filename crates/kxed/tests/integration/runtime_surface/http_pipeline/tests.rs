@@ -7,8 +7,6 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes({
             let retained = retained.clone();
             move |router| {
@@ -30,7 +28,7 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
                         )
                     }
                 });
-                router.ws("/socket", |socket, _ctx| async move {
+                router.ws("/socket", |socket: Ws| async move {
                     let actor = kxed::audit::current_actor();
                     let id = actor.id().unwrap_or("");
                     socket
@@ -130,8 +128,6 @@ async fn readiness_blocks_exactly_public_paths_and_recovers() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/public", || async { "public" });
             router.get("/healthz/extra", || async { "not an operation" });
@@ -241,11 +237,9 @@ async fn separate_websocket_graph_is_secured_without_main_route_leakage() {
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/public", || async { "public" });
-            router.ws("/socket", |socket, _ctx| async move {
+            router.ws("/socket", |socket: Ws| async move {
                 socket.close()?;
                 Ok(())
             });

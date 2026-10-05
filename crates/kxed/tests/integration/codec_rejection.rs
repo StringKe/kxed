@@ -22,9 +22,9 @@ struct ValidEvent {
     value: u8,
 }
 
-async fn tcp(mut socket: Tcp, context: ConnCtx) -> Result<(), AppErr> {
-    context.bind(Uid(Bytes::from_static(UID)))?;
-    context.join(TOPIC)?;
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
+    socket.bind(Uid(Bytes::from_static(UID)))?;
+    socket.join(TOPIC)?;
     socket.send_bytes(Bytes::from_static(b"ready"))?;
     while socket.recv().await?.is_some() {}
     Ok(())
@@ -57,22 +57,25 @@ fn prefixed_encoding_keeps_codec_and_size_rejections_distinct() {
 async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
-        .on_tcp(tcp)
-        .on_udp(|_, context| async move {
-            let rejected = context.reply(InvalidEvent { value: 5 });
-            context.reply(ValidEvent {
-                value: if rejected == Err(Reject::Encode) {
-                    9
-                } else {
-                    0
-                },
-            })?;
-            Ok(())
-        })
+        .tcp("main", TcpService::new(tcp))
+        .udp(
+            "main",
+            UdpService::new(|packet: Udp| async move {
+                let rejected = packet.reply(InvalidEvent { value: 5 });
+                packet.reply(ValidEvent {
+                    value: if rejected == Err(Reject::Encode) {
+                        9
+                    } else {
+                        0
+                    },
+                })?;
+                Ok(())
+            }),
+        )
         .start()
         .await
         .unwrap();
-    let mut stream = tokio::net::TcpStream::connect(running.tcp.unwrap())
+    let mut stream = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .unwrap();
     assert_eq!(read_frame(&mut stream).await, b"ready");
@@ -88,7 +91,9 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .unwrap();
     assert_eq!(read_frame(&mut stream).await, vec![4]);
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    udp.send_to(b"reply", running.udp.unwrap()).await.unwrap();
+    udp.send_to(b"reply", running.udp_addr("main").unwrap())
+        .await
+        .unwrap();
     let mut packet = [0; 64];
     let (length, _) = tokio::time::timeout(Duration::from_secs(2), udp.recv_from(&mut packet))
         .await

@@ -1,7 +1,7 @@
 use super::client::{connect, metric, read_frame, write_frame, IO_LIMIT};
 use super::support::{raise_fd_limit, runtime_config, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{App, AppErr, ConnCtx, Tcp};
+use kxed::{App, AppErr, Tcp, TcpService};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -15,7 +15,7 @@ const PING: &[u8] = b"ping";
 
 type Holders = Arc<Vec<Mutex<Option<TcpStream>>>>;
 
-async fn echo(mut tcp: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn echo(mut tcp: Tcp) -> Result<(), AppErr> {
     while let Ok(Some(frame)) = tcp.recv().await {
         if tcp.send_bytes(frame).is_err() {
             break;
@@ -57,12 +57,12 @@ pub(crate) async fn owned_connections(window: Duration) -> Result<Report, String
     raise_fd_limit(2 * CONNECTION_CAPACITY as u64 + 1_024)?;
     let running = App::new()
         .runtime_config(runtime_config(&[])?)
-        .on_tcp(echo)
+        .tcp("main", TcpService::new(echo))
         .start()
         .await
         .map_err(text)?;
     let addr = running
-        .tcp_addr()
+        .tcp_addr("main")
         .ok_or("the business TCP listener did not start")?;
     let http = running.http_addr();
     let mut opened = Vec::with_capacity(CONNECTION_CAPACITY);

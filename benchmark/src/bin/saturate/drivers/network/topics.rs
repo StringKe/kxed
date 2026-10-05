@@ -1,9 +1,8 @@
 use super::client::{metric, open_tcp};
 use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Registry,
+    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Conn, Registry,
 };
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::ConnCtx;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -26,8 +25,8 @@ pub(crate) enum TopicScope {
 /// `churn` 连接轮流 leave 再 join 自己占着的名额；`overflow` 连接不断申请满载维度上的新名额。
 struct Layout {
     streams: Vec<TcpStream>,
-    churn: Vec<(ConnCtx, Vec<String>)>,
-    overflow: ConnCtx,
+    churn: Vec<(Conn, Vec<String>)>,
+    overflow: Conn,
     overflow_topic: String,
 }
 
@@ -35,7 +34,7 @@ fn long_topic(index: usize) -> String {
     format!("{index:05}{}", "k".repeat(u16::MAX as usize - 5))
 }
 
-fn fill(ctx: &ConnCtx, topic: &str) -> Result<(), String> {
+fn fill(ctx: &Conn, topic: &str) -> Result<(), String> {
     ctx.join(topic)
         .map_err(|error| format!("filling topic capacity: {error:?}"))
 }
@@ -101,7 +100,7 @@ pub(crate) async fn topic_memberships(
         .await
         .map_err(text)?;
     let addr = running
-        .tcp_addr()
+        .tcp_addr("main")
         .ok_or("the business TCP listener did not start")?;
     let http = running.http_addr();
     let layout = layout(scope, addr, &registry).await?;

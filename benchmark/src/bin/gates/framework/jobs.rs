@@ -1,6 +1,7 @@
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed::prelude::*;
 use kxed::{task, CancelOutcome, TaskSettings, TaskSpec, TaskSubmitError};
+use kxed::{InstanceTrigger, TaskHandle, TaskService};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 

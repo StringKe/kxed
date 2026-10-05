@@ -1,4 +1,5 @@
 use kxed::prelude::*;
+use kxed::ConfigRepository;
 
 pub fn repository(environment: &str, ephemeral: bool) -> ConfigRepository {
     let loader = loader(environment);

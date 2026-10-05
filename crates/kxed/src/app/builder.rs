@@ -1,13 +1,13 @@
+use super::listeners::Listeners;
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
-#[cfg(doc)]
-use crate::LengthPrefixTcpFramer;
 use crate::{
-    AppErr, AxumRouter, ConnCtx, CronSchedule, Datagram, Router, RuntimeConfig, TaskOptions,
-    TaskService, TaskSpec, Tcp, TcpFn, TcpFramer, UdpCtx, UdpFn, Ws,
+    AppErr, AxumRouter, CronSchedule, ListenerBinds, Router, RuntimeConfig, TaskOptions,
+    TaskService, TaskSpec, TcpService, UdpService, Ws,
 };
 use std::future::Future;
 use std::net::SocketAddr;
+use std::panic::Location;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,14 +34,12 @@ use std::time::Duration;
 /// ```
 pub struct App {
     pub(crate) router: Router,
-    pub(crate) tcp: Option<TcpFn>,
-    /// `None` 表示默认的 [`LengthPrefixTcpFramer`]，transport 据此走批量写的快速路径。
-    pub(crate) tcp_framer: Option<Arc<dyn TcpFramer>>,
-    pub(crate) udp: Option<UdpFn>,
+    pub(crate) tcp: Listeners<TcpService>,
+    pub(crate) udp: Listeners<UdpService>,
     pub(crate) http_addr: Option<SocketAddr>,
     pub(crate) ws_addr: Option<SocketAddr>,
-    pub(crate) tcp_addr: Option<SocketAddr>,
-    pub(crate) udp_addr: Option<SocketAddr>,
+    pub(crate) tcp_binds: Option<ListenerBinds>,
+    pub(crate) udp_binds: Option<ListenerBinds>,
     pub(crate) management_addr: Option<SocketAddr>,
     pub(crate) runtime_config: Option<RuntimeConfig>,
     pub(crate) task_concurrency: Option<usize>,
@@ -65,13 +63,12 @@ impl App {
     pub fn new() -> Self {
         Self {
             router: Router::new(),
-            tcp: None,
-            tcp_framer: None,
-            udp: None,
+            tcp: Listeners::default(),
+            udp: Listeners::default(),
             http_addr: None,
             ws_addr: None,
-            tcp_addr: None,
-            udp_addr: None,
+            tcp_binds: None,
+            udp_binds: None,
             management_addr: None,
             runtime_config: None,
             task_concurrency: None,
@@ -147,52 +144,27 @@ impl App {
     /// 框架读泵只预读一条数据帧，handler 不 `recv` 时其后的 Ping 不会得到应答。
     pub fn ws<H, Fut>(mut self, path: &str, handler: H) -> Self
     where
-        H: Fn(Ws, ConnCtx) -> Fut + Send + Sync + 'static,
+        H: Fn(Ws) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
         self.router.ws(path, handler);
         self
     }
 
+    /// 具名业务 TCP 监听，地址取 `server.tcp.listeners.<name>.bind`，未配置时取 `server.tcp.bind`。
     /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
-    /// 每个 App 只有一个 TCP handler，重复调用时 `start` 失败。
-    pub fn on_tcp<H, Fut>(mut self, handler: H) -> Self
-    where
-        H: Fn(Tcp, ConnCtx) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
-    {
-        let handler = Arc::new(handler);
-        let handler: TcpFn = Arc::new(move |socket, ctx| Box::pin(handler(socket, ctx)));
-        set_once(&mut self.tcp, handler, "on_tcp", &mut self.startup_errors);
+    /// 同名注册两次时 `start` 在绑定端口之前失败，错误给出两处调用位置。
+    #[track_caller]
+    pub fn tcp(mut self, name: impl Into<String>, service: TcpService) -> Self {
+        self.tcp.push(name.into(), service, Location::caller());
         self
     }
 
-    /// 不调用时使用 [`LengthPrefixTcpFramer`]；重复调用时 `start` 失败。
-    pub fn tcp_framer<F>(mut self, framer: F) -> Self
-    where
-        F: TcpFramer,
-    {
-        let framer: Arc<dyn TcpFramer> = Arc::new(framer);
-        set_once(
-            &mut self.tcp_framer,
-            framer,
-            "tcp_framer",
-            &mut self.startup_errors,
-        );
-        self
-    }
-
-    /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
-    /// 同时在途超过 256 个时新数据报被丢弃，见 `kxed_udp_drop_total{reason="handler_capacity"}`。
-    /// 每个 App 只有一个 UDP handler，重复调用时 `start` 失败。
-    pub fn on_udp<H, Fut>(mut self, handler: H) -> Self
-    where
-        H: Fn(Datagram, UdpCtx) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
-    {
-        let handler = Arc::new(handler);
-        let handler: UdpFn = Arc::new(move |datagram, ctx| Box::pin(handler(datagram, ctx)));
-        set_once(&mut self.udp, handler, "on_udp", &mut self.startup_errors);
+    /// 具名业务 UDP 监听，地址取 `server.udp.listeners.<name>.bind`，未配置时取 `server.udp.bind`。
+    /// 同名注册两次时 `start` 在绑定端口之前失败，错误给出两处调用位置。
+    #[track_caller]
+    pub fn udp(mut self, name: impl Into<String>, service: UdpService) -> Self {
+        self.udp.push(name.into(), service, Location::caller());
         self
     }
 
@@ -209,26 +181,6 @@ impl App {
 
     pub fn ws_bind(mut self, addr: SocketAddr) -> Self {
         set_once(&mut self.ws_addr, addr, "ws_bind", &mut self.startup_errors);
-        self
-    }
-
-    pub fn tcp_bind(mut self, addr: SocketAddr) -> Self {
-        set_once(
-            &mut self.tcp_addr,
-            addr,
-            "tcp_bind",
-            &mut self.startup_errors,
-        );
-        self
-    }
-
-    pub fn udp_bind(mut self, addr: SocketAddr) -> Self {
-        set_once(
-            &mut self.udp_addr,
-            addr,
-            "udp_bind",
-            &mut self.startup_errors,
-        );
         self
     }
 

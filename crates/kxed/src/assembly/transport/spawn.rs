@@ -7,7 +7,7 @@ use crate::{
     health_router, http_serve, mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer,
     spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter, DatagramSender,
     HttpListener, HttpState, PluginError, PluginResult, PublicHttpGraphs, Router, Runtime,
-    RuntimeTask, SealedHttpPipeline,
+    RuntimeTask, SealedHttpPipeline, TcpService, UdpService,
 };
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -27,9 +27,23 @@ const OPERATIONS_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct BoundSockets {
     pub(super) http_listener: TcpListener,
     pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
-    pub(super) tcp_listener: Option<(TcpListener, SocketAddr)>,
-    pub(super) udp_socket: Option<(UdpSocket, SocketAddr)>,
+    pub(super) tcp: Vec<BoundTcp>,
+    pub(super) udp: Vec<BoundUdp>,
     pub(super) management_listener: Option<(TcpListener, SocketAddr)>,
+}
+
+pub(super) struct BoundTcp {
+    pub(super) name: String,
+    pub(super) addr: SocketAddr,
+    pub(super) listener: TcpListener,
+    pub(super) service: TcpService,
+}
+
+pub(super) struct BoundUdp {
+    pub(super) name: String,
+    pub(super) addr: SocketAddr,
+    pub(super) socket: UdpSocket,
+    pub(super) service: UdpService,
 }
 
 impl TransportPlugin {
@@ -47,8 +61,8 @@ impl TransportPlugin {
         let BoundSockets {
             http_listener,
             ws_listener,
-            tcp_listener,
-            udp_socket,
+            tcp,
+            udp,
             management_listener,
         } = sockets;
         let metrics_runtime = Arc::downgrade(&runtime);
@@ -128,62 +142,34 @@ impl TransportPlugin {
             };
             spawn_http(&runtime, listener, router, HttpListener::Business, options);
         }
-        self.spawn_tcp(runtime.clone(), tcp_listener, tls.tcp.clone());
-        self.spawn_udp(runtime, udp_socket);
+        for bound in tcp {
+            spawn_tcp(&runtime, bound, tls.tcp.clone());
+        }
+        if !udp.is_empty() {
+            for bound in udp {
+                spawn_udp(&runtime, bound);
+            }
+            let expirer = spawn_udp_expirer(Arc::downgrade(&runtime));
+            runtime.tasks.lock().push(RuntimeTask::Plain(expirer));
+        }
         Ok(())
     }
+}
 
-    fn spawn_tcp(
-        &mut self,
-        runtime: Arc<Runtime>,
-        listener: Option<(TcpListener, SocketAddr)>,
-        tls: Option<TlsHandshake>,
-    ) {
-        let (Some((listener, _)), Some(handler)) = (listener, self.tcp.take()) else {
-            return;
-        };
-        let accept = spawn_tcp_accept(
-            listener,
-            handler,
-            self.tcp_framer.take(),
-            tls,
-            runtime.clone(),
-        );
-        runtime.tasks.lock().push(RuntimeTask::Plain(accept));
-    }
+fn spawn_tcp(runtime: &Arc<Runtime>, bound: BoundTcp, tls: Option<TlsHandshake>) {
+    let accept = spawn_tcp_accept(bound.listener, bound.service, tls, runtime.clone());
+    runtime.tasks.lock().push(RuntimeTask::Plain(accept));
+}
 
-    fn spawn_udp(
-        &mut self,
-        runtime: Arc<Runtime>,
-        socket: Option<(UdpSocket, SocketAddr)>,
-    ) -> Option<SocketAddr> {
-        let (socket, addr) = socket?;
-        let socket = Arc::new(socket);
-        let (udp_out, udp_out_rx) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
-        runtime.udp_out.store(Some(Arc::new(udp_out)));
-        runtime
-            .tasks
-            .lock()
-            .push(RuntimeTask::UdpWriter(spawn_udp_writer(
-                socket.clone(),
-                udp_out_rx,
-            )));
-        runtime
-            .tasks
-            .lock()
-            .push(RuntimeTask::UdpReceive(spawn_udp_receive(
-                socket,
-                self.udp.take(),
-                runtime.clone(),
-            )));
-        runtime
-            .tasks
-            .lock()
-            .push(RuntimeTask::Plain(spawn_udp_expirer(Arc::downgrade(
-                &runtime,
-            ))));
-        Some(addr)
-    }
+fn spawn_udp(runtime: &Arc<Runtime>, bound: BoundUdp) {
+    let socket = Arc::new(bound.socket);
+    let (udp_out, udp_out_rx) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
+    let listener = runtime.register_udp_out(udp_out);
+    let writer = spawn_udp_writer(socket.clone(), udp_out_rx);
+    let receive = spawn_udp_receive(socket, listener, bound.service.handler, runtime.clone());
+    let mut tasks = runtime.tasks.lock();
+    tasks.push(RuntimeTask::UdpWriter(writer));
+    tasks.push(RuntimeTask::UdpReceive(receive));
 }
 
 fn spawn_http(

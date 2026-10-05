@@ -1,8 +1,9 @@
-use super::spawn::BoundSockets;
+use super::spawn::{BoundSockets, BoundTcp, BoundUdp};
 use super::{TransportPlugin, TransportState};
+use crate::app::Listeners;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
-use crate::{http_bind, PluginError, PluginResult, Router, Runtime};
+use crate::{http_bind, ListenerBinds, PluginError, PluginResult, Router, Runtime};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -21,55 +22,33 @@ impl TransportPlugin {
         let http_addr = self
             .http_addr
             .ok_or_else(|| PluginError::message("server.http.bind is unavailable"))?;
-        let (ws_addr, tcp_addr, udp_addr) = self.public_addresses()?;
         // 证书与私钥和监听在同一阶段加载：失败时走 start rollback，不留下已绑定的端口。
         // 公开连接关闭的进程只有运维 HTTP 面，与 management 一样保持明文。
         let settings = self.serve.tls.as_ref().filter(|_| self.public_enabled);
         let tls = TlsAcceptors::load(settings, self.serve.h2.is_some())?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
-            .map_err(bind_failed("server.http.bind", http_addr))?;
+            .map_err(bind_failed("server.http.bind".into(), http_addr))?;
         let mut router = self
             .router
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
         router.inner = static_files::mount(router.inner, &self.serve.static_mounts)?;
-        let separate_ws = self.public_enabled && ws_addr.is_some() && !router.ws.is_empty();
+        let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
+        let separate_ws = ws_addr.is_some() && !router.ws.is_empty();
         let ws_listener = if separate_ws {
             let target = ws_addr.expect("separate WebSocket address was checked");
-            let failed = bind_failed("server.websocket.bind", target);
+            let failed = bind_failed("server.websocket.bind".into(), target);
             Some(http_bind(target).await.map_err(failed)?)
         } else {
             None
         };
-        let tcp_listener = match tcp_addr {
-            Some(addr) => {
-                let listener = tokio::net::TcpListener::bind(addr)
-                    .await
-                    .map_err(bind_failed("server.tcp.bind", addr))?;
-                let actual = listener
-                    .local_addr()
-                    .map_err(bind_failed("server.tcp.bind", addr))?;
-                Some((listener, actual))
-            }
-            None => None,
-        };
-        let udp_socket = match udp_addr {
-            Some(addr) => {
-                let socket = tokio::net::UdpSocket::bind(addr)
-                    .await
-                    .map_err(bind_failed("server.udp.bind", addr))?;
-                let actual = socket
-                    .local_addr()
-                    .map_err(bind_failed("server.udp.bind", addr))?;
-                Some((socket, actual))
-            }
-            None => None,
-        };
+        let tcp = self.bind_tcp().await?;
+        let udp = self.bind_udp().await?;
         let management_listener = match self.management_addr {
             Some(addr) => {
-                let failed = bind_failed("server.management.bind", addr);
+                let failed = bind_failed("server.management.bind".into(), addr);
                 Some(http_bind(addr).await.map_err(failed)?)
             }
             None => None,
@@ -80,8 +59,14 @@ impl TransportPlugin {
                 .as_ref()
                 .map(|(_, addr)| *addr)
                 .or((self.public_enabled && !router.ws.is_empty()).then_some(actual_http)),
-            tcp: tcp_listener.as_ref().map(|(_, addr)| *addr),
-            udp: udp_socket.as_ref().map(|(_, addr)| *addr),
+            tcp: tcp
+                .iter()
+                .map(|bound| (bound.name.clone(), bound.addr))
+                .collect(),
+            udp: udp
+                .iter()
+                .map(|bound| (bound.name.clone(), bound.addr))
+                .collect(),
             management: management_listener.as_ref().map(|(_, addr)| *addr),
         };
         Ok((
@@ -92,8 +77,8 @@ impl TransportPlugin {
                 sockets: BoundSockets {
                     http_listener,
                     ws_listener,
-                    tcp_listener,
-                    udp_socket,
+                    tcp,
+                    udp,
                     management_listener,
                 },
                 tls,
@@ -101,22 +86,93 @@ impl TransportPlugin {
         ))
     }
 
-    fn public_addresses(
-        &self,
-    ) -> PluginResult<(Option<SocketAddr>, Option<SocketAddr>, Option<SocketAddr>)> {
-        if !self.public_enabled {
-            return Ok((None, None, None));
+    /// 公开连接关闭的进程不绑定任何业务 TCP/UDP 端口。
+    async fn bind_tcp(&mut self) -> PluginResult<Vec<BoundTcp>> {
+        let entries = std::mem::take(&mut self.tcp.entries);
+        if !self.public_enabled || entries.is_empty() {
+            return Ok(Vec::new());
         }
-        // 没有注册 handler 的协议不占端口：空 listener 只会接受连接再立即丢弃。
-        Ok((
-            self.ws_addr,
-            self.tcp_addr.filter(|_| self.tcp.is_some()),
-            self.udp_addr.filter(|_| self.udp.is_some()),
-        ))
+        let binds = self.tcp_binds.as_ref().ok_or("server.tcp is unavailable")?;
+        let mut bound = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let addr = binds.resolve(&entry.name, entry.service.bind);
+            let explicit = entry.service.bind.is_some();
+            let setting = listener_setting("tcp", &entry.name, explicit, binds);
+            let listener = tokio::net::TcpListener::bind(addr)
+                .await
+                .map_err(bind_failed(setting.clone(), addr))?;
+            let actual = listener.local_addr().map_err(bind_failed(setting, addr))?;
+            bound.push(BoundTcp {
+                name: entry.name,
+                addr: actual,
+                listener,
+                service: entry.service,
+            });
+        }
+        Ok(bound)
+    }
+
+    async fn bind_udp(&mut self) -> PluginResult<Vec<BoundUdp>> {
+        let entries = std::mem::take(&mut self.udp.entries);
+        if !self.public_enabled || entries.is_empty() {
+            return Ok(Vec::new());
+        }
+        let binds = self.udp_binds.as_ref().ok_or("server.udp is unavailable")?;
+        let mut bound = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let addr = binds.resolve(&entry.name, entry.service.bind);
+            let explicit = entry.service.bind.is_some();
+            let setting = listener_setting("udp", &entry.name, explicit, binds);
+            let socket = tokio::net::UdpSocket::bind(addr)
+                .await
+                .map_err(bind_failed(setting.clone(), addr))?;
+            let actual = socket.local_addr().map_err(bind_failed(setting, addr))?;
+            bound.push(BoundUdp {
+                name: entry.name,
+                addr: actual,
+                socket,
+                service: entry.service,
+            });
+        }
+        Ok(bound)
+    }
+
+    /// 配置了地址却没有对应 `App::tcp` / `App::udp` 的名字多半是拼写错误，按 fail-closed 拒绝启动。
+    pub(super) fn check_configured_names(&self) -> PluginResult {
+        unregistered("tcp", self.tcp_binds.as_ref(), &self.tcp)?;
+        unregistered("udp", self.udp_binds.as_ref(), &self.udp)
+    }
+}
+
+fn unregistered<S>(
+    protocol: &str,
+    binds: Option<&ListenerBinds>,
+    registered: &Listeners<S>,
+) -> PluginResult {
+    let Some(binds) = binds else {
+        return Ok(());
+    };
+    match binds.named.keys().find(|name| !registered.contains(name)) {
+        Some(name) => Err(format!(
+            "server.{protocol}.listeners.{name} is configured but no App::{protocol}(\"{name}\") is registered"
+        )
+        .into()),
+        None => Ok(()),
+    }
+}
+
+/// 绑定失败时指出地址来自哪一处：服务上的显式地址、具名配置或协议默认地址。
+fn listener_setting(protocol: &str, name: &str, explicit: bool, binds: &ListenerBinds) -> String {
+    if explicit {
+        format!("App::{protocol}(\"{name}\") explicit bind")
+    } else if binds.named.contains_key(name) {
+        format!("server.{protocol}.listeners.{name}.bind")
+    } else {
+        format!("server.{protocol}.bind for App::{protocol}(\"{name}\")")
     }
 }
 
 /// 多个 listener 一起绑定，只有 os error 的消息分不出是哪个端口冲突。
-fn bind_failed(setting: &'static str, addr: SocketAddr) -> impl FnOnce(std::io::Error) -> String {
+fn bind_failed(setting: String, addr: SocketAddr) -> impl FnOnce(std::io::Error) -> String {
     move |error| format!("{setting} {addr} cannot be bound: {error}")
 }

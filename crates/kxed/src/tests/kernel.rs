@@ -157,8 +157,6 @@ fn kernel_probe_app(
     let app = App::new()
         .runtime_config(RuntimeConfig::ephemeral().expect("ephemeral config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .plugin(KernelOwnershipProbe {
             fabric: None,
             sender: Some(sender),

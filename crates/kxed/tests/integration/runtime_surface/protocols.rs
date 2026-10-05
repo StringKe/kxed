@@ -6,16 +6,14 @@ async fn all_protocol_surfaces_and_shutdown() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .udp_idle_timeout(Duration::from_millis(80))
         .metrics_text("kxed_test_metric 7\n")
         .routes(|router| {
             router.get("/context", with_context);
             router.ws("/socket", websocket);
         })
-        .on_tcp(tcp)
-        .on_udp(udp)
+        .tcp("main", TcpService::new(tcp))
+        .udp("main", UdpService::new(udp))
         .start()
         .await
         .expect("start");
@@ -105,7 +103,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     let json: serde_json::Value = serde_json::from_str(pushed.to_text().unwrap()).unwrap();
     assert_eq!(json["body"]["value"], 4);
 
-    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp.unwrap())
+    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .expect("tcp connect");
     let first = read_tcp_frame(&mut tcp_client).await;
@@ -127,7 +125,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .await
         .expect("udp bind");
     udp_client
-        .send_to(b"bind", running.udp.unwrap())
+        .send_to(b"bind", running.udp_addr("main").unwrap())
         .await
         .expect("udp send");
     let reply = read_udp(&udp_client).await;
@@ -144,7 +142,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         Notice { value: 6 }
     );
     udp_client
-        .send_to(b"limit", running.udp.unwrap())
+        .send_to(b"limit", running.udp_addr("main").unwrap())
         .await
         .expect("UDP limit probe");
     assert_eq!(read_udp(&udp_client).await, b"limited");

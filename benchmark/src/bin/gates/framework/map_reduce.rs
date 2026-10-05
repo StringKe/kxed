@@ -1,5 +1,6 @@
 use kxed::prelude::*;
 use kxed::{CancelOutcome, TaskStatus};
+use kxed::{InstanceTrigger, TaskService};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 

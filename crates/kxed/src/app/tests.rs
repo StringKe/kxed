@@ -50,16 +50,61 @@ async fn start_error(app: App) -> String {
     }
 }
 
-async fn noop_tcp(_: crate::Tcp, _: crate::ConnCtx) -> std::result::Result<(), crate::AppErr> {
+async fn noop_tcp(_: crate::Tcp) -> std::result::Result<(), crate::AppErr> {
     Ok(())
 }
 
-async fn noop_udp(_: crate::Datagram, _: crate::UdpCtx) -> std::result::Result<(), crate::AppErr> {
+async fn noop_udp(_: crate::Udp) -> std::result::Result<(), crate::AppErr> {
     Ok(())
 }
 
-async fn noop_ws(_: crate::Ws, _: crate::ConnCtx) -> std::result::Result<(), crate::AppErr> {
+async fn noop_ws(_: crate::Ws) -> std::result::Result<(), crate::AppErr> {
     Ok(())
+}
+
+fn tcp() -> crate::TcpService {
+    crate::TcpService::new(noop_tcp)
+}
+
+fn udp() -> crate::UdpService {
+    crate::UdpService::new(noop_udp)
+}
+
+/// 同名监听在绑定任何端口之前失败，错误带两处注册位置；不同名的监听各自绑定。
+#[tokio::test]
+async fn a_listener_name_registered_twice_fails_before_binding_with_both_call_sites() {
+    let first_line = line!() + 1;
+    let app = App::new().tcp("game", tcp()).tcp("game", tcp());
+    let message = start_error(app).await;
+    let file = file!();
+    assert!(
+        message.contains("App::tcp(\"game\") is registered twice"),
+        "{message}"
+    );
+    assert!(
+        message.contains(&format!("{file}:{first_line}")),
+        "{message}"
+    );
+    let udp_twice = App::new().udp("voice", udp()).udp("voice", udp());
+    assert!(start_error(udp_twice)
+        .await
+        .contains("App::udp(\"voice\") is registered twice"));
+    let invalid = start_error(App::new().tcp("Game Room", tcp())).await;
+    assert!(invalid.contains("[a-z0-9_]"), "{invalid}");
+
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .tcp("game", tcp())
+        .tcp("admin", tcp())
+        .udp("game", udp())
+        .start()
+        .await
+        .expect("distinct names start");
+    let (game, admin) = (running.tcp_addr("game"), running.tcp_addr("admin"));
+    assert!(game.is_some() && admin.is_some() && game != admin);
+    assert!(running.udp_addr("game").is_some());
+    assert_eq!(running.udp_addr("admin"), None);
+    running.shutdown().await.expect("app shutdown");
 }
 
 /// 单值 setter 第二次调用不能静默覆盖第一次，start 报告方法名。
@@ -67,14 +112,6 @@ async fn noop_ws(_: crate::Ws, _: crate::ConnCtx) -> std::result::Result<(), cra
 async fn repeated_single_slot_calls_fail_start_with_the_method_name() {
     let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     let cases: Vec<(&str, App)> = vec![
-        ("App::on_tcp", App::new().on_tcp(noop_tcp).on_tcp(noop_tcp)),
-        ("App::on_udp", App::new().on_udp(noop_udp).on_udp(noop_udp)),
-        (
-            "App::tcp_framer",
-            App::new()
-                .tcp_framer(crate::LengthPrefixTcpFramer)
-                .tcp_framer(crate::LengthPrefixTcpFramer),
-        ),
         (
             "App::metrics_text/metrics_renderer",
             App::new()
@@ -104,9 +141,8 @@ async fn single_calls_of_every_slot_start() {
     let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
-        .on_tcp(noop_tcp)
-        .on_udp(noop_udp)
-        .tcp_framer(crate::LengthPrefixTcpFramer)
+        .tcp("main", tcp())
+        .udp("main", udp())
         .metrics_text("a 1\n")
         .http_bind(addr)
         .version("1")

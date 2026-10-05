@@ -6,21 +6,19 @@ async fn background_only_exposes_probe_http() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/context", with_context);
             router.ws("/socket", websocket);
         })
-        .on_tcp(tcp)
-        .on_udp(udp)
+        .tcp("main", TcpService::new(tcp))
+        .udp("main", UdpService::new(udp))
         .start()
         .await
         .expect("background start");
 
     assert_eq!(running.ws, None);
-    assert_eq!(running.tcp, None);
-    assert_eq!(running.udp, None);
+    assert_eq!(running.tcp_addr("main"), None);
+    assert_eq!(running.udp_addr("main"), None);
     assert_eq!(http_get(running.http, "/healthz").await.0, 200);
     assert_eq!(http_get(running.http, "/context").await.0, 404);
     running.shutdown().await.expect("background shutdown");
@@ -32,16 +30,14 @@ async fn public_only_exposes_transports_and_task_service() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(tcp)
-        .on_udp(udp)
+        .tcp("main", TcpService::new(tcp))
+        .udp("main", UdpService::new(udp))
         .start()
         .await
         .expect("public start");
 
-    assert!(running.tcp.is_some());
-    assert!(running.udp.is_some());
+    assert!(running.tcp_addr("main").is_some());
+    assert!(running.udp_addr("main").is_some());
     running.state::<TaskService>().expect("TaskService");
     running.shutdown().await.expect("public shutdown");
 }
@@ -52,14 +48,12 @@ async fn tcp_and_udp_listeners_need_a_registered_handler() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("public start");
 
-    assert_eq!(running.tcp, None);
-    assert_eq!(running.udp, None);
+    assert_eq!(running.tcp_addr("main"), None);
+    assert_eq!(running.udp_addr("main"), None);
     running.shutdown().await.expect("public shutdown");
 }
 
@@ -71,24 +65,25 @@ async fn connection_context_does_not_cross_app_lifetimes() {
     let first = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp({
-            let context_tx = context_tx.clone();
-            move |mut socket: Tcp, context: ConnCtx| {
-                if let Some(sender) = context_tx.lock().unwrap().take() {
-                    let _ = sender.send(context.clone());
+        .tcp(
+            "main",
+            TcpService::new({
+                let context_tx = context_tx.clone();
+                move |mut socket: Tcp| {
+                    if let Some(sender) = context_tx.lock().unwrap().take() {
+                        let _ = sender.send(socket.app().clone());
+                    }
+                    async move {
+                        while socket.recv().await?.is_some() {}
+                        Ok(())
+                    }
                 }
-                async move {
-                    while socket.recv().await?.is_some() {}
-                    Ok(())
-                }
-            }
-        })
+            }),
+        )
         .start()
         .await
         .expect("first app");
-    let _client = tokio::net::TcpStream::connect(first.tcp.unwrap())
+    let _client = tokio::net::TcpStream::connect(first.tcp_addr("main").unwrap())
         .await
         .expect("first TCP connect");
     let old_context = context_rx.await.expect("connection context");
@@ -98,8 +93,6 @@ async fn connection_context_does_not_cross_app_lifetimes() {
     let second = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("second app");
@@ -118,8 +111,6 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     let tracked = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/healthz", || async { "user health" });
         })
@@ -138,8 +129,6 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     let opaque = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .axum_router(kxed::AxumRouter::new().route("/metrics", get(|| async { "user metrics" })))
         .start()
         .await;
@@ -156,8 +145,6 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
         .expect("valid app starts after route errors");
@@ -170,8 +157,6 @@ async fn axum_router_merges_with_routes_in_either_order() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/before", || async { "before" });
         })

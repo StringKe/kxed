@@ -6,7 +6,7 @@ use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::extract::State;
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
-use kxed::{event, App, AppErr, ConnCtx, Reject, Ws, WsFrame};
+use kxed::{event, App, AppCtxPush, AppErr, Reject, Ws, WsFrame};
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -100,7 +100,7 @@ fn topic(group: u32) -> String {
     format!("kxed-surfaces-s6-{group}")
 }
 
-async fn publish_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
+async fn publish_kxed(mut ws: Ws) -> Result<(), AppErr> {
     while let Some(frame) = ws.recv().await? {
         let WsFrame::Binary(bytes) = frame else {
             return Err(bad_frame("S6 publish expects binary frames"));
@@ -114,7 +114,7 @@ async fn publish_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
             sequence,
             payload: bytes[12..].to_vec(),
         };
-        let status = match ctx.broadcast(&topic(group), event) {
+        let status = match ws.broadcast(&topic(group), event) {
             Ok(()) => 0_u8,
             Err(Reject::Busy) => 1_u8,
             Err(other) => return Err(other.into()),
@@ -126,7 +126,7 @@ async fn publish_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn subscribe_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
+async fn subscribe_kxed(mut ws: Ws) -> Result<(), AppErr> {
     let frame = ws
         .recv()
         .await?
@@ -137,7 +137,7 @@ async fn subscribe_kxed(mut ws: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
     let group: [u8; 4] = bytes[..]
         .try_into()
         .map_err(|_| bad_frame("S6 subscribe group frame must be 4 bytes"))?;
-    ctx.join(&topic(u32::from_le_bytes(group)))?;
+    ws.join(&topic(u32::from_le_bytes(group)))?;
     ws.send_bytes(Bytes::from_static(JOINED))?;
     while ws.recv().await?.is_some() {}
     Ok(())

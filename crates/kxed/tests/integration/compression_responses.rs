@@ -36,7 +36,7 @@ fn app(overrides: &[(&str, Value)]) -> App {
                 )
             });
         })
-        .ws("/echo", |mut socket: Ws, _ctx: ConnCtx| async move {
+        .ws("/echo", |mut socket: Ws| async move {
             while let Some(frame) = socket.recv().await? {
                 if let WsFrame::Text(text) = frame {
                     socket.send_text(text)?;

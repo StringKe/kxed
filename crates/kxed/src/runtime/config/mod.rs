@@ -18,8 +18,8 @@ pub(crate) use residents::ResidentsSection;
 #[cfg(feature = "compression")]
 pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
-    process_capabilities, validate_udp_idle_timeout, CompressionSettings, H2Settings,
-    HttpServeConfig, ServerBindings, ServerSection, TlsSettings,
+    process_capabilities, validate_listener_name, validate_udp_idle_timeout, CompressionSettings,
+    H2Settings, HttpServeConfig, ListenerBinds, ServerBindings, ServerSection, TlsSettings,
 };
 pub(crate) use static_files::{StaticFilesSection, StaticMount};
 pub(crate) use tasks::{

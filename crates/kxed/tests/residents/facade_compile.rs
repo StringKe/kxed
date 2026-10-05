@@ -102,13 +102,13 @@ async fn index(ctx: AppCtx) -> Result<Json<&'static str>, AppErr> {
     Ok(Json("ok"))
 }
 
-async fn socket(mut socket: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
+async fn socket(mut socket: Ws) -> Result<(), AppErr> {
     socket.bind(Uid(Bytes::from_static(b"compile-user")))?;
     socket.join("compile")?;
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::new())?;
     if socket.recv().await?.is_some() {
-        ctx.broadcast("compile", Notice { value: 2 })?;
+        socket.broadcast("compile", Notice { value: 2 })?;
     }
     socket.leave("compile")?;
     socket.unbind()?;
@@ -116,17 +116,18 @@ async fn socket(mut socket: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     socket.bind(Uid(Bytes::from_static(b"compile-user")))?;
     socket.join("compile")?;
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::new())?;
     if socket.recv().await?.is_some() {
-        ctx.push(
-            Uid(Bytes::from_static(b"compile-user")),
-            Notice { value: 2 },
-        )
-        .await?;
+        socket
+            .push(
+                Uid(Bytes::from_static(b"compile-user")),
+                Notice { value: 2 },
+            )
+            .await?;
     }
     socket.leave("compile")?;
     socket.unbind()?;
@@ -134,39 +135,10 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-struct NewlineFramer;
-
-impl TcpDecoder for NewlineFramer {
-    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
-        let Some(end) = source.iter().position(|byte| *byte == b'\n') else {
-            return Ok(None);
-        };
-        let mut frame = source.split_to(end + 1);
-        frame.truncate(end);
-        Ok(Some(frame.freeze()))
-    }
-}
-
-impl TcpFramer for NewlineFramer {
-    fn max_frame_len(&self) -> usize {
-        MAX_TCP_PAYLOAD + 1
-    }
-
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        Box::new(NewlineFramer)
-    }
-
-    fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {
-        destination.extend_from_slice(payload);
-        destination.extend_from_slice(b"\n");
-        Ok(())
-    }
-}
-
-async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    ctx.reply(Notice { value: 1 })?;
-    ctx.reply_bytes(packet.bytes)?;
-    ctx.bind(Uid(Bytes::from_static(b"compile-user")))?;
+async fn udp(packet: Udp) -> Result<(), AppErr> {
+    packet.reply(Notice { value: 1 })?;
+    packet.reply_bytes(packet.bytes().clone())?;
+    packet.bind(Uid(Bytes::from_static(b"compile-user")))?;
     Ok(())
 }
 
@@ -178,14 +150,16 @@ fn routes(router: &mut Router) {
 
 #[test]
 fn design_facade_is_constructible() {
-    metrics::counter!("kxed_facade_compile_total").increment(1);
+    kxed::metrics::counter!("kxed_facade_compile_total").increment(1);
     let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let _app = App::new()
         .runtime_config(runtime)
         .routes(routes)
-        .tcp_framer(NewlineFramer)
-        .on_tcp(tcp)
-        .on_udp(udp);
+        .tcp(
+            "lines",
+            TcpService::new(tcp).codec(kxed::codec::BytesCodec::new),
+        )
+        .udp("main", UdpService::new(udp));
 
     fn main_result_shape() -> kxed::Result<()> {
         Ok(())
@@ -209,6 +183,7 @@ fn resident_types_are_reachable_from_the_prelude() {
 
 #[test]
 fn secret_values_can_be_exposed_through_the_facade() {
+    use kxed::{ExposeSecret, SecretString};
     let secret = SecretString::from("facade-token");
     assert_eq!(secret.expose_secret(), "facade-token");
 }
@@ -250,5 +225,5 @@ fn axum_router_composition_round_trips() {
         .route("/options", options(|| async {}))
         .route("/patch", patch(|| async {}))
         .route("/put", put(|| async {}))
-        .route("/trace", trace(|| async {}));
+        .route("/trace", kxed::axum::routing::trace(|| async {}));
 }

@@ -51,9 +51,10 @@ pub use kxed_core::access;
 pub use kxed_core::audit;
 pub use kxed_core::{
     config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
-    ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, FailureClass,
-    Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
-    PushError, RequestContext, Retried, Secret, SecretString, WsRoutes,
+    ConfigRepository, ConfigSection, ConfigSources, ConnectionSink, EnvironmentSource,
+    ExposeSecret, FailureClass, Guard, GuardName, GuardNameError, Identity, IdentityError,
+    IdentitySet, IdentitySetError, PushError, RequestContext, Retried, Secret, SecretString,
+    WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -210,7 +211,7 @@ mod topic;
 
 pub use api::{AppErr, Result};
 pub use app::{App, Running, Supervised};
-pub use connection::ConnCtx;
+pub(crate) use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
     ConnectionTermination, ConnectionWire, TopicSink,
@@ -265,9 +266,14 @@ pub(crate) use protocol::{
 };
 #[cfg(test)]
 pub(crate) use protocol::{new_connection, new_ws_connection};
-pub use protocol::{
-    Datagram, LengthPrefixTcpFramer, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws, WsExt, WsFrame,
-};
+pub use protocol::{Router, Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
+
+/// `TcpService::codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
+pub mod codec {
+    pub use tokio_util::codec::{
+        AnyDelimiterCodec, BytesCodec, Decoder, Encoder, LengthDelimitedCodec, LinesCodec,
+    };
+}
 pub use runtime::RuntimeConfig;
 #[cfg(test)]
 pub(crate) use runtime::{
@@ -277,9 +283,10 @@ pub(crate) use runtime::{
     compose_runtime, validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout,
     ConnectionAdmission, ConnectionProtocol, ConnectionReject, FabricKernel, FabricState,
     HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpRequestAdmission, HttpTimeouts,
-    ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask,
-    TcpFn, TransportLimits, UdpFn, WsHandler, WsRoute, APP_SLOT, MAX_APP_VERSION_BYTES,
-    UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY, UNMATCHED_ROUTE,
+    ListenerBinds, ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner,
+    RuntimeSettings, RuntimeTask, TcpFn, TransportLimits, UdpFn, WsRoute, APP_SLOT,
+    MAX_APP_VERSION_BYTES, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+    UNMATCHED_ROUTE,
 };
 pub(crate) use runtime::{wait_for_watch, RuntimeConfigParts, ShutdownSignals};
 pub(crate) use serialization::{event_postcard_bytes, postcard_bytes_prefixed, postcard_encode};

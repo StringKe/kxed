@@ -1,6 +1,8 @@
 pub(crate) const UDP_BINDING_SHARDS: usize = 64;
 pub(crate) const UDP_EXPIRY_BATCH: usize = 64;
-type UdpBindingShard = Mutex<HashMap<SocketAddr, UdpBinding>>;
+/// 绑定按（监听序号，来源地址）区分：同一来源地址可以分别与两个监听通信。
+pub(crate) type UdpPeer = (u16, SocketAddr);
+type UdpBindingShard = Mutex<HashMap<UdpPeer, UdpBinding>>;
 
 pub(crate) struct UdpBinding {
     pub(in crate::runtime) uid: Uid,
@@ -45,12 +47,12 @@ impl UdpBindingRegistry {
         }
     }
 
-    fn shard_index(&self, src: &SocketAddr) -> usize {
-        self.hash.hash_one(src) as usize % self.shards.len()
+    fn shard_index(&self, peer: &UdpPeer) -> usize {
+        self.hash.hash_one(peer) as usize % self.shards.len()
     }
 
-    pub(in crate::runtime) fn shard(&self, src: &SocketAddr) -> &UdpBindingShard {
-        &self.shards[self.shard_index(src)]
+    pub(in crate::runtime) fn shard(&self, peer: &UdpPeer) -> &UdpBindingShard {
+        &self.shards[self.shard_index(peer)]
     }
 
     pub(in crate::runtime) fn try_reserve_new(&self) -> bool {

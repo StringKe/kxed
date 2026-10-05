@@ -10,7 +10,7 @@ async fn udp_runtime() -> Arc<Runtime> {
     .await
     .expect("runtime");
     let (udp_out, _receiver) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
-    runtime.udp_out.store(Some(Arc::new(udp_out)));
+    runtime.register_udp_out(udp_out);
     runtime
 }
 
@@ -19,18 +19,18 @@ async fn repeated_udp_bind_of_same_uid_does_not_republish_presence() {
     let runtime = udp_runtime().await;
     let src: SocketAddr = "127.0.0.1:32201".parse().unwrap();
     let uid = Uid(Bytes::from_static(b"udp-repeat"));
-    runtime.bind_udp(src, uid.clone()).expect("first bind");
+    runtime.bind_udp(0, src, uid.clone()).expect("first bind");
     let route = runtime.fabric.presence().get(&uid).expect("route");
 
     for _ in 0..3 {
-        runtime.bind_udp(src, uid.clone()).expect("repeat bind");
+        runtime.bind_udp(0, src, uid.clone()).expect("repeat bind");
     }
     assert_eq!(runtime.fabric.presence().get(&uid), Some(route));
     assert_eq!(runtime.fabric.connection_count(), 1);
 
     let other = Uid(Bytes::from_static(b"udp-other"));
     runtime
-        .bind_udp(src, other.clone())
+        .bind_udp(0, src, other.clone())
         .expect("rebind other uid");
     assert!(runtime.fabric.presence().get(&other).is_some());
     assert!(runtime.fabric.presence().get(&uid).is_none());
@@ -46,19 +46,21 @@ async fn preempted_udp_binding_is_released_by_next_datagram_instead_of_renewed()
     runtime.presence.set_single_connection(true);
     let src: SocketAddr = "127.0.0.1:32202".parse().unwrap();
     let uid = Uid(Bytes::from_static(b"udp-preempted"));
-    runtime.bind_udp(src, uid.clone()).expect("UDP bind");
+    runtime.bind_udp(0, src, uid.clone()).expect("UDP bind");
     let udp_route = runtime.fabric.presence().get(&uid).expect("UDP route");
 
     let (stream, _receiver) = new_connection(&runtime);
     stream.bind(uid.clone()).expect("stream login preempts UDP");
     assert_eq!(runtime.fabric.connection_count(), 2);
 
-    runtime.touch_udp(src);
+    runtime.touch_udp(0, src);
     assert!(runtime.udp_bindings.is_empty());
     assert_eq!(runtime.fabric.connection_count(), 1);
     assert!(runtime.render_metrics().contains("kxed_connections 1"));
 
-    runtime.bind_udp(src, uid.clone()).expect("UDP login again");
+    runtime
+        .bind_udp(0, src, uid.clone())
+        .expect("UDP login again");
     let rebound = runtime.fabric.presence().get(&uid).expect("rebound route");
     assert!(
         rebound.seq > udp_route.seq,
@@ -87,13 +89,13 @@ async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction()
     runtime.presence.set_single_connection(true);
     for index in 0..CAPACITY {
         runtime
-            .bind_udp(udp_source(index), udp_uid(index))
+            .bind_udp(0, udp_source(index), udp_uid(index))
             .expect("bind within the UDP binding capacity");
     }
     assert_eq!(runtime.fabric.connection_count(), CAPACITY as u64);
     let overflow = udp_source(CAPACITY);
     assert_eq!(
-        runtime.bind_udp(overflow, udp_uid(CAPACITY)),
+        runtime.bind_udp(0, overflow, udp_uid(CAPACITY)),
         Err(Reject::Busy)
     );
     let metrics = runtime.render_metrics();
@@ -103,6 +105,7 @@ async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction()
 
     runtime
         .bind_udp(
+            0,
             udp_source(1),
             Uid(Bytes::from_static(b"udp-capacity-rebind")),
         )
@@ -112,12 +115,12 @@ async fn udp_bindings_admit_exactly_their_capacity_and_free_a_slot_on_eviction()
     stream
         .bind(udp_uid(0))
         .expect("stream login preempts the UDP binding");
-    runtime.touch_udp(udp_source(0));
+    runtime.touch_udp(0, udp_source(0));
     runtime
-        .bind_udp(overflow, udp_uid(CAPACITY))
+        .bind_udp(0, overflow, udp_uid(CAPACITY))
         .expect("the evicted address frees one slot");
     assert_eq!(
-        runtime.bind_udp(udp_source(CAPACITY + 1), udp_uid(CAPACITY + 1)),
+        runtime.bind_udp(0, udp_source(CAPACITY + 1), udp_uid(CAPACITY + 1)),
         Err(Reject::Busy)
     );
 
@@ -138,14 +141,14 @@ async fn udp_binding_capacity_follows_server_udp_max_bindings() {
         .await
         .expect("runtime");
     let (udp_out, _receiver) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
-    runtime.udp_out.store(Some(Arc::new(udp_out)));
+    runtime.register_udp_out(udp_out);
     for index in 0..2 {
         runtime
-            .bind_udp(udp_source(index), udp_uid(index))
+            .bind_udp(0, udp_source(index), udp_uid(index))
             .expect("bind within the configured capacity");
     }
     assert_eq!(
-        runtime.bind_udp(udp_source(2), udp_uid(2)),
+        runtime.bind_udp(0, udp_source(2), udp_uid(2)),
         Err(Reject::Busy)
     );
     assert!(runtime

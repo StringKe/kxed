@@ -57,8 +57,8 @@ fn connection_with(
     let (ctx, _receiver) = new_connection(runtime);
     Tcp::new(
         peer,
-        Box::new(LengthPrefixTcpFramer),
-        LengthPrefixTcpFramer.max_frame_len(),
+        Box::new(LengthPrefix),
+        service::DEFAULT_MAX_FRAME_LEN,
         ctx,
         runtime.shutdown_tx.subscribe(),
         timeouts,
@@ -194,28 +194,41 @@ async fn a_local_read_failure_stays_a_server_error() {
 
 struct CountingFramer(Arc<std::sync::atomic::AtomicUsize>);
 
-impl TcpFramer for CountingFramer {
-    fn max_frame_len(&self) -> usize {
-        LengthPrefixTcpFramer.max_frame_len()
-    }
+struct PrefixEncoder;
 
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        Box::new(LengthPrefixTcpFramer)
-    }
-
+impl TcpEncoder for PrefixEncoder {
     fn encode(
-        &self,
-        payload: &[u8],
-        destination: &mut BytesMut,
+        &mut self,
+        payload: Bytes,
+        destination: &mut bytes::BytesMut,
     ) -> std::result::Result<(), crate::AppErr> {
-        LengthPrefixTcpFramer.encode(payload, destination)
+        codec::encode_frame(&payload, destination).map_err(crate::AppErr::internal)
     }
 }
 
-/// 过载时的连接在准入处被拒，用户 `decoder()` 不能为它们白白执行。
+impl TcpFramer for CountingFramer {
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Box::new(LengthPrefix)
+    }
+
+    fn encoder(&self) -> Box<dyn TcpEncoder> {
+        Box::new(PrefixEncoder)
+    }
+}
+
+fn service(handler: TcpFn, framer: Option<Arc<dyn TcpFramer>>) -> TcpService {
+    TcpService {
+        handler,
+        framer,
+        max_frame_len: service::DEFAULT_MAX_FRAME_LEN,
+        bind: None,
+    }
+}
+
+/// 过载时的连接在准入处被拒，用户 codec 工厂不能为它们白白执行。
 #[tokio::test]
-async fn a_connection_refused_by_admission_never_builds_a_decoder() {
+async fn a_connection_refused_by_admission_never_builds_a_codec() {
     let runtime = test_runtime().await;
     runtime.ready.store(true, Ordering::Release);
     let held = (0..runtime.connection_capacity)
@@ -225,11 +238,10 @@ async fn a_connection_refused_by_admission_never_builds_a_decoder() {
     let built = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let handler: TcpFn = Arc::new(|_, _| Box::pin(async { Ok(()) }));
+    let handler: TcpFn = Arc::new(|_| Box::pin(async { Ok(()) }));
     let accept = spawn_tcp_accept(
         listener,
-        handler,
-        Some(Arc::new(CountingFramer(built.clone()))),
+        service(handler, Some(Arc::new(CountingFramer(built.clone())))),
         None,
         runtime.clone(),
     );
@@ -257,9 +269,10 @@ async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_close
     let runtime = test_runtime().await;
     runtime.ready.store(true, Ordering::Release);
     let (handed_tx, mut handed) = tokio::sync::mpsc::unbounded_channel::<(ConnCtx, SpawnedRecv)>();
-    let handler: TcpFn = Arc::new(move |mut tcp: Tcp, ctx: ConnCtx| {
+    let handler: TcpFn = Arc::new(move |mut tcp: Tcp| {
         let handed_tx = handed_tx.clone();
         Box::pin(async move {
+            let ctx = tcp.ctx.clone();
             let reading = tokio::spawn(async move { receive(&mut tcp).await });
             let _ = handed_tx.send((ctx, reading));
             std::future::pending::<()>().await;
@@ -268,7 +281,7 @@ async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_close
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let accept = spawn_tcp_accept(listener, handler, None, None, runtime.clone());
+    let accept = spawn_tcp_accept(listener, service(handler, None), None, runtime.clone());
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
     let (ctx, reading) = tokio::time::timeout(Duration::from_secs(5), handed.recv())
         .await

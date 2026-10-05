@@ -5,19 +5,21 @@ mod startup_log;
 mod supervisor;
 
 use super::{MailboxPlugin, RuntimeViewState};
+use crate::app::Listeners;
 use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop};
 use crate::runtime::HttpServeConfig;
 use crate::{
-    App, LengthPrefixTcpFramer, PluginError, PluginId, Router, Runtime, TcpFn, TcpFramer, UdpFn,
-    WsRoute, WsRoutes, MAX_TCP_PAYLOAD,
+    App, ListenerBinds, PluginError, PluginId, Router, Runtime, TcpService, UdpService, WsRoute,
+    WsRoutes, MAX_TCP_PAYLOAD,
 };
 use bind::PendingTransport;
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use supervisor::{supervise, transport_tasks_healthy};
 
-/// 每连接的 TCP 读缓冲与自定义 framer 的 scratch buffer 都按 `max_frame_len` 增长，
+/// 每连接的 TCP 读缓冲与自定义 codec 的 scratch buffer 都按 `max_frame_len` 增长，
 /// 且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。
 pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 
@@ -30,8 +32,8 @@ const HTTP_DRAIN_FLOOR: std::time::Duration = std::time::Duration::from_millis(1
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
     pub(crate) ws: Option<SocketAddr>,
-    pub(crate) tcp: Option<SocketAddr>,
-    pub(crate) udp: Option<SocketAddr>,
+    pub(crate) tcp: BTreeMap<String, SocketAddr>,
+    pub(crate) udp: BTreeMap<String, SocketAddr>,
     pub(crate) management: Option<SocketAddr>,
 }
 
@@ -40,13 +42,12 @@ pub(crate) struct TransportPlugin {
     pending: Option<PendingTransport>,
     runtime: Option<Arc<Runtime>>,
     router: Option<Router>,
-    pub(super) tcp: Option<TcpFn>,
-    pub(super) tcp_framer: Option<Arc<dyn TcpFramer>>,
-    pub(super) udp: Option<UdpFn>,
+    pub(super) tcp: Listeners<TcpService>,
+    pub(super) udp: Listeners<UdpService>,
     http_addr: Option<SocketAddr>,
     ws_addr: Option<SocketAddr>,
-    tcp_addr: Option<SocketAddr>,
-    udp_addr: Option<SocketAddr>,
+    tcp_binds: Option<ListenerBinds>,
+    udp_binds: Option<ListenerBinds>,
     management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
     security_registered: bool,
@@ -67,13 +68,12 @@ impl TransportPlugin {
             pending: None,
             runtime: None,
             router: Some(std::mem::take(&mut app.router)),
-            tcp: app.tcp.take(),
-            tcp_framer: app.tcp_framer.take(),
-            udp: app.udp.take(),
+            tcp: std::mem::take(&mut app.tcp),
+            udp: std::mem::take(&mut app.udp),
             http_addr: app.http_addr,
             ws_addr: app.ws_addr,
-            tcp_addr: app.tcp_addr,
-            udp_addr: app.udp_addr,
+            tcp_binds: app.tcp_binds.take(),
+            udp_binds: app.udp_binds.take(),
             management_addr: app.management_addr,
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
@@ -115,18 +115,20 @@ impl Plugin for TransportPlugin {
         {
             return Err(error.clone().into());
         }
-        // 每连接的读缓冲与 framer scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
+        self.tcp.check("tcp")?;
+        self.udp.check("udp")?;
+        self.check_configured_names()?;
+        // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
         // 没有上界时每连接的未计量内存由应用自己声明的值决定。
-        let max_frame_len = self
-            .tcp_framer
-            .as_ref()
-            .map_or(LengthPrefixTcpFramer.max_frame_len(), |framer| {
-                framer.max_frame_len()
-            });
-        if self.public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
-            return Err(
-                format!("TcpFramer::max_frame_len must be within 1..={MAX_TCP_FRAME_LEN}").into(),
-            );
+        for listener in &self.tcp.entries {
+            let max_frame_len = listener.service.max_frame_len;
+            if self.public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
+                return Err(format!(
+                    "TcpService::max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
+                    listener.name
+                )
+                .into());
+            }
         }
         exposure::check_exposure(&self.exposure())
     }

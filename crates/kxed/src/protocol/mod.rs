@@ -13,8 +13,8 @@ mod write_timeout;
 mod ws;
 
 pub use router::Router;
-pub use tcp::{LengthPrefixTcpFramer, Tcp, TcpDecoder, TcpFramer, MAX_TCP_PAYLOAD};
-pub use udp::{Datagram, UdpCtx, MAX_UDP_PAYLOAD};
+pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
+pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};
 pub use ws::{Ws, WsExt, WsFrame};
 
 pub(crate) use accept::{render_listener_error_metrics, PEER_UNRESPONSIVE_TIMEOUT};
@@ -27,6 +27,8 @@ pub(crate) use linger::render_linger_metrics;
 pub(crate) use linger::LINGER_TIME;
 pub(crate) use read_timeout::render_read_timeout_metrics;
 pub(crate) use tcp::spawn_tcp_accept;
+#[cfg(feature = "fuzz")]
+pub(crate) use tcp::{LengthPrefix, TcpDecoder};
 pub(crate) use udp::{spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer};
 pub(crate) use write_timeout::render_write_timeout_metrics;
 pub(crate) use ws::{mount_ws_routes, MAX_WEBSOCKET_PAYLOAD};

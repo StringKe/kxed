@@ -9,14 +9,18 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::{mpsc, oneshot};
 
 const DRAIN_FRAME: &[u8] = b"last-frame-before-close";
+
+/// 让持有 `Tcp` 的 handler 代为写一帧，并把写入结果交回请求方。
+type SendRequest = (Bytes, oneshot::Sender<Result<(), Reject>>);
 
 #[derive(Default)]
 struct Observed {
     tcp_addr: Option<SocketAddr>,
     http_addr: Option<SocketAddr>,
-    connection: Option<ConnCtx>,
+    connection: Option<mpsc::UnboundedSender<SendRequest>>,
     send_during_begin_drain: Option<Result<(), Reject>>,
     new_tcp_rejected: Option<bool>,
     new_http_status: Option<u16>,
@@ -40,7 +44,11 @@ impl Plugin for ObserveDuringBeginDrain {
         };
         let rejected = tcp_connection_is_refused(tcp_addr).await;
         let status = http_status(http_addr).await;
-        let sent = connection.send_bytes(Bytes::from_static(DRAIN_FRAME));
+        let (reply, sent) = oneshot::channel();
+        connection
+            .send((Bytes::from_static(DRAIN_FRAME), reply))
+            .expect("handler is serving");
+        let sent = sent.await.expect("handler answered");
         let mut shared = self.0.lock().unwrap();
         shared.new_tcp_rejected = Some(rejected);
         shared.new_http_status = Some(status);
@@ -99,27 +107,36 @@ async fn begin_drain_stops_admission_while_established_connections_stay_writable
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/probe", || async { "ok" });
         })
         .plugin(ObserveDuringBeginDrain(shared.clone()))
-        .on_tcp(move |mut socket: Tcp, ctx: ConnCtx| {
-            let slot = handler_slot.clone();
-            async move {
-                // 只留第一条连接：用例后面还会开探测连接，覆盖掉这个槽位就等于
-                // 在 begin_drain 里往一条已经被客户端丢弃的连接写。
-                slot.lock().unwrap().connection.get_or_insert(ctx.clone());
-                ctx.send_bytes(Bytes::from_static(b"ready"))?;
-                while socket.recv().await?.is_some() {}
-                Ok(())
-            }
-        })
+        .tcp(
+            "main",
+            TcpService::new(move |mut socket: Tcp| {
+                let slot = handler_slot.clone();
+                async move {
+                    let (sender, mut requests) = mpsc::unbounded_channel::<SendRequest>();
+                    // 只留第一条连接：用例后面还会开探测连接，覆盖掉这个槽位就等于
+                    // 在 begin_drain 里往一条已经被客户端丢弃的连接写。
+                    slot.lock().unwrap().connection.get_or_insert(sender);
+                    socket.send_bytes(Bytes::from_static(b"ready"))?;
+                    loop {
+                        tokio::select! {
+                            frame = socket.recv() => if frame?.is_none() { return Ok(()) },
+                            Some((bytes, reply)) = requests.recv() => {
+                                let _ = reply.send(socket.send_bytes(bytes));
+                            }
+                        }
+                    }
+                }
+            }),
+        )
         .start()
         .await
         .expect("start");
 
-    let tcp_addr = running.tcp.expect("TCP bound");
+    let tcp_addr = running.tcp_addr("main").expect("TCP bound");
     let http_addr = running.http;
     {
         let mut state = shared.lock().unwrap();

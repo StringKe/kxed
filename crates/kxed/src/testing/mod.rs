@@ -5,8 +5,10 @@ pub use kxed_core::testing::*;
 pub use reqwest;
 
 mod http;
+mod socket;
 mod ws;
 
+pub use socket::{TestTcp, TestUdp};
 pub use ws::{TestWs, TestWsError};
 
 use crate::{App, Result, Running, RuntimeConfig};

@@ -1,8 +1,7 @@
 // 设置 socket 选项只有 libc FFI，std 没有对应的安全封装。
 #![allow(unsafe_code)]
 
-use super::support::{text, Registry};
-use kxed::ConnCtx;
+use super::support::{text, Conn, Registry};
 use std::net::SocketAddr;
 use std::os::fd::AsRawFd;
 use std::time::Duration;
@@ -89,12 +88,12 @@ pub(super) async fn read_frame(stream: &mut TcpStream) -> std::io::Result<Vec<u8
     Ok(payload)
 }
 
-/// 业务 TCP 连接首帧携带编号，等 handler 登记后返回服务端 `ConnCtx`。
+/// 业务 TCP 连接首帧携带编号，等 handler 登记后返回服务端连接的写入面。
 pub(super) async fn open_tcp(
     addr: SocketAddr,
     registry: &Registry,
     id: u32,
-) -> Result<(TcpStream, ConnCtx), String> {
+) -> Result<(TcpStream, Conn), String> {
     let mut stream = connect_slow_reader(addr).await?;
     write_frame(&mut stream, &id.to_le_bytes())
         .await
@@ -107,7 +106,7 @@ pub(super) async fn open_ws(
     addr: SocketAddr,
     registry: &Registry,
     id: u32,
-) -> Result<(TcpStream, ConnCtx), String> {
+) -> Result<(TcpStream, Conn), String> {
     let mut stream = connect_slow_reader(addr).await?;
     let request = format!(
         "GET /ws HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"

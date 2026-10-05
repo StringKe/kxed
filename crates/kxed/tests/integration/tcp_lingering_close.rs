@@ -11,17 +11,20 @@ async fn data_in_flight_when_the_server_closes_does_not_reset_the_final_frame() 
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .on_tcp(|socket: Tcp, _ctx: ConnCtx| async move {
-            socket.send_bytes(Bytes::from_static(b"BYE"))?;
-            Ok(())
-        })
+        .tcp(
+            "main",
+            TcpService::new(|socket: Tcp| async move {
+                socket.send_bytes(Bytes::from_static(b"BYE"))?;
+                Ok(())
+            }),
+        )
         .start()
         .await
         .expect("start");
-    let mut stream = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
-        .await
-        .expect("connect");
+    let mut stream =
+        tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
+            .await
+            .expect("connect");
     // handler 从不 recv：这一帧在服务端关闭时仍躺在它的接收缓冲里。
     let before = stream.write_all(b"\x05\x00\x00\x00hello").await;
     // 等服务端写完尾帧并关闭写端，再继续发送。

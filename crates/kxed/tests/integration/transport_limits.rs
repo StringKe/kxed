@@ -62,12 +62,12 @@ async fn upgrade_status(addr: SocketAddr) -> String {
     String::from_utf8_lossy(&head).into_owned()
 }
 
-async fn hold_tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn hold_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {}
     Ok(())
 }
 
-async fn hold_ws(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn hold_ws(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {}
     Ok(())
 }
@@ -75,7 +75,7 @@ async fn hold_ws(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
 async fn start(overrides: &[(&str, Value)]) -> Running {
     App::new()
         .runtime_config(transport_config(overrides))
-        .on_tcp(hold_tcp)
+        .tcp("main", TcpService::new(hold_tcp))
         .ws("/hold", hold_ws)
         .start()
         .await
@@ -103,7 +103,7 @@ async fn closed_by_server(stream: &mut tokio::net::TcpStream) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn connections_stop_at_server_connections_max() {
     let running = start(&[("server.connections.max", json!(2))]).await;
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
     let _first = tokio::net::TcpStream::connect(tcp).await.unwrap();
     let _second = tokio::net::TcpStream::connect(tcp).await.unwrap();
     wait_open(&running, 2).await;
@@ -133,7 +133,7 @@ async fn one_source_cannot_take_more_than_its_quota() {
         ("server.connections.exempt_sources", json!([])),
     ])
     .await;
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
     let _first = tokio::net::TcpStream::connect(tcp).await.unwrap();
     wait_open(&running, 1).await;
 
@@ -155,7 +155,7 @@ async fn one_source_cannot_take_more_than_its_quota() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn loopback_is_exempt_from_the_source_quota_by_default() {
     let running = start(&[("server.connections.max_per_source", json!(1))]).await;
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
     let mut held = Vec::new();
     for _ in 0..3 {
         held.push(tokio::net::TcpStream::connect(tcp).await.unwrap());
@@ -164,13 +164,13 @@ async fn loopback_is_exempt_from_the_source_quota_by_default() {
     running.shutdown().await.expect("shutdown");
 }
 
-async fn bind_claimed(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    let reply = match ctx.bind(Uid(packet.bytes)) {
+async fn bind_claimed(packet: Udp) -> Result<(), AppErr> {
+    let reply = match packet.bind(Uid(packet.bytes().clone())) {
         Ok(()) => Bytes::from_static(b"bound"),
         Err(Reject::Busy) => Bytes::from_static(b"busy"),
         Err(other) => return Err(other.into()),
     };
-    ctx.reply_bytes(reply)?;
+    packet.reply_bytes(reply)?;
     Ok(())
 }
 
@@ -178,11 +178,11 @@ async fn bind_claimed(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
 async fn udp_bindings_stop_at_server_udp_max_bindings() {
     let running = App::new()
         .runtime_config(transport_config(&[("server.udp.max_bindings", json!(1))]))
-        .on_udp(bind_claimed)
+        .udp("main", UdpService::new(bind_claimed))
         .start()
         .await
         .expect("start");
-    let target = running.udp.expect("UDP listener");
+    let target = running.udp_addr("main").expect("UDP listener");
     let mut replies = Vec::new();
     for uid in [b"user-a", b"user-b"] {
         let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();

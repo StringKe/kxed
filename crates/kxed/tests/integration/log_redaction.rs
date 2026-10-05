@@ -1,4 +1,5 @@
 use kxed::prelude::*;
+use kxed::BytesMut;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,11 +72,14 @@ impl Visit for FieldVisitor<'_> {
     }
 }
 
-#[derive(Clone, Copy)]
-struct SentinelFramer;
+/// 解码与编码都以带哨兵文本的错误失败，用来确认日志不回显应用错误的正文。
+struct SentinelCodec;
 
-impl TcpDecoder for SentinelFramer {
-    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
+impl kxed::codec::Decoder for SentinelCodec {
+    type Item = BytesMut;
+    type Error = AppErr;
+
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<BytesMut>, AppErr> {
         if source.is_empty() {
             Ok(None)
         } else {
@@ -87,16 +91,10 @@ impl TcpDecoder for SentinelFramer {
     }
 }
 
-impl TcpFramer for SentinelFramer {
-    fn max_frame_len(&self) -> usize {
-        64
-    }
+impl kxed::codec::Encoder<Bytes> for SentinelCodec {
+    type Error = AppErr;
 
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        Box::new(*self)
-    }
-
-    fn encode(&self, _payload: &[u8], _destination: &mut BytesMut) -> Result<(), AppErr> {
+    fn encode(&mut self, _payload: Bytes, _destination: &mut BytesMut) -> Result<(), AppErr> {
         Err(AppErr::new(
             kxed::axum::http::StatusCode::UNPROCESSABLE_ENTITY,
             APP_SENTINEL,
@@ -144,49 +142,54 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .ws("/socket", |_socket, ctx| async move {
-            ctx.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
+        .ws("/socket", |socket: Ws| async move {
+            socket.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
             Err(AppErr::new(
                 kxed::axum::http::StatusCode::IM_A_TEAPOT,
                 APP_SENTINEL,
             ))
         })
-        .tcp_framer(SentinelFramer)
-        .on_tcp({
-            let tcp_case = tcp_case.clone();
-            move |mut socket, ctx| {
-                let case = tcp_case.fetch_add(1, Ordering::SeqCst);
-                async move {
-                    match case {
-                        0 => Err(AppErr::new(
-                            kxed::axum::http::StatusCode::IM_A_TEAPOT,
-                            APP_SENTINEL,
-                        )),
-                        1 => {
-                            socket.recv().await?;
-                            Ok(())
-                        }
-                        2 => {
-                            socket.send_bytes(Bytes::from_static(b"encode"))?;
-                            std::future::pending().await
-                        }
-                        _ => {
-                            ctx.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
-                            panic!("{PANIC_SENTINEL}")
+        .tcp(
+            "main",
+            TcpService::new({
+                let tcp_case = tcp_case.clone();
+                move |mut socket: Tcp| {
+                    let case = tcp_case.fetch_add(1, Ordering::SeqCst);
+                    async move {
+                        match case {
+                            0 => Err(AppErr::new(
+                                kxed::axum::http::StatusCode::IM_A_TEAPOT,
+                                APP_SENTINEL,
+                            )),
+                            1 => {
+                                socket.recv().await?;
+                                Ok(())
+                            }
+                            2 => {
+                                socket.send_bytes(Bytes::from_static(b"encode"))?;
+                                std::future::pending().await
+                            }
+                            _ => {
+                                socket.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
+                                panic!("{PANIC_SENTINEL}")
+                            }
                         }
                     }
                 }
-            }
-        })
-        .on_udp(|_packet, ctx| async move {
-            ctx.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
-            Err(AppErr::new(
-                kxed::axum::http::StatusCode::IM_A_TEAPOT,
-                APP_SENTINEL,
-            ))
-        })
+            })
+            .codec(|| SentinelCodec)
+            .max_frame_len(64),
+        )
+        .udp(
+            "main",
+            UdpService::new(|packet: Udp| async move {
+                packet.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;
+                Err(AppErr::new(
+                    kxed::axum::http::StatusCode::IM_A_TEAPOT,
+                    APP_SENTINEL,
+                ))
+            }),
+        )
         .start()
         .await
         .expect("start redaction probe");
@@ -202,7 +205,7 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     )
     .await;
 
-    let tcp_target = running.tcp.expect("TCP listener");
+    let tcp_target = running.tcp_addr("main").expect("TCP listener");
     drop(connect_tcp(tcp_target).await);
     wait_for_event(
         &events,
@@ -232,17 +235,20 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     tokio::io::AsyncWriteExt::write_all(&mut decode, b"decode")
         .await
         .expect("send decoder probe");
-    wait_for_event(&events, &[("handler", "framer"), ("lifecycle", "decode")]).await;
+    wait_for_event(&events, &[("handler", "codec"), ("lifecycle", "decode")]).await;
 
     let _encode = connect_tcp(tcp_target).await;
-    wait_for_event(&events, &[("handler", "framer"), ("lifecycle", "encode")]).await;
+    wait_for_event(&events, &[("handler", "codec"), ("lifecycle", "encode")]).await;
 
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP client");
-    udp.send_to(b"private-body-sentinel", running.udp.expect("UDP listener"))
-        .await
-        .expect("send UDP probe");
+    udp.send_to(
+        b"private-body-sentinel",
+        running.udp_addr("main").expect("UDP listener"),
+    )
+    .await
+    .expect("send UDP probe");
     wait_for_event(&events, &[("protocol", "udp"), ("handler", "datagram")]).await;
 
     drop(connect_tcp(tcp_target).await);

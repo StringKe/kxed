@@ -8,16 +8,14 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     let running = App::new()
         .runtime_config(runtime)
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_udp(saturated_udp)
+        .udp("main", UdpService::new(saturated_udp))
         .start()
         .await
         .expect("start saturated UDP app");
     let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP client");
-    let target = running.udp.expect("UDP listener");
+    let target = running.udp_addr("main").expect("UDP listener");
 
     tokio::time::timeout(Duration::from_secs(30), async {
         while UDP_HANDLER_HITS.load(Ordering::Acquire) < 256 {
@@ -65,9 +63,7 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
-        .on_udp(udp_payload_boundary)
+        .udp("main", UdpService::new(udp_payload_boundary))
         .start()
         .await
         .expect("start UDP boundary app");
@@ -76,7 +72,7 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         .expect("UDP boundary client");
     let app = running.app().clone();
     client
-        .send_to(b"boundary", running.udp.expect("UDP listener"))
+        .send_to(b"boundary", running.udp_addr("main").expect("UDP listener"))
         .await
         .expect("UDP boundary request");
     let mut buffer = vec![0_u8; 65_536];
@@ -138,14 +134,14 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
 async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
-        .on_udp(udp_amplification)
+        .udp("main", UdpService::new(udp_amplification))
         .start()
         .await
         .expect("start UDP amplification app");
     let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
         .await
         .expect("UDP amplification client");
-    let target = running.udp.expect("UDP listener");
+    let target = running.udp_addr("main").expect("UDP listener");
     client
         .send_to(b"0123456789", target)
         .await

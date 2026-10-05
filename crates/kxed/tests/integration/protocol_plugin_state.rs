@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 const TCP_PEER: &[u8] = b"state-tcp-peer";
 const TOPIC: &str = "state-room";
 
-static UDP_CTX: OnceLock<UdpCtx> = OnceLock::new();
+static UDP_CTX: OnceLock<AppCtx> = OnceLock::new();
 
 struct Greeting(&'static str);
 
@@ -29,12 +29,12 @@ struct Relayed {
     greeting: String,
 }
 
-async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
-    let greeting = ctx
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
+    let greeting = socket
         .app()
         .state::<Greeting>()
         .map_or("missing", |greeting| greeting.0);
-    let scoped = ctx.request_context().is_some() && ctx.identity().is_none();
+    let scoped = socket.request_context().is_some() && socket.app().identity().is_none();
     socket.bind(Uid(Bytes::from_static(TCP_PEER)))?;
     socket.join(TOPIC)?;
     socket.send_bytes(Bytes::from(format!("{greeting}:{scoped}")))?;
@@ -42,23 +42,25 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
-    let greeting = ctx
+async fn udp(packet: Udp) -> Result<(), AppErr> {
+    let greeting = packet
         .app()
         .state::<Greeting>()
         .map_or("missing", |greeting| greeting.0);
-    let _ = UDP_CTX.set(ctx.clone());
+    let _ = UDP_CTX.set(packet.app().clone());
     let relayed = Relayed {
         greeting: greeting.to_owned(),
     };
-    if packet.bytes == Bytes::from_static(b"relay") {
-        ctx.push(Uid(Bytes::from_static(TCP_PEER)), relayed).await?;
-    } else if packet.bytes == Bytes::from_static(b"broadcast") {
-        ctx.broadcast(TOPIC, relayed)?;
+    if packet.bytes() == &Bytes::from_static(b"relay") {
+        packet
+            .push(Uid(Bytes::from_static(TCP_PEER)), relayed)
+            .await?;
+    } else if packet.bytes() == &Bytes::from_static(b"broadcast") {
+        packet.broadcast(TOPIC, relayed)?;
     }
     // 回复比入站数据报长，超出未绑定来源的反放大预算，先 bind 让来源成为已认证。
-    ctx.bind(Uid(Bytes::from_static(b"udp-client")))?;
-    ctx.reply_bytes(Bytes::from(greeting))?;
+    packet.bind(Uid(Bytes::from_static(b"udp-client")))?;
+    packet.reply_bytes(Bytes::from(greeting))?;
     Ok(())
 }
 
@@ -87,16 +89,14 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_bind("127.0.0.1:0".parse().unwrap())
-        .udp_bind("127.0.0.1:0".parse().unwrap())
         .plugin(GreetingPlugin)
-        .on_tcp(tcp)
-        .on_udp(udp)
+        .tcp("main", TcpService::new(tcp))
+        .udp("main", UdpService::new(udp))
         .start()
         .await
         .expect("start");
 
-    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp.unwrap())
+    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .expect("TCP connect");
     assert_eq!(read_frame(&mut tcp_client).await, b"hello-from-plugin:true");
@@ -105,7 +105,7 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
         .await
         .expect("UDP bind");
     udp_client
-        .send_to(b"relay", running.udp.unwrap())
+        .send_to(b"relay", running.udp_addr("main").unwrap())
         .await
         .expect("UDP send");
     assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");
@@ -119,7 +119,7 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     );
 
     udp_client
-        .send_to(b"broadcast", running.udp.unwrap())
+        .send_to(b"broadcast", running.udp_addr("main").unwrap())
         .await
         .expect("UDP send");
     assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");

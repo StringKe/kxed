@@ -262,7 +262,7 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
 #[test]
 fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
     run(|running| async move {
-        let mut tcp = running.tcp().await.unwrap();
+        let mut tcp = running.tcp("game").await.unwrap().into_stream();
         write_frame(&mut tcp, b"mallory").await;
         write_frame(&mut tcp, b"ready").await;
         assert_eq!(read_frame(&mut tcp).await, b"ready");

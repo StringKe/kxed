@@ -8,12 +8,11 @@ use super::udp::bindings::UdpBindingRegistry;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
-    AppErr, ConnCtx, ConnInner, Datagram, DatagramSender, EventService, FabricHandle,
-    NodeCapabilities, PresenceRuntime, Tcp, TopicFanout, UdpCtx, Ws,
+    AppErr, ConnInner, DatagramSender, EventService, FabricHandle, NodeCapabilities,
+    PresenceRuntime, Tcp, TopicFanout, Udp,
 };
-use arc_swap::ArcSwapOption;
 use kxed_core::{WsGetFn, WsHandlerFn};
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -24,19 +23,11 @@ use tokio::task::JoinHandle;
 
 pub(crate) const UDP_HANDLER_CAPACITY: usize = 256;
 pub(crate) type HandlerFut = Pin<Box<dyn Future<Output = std::result::Result<(), AppErr>> + Send>>;
-pub(crate) type WsFn = Arc<dyn Fn(Ws, ConnCtx) -> HandlerFut + Send + Sync>;
 
-/// 应用注册的 handler 额外拿到 `ConnCtx`，plugin 注册的只拿到 kernel 契约里的 `Ws`。
-/// 两种来源挂在同一张 WebSocket 路由表上，调用方式由这个枚举区分。
-#[derive(Clone)]
-pub(crate) enum WsHandler {
-    App(WsFn),
-    Plugin(WsHandlerFn),
-}
-
+/// 应用与 plugin 注册的 WebSocket handler 同为 `Fn(Ws)`，挂在同一张路由表上。
 pub(crate) struct WsRoute {
     pub(crate) path: String,
-    pub(crate) handler: WsHandler,
+    pub(crate) handler: WsHandlerFn,
     pub(crate) get: Option<WsGetFn>,
 }
 
@@ -44,14 +35,14 @@ impl From<kxed_core::WsRoute> for WsRoute {
     fn from(route: kxed_core::WsRoute) -> Self {
         Self {
             path: route.path,
-            handler: WsHandler::Plugin(route.handler),
+            handler: route.handler,
             get: route.get,
         }
     }
 }
 
-pub(crate) type TcpFn = Arc<dyn Fn(Tcp, ConnCtx) -> HandlerFut + Send + Sync>;
-pub(crate) type UdpFn = Arc<dyn Fn(Datagram, UdpCtx) -> HandlerFut + Send + Sync>;
+pub(crate) type TcpFn = Arc<dyn Fn(Tcp) -> HandlerFut + Send + Sync>;
+pub(crate) type UdpFn = Arc<dyn Fn(Udp) -> HandlerFut + Send + Sync>;
 
 pub(crate) static APP_SLOT: LazyLock<Arc<tokio::sync::Mutex<()>>> =
     LazyLock::new(|| Arc::new(tokio::sync::Mutex::new(())));
@@ -298,7 +289,8 @@ pub(crate) struct Runtime {
     pub(crate) completed_child_tasks: std::sync::atomic::AtomicUsize,
     pub(super) next_child_task: std::sync::atomic::AtomicU64,
     pub(crate) udp_bindings: UdpBindingRegistry,
-    pub(crate) udp_out: ArcSwapOption<DatagramSender>,
+    /// 按监听序号排列的出站队列；停机时整体清空，各监听的 writer 随之结束。
+    pub(crate) udp_out: RwLock<Vec<Arc<DatagramSender>>>,
     pub(crate) udp_reply_amplification: std::sync::atomic::AtomicU64,
     pub(super) metrics_override: Option<MetricsRenderer>,
     pub(crate) remote_task_rejects: Arc<ReceiverRejectMetrics>,

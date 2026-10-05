@@ -1,10 +1,10 @@
 use super::client::{open_tcp, open_ws, slow_reader, slow_ws_reader};
 use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Registry,
+    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Conn, Registry,
 };
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed::{ConnCtx, Reject};
+use kxed::Reject;
 use std::future::ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -43,7 +43,7 @@ impl Destination {
 
 /// 反复尝试一整轮 burst：全部接纳才说明预算已完整归还；部分接纳的帧随读者继续排空。
 async fn burst_until_accepted(
-    targets: &[ConnCtx],
+    targets: &[Conn],
     payload: &Bytes,
     frames: usize,
 ) -> Result<(), String> {
@@ -82,7 +82,7 @@ pub(crate) async fn destination(window: Duration, kind: Destination) -> Result<R
         Destination::WebSocket => open_ws(running.http_addr(), &registry, 0).await?,
         Destination::TcpItems | Destination::TcpBytes => {
             let addr = running
-                .tcp_addr()
+                .tcp_addr("main")
                 .ok_or("the business TCP listener did not start")?;
             open_tcp(addr, &registry, 0).await?
         }
@@ -126,7 +126,7 @@ pub(crate) async fn process_outbound(window: Duration) -> Result<Report, String>
         .await
         .map_err(text)?;
     let addr = running
-        .tcp_addr()
+        .tcp_addr("main")
         .ok_or("the business TCP listener did not start")?;
     let mut readers = Vec::with_capacity(PROCESS_CONNECTIONS as usize);
     let mut targets = Vec::with_capacity(PROCESS_CONNECTIONS as usize);

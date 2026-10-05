@@ -60,8 +60,8 @@ impl App {
         if self.ws_addr.is_none() {
             self.ws_addr = server.websocket;
         }
-        self.tcp_addr.get_or_insert(server.tcp);
-        self.udp_addr.get_or_insert(server.udp);
+        self.tcp_binds = Some(server.tcp);
+        self.udp_binds = Some(server.udp);
         if self.management_addr.is_none() {
             self.management_addr = server.management;
         }
@@ -143,8 +143,8 @@ impl App {
             owner: Some(owner),
             http: transport.http,
             ws: transport.ws,
-            tcp: transport.tcp,
-            udp: transport.udp,
+            tcp: transport.tcp.clone(),
+            udp: transport.udp.clone(),
             management: transport.management,
         })))
     }

@@ -1,5 +1,7 @@
 use crate::run::Outcome;
-use kxed::{App, AppErr, ConfigLoader, ConnCtx, Reject, RuntimeConfig, Tcp, Ws, WsFrame};
+use kxed::{
+    App, AppErr, ConfigLoader, ConnectionSink, Reject, RuntimeConfig, Tcp, TcpService, Ws, WsFrame,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -41,22 +43,25 @@ pub(super) fn reject_outcome(result: Result<(), Reject>) -> Result<Outcome, Stri
     }
 }
 
-/// 客户端连接的首帧是 4 字节编号，handler 据此登记自己的 `ConnCtx`，驱动直接在服务端连接上调用公开 API。
+/// 服务端一条连接的写入面（`Tcp::sink` / `Ws::sink`），驱动经它直接调用公开 API。
+pub(super) type Conn = Arc<dyn ConnectionSink>;
+
+/// 客户端连接的首帧是 4 字节编号，handler 据此登记自己的写入面。
 #[derive(Clone, Default)]
-pub(super) struct Registry(Arc<Mutex<HashMap<u32, ConnCtx>>>);
+pub(super) struct Registry(Arc<Mutex<HashMap<u32, Conn>>>);
 
 impl Registry {
-    fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<u32, ConnCtx>> {
+    fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<u32, Conn>> {
         self.0.lock().unwrap_or_else(|poison| poison.into_inner())
     }
 
-    fn insert(&self, hello: &[u8], ctx: ConnCtx) {
+    fn insert(&self, hello: &[u8], ctx: Conn) {
         if let Ok(id) = <[u8; 4]>::try_from(hello) {
             self.slots().insert(u32::from_le_bytes(id), ctx);
         }
     }
 
-    pub(super) async fn wait(&self, id: u32) -> Result<ConnCtx, String> {
+    pub(super) async fn wait(&self, id: u32) -> Result<Conn, String> {
         let started = Instant::now();
         loop {
             if let Some(ctx) = self.slots().get(&id).cloned() {
@@ -80,21 +85,24 @@ impl Registry {
 pub(super) fn registry_app(registry: Registry) -> App {
     let tcp_registry = registry.clone();
     App::new()
-        .on_tcp(move |mut tcp: Tcp, ctx: ConnCtx| {
-            let registry = tcp_registry.clone();
-            async move {
-                if let Ok(Some(hello)) = tcp.recv().await {
-                    registry.insert(&hello, ctx);
+        .tcp(
+            "main",
+            TcpService::new(move |mut tcp: Tcp| {
+                let registry = tcp_registry.clone();
+                async move {
+                    if let Ok(Some(hello)) = tcp.recv().await {
+                        registry.insert(&hello, tcp.sink());
+                    }
+                    while let Ok(Some(_)) = tcp.recv().await {}
+                    Ok::<(), AppErr>(())
                 }
-                while let Ok(Some(_)) = tcp.recv().await {}
-                Ok::<(), AppErr>(())
-            }
-        })
-        .ws("/ws", move |mut ws: Ws, ctx: ConnCtx| {
+            }),
+        )
+        .ws("/ws", move |mut ws: Ws| {
             let registry = registry.clone();
             async move {
                 if let Ok(Some(WsFrame::Binary(hello))) = ws.recv().await {
-                    registry.insert(&hello, ctx);
+                    registry.insert(&hello, ws.sink().clone());
                 }
                 while let Ok(Some(_)) = ws.recv().await {}
                 Ok::<(), AppErr>(())

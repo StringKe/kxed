@@ -7,14 +7,14 @@ use kxed::serde_json::json;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-async fn echo_tcp(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn echo_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame)?;
     }
     Ok(())
 }
 
-async fn push_tcp(socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn push_tcp(socket: Tcp) -> Result<(), AppErr> {
     loop {
         socket.send_bytes(Bytes::from_static(b"tick"))?;
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -41,11 +41,11 @@ async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
             ("server.tcp.first_frame_timeout", json!("200ms")),
             ("server.tcp.read_idle_timeout", json!("1s")),
         ]))
-        .on_tcp(echo_tcp)
+        .tcp("main", TcpService::new(echo_tcp))
         .start()
         .await
         .expect("start");
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
 
     let mut silent = tokio::net::TcpStream::connect(tcp).await.unwrap();
     assert!(eof_within(&mut silent, Duration::from_secs(1)).await < Duration::from_secs(1));
@@ -73,11 +73,11 @@ async fn a_push_only_tcp_handler_is_not_bound_by_read_deadlines() {
             ("server.tcp.first_frame_timeout", json!("200ms")),
             ("server.tcp.read_idle_timeout", json!("1s")),
         ]))
-        .on_tcp(push_tcp)
+        .tcp("main", TcpService::new(push_tcp))
         .start()
         .await
         .expect("start");
-    let mut stream = tokio::net::TcpStream::connect(running.tcp.unwrap())
+    let mut stream = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(3);
@@ -92,12 +92,12 @@ async fn a_push_only_tcp_handler_is_not_bound_by_read_deadlines() {
     running.shutdown().await.expect("shutdown");
 }
 
-async fn hold_ws(mut socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn hold_ws(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {}
     Ok(())
 }
 
-async fn push_ws(socket: Ws, _ctx: ConnCtx) -> Result<(), AppErr> {
+async fn push_ws(socket: Ws) -> Result<(), AppErr> {
     loop {
         socket.send_text("tick")?;
         tokio::time::sleep(Duration::from_millis(100)).await;

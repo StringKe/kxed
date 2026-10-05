@@ -1,31 +1,11 @@
-//! 用户 `TcpFramer::decoder()` panic 只关闭那一条连接，accept 循环继续接新连接。
+//! 用户 codec 工厂 panic 只关闭那一条连接，accept 循环继续接新连接。
 
+use kxed::codec::LengthDelimitedCodec;
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-struct FirstDecoderPanics {
-    built: Arc<AtomicUsize>,
-}
-
-impl TcpFramer for FirstDecoderPanics {
-    fn max_frame_len(&self) -> usize {
-        LengthPrefixTcpFramer.max_frame_len()
-    }
-
-    fn decoder(&self) -> Box<dyn TcpDecoder> {
-        if self.built.fetch_add(1, Ordering::SeqCst) == 0 {
-            panic!("decoder construction fuse");
-        }
-        LengthPrefixTcpFramer.decoder()
-    }
-
-    fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {
-        LengthPrefixTcpFramer.encode(payload, destination)
-    }
-}
 
 async fn handler_panics(addr: std::net::SocketAddr) -> u64 {
     let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect");
@@ -48,23 +28,36 @@ async fn handler_panics(addr: std::net::SocketAddr) -> u64 {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_panicking_decoder_closes_only_its_connection() {
+async fn a_panicking_codec_factory_closes_only_its_connection() {
     let built = Arc::new(AtomicUsize::new(0));
+    let factory = {
+        let built = built.clone();
+        move || {
+            if built.fetch_add(1, Ordering::SeqCst) == 0 {
+                panic!("codec construction fuse");
+            }
+            LengthDelimitedCodec::builder()
+                .little_endian()
+                .length_field_type::<u32>()
+                .new_codec()
+        }
+    };
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .tcp_framer(FirstDecoderPanics {
-            built: built.clone(),
-        })
-        .on_tcp(|mut socket, _ctx| async move {
-            socket.send_bytes(Bytes::from_static(b"ready"))?;
-            while socket.recv().await?.is_some() {}
-            Ok(())
-        })
+        .tcp(
+            "main",
+            TcpService::new(|mut socket: Tcp| async move {
+                socket.send_bytes(Bytes::from_static(b"ready"))?;
+                while socket.recv().await?.is_some() {}
+                Ok(())
+            })
+            .codec(factory),
+        )
         .start()
         .await
         .expect("start");
-    let tcp = running.tcp.expect("TCP listener");
+    let tcp = running.tcp_addr("main").expect("TCP listener");
 
     let mut first = tokio::net::TcpStream::connect(tcp)
         .await
@@ -89,13 +82,14 @@ async fn a_panicking_decoder_closes_only_its_connection() {
 
     assert!(
         closed.is_ok(),
-        "the connection whose decoder panicked must be closed"
+        "the connection whose codec factory panicked must be closed"
     );
     assert!(leftover.is_empty(), "{leftover:?}");
     assert_eq!(
-        greeting.expect("the accept loop must keep serving after a decoder panic"),
+        greeting.expect("the accept loop must keep serving after a codec panic"),
         b"ready"
     );
-    assert_eq!(built.load(Ordering::SeqCst), 2);
+    // 第一条连接在第一次调用时 panic；第二条连接读写各建一个实例。
+    assert_eq!(built.load(Ordering::SeqCst), 3);
     assert_eq!(panics, 1);
 }

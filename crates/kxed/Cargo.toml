@@ -104,7 +104,7 @@ socket2 = { version = "0.6", features = ["all"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"], optional = true }
 tokio-tungstenite = { version = "0.30", optional = true }
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio-util = { version = "0.7", features = ["codec", "rt"] }
 tower-http = { version = "0.7",features = ["limit", "timeout", "trace"] }
 tower-layer = "0.3"
 tower-service = "0.3"
