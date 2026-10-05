@@ -239,7 +239,8 @@
 - code-shape 不审计 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建，校验值记在同目录 README。
 - `vp test` 包含用本机 Chrome 的真实浏览器用例，`KXED_BROWSER_CHROME` 指定 Chrome 路径。
 - macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`），inventory 构造器经 ASan 插桩后 macOS ld 报错（dtolnay/inventory#90）；Linux 与 CI 仍用 ASan。
-- Task SQL 存储：连接池每条连接都在用时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期）返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_overloaded`），原来报 `Unavailable`；池未满时的超时来自新建连接失败，仍是 `Unavailable`。dispatcher、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 一样按瞬时错误退避。
+- Task SQL 存储：连接池每条连接都在用时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期）返回确定未写入的 `TaskStoreError::Overloaded`（503 `task_storage_overloaded`），原来报 `Unavailable`；池未满时的超时来自新建连接失败，仍是 `Unavailable`。数据库黑洞或暂停时连接全部被挂住的语句占用，池同样是满的，这段时间的等连接超时也记为 `Overloaded`，HTTP 仍为 503，`kxed_task_reject_total{reason}` 与 `kxed_task_storage_errors_total` 的分类随之变化。dispatcher、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 一样按瞬时错误退避。
+- Task MySQL 与 TiDB 存储：领取在逐批加锁前按可领取条件无锁重读候选键，只锁仍可领取的键，不再锁住窗口读之后已被其他进程领走的行、让它们的 attempt 检查点等到领取事务提交（见 [MySQL 持久 Task 判别试验](docs/verification/2026-10-05-mysql-task-probe.md)）。
 - benchmark：`kxed-task-orchestrator` 新增 `KXED_TASK_BENCH_NODES` 与 `KXED_TASK_BENCH_REPS`，用于单 N、单轮的短时复测，只给一个 N 时输出 `DURABLE_TASKS UNKNOWN single N=<n>`；`kxed-surfaces` 的 S12、S12b 把 `Overloaded` 记为有界拒绝，`CommitUnknown` 用同一幂等键重提，结果读取遇到 `Overloaded` 在 `IO_LIMIT` 内重读。
 
 ### 修复
