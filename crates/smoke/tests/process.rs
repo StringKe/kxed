@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-const BIND_ATTEMPTS: usize = 3;
 const STARTUP: Duration = Duration::from_secs(30);
 const SHUTDOWN: Duration = Duration::from_secs(20);
 /// 远小于 plugin 默认 12 秒的停机 deadline：只有第二个信号的强制出口能在这之内退出。
@@ -15,6 +14,7 @@ const FORCED_EXIT: Duration = Duration::from_secs(5);
 struct SmokeProcess {
     child: Child,
     log: PathBuf,
+    addr_file: PathBuf,
 }
 
 impl Drop for SmokeProcess {
@@ -171,6 +171,7 @@ fn spawn(workdir: PathBuf, http: SocketAddr, stall: Option<&str>) -> SmokeProces
 
 fn spawn_with(workdir: PathBuf, http: SocketAddr, env: &[(&str, &str)]) -> SmokeProcess {
     let log = workdir.join("process.log");
+    let addr_file = workdir.join("addr.json");
     let stdout = std::fs::File::create(&log).expect("create process log");
     let stderr = stdout.try_clone().expect("share process log");
     let mut command = Command::new(env!("CARGO_BIN_EXE_kxed-smoke"));
@@ -178,6 +179,7 @@ fn spawn_with(workdir: PathBuf, http: SocketAddr, env: &[(&str, &str)]) -> Smoke
     let child = command
         .current_dir(&workdir)
         .env("KXED__SERVER__HTTP__BIND", http.to_string())
+        .env("KXED__SERVER__ADDR_FILE", &addr_file)
         .env("KXED__SERVER__TCP__BIND", "127.0.0.1:0")
         .env("KXED__SERVER__UDP__BIND", "127.0.0.1:0")
         .env("KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:0")
@@ -186,7 +188,11 @@ fn spawn_with(workdir: PathBuf, http: SocketAddr, env: &[(&str, &str)]) -> Smoke
         .stderr(Stdio::from(stderr))
         .spawn()
         .expect("spawn kxed-smoke");
-    SmokeProcess { child, log }
+    SmokeProcess {
+        child,
+        log,
+        addr_file,
+    }
 }
 
 #[test]
@@ -204,61 +210,33 @@ fn an_occupied_http_port_fails_startup_with_the_bind_error() {
     assert!(output.contains("Address already in use"), "{output}");
 }
 
-#[derive(Debug)]
-enum Startup {
-    Ready,
-    Exited(ExitStatus),
-    Foreign,
-}
-
-/// `App::run` 不向进程外报告实际端口，只能预选空闲端口交给子进程；释放到子进程 bind 之间
-/// 并行测试可能占走它，这时换一个端口重启，其他启动失败照常报错。
+/// HTTP 绑定 `127.0.0.1:0`，实际端口从子进程就绪后写出的地址文件读回。
 fn start_ready(workdir: &Path, stall: Option<&str>) -> (SmokeProcess, SocketAddr) {
-    for _ in 0..BIND_ATTEMPTS {
-        let http = reserve_port();
-        let mut process = spawn(workdir.to_path_buf(), http, stall);
-        match wait_until_ready(&mut process.child, http) {
-            Startup::Ready => return (process, http),
-            Startup::Foreign => continue,
-            Startup::Exited(_) if lost_port_race(&process.log) => continue,
-            Startup::Exited(status) => panic!("kxed-smoke exited before readiness with {status}"),
-        }
-    }
-    panic!("kxed-smoke lost the HTTP port race {BIND_ATTEMPTS} times");
-}
-
-fn reserve_port() -> SocketAddr {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .expect("reserve an ephemeral HTTP port")
-}
-
-fn lost_port_race(log: &Path) -> bool {
-    std::fs::read_to_string(log).is_ok_and(|output| output.contains("Address already in use"))
-}
-
-/// 端口可能已被别的进程占走而子进程还没因 bind 失败退出，所以 ready 必须由子进程自己的 pid 确认。
-fn wait_until_ready(child: &mut Child, http: SocketAddr) -> Startup {
+    let mut process = spawn(
+        workdir.to_path_buf(),
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        stall,
+    );
     let deadline = Instant::now() + STARTUP;
-    loop {
-        if let Some(status) = child.try_wait().expect("poll kxed-smoke") {
-            return Startup::Exited(status);
+    let addrs = loop {
+        if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
+            panic!("kxed-smoke exited before readiness with {status}");
         }
-        let probe = get(http, "/readyz");
-        if matches!(&probe, Ok((200, _))) {
-            let own_pid = child.id().to_string().into_bytes();
-            if !matches!(get(http, "/pid"), Ok((200, pid)) if pid == own_pid) {
-                return Startup::Foreign;
-            }
-            assert_eq!(probe.expect("readiness probe").1, b"ready");
-            return Startup::Ready;
+        if let Ok(addrs) = kxed::AddrFile::read(&process.addr_file) {
+            break addrs;
         }
         assert!(
             Instant::now() < deadline,
-            "kxed-smoke not ready within {STARTUP:?}: {probe:?}"
+            "kxed-smoke wrote no address file within {STARTUP:?}"
         );
         std::thread::sleep(Duration::from_millis(50));
-    }
+    };
+    assert_eq!(addrs.pid, process.child.id());
+    assert_eq!(
+        get(addrs.http, "/readyz").expect("readiness probe"),
+        (200, b"ready".to_vec())
+    );
+    (process, addrs.http)
 }
 
 fn wait_for_exit(child: &mut Child, limit: Duration) -> ExitStatus {

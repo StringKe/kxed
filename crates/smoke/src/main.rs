@@ -65,7 +65,6 @@ mod fabric_failure {
 async fn main() -> kxed::Result<()> {
     let mut app = App::new().routes(|r| {
         r.route("/hi", get(|| async { "hello-kxed" }));
-        r.route("/pid", get(|| async { std::process::id().to_string() }));
     });
     if let Ok(phase) = std::env::var("SMOKE_STALL") {
         app = app.plugin(Stall { phase });

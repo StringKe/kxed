@@ -14,6 +14,7 @@ kxed-fabric = { path = "../fabric", features = ["testing"], optional = true }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
+kxed = { path = "../kxed", features = ["testing"] }
 tempfile = "3"
 
 [lints]

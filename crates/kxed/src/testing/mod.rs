@@ -4,10 +4,14 @@
 pub use kxed_core::testing::*;
 pub use reqwest;
 
+#[cfg(unix)]
+mod cluster;
 mod http;
 mod socket;
 mod ws;
 
+#[cfg(unix)]
+pub use cluster::{TestCluster, TestClusterBuilder};
 pub use socket::{TestTcp, TestUdp};
 pub use ws::{TestWs, TestWsError};
 
