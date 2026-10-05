@@ -175,6 +175,10 @@
 - 文档：`third_party/README.md` 记录 chitchat、fred 与 sqlx-core 补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件。
 - SDUI：`Schema::field_names()` 按声明顺序列出表单的顶层非敏感字段名，`Schema::project(record)` 从记录里只取这些字段，`Table::from_schema(state, form)` 为每个字段生成一列文本。
 - Fly：`ResourceContract::table` 与 `record_value` 有默认实现。`table` 是 `Table::from_schema(state, Self::form())`；`record_value` 只取 `key_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。手写实现照旧覆盖默认值。
+- CI：`readme-consumer` job 在仓库外按 README 快速开始生成工程，用当前 commit 的 git 依赖构建并运行 hello；`cargo xtask readme-consumer` 生成该工程。
+- CI：`.github/workflows/reliability.yml` 每日运行可靠性场景；Resident 与 Task 分区的 docker 放置只在仓库变量 `KXED_RELIABILITY_RUNNER` 指定的 runner 上运行。
+- advisory 门禁同时审计 `third_party/` 补丁包对应的上游版本。
+- `cargo xtask slow-disk` 接受无密码 sudo，不再要求以 root 运行。
 
 ### 变更
 
@@ -229,3 +233,10 @@
 - Task SQL 真实库用例的 `KXED_TEST_TASK_DATABASE_URL` 指向 SQLite 时直接失败，不再打印 SKIP 后计为通过。
 - Fabric：引入 `third_party/chitchat`（0.13.0 补丁），多字节字符开头的 gossip key 不再让 chitchat panic；持有 PSK 的对端可以触发该问题。
 - Task：持久记录过保留期后读成 410 而不是 404，墙钟前跳与 prune 不再让刚成功的记录在宽限期内读成不存在（B645，见 [验收记录](docs/verification/2026-10-04-b645-task-storage.md)）。
+- Task：持久记录里 `max_attempts` 接近 `u32::MAX` 时解码为 `CorruptRecord`，不再整数溢出 panic；Cron 表达式规范化后超过 1024 字节时返回 `CronTooLong`，落库形式总能被重新解析。
+- Livecell：浏览器消息与跨节点转发载荷里的大指数浮点重编码后保持原值（serde_json 开启 `float_roundtrip`）。
+- Redis：Fred 补丁把握手期间对端关闭连接报为 IO 错误并按重连策略重试，不再报 `Protocol Error: Expected string.`。
+- 定时 Real services：kv 轮次构建 `valkey-faketime` 镜像，`services rounds` 开跑前核对所需本地镜像；黑洞、回复配对与墙钟前跳用例缺镜像变量时失败，不再打印 UNKNOWN 后通过。
+- 定时 Fuzz：4 个崩溃样本进入 `fuzz/regressions/`，每次 `cargo xtask fuzz run` 变异前先回放全部回归样本。
+- `kxed-saturate`：L13 的慢读客户端固定 64KiB 接收缓冲，macOS 上不再因整机网络内存耗尽而间歇 FAIL；L37 在本机排空一满 buffer 超过 command timeout 一半时记 `UNKNOWN setup`；内存增长按窗口四等分中位数的趋势判定。
+- `kxed-surfaces`：过载 goodput 与恢复吞吐取与容量相同轮数的中位数判定。
