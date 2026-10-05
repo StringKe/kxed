@@ -1,5 +1,6 @@
 use super::spawn::BoundSockets;
 use super::{TransportPlugin, TransportState};
+use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
 use crate::{http_bind, PluginError, PluginResult, Router, Runtime};
 use std::net::SocketAddr;
@@ -26,10 +27,12 @@ impl TransportPlugin {
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
             .map_err(bind_failed("server.http.bind", http_addr))?;
-        let router = self
+        let mut router = self
             .router
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
+        // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
+        router.inner = static_files::mount(router.inner, &self.serve.static_mounts)?;
         let separate_ws = self.public_enabled && ws_addr.is_some() && !router.ws.is_empty();
         let ws_listener = if separate_ws {
             let target = ws_addr.expect("separate WebSocket address was checked");

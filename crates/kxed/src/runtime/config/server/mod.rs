@@ -1,7 +1,9 @@
+mod compression;
 mod h2;
 mod http;
 mod tls;
 
+pub(crate) use compression::CompressionSettings;
 pub(crate) use h2::H2Settings;
 pub(crate) use tls::TlsSettings;
 
@@ -33,6 +35,9 @@ pub(crate) struct HttpServeConfig {
     pub(crate) allow_without_security: bool,
     pub(crate) tls: Option<TlsSettings>,
     pub(crate) h2: Option<H2Settings>,
+    pub(crate) compression: Option<CompressionSettings>,
+    /// 来自独立的 `static_files` namespace，由 `RuntimeConfig` 读取后填入。
+    pub(crate) static_mounts: Vec<super::static_files::StaticMount>,
 }
 
 #[derive(serde::Deserialize)]
@@ -198,6 +203,8 @@ impl TryFrom<&ServerSection> for ServerBindings {
                 allow_without_security: config.http.allow_without_security,
                 tls: config.tls.settings()?,
                 h2: config.http.h2.settings()?,
+                compression: config.http.compression.settings()?,
+                static_mounts: Vec::new(),
             },
         })
     }

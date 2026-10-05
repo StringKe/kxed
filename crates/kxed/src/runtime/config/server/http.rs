@@ -20,6 +20,7 @@ pub(super) struct HttpListenerSection {
     handler_timeout: Duration,
     pub(super) allow_without_security: bool,
     pub(super) h2: super::h2::H2Section,
+    pub(super) compression: super::compression::CompressionSection,
 }
 
 pub(super) fn defaults() -> serde_json::Value {
@@ -32,7 +33,8 @@ pub(super) fn defaults() -> serde_json::Value {
         "write_idle_timeout": "60s",
         "handler_timeout": "30s",
         "allow_without_security": false,
-        "h2": super::h2::defaults()
+        "h2": super::h2::defaults(),
+        "compression": super::compression::defaults()
     })
 }
 

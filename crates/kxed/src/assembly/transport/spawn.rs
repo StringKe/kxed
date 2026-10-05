@@ -1,7 +1,8 @@
 use super::bind::PendingTransport;
 use super::TransportPlugin;
-use crate::protocol::http::{ConnectionScope, ServeOptions};
+use crate::protocol::http::{compression, ConnectionScope, ServeOptions};
 use crate::protocol::tls::TlsHandshake;
+use crate::runtime::CompressionSettings;
 use crate::{
     health_router, http_serve, mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer,
     spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter, DatagramSender,
@@ -79,6 +80,7 @@ impl TransportPlugin {
             runtime.clone(),
             separate_ws,
             self.public_enabled,
+            self.serve.compression.as_ref(),
         )?;
         let public_router = track_http_requests(http_router, runtime.clone());
         let (public_router, public_kind) = if separate_mgmt && self.public_enabled {
@@ -232,6 +234,7 @@ fn merge_public_routes(
     runtime: Arc<Runtime>,
     separate_ws: bool,
     public_enabled: bool,
+    compression: Option<&CompressionSettings>,
 ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
     if claims_reserved_http_path(&router.inner) {
         return Err(PluginError::message(
@@ -263,6 +266,8 @@ fn merge_public_routes(
     if !public_enabled {
         return Ok((health, None));
     }
+    // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
+    let user_router = compression::layer(user_router, compression);
     catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)
 }
 

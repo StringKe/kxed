@@ -1,4 +1,5 @@
 mod admission;
+pub(crate) mod compression;
 mod deadline;
 #[cfg(feature = "http2")]
 mod executor;
@@ -6,6 +7,7 @@ mod handler_deadline;
 mod linger;
 mod negotiate;
 mod server;
+pub(crate) mod static_files;
 mod trace;
 
 pub(crate) use admission::track_http_requests;

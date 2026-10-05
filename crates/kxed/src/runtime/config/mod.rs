@@ -5,6 +5,7 @@ mod dispatch;
 mod limits;
 mod residents;
 mod server;
+mod static_files;
 mod tasks;
 
 pub(crate) use dispatch::DispatchSection;
@@ -15,9 +16,10 @@ pub use limits::{
 };
 pub(crate) use residents::ResidentsSection;
 pub(crate) use server::{
-    process_capabilities, validate_udp_idle_timeout, H2Settings, HttpServeConfig, ServerBindings,
-    ServerSection, TlsSettings,
+    process_capabilities, validate_udp_idle_timeout, CompressionSettings, H2Settings,
+    HttpServeConfig, ServerBindings, ServerSection, TlsSettings,
 };
+pub(crate) use static_files::StaticMount;
 pub(crate) use tasks::{
     validate_task_concurrency, validate_task_settings, TaskStorageBackend, TasksSection,
 };
