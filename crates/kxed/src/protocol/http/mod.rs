@@ -8,6 +8,7 @@ mod handler_deadline;
 mod linger;
 mod negotiate;
 mod server;
+pub mod sse;
 pub(crate) mod static_files;
 mod trace;
 

@@ -1,0 +1,198 @@
+//! Server-Sent Events 响应。HTTP transport 进入 drain 时先发一帧带 `retry` 的 `event: kxed.drain`，
+//! 再正常结束响应，客户端据此重连到其他实例，停机不必等 drain 切片到期后强制取消连接。
+
+use crate::context::operational_runtime;
+use crate::{
+    create_connection, event_websocket_text, AppCtx, ClientFrameReceiver, ConnCtx, ConnectionFrame,
+    ConnectionWire, HttpDrainSignal, Reject,
+};
+use axum::response::{IntoResponse, Response};
+use futures_util::Stream;
+use kxed_presence::ClientFrame;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use std::time::Duration;
+use tokio::sync::{mpsc, watch};
+
+pub use axum::response::sse::{Event, KeepAlive};
+
+/// 没有业务事件时发注释帧的间隔，短于常见代理的空闲断开时间。
+pub const DEFAULT_KEEP_ALIVE: Duration = Duration::from_secs(15);
+/// drain 时最后一帧的事件名。
+pub const DRAIN_EVENT: &str = "kxed.drain";
+/// drain 帧建议的重连等待，浏览器 `EventSource` 按它重连。
+pub const DRAIN_RETRY: Duration = Duration::from_secs(1);
+/// `from_topic` 在进程内缓冲的事件数；客户端读得慢、缓冲满时丢新帧并计数。
+pub const TOPIC_QUEUE_CAPACITY: usize = 64;
+pub(crate) const DROPPED_METRIC: &str = "kxed_http_sse_dropped_total";
+
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+type Drained = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// `Sse::new(ctx, stream)` 包装业务事件流，`IntoResponse` 后即是 `text/event-stream` 响应。
+pub struct Sse<S> {
+    stream: S,
+    drained: Option<Drained>,
+    keep_alive: KeepAlive,
+}
+
+impl<S, E> Sse<S>
+where
+    S: Stream<Item = Result<Event, E>> + Send + 'static,
+    E: Into<BoxError>,
+{
+    pub fn new(ctx: &AppCtx, stream: S) -> Self {
+        let drained = ctx.state::<HttpDrainSignal>().map(|signal| {
+            let token = signal.0.clone();
+            Box::pin(async move { token.cancelled().await }) as Drained
+        });
+        Self {
+            stream,
+            drained,
+            keep_alive: KeepAlive::new().interval(DEFAULT_KEEP_ALIVE),
+        }
+    }
+
+    pub fn keep_alive(mut self, keep_alive: KeepAlive) -> Self {
+        self.keep_alive = keep_alive;
+        self
+    }
+}
+
+impl<S, E> IntoResponse for Sse<S>
+where
+    S: Stream<Item = Result<Event, E>> + Send + 'static,
+    E: Into<BoxError>,
+{
+    fn into_response(self) -> Response {
+        let stream = Draining {
+            inner: Some(Box::pin(self.stream)),
+            drained: self.drained,
+        };
+        axum::response::sse::Sse::new(stream)
+            .keep_alive(self.keep_alive)
+            .into_response()
+    }
+}
+
+impl Sse<TopicStream> {
+    /// 订阅一个 topic：`broadcast` 到它的 Event 以与 WebSocket 相同的 JSON 作为 `data` 发出。
+    /// # Errors
+    /// runtime 已停止服务返回 `Closed`，topic 名过长或成员数达到上限返回 `TooLarge` 与 `Busy`。
+    pub fn from_topic(ctx: &AppCtx, topic: &str) -> Result<Self, Reject> {
+        let runtime = operational_runtime(ctx)?;
+        let request = ctx.request_context().cloned();
+        let (connection, frames) = create_connection(&runtime, ConnectionWire::WebSocket, request);
+        connection.join(topic)?;
+        let termination = connection.inner.termination.subscribe();
+        let (sender, receiver) = mpsc::channel(TOPIC_QUEUE_CAPACITY);
+        let pump = tokio::spawn(pump(connection, frames, termination, sender));
+        Ok(Self::new(
+            ctx,
+            TopicStream {
+                receiver,
+                pump: pump.abort_handle(),
+            },
+        ))
+    }
+}
+
+/// `from_topic` 的事件流；丢弃时同时结束进程内的转发任务并退出 topic。
+pub struct TopicStream {
+    receiver: mpsc::Receiver<Event>,
+    pump: tokio::task::AbortHandle,
+}
+
+impl Stream for TopicStream {
+    type Item = Result<Event, std::convert::Infallible>;
+
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.receiver.poll_recv(context).map(|event| event.map(Ok))
+    }
+}
+
+impl Drop for TopicStream {
+    fn drop(&mut self) {
+        self.pump.abort();
+    }
+}
+
+/// 连接出站队列由本任务及时读空，背压只落在 SSE 自己的有界缓冲上，广播方不会因慢客户端拿到 `Busy`。
+async fn pump(
+    connection: ConnCtx,
+    mut frames: ClientFrameReceiver,
+    mut termination: watch::Receiver<bool>,
+    sender: mpsc::Sender<Event>,
+) {
+    let _owner = connection;
+    while let Some(queued) = frames.recv_or_terminate(&mut termination).await {
+        let (frame, _permits) = queued.into_parts();
+        let Some(data) = frame_text(frame) else {
+            continue;
+        };
+        match sender.try_send(Event::default().data(data)) {
+            Ok(()) => {}
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                metrics::counter!(DROPPED_METRIC).increment(1);
+            }
+            Err(mpsc::error::TrySendError::Closed(_)) => return,
+        }
+    }
+}
+
+fn frame_text(frame: ConnectionFrame) -> Option<String> {
+    match frame {
+        ConnectionFrame::Shared(frame @ ClientFrame::Event { .. }) => event_websocket_text(&frame)
+            .ok()
+            .map(|text| text.as_str().to_owned()),
+        ConnectionFrame::Shared(ClientFrame::Bytes(bytes)) => {
+            String::from_utf8(bytes.to_vec()).ok()
+        }
+        ConnectionFrame::LocalWebSocketText(text) => Some(text.as_str().to_owned()),
+    }
+}
+
+/// 计数在第一次丢帧之前就出现在 /metrics，曲线从 0 抬起才可观测。
+pub(crate) fn register_metrics() {
+    metrics::counter!(DROPPED_METRIC).increment(0);
+}
+
+struct Draining<S> {
+    inner: Option<Pin<Box<S>>>,
+    drained: Option<Drained>,
+}
+
+impl<S, E> Stream for Draining<S>
+where
+    S: Stream<Item = Result<Event, E>>,
+{
+    type Item = Result<Event, E>;
+
+    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        if self.inner.is_none() {
+            return Poll::Ready(None);
+        }
+        let drained = self
+            .drained
+            .as_mut()
+            .is_some_and(|drained| drained.as_mut().poll(context).is_ready());
+        if drained {
+            self.inner = None;
+            self.drained = None;
+            let farewell = Event::default()
+                .event(DRAIN_EVENT)
+                .retry(DRAIN_RETRY)
+                .data("draining");
+            return Poll::Ready(Some(Ok(farewell)));
+        }
+        let polled = self
+            .inner
+            .as_mut()
+            .map_or(Poll::Ready(None), |inner| inner.as_mut().poll_next(context));
+        if let Poll::Ready(None) = polled {
+            self.inner = None;
+        }
+        polled
+    }
+}

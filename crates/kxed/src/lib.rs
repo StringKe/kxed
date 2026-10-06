@@ -261,6 +261,7 @@ pub(crate) use outbound::{
     frame_send_reject, BytePermits, ClientFrameReceiver, ClientFrameSender, ConnectionFrame,
     QueuedClientFrame, CONNECTION_OUTBOUND_BYTE_CAPACITY, PROCESS_OUTBOUND_BYTE_CAPACITY,
 };
+pub use protocol::http::sse;
 pub(crate) use protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
     track_http_requests,

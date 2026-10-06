@@ -96,6 +96,7 @@ mod readiness_reasons;
 mod runtime_surface;
 #[cfg(all(feature = "auth-session", feature = "session"))]
 mod session_handler_deadline;
+mod sse;
 #[cfg(feature = "static-files")]
 mod static_files_mounts;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，

@@ -145,6 +145,7 @@ impl Plugin for TransportPlugin {
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?
             .ws
             .extend(routes.into_iter().map(WsRoute::from));
+        crate::protocol::http::sse::register_metrics();
         let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
         self.addresses = Some(addresses.clone());
         ctx.provide(addresses)?;
@@ -182,18 +183,19 @@ impl Plugin for TransportPlugin {
     /// 之前，业务在那里给客户端发最后一帧，此刻连接必须还在。这里只关准入，关闭留给 `drain`。
     async fn begin_drain(&mut self, ctx: PluginStop) -> PluginResult {
         Self::runtime(&ctx)?.stop_admission();
-        ctx.require_state::<kxed_core::HttpDrainSignal>()?
-            .0
-            .cancel();
         Ok(())
     }
 
     /// 在途 HTTP 请求的等待放在这里而不是 begin_drain：begin_drain 的单体上限只有
     /// 剩余窗口 25% 按 plugin 数均分，Transport 是 completion barrier，drain 不被它截断。
+    /// 切片一开始就通知 SSE 与长轮询收尾：它们在 begin_drain 阶段还要转发业务的最后几帧。
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
         let http_window =
             std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
+        ctx.require_state::<kxed_core::HttpDrainSignal>()?
+            .0
+            .cancel();
         runtime.settle_http_requests(http_window).await;
         runtime.begin_shutdown();
         runtime.close_connections();
