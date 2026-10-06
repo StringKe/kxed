@@ -5,7 +5,8 @@
 业务只实现 `Resident` trait，方法直接写成 `async fn`，trait 要求返回的 future 是 `Send`：`activate` 从业务存储重建状态，`handle` 串行处理调用并可选广播（经 `ctx.app()` 上 facade 的 `AppCtxPush`），`deactivate` 在被停用、被迁移或被抢占时做收尾。调用方经 `AppCtxResidents::resident::<R>(id)` 从 `AppCtx` 取 `ResidentRef`，service 不在或已关闭时返回 `ResidentError::Closed`。`ResidentCtx` 与 `ResidentRef` 的公开方法只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型，不泄漏 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner 选择：放置、租约、接管门控和 HRW 全部是框架内部机制。
 
 ```rust
-use kxed_resident::{DeactivateReason, Resident, ResidentCtx};
+use kxed_core::AppErr;
+use kxed_resident::{handles, resident, DeactivateReason, Handles, Resident, ResidentCtx};
 use serde::{Deserialize, Serialize};
 
 #[derive(Default)]
@@ -14,48 +15,30 @@ struct Counter {
 }
 
 #[derive(Serialize, Deserialize)]
-enum CounterCall {
-    Increment,
-}
+struct Increment;
 
-#[derive(Serialize, Deserialize)]
-enum CounterReply {
-    Value(u64),
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-struct CounterError(String);
-
+#[resident(namespace = "example.counter", max_call = 64, max_reply = 64, idle = "5m")]
 impl Resident for Counter {
-    type Call = CounterCall;
-    type Reply = CounterReply;
-    type Error = CounterError;
-
-    const NAMESPACE: &'static str = "example.counter";
-    const KIND: u16 = 1_000;
-    const VERSION: u32 = 1;
-    const MAX_ENCODED_CALL_BYTES: usize = 256;
-    const MAX_ENCODED_REPLY_BYTES: usize = 256;
-    const IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(300);
-
-    async fn activate(_ctx: ResidentCtx) -> Result<Self, Self::Error> {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(Counter::default())
-    }
-
-    async fn handle(&mut self, call: Self::Call, _ctx: &ResidentCtx) -> Result<Self::Reply, Self::Error> {
-        match call {
-            CounterCall::Increment => {
-                self.value += 1;
-                Ok(CounterReply::Value(self.value))
-            }
-        }
     }
 
     async fn deactivate(&mut self, _reason: DeactivateReason) {}
 }
+
+#[handles]
+impl Handles<Increment> for Counter {
+    type Reply = u64;
+
+    async fn handle(&mut self, _: Increment, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
+        self.value += 1;
+        Ok(self.value)
+    }
+}
+# fn main() {}
 ```
 
-`kxed` facade 通过 `#[kxed::resident(...)]` 宏声明并注册 `inventory::submit!`，默认 `KIND` 只由 `NAMESPACE` 派生，与类型所在 module 无关；直接依赖 `kxed-resident` 的调用方需要自行选择一个大于 `kxed_fabric::KIND_RESERVED`（31）的 `KIND` 常量。把 `IDLE_TIMEOUT` 写成 `IDLE_TIMEOUT_UNSET` 表示不在声明里定 idle，运行期改用进程级 `residents.idle_timeout`。
+`#[resident(...)]` 补齐 `Call`、`Reply`、`KEY`、`VERSION`、编码上限与消息分派，并经 `inventory::submit!` 注册声明；`KEY` 是 `NAMESPACE` 的 64 位 xxHash64，与类型所在 module 无关，撞车由注册表在启动期拒绝。省略 `idle` 时 `IDLE_TIMEOUT` 是 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout`。
 
 `ctx.fence()` 是给业务存储做 `WHERE fence <= $fence` 条件写的单调 token（同一次激活内不变，相等必须放行）：高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒内自增。跨节点单调由前任在 release 应答里回报的 fence 高水位和至少 1 秒的接管窗口共同保证，前提是集群时钟偏斜小于一个接管窗口。
 
