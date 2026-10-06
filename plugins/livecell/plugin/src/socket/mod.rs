@@ -1,62 +1,33 @@
 use super::{
     as_viewer,
-    forward::{expired_response_body, gone_response_body, LivecellForward},
+    forward::{expired_response_body, gone_response_body},
     guard_viewer,
     placement::Locality,
     runtime_app_error, CommandTasks,
 };
-use kxed_core::{AppErr, Ws, WsFrame};
+use kxed_core::{AppErr, Ws};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellLimits,
-    LivecellRuntime, RuntimeError, ServerMessage, Viewer,
+    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivecellRuntime,
+    RuntimeError, Viewer,
 };
-use std::ops::ControlFlow;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 mod absence;
 mod access;
 mod channels;
 mod chunks;
+mod forward_slot;
+mod frames;
 mod lease;
 mod proxy;
 mod rejection;
 
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
+pub(crate) use forward_slot::ForwardSlot;
+use frames::{decode_frame_bytes, send};
+pub(crate) use frames::{frame_bytes, validate_limits};
 pub(crate) use rejection::{Echo, Echoed};
-
-/// build 期注册、start 期填充的槽位：WS 路由必须在 build 期挂上，而 LivecellForward
-/// 与 plugin task group 到 start 期才存在。转发器为空即 N=1、forward 关闭或 `auto` 尚未激活。
-pub(crate) struct ForwardSlot {
-    forward: OnceLock<Arc<LivecellForward>>,
-    commands: CommandTasks,
-}
-
-impl ForwardSlot {
-    pub(super) fn new() -> Self {
-        Self {
-            forward: OnceLock::new(),
-            commands: CommandTasks::default(),
-        }
-    }
-
-    pub(super) fn set(&self, forward: Arc<LivecellForward>) {
-        let _ = self.forward.set(forward);
-    }
-
-    pub(super) fn install_commands(&self, tasks: kxed_core::plugin::PluginTasks) {
-        self.commands.install(tasks);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn commands(&self) -> &CommandTasks {
-        &self.commands
-    }
-
-    pub(crate) fn get(&self) -> Option<Arc<LivecellForward>> {
-        self.forward.get().cloned()
-    }
-}
 
 pub(super) async fn websocket(
     mut socket: Ws,
@@ -285,65 +256,4 @@ async fn connected_loop(
             }
         }
     }
-}
-
-/// 只写帧不复查身份：每条出站帧所在回合已先做过一次 authorize 或 activity，
-/// 再查一次会让每帧的认证存储往返翻倍。
-async fn send(
-    socket: &Ws,
-    runtime: &LivecellRuntime,
-    response: &ServerMessage,
-) -> Result<ControlFlow<()>, AppErr> {
-    let json = String::from_utf8(
-        runtime
-            .encode_response(response)
-            .map_err(super::runtime_app_error)?,
-    )
-    .map_err(|error| {
-        AppErr::new(
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            error.to_string(),
-        )
-    })?;
-    let frames = chunks::frames(json, runtime.config().max_websocket_chunks).map_err(|total| {
-        AppErr::new(
-            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
-            format!("Livecell response requires {total} WebSocket chunks"),
-        )
-    })?;
-    chunks::write_frames(socket, frames).await
-}
-
-pub(super) fn frame_bytes(frame: WsFrame) -> Vec<u8> {
-    match frame {
-        WsFrame::Text(text) => text.as_bytes().to_vec(),
-        WsFrame::Binary(bytes) => bytes.to_vec(),
-    }
-}
-
-fn decode_frame_bytes(runtime: &LivecellRuntime, bytes: &[u8]) -> Result<ClientMessage, AppErr> {
-    runtime
-        .decode_message(bytes)
-        .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
-}
-
-/// 上传 handler 与 cleanup 各占至多 max_inflight_uploads 个 plugin task；plugin task group
-/// 共 1024 个名额，两者合计不超过一半，命令始终有名额可用。
-const MAX_INFLIGHT_UPLOADS: usize = 256;
-
-pub(super) fn validate_limits(config: LivecellLimits) -> kxed_core::plugin::PluginResult {
-    if config.max_inflight_uploads > MAX_INFLIGHT_UPLOADS {
-        return Err(format!(
-            "Livecell max_inflight_uploads must not exceed {MAX_INFLIGHT_UPLOADS}"
-        )
-        .into());
-    }
-    let capacity = chunks::capacity(config.max_websocket_chunks);
-    if config.max_response_bytes > capacity {
-        return Err(format!(
-            "Livecell max_response_bytes must not exceed the configured WebSocket chunk capacity {capacity}"
-        )
-        .into());
-    }
-    Ok(())
 }
