@@ -62,8 +62,12 @@ impl Plugin for RedisPlugin {
         dependencies.provide_capability::<RedisCapability>();
     }
 
+    /// `redis.url` 为空时不连接、不提供 `RedisPool`：按 `auto` 选择后端的 plugin 据此落到进程内实现。
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
+        if !config.is_configured() {
+            return Ok(());
+        }
         let deadline = Instant::now() + config.startup_timeout;
         let client = config.client_config().await?;
         let pool = config.build_pool(client.clone())?;
@@ -91,6 +95,9 @@ impl Plugin for RedisPlugin {
 
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<RedisConfig>()?;
+        if !config.is_configured() {
+            return Ok(());
+        }
         let client = self
             .client
             .clone()

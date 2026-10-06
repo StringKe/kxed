@@ -186,6 +186,11 @@ impl RedisConfig {
 }
 
 impl RedisConfig {
+    /// `url` 为空表示本部署不用 Redis。
+    pub fn is_configured(&self) -> bool {
+        !self.url.expose_secret().is_empty()
+    }
+
     fn unresponsive(&self) -> UnresponsiveConfig {
         let command_timeout = self.command_timeout;
         UnresponsiveConfig {

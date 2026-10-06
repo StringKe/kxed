@@ -130,3 +130,16 @@ async fn a_state_conflict_fails_start_with_the_conflict_and_closes_the_pool() {
     })
     .await;
 }
+
+/// `redis.url` 为空表示本部署不用 Redis：plugin 正常启动、就绪与关闭，不提供连接池也不连接任何地址。
+#[tokio::test]
+async fn an_empty_url_starts_without_a_pool() {
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(kxed_plugin_redis::RedisPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    assert!(running.state::<kxed_plugin_redis::RedisPool>().is_none());
+    assert!(running.readiness().failures().is_empty());
+    running.shutdown().await.unwrap();
+}

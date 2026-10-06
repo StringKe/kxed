@@ -4,15 +4,17 @@ use kxed_core::ConfigError;
 
 const MAX_URL_BYTES: usize = 8_192;
 
-/// 错误只回显 scheme：URL 其余部分可能带密码或内网节点地址。
+/// 错误只回显 scheme：URL 其余部分可能带密码或内网节点地址。空串表示未配置 Redis，由 plugin 跳过连接。
 pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
-    if value.is_empty()
-        || value.len() > MAX_URL_BYTES
+    if value.is_empty() {
+        return Ok(());
+    }
+    if value.len() > MAX_URL_BYTES
         || value.trim() != value
         || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
     {
         return Err(section_error(
-            "redis URL must be non-empty, at most 8192 bytes, without surrounding whitespace or control characters",
+            "redis URL must be at most 8192 bytes, without surrounding whitespace or control characters",
         ));
     }
     let scheme = value.split_once("://").map(|(scheme, _)| scheme);
