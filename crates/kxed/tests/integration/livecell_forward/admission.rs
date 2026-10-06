@@ -30,8 +30,8 @@ async fn post_from(addr: SocketAddr, forwarded_for: &str, body: &str) -> u16 {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn rotating_forwarded_for_cannot_buy_extra_tokens_while_the_policy_is_disabled() {
-    let running = start_app(budgeted_config("disabled"), plugin()).await;
+async fn rotating_forwarded_for_cannot_buy_extra_tokens_while_the_policy_is_peer() {
+    let running = start_app(budgeted_config("peer"), plugin()).await;
     let (token, connection, csrf, _) = mount_page(running.http).await;
     let body = event_body(&token, &connection, &csrf, 0);
 
@@ -63,7 +63,7 @@ async fn forwarded_headers_policy_gives_each_declared_client_its_own_bucket() {
 /// 让攻击者轮换一个 header 就换到另一个桶，source_rps 形同虚设。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rotating_client_supplied_tokens_cannot_buy_extra_tokens() {
-    let running = start_app(budgeted_config("disabled"), plugin()).await;
+    let running = start_app(budgeted_config("peer"), plugin()).await;
     let (token, connection, csrf, _) = mount_page(running.http).await;
     let body = event_body(&token, &connection, &csrf, 0);
 
@@ -85,7 +85,7 @@ async fn rotating_client_supplied_tokens_cannot_buy_extra_tokens() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_upload_endpoint_is_admitted_through_the_same_gate() {
-    let running = start_app(budgeted_config("disabled"), plugin()).await;
+    let running = start_app(budgeted_config("peer"), plugin()).await;
     let (token, ..) = mount_page(running.http).await;
 
     let mut statuses = Vec::new();

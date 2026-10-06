@@ -4,6 +4,8 @@
 mod context_direct_calls;
 mod drain_withdrawal;
 mod facade_compile;
+#[cfg(all(feature = "otel", unix))]
+mod otel_propagation;
 mod resident_drain_window;
 mod resident_plugin;
 mod resident_shutdown_result;

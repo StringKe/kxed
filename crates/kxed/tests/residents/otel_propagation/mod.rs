@@ -58,11 +58,11 @@ impl kxed::Handles<Bump> for Counter {
 }
 
 #[task(output = (), max_input = 64, max_result = 64)]
-struct Work {
+struct OtelWork {
     entity: u32,
 }
 
-impl NormalTask for Work {
+impl NormalTask for OtelWork {
     async fn run(self, _ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
         tracing::info!(entity = self.entity, "otel work ran");
         Ok(())
@@ -79,7 +79,7 @@ async fn chain(ctx: AppCtx) -> std::result::Result<&'static str, AppErr> {
         let affinity =
             TaskAffinity::new(NAMESPACE, format!("c{entity}")).map_err(AppErr::internal)?;
         ctx.submit(
-            Work { entity },
+            OtelWork { entity },
             TaskOptions::default().with_affinity(affinity),
         )
         .await?;

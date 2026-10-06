@@ -24,7 +24,10 @@ async fn a_route_validates_its_body_through_the_facade() {
         .start()
         .await
         .expect("start");
-    let client = reqwest::Client::builder().no_proxy().build().expect("client");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("client");
     let url = format!("http://{}/signup", running.http_addr());
 
     let accepted = client
