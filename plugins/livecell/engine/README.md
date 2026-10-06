@@ -15,6 +15,8 @@ kxed-livecell = "0.1"
 
 HTML 元素从 `kxed_livecell::elements` 导入。字段与布局由 [SDUI](../sdui/README.md) 提供，Resource 与 CRUD 由独立的 [Fly](../fly/README.md) 提供。
 
+界面文案用 Fluent（FTL）写进 `Catalog`，语法错误或重复定义在构建时失败。locale 在 mount 时协商一次并随 page 保存，render 中用 `RenderContext::t` 取文案，查不到时依次回退到英文与 key 本身；组件声明期就要给出的文案用 `Text::msg` 存 key，渲染时按 page 的语言解析。
+
 ## 文档与示例
 
 - [runtime 合同](../../../docs/LIVECELL.md)：生命周期、事件、协议、morph、资产、安全和多进程恢复。

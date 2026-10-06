@@ -138,7 +138,10 @@
 - `security.trusted_proxy.policy` 取值改为 `unset`、`peer`、`forwarded_headers`，默认 `unset`；原 `disabled` 改名 `peer`，写 `disabled` 启动失败并列出合法值。
 - `security.headers.content_security_policy` 不再覆盖路由自带的 `Content-Security-Policy`，与 `referrer_policy` 一样只在响应没有该头时补上。
 - `redis.url` 为空串时 `RedisPlugin` 不再启动失败：start 与 ready 直接返回，不提供 `RedisPool`。
-
+- `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 取值改为 `inherit`、`peer`、`forwarded_headers`，默认 `inherit`，在 start 期跟随 `security.trusted_proxy.policy`，未装载 Security 时按连接对端；写 `disabled` 启动失败。迁移：原 `disabled` 改为 `peer`，或删掉该键跟随 Security。
+- Livecell 页面的 CSP 改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，`security.headers.content_security_policy` 不再与 Livecell 交叉校验。该键封死 Livecell 或过宽（script 生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`）时启动失败。迁移：为 Livecell 改写过全站 CSP 的应用可以恢复 Security 的默认值。
+- Livecell 入站 Relay 只接受存活的非本机成员，effect 只限 morph、event、custom、redirect、navigate，资产描述符的 key 必须与本机注册源一致、remote URL 必须是本机认得的；不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。`remote:` 资产只在本机渲染过或经 `style!`/`script!` 声明过时可经 Relay 送达。
+- Livecell `MountedPage` 新增 `locale` 字段，首屏 `<html>` 带 `lang`；`LcRender` 与重挂的 `LcMessage` 新增可选 `locale` 字段。
 ### 新增
 
 - Task：执行端建 `task.run` span，以提交时的 trace 上下文为父节点并关联本次领取的 `task.claim` span；持久记录与远端执行帧都携带该上下文。
@@ -249,6 +252,10 @@
 - `cargo xtask slow-disk` 接受无密码 sudo，不再要求以 root 运行。
 - Session：`SqlSessionStore`（features `storage-sqlite`、`storage-postgres`、`storage-mysql`）与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表与 `expires_at` 索引；create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理，集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
 - Security：counter `kxed_security_forwarded_header_ignored_total`，`trusted_proxy.policy` 为 `unset` 或 `peer` 时统计带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求，同时每进程每 60 秒至多记一条 warn；`SecurityMetrics::forwarded_headers_ignored()`。
+- Livecell i18n：`Catalog`（FTL 语法错误或重复定义构建失败）、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`、`MountContext::locale`。locale 在 mount 时按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 协商并随 page 保存，导航沿用，重挂按请求重新协商；文案回退到英文再回退到 key，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`。配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`（列表或逗号文本），非法标签或缺目录的语言启动失败；`LivecellPlugin::catalog` 提供目录；`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
+- Livecell `upload-object-store` feature：`ObjectStoreUploads`（handler、`get`、`signed_url`）把上传写入 S3 兼容对象存储，locality 为 `Shared`；`LivecellPlugin::s3_uploads()` 读取 `livecell.uploads.s3.*`，缺 bucket 时启动失败，凭据以 `SecretString` 脱敏。
+- `LivecellRuntime::check_relayed`、`registered_file`、`registered_remote`、`mount_localized`、`remount_localized`；`ViewerProfileSource::locale`（默认 `None`）提供账户保存的界面语言。
+- fuzz target `livecell_upload_headers`（上传请求头）与 `livecell_locale`（locale 协商输入）。
 
 ### 变更
 
