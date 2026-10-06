@@ -10,10 +10,10 @@ readme = "README.md"
 
 [features]
 fuzz = []
-storage-sql = ["dep:sea-orm", "dep:sqlx-core", "dep:humantime-serde", "dep:url"]
+storage-sql = ["dep:sea-orm", "dep:humantime-serde", "dep:url"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
-storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
-storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
+storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres", "dep:sqlx-core"]
+storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql", "dep:sqlx-core"]
 storage-redis = ["dep:fred", "dep:serde_json", "dep:humantime-serde", "dep:socket2"]
 storage-redis-rustls = ["storage-redis", "fred/enable-rustls-ring"]
 
