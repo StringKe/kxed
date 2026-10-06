@@ -33,7 +33,8 @@ pub mod extract {
     pub use kxed_core::Valid;
 }
 
-/// 请求校验规则的 derive 与类型；`#[derive(kxed::garde::Validate)]` 配合 [`extract::Valid`] 使用。
+/// 与 [`extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，
+/// 写 `#[derive(garde::Validate)]` 的应用要在 Cargo.toml 直接依赖同版本的 `garde`。
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use kxed_core::garde;

@@ -131,6 +131,7 @@ libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
 base64 = "0.23"
+garde = { version = "0.23", features = ["derive"] }
 kxed-core = { version = "0.1.0", path = "../core", features = ["testing"] }
 kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
 kxed-fabric = { version = "0.1.0", path = "../fabric", features = ["testing"] }

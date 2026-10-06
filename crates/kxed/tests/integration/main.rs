@@ -125,3 +125,5 @@ mod tls_tcp;
 mod transport_begin_drain;
 mod transport_limits;
 mod transport_read_timeouts;
+#[cfg(feature = "validate")]
+mod validate;
