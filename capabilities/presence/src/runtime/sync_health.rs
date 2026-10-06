@@ -122,12 +122,12 @@ impl SyncHealth {
         }
     }
 
-    /// 对端每个 reconcile tick 都会重试，只在转入失败时告警，避免持续失败时每 250ms 一条日志。
+    /// 失败的对端按自己的退避（上限 5s）重试，只在转入失败时告警，持续失败不逐次写日志。
     pub(super) fn failed(&self, peer: NodeId, generation: u64, reason: SyncFailure) {
         let first = self.failing.lock().insert(peer, generation).is_none();
         self.failures[reason as usize].fetch_add(1, Ordering::Relaxed);
         if first {
-            tracing::warn!(peer = %peer, reason = reason.label(), "presence snapshot sync to peer failed; retrying every reconcile tick");
+            tracing::warn!(peer = %peer, reason = reason.label(), "presence snapshot sync to peer failed; retrying with per-peer backoff capped at 5s");
         }
     }
 
