@@ -24,6 +24,8 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 - 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
+- 不发布到 crates.io、不打版本 tag；应用经 git 依赖加根 README 的 `[patch.crates-io]` 使用。仓库不带 GitHub Actions 与 dependabot 配置，收尾与定时验证在本机由 `cargo xtask verify-all` 执行。不支持 Windows。认证只做用户名、密码与可选 TOTP，邮件与 OIDC 不做。
+- 破坏性变化写进 `CHANGELOG.md` 的 Unreleased，每条链接 `docs/UPGRADING.md` 的对应小节；`docs/en/` 的 README、GUIDE、MODEL 随中文版同步。
 
 ## Done means
 
@@ -89,7 +91,7 @@ page 状态在持有进程内存中；facade 注入 `InstalledLivecellMesh`，pl
 
 SDUI 是类似 Flux UI 的通用组件库，可脱离 Fly 用于不同产品。Fly 是基于 SDUI 的应用层，面向 Panel、Dashboard、Manager 和 Admin。Fly 页面与后台主题遵守 `docs/FLY-DESIGN.md`，其依据覆盖 Ant Design `docs/spec` 的全部 42 个主题；这些应用规则不进入 SDUI 默认样式。SDUI 只提供可复用结构、样式接口、事件和无障碍行为。Fly 导航、表格、表单、详情、账户和仪表盘必须区分加载、空态、错误与权限拒绝，保持操作主次与返回上下文，不使用虚构指标或装饰性内容填充页面。
 
-browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.ts`，一次 `vp pack` 只产出 `assets/runtime.js` 与 source map 两件，没有第二套 bundle，也不发布类型声明：不生成 `api.d.ts`，pack 不设 `globalName` 与 `clean`，package 保持 `private` 且没有 `files`、`types`、`exports`。接入点是页面里的 `window.$kxed`，它与 magic、`Alpine.data` 组件都在 `alpine:init` 时注册，第三方 before_alpine 脚本顶层不能读 `window.$kxed`。页面脚本按 `assets/theme.js`（同步首屏主题）-> Morph -> runtime -> 第三方 before_alpine -> Alpine CSP 构建的顺序加载，Morph 与 Alpine CSP 构建是仓库内 vendor IIFE，不进 bundle；模板表达式只用 Alpine CSP 子集；schema 层的编辑器依赖同样 vendor 后按字段挂载。其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livecell/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
+browser runtime 属于 `kxed-livecell`。唯一入口是 `plugins/livecell/engine/browser/index.ts`，一次 `vp pack` 只产出 `plugins/livecell/engine/assets/runtime.js` 与 source map 两件，没有第二套 bundle，也不发布类型声明：不生成 `api.d.ts`，pack 不设 `globalName` 与 `clean`，package 保持 `private` 且没有 `files`、`types`、`exports`。接入点是页面里的 `window.$kxed`，它与 magic、`Alpine.data` 组件都在 `alpine:init` 时注册，第三方 before_alpine 脚本顶层不能读 `window.$kxed`。页面脚本按 `plugins/livecell/engine/assets/theme.js`（同步首屏主题）-> Morph -> runtime -> 第三方 before_alpine -> Alpine CSP 构建的顺序加载，Morph 与 Alpine CSP 构建是仓库内 vendor IIFE，不进 bundle；模板表达式只用 Alpine CSP 子集；schema 层的编辑器依赖同样 vendor 后按字段挂载。其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livecell/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
 
 运行时合同见 `docs/LIVECELL.md`，基础组件见 `docs/SDUI.md`，应用层见 `docs/FLY.md`，完整教程见 `docs/FLY-GUIDE.md`。`livecell` reference 只维护阅读入口，不复制这些合同。
 
@@ -126,8 +128,9 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
 - gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
-- gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的固定端口。`docs-check` 紧跟 `code-shape`，核对 `docs/LAYOUT.md` 目录树、Markdown 相对链接与标题锚点、README 补丁表覆盖根 `[patch.crates-io]`，以及文档里引用的 feature 名真实存在。
-- 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。
+- gate 与 release 在第一步之前按计划内步骤检查前置工具（与 `cargo xtask doctor` 同一份清单）；gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的端口，`KXED_SMOKE_PORT_BASE` 可整体挪到另一段。`code-shape` 之后是 `manifest-check`（`[workspace.dependencies]` 登记的依赖成员必须 `workspace = true` 继承）与 `docs-check`；`docs-check` 的规则清单见 `CONTRIBUTING.md` 的「文档维护」，包括目录树、链接锚点、补丁表、feature 名、代码路径、指标与错误码、告警数、前置工具表、英文版代码块一致和 CHANGELOG 到 UPGRADING 的链接。
+- 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static、perf-smoke），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。`perf-smoke` 在本机 release 构建上按同一轮比值对照宽松上限，判据见 `docs/BENCH.md` 第 3.10 节。
+- 仓库没有托管 CI。发布前与定时运行的收尾入口是 `cargo xtask verify-all`：依次跑 gate、release、测试服务、真实库轮次、fuzz 与 reliability，不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记索引，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行，`--allow-dirty` 才放行并在记录里注明。
 - 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
 - all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
@@ -140,15 +143,17 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 部署变化使用 `deploy-verify` skill；性能或 Fabric 变化使用 `bench-gate` skill。
 
-本地测试服务由仓库根 `compose.yaml` 提供，启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。真实库轮次的统一入口是 `cargo xtask services rounds`（`--sql <pg|mysql|tidb>`、`--kv <redis|valkey>`、`--only <round>`、`--list`），它为每一轮自己生成测试变量，轮次与命令以 `tools/xtask/src/services/rounds.rs` 为准。手工调试单个用例时才用 `cargo xtask services env` 生成变量，只在子 shell 里 `eval`，不与 gate 共用 shell。
+本地测试服务由仓库根 `compose.yaml` 提供，启动命令与轮次表见 `CONTRIBUTING.md` 的「本地测试服务」。真实库轮次的统一入口是 `cargo xtask services rounds`（`--sql <pg|mysql|tidb>`、`--kv <redis|valkey>`、`--s3 rustfs`、`--only <round>`、`--list`），它为每一轮自己生成测试变量，轮次与命令以 `tools/xtask/src/services/rounds.rs` 为准。手工调试单个用例时才用 `cargo xtask services env` 生成变量，只在子 shell 里 `eval`，不与 gate 共用 shell。
 
-Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`。`task-sql` 轮次的命令是 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `rounds.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。SQLite 专属用例以 `sqlite_` 开头。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`，服务器时钟跳变另跑 `--only task-sql-clock`（faketime 库镜像），连接回池黑洞另跑 `--only task-sql-blackhole`（netfilter 镜像）；这三轮只在 pg 与 mysql 上运行，镜像先用 `docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime` 构建。`task-sql` 轮次的命令是 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `rounds.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。SQLite 专属用例以 `sqlite_` 开头。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 
+Session SQL store 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `storage-postgres` 或 `storage-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
+
 ## 依赖 advisory
 
-`advisory` 步骤审计三份锁：根 `Cargo.lock`、`fuzz/Cargo.lock`，以及按 `third_party/` 补丁的上游名与版本合成的 `target/advisory/third-party.lock`。三份都不带 ignore，任何 advisory 一律 FAIL；补丁所基于的上游版本有 advisory 时升级到上游修复版并删除补丁，不开 ignore。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`advisory` 步骤以 `cargo audit --deny warnings` 审计三份锁：根 `Cargo.lock`、`fuzz/Cargo.lock`，以及按 `third_party/` 补丁的上游名与版本合成的 `target/advisory/third-party.lock`。三份都不带 ignore，vulnerability、unmaintained、unsound 与 yanked 一律 FAIL；补丁所基于的上游版本有 advisory 时升级到上游修复版并删除补丁，不开 ignore。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 

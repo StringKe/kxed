@@ -13,15 +13,17 @@ capability crate 放在 `capabilities/<name>/`，package 名 `kxed-<name>`，由
 
 ## 配置
 
-新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
+新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验，并用 `kxed_core::config_section!` 登记，`KXED_CONFIG_CHECK=1` 的预检报告才覆盖它。有进程内实现的存储类 plugin 在集群里按 `fabric.allow_process_local` 判定，名字加进合法名单并补对应的 degraded gauge 与告警。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
 
 ## Lifecycle
 
 ```text
-dependencies -> build -> start -> ready -> admission
-                                         |
+declare -> build -> start -> ready -> admission
+                                    |
 shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 ```
+
+`Plugin` 有 7 个方法、3 种上下文：注册期 `declare(&self, &mut PluginDeclaration)` 声明 `require`、`after`、`require_capability`、`provide_capability` 与 `completion_barrier`；`build` 拿 `&mut PluginBuild`；`start` 与 `ready` 共用 `PluginRun`，`provide` 只在 `start`、`seal_http_pipeline` 只在 `ready` 可用，阶段不对返回 `PluginError::WrongPhase`；`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，超时的停止阶段先取消 `stop_token()`、宽限后丢弃，`shutdown` 经 `ctx.abandoned()` 得知并补做收尾。官方插件要在有 Redis 时换后端就用 `after::<RedisPlugin>()` 软边加 `start` 里读 `RedisPool`，不把 Redis 写成硬依赖。
 
 `build` 只做同步校验和 state 提供，`start` 获取资源并注册 managed task，`ready` 完成真实探测。退出是共享一个 deadline 的逆拓扑遍历：`begin_drain` 整轮只停止接纳新工作、给客户端发最后一帧，跑完才进入 `drain` 轮等待在途工作，最后 `shutdown` 释放资源。`start` 或 `ready` 失败走同一套退出遍历回滚全部进入过 `start` 的 plugin，含失败者自己，所以 `start` 一拿到资源就要登记到能被 `shutdown` 释放的位置。细节以 `docs/PLUGIN.md` 第 4 节为准。typed state 属于当前 App 并以 `Arc<T>` 共享，不使用 global registry。HTTP 阶段固定为 `Security -> Session -> Authentication -> Authorization -> ApplicationHooks`，注册冲突在启动期失败。plugin 不得把无限阻塞操作放入 blocking 边界。
 
@@ -35,7 +37,7 @@ Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollba
 
 ## 文档与发布
 
-更新 plugin README、`docs/LAYOUT.md` 的官方 integration 表和 `README.md` 的官方插件表。每个公开 crate 必须有独立 package metadata、README 和 docs.rs surface。`cargo xtask package` 的 facade consumer 与 direct plugin consumer 都必须编译并运行通过。
+更新 plugin README、`docs/LAYOUT.md` 的官方 integration 表、`plugins/README.md` 与 `README.md` 的官方插件说明。README 的依赖写 git 依赖并链接根 README 的补丁表，kxed 不发布到 crates.io。每个公开 crate 必须有独立 package metadata 与 README，依赖在根 `[workspace.dependencies]` 登记时写 `workspace = true`（`cargo xtask manifest-check`）。`cargo xtask package` 的 facade consumer 与 direct plugin consumer 都必须编译并运行通过。
 
 ## Done means
 

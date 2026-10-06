@@ -24,6 +24,8 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 - 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
+- 不发布到 crates.io、不打版本 tag；应用经 git 依赖加根 README 的 `[patch.crates-io]` 使用。仓库不带 GitHub Actions 与 dependabot 配置，收尾与定时验证在本机由 `cargo xtask verify-all` 执行。不支持 Windows。认证只做用户名、密码与可选 TOTP，邮件与 OIDC 不做。
+- 破坏性变化写进 `CHANGELOG.md` 的 Unreleased，每条链接 `docs/UPGRADING.md` 的对应小节；`docs/en/` 的 README、GUIDE、MODEL 随中文版同步。
 
 ## Done means
 
