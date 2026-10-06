@@ -10,10 +10,10 @@ name = "kxed-fly-tenant"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
+kxed = { workspace = true, features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
 
 [dev-dependencies]
-tempfile = "3"
+tempfile = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

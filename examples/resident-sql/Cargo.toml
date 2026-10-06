@@ -10,11 +10,11 @@ name = "kxed-resident-sql"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed", features = ["seaorm-sqlite", "seaorm-postgres"] }
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres"] }
 
 [dev-dependencies]
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "net", "io-util"] }
 
 [lints]
 workspace = true

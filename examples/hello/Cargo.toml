@@ -6,7 +6,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-kxed = { path = "../../crates/kxed" }
+kxed.workspace = true
 
 [lints]
 workspace = true

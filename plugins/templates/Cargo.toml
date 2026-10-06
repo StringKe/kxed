@@ -12,20 +12,20 @@ readme = "README.md"
 autoreload = ["dep:minijinja-autoreload"]
 
 [dependencies]
-axum = { version = "0.8", default-features = false }
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
+axum.workspace = true
+kxed-core.workspace = true
 minijinja = { version = "2.24.0", features = ["loader"] }
 minijinja-autoreload = { version = "2.24.0", optional = true }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
 
 [dev-dependencies]
-axum = "0.8"
-http-body-util = "0.1"
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-tower = { version = "0.5", features = ["util"] }
+axum = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
 
 [package.metadata.docs.rs]
 all-features = true

@@ -10,10 +10,10 @@ name = "kxed-plugin-lifecycle"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed" }
+kxed.workspace = true
 
 [dev-dependencies]
-kxed = { path = "../../crates/kxed", features = ["testing"] }
+kxed = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

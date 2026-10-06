@@ -19,37 +19,37 @@ security = ["dep:kxed-plugin-security"]
 upload-object-store = ["dep:object_store", "dep:uuid"]
 
 [dependencies]
-axum = { version = "0.8", features = ["ws"] }
-base64 = "0.23"
-bytes = "1"
-const-hex = "1"
-futures-util = "0.3"
+axum = { workspace = true, default-features = true, features = ["ws"] }
+base64 = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true }
+const-hex = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
 getrandom = { version = "0.3", optional = true }
-humantime-serde = "1"
-kxed-core = { version = "0.1.0", path = "../../../crates/core" }
-kxed-livecell = { version = "0.1.0", path = "../engine" }
-kxed-livecell-sdui = { version = "0.1.0", path = "../sdui", optional = true }
-kxed-livecell-fly = { version = "0.1.0", path = "../fly", optional = true }
-kxed-plugin-session = { version = "0.1.0", path = "../../session", default-features = false, optional = true }
-kxed-plugin-auth = { version = "0.1.0", path = "../../auth", optional = true }
-kxed-plugin-authz = { version = "0.1.0", path = "../../authz", optional = true }
-kxed-plugin-security = { version = "0.1.0", path = "../../security", optional = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-livecell.workspace = true
+kxed-livecell-sdui = { workspace = true, optional = true }
+kxed-livecell-fly = { workspace = true, optional = true }
+kxed-plugin-session = { workspace = true, optional = true }
+kxed-plugin-auth = { workspace = true, optional = true }
+kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-security = { workspace = true, optional = true }
 object_store = { version = "0.14.2", default-features = false, features = ["aws"], optional = true }
-percent-encoding = "2"
-serde ={ version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip", "raw_value"] }
-subtle = { version = "2", optional = true }
-time = { version = "0.3", optional = true }
-tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-tower-http = { version = "0.7.1", features = ["set-header"] }
-tracing = "0.1"
-uuid = { version = "1", features = ["v4"], optional = true }
+percent-encoding = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true, features = ["float_roundtrip", "raw_value"] }
+subtle = { workspace = true, default-features = true, optional = true }
+time = { workspace = true, default-features = true, optional = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tower-http = { workspace = true, default-features = true, features = ["set-header"] }
+tracing = { workspace = true, default-features = true }
+uuid = { workspace = true, default-features = true, features = ["v4"], optional = true }
 
 [dev-dependencies]
-kxed-core = { version = "0.1.0", path = "../../../crates/core", features = ["testing"] }
-kxed-plugin-session = { version = "0.1.0", path = "../../session" }
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
-tower = { version = "0.5", features = ["util"] }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-session = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
 
 [package.metadata.docs.rs]
 all-features = true

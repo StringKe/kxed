@@ -14,38 +14,38 @@ testing = []
 fuzz = []
 
 [dependencies]
-arc-swap = "1"
-async-trait = "0.1"
-blake3 = "1"
-bytes = "1"
+arc-swap = { workspace = true, default-features = true }
+async-trait = { workspace = true, default-features = true }
+blake3 = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true }
 chitchat = "0.13"
-const-hex = "1"
+const-hex = { workspace = true, default-features = true }
 constant_time_eq = "0.4"
 flume = "0.12"
-futures-util = "0.3"
+futures-util = { workspace = true, default-features = true }
 getrandom = "0.3"
-humantime = "2"
-humantime-serde = "1"
-kxed-core = { version = "0.1.0", path = "../core" }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
-tokio-util = { version = "0.7", features = ["rt"] }
-tracing = "0.1"
-parking_lot = "0.12"
-ring = "0.17"
+humantime = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true, default-features = true, features = ["rt"] }
+tracing = { workspace = true, default-features = true }
+parking_lot = { workspace = true, default-features = true }
+ring = { workspace = true, default-features = true }
 snow = { version = "0.10", default-features = false, features = ["ring-accelerated", "use-curve25519", "use-chacha20poly1305", "use-sha2", "risky-raw-split"] }
-thiserror = "2"
-anyhow = "1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+thiserror = { workspace = true, default-features = true }
+anyhow = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
 socket2 = { version = "0.6", features = ["all"] }
 
 [dev-dependencies]
-proptest = "1.11"
-tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "test-util"] }
+proptest = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "time", "net", "test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
-libc = "0.2"
+libc = { workspace = true, default-features = true }
 
 [package.metadata.docs.rs]
 all-features = true

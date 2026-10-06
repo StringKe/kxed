@@ -17,36 +17,36 @@ storage-postgres = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-postgres", "kx
 storage-mysql = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-mysql", "kxed-plugin-seaorm/mysql"]
 
 [dependencies]
-argon2 = { version = "0.6.0", features = ["zeroize"] }
-axum = "0.8"
-base64 = "0.23"
-const-hex = "1"
-futures-util = { version = "0.3", default-features = false, features = ["alloc"], optional = true }
+argon2 = { workspace = true, default-features = true }
+axum = { workspace = true, default-features = true }
+base64 = { workspace = true, default-features = true }
+const-hex = { workspace = true, default-features = true }
+futures-util = { workspace = true, features = ["alloc"], optional = true }
 getrandom = "0.3"
-humantime-serde = "1"
+humantime-serde = { workspace = true, default-features = true }
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["use_pem"] }
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
-kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, optional = true }
-kxed-plugin-session = { version = "0.1.0", path = "../session", optional = true }
-ring = "0.17"
-sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+kxed-core.workspace = true
+kxed-plugin-seaorm = { workspace = true, optional = true }
+kxed-plugin-session = { workspace = true, default-features = true, optional = true }
+ring = { workspace = true, default-features = true }
+sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
 sha2 = "0.10"
 # 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
-sqlx-core = { version = "0.9.0", default-features = false, optional = true }
-subtle = "2"
-tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
-tracing = "0.1"
-zeroize = "1"
+sqlx-core = { workspace = true, optional = true }
+subtle = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time", "macros"] }
+tracing = { workspace = true, default-features = true }
+zeroize = { workspace = true, default-features = true }
 
 [dev-dependencies]
-async-trait = "0.1"
-http-body-util = "0.1"
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-kxed-plugin-session = { version = "0.1.0", path = "../session" }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
-tower = { version = "0.5", features = ["util"] }
+async-trait = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-session = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
 
 [package.metadata.docs.rs]
 all-features = true

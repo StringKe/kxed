@@ -9,20 +9,20 @@ documentation = "https://docs.rs/kxed-presence"
 readme = "README.md"
 
 [dependencies]
-bytes = { version = "1", features = ["serde"] }
-futures-util = "0.3"
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
-kxed-fabric = { version = "0.1.0", path = "../../crates/fabric" }
-parking_lot = "0.12"
-postcard = { version = "1", default-features = false, features = ["use-std"] }
-serde = { version = "1", features = ["derive"] }
-thiserror = "2"
-tokio = { version = "1", features = ["rt", "sync", "time"] }
-tracing = "0.1"
+bytes = { workspace = true, default-features = true, features = ["serde"] }
+futures-util = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-fabric.workspace = true
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
 
 [package.metadata.docs.rs]
 all-features = true

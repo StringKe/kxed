@@ -68,85 +68,85 @@ templates = ["dep:kxed-plugin-templates"]
 templates-autoreload = ["templates", "kxed-plugin-templates/autoreload"]
 
 [dependencies]
-arc-swap = "1"
-axum = { version = "0.8", features = ["ws"] }
-blake3 = "1"
-bytes = "1"
-const-hex = "1"
-inventory = "0.3"
-kxed-core = { version = "0.1.0", path = "../core" }
-kxed-event = { version = "0.1.0", path = "../../capabilities/event" }
-kxed-fabric = { version = "0.1.0", path = "../fabric" }
-kxed-macros = { version = "0.1.0", path = "../macros" }
-kxed-presence = { version = "0.1.0", path = "../../capabilities/presence" }
-kxed-resident = { version = "0.1.0", path = "../../capabilities/resident" }
-kxed-task = { version = "0.1.0", path = "../../capabilities/task", features = ["storage-sqlite"] }
-kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional = true }
-kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
-kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }
-kxed-plugin-livecell = { version = "0.1.0", path = "../../plugins/livecell/plugin", optional = true }
-kxed-livecell-fly = { version = "0.1.0", path = "../../plugins/livecell/fly", optional = true }
-kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
-kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", optional = true }
-kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }
-kxed-plugin-search = { version = "0.1.0", path = "../../plugins/search", optional = true }
-kxed-plugin-session = { version = "0.1.0", path = "../../plugins/session", optional = true, default-features = false }
-kxed-plugin-templates = { version = "0.1.0", path = "../../plugins/templates", optional = true }
-futures-util = "0.3"
-http-body = "1"
-humantime-serde = "1"
+arc-swap = { workspace = true, default-features = true }
+axum = { workspace = true, default-features = true, features = ["ws"] }
+blake3 = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true }
+const-hex = { workspace = true, default-features = true }
+inventory = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-event.workspace = true
+kxed-fabric.workspace = true
+kxed-macros.workspace = true
+kxed-presence.workspace = true
+kxed-resident.workspace = true
+kxed-task = { workspace = true, features = ["storage-sqlite"] }
+kxed-plugin-cache = { workspace = true, optional = true }
+kxed-plugin-auth = { workspace = true, optional = true }
+kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-livecell = { workspace = true, optional = true }
+kxed-livecell-fly = { workspace = true, optional = true }
+kxed-plugin-redis = { workspace = true, optional = true }
+kxed-plugin-security = { workspace = true, optional = true }
+kxed-plugin-seaorm = { workspace = true, optional = true }
+kxed-plugin-search = { workspace = true, optional = true }
+kxed-plugin-session = { workspace = true, optional = true }
+kxed-plugin-templates = { workspace = true, optional = true }
+futures-util = { workspace = true, default-features = true }
+http-body = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["service", "tokio"] }
-ipnet = "2"
-metrics = "0.24"
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
+ipnet = { workspace = true, default-features = true }
+metrics = { workspace = true, default-features = true }
+metrics-exporter-prometheus.workspace = true
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
 opentelemetry-appender-tracing = { version = "0.33", default-features = false, optional = true }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "http-json", "reqwest-blocking-client", "trace", "metrics", "logs"], optional = true }
-parking_lot = "0.12"
-postcard = { version = "1", default-features = false, features = ["use-std"] }
-reqwest = { version = "0.13", default-features = false, features = ["json"], optional = true }
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+reqwest = { workspace = true, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
-sea-orm = { version = "2.0.2", default-features = false }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+sea-orm.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
 socket2 = { version = "0.6", features = ["all"] }
-tempfile = { version = "3", optional = true }
-tokio ={ version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
+tempfile = { workspace = true, default-features = true, optional = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"], optional = true }
-tokio-tungstenite = { version = "0.30", optional = true }
-tokio-util = { version = "0.7", features = ["codec", "rt"] }
-tower-http = { version = "0.7",features = ["limit", "timeout", "trace"] }
+tokio-tungstenite = { workspace = true, default-features = true, optional = true }
+tokio-util = { workspace = true, default-features = true, features = ["codec", "rt"] }
+tower-http = { workspace = true, default-features = true, features = ["limit", "timeout", "trace"] }
 tower-layer = "0.3"
 tower-service = "0.3"
-tracing = "0.1"
+tracing = { workspace = true, default-features = true }
 tracing-appender = "0.2.5"
 tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "env-filter", "std", "json"] }
+tracing-subscriber = { workspace = true, features = ["json"] }
 x509-parser = { version = "0.18", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = { version = "0.2", optional = true }
+libc = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
-base64 = "0.23"
-garde = { version = "0.23", features = ["derive"] }
-kxed-core = { version = "0.1.0", path = "../core", features = ["testing"] }
-kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
-kxed-fabric = { version = "0.1.0", path = "../fabric", features = ["testing"] }
+base64 = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-event = { workspace = true, features = ["testing"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
 rcgen = "0.14"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "gzip", "brotli", "zstd", "multipart"] }
-sea-orm = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
-tempfile = "3"
+reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
+sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+tempfile = { workspace = true, default-features = true }
 tonic = { version = "0.14.6", default-features = false, features = ["channel"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
-tokio-tungstenite = "0.30"
-futures-util = "0.3"
-trybuild = "1"
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
+tokio-tungstenite = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+trybuild = { workspace = true, default-features = true }
 
 [target.'cfg(unix)'.dev-dependencies]
-libc = "0.2"
+libc = { workspace = true, default-features = true }
 
 [package.metadata.docs.rs]
 all-features = true

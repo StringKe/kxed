@@ -11,22 +11,12 @@ name = "kxed-full-backend"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed", features = [
-    "auth",
-    "cache-redis",
-    "redis",
-    "seaorm-mysql",
-    "seaorm-postgres",
-    "seaorm-sqlite",
-    "security-redis",
-    "session-redis",
-    "task-redis",
-] }
-tracing = "0.1"
+kxed = { workspace = true, features = ["auth", "cache-redis", "redis", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-redis"] }
+tracing = { workspace = true, default-features = true }
 utoipa = { version = "6.0.0", features = ["macros"] }
 
 [dev-dependencies]
-kxed = { path = "../../crates/kxed", features = ["testing"] }
+kxed = { workspace = true, features = ["testing"] }
 
 [lints]
 workspace = true

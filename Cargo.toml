@@ -96,6 +96,87 @@ edition = "2021"
 rust-version = "1.98.1"
 license = "MIT"
 
+# 版本只在这里声明，取 Cargo.lock 当前解析版本；外部依赖一律关掉默认 feature，成员用 workspace = true 继承并自行加 features、optional 或 default-features = true。
+# 成员间解析到两个不兼容大版本的依赖（getrandom、hmac、sha1、sha2、socket2、tungstenite）不收录，统一要同时改锁与源码。
+[workspace.dependencies]
+kxed = { version = "0.1.0", path = "crates/kxed" }
+kxed-core = { version = "0.1.0", path = "crates/core" }
+kxed-event = { version = "0.1.0", path = "capabilities/event" }
+kxed-fabric = { version = "0.1.0", path = "crates/fabric" }
+kxed-livecell = { version = "0.1.0", path = "plugins/livecell/engine" }
+kxed-livecell-fly = { version = "0.1.0", path = "plugins/livecell/fly" }
+kxed-livecell-sdui = { version = "0.1.0", path = "plugins/livecell/sdui" }
+kxed-macros = { version = "0.1.0", path = "crates/macros" }
+kxed-plugin-auth = { version = "0.1.0", path = "plugins/auth" }
+kxed-plugin-authz = { version = "0.1.0", path = "plugins/authz" }
+kxed-plugin-cache = { version = "0.1.0", path = "plugins/cache" }
+kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
+kxed-plugin-redis = { version = "0.1.0", path = "plugins/redis" }
+kxed-plugin-seaorm = { version = "0.1.0", path = "plugins/seaorm", default-features = false }
+kxed-plugin-seaorm-macros = { version = "0.1.0", path = "plugins/seaorm/macros" }
+kxed-plugin-search = { version = "0.1.0", path = "plugins/search" }
+kxed-plugin-security = { version = "0.1.0", path = "plugins/security" }
+kxed-plugin-session = { version = "0.1.0", path = "plugins/session", default-features = false }
+kxed-plugin-templates = { version = "0.1.0", path = "plugins/templates" }
+kxed-presence = { version = "0.1.0", path = "capabilities/presence" }
+kxed-resident = { version = "0.1.0", path = "capabilities/resident" }
+kxed-task = { version = "0.1.0", path = "capabilities/task" }
+anyhow = { version = "1.0.104", default-features = false }
+arc-swap = { version = "1.9.2", default-features = false }
+argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
+async-trait = { version = "0.1.92", default-features = false }
+axum = { version = "0.8.9", default-features = false }
+base64 = { version = "0.23.1", default-features = false }
+blake3 = { version = "1.8.7", default-features = false }
+bytes = { version = "1.12.1", default-features = false }
+chrono = { version = "0.4.45", default-features = false }
+const-hex = { version = "1.19.3", default-features = false }
+form_urlencoded = { version = "1.2.2", default-features = false }
+fred = { version = "10.1.0", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
+garde = { version = "0.23.0", default-features = false, features = ["derive"] }
+http-body = { version = "1.1.0", default-features = false }
+http-body-util = { version = "0.1.5", default-features = false }
+humantime = { version = "2.4.0", default-features = false }
+humantime-serde = { version = "1.1.1", default-features = false }
+inventory = { version = "0.3.24", default-features = false }
+ipnet = { version = "2.12.2", default-features = false }
+libc = { version = "0.2.190", default-features = false }
+metrics = { version = "0.24.6", default-features = false }
+metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+moka = { version = "0.12.16", default-features = false, features = ["future"] }
+parking_lot = { version = "0.12.5", default-features = false }
+percent-encoding = { version = "2.3.2", default-features = false }
+postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
+proc-macro-crate = { version = "3.5.0", default-features = false }
+proc-macro2 = { version = "1.0.107", default-features = false }
+proptest = { version = "1.11.0", default-features = false }
+pulldown-cmark = { version = "0.13.4", default-features = false }
+quote = { version = "1.0.47", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+ring = { version = "0.17.14", default-features = false }
+sea-orm = { version = "2.0.4", default-features = false }
+serde = { version = "1.0.229", default-features = false }
+serde_json = { version = "1.0.151", default-features = false }
+sqlx-core = { version = "0.9.0", default-features = false }
+subtle = { version = "2.6.1", default-features = false }
+syn = { version = "3.0.6", default-features = false, features = ["full"] }
+tempfile = { version = "3.27.0", default-features = false }
+thiserror = { version = "2.0.21", default-features = false }
+time = { version = "0.3.55", default-features = false }
+tokio = { version = "1.53.2", default-features = false }
+tokio-tungstenite = { version = "0.30.0", default-features = false }
+tokio-util = { version = "0.7.19", default-features = false }
+toml = { version = "1.1.6", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+tower-http = { version = "0.7.1", default-features = false }
+tracing = { version = "0.1.44", default-features = false }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
+trybuild = { version = "1.0.121", default-features = false }
+url = { version = "2.5.8", default-features = false }
+uuid = { version = "1.27.0", default-features = false }
+zeroize = { version = "1.9.0", default-features = false }
+
 # unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。
 [workspace.lints.rust]
 unsafe_code = "deny"

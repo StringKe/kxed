@@ -12,19 +12,19 @@ readme = "README.md"
 redis = ["dep:kxed-plugin-redis"]
 
 [dependencies]
-humantime-serde = "1"
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
-kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }
-moka = { version = "0.12.16", features = ["future"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["macros", "time"] }
-tracing = "0.1"
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-redis = { workspace = true, optional = true }
+moka = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "time"] }
+tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [package.metadata.docs.rs]
 all-features = true

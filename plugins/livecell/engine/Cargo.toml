@@ -12,21 +12,21 @@ readme = "README.md"
 fluent-bundle = "0.16"
 fluent-langneg = "0.13"
 fnv = "1"
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { workspace = true, features = ["std"] }
 getrandom = "0.3"
-inventory = "0.3"
-percent-encoding = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
-subtle = "2"
-thiserror = "2"
-tokio = { version = "1", features = ["rt", "sync", "time"] }
-tracing = "0.1"
+inventory = { workspace = true, default-features = true }
+percent-encoding = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true, features = ["float_roundtrip"] }
+subtle = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
 unic-langid = "0.9"
 
 [dev-dependencies]
-kxed-core = { version = "0.1.0", path = "../../../crates/core", features = ["testing"] }
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+kxed-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 
 [package.metadata.docs.rs]
 all-features = true

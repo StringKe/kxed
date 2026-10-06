@@ -7,4 +7,4 @@ publish = false
 
 [dependencies]
 task_runtime = { package = "kxed-task", path = "../../../../../capabilities/task" }
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }

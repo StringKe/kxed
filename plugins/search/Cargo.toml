@@ -19,28 +19,28 @@ typesense = ["http"]
 lake = ["http", "dep:percent-encoding"]
 
 [dependencies]
-base64 = { version = "0.23", optional = true }
-form_urlencoded = { version = "1.2.2", optional = true }
-percent-encoding = { version = "2", optional = true }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "json", "http2", "query"], optional = true }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-futures-util = "0.3"
-humantime-serde = "1"
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
-kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, features = ["stream"] }
-metrics = "0.24"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-tracing = "0.1"
+base64 = { workspace = true, default-features = true, optional = true }
+form_urlencoded = { workspace = true, default-features = true, optional = true }
+percent-encoding = { workspace = true, default-features = true, optional = true }
+reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
+chrono = { workspace = true, features = ["std"] }
+futures-util = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-seaorm = { workspace = true, features = ["stream"] }
+metrics = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, features = ["sqlite", "postgres", "mysql"] }
-axum = "0.8"
-metrics-exporter-prometheus = { version = "0.18", default-features = false }
-tempfile = "3"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "time"] }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+axum = { workspace = true, default-features = true }
+metrics-exporter-prometheus.workspace = true
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "net", "rt-multi-thread", "time"] }
 
 [package.metadata.docs.rs]
 all-features = true

@@ -54,23 +54,23 @@ name = "kxed-bench-compare"
 path = "src/bin/compare/main.rs"
 
 [dependencies]
-bytes = "1"
-futures-util = "0.3"
-fred = { version = "10.1.0", default-features = false, features = ["i-scripts"] }
-kxed = { path = "../crates/kxed", features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
-kxed-fabric = { path = "../crates/fabric", features = ["testing"] }
-kxed-presence = { path = "../capabilities/presence" }
-moka = { version = "0.12.16", features = ["future"] }
-sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
+bytes = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+fred = { workspace = true, features = ["i-scripts"] }
+kxed = { workspace = true, features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
+kxed-presence.workspace = true
+moka = { workspace = true, default-features = true }
+sea-orm = { workspace = true, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
 sha2 = "0.11"
-tempfile = "3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
-tokio-tungstenite = "0.30"
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
-uuid = { version = "1", features = ["v4"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
+tokio-tungstenite = { workspace = true, default-features = true }
+tracing-subscriber.workspace = true
+uuid = { workspace = true, default-features = true, features = ["v4"] }
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

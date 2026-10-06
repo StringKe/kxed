@@ -7,6 +7,6 @@ publish = false
 
 [dependencies]
 resident_runtime = { package = "kxed-resident", path = "../../../../../capabilities/resident" }
-kxed-task = { path = "../../../../../capabilities/task" }
-serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt"] }
+kxed-task.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }

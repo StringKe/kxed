@@ -9,15 +9,15 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-kxed = { path = "../../crates/kxed" }
-kxed-plugin-auth = { path = "../../plugins/auth" }
-kxed-plugin-authz = { path = "../../plugins/authz" }
-kxed-plugin-cache = { path = "../../plugins/cache" }
-kxed-plugin-redis = { path = "../../plugins/redis" }
-kxed-plugin-seaorm = { path = "../../plugins/seaorm", default-features = false, features = ["postgres", "sqlite"] }
-kxed-plugin-security = { path = "../../plugins/security" }
-kxed-plugin-session = { path = "../../plugins/session", default-features = false, features = ["redis"] }
-tracing = "0.1"
+kxed.workspace = true
+kxed-plugin-auth.workspace = true
+kxed-plugin-authz.workspace = true
+kxed-plugin-cache.workspace = true
+kxed-plugin-redis.workspace = true
+kxed-plugin-seaorm = { workspace = true, features = ["postgres", "sqlite"] }
+kxed-plugin-security.workspace = true
+kxed-plugin-session = { workspace = true, features = ["redis"] }
+tracing = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

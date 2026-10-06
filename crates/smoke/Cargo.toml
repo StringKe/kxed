@@ -9,13 +9,13 @@ publish = false
 fabric-failure = ["dep:kxed-fabric"]
 
 [dependencies]
-kxed = { path = "../kxed" }
-kxed-fabric = { path = "../fabric", features = ["testing"], optional = true }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+kxed.workspace = true
+kxed-fabric = { workspace = true, features = ["testing"], optional = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros"] }
 
 [dev-dependencies]
-kxed = { path = "../kxed", features = ["testing"] }
-tempfile = "3"
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

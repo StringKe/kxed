@@ -17,21 +17,21 @@ replicas = ["fred/replicas"]
 unix-sockets = ["fred/unix-sockets"]
 
 [dependencies]
-fred = { version = "10.1.0", features = ["custom-reconnect-errors", "tcp-user-timeouts"] }
-humantime-serde = "1"
-kxed-core = { version = "0.1.0", path = "../../crates/core" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+fred = { workspace = true, default-features = true, features = ["custom-reconnect-errors", "tcp-user-timeouts"] }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
 # fred 的 tcp-user-timeouts 在 Linux 上调用 socket2 的 set_tcp_user_timeout，它只在 socket2 的 all feature 下存在。
 socket2 = { version = "0.5", features = ["all"] }
-tokio = { version = "1", features = ["rt", "sync", "time"] }
-tracing = "0.1"
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
 # 拓扑用例读取 client 缓存的 slot map 来证明 ASK 与 MOVED 重定向。
-fred = { version = "10.1.0", features = ["i-cluster"] }
-kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+fred = { workspace = true, default-features = true, features = ["i-cluster"] }
+kxed-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 
 [package.metadata.docs.rs]
 all-features = true

@@ -10,7 +10,7 @@ name = "kxed-custom-tcp-framer"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed" }
+kxed.workspace = true
 
 [lints]
 workspace = true
