@@ -106,14 +106,3 @@ pub(super) fn parse_targets(metadata: &Value) -> Result<Vec<Target>> {
     }
     Ok(targets)
 }
-
-/// `fuzz/rust-toolchain.toml` 只需要 `channel` 一项，按行读取即可，不为此引入 toml 解析依赖。
-pub(super) fn parse_channel(toolchain: &str) -> Result<String> {
-    toolchain
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("channel"))
-        .filter_map(|rest| rest.trim_start().strip_prefix('='))
-        .map(|value| value.trim().trim_matches('"').to_string())
-        .find(|channel| !channel.is_empty())
-        .context("fuzz/rust-toolchain.toml has no channel")
-}

@@ -1,6 +1,6 @@
 use super::lock::{compat_class, drift};
 use super::run::{select, verdict, Options, Stats};
-use super::{parse_channel, parse_targets, Target};
+use super::{parse_targets, Target};
 use serde_json::{json, Value};
 
 const REGISTRY: &str = "registry+https://github.com/rust-lang/crates.io-index";
@@ -177,11 +177,4 @@ fn findings_failures_missing_stats_and_slow_targets_fail() {
     assert!(verdict(true, &[], &healthy, 600)
         .unwrap_err()
         .contains("below the floor"));
-}
-
-#[test]
-fn the_toolchain_channel_is_read_from_the_fuzz_toolchain_file() {
-    let file = "[toolchain]\nchannel = \"nightly-2026-10-01\"\nprofile = \"minimal\"\n";
-    assert_eq!(parse_channel(file).unwrap(), "nightly-2026-10-01");
-    assert!(parse_channel("[toolchain]\nprofile = \"minimal\"\n").is_err());
 }

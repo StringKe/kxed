@@ -1,5 +1,5 @@
-use super::{lock, parse_channel, targets, Target};
-use crate::support;
+use super::{lock, targets, Target};
+use crate::support::{self, toolchain::parse_channel};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -299,9 +299,12 @@ pub(super) fn cmin(name: &str) -> Result<()> {
     )
 }
 
-/// 显式设置 `RUSTUP_TOOLCHAIN`，覆盖 mise 等注入的值；`rustup toolchain install` 对已装的日期是 no-op。
+/// 显式设置 `RUSTUP_TOOLCHAIN`，覆盖启动时固定的稳定版 channel；`rustup toolchain install` 对已装的日期是 no-op。
 fn prepare(root: &Path) -> Result<String> {
-    let channel = parse_channel(&fs::read_to_string(root.join("fuzz/rust-toolchain.toml"))?)?;
+    let channel = parse_channel(
+        &fs::read_to_string(root.join("fuzz/rust-toolchain.toml"))?,
+        "fuzz/rust-toolchain.toml",
+    )?;
     support::run(Command::new("rustup").args([
         "toolchain",
         "install",

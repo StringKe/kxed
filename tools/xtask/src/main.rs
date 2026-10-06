@@ -31,6 +31,10 @@ mod task_cluster_smoke;
 use anyhow::{bail, Result};
 
 fn main() {
+    if let Err(error) = support::toolchain::pin() {
+        eprintln!("FAIL: {error:#}");
+        std::process::exit(1);
+    }
     if let Err(error) = dispatch(std::env::args().skip(1).collect()) {
         eprintln!("FAIL: {error:#}");
         std::process::exit(1);

@@ -1,2 +1,3 @@
 [alias]
-xtask = "run --locked --quiet -p xtask --"
+# 启动 xtask 的 cargo 可能来自 mise 等工具的其他版本；xtask 启动后把子进程固定到 rust-toolchain.toml 的 channel。
+xtask = "run --locked --quiet --ignore-rust-version -p xtask --"
