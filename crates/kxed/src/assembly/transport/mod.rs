@@ -51,6 +51,7 @@ pub(crate) struct TransportPlugin {
     management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
     security_registered: bool,
+    trusted_proxy_unset: bool,
     pub(super) serve: HttpServeConfig,
     addresses: Option<TransportState>,
 }
@@ -78,6 +79,7 @@ impl TransportPlugin {
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             security_registered,
+            trusted_proxy_unset: false,
             serve,
             addresses: None,
         }
@@ -91,6 +93,7 @@ impl TransportPlugin {
             security_registered: self.security_registered,
             allow_without_security: self.serve.allow_without_security,
             public_enabled: self.public_enabled,
+            trusted_proxy_unset: self.trusted_proxy_unset,
         }
     }
 
@@ -107,7 +110,8 @@ impl Plugin for TransportPlugin {
         }
     }
 
-    fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        self.trusted_proxy_unset = self.security_registered && trusted_proxy_unset(ctx)?;
         if let Some(error) = self
             .router
             .as_ref()
@@ -208,6 +212,17 @@ impl Plugin for TransportPlugin {
             Err(errors.join("; ").into())
         }
     }
+}
+
+#[cfg(feature = "security")]
+fn trusted_proxy_unset(ctx: &PluginBuild) -> PluginResult<bool> {
+    use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
+    Ok(ctx.config::<SecurityConfig>()?.trusted_proxy.policy == TrustedProxyPolicy::Unset)
+}
+
+#[cfg(not(feature = "security"))]
+fn trusted_proxy_unset(_ctx: &PluginBuild) -> PluginResult<bool> {
+    Ok(false)
 }
 
 trait RuntimeContext {

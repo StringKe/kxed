@@ -21,6 +21,7 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
         target: "kxed::runtime",
         kxed_version = crate::runtime::metrics::build_info::KXED_VERSION,
         app_version = &*runtime.app_version,
+        panic = crate::runtime::metrics::build_info::PANIC_STRATEGY,
         node = %runtime.fabric.local_id().hex(),
         http = %addresses.http,
         websocket = %bound(addresses.ws),

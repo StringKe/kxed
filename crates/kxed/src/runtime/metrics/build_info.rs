@@ -13,16 +13,23 @@ pub(crate) fn build_revision() -> &'static str {
         .unwrap_or(UNKNOWN_VERSION)
 }
 
+/// `abort` 下任何 handler panic 都会结束整个进程，告警按这个 label 找出这样构建的副本。
+pub(crate) const PANIC_STRATEGY: &str = if cfg!(panic = "abort") {
+    "abort"
+} else {
+    "unwind"
+};
+
 pub(crate) fn render(output: &mut String, app_version: &str) {
     write_family(
         output,
         "kxed_build_info",
         "gauge",
-        "Constant 1 labelled with the kxed, application and Fabric HELLO versions of this process.",
+        "Constant 1 labelled with the kxed, application and Fabric HELLO versions and the panic strategy of this process.",
     );
     let _ = writeln!(
         output,
-        "kxed_build_info{{kxed_version=\"{}\",app_version=\"{}\",hello_version=\"{}\",revision=\"{}\"}} 1",
+        "kxed_build_info{{kxed_version=\"{}\",app_version=\"{}\",hello_version=\"{}\",revision=\"{}\",panic=\"{PANIC_STRATEGY}\"}} 1",
         metric_label(KXED_VERSION),
         metric_label(app_version),
         kxed_fabric::HELLO_VERSION,

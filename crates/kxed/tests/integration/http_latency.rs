@@ -90,7 +90,7 @@ async fn build_info_reports_the_kxed_and_application_versions() {
     );
     let line = build_info(&metrics);
     assert!(line.starts_with(&expected), "{line}");
-    assert!(line.ends_with("} 1"), "{line}");
+    assert!(line.ends_with(",panic=\"unwind\"} 1"), "{line}");
 
     let unversioned = App::new()
         .runtime_config(transport_config(&[]))

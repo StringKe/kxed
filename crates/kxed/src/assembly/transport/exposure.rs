@@ -9,10 +9,13 @@ pub(super) struct ExposurePolicy {
     pub(super) security_registered: bool,
     pub(super) allow_without_security: bool,
     pub(super) public_enabled: bool,
+    /// SecurityPlugin 的 `security.trusted_proxy.policy` 仍是默认 `unset`。
+    pub(super) trusted_proxy_unset: bool,
 }
 
 /// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时没有安全头、限流与 CORS，
 /// 没有 management 端口时 `/metrics`、`/readyz` 也在业务端口上无认证公开，两者都在启动期拒绝。
+/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝。
 pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     let Some(bind) = exposed_bind(policy) else {
         return Ok(());
@@ -20,6 +23,12 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     if !policy.security_registered && !policy.allow_without_security {
         return Err(format!(
             "server.http.bind {bind} is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true"
+        )
+        .into());
+    }
+    if policy.security_registered && policy.trusted_proxy_unset {
+        return Err(format!(
+            "server.http.bind {bind} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
         )
         .into());
     }
@@ -69,7 +78,27 @@ mod tests {
             security_registered: security,
             allow_without_security: allow,
             public_enabled: true,
+            trusted_proxy_unset: false,
         }
+    }
+
+    #[test]
+    fn a_public_bind_with_an_unset_trusted_proxy_policy_is_rejected() {
+        let mut unset = policy("0.0.0.0:8080", true, true, false);
+        unset.trusted_proxy_unset = true;
+        let error = rejection(&unset).unwrap();
+        for expected in [
+            "security.trusted_proxy.policy",
+            "\"peer\"",
+            "\"forwarded_headers\"",
+        ] {
+            assert!(error.contains(expected), "{error}");
+        }
+        let mut loopback = policy("127.0.0.1:8080", false, true, false);
+        loopback.trusted_proxy_unset = true;
+        assert_eq!(rejection(&loopback), None);
+        unset.trusted_proxy_unset = false;
+        assert_eq!(rejection(&unset), None);
     }
 
     fn rejection(policy: &ExposurePolicy) -> Option<String> {
