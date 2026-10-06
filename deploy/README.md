@@ -74,9 +74,19 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 - EC2：每个 release 放在 `/opt/kxed/releases/<revision>/`，含 binary 与它的 `kxed.sha256`；`/opt/kxed/bin/kxed-full-backend` 是指向当前 release binary 的符号链接，`kxed.service` 始终执行这个路径。回退时把链接指回上一个 revision、把该 revision 的 `kxed.sha256` 装到 `/etc/kxed/kxed.sha256`，再 `systemctl restart kxed`。安装步骤见 [EC2](ec2/README.md#安装应用)。
 - Kubernetes：overlay 固定在 registry digest 上，回退就是用上一版的 digest 重新 apply，或 `kubectl -n kxed rollout undo deployment/<name>`；跨上表中需要整批替换的变化时按 [Kubernetes](k8s/README.md) 滚动策略一节的整批替换执行。
 
-限流按来源分桶的前提是入口覆盖写入 `X-Forwarded-For`。Compose 的 `nginx`、`caddy`、`full-stack` 和 EC2 的 NGINX、Caddy preset 由同机代理用对端地址覆盖该 header，因此设 `security.trusted_proxy.policy = "forwarded_headers"`，每个客户端地址占一个限流桶；EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。直连拓扑（Compose `n1`、`split`）与 Kubernetes Ingress、Gateway API 保持 `disabled`：前者的 header 由客户端控制，后者的 controller（如 Envoy Gateway 默认行为）会把对端地址追加到客户端带来的该 header 之后，而限流取最左一项，仍可伪造；确认 controller 已改为覆盖写入后才能切换。`disabled` 下 `security.rate_limit` 是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值。
-
 安全约束：运维端口只走私网；`fabric.psk` 与 `fabric.psk_accept` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
+
+## 来源地址与限流
+
+对外服务 HTTP 的清单都显式写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`：注册了 SecurityPlugin 而业务端口绑在回环之外时，保持缺省 `unset` 会启动失败。限流按来源分桶的前提是入口代理改写 `X-Forwarded-For`，限流取它的最右一项，即唯一一层可信代理亲自追加的对端地址，左侧各项可能由客户端伪造。
+
+| 拓扑 | 取值 | 原因 |
+|---|---|---|
+| Compose `nginx`、`caddy`、`full-stack`，EC2 的 NGINX、Caddy preset | `forwarded_headers` | 同机代理用对端地址覆盖该 header，每个客户端地址占一个限流桶 |
+| Kubernetes `forwarded-headers` overlay（Ingress 与 Gateway API） | `forwarded_headers` | controller 把对端地址追加到 header 末尾，最右一项是 controller 看到的客户端地址；controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（如 `externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点 |
+| Compose `n1`、`split` 等直连拓扑，Kubernetes 的 `app` 与 `split` 直连 overlay | `peer` | 没有可信代理，header 完全由客户端控制 |
+
+EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignored_total`。
 
 ## 运维端口
 
@@ -118,7 +128,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 1. 构建 image 时给 facade 打开 `otel` feature。未编入时设 `telemetry.otlp.enabled = true` 启动失败。
 2. 设 `KXED__TELEMETRY__SERVICE_NAME`、`KXED__TELEMETRY__OTLP__ENABLED=true` 与 `KXED__TELEMETRY__OTLP__ENDPOINT`（collector 的 http/https 基地址，默认 `http://127.0.0.1:4318`）；collector 要求认证头时把 `telemetry.otlp.headers` 放进只有部署账号可读的配置文件或 secret，值按 secret 处理，错误不回显。
-3. OTLP 只导出 traces 与 `http.server.request.duration`、`http.server.active_requests` 两项指标。`kxed_*` 与应用指标仍要由 collector 的 prometheus receiver 抓 management 端口的 `/metrics`。
+3. OTLP 导出 traces、`http.server.request.duration` 与 `http.server.active_requests` 两项指标，`telemetry.logs.enabled = true` 时另经 `/v1/logs` 导出日志。trace context 随 Event 跨进程帧、Resident 调用与 Task 持久记录和远端执行帧传递，对端的 `event.handle`、`resident.handle`、`task.run` span 与入站请求同属一个 trace。`kxed_*` 与应用指标仍要由 collector 的 prometheus receiver 抓 management 端口的 `/metrics`。
 4. Kubernetes 的 `kxed-egress` NetworkPolicy 在 overlay 里放行 collector 端口。
 
 键的完整取值见 [配置参考](../docs/CONFIGURATION.md)。
@@ -148,7 +158,9 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED_ENV=production \
     KXED_CONFIG_DIR=/etc/my-app \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
-    KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090
+    KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090 \
+    KXED__SECURITY__TRUSTED_PROXY__POLICY=peer
+RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
 EXPOSE 8080/tcp 9090/tcp
 USER 10001:10001
 HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
@@ -156,6 +168,8 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 ```
 
 - 应用根 `Cargo.toml` 带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)，并提交 `Cargo.lock`，`--locked` 才能构建。
+- `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
+- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改在部署清单里用同一个变量跑一次预检。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
 - 复用 `deploy/k8s` 时改 overlay 的 `images`、容器端口与 env；复用 `deploy/ec2` 时改 unit 的 `ExecStart` 与 env preset。门禁按 full-backend 的取值检查，改动后同样运行上文的验证命令。
 
@@ -164,10 +178,10 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 Livecell 应用在 N>1 下部署前逐项确认下列动作，合同与原因见 [LIVECELL.md 第 8 节](../docs/LIVECELL.md#8-多进程与部署)：
 
 - Fabric 配置 PSK 与 seeds，page 状态的跨节点转发依赖它，见 [8.2](../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
-- session 用 `SessionPlugin::redis()` 或其他共享 `SessionBackend`；认证记录用共享库的 `SqlAuthStore`，见 [AUTH.md](../docs/AUTH.md)。
+- session 用共享存储：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::sql(SqlSessionStore::new(..))` 存进共享数据库；认证记录用共享库的 `SqlAuthStore`，见 [AUTH.md](../docs/AUTH.md)。
 - `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 的内容在全部实例上一致，或用 `livecell.assets.publish_dir` 加 `livecell.assets.base_url` 发布到共享位置，见 [8.4](../docs/LIVECELL.md#84-部署硬约束)。
 - 负载均衡不需要会话粘性，但要透传 WebSocket upgrade。
-- 入口代理覆盖写入 `X-Forwarded-For` 时设 `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy`，键说明见 [配置参考](../docs/CONFIGURATION.md)。
+- `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 保持缺省 `inherit`，跟随上文的 `security.trusted_proxy.policy`；本进程没有装载 SecurityPlugin 时再单独设，键说明见 [配置参考](../docs/CONFIGURATION.md)。
 - 完整的两进程示例见 [examples/livecell-cluster](../examples/livecell-cluster/README.md)。
 
 ## 内存分配器

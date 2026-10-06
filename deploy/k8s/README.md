@@ -55,7 +55,7 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连�
 - Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
 - kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
 - 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
-- Secret 的 `resources.toml` 选择 `mode = "external"`；`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。
+- Secret 的 `database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`redis.toml` 的 `url` 非空时，session、cache 与限流的 `backend = "auto"` 都选中这个 Redis。`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。
 - Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。
 
 配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
@@ -63,7 +63,6 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连�
 ```bash
 : "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
 kubectl -n kxed create secret generic kxed-resources \
-  --from-file=resources.toml="$KXED_RESOURCE_CONFIG_DIR/resources.toml" \
   --from-file=database.toml="$KXED_RESOURCE_CONFIG_DIR/database.toml" \
   --from-file=redis.toml="$KXED_RESOURCE_CONFIG_DIR/redis.toml" \
   --from-file=session.toml="$KXED_RESOURCE_CONFIG_DIR/session.toml" \
@@ -71,6 +70,8 @@ kubectl -n kxed create secret generic kxed-resources \
 ```
 
 仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
+
+`app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。
 
 不带公网入口，只创建 ClusterIP Service：
 
@@ -216,9 +217,9 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
-进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
+进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`），`tests/deploy/static.sh` 与 `cargo xtask kustomize-contract` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。
 
-`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 的 `resources.mode = "external"` 让 full-backend 注册 `SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()`，session、cache 与限流计数都在共享 Redis 里。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，换成进程内 cache 的自定义镜像只损失命中率。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`：session、cache 与限流的 `backend = "auto"` 都选中这个 Redis，session、cache 与限流计数都在共享 Redis 里，`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。`split` 的 background workload 不对外服务 HTTP，写 `cache,session`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
 
 `startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。
 

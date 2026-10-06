@@ -1,29 +1,32 @@
 # Prometheus 监控
 
-告警规则分三个标准 Prometheus rule file，放在同一 `rule_files` 列表里。三个文件必须一起加载，任一个缺失都会让对应的故障面没有告警。
+告警规则分四个标准 Prometheus rule file，放在同一 `rule_files` 列表里。四个文件必须一起加载，任一个缺失都会让对应的故障面没有告警。
 
 | 文件 | 告警数 | 覆盖的告警 |
 |---|---|---|
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十三条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、共享限流后端失败、数据库连接池占满、数据库归还检查失败、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
-| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十一条服务质量与版本告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、Task 记录不可读被结算和 Task 存储时钟跳变 |
+| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十四条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算和 Task 存储时钟跳变 |
+| [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 四条投递缺失告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消 |
 
 `tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml \
   deploy/observability/prometheus-overload.yaml \
-  deploy/observability/prometheus-service.yaml
+  deploy/observability/prometheus-service.yaml \
+  deploy/observability/prometheus-delivery.yaml
 promtool test rules deploy/observability/prometheus-*.test.yaml
 ```
 
-单测按告警面分成十个文件：
+单测按告警面分成十一个文件：
 
 | 文件 | 覆盖 |
 |---|---|
 | [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
 | [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
-| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十一条 |
+| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十四条 |
+| [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部四条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
 | [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Presence admission 与 listener 错误 |
@@ -34,7 +37,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 
 每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
-EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`，与 Prometheus 默认的 web 监听端口相同，同机运行的 agent 须以 `--web.listen-address` 改用其他端口。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
+EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：全部 preset 的运维面都在 `server.management.bind`，抓取 `http://127.0.0.1:9090/metrics`；业务端口对 `/healthz`、`/readyz` 与 `/metrics` 返回 404。9090 与 Prometheus 默认的 web 监听端口相同，同机运行的 agent 须以 `--web.listen-address` 改用其他端口。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
 Kubernetes workload 为每个 Pod 声明 `prometheus.io/scrape=true` 和 `prometheus.io/path=/metrics`；全部 overlay 都把运维面放在独立端口，`prometheus.io/port` 是 `9090`。Prometheus 的 Pod discovery 必须按这些注解保留 target，不能只抓 `kxed-http` Service，因为 split preset 的该 Service 只选择 public Pod，而 background Pod 也有 Task、Cron 和 Fabric 指标。Gateway API 和 Ingress 的公网 route 不匹配 `/metrics`；抓取器从集群内直接访问 Pod。
 
@@ -114,15 +117,19 @@ receivers:
 43. `KxedTopicPartialDeliveryFailing`：同一 job 超过 1% 的 topic 投递只到达部分订阅节点，持续 10 分钟。topic 按 at-most-once 投递，忙的节点上的订阅者丢失这些消息。按 `kxed_fabric_tell_busy_total` 与 `kxed_fabric_inbound_drop_total` 找出忙的节点，降低负载或扩容。
 44. `KxedBuildSkew`：同一 job 的 `kxed_build_info` 出现多个 `revision` 超过 30 分钟，比一次滚动更新应有的时长更久。卡住的 rollout 或被遗忘的主机仍在用旧代码服务。到 dashboard 的 Build 表找出旧 revision 所在的实例，完成或回滚发布。
 45. `KxedFabricWireShapeMismatch`（critical）：至少一个已连接的对端对同一个 dispatch、Task、Event 或 Resident identity 声明了不同的字段布局（`kxed_fabric_wire_shape_mismatch_peers`），发往它的这些 kind 返回 `NoRoute`，不按错误布局解码。两个消息类型不兼容的构建在同一个 mesh 里：完成滚动更新，或给改了字段的 identity 提升 `version`。
-46. `KxedTaskStorageProcessLocal`：进程处在多节点 mesh 里，Task 存储却是内存库或相对路径 SQLite（`kxed_task_storage_degraded == 1`），任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失。把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB 或 Redis；确属预期时设 `tasks.storage.allow_process_local_in_cluster = true`。
+46. `KxedTaskStorageProcessLocal`：进程处在多节点 mesh 里，Task 存储却是内存库或相对路径 SQLite（`kxed_task_storage_degraded == 1`），任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失。把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB 或 Redis；确属预期时把 `task_storage` 列进 `fabric.allow_process_local`。
 47. `KxedTaskResultUnreadable`：最近一小时有 Task 记录在每次领取时都无法解码，达到上限后按失败结算、结果为不可读（`kxed_task_unexplained_total{outcome="settled"}`）。多半是另一个版本的 binary 写入了记录，或有人手改了数据行。按 error 日志里的任务类型对照已部署的 revision，仍需要时重新提交。
 48. `KxedTaskStorageClockJump`：两次采样之间 Task 存储时钟相对本进程单调时钟的漂移超过 1 秒加两次往返（`kxed_task_storage_clock_jump_total{direction}`）。租约、到期时间与 Cron occurrence 都用这个时钟，跳变会让租约提前过期或计划延后触发。查数据库主机的 NTP，以及是否发生了切到另一台时钟不同的服务器的故障转移。
-49. `KxedSecurityRateBackendFailing`（critical）：`SecurityPlugin::redis()` 的 Redis 在连续 5 分钟的每个 5 分钟窗口里都出错或超过 `security.rate_limit.redis_timeout`（`kxed_security_reject_total{reason="rate_backend"}`）。限流不放行，受限流的公开路由全部返回带 `Retry-After: 1` 的 503。Redis 只是变慢时 `kxed_plugin_ready{plugin="redis"}` 仍为 1、readiness 为绿，这条是唯一信号。查 Redis 的可达性、凭据、延迟与连接数，以及 `redis_timeout` 是否留足一次往返的余量。Redis 恢复后计数停止增长，告警在 5 分钟内熄灭。
+49. `KxedSecurityRateBackendFailing`（critical）：限流后端 Redis 在连续 5 分钟的每个 5 分钟窗口里都出错或超过 `security.rate_limit.redis_timeout`（`kxed_security_reject_total{reason="rate_backend"}`）。限流不放行，受限流的公开路由全部返回带 `Retry-After: 1` 的 503。Redis 只是变慢时 `kxed_plugin_ready{plugin="redis"}` 仍为 1、readiness 为绿，这条是唯一信号。查 Redis 的可达性、凭据、延迟与连接数，以及 `redis_timeout` 是否留足一次往返的余量。Redis 恢复后计数停止增长，告警在 5 分钟内熄灭。
 50. `KxedPresenceAdmissionSaturated`：Presence 连续 10 分钟因 route 名额或 uid 字节预算用尽拒绝新 route（`kxed_presence_admission_reject_total`），这些 bind 返回 `Busy`，发给对应用户的推送找不到 route。每个进程的 Presence table 上限是 262144 条 route 与 64MiB uid 字节，对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes`，查异常长的 uid 与连接结束后没有释放的 bind。
 51. `KxedListenerErrors`：最近 10 分钟 HTTP、TCP 或 UDP listener 遇到 EMFILE、ENFILE、ENOBUFS 一类本端错误（`kxed_listener_error_total{protocol}`）。listener 退避 1 秒后重试、不退出，新客户端在此期间等待或超时，readiness 仍为绿。error 日志 `listener I/O failed; retrying after backoff` 的 `error` 字段给出原因；对照进程与主机的文件描述符上限，查泄漏的连接或文件句柄。
 52. `KxedLivecellUploadStoreProcessLocal`：进程已在多节点 mesh 里，Livecell `UploadHandler` 却声明 `ProcessLocal` 或没有声明 `UploadLocality`（`kxed_livecell_upload_store_degraded == 1`），其他进程上的页面读不到它保存的文件。把上传写到全集群可读的共享存储，并在 handler 上声明 `UploadLocality::Shared`，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md)。
-53. `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`：进程启动时没有 seeds、运行期才被别的进程加入集群，而 session store 或 cache 仍在本进程内存里且未承认（`kxed_session_store_degraded`、`kxed_cache_degraded` 为 1）。启动时已带 seeds 的进程在同样情况下未承认就拒绝启动，所以这两条只覆盖运行期加入。session 落到别的进程就丢失，cache 失效不跨进程。改用 `SessionPlugin::redis()`、`CachePlugin::redis()`；确属预期时设 `session.allow_process_local_in_cluster` 或 `cache.allow_process_local_in_cluster` 为 `true`。
-54. `KxedRateLimitProcessLocal`：`SecurityPlugin::new()` 按进程计数而进程处于集群（`kxed_security_rate_limit_process_local_clustered == 1`），一个客户端分散到 N 个进程时拿到 N 倍额度。`security.rate_limit.per_process_in_cluster = true` 只让这样的进程能启动，不把 gauge 清零；要消除告警就改用 `SecurityPlugin::redis()`（facade feature `security-redis`），确属预期时对该部署 silence 这条告警。full-backend 在 `resources.mode = "external"` 下注册 `SecurityPlugin::redis()`，k8s 与 EC2 多实例对外 preset 上这条告警不成立；`local` 模式注册 `SecurityPlugin::new()` 并在配置里承认，compose `split` 与 EC2 `kxed-background.env` 这类 local 模式的多进程拓扑上这条告警会成立。
+53. `KxedSessionStoreProcessLocal`、`KxedCacheProcessLocal`：进程启动时没有 seeds、运行期才被别的进程加入集群，而 session store 或 cache 仍在本进程内存里且未承认（`kxed_session_store_degraded`、`kxed_cache_degraded` 为 1）。启动时已带 seeds 的进程在同样情况下未承认就拒绝启动，所以这两条只覆盖运行期加入。session 落到别的进程就丢失，cache 失效不跨进程。设 `redis.url`，让 `session.backend` 与 `cache.backend` 的缺省值 `auto` 选中 Redis，session 也可以用 `SessionPlugin::sql` 存进共享数据库；确属预期时把 `session` 或 `cache` 列进 `fabric.allow_process_local`。
+54. `KxedRateLimitProcessLocal`：限流按进程计数而进程处于集群（`kxed_security_rate_limit_process_local_clustered == 1`），一个客户端分散到 N 个进程时拿到 N 倍额度。把 `rate_limit` 列进 `fabric.allow_process_local` 只让这样的进程能启动，不把 gauge 清零；要消除告警就设 `redis.url`，让 `security.rate_limit.backend = "auto"` 在 Redis 里共用一个计数（facade feature `security-redis`），确属预期时对该部署 silence 这条告警。full-backend 配了 `redis.url` 的 k8s 与 EC2 多实例对外 preset 上这条告警不成立；compose `split` 与 EC2 `kxed-background.env` 这类没有 Redis 的多进程拓扑在 `fabric.allow_process_local` 里承认了 `rate_limit`，这条告警会成立。
+55. `KxedEventDurableSkipped`：最近 15 分钟有普通 `emit` 发给只有 durable 订阅者的 Event（`kxed_event_durable_skipped_total{identity}`），这些订阅者没有执行，也没有落盘。把发布方改成 `emit_durable` 或 `emit_durable_in`，副作用仍需要时从业务记录重放。
+56. `KxedTaskUnregisteredIdentityRecords`：启动时 Task 存储里有未结束的记录，其 identity 与 version 不匹配任何已注册的声明或 `aliases`（`kxed_task_unregistered_identity_records`），常见于队列里还有任务时改名或删除了 Task 类型，没有进程会执行它们。warn 日志写明每个 identity 与条数；给新声明加 `aliases` 认领旧 identity，或确认作废后取消这些记录。
+57. `KxedSseEventsDropped`：SSE 订阅者的 64 条缓冲持续写满，topic 事件被丢弃（`kxed_http_sse_dropped_total`），客户端漏收更新而没有错误。查客户端网络与代理缓冲，降低该 topic 的发布速率，或让客户端重连后重新同步状态。
+58. `KxedGrpcStreamsCancelledAtDrain`：停机时 drain 窗口用完仍有流式 gRPC 调用未结束，它们以 grpc-status 1（CANCELLED）结束（`kxed_http_grpc_stream_drain_cancel_total`），客户端要到别的进程重试。每次发布都出现时，让客户端更早响应 GOAWAY 重连，或延长部署的停机宽限期。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 

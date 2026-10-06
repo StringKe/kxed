@@ -70,8 +70,9 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | 扫描持久 Cron 与领取 Map/MapReduce root；持久 Normal 的 At/After 由 execution 实例按到期时间领取 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | 业务 HTTP 与 WebSocket listener |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | health、readiness 和 metrics listener |
-| `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | 业务 TCP listener |
-| `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
+| `server.tcp.listeners.main.bind` | `KXED__SERVER__TCP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 TCP listener |
+| `server.udp.listeners.main.bind` | `KXED__SERVER__UDP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 UDP listener |
+| `security.trusted_proxy.policy` | `KXED__SECURITY__TRUSTED_PROXY__POLICY` | `n1` 与 `split` 写 `peer`，代理拓扑写 `forwarded_headers`，见 [来源地址与限流](../README.md#来源地址与限流) |
 
 普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都只设置 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，放置 quorum 由它推出为 `2`，任一进程失联时 Resident 放置视图 degraded；`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它，并拒绝另写 `KXED__FABRIC__PLACEMENT__QUORUM`。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
 
@@ -87,9 +88,9 @@ PSK 的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md
 
 N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
-进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
+进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`），`tests/deploy/static.sh` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。
 
-`split` 只有 `public` 一个进程对外服务 HTTP，`background` 关掉了公网面，因此这套 preset 把两个开关都写成 `true`：每进程一份是被承认的语义。
+`split` 只有 `public` 一个进程对外服务 HTTP，`background` 关掉了公网面，没有 Redis，因此两个服务都写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit`：每进程一份是被承认的语义。
 
 split topology 使用确定的 bridge 地址作为 Fabric advertise 地址，默认 subnet 为 `172.31.0.0/24`。与本机网络冲突时必须同时覆盖 subnet 和两个地址：
 
@@ -102,7 +103,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 ## Full stack
 
-`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL，Cache 与限流计数也改用同一个 Redis；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
+`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。生成的 `redis.toml` 写出 `url`，session、cache 与限流的 `backend = "auto"` 因此都选中这个 Redis；生成的 `database.toml` 把业务数据库从 SQLite 换成 PostgreSQL。其他 topology 不配置 `redis.url`，落到进程内实现。Task 独立读取 `tasks.toml`。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `backend` 与 `redis` 两个字段反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
 
 `prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 

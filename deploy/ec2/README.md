@@ -70,7 +70,7 @@ sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 
 `environments/local/` 带演示密钥，只在 `KXED_ENV=local` 时加载，production 不读取它。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
-overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `access.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
+overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `access.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
 
 `access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/access.toml` 可读，应用在密钥缺失或为空时拒绝启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
@@ -129,16 +129,18 @@ systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kx
 
 N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
-进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
+进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`），`tests/deploy/static.sh` 与 `cargo xtask ec2-env-contract` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。
 
-EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并用 `KXED__RESOURCES__MODE=external` 让 full-backend 注册 `RedisPlugin`、`CachePlugin::redis()`、`SessionPlugin::redis()` 与 `SecurityPlugin::redis()`，限流计数全集群共用：进程内 session store 在带 seeds 启动的进程里未承认就拒绝启动。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时 `RedisPlugin` 启动失败：
+EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`：session 与限流必须落在共享 Redis，session、cache 与限流的 `backend = "auto"` 在 `redis.url` 非空时都选中它，限流计数全集群共用。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时进程内 session store 未被承认，带 seeds 启动即失败：
 
 ```bash
 printf 'url = "%s"\n' "$KXED_REDIS_URL" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/redis.toml
 ```
 
-字段与连接池见 [external 示例](../../examples/full-backend/config/environments/external/redis.toml)。cache 与 session 写进同一个 Redis，cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，按两者的总量设置该 Redis 的 `maxmemory`。淘汰策略二选一：`noeviction` 下内存写满后 cache 与 session 的写入都报错；`volatile-*` 策略淘汰带过期时间的键，会话与缓存一样可能被提前淘汰，用户因此重新登录。不对外服务 HTTP 的 `kxed-background.env` 写 `true` 并保持 `local`。N=1 preset 不加这些键。
+字段与连接池见 [external 示例](../../examples/full-backend/config/environments/external/redis.toml)。cache 与 session 写进同一个 Redis，cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，按两者的总量设置该 Redis 的 `maxmemory`。淘汰策略二选一：`noeviction` 下内存写满后 cache 与 session 的写入都报错；`volatile-*` 策略淘汰带过期时间的键，会话与缓存一样可能被提前淘汰，用户因此重新登录。不对外服务 HTTP 的 `kxed-background.env` 写 `cache,session,rate_limit`，不需要 Redis。N=1 preset 不加这个键。
+
+对外服务 HTTP 的 NGINX 与 Caddy preset 都写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`：同机代理覆盖 `X-Forwarded-For`，限流按客户端地址分桶。`kxed-background.env` 关闭了公开连接，不需要这个键。取值原则见 [来源地址与限流](../README.md#来源地址与限流)。
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 
