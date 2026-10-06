@@ -29,21 +29,23 @@ pub(super) struct Snapshot<'a> {
     pub(super) known_sensitive: &'a mut BTreeSet<String>,
     /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮，也不能被引用。
     pub(super) collections: &'a mut RenderedCollections,
+    pub(super) text: super::i18n::TextScope<'a>,
 }
 
-pub(super) fn render_page(
+pub(super) fn render_page<'a>(
     component: &dyn LiveComponent,
-    context: RenderContext<'_>,
+    context: RenderContext<'a>,
     viewer: &Viewer,
     operation: RenderOperation,
     field_store: &serde_json::Value,
-    snapshot: Snapshot<'_>,
+    snapshot: Snapshot<'a>,
 ) -> Html {
     let Snapshot {
         restore,
         max_store_bytes,
         known_sensitive,
         collections,
+        text,
     } = snapshot;
     let page = context.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
@@ -51,6 +53,7 @@ pub(super) fn render_page(
         crate::store::sensitive::collect(|| {
             component.render(
                 context
+                    .with_locale(text.locale, text.catalog)
                     .with_schema(&schema_state, viewer, operation)
                     .with_restore(restore),
             )

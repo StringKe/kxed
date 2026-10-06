@@ -1,3 +1,4 @@
+use crate::i18n::{Catalog, Locale, MessageArg};
 use crate::Viewer;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -24,6 +25,8 @@ pub struct RenderContext<'a> {
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
     restore: bool,
+    locale: Option<&'a Locale>,
+    catalog: Option<&'a Catalog>,
 }
 
 impl<'a> RenderContext<'a> {
@@ -36,6 +39,8 @@ impl<'a> RenderContext<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -52,6 +57,8 @@ impl<'a> RenderContext<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            locale: None,
+            catalog: None,
         }
     }
 
@@ -69,12 +76,40 @@ impl<'a> RenderContext<'a> {
             viewer: Some(viewer),
             operation,
             restore: self.restore,
+            locale: self.locale,
+            catalog: self.catalog,
         }
     }
 
     pub const fn with_restore(mut self, enabled: bool) -> Self {
         self.restore = enabled;
         self
+    }
+
+    pub const fn with_locale(mut self, locale: &'a Locale, catalog: Option<&'a Catalog>) -> Self {
+        self.locale = Some(locale);
+        self.catalog = catalog;
+        self
+    }
+
+    /// 本 page 在 mount 时协商出的语言；脱离 runtime 的直接渲染为 `en`。
+    pub fn locale(&self) -> &'a Locale {
+        match self.locale {
+            Some(locale) => locale,
+            None => crate::i18n::fallback(),
+        }
+    }
+
+    /// 按本 page 的语言取文案，查找与回退规则见 `Catalog::message_with`。
+    pub fn t(&self, key: &str) -> String {
+        self.t_with(key, &[])
+    }
+
+    pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
+        match self.catalog {
+            Some(catalog) => catalog.message_with(self.locale(), key, args),
+            None => key.to_string(),
+        }
     }
 
     pub const fn component_id(&self) -> &'a str {

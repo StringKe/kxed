@@ -89,6 +89,10 @@ impl Viewer {
             None => ViewerProfile::default(),
         }
     }
+
+    pub fn preferred_locale(&self) -> Option<String> {
+        VIEWER_PROFILE_SOURCE.get()?.locale(self)
+    }
 }
 
 impl std::fmt::Debug for Viewer {
@@ -159,6 +163,11 @@ impl ViewerTenant {
 /// 实现必须同步返回，需要查库就在宿主侧缓存，不要在这里阻塞渲染。
 pub trait ViewerProfileSource: Send + Sync + 'static {
     fn profile(&self, viewer: &Viewer) -> ViewerProfile;
+
+    /// 账户保存的界面语言（BCP 47 标签），参与 locale 协商，排在 `kxed_locale` cookie 之后。
+    fn locale(&self, _viewer: &Viewer) -> Option<String> {
+        None
+    }
 }
 
 static VIEWER_PROFILE_SOURCE: OnceLock<Arc<dyn ViewerProfileSource>> = OnceLock::new();

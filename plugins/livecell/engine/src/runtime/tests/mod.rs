@@ -27,6 +27,7 @@ mod push_budget;
 mod query;
 mod realtime;
 mod redirect;
+mod relayed;
 mod remount;
 mod render;
 mod replacement;

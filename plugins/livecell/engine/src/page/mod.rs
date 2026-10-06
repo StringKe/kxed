@@ -174,8 +174,11 @@ impl Layout {
             .attribute("id", "lc-livecell-notifications")
             .attribute("data-livecell-id", "livecell-notifications")
             .attribute("aria-live", "polite");
+        // Layout 的 with_html 在其后执行，显式改写 lang 时以它为准。
+        let mut html = HtmlHtml::new();
+        html.attributes_mut().set_lang(mounted.locale.as_str());
         let mut document = Document {
-            html: HtmlHtml::new(),
+            html,
             title: title.into(),
             head: {
                 let mut tags = vec![

@@ -64,6 +64,7 @@ impl LivecellRuntime {
                 topic_authorizer: Mutex::new(TopicAuthorizer::default()),
                 upload_handler: Mutex::new(None),
                 upload_store_degraded: AtomicBool::new(false),
+                i18n: Default::default(),
                 assets: Mutex::new(crate::Assets::default()),
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
@@ -205,5 +206,26 @@ impl LivecellRuntime {
             .expect("Livecell asset registry")
             .file(logical_path)
             .or_else(|| crate::asset::resolve_compiled(logical_path))
+    }
+
+    /// 与 `asset` 同一查找顺序，但返回本机持有的 `'static` 源：Relay 重建资产时逻辑路径与内容
+    /// 都取本机已有的值，对端送来的字符串只用于比对，不进入进程常驻内存。
+    pub fn registered_file(&self, request_path: &str) -> Option<crate::AssetSource> {
+        self.inner
+            .assets
+            .lock()
+            .expect("Livecell asset registry")
+            .file_source(request_path)
+            .or_else(|| crate::asset::resolve_source(request_path))
+    }
+
+    /// 本机渲染登记过或 `style!`/`script!` 编译期声明过的 remote URL。
+    pub fn registered_remote(&self, url: &str) -> Option<&'static str> {
+        self.inner
+            .assets
+            .lock()
+            .expect("Livecell asset registry")
+            .remote(url)
+            .or_else(|| crate::asset::resolve_remote(url))
     }
 }

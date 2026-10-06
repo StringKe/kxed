@@ -14,6 +14,8 @@ pub struct MountedPage {
     pub assets: Assets,
     /// 组件声明的页面文案，mount 之后抓一次，交给 Layout 决定 `<title>` 与页头。
     pub chrome: crate::PageChrome,
+    /// 协商出的语言，首屏写入 `<html lang>`。
+    pub locale: crate::Locale,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

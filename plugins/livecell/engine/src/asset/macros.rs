@@ -17,6 +17,18 @@ macro_rules! __file_source {
     }};
 }
 
+/// remote 字面量同样登记：别的节点渲染出的 remote 资产经 Relay 到达本机时，按 URL 认得出它。
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __remote_source {
+    ($url:literal) => {{
+        $crate::__private::inventory::submit! {
+            $crate::__private::CompiledRemote { url: $url }
+        }
+        $crate::AssetSource::Remote($url)
+    }};
+}
+
 #[macro_export]
 macro_rules! style {
     (file: $path:literal) => {
@@ -26,7 +38,7 @@ macro_rules! style {
     };
     (remote: $url:literal) => {
         $crate::Style {
-            source: $crate::AssetSource::Remote($url),
+            source: $crate::__remote_source!($url),
         }
     };
 }
@@ -43,7 +55,7 @@ macro_rules! script {
     };
     (remote: $url:literal) => {
         $crate::Script {
-            source: $crate::AssetSource::Remote($url),
+            source: $crate::__remote_source!($url),
             defer: true,
             module: false,
             order: $crate::ScriptOrder::Application,

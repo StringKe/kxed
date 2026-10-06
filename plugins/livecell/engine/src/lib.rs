@@ -5,6 +5,7 @@ mod asset;
 mod document;
 pub mod elements;
 mod html;
+pub mod i18n;
 mod live;
 mod markup;
 mod notification;
@@ -25,6 +26,9 @@ pub use asset::{
 pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 pub use elements::{DomEvent, EventAction};
 pub use html::{escape_attribute, escape_text, Html};
+pub use i18n::{
+    Catalog, CatalogBuilder, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,
+};
 pub use live::{
     install_viewer_profile_source, ComponentEvent, ComponentFuture, ComponentOperation,
     EventContext, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, MountContext,
@@ -36,7 +40,7 @@ pub use markup::append_html;
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::asset::CompiledAsset;
+    pub use crate::asset::{CompiledAsset, CompiledRemote};
     pub use inventory;
 }
 pub use notification::{NotificationRecord, NotificationRenderer};

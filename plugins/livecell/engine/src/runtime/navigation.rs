@@ -35,8 +35,9 @@ impl LivecellRuntime {
     ) -> Result<Option<ServerMessage>, RuntimeError> {
         let viewer = old_state.viewer.clone();
         let session = old_state.session.clone();
+        let locale = old_state.locale.clone();
         let Some(mounted) = self
-            .mount_navigation(url, viewer, &session, old_page, deadline)
+            .mount_navigation(url, viewer, locale, &session, old_page, deadline)
             .await?
         else {
             return Ok(None);
@@ -79,6 +80,7 @@ impl LivecellRuntime {
         &self,
         url: &str,
         viewer: Viewer,
+        locale: crate::Locale,
         session: &str,
         old_page: &str,
         deadline: Instant,
@@ -94,6 +96,7 @@ impl LivecellRuntime {
         let turn = MountTurn {
             reason: MountReason::Navigate,
             deadline,
+            locale,
         };
         match self
             .mount_internal(path, query, viewer, Some(session), Some(old_page), turn)

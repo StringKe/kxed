@@ -20,6 +20,7 @@ pub struct MountContext<'a> {
     viewer: &'a Viewer,
     topics: Vec<String>,
     reason: MountReason,
+    locale: crate::Locale,
 }
 
 impl<'a> MountContext<'a> {
@@ -39,11 +40,22 @@ impl<'a> MountContext<'a> {
             viewer,
             topics: Vec::new(),
             reason,
+            locale: crate::Locale::en(),
         }
+    }
+
+    pub(crate) fn with_locale(mut self, locale: crate::Locale) -> Self {
+        self.locale = locale;
+        self
     }
 
     pub fn reason(&self) -> MountReason {
         self.reason
+    }
+
+    /// 本 page 的语言，取数阶段需要按语言准备数据时读它。
+    pub fn locale(&self) -> &crate::Locale {
+        &self.locale
     }
 
     pub fn path(&self) -> &str {

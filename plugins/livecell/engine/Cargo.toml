@@ -9,6 +9,8 @@ documentation = "https://docs.rs/kxed-livecell"
 readme = "README.md"
 
 [dependencies]
+fluent-bundle = "0.16"
+fluent-langneg = "0.13"
 fnv = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.3"
@@ -20,6 +22,7 @@ subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tracing = "0.1"
+unic-langid = "0.9"
 
 [dev-dependencies]
 kxed-core = { version = "0.1.0", path = "../../../crates/core", features = ["testing"] }

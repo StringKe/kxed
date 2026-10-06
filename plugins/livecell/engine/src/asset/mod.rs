@@ -11,9 +11,9 @@ mod macros;
 mod publish;
 mod render;
 
-pub(crate) use compiled::resolve as resolve_compiled;
+pub(crate) use compiled::{resolve as resolve_compiled, resolve_remote, resolve_source};
 #[doc(hidden)]
-pub use compiled::CompiledAsset;
+pub use compiled::{CompiledAsset, CompiledRemote};
 pub use dir::AssetDirError;
 pub use local::AssetOverrideReport;
 pub use publish::AssetPublishReport;
@@ -36,7 +36,8 @@ impl AssetSource {
         }
     }
 
-    pub(super) fn key(self) -> String {
+    /// 去重与浏览器登记用的源 key：`file:{logical_path}:{hash}` 或 `remote:{url}`。
+    pub fn key(self) -> String {
         match self {
             Self::File {
                 logical_path,
@@ -203,6 +204,10 @@ impl Assets {
     }
 
     pub fn file(&self, request_path: &str) -> Option<&'static str> {
+        self.file_source(request_path).map(AssetSource::content)
+    }
+
+    pub(crate) fn file_source(&self, request_path: &str) -> Option<AssetSource> {
         let (expected_hash, logical_path) = request_path
             .split_once('/')
             .and_then(|(hash, path)| {
@@ -223,8 +228,19 @@ impl Assets {
                     || candidate.strip_prefix("assets/") == Some(logical_path))
                     && expected_hash.is_none_or(|hash| hash == content_hash(content)) =>
                 {
-                    Some(content)
+                    Some(source)
                 }
+                _ => None,
+            })
+    }
+
+    pub(crate) fn remote(&self, url: &str) -> Option<&'static str> {
+        self.styles
+            .iter()
+            .map(|asset| asset.source)
+            .chain(self.scripts.iter().map(|asset| asset.source))
+            .find_map(|source| match source {
+                AssetSource::Remote(candidate) if candidate == url => Some(candidate),
                 _ => None,
             })
     }

@@ -12,7 +12,14 @@ fn mounted() -> MountedPage {
         topics: Vec::new(),
         assets: Assets::default(),
         chrome: crate::PageChrome::default(),
+        locale: crate::Locale::parse("zh-CN").unwrap(),
     }
+}
+
+#[test]
+fn document_writes_the_page_locale_into_the_html_lang() {
+    let html = Layout::new().document("t", &mounted()).to_html().unwrap();
+    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
 }
 
 #[test]

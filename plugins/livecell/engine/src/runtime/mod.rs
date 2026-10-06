@@ -17,6 +17,7 @@ mod counters;
 mod credentials;
 mod delivery;
 mod dispatch;
+mod i18n;
 mod lifecycle;
 mod limits;
 mod model;
@@ -97,6 +98,7 @@ struct RuntimeInner {
     topic_authorizer: Mutex<crate::TopicAuthorizer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     upload_store_degraded: AtomicBool,
+    i18n: std::sync::OnceLock<crate::i18n::I18nSetup>,
     assets: Mutex<crate::Assets>,
     retired: Mutex<replay::ReplayRing<replay::PageEvent, retired::RetiredEvent>>,
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
@@ -118,6 +120,8 @@ struct PageState {
     revision: u64,
     viewer: Viewer,
     session: String,
+    /// mount 时协商出的语言，此后每次 render 都用它；导航沿用，重挂按请求重新协商。
+    locale: crate::Locale,
     topics: Vec<String>,
     component: Box<dyn LiveComponent>,
     /// 组件处理事件时经 `EventContext::field_store` 共享同一份 store。

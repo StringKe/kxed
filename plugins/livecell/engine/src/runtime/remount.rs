@@ -40,6 +40,17 @@ impl LivecellRuntime {
         viewer: &Viewer,
         session: Option<&str>,
     ) -> Result<Remounted, RuntimeError> {
+        self.remount_in(message, viewer, session, self.default_locale())
+            .await
+    }
+
+    pub(super) async fn remount_in(
+        &self,
+        message: ClientMessage,
+        viewer: &Viewer,
+        session: Option<&str>,
+        locale: crate::Locale,
+    ) -> Result<Remounted, RuntimeError> {
         if !self.inner.recovery_enabled() || message.kind != ClientKind::Remount {
             return Err(RuntimeError::UnsupportedKind);
         }
@@ -65,15 +76,9 @@ impl LivecellRuntime {
             .flatten();
         let replacing_page = replacing.as_ref().map(|_| message.page.as_str());
         let limit = self.inner.config.command_timeout;
+        let turn = || MountTurn::fresh(MountReason::Remount, limit, locale.clone());
         let mounted = match self
-            .mount_internal(
-                path,
-                query,
-                viewer.clone(),
-                session,
-                replacing_page,
-                MountTurn::fresh(MountReason::Remount, limit),
-            )
+            .mount_internal(path, query, viewer.clone(), session, replacing_page, turn())
             .await
         {
             Ok(mounted) => mounted,
@@ -83,16 +88,9 @@ impl LivecellRuntime {
             Err(MountError::SessionUnauthorized | MountError::SessionUnavailable)
                 if session.is_some() =>
             {
-                self.mount_internal(
-                    path,
-                    query,
-                    viewer.clone(),
-                    None,
-                    replacing_page,
-                    MountTurn::fresh(MountReason::Remount, limit),
-                )
-                .await
-                .map_err(RuntimeError::Navigation)?
+                self.mount_internal(path, query, viewer.clone(), None, replacing_page, turn())
+                    .await
+                    .map_err(RuntimeError::Navigation)?
             }
             Err(error) => return Err(RuntimeError::Navigation(error)),
         };
@@ -267,6 +265,7 @@ impl LivecellRuntime {
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
                 collections: &mut collections,
+                text: self.inner.text(&mounted.locale),
             },
         );
         state.sensitive = known_sensitive;

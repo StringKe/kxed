@@ -147,6 +147,7 @@ impl LivecellRuntime {
                     .mount_navigation(
                         &navigation.url,
                         page_viewer.clone(),
+                        state.locale.clone(),
                         &session,
                         &old_page,
                         deadline,
@@ -276,6 +277,7 @@ impl LivecellRuntime {
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut known_sensitive,
                     collections: &mut collections,
+                    text: self.inner.text(&state.locale),
                 },
             );
             state.sensitive = known_sensitive;

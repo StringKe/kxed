@@ -66,6 +66,7 @@ fn mounted_with(assets: Assets) -> MountedPage {
         topics: Vec::new(),
         assets,
         chrome: kxed_livecell::PageChrome::default(),
+        locale: kxed_livecell::Locale::en(),
     }
 }
 

@@ -11,17 +11,23 @@ use tokio::time::Instant;
 
 /// mount 的来由与截止时刻。命令内的导航 mount 沿用所在命令的截止时刻，
 /// mount 自己的超时因此先于命令期限判定，组件经释放队列拿到 `drop_component`。
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) struct MountTurn {
     pub(super) reason: MountReason,
     pub(super) deadline: Instant,
+    pub(super) locale: crate::Locale,
 }
 
 impl MountTurn {
-    pub(super) fn fresh(reason: MountReason, limit: std::time::Duration) -> Self {
+    pub(super) fn fresh(
+        reason: MountReason,
+        limit: std::time::Duration,
+        locale: crate::Locale,
+    ) -> Self {
         Self {
             reason,
             deadline: Instant::now() + limit,
+            locale,
         }
     }
 }
@@ -43,8 +49,7 @@ impl LivecellRuntime {
         viewer: Viewer,
         session: Option<&str>,
     ) -> Result<MountedPage, MountError> {
-        let turn = MountTurn::fresh(MountReason::Initial, self.inner.config.command_timeout);
-        self.mount_internal(path, query, viewer, session, None, turn)
+        self.mount_localized(path, query, viewer, session, self.default_locale())
             .await
     }
 
@@ -93,7 +98,8 @@ impl LivecellRuntime {
             query,
             &viewer,
             turn.reason,
-        );
+        )
+        .with_locale(turn.locale.clone());
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,
@@ -144,6 +150,7 @@ impl LivecellRuntime {
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut sensitive,
                     collections: &mut collections,
+                    text: self.inner.text(&turn.locale),
                 },
             );
             let chrome = crate::PageChrome::capture(component.as_ref());
@@ -176,6 +183,7 @@ impl LivecellRuntime {
             revision: 0,
             viewer: viewer.clone(),
             session: String::new(),
+            locale: turn.locale.clone(),
             topics: topics.clone(),
             component,
             field_store: std::sync::Arc::new(serde_json::Value::Object(Default::default())),
@@ -245,6 +253,7 @@ impl LivecellRuntime {
             topics,
             assets,
             chrome,
+            locale: turn.locale,
         })
     }
 }
