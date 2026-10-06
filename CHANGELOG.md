@@ -288,6 +288,8 @@
 - livecell-cluster 示例新增 `object-store` feature，上传经 `LivecellPlugin::s3_uploads()` 写入对象存储。
 - 告警组 `kxed-delivery`（`deploy/observability/prometheus-delivery.yaml`）：`KxedEventDurableSkipped`、`KxedTaskUnregisteredIdentityRecords`、`KxedSseEventsDropped`、`KxedGrpcStreamsCancelledAtDrain`。
 - k8s component `deploy/k8s/forwarded-headers`：ingress 与 gateway-api overlay 把 app、public 的 `trusted_proxy.policy` 设为 `forwarded_headers`。
+- xtask：`cargo xtask docs-check` 新增八项核对：`docs/en` 下 README、GUIDE、MODEL 与中文版的标题层级编号和去掉整行注释后的代码块一致；行内代码里带 `/` 的仓库路径按包目录、文档目录、仓库根解析后存在；full-backend 示例里请求受保护路径的 curl 带 `authorization` 头；observability README 的告警条数等于规则文件，每条 alert 都有 promtool 用例；破坏性变化的每一条链接 `docs/UPGRADING.md` 的锚点；CONTRIBUTING 前置工具表与 `cargo xtask doctor` 的工具一致；反引号里的 `kxed_*` 指标由生产代码产生，带标签或 histogram 后缀的 family 列在 DESIGN 第 18.2 节；`CallFailure::code()` 与 Livecell 错误码写进 SPEC、RESIDENT 或 LIVECELL。
+- xtask：guide-check 要求教程 `Cargo.toml` 的 kxed 写成 README 快速开始同一个 git 依赖（可带 `features`）并附同一张 `[patch.crates-io]`，在构建前逐项比对，构建时改写成本地 path 依赖与本地补丁。
 
 ### 变更
 

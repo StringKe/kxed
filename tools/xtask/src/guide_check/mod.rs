@@ -3,6 +3,9 @@
 //! 带验证块的节还会构建并启动工程，执行教程里的命令，输出与教程写的预期输出不一致即失败。
 
 mod address;
+mod dependency;
+#[cfg(test)]
+mod dependency_tests;
 mod expect;
 mod manifest;
 mod parse;
@@ -20,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// （工程目录名, 教程路径）。工程目录名同时是 `target/guide-check/` 下的子目录。
-const GUIDES: &[(&str, &str)] = &[
+pub(crate) const GUIDES: &[(&str, &str)] = &[
     ("guide", "docs/GUIDE.md"),
     ("fly-guide", "docs/FLY-GUIDE.md"),
 ];
@@ -42,10 +45,17 @@ pub fn run() -> Result<()> {
     let root = support::workspace_root();
     let base = support::target_directory(&root)?.join("guide-check");
     let root_manifest = read(&root.join("Cargo.toml"))?;
+    let (readme_manifest, _) =
+        crate::readme_consumer::quick_start(&read(&root.join("README.md"))?)?;
     let cargo_target = base.join("cargo-target");
+    let mut guides = Vec::new();
     for (name, document) in GUIDES {
         let markdown = read(&root.join(document))?;
         let stages = plan(document, &markdown).with_context(|| format!("parse {document}"))?;
+        guides.push((name, document, stages));
+    }
+    check_dependencies(&guides, &readme_manifest)?;
+    for (name, document, stages) in guides {
         let project = base.join(name);
         for stage in stages {
             println!("guide-check: {}", stage.label);
@@ -84,6 +94,33 @@ pub fn run() -> Result<()> {
                 })?;
             }
         }
+    }
+    Ok(())
+}
+
+/// 构建前先核对每份工程的 kxed 依赖写法，问题一次报全。
+fn check_dependencies(guides: &[(&&str, &&str, Vec<Stage>)], readme_manifest: &str) -> Result<()> {
+    let mut failures = Vec::new();
+    for (_, _, stages) in guides {
+        let mut seen = BTreeSet::new();
+        for stage in stages {
+            let Some(manifest) = stage.files.get("Cargo.toml") else {
+                continue;
+            };
+            if seen.insert(manifest) {
+                failures.extend(
+                    dependency::check(manifest, readme_manifest)
+                        .into_iter()
+                        .map(|problem| format!("{}: {problem}", stage.label)),
+                );
+            }
+        }
+    }
+    for failure in &failures {
+        eprintln!("FAIL: {failure}");
+    }
+    if !failures.is_empty() {
+        bail!("{} guide Cargo.toml problems; the guides must use the README quick start dependency form", failures.len());
     }
     Ok(())
 }

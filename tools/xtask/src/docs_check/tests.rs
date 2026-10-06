@@ -139,11 +139,14 @@ fn relative_links_and_anchors_must_resolve() {
         [broken](docs/MISSING.md)\n\
         [anchor](docs/GUIDE.md#missing)\n\
         [escape](../outside.md)\n\n# Readme\n";
-    let found = failures(&[
+    let found: Vec<String> = failures(&[
         ("README.md", readme),
         ("docs/GUIDE.md", guide),
         ("src/lib.rs", "fn main() {}\n"),
-    ]);
+    ])
+    .into_iter()
+    .filter(|line| line.contains(": links to "))
+    .collect();
     assert_eq!(found.len(), 3, "{found:#?}");
     assert!(
         found[0].starts_with("README.md:8:") && found[0].contains("docs/MISSING.md does not exist")

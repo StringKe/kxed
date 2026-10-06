@@ -1,10 +1,12 @@
-//! 教程的 `Cargo.toml` 写的是 crates.io 版本号，这里改成指向本仓库源码的 path 依赖。
-//! xtask 不带 TOML 库，改写按行进行，只认教程实际使用的单行写法，其余形状报错。
+//! 教程的 `Cargo.toml` 写的是指向 GitHub 的 git 依赖与补丁表，这里改成指向本仓库源码的 path 依赖与本地补丁。
+//! 改写按行进行以保留原文排版，只认教程实际使用的单行写法，其余形状报错。
 
 use anyhow::{bail, Result};
 use std::path::Path;
 
-/// `kxed` 改为 path 依赖并保留 features，再补空 `[workspace]` 与根 manifest 的 patch、profile 段。
+const PATCH_TABLE: &str = "[patch.crates-io]";
+
+/// `kxed` 改为 path 依赖并保留 features，去掉教程自带的补丁表，再补空 `[workspace]` 与根 manifest 的 patch、profile 段。
 pub(super) fn rewrite(
     manifest: &str,
     kxed: &Path,
@@ -20,11 +22,14 @@ pub(super) fn rewrite(
         if trimmed.starts_with('[') {
             section = trimmed.to_owned();
             if section == "[workspace]"
-                || section.starts_with("[patch")
+                || section.starts_with("[patch") && section != PATCH_TABLE
                 || section.starts_with("[profile")
             {
                 bail!("the guide manifest already declares {section}; guide-check cannot merge it");
             }
+        }
+        if section == PATCH_TABLE {
+            continue;
         }
         if section == "[dependencies]" && is_kxed(trimmed) {
             output.push_str(&path_dependency(trimmed, &kxed)?);
@@ -55,15 +60,15 @@ fn path_dependency(line: &str, kxed: &str) -> Result<String> {
     if !(value.starts_with('{') && value.ends_with('}')) {
         bail!("unsupported kxed dependency shape: {line}");
     }
-    let Some(start) = value.find("version") else {
-        bail!("kxed dependency has no version to replace: {line}");
+    let Some(start) = value.find("git").or_else(|| value.find("version")) else {
+        bail!("kxed dependency has no git or version to replace: {line}");
     };
     let Some(end) = value[start..]
         .match_indices('"')
         .nth(1)
         .map(|(offset, _)| start + offset + 1)
     else {
-        bail!("kxed dependency version is not a quoted string: {line}");
+        bail!("kxed dependency source is not a quoted string: {line}");
     };
     Ok(format!(
         "kxed = {}path = \"{kxed}\"{}",

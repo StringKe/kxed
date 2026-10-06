@@ -1,0 +1,170 @@
+use super::{changelog, code_paths, curl, tools, Tracked};
+
+fn tree() -> Tracked {
+    let files = [
+        "Cargo.toml",
+        "crates/kxed/Cargo.toml",
+        "crates/kxed/src/lib.rs",
+        "examples/app/Cargo.toml",
+        "examples/app/README.md",
+        "examples/app/src/db.rs",
+        "docs/ops/RUNBOOK.md",
+        "docs/ops/alerts.yaml",
+    ];
+    Tracked::new(files.map(str::to_owned))
+}
+
+#[test]
+fn paths_resolve_against_the_package_the_document_directory_or_the_root() {
+    let tracked = tree();
+    let package = "`src/db.rs` 与 `src/db.rs:12`，`./src/db.rs#L3`。\n";
+    assert_eq!(
+        code_paths::check("examples/app/README.md", package, &tracked),
+        Vec::<String>::new()
+    );
+    let sibling = "`ops/alerts.yaml` 与 `crates/kxed/src/lib.rs`，目录 `crates/kxed/`。\n";
+    assert_eq!(
+        code_paths::check("docs/README.md", sibling, &tracked),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        code_paths::check(
+            "docs/ops/RUNBOOK.md",
+            "`alerts.yaml` `../ops/alerts.yaml`\n",
+            &tracked
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_missing_repository_path_fails() {
+    let tracked = tree();
+    let found = code_paths::check(
+        "examples/app/README.md",
+        "改 `src/sessions.rs`。\n\n见 `docs/GONE.md`。\n",
+        &tracked,
+    );
+    assert_eq!(
+        found,
+        vec![
+            "examples/app/README.md:1: `src/sessions.rs` is not a file in the package, next to the document or under the repository root",
+            "examples/app/README.md:3: `docs/GONE.md` is not a file in the package, next to the document or under the repository root",
+        ]
+    );
+}
+
+#[test]
+fn names_keys_urls_generated_and_application_paths_are_not_checked() {
+    let tracked = tree();
+    let prose = "`session.toml` `tasks.execution.enabled` `1.98.1` `target/debug/x.rs` `src/main.rs` `config/app.toml` `https://x.io/a/b.md` `kxed::a/b.rs` `crates/*/src/lib.rs` `/tmp/x.json` `crates/kxed`\n\n```text\ncrates/gone.rs\n```\n";
+    assert_eq!(
+        code_paths::check("docs/README.md", prose, &tracked),
+        Vec::<String>::new()
+    );
+    assert!(code_paths::skipped("CHANGELOG.md", &[]));
+    assert!(code_paths::skipped("docs/verification/2026.md", &[]));
+    assert!(code_paths::skipped("docs/GUIDE.md", &["docs/GUIDE.md"]));
+    assert!(!code_paths::skipped("docs/SPEC.md", &["docs/GUIDE.md"]));
+}
+
+const FULL_BACKEND: &str = "# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";
+
+#[test]
+fn curl_to_public_paths_or_with_an_authorization_header_passes() {
+    let public = curl::public_paths(FULL_BACKEND).unwrap();
+    assert_eq!(public, vec!["/plugins", "/healthz", "/static/*"]);
+    assert_eq!(
+        curl::check(curl::FULL_BACKEND, FULL_BACKEND, &public),
+        Vec::<String>::new()
+    );
+    let assets = "```bash\ncurl --fail http://127.0.0.1:8080/static/app.css | head\n```\n";
+    assert_eq!(
+        curl::check(curl::FULL_BACKEND, assets, &public),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn curl_to_a_protected_path_without_authorization_fails() {
+    let public = curl::public_paths(FULL_BACKEND).unwrap();
+    let readme = "```bash\ntoken=abc\ncurl --fail http://127.0.0.1:8080/\ncurl --fail \\\n  -H 'content-type: application/json' \\\n  http://127.0.0.1:8080/jobs/1\ncurl -H \"$token\" http://127.0.0.1:8080/audit\n```\n\n```text\ncurl http://127.0.0.1:8080/\n```\n";
+    assert_eq!(
+        curl::check(curl::FULL_BACKEND, readme, &public),
+        vec![
+            "examples/full-backend/README.md:3: curl to / has no authorization header",
+            "examples/full-backend/README.md:4: curl to /jobs/1 has no authorization header",
+            "examples/full-backend/README.md:7: curl to /audit has no authorization header",
+        ]
+    );
+    assert!(curl::public_paths("# x\n").is_err());
+}
+
+#[test]
+fn only_readmes_that_run_full_backend_are_checked() {
+    assert!(curl::applies(curl::FULL_BACKEND, ""));
+    assert!(curl::applies(
+        "examples/ops/README.md",
+        "cargo run -p kxed-example-full-backend"
+    ));
+    assert!(!curl::applies(
+        "examples/hello/README.md",
+        "curl http://127.0.0.1:8080/"
+    ));
+    assert!(!curl::applies(
+        "deploy/README.md",
+        "kxed-example-full-backend"
+    ));
+}
+
+#[test]
+fn every_breaking_change_links_to_an_upgrading_anchor() {
+    let linked = "# Changelog\n\n## [Unreleased]\n\n### 破坏性变化\n\n- `a` 改名为 `b`，见 [升级](docs/UPGRADING.md#a-改名)。\n  - 子项不单独要求链接。\n- `c` 删除（[迁移](./docs/UPGRADING.md#c)）。\n\n### 新增\n\n- 新功能，没有链接。\n";
+    assert_eq!(changelog::check(linked), Vec::<String>::new());
+}
+
+#[test]
+fn a_breaking_change_without_an_upgrading_anchor_fails() {
+    let source = "# Changelog\n\n### 破坏性变化\n\n- 没有链接。\n- 只链到文件 [升级](docs/UPGRADING.md)。\n- 链到别处 [设计](docs/DESIGN.md#x)。\n\n## [0.0.1]\n\n### 破坏性变化\n\n- 旧版本同样检查。\n";
+    let found = changelog::check(source);
+    assert_eq!(
+        found,
+        vec![
+            "CHANGELOG.md:5: a 破坏性变化 entry has no link to docs/UPGRADING.md#<anchor>",
+            "CHANGELOG.md:6: a 破坏性变化 entry has no link to docs/UPGRADING.md#<anchor>",
+            "CHANGELOG.md:7: a 破坏性变化 entry has no link to docs/UPGRADING.md#<anchor>",
+            "CHANGELOG.md:13: a 破坏性变化 entry has no link to docs/UPGRADING.md#<anchor>",
+        ]
+    );
+}
+
+const PREREQUISITES: &str = "# 贡献\n\n## 前置工具\n\n| 工具 | 用于 |\n|---|---|\n| rustup | 全部 |\n| vp（Vite+） | browser |\n| docker、kubectl | release |\n\n## 其他\n\n| 工具 | x |\n|---|---|\n| stdagent | y |\n";
+
+#[test]
+fn the_prerequisite_table_matches_the_doctor_tools() {
+    assert_eq!(
+        tools::check(PREREQUISITES, &["rustup", "vp", "docker", "kubectl"]),
+        Vec::<String>::new()
+    );
+    let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();
+    assert!(
+        names.contains(&"cargo-nextest") && names.contains(&"Chrome"),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_prerequisite_row_without_a_doctor_tool_or_a_missing_tool_fails() {
+    let found = tools::check(PREREQUISITES, &["rustup", "vp", "docker", "openssl"]);
+    assert_eq!(
+        found,
+        vec![
+            "CONTRIBUTING.md:9: 前置工具 lists `kubectl`, which `cargo xtask doctor` does not check",
+            "CONTRIBUTING.md section 前置工具 has no row for `openssl`, which `cargo xtask doctor` checks",
+        ]
+    );
+    assert_eq!(
+        tools::check("# 贡献\n", &["rustup"]),
+        vec!["CONTRIBUTING.md has no table under 前置工具"]
+    );
+}

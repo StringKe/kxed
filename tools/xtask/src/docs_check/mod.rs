@@ -1,10 +1,26 @@
+mod alerts;
+mod changelog;
+mod code_paths;
+mod codes;
+mod curl;
 mod features;
 mod layout;
 mod links;
+mod markdown;
+mod metrics;
 mod patches;
+#[cfg(test)]
+mod references_tests;
 mod slug;
+mod sources;
+#[cfg(test)]
+mod sources_tests;
 #[cfg(test)]
 mod tests;
+mod tools;
+mod translations;
+#[cfg(test)]
+mod translations_tests;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -23,7 +39,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree, every relative Markdown link and anchor resolves, the README patch table covers the root manifest and every documented feature exists"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the prerequisite table, metric names and error codes match the code"
         );
         return Ok(());
     }
@@ -45,6 +61,38 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &read(root, patches::README)?,
         ));
     }
+    failures.extend(documents(root, tracked, known)?);
+    failures.extend(translations::check(root, tracked)?);
+    if tracked.is_file(alerts::README) {
+        failures.extend(alerts::check(root, tracked)?);
+    }
+    if tracked.is_file(changelog::CHANGELOG) {
+        failures.extend(changelog::check(&read(root, changelog::CHANGELOG)?));
+    }
+    if tracked.is_file(tools::CONTRIBUTING) {
+        let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();
+        failures.extend(tools::check(&read(root, tools::CONTRIBUTING)?, &names));
+    }
+    failures.extend(error_codes(root, tracked)?);
+    Ok(failures)
+}
+
+/// 逐篇 Markdown 运行的规则。
+fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
+    let readers_projects = readers_projects();
+    let produced = sources::words(root, tracked, &[metrics::PREFIX])?;
+    let table = match tracked.is_file(metrics::DESIGN) {
+        true => metrics::design_table(&read(root, metrics::DESIGN)?),
+        false => BTreeSet::new(),
+    };
+    let mut failures = Vec::new();
+    let public = match tracked.is_file(curl::FULL_BACKEND) {
+        true => curl::public_paths(&read(root, curl::FULL_BACKEND)?).unwrap_or_else(|problem| {
+            failures.push(problem);
+            Vec::new()
+        }),
+        false => Vec::new(),
+    };
     let mut anchors = links::Anchors::default();
     for document in tracked.markdown() {
         let source = read(root, document)?;
@@ -56,11 +104,67 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &mut anchors,
         )?);
         failures.extend(features::check(document, &source, known));
+        if !code_paths::skipped(document, &readers_projects) {
+            failures.extend(code_paths::check(document, &source, tracked));
+        }
+        if !metrics::skipped(document) {
+            failures.extend(metrics::check(document, &source, &produced, &table));
+        }
+        if curl::applies(document, &source) {
+            failures.extend(curl::check(document, &source, &public));
+        }
     }
     Ok(failures)
 }
 
-fn read(root: &Path, relative: &str) -> Result<String> {
+/// 教程里的文件路径属于读者自己的工程，由 guide-check 重建验证，不按仓库树解析。
+fn readers_projects() -> Vec<&'static str> {
+    let guides = crate::guide_check::GUIDES
+        .iter()
+        .map(|(_, document)| *document);
+    let translated = translations::PAIRS
+        .iter()
+        .filter(|(original, _)| {
+            crate::guide_check::GUIDES
+                .iter()
+                .any(|(_, guide)| guide == original)
+        })
+        .map(|(_, english)| *english);
+    guides.chain(translated).collect()
+}
+
+fn error_codes(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    let present: Vec<&str> = codes::DOCUMENTS
+        .iter()
+        .copied()
+        .filter(|document| tracked.is_file(document))
+        .collect();
+    if present.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut failures = Vec::new();
+    let mut produced = BTreeSet::new();
+    for source in codes::CODE_SOURCES {
+        match tracked.is_file(source) {
+            true => produced.extend(codes::codes(&read(root, source)?)),
+            false => failures.push(format!(
+                "{source} is listed in CODE_SOURCES but does not exist"
+            )),
+        }
+    }
+    let documents = present
+        .iter()
+        .map(|document| Ok((*document, read(root, document)?)))
+        .collect::<Result<Vec<_>>>()?;
+    failures.extend(codes::check(
+        &produced,
+        &documents,
+        &sources::words(root, tracked, codes::PREFIXES)?,
+    ));
+    Ok(failures)
+}
+
+pub fn read(root: &Path, relative: &str) -> Result<String> {
     std::fs::read_to_string(root.join(relative))
         .with_context(|| format!("could not read {relative}"))
 }
@@ -124,6 +228,15 @@ impl Tracked {
         children(self.dirs.iter(), dir)
             .filter(|name| !name.starts_with('.'))
             .collect()
+    }
+
+    pub fn files(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().map(String::as_str)
+    }
+
+    /// `dir` 下直接文件的文件名。
+    pub fn files_in(&self, dir: &str) -> Vec<String> {
+        children(self.files.iter(), dir).collect()
     }
 
     pub fn rust_files(&self, dir: &str) -> Vec<String> {
