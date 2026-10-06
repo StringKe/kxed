@@ -84,6 +84,48 @@ fn telemetry_settings_layer_file_and_env() {
     assert_eq!(env.metrics, None);
 }
 
+#[test]
+fn an_unknown_log_level_fails_closed_even_while_export_is_off() {
+    let error = rejection(&[("telemetry.logs.level", "verbose-secret".into())]);
+    assert!(error.contains("logs.level"), "{error}");
+    assert!(!error.contains("verbose-secret"), "{error}");
+}
+
+#[cfg(feature = "otel")]
+#[test]
+fn logs_export_is_off_by_default_and_keeps_its_level() {
+    let settings = |overrides: &[(&str, serde_json::Value)]| {
+        let mut loader = ConfigLoader::testing()
+            .with_override("telemetry.otlp.enabled", true)
+            .unwrap()
+            .with_override("telemetry.service_name", "orders")
+            .unwrap();
+        for (path, value) in overrides {
+            loader = loader.with_override(path, value.clone()).unwrap();
+        }
+        loader
+            .load()
+            .unwrap()
+            .section::<crate::telemetry::TelemetrySection>()
+            .unwrap()
+            .settings()
+            .unwrap()
+            .expect("OTLP enabled")
+    };
+    assert_eq!(settings(&[]).logs, None);
+    let logs = settings(&[
+        ("telemetry.logs.enabled", true.into()),
+        ("telemetry.logs.level", "warn".into()),
+    ]);
+    assert_eq!(logs.logs, Some(tracing::Level::WARN));
+    let only_logs = settings(&[
+        ("telemetry.logs.enabled", true.into()),
+        ("telemetry.traces.enabled", false.into()),
+        ("telemetry.metrics.enabled", false.into()),
+    ]);
+    assert_eq!(only_logs.logs, Some(tracing::Level::INFO));
+}
+
 #[cfg(feature = "otel")]
 #[test]
 fn invalid_telemetry_fails_closed_without_echoing_values() {

@@ -2,6 +2,7 @@ use super::config::{OtlpProtocol, TelemetrySettings};
 use crate::ExposeSecret;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::{Protocol, WithExportConfig, WithHttpConfig};
+use opentelemetry_sdk::logs::SdkLoggerProvider;
 use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::trace::{Sampler, SdkTracer, SdkTracerProvider};
 use opentelemetry_sdk::Resource;
@@ -15,6 +16,7 @@ const INSTRUMENTATION_SCOPE: &str = "kxed";
 pub(crate) struct Providers {
     tracer: Option<SdkTracerProvider>,
     meter: Option<SdkMeterProvider>,
+    pub(super) logger: Option<SdkLoggerProvider>,
 }
 
 impl Drop for Providers {
@@ -26,10 +28,36 @@ impl Drop for Providers {
         if let Some(meter) = self.meter.take() {
             let _ = meter.shutdown_with_timeout(SHUTDOWN_TIMEOUT);
         }
+        if let Some(logger) = self.logger.take() {
+            let _ = logger.shutdown_with_timeout(SHUTDOWN_TIMEOUT);
+        }
     }
 }
 
-/// 构建 traces 与 metrics 的 provider；metrics 的 instrument 在这里一次建好，请求热路径只读。
+fn logger_provider(
+    settings: &TelemetrySettings,
+    resource: &Resource,
+) -> Result<Option<SdkLoggerProvider>, String> {
+    if settings.logs.is_none() {
+        return Ok(None);
+    }
+    let exporter = opentelemetry_otlp::LogExporter::builder()
+        .with_http()
+        .with_endpoint(format!("{}/v1/logs", settings.endpoint))
+        .with_protocol(protocol(settings.protocol))
+        .with_timeout(settings.timeout)
+        .with_headers(headers(settings))
+        .build()
+        .map_err(|error| format!("OTLP log exporter cannot be built: {error}"))?;
+    Ok(Some(
+        SdkLoggerProvider::builder()
+            .with_batch_exporter(exporter)
+            .with_resource(resource.clone())
+            .build(),
+    ))
+}
+
+/// 构建 traces、metrics 与 logs 的 provider；metrics 的 instrument 在这里一次建好，请求热路径只读。
 pub(crate) fn build(
     settings: &TelemetrySettings,
 ) -> Result<(Providers, Option<SdkTracer>), String> {
@@ -87,6 +115,7 @@ pub(crate) fn build(
         Providers {
             tracer: tracer_provider,
             meter: meter_provider,
+            logger: logger_provider(settings, &resource)?,
         },
         tracer,
     ))

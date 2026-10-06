@@ -286,6 +286,7 @@ pub(crate) fn accept_notify<R: Resident>(
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify {
         call,
         _budget: Some(budget),
+        span: tracing::Span::current(),
     });
     match handle.inbox.try_send(envelope) {
         Ok(()) => NotifyOutcome::Queued,

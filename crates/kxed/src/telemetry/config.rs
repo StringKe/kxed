@@ -10,6 +10,13 @@ pub(crate) struct TelemetrySection {
     otlp: OtlpSection,
     traces: TracesSection,
     metrics: MetricsSection,
+    logs: LogsSection,
+}
+
+#[derive(serde::Deserialize)]
+struct LogsSection {
+    enabled: bool,
+    level: String,
 }
 
 #[derive(serde::Deserialize)]
@@ -44,7 +51,7 @@ pub(crate) enum OtlpProtocol {
     HttpJson,
 }
 
-/// 校验后的导出设置；`traces` 为采样比例，`metrics` 为导出周期，`None` 表示该信号不导出。
+/// 校验后的导出设置；`traces` 为采样比例，`metrics` 为导出周期，`logs` 为最低导出级别，`None` 表示该信号不导出。
 #[cfg_attr(not(feature = "otel"), allow(dead_code))]
 #[derive(Clone)]
 pub(crate) struct TelemetrySettings {
@@ -55,6 +62,7 @@ pub(crate) struct TelemetrySettings {
     pub(crate) headers: Vec<(String, SecretString)>,
     pub(crate) traces: Option<f64>,
     pub(crate) metrics: Option<Duration>,
+    pub(crate) logs: Option<tracing::Level>,
 }
 
 kxed_core::config_section!(TelemetrySection);
@@ -72,7 +80,8 @@ impl ConfigSection for TelemetrySection {
                 "timeout": "10s"
             },
             "traces": { "enabled": true, "sample_ratio": 1.0 },
-            "metrics": { "enabled": true, "interval": "60s" }
+            "metrics": { "enabled": true, "interval": "60s" },
+            "logs": { "enabled": false, "level": "info" }
         })
     }
 
@@ -83,6 +92,12 @@ impl ConfigSection for TelemetrySection {
 
 impl TelemetrySection {
     pub(crate) fn settings(&self) -> Result<Option<TelemetrySettings>, ConfigError> {
+        // 级别拼错时即使导出关闭也拒绝，打开导出的那次部署不会才第一次发现。
+        let logs_level = self
+            .logs
+            .level
+            .parse::<tracing::Level>()
+            .map_err(|_| error("logs.level must be one of trace, debug, info, warn, error"))?;
         if !self.otlp.enabled {
             return Ok(None);
         }
@@ -123,9 +138,9 @@ impl TelemetrySection {
         if !(Duration::from_secs(5)..=Duration::from_secs(3600)).contains(&interval) {
             return Err(error("metrics.interval must be between 5s and 1h"));
         }
-        if !self.traces.enabled && !self.metrics.enabled {
+        if !self.traces.enabled && !self.metrics.enabled && !self.logs.enabled {
             return Err(error(
-                "otlp.enabled requires traces.enabled or metrics.enabled",
+                "otlp.enabled requires traces.enabled, metrics.enabled or logs.enabled",
             ));
         }
         Ok(Some(TelemetrySettings {
@@ -136,6 +151,7 @@ impl TelemetrySection {
             headers,
             traces: self.traces.enabled.then_some(ratio),
             metrics: self.metrics.enabled.then_some(interval),
+            logs: self.logs.enabled.then_some(logs_level),
         }))
     }
 }

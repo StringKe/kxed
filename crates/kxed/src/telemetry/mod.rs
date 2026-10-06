@@ -20,6 +20,8 @@ use export::build;
 #[cfg(feature = "otel")]
 pub(crate) use export::Providers;
 #[cfg(feature = "otel")]
+use span::install_hooks;
+#[cfg(feature = "otel")]
 pub(crate) use span::link;
 #[cfg(feature = "otel")]
 pub(crate) use subscriber::install;

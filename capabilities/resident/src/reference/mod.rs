@@ -164,6 +164,7 @@ impl<R: Resident> ResidentRef<R> {
                 let envelope = Envelope::<R>::Notify {
                     call,
                     _budget: Some(budget),
+                    span: tracing::Span::current(),
                 };
                 return self.enqueue(&handle, Box::new(envelope));
             }

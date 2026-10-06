@@ -34,6 +34,8 @@ pub(crate) enum Envelope<R: Resident> {
     Notify {
         call: R::Call,
         _budget: Option<MailboxPermit>,
+        /// 投递方的 span，handler 在它之下执行。
+        span: tracing::Span,
     },
     Stop {
         reply: oneshot::Sender<bool>,

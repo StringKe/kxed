@@ -39,11 +39,21 @@ pub(super) async fn call<R: Resident>(
         Ok(payload) => payload,
         Err(error) => return RemoteCallOutcome::Result(Err(error)),
     };
-    outcome_of::<R>(
-        fabric
-            .ask(Dest::Node(node), KIND_RESIDENT_CALL, payload, deadline)
-            .await,
-    )
+    let dest = Dest::Node(node);
+    let asked = match kxed_core::trace::current() {
+        Some(trace) => {
+            fabric
+                .traced(trace.to_bytes())
+                .ask(dest, KIND_RESIDENT_CALL, payload, deadline)
+                .await
+        }
+        None => {
+            fabric
+                .ask(dest, KIND_RESIDENT_CALL, payload, deadline)
+                .await
+        }
+    };
+    outcome_of::<R>(asked)
 }
 
 pub(super) fn outcome_of<R: Resident>(asked: Result<bytes::Bytes, AskErr>) -> RemoteCallOutcome<R> {
@@ -71,10 +81,21 @@ pub(super) async fn notify<R: Resident>(
     deadline: Duration,
 ) -> Result<(), ResidentCallError<R::Error>> {
     let payload = encode_frame::<R>(id, call, 0, Duration::ZERO)?;
-    fabric
-        .tell_acked(Dest::Node(node), KIND_RESIDENT_NOTIFY, payload, deadline)
-        .await
-        .map_err(map_ack_err)
+    let dest = Dest::Node(node);
+    let acked = match kxed_core::trace::current() {
+        Some(trace) => {
+            fabric
+                .traced(trace.to_bytes())
+                .tell_acked(dest, KIND_RESIDENT_NOTIFY, payload, deadline)
+                .await
+        }
+        None => {
+            fabric
+                .tell_acked(dest, KIND_RESIDENT_NOTIFY, payload, deadline)
+                .await
+        }
+    };
+    acked.map_err(map_ack_err)
 }
 
 fn encode_frame<R: Resident>(

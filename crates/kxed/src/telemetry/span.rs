@@ -1,4 +1,5 @@
 use crate::protocol::http::TraceParent;
+use kxed_core::TraceContext;
 use opentelemetry::trace::{SpanContext, SpanId, TraceContextExt, TraceFlags, TraceId, TraceState};
 use tracing_opentelemetry::OpenTelemetrySpanExt;
 
@@ -29,4 +30,34 @@ pub(crate) fn link(span: &tracing::Span, trace: Option<TraceParent>) {
     if span_context.is_valid() {
         span.record("trace_id", span_context.trace_id().to_string().as_str());
     }
+}
+
+/// capability 经 `kxed_core::trace` 读写跨进程上下文；OTel layer 装好之后才安装，未导出时它们照旧返回 `None`。
+pub(crate) fn install_hooks() {
+    kxed_core::trace::install(current, instrument);
+}
+
+fn current() -> Option<TraceContext> {
+    let context = tracing::Span::current().context();
+    let span = context.span();
+    let span_context = span.span_context();
+    span_context.is_valid().then(|| TraceContext {
+        trace_id: span_context.trace_id().to_bytes(),
+        span_id: span_context.span_id().to_bytes(),
+        flags: span_context.trace_flags().to_u8(),
+    })
+}
+
+/// span 名在 tracing 里必须是编译期常量，导出名经 `otel.name` 换成调用方给的名字。
+fn instrument(parent: &TraceContext, name: &'static str) -> tracing::Span {
+    let span = tracing::info_span!("kxed.remote", otel.name = name);
+    let remote = SpanContext::new(
+        TraceId::from_bytes(parent.trace_id),
+        SpanId::from_bytes(parent.span_id),
+        TraceFlags::new(parent.flags),
+        true,
+        TraceState::default(),
+    );
+    let _ = span.set_parent(opentelemetry::Context::new().with_remote_span_context(remote));
+    span
 }

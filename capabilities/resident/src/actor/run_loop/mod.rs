@@ -14,6 +14,7 @@ use kxed_core::catch_handler_panic;
 use std::time::Duration;
 use tokio::sync::{mpsc, Notify};
 use tokio::time::{Instant, Interval, MissedTickBehavior};
+use tracing::Instrument as _;
 
 #[cfg(test)]
 mod tests;
@@ -105,12 +106,18 @@ pub(super) async fn active_loop<R: Resident>(
             Envelope::Call(pending) if pending.abandoned() => {
                 metrics.record_call_abandoned();
             }
-            Envelope::Notify { call, .. } => {
-                run_notify::<R>(resident, call, ctx, call_timeout, metrics).await;
+            Envelope::Notify { call, span, .. } => {
+                run_notify::<R>(resident, call, ctx, call_timeout, metrics)
+                    .instrument(span)
+                    .await;
             }
             Envelope::Call(mut pending) => {
                 let call = pending.begin();
-                pending.finish(run_call::<R>(resident, call, ctx, call_timeout, metrics).await);
+                let span = pending.span();
+                let reply = run_call::<R>(resident, call, ctx, call_timeout, metrics)
+                    .instrument(span)
+                    .await;
+                pending.finish(reply);
             }
         }
         // 空闲时基只被真实调用推进。tick 分支绝不碰它，否则带 tick 的实体永远

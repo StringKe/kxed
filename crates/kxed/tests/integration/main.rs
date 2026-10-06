@@ -86,6 +86,8 @@ mod official_plugins;
 mod operations_isolation;
 #[cfg(feature = "otel")]
 mod otel_export;
+#[cfg(all(feature = "otel", unix))]
+mod otel_propagation;
 #[cfg(all(feature = "authz", feature = "security", feature = "session"))]
 mod plugin_metrics;
 mod plugin_registry;

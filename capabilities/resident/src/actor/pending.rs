@@ -24,15 +24,22 @@ pub(crate) struct PendingCall<R: Resident> {
     call: Option<R::Call>,
     reply: Option<oneshot::Sender<CallReply<R>>>,
     _budget: Option<MailboxPermit>,
+    span: tracing::Span,
 }
 
 impl<R: Resident> PendingCall<R> {
+    /// 记下调用方的 span：actor 在另一个任务里执行 handler，trace 父节点只能随消息带过去。
     pub(crate) fn new(call: R::Call, reply: oneshot::Sender<CallReply<R>>) -> Self {
         Self {
             call: Some(call),
             reply: Some(reply),
             _budget: None,
+            span: tracing::Span::current(),
         }
+    }
+
+    pub(crate) fn span(&self) -> tracing::Span {
+        self.span.clone()
     }
 
     /// 绑定邮箱字节预算，随这次调用被处理或丢弃时归还。

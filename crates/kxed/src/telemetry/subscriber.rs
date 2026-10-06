@@ -1,12 +1,13 @@
-use super::{build, mark_traces_installed, Providers, TelemetrySettings};
+use super::{build, install_hooks, mark_traces_installed, Providers, TelemetrySettings};
 use crate::logging::{LogFormat, LoggingError};
+use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use tracing_appender::non_blocking::NonBlocking;
-use tracing_subscriber::filter::{filter_fn, EnvFilter, FilterExt};
+use tracing_subscriber::filter::{filter_fn, EnvFilter, FilterExt, LevelFilter};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, Registry};
 
-/// exporter 自身与 HTTP 客户端栈的 span 不再导出：导出请求会产生新的 span，形成自激。
+/// exporter 自身与 HTTP 客户端栈的 span 和日志不再导出：导出请求会产生新的 span 与日志，形成自激。
 const EXCLUDED_TARGETS: [&str; 5] = ["opentelemetry", "hyper", "h2", "reqwest", "tower"];
 
 pub(crate) fn install(
@@ -29,16 +30,17 @@ pub(crate) fn install(
     let mut layers = vec![fmt];
     let traced = tracer.is_some();
     if let Some(tracer) = tracer {
-        let exported = filter_fn(|metadata| {
-            let target = metadata.target();
-            !EXCLUDED_TARGETS
-                .iter()
-                .any(|excluded| target == *excluded || target.starts_with(&format!("{excluded}::")))
-        });
         layers.push(
             tracing_opentelemetry::layer()
                 .with_tracer(tracer)
-                .with_filter(env_filter()?.and(exported))
+                .with_filter(env_filter()?.and(filter_fn(exported)))
+                .boxed(),
+        );
+    }
+    if let (Some(level), Some(logger)) = (settings.logs, providers.logger.as_ref()) {
+        layers.push(
+            OpenTelemetryTracingBridge::new(logger)
+                .with_filter(LevelFilter::from_level(level).and(filter_fn(exported)))
                 .boxed(),
         );
     }
@@ -48,6 +50,16 @@ pub(crate) fn install(
         .map_err(|_| LoggingError::AlreadyInstalled)?;
     if traced {
         mark_traces_installed();
+        install_hooks();
     }
     Ok(providers)
+}
+
+fn exported(metadata: &tracing::Metadata<'_>) -> bool {
+    let target = metadata.target();
+    !EXCLUDED_TARGETS.iter().any(|excluded| {
+        target
+            .strip_prefix(excluded)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+    })
 }
