@@ -95,7 +95,7 @@ impl Field {
                 &mut messages,
                 self.message_for(
                     "required",
-                    crate::schema::validation::REQUIRED_MESSAGE,
+                    &ctx.sdui(crate::schema::validation::REQUIRED_MESSAGE),
                     &ctx,
                 ),
             );

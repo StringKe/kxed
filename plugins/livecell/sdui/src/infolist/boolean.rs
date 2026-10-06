@@ -27,8 +27,8 @@ impl BooleanEntry {
             false_icon: Closure::value(cross_icon()),
             true_color: Closure::value(Color::Success),
             false_color: Closure::value(Color::Danger),
-            true_label: Closure::value("true".to_string()),
-            false_label: Closure::value("false".to_string()),
+            true_label: crate::i18n::msg("sdui-boolean-true"),
+            false_label: crate::i18n::msg("sdui-boolean-false"),
         }
     }
 

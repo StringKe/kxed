@@ -45,7 +45,10 @@ fn every_status_renders_its_token_role_color_and_default_title() {
         assert_eq!(attribute(&html, "role"), Some(role), "{html}");
         assert!(html.contains(color), "{token}: {html}");
         assert!(
-            html.contains(&format!(">{}</h2>", status.default_title())),
+            html.contains(&format!(
+                ">{}</h2>",
+                status.default_title(&crate::ClosureCtx::empty())
+            )),
             "{html}"
         );
         assert!(

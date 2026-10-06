@@ -21,7 +21,7 @@ impl Tag {
             color: Closure::value(Color::Gray),
             close_action: None,
             close_arguments: Closure::value(Vec::new()),
-            close_label: Closure::value("Remove tag".to_string()),
+            close_label: crate::i18n::msg("sdui-remove-tag"),
         }
     }
 

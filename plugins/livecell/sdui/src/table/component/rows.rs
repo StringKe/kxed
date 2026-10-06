@@ -32,23 +32,23 @@ impl TableRows {
     pub(super) fn new() -> Self {
         Self {
             selectable: false,
-            select_all_label: Closure::value("Select all".to_string()),
-            clear_selection_label: Closure::value("Clear selection".to_string()),
-            select_row_label: Closure::value("Select row".to_string()),
+            select_all_label: crate::i18n::msg("sdui-select-all"),
+            clear_selection_label: crate::i18n::msg("sdui-clear-selection"),
+            select_row_label: crate::i18n::msg("sdui-table-select-row"),
             selected_count_label: ActionBarTexts::default().selected,
             action_bar_label: ActionBarTexts::default().label,
             action_bar: ActionBarPosition::Bottom,
             bulk_actions: None,
             actions: None,
-            actions_label: Closure::value("Actions".to_string()),
+            actions_label: crate::i18n::msg("sdui-actions"),
             record_url: None,
             record_url_new_tab: false,
             record_action: None,
             record_arguments: None,
             reorderable: false,
-            reorder_label: Closure::value("Reorder row".to_string()),
-            move_up_label: Closure::value("Move up".to_string()),
-            move_down_label: Closure::value("Move down".to_string()),
+            reorder_label: crate::i18n::msg("sdui-table-reorder-row"),
+            move_up_label: crate::i18n::msg("sdui-move-up"),
+            move_down_label: crate::i18n::msg("sdui-move-down"),
         }
     }
 }

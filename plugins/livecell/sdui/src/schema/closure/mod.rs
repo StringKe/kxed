@@ -1,8 +1,10 @@
+#[cfg(test)]
+mod tests;
 mod value;
 pub use value::{Closure, IntoClosure};
 
 use super::nested::{Collector, PathSink};
-use crate::{RenderOperation, Viewer};
+use crate::{Locale, MessageArg, RenderContext, RenderOperation, Text, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -20,6 +22,7 @@ pub struct ClosureCtx<'a> {
     restore: bool,
     collector: Option<&'a Collector>,
     paths: Option<&'a PathSink>,
+    text: RenderContext<'a>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -36,6 +39,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
+            text: RenderContext::new("", 0),
         }
     }
 
@@ -52,6 +56,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
+            text: RenderContext::new("", 0),
         }
     }
 
@@ -72,6 +77,7 @@ impl<'a> ClosureCtx<'a> {
             restore: false,
             collector: None,
             paths: None,
+            text: RenderContext::new("", 0),
         }
     }
 
@@ -94,6 +100,7 @@ impl<'a> ClosureCtx<'a> {
             restore,
             collector: None,
             paths: None,
+            text: RenderContext::new("", 0),
         }
     }
 
@@ -114,6 +121,7 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
+            text: self.text,
         }
     }
 
@@ -132,7 +140,54 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
+            text: self.text,
         }
+    }
+
+    /// 带上 render 的语言与目录：本上下文求值的文案按该 page 的 locale 解析。
+    pub const fn localized(mut self, context: RenderContext<'a>) -> Self {
+        self.text = context;
+        self
+    }
+
+    /// 本 page 的语言；脱离 runtime 的直接渲染为 `en`。
+    pub fn locale(&self) -> &'a Locale {
+        self.text.locale()
+    }
+
+    /// 应用目录里的文案，规则同 `RenderContext::t`。
+    pub fn t(&self, key: &str) -> String {
+        self.text.t(key)
+    }
+
+    pub fn t_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
+        self.text.t_with(key, args)
+    }
+
+    /// 某个组件库内置目录里的文案，查找顺序见 `Builtin::resolve`。
+    pub fn builtin(
+        &self,
+        builtin: &crate::i18n::Builtin,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> String {
+        builtin.resolve(&self.text, key, args)
+    }
+
+    /// `Text::msg` 先认 SDUI 内置 key，其余交给应用目录。
+    pub fn text(&self, text: &Text) -> String {
+        match text {
+            Text::Plain(text) => text.to_string(),
+            Text::Message(key) => self.sdui(key),
+        }
+    }
+
+    pub(crate) fn sdui(&self, key: &str) -> String {
+        self.sdui_with(key, &[])
+    }
+
+    pub(crate) fn sdui_with(&self, key: &str, args: &[(&str, MessageArg)]) -> String {
+        crate::i18n::builtin().resolve(&self.text, key, args)
     }
 
     pub const fn name(&self) -> &'a str {
@@ -197,6 +252,7 @@ impl<'a> ClosureCtx<'a> {
             restore: self.restore,
             collector: self.collector,
             paths: self.paths,
+            text: self.text,
         }
     }
 
@@ -263,42 +319,4 @@ fn lookup<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
                 .and_then(|index| values.get(index)),
             _ => None,
         })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn evaluates_static_text_and_ctx_functions() {
-        let ctx = ClosureCtx::new("email", Some("a@b.c"));
-        let static_text: Closure<String> = "Domain".into_closure();
-        assert_eq!(static_text.get(&ctx), "Domain");
-        let from_ctx: Closure<String> =
-            (|ctx: &ClosureCtx| format!("{}:{}", ctx.name(), ctx.state().unwrap())).into_closure();
-        assert_eq!(from_ctx.get(&ctx), "email:a@b.c");
-        assert!(true.into_closure().get(&ctx));
-        let hidden: Closure<bool> = { |_: &ClosureCtx| false }.into_closure();
-        assert!(!hidden.get(&ctx));
-    }
-
-    #[test]
-    fn render_context_exposes_structured_state_identity_and_operation() {
-        let errors = BTreeMap::new();
-        let state =
-            serde_json::json!({"status": "active", "address": {"city": "Dubai"}, "rows": [7]});
-        let viewer = Viewer::authenticated("alice");
-        let root = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
-        let ctx = root.for_field("name", Some("Alice"));
-
-        assert_eq!(ctx.get("status").and_then(Value::as_str), Some("active"));
-        assert_eq!(
-            ctx.get("address.city").and_then(Value::as_str),
-            Some("Dubai")
-        );
-        assert_eq!(ctx.get("rows.0").and_then(Value::as_u64), Some(7));
-        assert_eq!(ctx.viewer().and_then(Viewer::subject), Some("alice"));
-        assert_eq!(ctx.operation(), RenderOperation::Event);
-        assert_eq!(ctx.state(), Some("Alice"));
-    }
 }

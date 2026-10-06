@@ -135,7 +135,7 @@ impl Drawer {
             close_on_escape: true,
             close_on_backdrop: true,
             closable: true,
-            close_label: Closure::value("Close".to_string()),
+            close_label: crate::i18n::msg("sdui-close"),
             close_after: None,
             assets: Assets::default(),
         }

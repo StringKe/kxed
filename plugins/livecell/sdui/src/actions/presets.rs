@@ -3,6 +3,7 @@
 //! 这些类型不绑定任何持久化语义，也不假设记录来自哪个存储。
 
 use super::Action;
+use crate::i18n::msg;
 use crate::schema::{Color, IntoClosure};
 
 /// 删除动作：danger 描边触发，确认框里的实心 danger 按钮才执行。真正的删除由 handler 在收到调用后执行。
@@ -16,12 +17,12 @@ impl DeleteAction {
 
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
-            .label("Delete")
+            .label(msg("sdui-action-delete"))
             .color(Color::Danger)
             .outlined()
-            .modal_heading("Delete record")
-            .modal_description("This cannot be undone.")
-            .modal_submit_label("Delete")
+            .modal_heading(msg("sdui-action-delete-heading"))
+            .modal_description(msg("sdui-action-delete-description"))
+            .modal_submit_label(msg("sdui-action-delete"))
             .modal_color(Color::Danger)
     }
 }
@@ -37,7 +38,7 @@ impl EditAction {
 
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
-            .label("Edit")
+            .label(msg("sdui-action-edit"))
             .color(Color::Default)
             .outlined()
     }
@@ -54,7 +55,7 @@ impl ViewAction {
 
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
-            .label("View")
+            .label(msg("sdui-action-view"))
             .color(Color::Default)
             .outlined()
     }
@@ -70,7 +71,9 @@ impl CreateAction {
     }
 
     pub fn named(name: impl IntoClosure<String>) -> Action {
-        Action::make(name).label("Create").color(Color::Primary)
+        Action::make(name)
+            .label(msg("sdui-action-create"))
+            .color(Color::Primary)
     }
 }
 
@@ -85,11 +88,11 @@ impl ReplicateAction {
 
     pub fn named(name: impl IntoClosure<String>) -> Action {
         Action::make(name)
-            .label("Replicate")
+            .label(msg("sdui-action-replicate"))
             .color(Color::Default)
             .outlined()
-            .modal_heading("Replicate record")
-            .modal_description("A copy will be created.")
-            .modal_submit_label("Replicate")
+            .modal_heading(msg("sdui-action-replicate-heading"))
+            .modal_description(msg("sdui-action-replicate-description"))
+            .modal_submit_label(msg("sdui-action-replicate"))
     }
 }

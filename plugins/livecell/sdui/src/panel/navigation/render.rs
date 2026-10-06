@@ -5,12 +5,12 @@ use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
 
-/// 导航区的默认可访问名。页面有多个导航区时用 `PanelLayout::navigation_label` 区分。
-pub const DEFAULT_NAVIGATION_LABEL: &str = "Navigation";
+/// 导航区默认可访问名的目录 key。页面有多个导航区时用 `PanelLayout::navigation_label` 区分。
+pub const DEFAULT_NAVIGATION_LABEL: &str = "sdui-navigation";
 
 impl SchemaComponent for ResolvedNavigation {
     fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
-        render_navigation(self, context, DEFAULT_NAVIGATION_LABEL)
+        render_navigation(self, context, &context.sdui(DEFAULT_NAVIGATION_LABEL))
     }
 }
 

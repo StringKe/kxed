@@ -108,14 +108,12 @@ impl MaskInput {
         let (mask, pattern) = (self.mask.clone(), self.pattern.clone());
         self.field
             .rules
-            .push(Rule::custom_with_key(RULE_KEY, move |value, _| {
+            .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
                 let matched = scalar_text(value).is_some_and(|text| mask.raw(&text).is_some());
                 if is_blank(value) || matched {
                     return Ok(());
                 }
-                Err(format!(
-                    "The :attribute field does not match the format {pattern}."
-                ))
+                Err(ctx.sdui_with("sdui-rule-mask", &[("format", pattern.as_str().into())]))
             }));
         let (mask, unmasked) = (self.mask.clone(), self.unmasked);
         self.field.dehydrate.state_using = Some(Closure::new(move |ctx: &ClosureCtx<'_>| {

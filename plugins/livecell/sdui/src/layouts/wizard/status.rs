@@ -62,10 +62,10 @@ pub(super) struct StatusLabels {
 impl Default for StatusLabels {
     fn default() -> Self {
         Self {
-            wait: Closure::value("Waiting".to_string()),
-            process: Closure::value("In progress".to_string()),
-            finish: Closure::value("Completed".to_string()),
-            error: Closure::value("Error".to_string()),
+            wait: crate::i18n::msg("sdui-step-wait"),
+            process: crate::i18n::msg("sdui-step-process"),
+            finish: crate::i18n::msg("sdui-step-finish"),
+            error: crate::i18n::msg("sdui-step-error"),
         }
     }
 }

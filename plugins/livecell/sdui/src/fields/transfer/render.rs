@@ -1,23 +1,20 @@
 //! Transfer 的 HTML。勾选状态只在浏览器里：插件据 `data-kxed-transfer-*` 标记维护全选半选、
 //! 计数与移动按钮的可用性，点击移动时读根节点上的 `data-kxed-value` 算出新数组。
 
+use super::items::list;
 use super::source::Resolved;
 use super::Transfer;
 use crate::fields::autocomplete::listbox::size_token;
-use crate::fields::choice::OptionText;
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{
-    Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, HtmlLi, HtmlP, HtmlSection, HtmlSpan, HtmlUl,
-    PreparedField, ToHtml,
+    Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, HtmlSection, HtmlSpan, PreparedField, ToHtml,
 };
 use serde_json::Value;
 
 const PANEL: ElementKind = ElementKind::new("kxed-transfer-panel");
 const HEADER: ElementKind = ElementKind::new("kxed-transfer-header");
-const LIST: ElementKind = ElementKind::new("kxed-transfer-list");
 const ACTIONS: ElementKind = ElementKind::new("kxed-transfer-actions");
 const COUNT: ElementKind = ElementKind::new("kxed-transfer-count");
-const REMOVE: ElementKind = ElementKind::new("kxed-transfer-remove");
 
 pub(super) struct Labels {
     pub load_more: Closure<String>,
@@ -27,20 +24,20 @@ pub(super) struct Labels {
 impl Default for Labels {
     fn default() -> Self {
         Self {
-            load_more: Closure::value("Load more".to_string()),
-            empty: Closure::value("No data".to_string()),
+            load_more: crate::i18n::msg("sdui-load-more"),
+            empty: crate::i18n::msg("sdui-no-data"),
         }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Side {
+pub(super) enum Side {
     Source,
     Target,
 }
 
 impl Side {
-    fn token(self) -> &'static str {
+    pub(super) fn token(self) -> &'static str {
         match self {
             Self::Source => "source",
             Self::Target => "target",
@@ -53,6 +50,7 @@ struct Panel<'a> {
     title: String,
     items: &'a [Resolved],
     interactive: bool,
+    ctx: &'a ClosureCtx<'a>,
 }
 
 pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: &[String]) -> Html {
@@ -87,12 +85,21 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
             title: titles[0].clone(),
             items: &source_items,
             interactive,
+            ctx: &ctx,
         },
     );
     if transfer.searchable.get(&ctx) {
         source = source.child(search_input(transfer, &ctx, &target, &search, &titles[0]));
     }
-    source = source.child(list(name, Side::Source, &source_items, interactive, None));
+    let remove_label = |label: &str| ctx.sdui_with("sdui-remove-item", &[("item", label.into())]);
+    source = source.child(list(
+        name,
+        Side::Source,
+        &source_items,
+        interactive,
+        None,
+        &remove_label,
+    ));
     if source_items.is_empty() {
         source = source.child(empty(&transfer.labels.empty.get(&ctx)));
     }
@@ -111,6 +118,7 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
             title: titles[1].clone(),
             items: &target_items,
             interactive: interactive && !one_way,
+            ctx: &ctx,
         },
     )
     .child(list(
@@ -119,15 +127,17 @@ pub(super) fn render(transfer: &Transfer, prepared: &PreparedField<'_>, values: 
         &target_items,
         interactive,
         removal,
+        &remove_label,
     ));
     if target_items.is_empty() {
         target_panel = target_panel.child(empty(&transfer.labels.empty.get(&ctx)));
     }
+    let move_to = |title: &str| ctx.sdui_with("sdui-transfer-move-to", &[("title", title.into())]);
     let mut actions = HtmlDiv::new()
         .class(ACTIONS.default_classes())
-        .child(move_button(Side::Target, &titles[1], interactive));
+        .child(move_button(Side::Target, &move_to(&titles[1]), interactive));
     if !one_way {
-        actions = actions.child(move_button(Side::Source, &titles[0], interactive));
+        actions = actions.child(move_button(Side::Source, &move_to(&titles[0]), interactive));
     }
     root.child(source)
         .child(actions)
@@ -205,7 +215,13 @@ fn panel(name: &str, panel: Panel<'_>) -> HtmlSection {
         let mut all = HtmlInput::new()
             .r#type("checkbox")
             .class(ElementKind::CHECKBOX.default_classes())
-            .aria("label", format!("Select all {}", panel.title))
+            .aria(
+                "label",
+                panel.ctx.sdui_with(
+                    "sdui-transfer-select-all",
+                    &[("title", panel.title.as_str().into())],
+                ),
+            )
             .data("kxed-transfer-all", "");
         if selectable == 0 {
             all = all.disabled();
@@ -243,7 +259,10 @@ fn search_input(
         .r#type("search")
         .value(search)
         .placeholder(transfer.search_placeholder.get(ctx))
-        .aria("label", format!("Search {title}"))
+        .aria(
+            "label",
+            ctx.sdui_with("sdui-transfer-search", &[("title", title.into())]),
+        )
         .data("livecell-model", format!("field:{target}:search"))
         .data("livecell-events", "input")
         .data(
@@ -252,65 +271,15 @@ fn search_input(
         )
 }
 
-/// 单向模式下目标栏的每一项带一个移除按钮，参数里是移除这一项后的完整数组。
-fn list(
-    name: &str,
-    side: Side,
-    items: &[Resolved],
-    interactive: bool,
-    removal: Option<(&str, &[String])>,
-) -> HtmlUl {
-    let checkable = interactive && removal.is_none();
-    let rows = items.iter().map(|item| {
-        let text = OptionText::plain(&item.label).describe(item.description.as_deref());
-        let mut row = HtmlLi::new().data(
-            "livecell-key",
-            format!("transfer:{name}:{}:{}", side.token(), item.key),
-        );
-        if checkable {
-            let mut input = HtmlInput::new()
-                .r#type("checkbox")
-                .class(ElementKind::CHECKBOX.default_classes())
-                .value(&item.key)
-                .data("kxed-transfer-item", "");
-            if item.disabled {
-                input = input.disabled();
-            }
-            row = row.child(HtmlLabel::new().child(input).child(text.render()));
-        } else {
-            row = row.child(HtmlSpan::new().child(text.render()));
-        }
-        if let Some((target, values)) = removal.filter(|_| !item.disabled) {
-            let rest: Vec<&String> = values.iter().filter(|value| *value != &item.key).collect();
-            let params =
-                serde_json::to_string(&(target, rest)).expect("transfer remove params serialize");
-            row = row.child(
-                HtmlButton::new()
-                    .r#type("button")
-                    .class(REMOVE.default_classes())
-                    .aria("label", format!("Remove {}", item.label))
-                    .data("livecell-click", crate::FIELD_SELECT)
-                    .data("livecell-params", params)
-                    .child(Html::text("×")),
-            );
-        }
-        row.to_html()
-    });
-    HtmlUl::new()
-        .class(LIST.default_classes())
-        .aria("labelledby", format!("{name}-{}-title", side.token()))
-        .children(rows)
-}
-
 /// 移动按钮默认禁用，插件在对侧栏有勾选项时才放开，没有脚本时不会发出空移动。
-fn move_button(to: Side, title: &str, interactive: bool) -> HtmlButton {
+fn move_button(to: Side, label: &str, interactive: bool) -> HtmlButton {
     let symbol = match to {
         Side::Target => "›",
         Side::Source => "‹",
     };
     let mut button = HtmlButton::new()
         .r#type("button")
-        .aria("label", format!("Move to {title}"))
+        .aria("label", label)
         .disabled()
         .child(Html::text(symbol));
     if interactive {

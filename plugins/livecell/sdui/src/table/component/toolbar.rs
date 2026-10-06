@@ -27,7 +27,7 @@ impl TableToolbar {
     pub(super) fn new() -> Self {
         Self {
             searchable: false,
-            search_placeholder: Closure::value("Search".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
             search_debounce: 300,
             column_search_debounce: 300,
             extra: None,
@@ -35,12 +35,12 @@ impl TableToolbar {
             filters_layout: FiltersLayout::Panel,
             filters_visible: DEFAULT_VISIBLE_FILTERS,
             filter_texts: FilterTexts::default(),
-            columns_label: Closure::value("Columns".to_string()),
+            columns_label: crate::i18n::msg("sdui-table-columns"),
             per_page_options: Vec::new(),
-            per_page_label: Closure::value("Per page".to_string()),
+            per_page_label: crate::i18n::msg("sdui-per-page"),
             groups: Vec::new(),
-            group_label: Closure::value("Group by".to_string()),
-            group_none_label: Closure::value("No grouping".to_string()),
+            group_label: crate::i18n::msg("sdui-table-group-by"),
+            group_none_label: crate::i18n::msg("sdui-table-no-grouping"),
         }
     }
 }

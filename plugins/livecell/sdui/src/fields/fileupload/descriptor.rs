@@ -5,18 +5,19 @@
 use serde_json::Value;
 use std::sync::Arc;
 
-pub(super) const INVALID: &str = "Rejected file reference";
-pub(super) const TOO_LARGE: &str = "File is too large";
-pub(super) const TOO_SMALL: &str = "File is too small";
-pub(super) const UNSUPPORTED: &str = "Unsupported file type";
+/// 被拒原因是文案目录 key，列表渲染时按 page 的语言取说明。
+pub(super) const INVALID: &str = "sdui-file-invalid";
+pub(super) const TOO_LARGE: &str = "sdui-file-too-large";
+pub(super) const TOO_SMALL: &str = "sdui-file-too-small";
+pub(super) const UNSUPPORTED: &str = "sdui-file-unsupported";
 
 /// 规则拒绝进字段错误，与同 crate 其它规则一样带 `:attribute`；列表里的被拒说明仍用上面的短文案。
 pub(super) fn rule_message(reason: &str) -> &'static str {
     match reason {
-        TOO_LARGE => "The :attribute file is larger than allowed.",
-        TOO_SMALL => "The :attribute file is smaller than allowed.",
-        UNSUPPORTED => "The :attribute file type is not supported.",
-        _ => "The :attribute file reference is invalid.",
+        TOO_LARGE => "sdui-rule-file-too-large",
+        TOO_SMALL => "sdui-rule-file-too-small",
+        UNSUPPORTED => "sdui-rule-file-unsupported",
+        _ => "sdui-rule-file-invalid",
     }
 }
 

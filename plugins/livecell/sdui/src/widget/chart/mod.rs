@@ -39,14 +39,14 @@ pub enum SliceLabels {
 
 impl ChartKind {
     /// 无障碍标签用的图形名。SVG 是一张图，读屏需要一句话说明它画了什么。
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Bar => "Bar chart",
-            Self::Line => "Line chart",
-            Self::Area => "Area chart",
-            Self::Doughnut => "Doughnut chart",
-            Self::Pie => "Pie chart",
-        }
+    pub fn label(self, ctx: &ClosureCtx<'_>) -> String {
+        ctx.sdui(match self {
+            Self::Bar => "sdui-chart-bar",
+            Self::Line => "sdui-chart-line",
+            Self::Area => "sdui-chart-area",
+            Self::Doughnut => "sdui-chart-doughnut",
+            Self::Pie => "sdui-chart-pie",
+        })
     }
 
     /// 是否从基线画起。柱与面积必须把 0 纳入取值范围，折线只需要贴合数据。
@@ -122,7 +122,7 @@ impl ChartWidget {
             kind,
             series: Vec::new(),
             labels: Vec::new(),
-            empty_message: Closure::value("No data".to_string()),
+            empty_message: crate::i18n::msg("sdui-no-data"),
             legend: true,
             slice_labels: SliceLabels::Hidden,
         }

@@ -47,7 +47,7 @@ impl RingProgress {
     pub fn with_sections(sections: Closure<Vec<RingSection>>) -> Self {
         Self {
             sections,
-            label: Closure::value("Progress".to_string()),
+            label: crate::i18n::msg("sdui-progress"),
             center: None,
             thickness: 10,
             round_caps: false,

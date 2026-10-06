@@ -132,7 +132,7 @@ impl Builder {
     ) -> HtmlDiv {
         let mut header = HtmlDiv::new().class(ElementKind::BUILDER_HEADER.default_classes());
         if plan.collapsible {
-            header = header.child(toggle_button());
+            header = header.child(toggle_button(block_ctx));
         }
         if let Some(icon) = self.block_icon(block, kind, block_ctx) {
             header = header.child(
@@ -198,15 +198,16 @@ impl Builder {
         let reorder = self.reorder_name(ctx);
         let mut actions = HtmlDiv::new().class(ElementKind::BUILDER_ACTIONS.default_classes());
         if index > 0 {
-            actions = actions.child(target.step(&reorder, "Move up", -1));
+            actions = actions.child(target.step(&reorder, &ctx.sdui("sdui-move-up"), -1));
         }
         if index + 1 < plan.count {
-            actions = actions.child(target.step(&reorder, "Move down", 1));
+            actions = actions.child(target.step(&reorder, &ctx.sdui("sdui-move-down"), 1));
         }
         if plan.cloneable {
-            actions = actions.child(target.clone_button(&self.add_name(ctx)));
+            actions =
+                actions.child(target.clone_button(&self.add_name(ctx), &ctx.sdui("sdui-clone")));
         }
-        actions.child(target.remove(&self.delete_name(ctx)))
+        actions.child(target.remove(&self.delete_name(ctx), &ctx.sdui("sdui-remove")))
     }
 
     /// picker 是一排平铺按钮。图标先于文字，两者共用同一个按钮，因此没有多列排布可言。
@@ -290,12 +291,12 @@ impl Builder {
     }
 }
 
-fn toggle_button() -> HtmlButton {
+fn toggle_button(ctx: &ClosureCtx<'_>) -> HtmlButton {
     HtmlButton::new()
         .r#type("button")
         .class(ElementKind::BUILDER_TOGGLE.default_classes())
         .attr("x-on:click", "open=!open")
         .attr(":aria-expanded", "open")
-        .aria("label", "Toggle block")
-        .child(Html::text("Toggle"))
+        .aria("label", ctx.sdui("sdui-builder-toggle-block"))
+        .child(Html::text(&ctx.sdui("sdui-toggle")))
 }

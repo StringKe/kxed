@@ -30,9 +30,10 @@ pub(super) fn render(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
         .map(|series| series.points().len())
         .max()
         .unwrap_or(0);
+    let name = chart.kind.label(context);
     let figure = match chart.kind {
-        ChartKind::Doughnut | ChartKind::Pie => slices(chart),
-        _ => cartesian(chart, count),
+        ChartKind::Doughnut | ChartKind::Pie => slices(chart, &name),
+        _ => cartesian(chart, count, &name),
     };
     let Some(figure) = figure else {
         return empty(chart, context);
@@ -56,7 +57,7 @@ fn empty(chart: &ChartWidget, context: &ClosureCtx<'_>) -> Html {
         .to_html()
 }
 
-fn cartesian(chart: &ChartWidget, count: usize) -> Option<Html> {
+fn cartesian(chart: &ChartWidget, count: usize, name: &str) -> Option<Html> {
     let mut bounds = Bounds::of(
         chart
             .series
@@ -87,27 +88,27 @@ fn cartesian(chart: &ChartWidget, count: usize) -> Option<Html> {
         return None;
     }
     Some(
-        root(chart)
+        root(chart, name)
             .child(axis(chart, &plot, count))
             .children(shapes)
             .to_html(),
     )
 }
 
-fn slices(chart: &ChartWidget) -> Option<Html> {
+fn slices(chart: &ChartWidget, name: &str) -> Option<Html> {
     let figure = super::slices::slices(chart, VIEW_WIDTH, VIEW_HEIGHT)?;
-    Some(root(chart).children(figure).to_html())
+    Some(root(chart, name).children(figure).to_html())
 }
 
-fn root(chart: &ChartWidget) -> HtmlElement {
+fn root(chart: &ChartWidget, name: &str) -> HtmlElement {
     svg::root(VIEW_WIDTH, VIEW_HEIGHT, "xMidYMid meet")
         .class(ElementKind::CHART_SVG.default_classes())
         .role("img")
-        .aria("label", aria_label(chart))
+        .aria("label", aria_label(chart, name))
 }
 
 /// SVG 对读屏是一张图，标签把图形种类和序列名念出来。
-fn aria_label(chart: &ChartWidget) -> String {
+fn aria_label(chart: &ChartWidget, name: &str) -> String {
     let labels: Vec<&str> = chart
         .series
         .iter()
@@ -115,9 +116,9 @@ fn aria_label(chart: &ChartWidget) -> String {
         .filter(|label| !label.is_empty())
         .collect();
     if labels.is_empty() {
-        return chart.kind.label().to_string();
+        return name.to_string();
     }
-    format!("{}: {}", chart.kind.label(), labels.join(", "))
+    format!("{name}: {}", labels.join(", "))
 }
 
 /// 顶部刻度带一条虚线网格，读者不必目测最大值落在哪一高度；基线画在网格之后，重合时压在上面。

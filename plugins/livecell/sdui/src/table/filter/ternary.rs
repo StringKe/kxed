@@ -19,9 +19,9 @@ impl TernaryFilter {
         Self {
             key: key.into(),
             label: None,
-            truthy: Closure::value("Yes".to_string()),
-            falsy: Closure::value("No".to_string()),
-            all: Closure::value("All".to_string()),
+            truthy: crate::i18n::msg("sdui-yes"),
+            falsy: crate::i18n::msg("sdui-no"),
+            all: crate::i18n::msg("sdui-all"),
         }
     }
 

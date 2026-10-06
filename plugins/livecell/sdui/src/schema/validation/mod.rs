@@ -15,8 +15,8 @@ use super::{Closure, ClosureCtx, IntoClosure};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// `required` 属性隐含的规则文案。字段没有显式声明 `Rule::required()` 时也用它。
-pub const REQUIRED_MESSAGE: &str = "The :attribute field is required.";
+/// `required` 属性隐含规则文案的目录 key。字段没有显式声明 `Rule::required()` 时也用它。
+pub const REQUIRED_MESSAGE: &str = "sdui-rule-required";
 
 /// 字母类规则的 HTML pattern，与服务端判定共用同一份语法，两侧结论因此一致。
 const ALPHA_PATTERN: &str = "[A-Za-z]+";

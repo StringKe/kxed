@@ -13,24 +13,36 @@ use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
 
-const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WEEKDAYS: [&str; 7] = [
+    "sdui-weekday-sun",
+    "sdui-weekday-mon",
+    "sdui-weekday-tue",
+    "sdui-weekday-wed",
+    "sdui-weekday-thu",
+    "sdui-weekday-fri",
+    "sdui-weekday-sat",
+];
 const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
+    "sdui-month-january",
+    "sdui-month-february",
+    "sdui-month-march",
+    "sdui-month-april",
+    "sdui-month-may",
+    "sdui-month-june",
+    "sdui-month-july",
+    "sdui-month-august",
+    "sdui-month-september",
+    "sdui-month-october",
+    "sdui-month-november",
+    "sdui-month-december",
 ];
 
-fn text(value: &str) -> Closure<String> {
-    Closure::value(value.to_string())
+fn text(key: &'static str) -> Closure<String> {
+    crate::i18n::msg(key)
+}
+
+fn names(keys: &'static [&'static str]) -> Closure<Vec<String>> {
+    Closure::new(move |ctx| keys.iter().map(|key| ctx.sdui(key)).collect())
 }
 
 /// 月历模式的声明面。全部是 `Closure`，因此可见性与文案都能随记录变化。
@@ -59,17 +71,17 @@ impl CalendarOptions {
             disabled_dates: Closure::value(Vec::new()),
             close_on_date_selection: Closure::value(false),
             default_focused_date: None,
-            month_labels: Closure::value(MONTHS.iter().map(|name| name.to_string()).collect()),
-            weekday_labels: Closure::value(WEEKDAYS.iter().map(|name| name.to_string()).collect()),
-            open_label: text("Calendar"),
-            previous_label: text("Previous month"),
-            next_label: text("Next month"),
-            month_view_label: text("Choose month"),
-            year_view_label: text("Choose year"),
-            previous_year_label: text("Previous year"),
-            next_year_label: text("Next year"),
-            previous_decade_label: text("Previous decade"),
-            next_decade_label: text("Next decade"),
+            month_labels: names(&MONTHS),
+            weekday_labels: names(&WEEKDAYS),
+            open_label: text("sdui-calendar-open"),
+            previous_label: text("sdui-calendar-previous-month"),
+            next_label: text("sdui-calendar-next-month"),
+            month_view_label: text("sdui-calendar-choose-month"),
+            year_view_label: text("sdui-calendar-choose-year"),
+            previous_year_label: text("sdui-calendar-previous-year"),
+            next_year_label: text("sdui-calendar-next-year"),
+            previous_decade_label: text("sdui-calendar-previous-decade"),
+            next_decade_label: text("sdui-calendar-next-decade"),
         }
     }
 }
@@ -175,8 +187,8 @@ impl Calendar {
             max: bound(&temporal.max, ctx, true),
             disabled: options.disabled_dates.get(ctx),
             first_column: u32::from(options.first_day_of_week.get(ctx).clamp(1, 7)) % 7,
-            months: labels(options.month_labels.get(ctx), &MONTHS),
-            weekdays: labels(options.weekday_labels.get(ctx), &WEEKDAYS),
+            months: labels(options.month_labels.get(ctx), &MONTHS, ctx),
+            weekdays: labels(options.weekday_labels.get(ctx), &WEEKDAYS, ctx),
             time: (kind == TemporalKind::DateTime).then(|| clock(display)),
             close_on_select: options.close_on_date_selection.get(ctx),
         }
@@ -281,11 +293,11 @@ fn clock(display: &str) -> String {
 }
 
 /// 文案数组长度不足时退回内置英文标签，越界索引会直接 panic 掉整页渲染。
-fn labels(authored: Vec<String>, fallback: &[&str]) -> Vec<String> {
+fn labels(authored: Vec<String>, fallback: &[&str], ctx: &ClosureCtx<'_>) -> Vec<String> {
     if authored.len() == fallback.len() {
         authored
     } else {
-        fallback.iter().map(|name| name.to_string()).collect()
+        fallback.iter().map(|key| ctx.sdui(key)).collect()
     }
 }
 

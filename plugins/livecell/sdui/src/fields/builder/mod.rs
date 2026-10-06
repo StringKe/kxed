@@ -149,13 +149,11 @@ impl Builder {
         self.max_items = Some(maximum);
         self.field
             .rules
-            .push(Rule::custom_with_key("max_items", move |value, _| {
+            .push(Rule::custom_with_key("max_items", move |value, ctx| {
                 if value.and_then(Value::as_array).map_or(0, Vec::len) <= maximum {
                     return Ok(());
                 }
-                Err(format!(
-                    "The :attribute field must not have more than {maximum} blocks."
-                ))
+                Err(crate::i18n::count(ctx, "sdui-rule-max-blocks", maximum))
             }));
         self
     }

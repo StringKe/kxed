@@ -1,0 +1,115 @@
+//! 组件库自带的界面文案。SDUI 与上层应用库各带一份内置目录，按页面 locale 取文案；
+//! 内置目录不覆盖的语言才查应用装进 runtime 的目录，两处都没有时回到英文。
+
+#[cfg(test)]
+mod tests;
+
+pub use kxed_livecell::i18n::*;
+
+use crate::RenderContext;
+use std::collections::HashSet;
+use std::sync::OnceLock;
+
+pub const EN_FTL: &str = include_str!("en.ftl");
+pub const ZH_CN_FTL: &str = include_str!("zh-CN.ftl");
+
+/// SDUI 内置目录覆盖的语言与 FTL 源。
+pub const SOURCES: &[(&str, &str)] = &[("en", EN_FTL), ("zh-CN", ZH_CN_FTL)];
+
+/// 一个组件库的内置目录与它定义的 key 集合。
+pub struct Builtin {
+    catalog: Catalog,
+    keys: HashSet<String>,
+}
+
+impl Builtin {
+    pub fn new(sources: &[(&str, &str)]) -> Result<Self, I18nError> {
+        let mut builder = Catalog::builder();
+        let mut keys = HashSet::new();
+        for (locale, source) in sources {
+            builder = builder.add_ftl(locale, *source)?;
+            keys.extend(message_keys(source));
+        }
+        Ok(Self {
+            catalog: builder.build(),
+            keys,
+        })
+    }
+
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    pub fn defines(&self, key: &str) -> bool {
+        self.keys.contains(key)
+    }
+
+    /// 本目录的 key 按页面 locale 取；其他 key 交给页面目录。
+    pub fn resolve(
+        &self,
+        page: &RenderContext<'_>,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> String {
+        if !self.defines(key) {
+            return page.t_with(key, args);
+        }
+        let locale = page.locale();
+        if self.catalog.contains(locale) {
+            return self.catalog.message_with(locale, key, args);
+        }
+        let text = page.t_with(key, args);
+        if text != key {
+            return text;
+        }
+        self.catalog.message_with(&Locale::en(), key, args)
+    }
+}
+
+/// FTL 源里定义的 message id，按出现顺序。term 与注释不算。
+pub fn message_keys(source: &str) -> Vec<String> {
+    use fluent_syntax::ast::Entry;
+    let resource = match fluent_syntax::parser::parse(source) {
+        Ok(resource) => resource,
+        Err((resource, _)) => resource,
+    };
+    resource
+        .body
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Message(message) => Some(message.id.name.to_string()),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn builtin() -> &'static Builtin {
+    static BUILTIN: OnceLock<Builtin> = OnceLock::new();
+    BUILTIN.get_or_init(|| Builtin::new(SOURCES).expect("SDUI built-in catalogs parse"))
+}
+
+/// 缺省文案：render 时按 page 的 locale 解析。
+pub(crate) fn msg(key: &'static str) -> crate::Closure<String> {
+    crate::Closure::new(move |ctx| ctx.sdui(key))
+}
+
+/// 数量参数：数字参与 Fluent 复数选择，其余按单元格文本原样插入。
+pub(crate) fn number_arg(value: Option<&serde_json::Value>) -> MessageArg {
+    match value.and_then(serde_json::Value::as_f64) {
+        Some(number) => MessageArg::Number(number),
+        None => MessageArg::Text(crate::cell_text(value)),
+    }
+}
+
+pub(crate) fn count(ctx: &crate::ClosureCtx<'_>, key: &str, count: usize) -> String {
+    ctx.sdui_with(key, &[("count", MessageArg::Number(count as f64))])
+}
+
+/// 预装 SDUI 文案的目录构建器：应用再加自己的 FTL 后交给 runtime。
+pub fn catalog() -> Result<CatalogBuilder, I18nError> {
+    SOURCES
+        .iter()
+        .try_fold(Catalog::builder(), |builder, (locale, source)| {
+            builder.add_ftl(locale, *source)
+        })
+}

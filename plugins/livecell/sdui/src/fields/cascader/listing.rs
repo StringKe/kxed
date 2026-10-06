@@ -79,7 +79,13 @@ fn column(
         .id(&list_id)
         .class(listbox::LIST.default_classes())
         .role("listbox")
-        .aria("label", format!("Level {}", depth + 1))
+        .aria(
+            "label",
+            view.ctx.sdui_with(
+                "sdui-cascader-level",
+                &[("level", ((depth + 1) as f64).into())],
+            ),
+        )
         .aria("multiselectable", view.multiple.to_string())
         .children(items)
         .to_html()
@@ -120,7 +126,7 @@ pub(super) fn search_results(view: &View<'_>, search: &str) -> (Html, bool) {
         .id(list_id)
         .class(listbox::LIST.default_classes())
         .role("listbox")
-        .aria("label", "Search results")
+        .aria("label", view.ctx.sdui("sdui-cascader-search-results"))
         .aria("multiselectable", view.multiple.to_string())
         .children(matches);
     (list.to_html(), empty)

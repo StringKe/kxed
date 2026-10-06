@@ -95,7 +95,7 @@ impl GaugeChart {
             min: 0.0,
             max: 100.0,
             unit: String::new(),
-            label: Closure::value("Gauge".to_string()),
+            label: crate::i18n::msg("sdui-gauge"),
             thresholds: Vec::new(),
             color: Color::Primary,
             sweep: GaugeSweep::Half,

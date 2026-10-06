@@ -59,7 +59,7 @@ impl PanelLayout {
             collapsed: false,
             topbar: true,
             theme_switch: Some(ThemeSwitch::new()),
-            toggle_label: Closure::value("Toggle sidebar".to_string()),
+            toggle_label: crate::i18n::msg("sdui-panel-toggle-sidebar"),
             topbar_start: Vec::new(),
             topbar_end: Vec::new(),
             sidebar_header: Vec::new(),

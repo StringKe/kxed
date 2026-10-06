@@ -81,7 +81,7 @@ impl Entry {
             visible: Closure::value(true),
             inline: Closure::value(false),
             copyable: Closure::value(false),
-            copy_label: Closure::value("Copy".to_string()),
+            copy_label: crate::i18n::msg("sdui-copy"),
             value_kind: kind,
             extra_classes: Vec::new(),
             extra_attributes: Vec::new(),

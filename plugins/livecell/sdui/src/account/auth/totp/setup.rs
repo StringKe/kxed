@@ -30,11 +30,11 @@ impl TotpSetup {
             uri: uri.into_closure(),
             qr: None,
             recovery_codes: Vec::new(),
-            secret_label: Closure::value("Secret key".to_string()),
-            uri_label: Closure::value("Setup URI".to_string()),
-            code_label: Closure::value("Authentication code".to_string()),
-            recovery_label: Closure::value("Recovery codes".to_string()),
-            acknowledge_label: Closure::value("I saved my recovery codes".to_string()),
+            secret_label: crate::i18n::msg("sdui-totp-secret"),
+            uri_label: crate::i18n::msg("sdui-totp-uri"),
+            code_label: crate::i18n::msg("sdui-authentication-code"),
+            recovery_label: crate::i18n::msg("sdui-totp-recovery-codes"),
+            acknowledge_label: crate::i18n::msg("sdui-totp-acknowledge"),
             submit: None,
         }
     }

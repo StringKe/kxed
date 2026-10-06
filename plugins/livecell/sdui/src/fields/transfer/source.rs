@@ -93,7 +93,7 @@ impl Source {
 
     pub fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let Some(ids) = ids(value) else {
-            return Err("The :attribute field must be a list of ids.".to_string());
+            return Err(ctx.sdui("sdui-rule-id-list"));
         };
         if ids.is_empty() {
             return Ok(());
@@ -107,9 +107,9 @@ impl Source {
             None => known.iter().any(|item| item.key == id),
         };
         match ids.iter().find(|id| !exists(id)) {
-            Some(id) => Err(format!(
-                "The :attribute field contains an unknown item {id}."
-            )),
+            Some(id) => {
+                Err(ctx.sdui_with("sdui-rule-unknown-item", &[("item", id.as_str().into())]))
+            }
             None => Ok(()),
         }
     }

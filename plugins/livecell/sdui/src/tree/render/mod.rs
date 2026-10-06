@@ -46,9 +46,9 @@ impl Tree {
             show_line: Closure::value(false),
             show_icon: Closure::value(true),
             searchable: Closure::value(false),
-            search_placeholder: Closure::value("Search".to_string()),
-            empty_message: Closure::value("No items".to_string()),
-            no_match_message: Closure::value("No matching items".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
+            empty_message: crate::i18n::msg("sdui-no-items"),
+            no_match_message: crate::i18n::msg("sdui-no-matching-items"),
         }
     }
 

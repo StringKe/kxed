@@ -46,16 +46,20 @@ impl ResultStatus {
     }
 
     /// 缺省标题按「动作 + 结果」组织；失败类用「无法完成」陈述客观结果，不写冷冰冰的 failed。
-    pub const fn default_title(self) -> &'static str {
+    pub const fn default_title_key(self) -> &'static str {
         match self {
-            Self::Success => "Operation succeeded",
-            Self::Error => "Operation could not be completed",
-            Self::Info => "Information",
-            Self::Warning => "Attention required",
-            Self::Forbidden => "Access denied",
-            Self::NotFound => "Page not found",
-            Self::ServerError => "Server error",
+            Self::Success => "sdui-result-success",
+            Self::Error => "sdui-result-error",
+            Self::Info => "sdui-result-info",
+            Self::Warning => "sdui-result-warning",
+            Self::Forbidden => "sdui-result-forbidden",
+            Self::NotFound => "sdui-result-not-found",
+            Self::ServerError => "sdui-result-server-error",
         }
+    }
+
+    pub fn default_title(self, ctx: &ClosureCtx<'_>) -> String {
+        ctx.sdui(self.default_title_key())
     }
 
     /// 错误类结论立即播报，其余结论礼貌播报。
@@ -174,7 +178,7 @@ impl ResultView {
 impl SchemaComponent for ResultView {
     fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
         let title = self.title.as_ref().map_or_else(
-            || self.status.default_title().to_string(),
+            || self.status.default_title(context),
             |title| title.get(context),
         );
         let mut section = HtmlSection::new()

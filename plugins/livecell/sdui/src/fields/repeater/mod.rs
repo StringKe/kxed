@@ -64,7 +64,7 @@ impl Repeater {
             add_action: None,
             delete_action: None,
             reorder_action: None,
-            add_label: Closure::value("Add item".to_string()),
+            add_label: crate::i18n::msg("sdui-repeater-add"),
             item_label: None,
             collapsible: Closure::value(false),
             collapsed: Closure::value(false),
@@ -192,13 +192,11 @@ impl Repeater {
         self.min_items = Some(minimum);
         self.field
             .rules
-            .push(Rule::custom_with_key("min_items", move |value, _| {
+            .push(Rule::custom_with_key("min_items", move |value, ctx| {
                 if item_count(value) >= minimum {
                     return Ok(());
                 }
-                Err(format!(
-                    "The :attribute field must have at least {minimum} items."
-                ))
+                Err(crate::i18n::count(ctx, "sdui-rule-min-items", minimum))
             }));
         self
     }
@@ -208,13 +206,11 @@ impl Repeater {
         self.max_items = Some(maximum);
         self.field
             .rules
-            .push(Rule::custom_with_key("max_items", move |value, _| {
+            .push(Rule::custom_with_key("max_items", move |value, ctx| {
                 if item_count(value) <= maximum {
                     return Ok(());
                 }
-                Err(format!(
-                    "The :attribute field must not have more than {maximum} items."
-                ))
+                Err(crate::i18n::count(ctx, "sdui-rule-max-items", maximum))
             }));
         self
     }

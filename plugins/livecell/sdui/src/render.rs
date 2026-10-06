@@ -17,7 +17,8 @@ impl SchemaRender for RenderContext<'_> {
                 self.restore(),
             ),
             _ => ClosureCtx::with_validation("", None, self.validation_errors()),
-        };
+        }
+        .localized(*self);
         component.render_schema(&context)
     }
 }

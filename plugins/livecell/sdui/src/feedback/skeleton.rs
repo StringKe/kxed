@@ -77,7 +77,7 @@ impl Skeleton {
             blocks: Vec::new(),
             active: false,
             round: false,
-            label: Closure::value("Loading".to_string()),
+            label: crate::i18n::msg("sdui-loading"),
             loading: Closure::value(true),
             content: None,
         }

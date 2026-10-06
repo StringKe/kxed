@@ -170,7 +170,7 @@ impl Repeater {
                     });
                 let header = self.item_header(item, &item_ctx, plan).child(
                     self.item_actions(prepared, ctx, index, key, rendered, plan)
-                        .render(plan, ElementKind::REPEATER_ACTIONS),
+                        .render(plan, ElementKind::REPEATER_ACTIONS, ctx),
                 );
                 item_shell(ElementKind::REPEATER_ITEM, prepared, key, plan)
                     .child(header)
@@ -189,7 +189,7 @@ impl Repeater {
     ) -> HtmlDiv {
         let mut header = HtmlDiv::new().class(ElementKind::REPEATER_HEADER.default_classes());
         if plan.collapsible {
-            header = header.child(toggle_button());
+            header = header.child(toggle_button(item_ctx));
         }
         if let Some(label) = self.item_label_for(item, item_ctx) {
             header = header.child(
@@ -230,7 +230,7 @@ impl Repeater {
                             RenderedPaths::default(),
                             plan,
                         )
-                        .render(plan, ElementKind::REPEATER_ACTIONS),
+                        .render(plan, ElementKind::REPEATER_ACTIONS, ctx),
                     )
                     .to_html()
             })

@@ -63,7 +63,7 @@ impl Stat {
             trend_inverse: false,
             trend_label: None,
             loading: Closure::value(false),
-            loading_label: Closure::value("Loading".to_string()),
+            loading_label: crate::i18n::msg("sdui-loading"),
             chart: Vec::new(),
             url: None,
         }
@@ -252,7 +252,7 @@ impl Stat {
         if let Some(trend) = trend {
             let label = match &self.trend_label {
                 Some(label) => label.get(context),
-                None => trend.default_label().to_string(),
+                None => trend.default_label(context),
             };
             row = row.child(
                 HtmlSpan::new()

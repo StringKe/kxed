@@ -51,7 +51,7 @@ pub struct Modal {
 
 impl Default for Modal {
     fn default() -> Self {
-        Self::make("Confirm action")
+        Self::make(crate::i18n::msg("sdui-modal-heading"))
     }
 }
 
@@ -62,9 +62,9 @@ impl Modal {
             description: None,
             icon: None,
             schema: Schema::new().into_schema(),
-            submit_label: Closure::value("Confirm".to_string()),
-            cancel_label: Closure::value("Cancel".to_string()),
-            close_label: Closure::value("Close".to_string()),
+            submit_label: crate::i18n::msg("sdui-confirm"),
+            cancel_label: crate::i18n::msg("sdui-cancel"),
+            close_label: crate::i18n::msg("sdui-close"),
             color: Closure::value(Color::Primary),
             close_on_escape: Closure::value(true),
             closable: Closure::value(true),

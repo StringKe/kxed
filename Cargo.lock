@@ -2879,6 +2879,7 @@ name = "kxed-livecell-sdui"
 version = "0.1.0"
 dependencies = [
  "ammonia",
+ "fluent-syntax",
  "form_urlencoded",
  "futures-util",
  "kxed-livecell",

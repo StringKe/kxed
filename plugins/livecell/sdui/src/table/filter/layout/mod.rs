@@ -43,16 +43,16 @@ pub struct FilterTexts {
 
 impl Default for FilterTexts {
     fn default() -> Self {
-        let text = |value: &str| Closure::value(value.to_string());
+        let text = crate::i18n::msg;
         Self {
-            label: text("Filters"),
-            clear_all: text("Clear filters"),
-            clear: text("Clear"),
-            submit: text("Search"),
-            reset: text("Reset"),
-            apply: text("Apply"),
-            expand: text("Expand"),
-            collapse: text("Collapse"),
+            label: text("sdui-filters"),
+            clear_all: text("sdui-filters-clear"),
+            clear: text("sdui-clear"),
+            submit: text("sdui-search"),
+            reset: text("sdui-filters-reset"),
+            apply: text("sdui-filters-apply"),
+            expand: text("sdui-expand"),
+            collapse: text("sdui-collapse"),
         }
     }
 }

@@ -39,10 +39,10 @@ impl TreeSelect {
             state: state.clone(),
             strategy: ShowChecked::default(),
             searchable: Closure::value(false),
-            search_placeholder: Closure::value("Search".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
             show_line: Closure::value(false),
-            empty_message: Closure::value("No items".to_string()),
-            no_match_message: Closure::value("No matching items".to_string()),
+            empty_message: crate::i18n::msg("sdui-no-items"),
+            no_match_message: crate::i18n::msg("sdui-no-matching-items"),
         }
     }
 
@@ -192,7 +192,7 @@ impl TreeSelect {
                 .field
                 .placeholder
                 .as_ref()
-                .map_or_else(|| "Select".to_string(), |text| text.get(ctx));
+                .map_or_else(|| ctx.sdui("sdui-select"), |text| text.get(ctx));
             return trigger
                 .child(
                     HtmlSpan::new()
@@ -223,7 +223,13 @@ impl TreeSelect {
                     HtmlSpan::new()
                         .class(ElementKind::TREE_SELECT_REMOVE.default_classes())
                         .role("button")
-                        .aria("label", format!("Remove {label}"))
+                        .aria(
+                            "label",
+                            ctx.sdui_with(
+                                "sdui-remove-item",
+                                &[("item", label.to_string().into())],
+                            ),
+                        )
                         .data("livecell-click", self.state.action(operation))
                         .data("livecell-params", params)
                         .child(Html::text("×")),

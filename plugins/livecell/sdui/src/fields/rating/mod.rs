@@ -182,7 +182,7 @@ fn clear(prepared: &crate::schema::PreparedField<'_>, checked: bool) -> Html {
         .child(
             HtmlSpan::new()
                 .class("kxed-sr-only")
-                .child(Html::text("Clear rating")),
+                .child(Html::text(&prepared.ctx().sdui("sdui-rating-clear"))),
         );
     Html::fragment([input.to_html(), label.to_html()])
 }

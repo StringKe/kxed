@@ -33,13 +33,13 @@ impl GlobalSearch {
     pub fn make(state: &GlobalSearchState) -> Self {
         Self {
             state: state.clone(),
-            label: Closure::value("Search".to_string()),
-            placeholder: Closure::value("Search".to_string()),
+            label: crate::i18n::msg("sdui-search"),
+            placeholder: crate::i18n::msg("sdui-search"),
             debounce: DEFAULT_SEARCH_DEBOUNCE,
             autofocus: false,
-            loading_message: Closure::value("Searching".to_string()),
-            empty_message: Closure::value("No results".to_string()),
-            hint_message: Closure::value("Keep typing to search".to_string()),
+            loading_message: crate::i18n::msg("sdui-search-loading"),
+            empty_message: crate::i18n::msg("sdui-search-empty"),
+            hint_message: crate::i18n::msg("sdui-search-hint"),
             extra_classes: Vec::new(),
             assets: account_assets(),
         }

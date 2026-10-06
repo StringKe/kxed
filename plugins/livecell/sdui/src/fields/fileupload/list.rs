@@ -69,7 +69,9 @@ impl FileList {
         for (index, entry) in entries.iter().enumerate() {
             list = list.child(match entry {
                 FileEntry::Accepted(file) => self.item(ctx, file, index, entries.len()),
-                FileEntry::Rejected { name, reason } => self.rejected(name, reason, index),
+                FileEntry::Rejected { name, reason } => {
+                    self.rejected(name, &ctx.sdui(reason), index)
+                }
             });
         }
         list.to_html()

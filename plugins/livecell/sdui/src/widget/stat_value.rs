@@ -29,12 +29,12 @@ impl StatTrend {
     }
 
     /// 方向由 CSS 画成三角，读屏软件读这段文字。
-    pub(super) const fn default_label(self) -> &'static str {
-        match self {
-            Self::Up => "Up",
-            Self::Down => "Down",
-            Self::Flat => "No change",
-        }
+    pub(super) fn default_label(self, ctx: &ClosureCtx<'_>) -> String {
+        ctx.sdui(match self {
+            Self::Up => "sdui-stat-trend-up",
+            Self::Down => "sdui-stat-trend-down",
+            Self::Flat => "sdui-stat-trend-flat",
+        })
     }
 }
 

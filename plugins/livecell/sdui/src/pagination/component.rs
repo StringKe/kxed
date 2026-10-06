@@ -2,10 +2,11 @@
 
 use super::render;
 use super::state::PaginationState;
+use crate::i18n::msg;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
 };
-use crate::{Assets, Html};
+use crate::{Assets, Html, MessageArg};
 use serde_json::Value;
 
 /// 两侧保留页数的上限。页码序列的长度随它线性增长，上限让单次渲染的 DOM 规模有界。
@@ -44,23 +45,26 @@ pub struct PaginationTexts {
 
 impl Default for PaginationTexts {
     fn default() -> Self {
-        let text = |value: &str| Closure::value(value.to_string());
         Self {
-            label: text("Pagination"),
-            first: text("First page"),
-            previous: text("Previous page"),
-            next: text("Next page"),
-            last: text("Last page"),
-            page: text("Page"),
-            per_page: text("Per page"),
-            per_page_unit: text("/ page"),
+            label: msg("sdui-pagination"),
+            first: msg("sdui-pagination-first"),
+            previous: msg("sdui-pagination-previous"),
+            next: msg("sdui-pagination-next"),
+            last: msg("sdui-pagination-last"),
+            page: msg("sdui-pagination-page"),
+            per_page: msg("sdui-per-page"),
+            per_page_unit: msg("sdui-pagination-per-page-unit"),
             total: Closure::new(|ctx: &ClosureCtx<'_>| {
-                let number = |key: &str| ctx.get(key).and_then(Value::as_u64).unwrap_or(0);
-                format!(
-                    "{}-{} of {}",
-                    number("start"),
-                    number("end"),
-                    number("total")
+                let number = |key: &str| {
+                    MessageArg::Number(ctx.get(key).and_then(Value::as_u64).unwrap_or(0) as f64)
+                };
+                ctx.sdui_with(
+                    "sdui-pagination-total",
+                    &[
+                        ("start", number("start")),
+                        ("end", number("end")),
+                        ("total", number("total")),
+                    ],
                 )
             }),
         }

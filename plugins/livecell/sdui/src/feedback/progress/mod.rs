@@ -83,7 +83,7 @@ impl Progress {
         Self {
             kind: ProgressKind::Line,
             percent: percent.into_closure(),
-            label: Closure::value("Progress".to_string()),
+            label: crate::i18n::msg("sdui-progress"),
             status: None,
             color: None,
             format: None,

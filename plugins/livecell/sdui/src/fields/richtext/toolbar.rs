@@ -2,7 +2,7 @@
 //! 并在链接按钮出现时带出 Trix 的 href 对话框，否则点击链接按钮无处输入 URL。
 
 use super::tool::{RichTextTool, RichTextToolGroup};
-use crate::schema::ElementKind;
+use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlElement, HtmlInput, HtmlSpan, ToHtml};
 
 /// 渲染工具栏需要的已求值配置，闭包求值留在 `RichText::render_with_context`。
@@ -14,6 +14,7 @@ pub(super) struct Toolbar<'a> {
     pub unlink_label: String,
     pub url_label: String,
     pub url_placeholder: String,
+    pub ctx: &'a ClosureCtx<'a>,
 }
 
 pub(super) fn render(toolbar: &Toolbar<'_>) -> Html {
@@ -41,36 +42,33 @@ fn button_row(toolbar: &Toolbar<'_>) -> Html {
         if group == RichTextToolGroup::History && rendered > 0 {
             row = row.child(HtmlSpan::new().class("trix-button-group-spacer"));
         }
-        row = row.child(button_group(
-            group,
-            &toolbar.tools[index..end],
-            toolbar.disabled,
-        ));
+        row = row.child(button_group(group, &toolbar.tools[index..end], toolbar));
         rendered += 1;
         index = end;
     }
     row.to_html()
 }
 
-fn button_group(group: RichTextToolGroup, tools: &[RichTextTool], disabled: bool) -> Html {
+fn button_group(group: RichTextToolGroup, tools: &[RichTextTool], toolbar: &Toolbar<'_>) -> Html {
     HtmlSpan::new()
         .class("trix-button-group")
         .data("trix-button-group", group.slug())
-        .children(tools.iter().map(|tool| button(*tool, disabled)))
+        .children(tools.iter().map(|tool| button(*tool, toolbar)))
         .to_html()
 }
 
 /// `tabindex="-1"` 沿用 Trix 默认工具栏：按钮不进 Tab 序，键盘操作走 `data-trix-key`
 /// 声明的快捷键，Tab 因此从 label 直接落到编辑区而不是穿过十几个按钮。
-fn button(tool: RichTextTool, disabled: bool) -> Html {
+fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
     let spec = tool.spec();
+    let label = toolbar.ctx.sdui(tool.label_key());
     let mut button = HtmlButton::new()
         .r#type("button")
         .class(ElementKind::RICH_TEXT_BUTTON.default_classes())
         .tabindex(-1)
-        .title(tool.label())
-        .aria("label", tool.label())
-        .child(Html::text(tool.symbol()));
+        .title(&label)
+        .aria("label", &label)
+        .child(Html::text(&toolbar.ctx.sdui(tool.symbol_key())));
     if let Some(attribute) = spec.attribute {
         button = button.data("trix-attribute", attribute);
     }
@@ -80,7 +78,7 @@ fn button(tool: RichTextTool, disabled: bool) -> Html {
     if let Some(key) = spec.key {
         button = button.data("trix-key", key);
     }
-    if disabled {
+    if toolbar.disabled {
         button = button.disabled();
     }
     button.to_html()

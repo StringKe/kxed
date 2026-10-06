@@ -54,7 +54,7 @@ impl Repeater {
                         .child(
                             HtmlSpan::new()
                                 .class("kxed-sr-only")
-                                .child(Html::text("Actions")),
+                                .child(Html::text(&ctx.sdui("sdui-actions"))),
                         ),
                 ),
             )
@@ -94,7 +94,7 @@ impl Repeater {
             .child(
                 HtmlTd::new().child(
                     self.item_actions(prepared, ctx, index, key, rendered, plan)
-                        .render(plan, ElementKind::REPEATER_ACTIONS),
+                        .render(plan, ElementKind::REPEATER_ACTIONS, ctx),
                 ),
             )
             .to_html()

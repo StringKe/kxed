@@ -136,7 +136,7 @@ impl Field {
             slots: FieldSlots::default(),
             column_span: ColumnSpan::default(),
             copyable: Closure::value(false),
-            copy_label: Closure::value("Copy".to_string()),
+            copy_label: crate::i18n::msg("sdui-copy"),
             nested: None,
         }
     }

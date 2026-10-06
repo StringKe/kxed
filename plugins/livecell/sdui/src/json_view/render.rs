@@ -12,8 +12,10 @@ use crate::{
 };
 use serde_json::Value;
 
-/// 渲染一棵只读 JSON 树。它不依赖求值上下文，infolist entry、表格列与自定义组件都直接调用它。
+/// 渲染一棵只读 JSON 树。它不依赖求值上下文，infolist entry、表格列与自定义组件都直接调用它；
+/// 未设置的文案按英文补齐。
 pub fn render_json(value: &Value, view: &JsonView) -> Html {
+    let view = &view.localized(&crate::ClosureCtx::empty());
     let mut walker = Walker {
         view,
         nodes: 0,
@@ -23,14 +25,14 @@ pub fn render_json(value: &Value, view: &JsonView) -> Html {
     let mut container = HtmlDiv::new()
         .class(JSON_VIEW.default_classes())
         .role("group")
-        .aria("label", &view.label)
+        .aria("label", shown(&view.label))
         .child(HtmlUl::new().class(JSON_TREE.default_classes()).child(root));
     if walker.truncated {
         container = container.child(
             HtmlP::new()
                 .class(JSON_NOTE.default_classes())
                 .data("json-truncated", "true")
-                .child(Html::text(&view.truncated_label)),
+                .child(Html::text(shown(&view.truncated_label))),
         );
     }
     container.to_html().style(json_style())
@@ -111,7 +113,7 @@ impl Walker<'_> {
             return Html::fragment([
                 key,
                 meta,
-                self.note(&format!("+{len} {}", self.view.more_label)),
+                self.note(&format!("+{len} {}", shown(&self.view.more_label))),
             ]);
         }
         let mut list = HtmlUl::new().class(JSON_TREE.default_classes());
@@ -132,7 +134,11 @@ impl Walker<'_> {
             list = list.child(
                 HtmlLi::new()
                     .class(JSON_NODE.default_classes())
-                    .child(self.note(&format!("+{} {}", len - written, self.view.more_label))),
+                    .child(self.note(&format!(
+                        "+{} {}",
+                        len - written,
+                        shown(&self.view.more_label)
+                    ))),
             );
         }
         let mut details = HtmlDetails::new();
@@ -151,7 +157,8 @@ impl Walker<'_> {
                 let count = text.chars().count();
                 let shown = serde_json::to_string(&truncate(text, self.view.max_string))
                     .expect("string serializes");
-                let note = (count > self.view.max_string).then(|| format!("({count} chars)"));
+                let note = (count > self.view.max_string)
+                    .then(|| format!("({count} {})", self::shown(&self.view.chars_label)));
                 ("string", shown, note)
             }
             Value::Number(number) => ("number", number.to_string(), None),
@@ -181,8 +188,12 @@ impl Walker<'_> {
             .r#type("button")
             .class(JSON_COPY.default_classes())
             .data("livecell-copy", path)
-            .aria("label", format!("{} {path}", self.view.copy_label))
-            .child(Html::text(&self.view.copy_label))
+            .aria("label", format!("{} {path}", shown(&self.view.copy_label)))
+            .child(Html::text(shown(&self.view.copy_label)))
             .to_html()
     }
+}
+
+fn shown(label: &Option<String>) -> &str {
+    label.as_deref().unwrap_or_default()
 }

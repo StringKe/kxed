@@ -122,11 +122,10 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
 /// 固定列只有在确实被内容压住的那一侧才显示阴影。
 fn scroll_region(frame: &Frame<'_>) -> Html {
     let view = &frame.table.view;
-    let label = frame
-        .table
-        .caption
-        .as_ref()
-        .map_or_else(|| "Table".to_owned(), |caption| caption.get(&frame.ctx));
+    let label = frame.table.caption.as_ref().map_or_else(
+        || frame.ctx.sdui("sdui-table"),
+        |caption| caption.get(&frame.ctx),
+    );
     let mut region = HtmlDiv::new()
         .class("kxed-table-scroll")
         .role("region")

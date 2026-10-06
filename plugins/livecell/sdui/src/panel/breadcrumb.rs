@@ -115,7 +115,7 @@ impl Breadcrumb {
         let label = self
             .label
             .as_ref()
-            .map_or_else(|| "Breadcrumb".to_string(), |label| label.get(ctx));
+            .map_or_else(|| ctx.sdui("sdui-breadcrumb"), |label| label.get(ctx));
         HtmlNav::new()
             .aria("label", label)
             .child(

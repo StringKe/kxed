@@ -26,10 +26,10 @@ pub struct LoginForm {
 impl LoginForm {
     pub fn make() -> Self {
         Self {
-            username_label: Closure::value("Username".to_string()),
+            username_label: crate::i18n::msg("sdui-login-username"),
             username_placeholder: None,
-            password_label: Closure::value("Password".to_string()),
-            remember_label: Closure::value("Remember me".to_string()),
+            password_label: crate::i18n::msg("sdui-login-password"),
+            remember_label: crate::i18n::msg("sdui-login-remember"),
             remember: true,
             revealable: false,
             username_rules: Vec::new(),

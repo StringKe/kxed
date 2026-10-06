@@ -64,7 +64,7 @@ impl CheckboxList {
             values: Vec::new(),
             options: Vec::new(),
             searchable: Closure::value(false),
-            search_placeholder: Closure::value("Search".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
             grid: OptionGrid::default(),
         }
     }

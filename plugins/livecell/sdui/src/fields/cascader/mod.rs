@@ -57,7 +57,7 @@ impl Source {
     fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let multiple = self.multiple.get(ctx);
         let Some(paths) = tree::parse_value(value, multiple) else {
-            return Err("The :attribute field must be an option path.".to_string());
+            return Err(ctx.sdui("sdui-rule-option-path"));
         };
         if paths.is_empty() {
             return Ok(());
@@ -73,9 +73,9 @@ impl Source {
                 }),
             };
             if !valid {
-                return Err(format!(
-                    "The :attribute path {} is not a valid option.",
-                    path.join(" / ")
+                return Err(ctx.sdui_with(
+                    "sdui-rule-invalid-path",
+                    &[("path", path.join(" / ").into())],
                 ));
             }
         }

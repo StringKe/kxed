@@ -94,3 +94,9 @@ ctx_fn_into_closure!(Html);
 ctx_fn_into_closure!(Value);
 ctx_fn_into_closure!(Vec<Value>);
 ctx_fn_into_closure!(Vec<String>);
+
+impl IntoClosure<String> for crate::Text {
+    fn into_closure(self) -> Closure<String> {
+        Closure::new(move |ctx| ctx.text(&self))
+    }
+}

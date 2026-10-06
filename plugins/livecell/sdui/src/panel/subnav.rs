@@ -54,7 +54,7 @@ impl SubNavigation {
         let label = self
             .label
             .as_ref()
-            .map_or_else(|| "Section".to_string(), |label| label.get(ctx));
+            .map_or_else(|| ctx.sdui("sdui-subnav"), |label| label.get(ctx));
         HtmlNav::new()
             .class(ElementKind::SUB_NAVIGATION.default_classes())
             .aria("label", label)

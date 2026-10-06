@@ -57,8 +57,8 @@ impl PinInputType {
 
     fn message(self) -> &'static str {
         match self {
-            Self::Number => "The :attribute field must only contain digits.",
-            Self::Alphanumeric => "The :attribute field must only contain letters and numbers.",
+            Self::Number => "sdui-rule-digits",
+            Self::Alphanumeric => "sdui-rule-alpha-num",
         }
     }
 }
@@ -84,7 +84,7 @@ impl PinInput {
             input_type: PinInputType::Number,
             masked: false,
             one_time_code: Closure::value(true),
-            cell_label: Closure::value("Character {index} of {length}".to_string()),
+            cell_label: crate::i18n::msg("sdui-pin-cell"),
         };
         pin.sync_rules();
         pin
@@ -200,23 +200,26 @@ impl PinInput {
         let length = self.length;
         self.field
             .rules
-            .push(Rule::custom_with_key(LENGTH_RULE, move |value, _| {
+            .push(Rule::custom_with_key(LENGTH_RULE, move |value, ctx| {
                 let text = scalar_text(value).unwrap_or_default();
                 if is_blank(value) || (!text.is_empty() && text.chars().count() == length) {
                     return Ok(());
                 }
-                Err(format!("The :attribute field must be {length} characters."))
+                Err(ctx.sdui_with(
+                    "sdui-rule-size-length",
+                    &[("size", length.to_string().into())],
+                ))
             }));
         let input_type = self.input_type;
         self.field
             .rules
-            .push(Rule::custom_with_key(CHARSET_RULE, move |value, _| {
+            .push(Rule::custom_with_key(CHARSET_RULE, move |value, ctx| {
                 let accepted = scalar_text(value)
                     .is_some_and(|text| text.chars().all(|c| input_type.accepts(c)));
                 if is_blank(value) || accepted {
                     return Ok(());
                 }
-                Err(input_type.message().to_string())
+                Err(ctx.sdui(input_type.message()))
             }));
     }
 }

@@ -37,10 +37,10 @@ impl Popconfirm {
             key: None,
             arguments: Closure::value(Vec::new()),
             metadata: Closure::value(Value::Object(Default::default())),
-            title: Closure::value("Are you sure?".to_string()),
+            title: crate::i18n::msg("sdui-popconfirm-title"),
             description: None,
-            confirm_label: Closure::value("Confirm".to_string()),
-            cancel_label: Closure::value("Cancel".to_string()),
+            confirm_label: crate::i18n::msg("sdui-confirm"),
+            cancel_label: crate::i18n::msg("sdui-cancel"),
             confirm_color: Closure::value(Color::Danger),
             placement: OverlayPlacement::Top,
         }

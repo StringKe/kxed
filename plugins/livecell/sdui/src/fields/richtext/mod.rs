@@ -43,9 +43,9 @@ impl RichText {
             field,
             value: Closure::value(String::new()),
             tools: RichTextTool::DEFAULT.to_vec(),
-            link_label: Closure::value("Link".to_string()),
-            unlink_label: Closure::value("Unlink".to_string()),
-            url_label: Closure::value("URL".to_string()),
+            link_label: crate::i18n::msg("sdui-richtext-link"),
+            unlink_label: crate::i18n::msg("sdui-richtext-unlink"),
+            url_label: crate::i18n::msg("sdui-richtext-url"),
             url_placeholder: Closure::value("https://".to_string()),
         }
     }
@@ -104,6 +104,7 @@ impl RichText {
             unlink_label: self.unlink_label.get(&ctx),
             url_label: self.url_label.get(&ctx),
             url_placeholder: self.url_placeholder.get(&ctx),
+            ctx: &ctx,
         };
         let control = HtmlDiv::new()
             .class(ElementKind::RICH_TEXT_EDITOR.default_classes())

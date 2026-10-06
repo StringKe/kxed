@@ -95,15 +95,18 @@ impl TenantSwitcher {
         let label = tenants
             .iter()
             .find(|tenant| tenant.is_current())
-            .map_or_else(|| "Tenant".to_string(), |tenant| tenant.name().to_string());
-        let mut chrome = ActionChrome::new(label);
+            .map(|tenant| tenant.name().to_string());
+        let mut chrome = match label {
+            Some(label) => ActionChrome::new(label),
+            None => ActionChrome::new(crate::i18n::msg("sdui-tenant")),
+        };
         chrome.assets = account_assets();
         Self {
             chrome,
             tenants,
             url: TenantUrl::Template(DEFAULT_TENANT_TEMPLATE.to_string()),
             heading: None,
-            empty_label: Closure::value("No tenants".to_string()),
+            empty_label: crate::i18n::msg("sdui-tenant-empty"),
             key: None,
             alignment: ActionGroupAlignment::default(),
         }

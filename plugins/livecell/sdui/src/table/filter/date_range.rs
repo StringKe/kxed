@@ -18,8 +18,8 @@ impl DateRangeFilter {
         Self {
             key: key.into(),
             label: None,
-            from_label: Closure::value("From".to_string()),
-            to_label: Closure::value("To".to_string()),
+            from_label: crate::i18n::msg("sdui-date-from"),
+            to_label: crate::i18n::msg("sdui-date-to"),
             input_type: Closure::value("date".to_string()),
         }
     }

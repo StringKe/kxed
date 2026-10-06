@@ -5,17 +5,16 @@ use super::menu::UserMenu;
 use super::tenant::{TenantChoice, TenantSwitcher};
 use crate::{ViewerProfile, ViewerTenant};
 
-/// 资料里没有显示名时触发器上的兜底文字，调用方用 `UserMenu::label` 覆盖。
-pub const DEFAULT_ACCOUNT_LABEL: &str = "Account";
+/// 资料里没有显示名时触发器上兜底文字的目录 key，调用方用 `UserMenu::label` 覆盖。
+pub const DEFAULT_ACCOUNT_LABEL: &str = "sdui-account";
 
 impl UserMenu {
     /// 按 viewer 资料建用户菜单：显示名、头像与角色一次填齐，动作与链接另行追加。
     pub fn from_profile(profile: &ViewerProfile) -> Self {
-        let name = profile
-            .display_name
-            .clone()
-            .unwrap_or_else(|| DEFAULT_ACCOUNT_LABEL.to_string());
-        let mut menu = Self::make(name);
+        let mut menu = match profile.display_name.clone() {
+            Some(name) => Self::make(name),
+            None => Self::make(crate::i18n::msg(DEFAULT_ACCOUNT_LABEL)),
+        };
         if let Some(avatar) = profile.avatar_url.as_deref() {
             menu = menu.avatar(avatar.to_string());
         }

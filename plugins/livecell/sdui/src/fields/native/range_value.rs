@@ -66,22 +66,21 @@ fn endpoint(text: &str) -> Option<Option<String>> {
 }
 
 /// 区间规则：形状合法、两端同时填写、开始不晚于结束。空值放行，必填交给 `required`。
-pub(super) fn check_shape(value: Option<&Value>) -> Result<(), String> {
+/// 失败时返回文案目录 key。
+pub(super) fn check_shape(value: Option<&Value>) -> Result<(), &'static str> {
     let range = match value {
         None | Some(Value::Null) => return Ok(()),
         Some(Value::String(text)) => DateRange::parse(text),
         Some(_) => None,
     };
     let Some(range) = range else {
-        return Err("The :attribute field is not a valid date range.".to_string());
+        return Err("sdui-rule-date-range");
     };
     match (&range.start, &range.end) {
         (None, None) => Ok(()),
-        (Some(start), Some(end)) if start > end => {
-            Err("The :attribute start date must not be after the end date.".to_string())
-        }
+        (Some(start), Some(end)) if start > end => Err("sdui-rule-date-order"),
         (Some(_), Some(_)) => Ok(()),
-        _ => Err("The :attribute field requires both a start and an end date.".to_string()),
+        _ => Err("sdui-rule-date-both"),
     }
 }
 

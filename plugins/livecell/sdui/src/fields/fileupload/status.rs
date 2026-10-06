@@ -1,9 +1,9 @@
 //! 上传进度条。上传结果由 runtime 写回字段：默认整体替换，追加模式经 `$field.append`
 //! 由服务端接在合并视图里的已有列表之后。
 
-use crate::{Html, HtmlDiv, HtmlProgress, HtmlSpan, ToHtml};
+use crate::{ClosureCtx, Html, HtmlDiv, HtmlProgress, HtmlSpan, ToHtml};
 
-pub(super) fn progress(target: &str) -> Html {
+pub(super) fn progress(target: &str, ctx: &ClosureCtx<'_>) -> Html {
     let options = serde_json::json!({ "field": target });
     HtmlDiv::new()
         .class("kxed-upload-progress")
@@ -32,7 +32,7 @@ pub(super) fn progress(target: &str) -> Html {
                 .class("kxed-upload-error")
                 .attr("x-show", "failed")
                 .role("alert")
-                .child(Html::text("Upload failed")),
+                .child(Html::text(&ctx.sdui("sdui-upload-failed"))),
         )
         .to_html()
 }

@@ -50,7 +50,7 @@ impl SemiCircleProgress {
     pub fn make(value: impl IntoClosure<f64>) -> Self {
         Self {
             value: value.into_closure(),
-            label: Closure::value("Progress".to_string()),
+            label: crate::i18n::msg("sdui-progress"),
             text: None,
             label_position: SemiCircleLabelPosition::Bottom,
             orientation: SemiCircleOrientation::Up,

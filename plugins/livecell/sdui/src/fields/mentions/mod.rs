@@ -103,9 +103,9 @@ impl Mentions {
             options_resolver: None,
             limit: Closure::value(8),
             loading: Closure::value(false),
-            loading_message: Closure::value("Loading".to_string()),
-            empty_message: Closure::value("No matches".to_string()),
-            list_label: Closure::value("Mentions".to_string()),
+            loading_message: crate::i18n::msg("sdui-loading"),
+            empty_message: crate::i18n::msg("sdui-mentions-empty"),
+            list_label: crate::i18n::msg("sdui-mentions"),
             size: None,
         }
     }

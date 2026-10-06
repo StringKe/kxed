@@ -52,13 +52,12 @@ impl StatusView {
             empty: SchemaNode::component(EmptyState::make()),
             error: None,
             retry: None,
-            retry_label: Closure::value("Retry".to_string()),
+            retry_label: crate::i18n::msg("sdui-retry"),
             forbidden: SchemaNode::component(
-                ResultView::forbidden()
-                    .subtitle("You do not have permission to view this content."),
+                ResultView::forbidden().subtitle(crate::i18n::msg("sdui-status-forbidden")),
             ),
             not_found: SchemaNode::component(
-                ResultView::not_found().subtitle("The content you are looking for does not exist."),
+                ResultView::not_found().subtitle(crate::i18n::msg("sdui-status-not-found")),
             ),
         }
     }
@@ -113,7 +112,7 @@ impl StatusView {
 
     fn default_error(&self, message: String, context: &ClosureCtx<'_>) -> Html {
         let mut result = ResultView::make(ResultStatus::Error)
-            .title("Unable to load")
+            .title(context.sdui("sdui-status-error"))
             .subtitle(message);
         if let Some(action) = &self.retry {
             let retry = Button::make(self.retry_label.get(context)).action(action.get(context));

@@ -12,6 +12,7 @@ mod tests;
 pub use state::{ListPaging, ListState, KEY_MORE, LIST_FIELD_ROOT, MAX_MORE_PAGES};
 
 use crate::action_bar::{ActionBarPosition, ActionBarTexts};
+use crate::i18n::msg;
 use crate::layouts::GridColumns;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema,
@@ -62,22 +63,21 @@ pub struct ListTexts {
 
 impl Default for ListTexts {
     fn default() -> Self {
-        let text = |value: &str| Closure::value(value.to_string());
         Self {
-            loading: text("Loading"),
-            empty: text("No records"),
+            loading: msg("sdui-loading"),
+            empty: msg("sdui-no-records"),
             empty_description: None,
-            error: text("The list could not be loaded"),
-            retry: text("Retry"),
-            denied: text("You do not have permission to view this list"),
-            select_item: text("Select"),
-            select_all: text("Select all"),
-            clear_selection: text("Clear selection"),
-            selected_count: text("selected"),
-            pagination: text("Pagination"),
-            previous: text("Previous"),
-            next: text("Next"),
-            more: text("Load more"),
+            error: msg("sdui-list-error"),
+            retry: msg("sdui-retry"),
+            denied: msg("sdui-list-denied"),
+            select_item: msg("sdui-select"),
+            select_all: msg("sdui-select-all"),
+            clear_selection: msg("sdui-clear-selection"),
+            selected_count: msg("sdui-list-selected"),
+            pagination: msg("sdui-pagination"),
+            previous: msg("sdui-previous"),
+            next: msg("sdui-next"),
+            more: msg("sdui-load-more"),
         }
     }
 }

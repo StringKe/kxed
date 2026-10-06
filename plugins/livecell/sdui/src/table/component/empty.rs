@@ -15,7 +15,7 @@ pub(crate) struct TableEmpty {
 impl TableEmpty {
     pub(super) fn new() -> Self {
         Self {
-            message: Closure::value("No records".to_string()),
+            message: crate::i18n::msg("sdui-no-records"),
             heading: None,
             description: None,
             icon: None,
@@ -41,9 +41,9 @@ pub(crate) struct TablePagination {
 impl TablePagination {
     pub(super) fn new() -> Self {
         Self {
-            previous_label: Closure::value("Previous".to_string()),
-            next_label: Closure::value("Next".to_string()),
-            label: Closure::value("Pagination".to_string()),
+            previous_label: crate::i18n::msg("sdui-previous"),
+            next_label: crate::i18n::msg("sdui-next"),
+            label: crate::i18n::msg("sdui-pagination"),
         }
     }
 }

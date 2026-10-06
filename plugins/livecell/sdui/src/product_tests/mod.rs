@@ -1,3 +1,5 @@
+mod i18n;
+
 use crate::*;
 use std::collections::BTreeMap;
 

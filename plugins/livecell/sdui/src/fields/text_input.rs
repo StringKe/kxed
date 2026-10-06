@@ -161,7 +161,7 @@ impl TextInput {
             .collect::<Vec<_>>();
         if revealable {
             input = input.attr(":type", "reveal ? 'text' : 'password'");
-            prepared.set_suffix_if_absent(Closure::value(reveal_button()));
+            prepared.set_suffix_if_absent(Closure::new(reveal_button));
         }
         let mut control = input.to_html();
         if !datalist.is_empty() {
@@ -177,13 +177,13 @@ impl TextInput {
     }
 }
 
-fn reveal_button() -> Html {
+fn reveal_button(ctx: &crate::ClosureCtx<'_>) -> Html {
     HtmlButton::new()
         .r#type("button")
         .class(ElementKind::PASSWORD_REVEAL.default_classes())
         .attr("x-on:click", "reveal=!reveal")
         .attr(":aria-pressed", "reveal")
-        .child(Html::text("Show"))
+        .child(Html::text(&ctx.sdui("sdui-password-show")))
         .to_html()
 }
 

@@ -23,11 +23,9 @@ pub struct TotpDisable {
 impl TotpDisable {
     pub fn make() -> Self {
         Self {
-            password_label: Closure::value("Current password".to_string()),
-            code_label: Closure::value("Authentication code".to_string()),
-            requirement_message: Closure::value(
-                "Enter your current password or an authentication code.".to_string(),
-            ),
+            password_label: crate::i18n::msg("sdui-totp-current-password"),
+            code_label: crate::i18n::msg("sdui-authentication-code"),
+            requirement_message: crate::i18n::msg("sdui-totp-password-or-code"),
             helper_text: None,
             submit: None,
         }
@@ -109,7 +107,7 @@ fn either_required(other: &'static str) -> Rule {
             if has_text(value) || has_text(ctx.get(other)) {
                 return Ok(());
             }
-            Err("Enter your current password or a verification code.".to_string())
+            Err(ctx.sdui("sdui-totp-password-or-code"))
         },
     )
 }

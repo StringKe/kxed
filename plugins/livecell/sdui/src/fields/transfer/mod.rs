@@ -1,6 +1,7 @@
 //! Transfer 字段：源栏与目标栏两个列表，字段值是目标栏的 id 数组。每次移动都由浏览器插件按
 //! 渲染时的值算出完整新数组，经 `$field.select` 整组写回；服务端规则只接受数据源里存在的 id。
 
+mod items;
 mod render;
 mod source;
 #[cfg(test)]
@@ -47,11 +48,11 @@ impl Transfer {
             page_size: Closure::value(20),
             has_more: None,
             searchable: Closure::value(false),
-            search_placeholder: Closure::value("Search".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
             one_way: Closure::value(false),
             titles: [
-                Closure::value("Source".to_string()),
-                Closure::value("Target".to_string()),
+                crate::i18n::msg("sdui-transfer-source"),
+                crate::i18n::msg("sdui-transfer-target"),
             ],
             labels: render::Labels::default(),
             size: None,

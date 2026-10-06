@@ -26,4 +26,5 @@ pub(crate) fn closure_ctx<'a>(context: &RenderContext<'a>) -> ClosureCtx<'a> {
         ),
         _ => ClosureCtx::with_validation("", None, context.validation_errors()),
     }
+    .localized(*context)
 }

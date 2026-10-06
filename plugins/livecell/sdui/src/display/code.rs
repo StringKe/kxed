@@ -28,7 +28,7 @@ impl Code {
             block,
             language: None,
             copyable: false,
-            copy_label: Closure::value("Copy".to_string()),
+            copy_label: crate::i18n::msg("sdui-copy"),
         }
     }
 

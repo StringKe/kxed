@@ -69,7 +69,7 @@ impl PanelLayout {
                         .r#type("button")
                         .class("kxed-panel-sidebar-close")
                         .attr("x-on:click", "close()")
-                        .child(Html::text("Close navigation")),
+                        .child(Html::text(&ctx.sdui("sdui-panel-close-navigation"))),
                 );
         }
         let brand = self
@@ -108,7 +108,7 @@ impl PanelLayout {
             return Html::default();
         }
         let label = self.navigation_label.as_ref().map_or_else(
-            || crate::panel::navigation::DEFAULT_NAVIGATION_LABEL.to_string(),
+            || ctx.sdui(crate::panel::navigation::DEFAULT_NAVIGATION_LABEL),
             |label| label.get(ctx),
         );
         render_navigation(&self.navigation, ctx, &label)

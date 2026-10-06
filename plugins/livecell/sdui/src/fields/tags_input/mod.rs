@@ -37,7 +37,7 @@ impl TagsInput {
             max_tags: None,
             unique: false,
             clearable: Closure::value(false),
-            clear_label: Closure::value("Clear tags".to_string()),
+            clear_label: crate::i18n::msg("sdui-tags-clear"),
         }
     }
 
@@ -78,13 +78,11 @@ impl TagsInput {
         self.max_tags = Some(maximum);
         self.field
             .rules
-            .push(Rule::custom_with_key("max_tags", move |value, _| {
+            .push(Rule::custom_with_key("max_tags", move |value, ctx| {
                 if value.and_then(Value::as_array).map_or(0, Vec::len) <= maximum {
                     return Ok(());
                 }
-                Err(format!(
-                    "The :attribute field must not have more than {maximum} tags."
-                ))
+                Err(crate::i18n::count(ctx, "sdui-rule-max-tags", maximum))
             }));
         self
     }
@@ -95,7 +93,7 @@ impl TagsInput {
         if !self.unique {
             self.field
                 .rules
-                .push(Rule::custom_with_key("distinct_tags", |value, _| {
+                .push(Rule::custom_with_key("distinct_tags", |value, ctx| {
                     let tags: Vec<&str> = value
                         .and_then(Value::as_array)
                         .map(|items| {
@@ -113,7 +111,7 @@ impl TagsInput {
                     if distinct {
                         return Ok(());
                     }
-                    Err("The :attribute field must not contain duplicate tags.".to_string())
+                    Err(ctx.sdui("sdui-rule-distinct-tags"))
                 }));
         }
         self.unique = true;
@@ -170,9 +168,10 @@ impl TagsInput {
         }
         let list_id = format!("{}-suggestions", prepared.name);
         let target = ctx.item_path(&prepared.name);
+        let remove_label = ctx.sdui("sdui-remove-tag");
         let chips = tags
             .iter()
-            .map(|(index, value)| chip(&prepared.name, &target, *index, value));
+            .map(|(index, value)| chip(&prepared.name, &target, *index, value, &remove_label));
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
@@ -249,7 +248,7 @@ fn clear_button(target: &str, label: &str) -> Html {
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上
 /// 先删了前面的 tag，这个下标已经指向别的 tag。
-fn chip(name: &str, target: &str, index: usize, value: &str) -> Html {
+fn chip(name: &str, target: &str, index: usize, value: &str, remove_label: &str) -> Html {
     let params =
         serde_json::to_string(&[Value::from(target), Value::from(index), Value::from(value)])
             .expect("tag remove params serialize");
@@ -260,7 +259,7 @@ fn chip(name: &str, target: &str, index: usize, value: &str) -> Html {
         .child(
             HtmlButton::new()
                 .r#type("button")
-                .aria("label", "Remove tag")
+                .aria("label", remove_label)
                 .data("livecell-click", crate::FIELD_REMOVE)
                 .data("livecell-params", params)
                 .child(Html::text("×")),

@@ -1,6 +1,7 @@
 //! 工具栏按钮。按钮只声明插入什么标记与怎么插入，真正改写 textarea 的逻辑在 Alpine 作用域里。
 
 use super::alpine::insert_call;
+use crate::i18n::msg;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
 
@@ -78,34 +79,35 @@ impl MarkdownButton {
 
 impl MarkdownButton {
     pub fn bold() -> Self {
-        Self::wrap("B", "**", "**").title("Bold")
+        Self::wrap("B", "**", "**").title(msg("sdui-markdown-bold"))
     }
     pub fn italic() -> Self {
-        Self::wrap("I", "*", "*").title("Italic")
+        Self::wrap("I", "*", "*").title(msg("sdui-markdown-italic"))
     }
     pub fn strike() -> Self {
-        Self::wrap("S", "~~", "~~").title("Strikethrough")
+        Self::wrap("S", "~~", "~~").title(msg("sdui-markdown-strike"))
     }
     pub fn heading() -> Self {
-        Self::line("H", "## ").title("Heading")
+        Self::line("H", "## ").title(msg("sdui-markdown-heading"))
     }
     pub fn link() -> Self {
-        Self::wrap("Link", "[", "](https://)").title("Link")
+        Self::wrap(msg("sdui-markdown-link"), "[", "](https://)").title(msg("sdui-markdown-link"))
     }
     pub fn code() -> Self {
-        Self::wrap("Code", "`", "`").title("Inline code")
+        Self::wrap(msg("sdui-markdown-code-symbol"), "`", "`").title(msg("sdui-markdown-code"))
     }
     pub fn code_block() -> Self {
-        Self::block("Block", "```", "```").title("Code block")
+        Self::block(msg("sdui-markdown-code-block-symbol"), "```", "```")
+            .title(msg("sdui-markdown-code-block"))
     }
     pub fn bullet_list() -> Self {
-        Self::line("List", "- ").title("Bullet list")
+        Self::line(msg("sdui-markdown-bullet-symbol"), "- ").title(msg("sdui-markdown-bullet"))
     }
     pub fn ordered_list() -> Self {
-        Self::line("1.", "1. ").title("Numbered list")
+        Self::line("1.", "1. ").title(msg("sdui-markdown-number"))
     }
     pub fn blockquote() -> Self {
-        Self::line("Quote", "> ").title("Blockquote")
+        Self::line(msg("sdui-markdown-quote-symbol"), "> ").title(msg("sdui-markdown-quote"))
     }
 
     /// 默认工具栏，覆盖 FilamentPHP MarkdownEditor 里不依赖附件上传与 undo 栈的那一组按钮。

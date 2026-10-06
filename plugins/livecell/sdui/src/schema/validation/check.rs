@@ -5,125 +5,127 @@ use super::pattern;
 use super::{number_text, Rule, RuleKind, ALPHA_DASH_PATTERN, ALPHA_NUM_PATTERN, ALPHA_PATTERN};
 use crate::schema::ClosureCtx;
 use crate::value::{cell_text, truthy};
+use crate::MessageArg;
 use serde_json::Value;
 
 impl Rule {
     /// 判定本条规则。空值是否走到这里由 `applies_to_empty` 决定，本函数不再重复判空。
     pub fn check(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
         let text = cell_text(value);
+        let rule = |passed: bool, key: &str, args: &[(&str, MessageArg)]| {
+            ok_if(passed, || ctx.sdui_with(key, args))
+        };
+        let number = |value: f64| MessageArg::Text(number_text(value));
         match &self.kind {
-            RuleKind::Required => empty_guard(value, super::REQUIRED_MESSAGE),
+            RuleKind::Required => rule(!super::is_empty_value(value), super::REQUIRED_MESSAGE, &[]),
             RuleKind::RequiredIf { .. } | RuleKind::RequiredUnless { .. } => {
                 self.required_family(value, ctx)
             }
-            RuleKind::Accepted => ok_if(
+            RuleKind::Accepted => rule(
                 matches!(text.as_str(), "yes" | "on" | "1" | "true"),
-                "The :attribute field must be accepted.",
+                "sdui-rule-accepted",
+                &[],
             ),
-            RuleKind::Declined => ok_if(
+            RuleKind::Declined => rule(
                 matches!(text.as_str(), "no" | "off" | "0" | "false"),
-                "The :attribute field must be declined.",
+                "sdui-rule-declined",
+                &[],
             ),
-            RuleKind::MinLength(min) => ok_if(
+            RuleKind::MinLength(min) => rule(
                 length_of(value, &text) >= *min,
-                &format!("The :attribute field must be at least {min} characters."),
+                "sdui-rule-min-length",
+                &[("min", number(*min as f64))],
             ),
-            RuleKind::MaxLength(max) => ok_if(
+            RuleKind::MaxLength(max) => rule(
                 length_of(value, &text) <= *max,
-                &format!("The :attribute field must not be greater than {max} characters."),
+                "sdui-rule-max-length",
+                &[("max", number(*max as f64))],
             ),
-            RuleKind::Size(size) => self.check_size(value, &text, *size),
-            RuleKind::MinValue(min) => ok_if(
-                number_of(value, &text).is_some_and(|number| number >= *min),
-                &format!(
-                    "The :attribute field must be at least {}.",
-                    number_text(*min)
-                ),
+            RuleKind::Size(size) => self.check_size(value, &text, *size, ctx),
+            RuleKind::MinValue(min) => rule(
+                number_of(value, &text).is_some_and(|n| n >= *min),
+                "sdui-rule-min-value",
+                &[("min", number(*min))],
             ),
-            RuleKind::MaxValue(max) => ok_if(
-                number_of(value, &text).is_some_and(|number| number <= *max),
-                &format!(
-                    "The :attribute field must not be greater than {}.",
-                    number_text(*max)
-                ),
+            RuleKind::MaxValue(max) => rule(
+                number_of(value, &text).is_some_and(|n| n <= *max),
+                "sdui-rule-max-value",
+                &[("max", number(*max))],
             ),
-            RuleKind::Between(min, max) => ok_if(
-                number_of(value, &text).is_some_and(|number| number >= *min && number <= *max),
-                &format!(
-                    "The :attribute field must be between {} and {}.",
-                    number_text(*min),
-                    number_text(*max)
-                ),
+            RuleKind::Between(min, max) => rule(
+                number_of(value, &text).is_some_and(|n| n >= *min && n <= *max),
+                "sdui-rule-between",
+                &[("min", number(*min)), ("max", number(*max))],
             ),
-            RuleKind::MultipleOf(step) => ok_if(
+            RuleKind::MultipleOf(step) => rule(
                 is_multiple_of(number_of(value, &text), *step),
-                &format!(
-                    "The :attribute field must be a multiple of {}.",
-                    number_text(*step)
-                ),
+                "sdui-rule-multiple-of",
+                &[("step", number(*step))],
             ),
-            RuleKind::Email => ok_if(
-                is_email(&text),
-                "The :attribute field must be a valid email address.",
-            ),
-            RuleKind::Url => ok_if(is_url(&text), "The :attribute field must be a valid URL."),
+            RuleKind::Email => rule(is_email(&text), "sdui-rule-email", &[]),
+            RuleKind::Url => rule(is_url(&text), "sdui-rule-url", &[]),
             RuleKind::Pattern {
                 pattern,
                 description,
-            } => ok_if(
+            } => rule(
                 pattern::matches(pattern, &text),
-                &format!("The :attribute field format is invalid; expected {description}."),
+                "sdui-rule-pattern",
+                &[("description", described(description, ctx).into())],
             ),
-            RuleKind::Alpha => ok_if(
+            RuleKind::Alpha => rule(
                 pattern::matches(ALPHA_PATTERN, &text),
-                "The :attribute field must only contain letters.",
+                "sdui-rule-alpha",
+                &[],
             ),
-            RuleKind::AlphaNum => ok_if(
+            RuleKind::AlphaNum => rule(
                 pattern::matches(ALPHA_NUM_PATTERN, &text),
-                "The :attribute field must only contain letters and numbers.",
+                "sdui-rule-alpha-num",
+                &[],
             ),
-            RuleKind::AlphaDash => ok_if(
+            RuleKind::AlphaDash => rule(
                 pattern::matches(ALPHA_DASH_PATTERN, &text),
-                "The :attribute field must only contain letters, numbers, dashes, and underscores.",
+                "sdui-rule-alpha-dash",
+                &[],
             ),
-            RuleKind::Numeric => ok_if(
-                number_of(value, &text).is_some(),
-                "The :attribute field must be a number.",
-            ),
-            RuleKind::Integer => ok_if(
-                is_integer(value, &text),
-                "The :attribute field must be an integer.",
-            ),
-            RuleKind::StartsWith(prefix) => ok_if(
+            RuleKind::Numeric => rule(number_of(value, &text).is_some(), "sdui-rule-numeric", &[]),
+            RuleKind::Integer => rule(is_integer(value, &text), "sdui-rule-integer", &[]),
+            RuleKind::StartsWith(prefix) => rule(
                 text.starts_with(prefix.as_str()),
-                &format!("The :attribute field must start with {prefix}."),
+                "sdui-rule-starts-with",
+                &[("prefix", prefix.as_str().into())],
             ),
-            RuleKind::EndsWith(suffix) => ok_if(
+            RuleKind::EndsWith(suffix) => rule(
                 text.ends_with(suffix.as_str()),
-                &format!("The :attribute field must end with {suffix}."),
+                "sdui-rule-ends-with",
+                &[("suffix", suffix.as_str().into())],
             ),
-            RuleKind::In(values) => ok_if(
+            RuleKind::In(values) => rule(
                 values.iter().any(|allowed| allowed == &text),
-                "The selected :attribute is invalid.",
+                "sdui-rule-in",
+                &[],
             ),
-            RuleKind::NotIn(values) => ok_if(
+            RuleKind::NotIn(values) => rule(
                 !values.iter().any(|denied| denied == &text),
-                "The selected :attribute is invalid.",
+                "sdui-rule-in",
+                &[],
             ),
             RuleKind::Confirmed => {
                 let other = format!("{}_confirmation", ctx.name());
-                ok_if(
+                rule(
                     cell_text(ctx.get(&other)) == text,
-                    "The :attribute field confirmation does not match.",
+                    "sdui-rule-confirmed",
+                    &[],
                 )
             }
-            RuleKind::Same(other) => ok_if(
+            RuleKind::Same(other) => rule(
                 cell_text(ctx.get(other)) == text,
-                &format!("The :attribute field must match {other}."),
+                "sdui-rule-same",
+                &[("other", other.as_str().into())],
             ),
-            RuleKind::Different(other) => ok_if(
+            RuleKind::Different(other) => rule(
                 cell_text(ctx.get(other)) != text,
-                &format!("The :attribute field and {other} must be different."),
+                "sdui-rule-different",
+                &[("other", other.as_str().into())],
             ),
             RuleKind::Custom { check, .. } => check(value, ctx),
         }
@@ -133,50 +135,58 @@ impl Rule {
         if !self.requires_value(ctx) {
             return Ok(());
         }
-        let message = match &self.kind {
-            RuleKind::RequiredIf {
-                other,
-                value: expected,
-            } => format!(
-                "The :attribute field is required when {other} is {}.",
-                cell_text(Some(expected))
+        let (key, other, expected) = match &self.kind {
+            RuleKind::RequiredIf { other, value } => (
+                "sdui-rule-required-if",
+                other.as_str(),
+                cell_text(Some(value)),
             ),
-            RuleKind::RequiredUnless {
-                other,
-                value: expected,
-            } => format!(
-                "The :attribute field is required unless {other} is {}.",
-                cell_text(Some(expected))
+            RuleKind::RequiredUnless { other, value } => (
+                "sdui-rule-required-unless",
+                other.as_str(),
+                cell_text(Some(value)),
             ),
-            _ => super::REQUIRED_MESSAGE.to_string(),
+            _ => (super::REQUIRED_MESSAGE, "", String::new()),
         };
-        empty_guard(value, &message)
+        ok_if(!super::is_empty_value(value), || {
+            ctx.sdui_with(key, &[("other", other.into()), ("value", expected.into())])
+        })
     }
 
-    fn check_size(&self, value: Option<&Value>, text: &str, size: usize) -> Result<(), String> {
+    fn check_size(
+        &self,
+        value: Option<&Value>,
+        text: &str,
+        size: usize,
+        ctx: &ClosureCtx<'_>,
+    ) -> Result<(), String> {
+        let size_arg = [("size", MessageArg::Text(size.to_string()))];
         if let Some(number) = numeric_value(value) {
-            return ok_if(
-                number == size as f64,
-                &format!("The :attribute field must be {size}."),
-            );
+            return ok_if(number == size as f64, || {
+                ctx.sdui_with("sdui-rule-size-value", &size_arg)
+            });
         }
-        ok_if(
-            length_of(value, text) == size,
-            &format!("The :attribute field must be {size} characters."),
-        )
+        ok_if(length_of(value, text) == size, || {
+            ctx.sdui_with("sdui-rule-size-length", &size_arg)
+        })
     }
 }
 
-fn ok_if(passed: bool, message: &str) -> Result<(), String> {
+/// 内置组件的格式说明写成目录 key，应用自己给的说明原样使用。
+fn described(description: &str, ctx: &ClosureCtx<'_>) -> String {
+    if crate::i18n::builtin().defines(description) {
+        ctx.sdui(description)
+    } else {
+        description.to_string()
+    }
+}
+
+fn ok_if(passed: bool, message: impl FnOnce() -> String) -> Result<(), String> {
     if passed {
         Ok(())
     } else {
-        Err(message.to_string())
+        Err(message())
     }
-}
-
-fn empty_guard(value: Option<&Value>, message: &str) -> Result<(), String> {
-    ok_if(!super::is_empty_value(value), message)
 }
 
 fn length_of(value: Option<&Value>, text: &str) -> usize {

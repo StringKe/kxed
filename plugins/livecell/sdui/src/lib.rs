@@ -12,6 +12,7 @@ pub mod card;
 pub mod display;
 pub mod feedback;
 pub mod fields;
+pub mod i18n;
 pub mod infolist;
 pub mod json_view;
 pub mod layouts;

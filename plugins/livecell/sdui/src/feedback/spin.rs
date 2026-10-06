@@ -80,7 +80,7 @@ impl Spin {
     pub fn make() -> Self {
         Self {
             visibility: Visibility::Server(Closure::value(true)),
-            label: Closure::value("Loading".to_string()),
+            label: crate::i18n::msg("sdui-loading"),
             tip: None,
             size: Size::Medium,
             content: None,
@@ -183,7 +183,7 @@ impl LoadingOverlay {
     pub fn make() -> Self {
         Self {
             visibility: Visibility::Server(Closure::value(true)),
-            label: Closure::value("Loading".to_string()),
+            label: crate::i18n::msg("sdui-loading"),
             content: None,
         }
     }

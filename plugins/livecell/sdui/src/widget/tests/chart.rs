@@ -94,7 +94,10 @@ fn the_svg_shell_scales_with_the_card_and_names_itself_for_screen_readers() {
     assert!(markup.contains("<svg class=\"kxed-chart-svg\" role=\"img\" aria-label=\"Bar chart: Revenue\" preserveAspectRatio=\"xMidYMid meet\" viewBox=\"0 0 640 240\""));
     assert!(!markup.contains("width=\"640\""));
     assert!(!markup.contains("height=\"240\""));
-    assert_eq!(ChartKind::Doughnut.label(), "Doughnut chart");
+    assert_eq!(
+        ChartKind::Doughnut.label(&crate::ClosureCtx::empty()),
+        "Doughnut chart"
+    );
     assert_eq!(ChartWidget::make(ChartKind::Area).kind(), ChartKind::Area);
 }
 
@@ -213,7 +216,10 @@ fn every_chart_kind_draws_its_own_svg_element() {
 
         assert!(markup.contains("<svg "), "{kind:?} produced no figure");
         assert!(markup.contains(element), "{kind:?} is missing {element}");
-        assert!(markup.contains(&format!("aria-label=\"{}: Revenue\"", kind.label())));
+        assert!(markup.contains(&format!(
+            "aria-label=\"{}: Revenue\"",
+            kind.label(&crate::ClosureCtx::empty())
+        )));
     }
 }
 

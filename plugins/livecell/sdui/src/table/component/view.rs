@@ -44,30 +44,30 @@ impl TableView {
     pub(super) fn new() -> Self {
         Self {
             expand: None,
-            expand_label: Closure::value("Expand row".to_string()),
-            collapse_label: Closure::value("Collapse row".to_string()),
-            expand_all_label: Closure::value("Expand all".to_string()),
-            collapse_all_label: Closure::value("Collapse all".to_string()),
+            expand_label: crate::i18n::msg("sdui-table-expand-row"),
+            collapse_label: crate::i18n::msg("sdui-table-collapse-row"),
+            expand_all_label: crate::i18n::msg("sdui-table-expand-all"),
+            collapse_all_label: crate::i18n::msg("sdui-table-collapse-all"),
             tree_indent: "1.25rem".to_string(),
             density: TableDensity::Default,
             density_select: false,
-            density_label: Closure::value("Density".to_string()),
+            density_label: crate::i18n::msg("sdui-table-density"),
             density_labels: [
-                Closure::value("Default".to_string()),
-                Closure::value("Middle".to_string()),
-                Closure::value("Small".to_string()),
+                crate::i18n::msg("sdui-table-density-default"),
+                crate::i18n::msg("sdui-table-density-middle"),
+                crate::i18n::msg("sdui-table-density-small"),
             ],
             reorderable_columns: false,
             move_column_labels: (
-                Closure::value("Move left".to_string()),
-                Closure::value("Move right".to_string()),
+                crate::i18n::msg("sdui-table-move-left"),
+                crate::i18n::msg("sdui-table-move-right"),
             ),
             max_height: None,
             min_width: None,
             fixed_actions: None,
             skeleton_rows: 5,
-            loading_label: Closure::value("Loading".to_string()),
-            denied_heading: Closure::value("No permission".to_string()),
+            loading_label: crate::i18n::msg("sdui-loading"),
+            denied_heading: crate::i18n::msg("sdui-table-denied"),
         }
     }
 }

@@ -14,7 +14,7 @@ pub struct TotpChallenge {
 impl TotpChallenge {
     pub fn make() -> Self {
         Self {
-            label: Closure::value("Authentication code".to_string()),
+            label: crate::i18n::msg("sdui-authentication-code"),
             helper_text: None,
             submit: None,
         }

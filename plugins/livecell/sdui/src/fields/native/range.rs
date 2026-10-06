@@ -38,23 +38,23 @@ impl RangePicker {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
         field
             .rules
-            .push(Rule::custom_with_key("date_range", |value, _| {
-                range_value::check_shape(value)
+            .push(Rule::custom_with_key("date_range", |value, ctx| {
+                range_value::check_shape(value).map_err(|key| ctx.sdui(key))
             }));
         Self {
             field,
             value: Closure::value(String::new()),
             min: None,
             max: None,
-            separator: Closure::value("to".to_string()),
-            start_label: Closure::value("Start date".to_string()),
-            end_label: Closure::value("End date".to_string()),
+            separator: crate::i18n::msg("sdui-range-to"),
+            start_label: crate::i18n::msg("sdui-range-start"),
+            end_label: crate::i18n::msg("sdui-range-end"),
             start_placeholder: None,
             end_placeholder: None,
             disable_start: Closure::value(false),
             disable_end: Closure::value(false),
             clearable: Closure::value(false),
-            clear_label: Closure::value("Clear".to_string()),
+            clear_label: crate::i18n::msg("sdui-clear"),
         }
     }
 
@@ -74,7 +74,7 @@ impl RangePicker {
                 let floor = bound.get(ctx);
                 match range_value::endpoints(value).start {
                     Some(start) if !floor.is_empty() && start < floor => {
-                        Err(format!("The :attribute field must not be before {floor}."))
+                        Err(ctx.sdui_with("sdui-rule-date-before", &[("date", floor.into())]))
                     }
                     _ => Ok(()),
                 }
@@ -93,7 +93,7 @@ impl RangePicker {
                 let ceiling = bound.get(ctx);
                 match range_value::endpoints(value).end {
                     Some(end) if !ceiling.is_empty() && end > ceiling => {
-                        Err(format!("The :attribute field must not be after {ceiling}."))
+                        Err(ctx.sdui_with("sdui-rule-date-after", &[("date", ceiling.into())]))
                     }
                     _ => Ok(()),
                 }

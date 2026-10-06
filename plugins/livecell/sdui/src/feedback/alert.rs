@@ -68,7 +68,7 @@ impl Alert {
             show_icon: true,
             actions: None,
             closable: false,
-            close_label: Closure::value("Close".to_string()),
+            close_label: crate::i18n::msg("sdui-close"),
             close_action: None,
             banner: false,
         }

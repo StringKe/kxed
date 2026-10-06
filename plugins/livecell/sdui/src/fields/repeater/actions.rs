@@ -30,19 +30,19 @@ pub(super) struct ItemActions<'a> {
 }
 
 impl ItemActions<'_> {
-    pub(super) fn render(&self, plan: &ItemPlan, kind: ElementKind) -> Html {
+    pub(super) fn render(&self, plan: &ItemPlan, kind: ElementKind, ctx: &ClosureCtx<'_>) -> Html {
         let mut actions = HtmlDiv::new().class(kind.default_classes());
         if plan.reorderable && self.index > 0 {
-            actions = actions.child(self.step(-1, "Move up"));
+            actions = actions.child(self.step(-1, &ctx.sdui("sdui-move-up")));
         }
         if plan.reorderable && self.index + 1 < plan.count {
-            actions = actions.child(self.step(1, "Move down"));
+            actions = actions.child(self.step(1, &ctx.sdui("sdui-move-down")));
         }
         if plan.cloneable {
-            actions = actions.child(self.clone_button());
+            actions = actions.child(self.clone_button(&ctx.sdui("sdui-clone")));
         }
         if plan.deletable {
-            actions = actions.child(self.remove());
+            actions = actions.child(self.remove(&ctx.sdui("sdui-remove")));
         }
         actions.to_html()
     }
@@ -56,23 +56,23 @@ impl ItemActions<'_> {
         button(label, &self.reorder, &params)
     }
 
-    fn remove(&self) -> HtmlButton {
+    fn remove(&self, label: &str) -> HtmlButton {
         let params = if self.delete.starts_with("$field.") {
             self.located(Vec::new())
         } else {
             json!([self.index, self.key, 0])
         };
-        button("Remove", &self.delete, &params)
+        button(label, &self.delete, &params)
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，
     /// 而不是渲染时写进按钮的快照。自定义动作仍收到下标与 key，由组件自己找回记录。
-    fn clone_button(&self) -> HtmlButton {
+    fn clone_button(&self, label: &str) -> HtmlButton {
         if self.add.starts_with("$field.") {
             let params = self.located(Vec::new());
-            return button("Clone", crate::FIELD_DUPLICATE, &params);
+            return button(label, crate::FIELD_DUPLICATE, &params);
         }
-        button("Clone", &self.add, &json!([self.index, self.key]))
+        button(label, &self.add, &json!([self.index, self.key]))
     }
 
     /// `[name, index, ...extra, identity?]`：下标是渲染时的位置，身份让服务端在位置变了时找回条目。
@@ -106,14 +106,14 @@ pub(super) fn add_button(
 }
 
 /// 折叠开关只切 Alpine 局部状态，不发请求：展开与否是一次性 UI 状态。
-pub(super) fn toggle_button() -> HtmlButton {
+pub(super) fn toggle_button(ctx: &ClosureCtx<'_>) -> HtmlButton {
     HtmlButton::new()
         .r#type("button")
         .class(ElementKind::REPEATER_TOGGLE.default_classes())
         .attr("x-on:click", "open=!open")
         .attr(":aria-expanded", "open")
-        .aria("label", "Toggle item")
-        .child(Html::text("Toggle"))
+        .aria("label", ctx.sdui("sdui-repeater-toggle-item"))
+        .child(Html::text(&ctx.sdui("sdui-toggle")))
 }
 
 fn button(label: &str, action: &str, params: &Value) -> HtmlButton {

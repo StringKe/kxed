@@ -14,7 +14,7 @@ pub use entry::JsonEntry;
 pub use path::{json_path_child, JsonSegment};
 pub use render::render_json;
 
-use crate::schema::ElementKind;
+use crate::schema::{ClosureCtx, ElementKind};
 
 /// 查看器的样式表，JSON entry、JSON 列与直接调用 `render_json` 共用。
 pub(crate) fn json_style() -> crate::Style {
@@ -45,10 +45,13 @@ pub struct JsonView {
     pub expand_depth: usize,
     /// 是否给每个节点渲染复制路径按钮。
     pub copy_paths: bool,
-    pub label: String,
-    pub copy_label: String,
-    pub more_label: String,
-    pub truncated_label: String,
+    /// 以下文案为 `None` 时按 page 的语言取内置文案。
+    pub label: Option<String>,
+    pub copy_label: Option<String>,
+    pub more_label: Option<String>,
+    pub truncated_label: Option<String>,
+    /// 长字符串截断说明里的单位，写成「(240 chars)」。
+    pub chars_label: Option<String>,
 }
 
 impl JsonView {
@@ -60,10 +63,25 @@ impl JsonView {
             max_nodes: 500,
             expand_depth: 1,
             copy_paths: true,
-            label: "JSON".to_string(),
-            copy_label: "Copy path".to_string(),
-            more_label: "more".to_string(),
-            truncated_label: "Output truncated".to_string(),
+            label: None,
+            copy_label: None,
+            more_label: None,
+            truncated_label: None,
+            chars_label: None,
+        }
+    }
+
+    /// 补齐未设置的文案，渲染只读已解析的字符串。
+    pub(crate) fn localized(&self, ctx: &ClosureCtx<'_>) -> Self {
+        let pick =
+            |text: &Option<String>, key: &str| Some(text.clone().unwrap_or_else(|| ctx.sdui(key)));
+        Self {
+            label: pick(&self.label, "sdui-json-label"),
+            copy_label: pick(&self.copy_label, "sdui-json-copy-path"),
+            more_label: pick(&self.more_label, "sdui-json-more"),
+            truncated_label: pick(&self.truncated_label, "sdui-json-truncated"),
+            chars_label: pick(&self.chars_label, "sdui-json-chars"),
+            ..self.clone()
         }
     }
 
@@ -99,22 +117,22 @@ impl JsonView {
 
     /// 整棵树的可访问名称，同页有多个查看器时用它区分。
     pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = label.into();
+        self.label = Some(label.into());
         self
     }
 
     pub fn copy_label(mut self, label: impl Into<String>) -> Self {
-        self.copy_label = label.into();
+        self.copy_label = Some(label.into());
         self
     }
 
     pub fn more_label(mut self, label: impl Into<String>) -> Self {
-        self.more_label = label.into();
+        self.more_label = Some(label.into());
         self
     }
 
     pub fn truncated_label(mut self, label: impl Into<String>) -> Self {
-        self.truncated_label = label.into();
+        self.truncated_label = Some(label.into());
         self
     }
 }

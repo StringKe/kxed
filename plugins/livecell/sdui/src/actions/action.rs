@@ -24,7 +24,7 @@ impl Action {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
             name: name.into_closure(),
-            chrome: ActionChrome::new("Action"),
+            chrome: ActionChrome::new(crate::i18n::msg("sdui-action")),
             modal: None,
             key: None,
             arguments: Closure::value(Vec::new()),

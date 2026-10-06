@@ -24,21 +24,21 @@ impl BlockTarget<'_> {
         button(label, action, &params)
     }
 
-    pub(super) fn remove(&self, action: &str) -> HtmlButton {
+    pub(super) fn remove(&self, action: &str, label: &str) -> HtmlButton {
         let params = if action.starts_with("$field.") {
             self.located(Vec::new())
         } else {
             json!([self.index, self.key, self.kind, 0])
         };
-        button("Remove", action, &params)
+        button(label, action, &params)
     }
 
     /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`，副本取应用那一刻的块值，登记的字段里带 `kind`。
-    pub(super) fn clone_button(&self, action: &str) -> HtmlButton {
+    pub(super) fn clone_button(&self, action: &str, label: &str) -> HtmlButton {
         if action.starts_with("$field.") {
-            return button("Clone", crate::FIELD_DUPLICATE, &self.located(Vec::new()));
+            return button(label, crate::FIELD_DUPLICATE, &self.located(Vec::new()));
         }
-        button("Clone", action, &json!([self.index, self.key, self.kind]))
+        button(label, action, &json!([self.index, self.key, self.kind]))
     }
 
     fn located(&self, extra: Vec<Value>) -> Value {

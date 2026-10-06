@@ -154,7 +154,7 @@ impl ToggleButtons {
     }
 
     pub fn boolean(self) -> Self {
-        self.boolean_labels("Yes", "No")
+        self.boolean_labels(crate::i18n::msg("sdui-yes"), crate::i18n::msg("sdui-no"))
     }
 
     /// 自定义真假两项文案的布尔选择。取值固定是 "1" 与 "0"，与 Radio、Toggle 同一组真值；

@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 pub(super) const RULE_KEY: &str = "tree_select";
-const UNKNOWN_MESSAGE: &str = "The :attribute field contains an option that does not exist.";
-const SINGLE_MESSAGE: &str = "The :attribute field accepts only one option.";
+const UNKNOWN_MESSAGE: &str = "sdui-rule-unknown-option";
+const SINGLE_MESSAGE: &str = "sdui-rule-single-option";
 
 /// 按构造时的树登记可接受的 id。TreeSelect 与 `Table` 一样在每次渲染与事件时按当前状态重建，
 /// 懒加载取回的节点因此在下一次构造时进入可接受集合。
@@ -24,20 +24,20 @@ pub(super) fn known_ids_rule(state: &TreeState) -> Rule {
             .collect(),
     );
     let single = !state.is_multiple() && !state.is_checkable();
-    Rule::custom_with_key(RULE_KEY, move |value, _ctx| {
+    Rule::custom_with_key(RULE_KEY, move |value, ctx| {
         let Some(value) = value.filter(|value| !is_cleared(value)) else {
             return Ok(());
         };
         let Some(ids) = value_ids(value) else {
-            return Err(UNKNOWN_MESSAGE.to_string());
+            return Err(ctx.sdui(UNKNOWN_MESSAGE));
         };
         if single && value.is_array() {
-            return Err(SINGLE_MESSAGE.to_string());
+            return Err(ctx.sdui(SINGLE_MESSAGE));
         }
         if ids.iter().all(|id| known.contains(id)) && ids.len() == scalar_count(value) {
             Ok(())
         } else {
-            Err(UNKNOWN_MESSAGE.to_string())
+            Err(ctx.sdui(UNKNOWN_MESSAGE))
         }
     })
 }

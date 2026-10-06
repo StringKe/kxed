@@ -17,9 +17,9 @@ impl ThemeSwitch {
         Self {
             label: None,
             options: vec![
-                (ThemeMode::Light, Closure::value("Light".to_string())),
-                (ThemeMode::Dark, Closure::value("Dark".to_string())),
-                (ThemeMode::System, Closure::value("Auto".to_string())),
+                (ThemeMode::Light, crate::i18n::msg("sdui-theme-light")),
+                (ThemeMode::Dark, crate::i18n::msg("sdui-theme-dark")),
+                (ThemeMode::System, crate::i18n::msg("sdui-theme-system")),
             ],
         }
     }
@@ -49,7 +49,7 @@ impl ThemeSwitch {
         let label = self
             .label
             .as_ref()
-            .map_or_else(|| "Theme".to_string(), |label| label.get(ctx));
+            .map_or_else(|| ctx.sdui("sdui-theme"), |label| label.get(ctx));
         HtmlDiv::new()
             .class(ElementKind::THEME_SWITCH.default_classes())
             .role("group")

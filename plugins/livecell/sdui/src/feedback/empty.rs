@@ -23,7 +23,7 @@ impl EmptyState {
     pub fn make() -> Self {
         Self {
             title: None,
-            description: Closure::value("No data".to_string()),
+            description: crate::i18n::msg("sdui-no-data"),
             icon: None,
             actions: None,
             simple: false,

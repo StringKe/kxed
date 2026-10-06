@@ -82,9 +82,9 @@ impl AutoComplete {
             limit: Closure::value(10),
             min_chars: Closure::value(1),
             loading: Closure::value(false),
-            loading_message: Closure::value("Loading suggestions".to_string()),
-            empty_message: Closure::value("No suggestions".to_string()),
-            list_label: Closure::value("Suggestions".to_string()),
+            loading_message: crate::i18n::msg("sdui-autocomplete-loading"),
+            empty_message: crate::i18n::msg("sdui-autocomplete-empty"),
+            list_label: crate::i18n::msg("sdui-autocomplete-list"),
             size: None,
         }
     }

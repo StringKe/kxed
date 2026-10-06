@@ -22,10 +22,10 @@ pub(super) struct Texts {
 impl Default for Texts {
     fn default() -> Self {
         Self {
-            search_placeholder: Closure::value("Search".to_string()),
+            search_placeholder: crate::i18n::msg("sdui-search"),
             loading: Closure::value(false),
-            loading_message: Closure::value("Loading".to_string()),
-            empty: Closure::value("No options".to_string()),
+            loading_message: crate::i18n::msg("sdui-loading"),
+            empty: crate::i18n::msg("sdui-no-options"),
         }
     }
 }
@@ -117,7 +117,7 @@ fn trigger(view: &View<'_>, prepared: &PreparedField<'_>, interactive: bool) -> 
                 .placeholder
                 .as_ref()
                 .map(|text| text.get(&view.ctx))
-                .unwrap_or_else(|| "Select".to_string());
+                .unwrap_or_else(|| view.ctx.sdui("sdui-select"));
             HtmlSpan::new()
                 .class(PLACEHOLDER.default_classes())
                 .child(Html::text(&placeholder))
@@ -147,7 +147,11 @@ fn chips(view: &View<'_>, target: &str, interactive: bool) -> Html {
             chip = chip.child(
                 HtmlButton::new()
                     .r#type("button")
-                    .aria("label", format!("Remove {label}"))
+                    .aria(
+                        "label",
+                        view.ctx
+                            .sdui_with("sdui-remove-item", &[("item", label.clone().into())]),
+                    )
                     .data("livecell-click", crate::FIELD_SELECT)
                     .data(
                         "livecell-params",

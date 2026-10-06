@@ -30,8 +30,8 @@ impl Spoiler {
             schema: Schema::new().into_schema(),
             max_height: DEFAULT_MAX_HEIGHT.to_string(),
             expanded: Closure::value(false),
-            show_label: Closure::value("Show more".to_string()),
-            hide_label: Closure::value("Show less".to_string()),
+            show_label: crate::i18n::msg("sdui-spoiler-show"),
+            hide_label: crate::i18n::msg("sdui-spoiler-hide"),
         }
     }
 

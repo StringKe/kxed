@@ -136,13 +136,15 @@ impl KeyValue {
         if plan.reorderable {
             let reorder = self.reorder_name(ctx);
             if index > 0 {
-                actions = actions.child(step(&reorder, "Move up", &target, row, -1));
+                actions =
+                    actions.child(step(&reorder, &ctx.sdui("sdui-move-up"), &target, row, -1));
             }
             if index + 1 < plan.count {
-                actions = actions.child(step(&reorder, "Move down", &target, row, 1));
+                actions =
+                    actions.child(step(&reorder, &ctx.sdui("sdui-move-down"), &target, row, 1));
             }
         }
-        let delete = delete_button(&self.delete_name(ctx), &target, row);
+        let delete = delete_button(&self.delete_name(ctx), &target, row, ctx);
         element.child(actions.child(delete)).to_html()
     }
 }
@@ -202,7 +204,7 @@ fn step(action: &str, label: &str, name: &str, row: &Row<'_>, direction: i8) -> 
         .to_html()
 }
 
-fn delete_button(action: &str, name: &str, row: &Row<'_>) -> Html {
+fn delete_button(action: &str, name: &str, row: &Row<'_>, ctx: &ClosureCtx<'_>) -> Html {
     let params = if action.starts_with("$field.") {
         row.located(name, None)
     } else {
@@ -211,10 +213,10 @@ fn delete_button(action: &str, name: &str, row: &Row<'_>) -> Html {
     HtmlButton::new()
         .class(ElementKind::KEY_VALUE_DELETE.default_classes())
         .r#type("button")
-        .aria("label", "Remove entry")
+        .aria("label", ctx.sdui("sdui-key-value-remove"))
         .data("livecell-click", action)
         .data("livecell-params", encode(&params))
-        .child(Html::text("Remove"))
+        .child(Html::text(&ctx.sdui("sdui-remove")))
         .to_html()
 }
 

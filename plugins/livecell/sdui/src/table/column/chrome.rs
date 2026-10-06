@@ -148,7 +148,7 @@ impl Column {
             weight: EntryWeight::Normal,
             color: None,
             copyable: Closure::value(false),
-            copy_label: Closure::value("Copy".to_string()),
+            copy_label: crate::i18n::msg("sdui-copy"),
             assets: Assets::default(),
         }
     }

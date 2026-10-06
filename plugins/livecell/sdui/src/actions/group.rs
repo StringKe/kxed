@@ -52,7 +52,7 @@ pub struct ActionGroup {
 impl ActionGroup {
     pub fn make(actions: impl IntoIterator<Item = Action>) -> Self {
         Self {
-            chrome: ActionChrome::new("Actions"),
+            chrome: ActionChrome::new(crate::i18n::msg("sdui-actions")),
             actions: actions.into_iter().collect(),
             key: None,
             dropdown: Closure::value(true),

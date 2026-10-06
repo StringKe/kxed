@@ -49,7 +49,7 @@ impl SelectFilter {
             label: None,
             options: Vec::new(),
             multiple: false,
-            placeholder: Closure::value("All".to_string()),
+            placeholder: crate::i18n::msg("sdui-all"),
         }
     }
 

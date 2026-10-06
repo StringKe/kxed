@@ -130,9 +130,9 @@ impl Tabs {
             placement: TabPlacement::Top,
             extra: None,
             close_action: None,
-            close_label: Closure::value("Close".to_string()),
+            close_label: crate::i18n::msg("sdui-close"),
             add_action: None,
-            add_label: Closure::value("Add tab".to_string()),
+            add_label: crate::i18n::msg("sdui-tabs-add"),
             span: ColumnSpan::default(),
             assets: Assets::default(),
         }

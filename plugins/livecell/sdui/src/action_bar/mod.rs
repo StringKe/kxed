@@ -4,11 +4,12 @@
 
 mod render;
 
+use crate::i18n::{msg, number_arg};
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
     SchemaComponent, SchemaSource,
 };
-use crate::{cell_text, Assets, Html};
+use crate::{Assets, Html};
 use serde_json::Value;
 
 pub const ACTION_BAR: ElementKind = ElementKind::new("kxed-action-bar");
@@ -46,11 +47,19 @@ pub struct ActionBarTexts {
 impl Default for ActionBarTexts {
     fn default() -> Self {
         Self {
-            label: Closure::value("Bulk actions".to_string()),
-            selected: Closure::new(|ctx| format!("{} selected", cell_text(ctx.get("count")))),
-            clear: Closure::value("Clear selection".to_string()),
+            label: msg("sdui-action-bar-label"),
+            selected: Closure::new(|ctx| {
+                ctx.sdui_with(
+                    "sdui-action-bar-selected",
+                    &[("count", number_arg(ctx.get("count")))],
+                )
+            }),
+            clear: msg("sdui-clear-selection"),
             select_all: Closure::new(|ctx| {
-                format!("Select all {}", cell_text(ctx.get("available")))
+                ctx.sdui_with(
+                    "sdui-action-bar-select-all",
+                    &[("count", number_arg(ctx.get("available")))],
+                )
             }),
         }
     }

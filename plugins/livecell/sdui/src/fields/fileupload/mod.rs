@@ -89,10 +89,10 @@ impl View {
             deletable: Closure::value(true),
             file_url: None,
             preview_url: None,
-            delete_label: Closure::value("Remove".to_string()),
-            download_label: Closure::value("Download".to_string()),
-            move_up_label: Closure::value("Move up".to_string()),
-            move_down_label: Closure::value("Move down".to_string()),
+            delete_label: crate::i18n::msg("sdui-remove"),
+            download_label: crate::i18n::msg("sdui-download"),
+            move_up_label: crate::i18n::msg("sdui-move-up"),
+            move_down_label: crate::i18n::msg("sdui-move-down"),
         }
     }
 
@@ -155,7 +155,7 @@ impl FileUpload {
                     return Ok(());
                 };
                 match descriptor::violation(value, multiple.get(ctx), &limits.resolve(ctx)) {
-                    Some(reason) => Err(descriptor::rule_message(reason).to_string()),
+                    Some(reason) => Err(ctx.sdui(descriptor::rule_message(reason))),
                     None => Ok(()),
                 }
             }));
@@ -183,7 +183,7 @@ impl FileUpload {
         let control = HtmlDiv::new()
             .class(ElementKind::FILE_UPLOAD.default_classes())
             .child(self.input(&prepared, &ctx, &policy, multiple, &target))
-            .child(status::progress(&target))
+            .child(status::progress(&target, &ctx))
             .child(list.render(&ctx, &entries));
         prepared
             .wrap(control.to_html(), FieldChrome::Group, None)
