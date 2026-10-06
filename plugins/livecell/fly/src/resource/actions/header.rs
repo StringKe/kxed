@@ -45,7 +45,7 @@ impl ActionState {
         }
         let mut actions = actions.into_iter();
         page = page.actions(actions.by_ref().take(slots));
-        let mut menu = Menu::make("More")
+        let mut menu = Menu::make(crate::i18n::msg("fly-more"))
             .key("resource-page-header")
             .color(Color::Default)
             .outlined()

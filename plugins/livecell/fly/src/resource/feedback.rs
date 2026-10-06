@@ -2,6 +2,7 @@
 //! 无权、不存在与读取失败各有自己的状态码和出路，不会互相冒充，也不会伪装成空列表。
 
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
+use crate::i18n::{msg, msg_with};
 use kxed_livecell_sdui::{
     Color, EventContext, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView,
     ViewState,
@@ -10,17 +11,21 @@ use kxed_livecell_sdui::{
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
 pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: String) -> StatusView {
     let message = error.message().to_string();
+    let title = msg(error.status_heading());
     let mut extra = Schema::new();
     match error.kind() {
         ResourceErrorKind::Denied => {
             extra = extra.components(back);
-            StatusView::make(ViewState::Forbidden)
-                .forbidden(ResultView::forbidden().subtitle(message).extra(extra))
+            let result = ResultView::forbidden()
+                .title(title)
+                .subtitle(message)
+                .extra(extra);
+            StatusView::make(ViewState::Forbidden).forbidden(result)
         }
         ResourceErrorKind::NotFound => {
             extra = extra.components(back);
             let result = ResultView::not_found()
-                .title("Record not found")
+                .title(title)
                 .subtitle(message)
                 .extra(extra);
             StatusView::make(ViewState::NotFound).not_found(result)
@@ -29,17 +34,17 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
         ResourceErrorKind::Invalid => {
             extra = extra.components(back);
             let result = ResultView::error()
-                .title("Invalid request")
+                .title(title)
                 .subtitle(message.clone())
                 .extra(extra);
             StatusView::make(ViewState::Error(message)).error(result)
         }
         _ => {
             extra = extra
-                .component(Link::make("Try again", retry).color(Color::Primary))
+                .component(Link::make(msg("fly-try-again"), retry).color(Color::Primary))
                 .components(back);
             let result = ResultView::error()
-                .title("Unable to load")
+                .title(title)
                 .subtitle(message.clone())
                 .extra(extra);
             StatusView::make(ViewState::Error(message)).error(result)
@@ -60,21 +65,27 @@ pub(crate) fn report_write_error(
 }
 
 pub(crate) fn back_link(plural: String, url: String) -> Link {
-    Link::make(format!("Back to {plural}"), url)
+    Link::make(
+        msg_with("fly-back-to", vec![("resource", plural.into())]),
+        url,
+    )
 }
 
 /// 单条记录的删除。确认按钮才带 wire 调用，焦点先落在取消上，回车不会直接删除。
-pub(crate) fn delete_confirm(label: &str) -> Popconfirm {
+pub(crate) fn delete_confirm(label: String) -> Popconfirm {
     Popconfirm::make(ACTION_DELETE)
-        .label("Delete")
+        .label(msg("fly-delete"))
         .color(Color::Danger)
         .outlined()
-        .title(format!("Delete this {label}?"))
-        .description("This cannot be undone.")
-        .confirm_label("Delete")
+        .title(msg_with(
+            "fly-delete-confirm",
+            vec![("resource", label.into())],
+        ))
+        .description(msg("fly-delete-irreversible"))
+        .confirm_label(msg("fly-delete"))
 }
 
 /// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
-pub(crate) fn header_delete(label: &str) -> Popconfirm {
+pub(crate) fn header_delete(label: String) -> Popconfirm {
     delete_confirm(label).placement(OverlayPlacement::Bottom)
 }

@@ -24,6 +24,10 @@ fn mount_outcome(context: &mut MountContext<'_>, error: Option<&ResourceError>) 
     }
 }
 
+fn missing_id(locale: &kxed_livecell_sdui::Locale) -> ResourceError {
+    ResourceError::not_found(crate::i18n::text(locale, "fly-record-id-missing", &[]))
+}
+
 /// 失败页的重试入口重新进入同一地址，关联页面的父记录路径因此不会丢。
 fn location(context: &MountContext<'_>) -> String {
     match context.query() {

@@ -111,8 +111,8 @@ where
             Some(inner) => inner.render(context),
             None => {
                 let missing = ResultView::not_found()
-                    .title("Record not found")
-                    .subtitle("Record id is missing");
+                    .title(crate::i18n::msg("fly-record-not-found"))
+                    .subtitle(crate::i18n::msg("fly-record-id-missing"));
                 ResourcePage::new(R::plural_label()).render(&context, context.render(missing))
             }
         }

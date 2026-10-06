@@ -1,11 +1,13 @@
 use super::{ListPage, RecordTarget};
+use crate::i18n::{msg, msg_with};
 use crate::resource::actions::{PageHeader, RowDelete};
 use crate::resource::feedback::failure_view;
 use crate::resource::{ResourceContract, ResourceOperation, ResourcePage};
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::table::{LoadStatus, TableState};
 use kxed_livecell_sdui::{
-    cell_text, ClosureCtx, Color, EmptyState, Schema, StatusView, Table, TableQuery, ViewState,
+    cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, Schema, StatusView, Table,
+    TableQuery, ViewState,
 };
 
 /// 树形 Resource 的父字段是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -48,15 +50,12 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     fn empty_state(&self) -> EmptyState {
-        let plural = R::plural_label();
+        let plural = || vec![("resource", MessageArg::from(R::plural_label()))];
         let empty = EmptyState::make()
-            .title(format!("No {plural} yet"))
-            .description(format!("{plural} appear here once they are added."));
+            .title(msg_with("fly-list-empty-title", plural()))
+            .description(msg_with("fly-list-empty-description", plural()));
         if self.create_link && self.access.allows(ResourceOperation::Create) {
-            return empty.actions([Link::make(
-                format!("New {}", R::label()),
-                self.routes.create(),
-            )]);
+            return empty.actions([Link::make(create_label::<R>(), self.routes.create())]);
         }
         empty
     }
@@ -89,11 +88,12 @@ impl<R: ResourceContract> ListPage<R> {
             });
         }
         if filtered(&self.table) {
+            let plural = vec![("resource", MessageArg::from(R::plural_label()))];
             table = table
-                .empty_heading(format!("No matching {}", R::plural_label()))
-                .empty_description("Change or clear the filters to see more results.")
+                .empty_heading(msg_with("fly-list-no-match", plural))
+                .empty_description(msg("fly-list-no-match-description"))
                 .empty_actions([Link::make(
-                    "Clear filters",
+                    msg("fly-clear-filters"),
                     self.table.clear_all_filters_url(),
                 )]);
         }
@@ -115,11 +115,16 @@ impl<R: ResourceContract> ListPage<R> {
         }
         let mut header = PageHeader::default();
         if self.create_link && self.access.allows(ResourceOperation::Create) {
-            header.primary = Some(
-                Link::make(format!("New {}", R::label()), self.routes.create())
-                    .color(Color::Primary),
-            );
+            header.primary =
+                Some(Link::make(create_label::<R>(), self.routes.create()).color(Color::Primary));
         }
         self.actions.page(page, None, header)
     }
+}
+
+fn create_label<R: ResourceContract>() -> Closure<String> {
+    msg_with(
+        "fly-create-heading",
+        vec![("resource", MessageArg::from(R::label()))],
+    )
 }

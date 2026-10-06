@@ -2,13 +2,13 @@ use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
     Breadcrumb, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, LiveResultExt, MountContext, Navigation, PanelLayout, QueryContext, RenderContext,
-    ResolvedNavigation, ResultView, SchemaRender, Script, Style, Viewer,
+    LiveResult, LiveResultExt, Locale, MountContext, Navigation, PanelLayout, QueryContext,
+    RenderContext, ResolvedNavigation, ResultView, SchemaRender, Script, Style, Viewer,
 };
 use serde_json::Value;
 use std::sync::Arc;
 
-const ACCESS_DENIED: &str = "Panel access denied";
+const ACCESS_DENIED: &str = "fly-panel-denied";
 
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
@@ -18,6 +18,7 @@ pub(super) struct PanelPage {
     tenant: Option<String>,
     entries: Navigation,
     navigation: ResolvedNavigation,
+    locale: Locale,
 }
 
 impl PanelPage {
@@ -30,7 +31,12 @@ impl PanelPage {
             tenant: None,
             entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
+            locale: Locale::en(),
         }
+    }
+
+    fn denied(&self) -> LiveError {
+        LiveError::forbidden(crate::i18n::text(&self.locale, ACCESS_DENIED, &[]))
     }
 
     fn tenant_matches(&self, viewer: &Viewer) -> bool {
@@ -68,6 +74,7 @@ impl LiveComponent for PanelPage {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         Box::pin(async move {
             self.path = context.path().to_string();
+            self.locale = context.locale().clone();
             self.tenant = self
                 .shared
                 .tenant_parameter
@@ -75,7 +82,7 @@ impl LiveComponent for PanelPage {
                 .and_then(|name| context.param(name))
                 .map(str::to_string);
             if !self.tenant_matches(context.viewer()) {
-                return Err(LiveError::forbidden(ACCESS_DENIED));
+                return Err(self.denied());
             }
             self.entries = navigation::bind(&self.shared, context);
             // 权限查询失败是账户存储或业务依赖的暂时故障，不是页面缺陷：host 据此回可重试的 503。
@@ -84,7 +91,7 @@ impl LiveComponent for PanelPage {
                     .await
                     .or_unavailable()?
             else {
-                return Err(LiveError::forbidden(ACCESS_DENIED));
+                return Err(self.denied());
             };
             self.navigation = resolved;
             let inner = self.inner.insert((self.factory)(context)?);
@@ -146,11 +153,11 @@ impl LiveComponent for PanelPage {
                     .or_unavailable()?;
             if !allowed {
                 self.clear().await?;
-                return Err(LiveError::forbidden(ACCESS_DENIED));
+                return Err(self.denied());
             }
             match &mut self.inner {
                 Some(inner) => inner.authorize_query(viewer).await,
-                None => Err(LiveError::forbidden(ACCESS_DENIED)),
+                None => Err(self.denied()),
             }
         })
     }
@@ -162,13 +169,16 @@ impl LiveComponent for PanelPage {
     ) -> ComponentFuture<'a> {
         match &self.inner {
             Some(inner) => inner.query(event, context),
-            None => Box::pin(async { Err(LiveError::forbidden(ACCESS_DENIED)) }),
+            None => {
+                let denied = self.denied();
+                Box::pin(async move { Err(denied) })
+            }
         }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let content = self.inner.as_ref().map_or_else(
-            || context.render(ResultView::forbidden().subtitle(ACCESS_DENIED)),
+            || context.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
             |inner| inner.render(context),
         );
         let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);

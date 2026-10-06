@@ -105,16 +105,16 @@ impl ResourceError {
         }
     }
 
-    /// 页头在没有记录可展示时的退回文案，与正文失败提示的标题对应；不退回资源名，
-    /// 避免和面包屑里同名的列表段相邻重复。
+    /// 页头在没有记录可展示时退回文案的目录 key，与正文失败提示的标题对应；不退回资源名，
+    /// 避免和面包屑里同名的列表段相邻重复。四种页面状态各用一条文案，互不冒充。
     pub(crate) const fn status_heading(&self) -> &'static str {
         match self.kind {
-            ResourceErrorKind::NotFound => "Record not found",
-            ResourceErrorKind::Denied => "Access denied",
-            ResourceErrorKind::Invalid => "Invalid request",
+            ResourceErrorKind::NotFound => "fly-record-not-found",
+            ResourceErrorKind::Denied => "fly-access-denied",
+            ResourceErrorKind::Invalid => "fly-invalid-request",
             ResourceErrorKind::Conflict
             | ResourceErrorKind::Unconfirmed
-            | ResourceErrorKind::Failed => "Unable to load",
+            | ResourceErrorKind::Failed => "fly-load-failed",
         }
     }
 }

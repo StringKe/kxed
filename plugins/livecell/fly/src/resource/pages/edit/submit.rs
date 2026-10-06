@@ -1,6 +1,7 @@
 //! 编辑页的两个写操作：保存与删除。
 
 use super::EditPage;
+use crate::i18n;
 use crate::resource::feedback::report_write_error;
 use crate::resource::{ResourceContract, ResourceOperation};
 use kxed_livecell_sdui::EventContext;
@@ -18,7 +19,12 @@ impl<R: ResourceContract> EditPage<R> {
         match outcome {
             Ok(()) => {
                 merge_saved(&mut self.record, data);
-                context.notify("success", format!("{} saved", R::label()));
+                let saved = i18n::text(
+                    &self.locale,
+                    "fly-saved",
+                    &[("resource", R::label().into())],
+                );
+                context.notify("success", saved);
             }
             Err(error) => report_write_error(context, &error, str::to_string),
         }
@@ -26,7 +32,10 @@ impl<R: ResourceContract> EditPage<R> {
 
     pub(super) async fn delete(&mut self, context: &mut EventContext<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            context.notify("warning", "This operation is not allowed");
+            context.notify(
+                "warning",
+                i18n::text(&self.locale, "fly-operation-denied", &[]),
+            );
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -35,7 +44,12 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.delete(context.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                context.notify("success", format!("{} deleted", R::label()));
+                let deleted = i18n::text(
+                    &self.locale,
+                    "fly-deleted",
+                    &[("resource", R::label().into())],
+                );
+                context.notify("success", deleted);
                 context.navigate(self.routes.index());
             }
             Err(error) => context.notify(error.level(), error.message()),

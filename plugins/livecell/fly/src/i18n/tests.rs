@@ -1,0 +1,42 @@
+use super::*;
+use kxed_livecell_sdui::i18n::message_keys;
+use kxed_livecell_sdui::Catalog;
+
+/// 只装一种语言的目录：查不到的 key 没有英文可回退，必然计入 `missing_total`。
+fn assert_covers(locale: &str, source: &str, keys: &[String]) {
+    let catalog = Catalog::builder().add_ftl(locale, source).unwrap().build();
+    let tag = Locale::parse(locale).unwrap();
+    let missing: Vec<&String> = keys
+        .iter()
+        .filter(|key| catalog.message(&tag, key) == **key)
+        .collect();
+    assert!(missing.is_empty(), "{locale} lacks {missing:?}");
+    assert!(catalog.missing_total().is_empty());
+}
+
+#[test]
+fn every_english_message_has_a_simplified_chinese_translation() {
+    let english = message_keys(EN_FTL);
+    assert!(english.len() > 20, "{}", english.len());
+    assert_covers("zh-CN", ZH_CN_FTL, &english);
+    assert_covers("en", EN_FTL, &message_keys(ZH_CN_FTL));
+}
+
+#[test]
+fn notifications_follow_the_mounted_locale() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let args = [("resource", MessageArg::from("订单"))];
+    assert_eq!(text(&zh, "fly-deleted", &args), "已删除订单");
+    let args = [("resource", MessageArg::from("Order"))];
+    assert_eq!(text(&Locale::en(), "fly-deleted", &args), "Order deleted");
+    let fr = Locale::parse("fr").unwrap();
+    assert_eq!(text(&fr, "fly-deleted", &args), "Order deleted");
+}
+
+#[test]
+fn the_seeded_builder_carries_sdui_and_fly_messages() {
+    let catalog = catalog().unwrap().build();
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert_eq!(catalog.message(&zh, "fly-save"), "保存");
+    assert_eq!(catalog.message(&zh, "sdui-search"), "搜索");
+}

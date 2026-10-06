@@ -1,6 +1,7 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
+use crate::i18n;
 use crate::resource::feedback::{back_link, failure_view, report_write_error};
 use crate::resource::{
     access::authorize,
@@ -10,7 +11,7 @@ use crate::resource::{
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    LiveError, MountContext, RenderContext, Style,
+    LiveError, Locale, MountContext, RenderContext, Style, Text,
 };
 use serde_json::Value;
 
@@ -28,11 +29,13 @@ pub struct CreatePage<R: ResourceContract> {
     routes: ResourceRoutes,
     form: FormState,
     page: ResourcePage,
-    submit_label: String,
-    cancel_label: String,
+    auto_heading: bool,
+    submit_label: Text,
+    cancel_label: Text,
     after_create: AfterCreate,
     actions: ActionState,
     error: Option<ResourceError>,
+    locale: Locale,
 }
 
 impl<R: ResourceContract> CreatePage<R> {
@@ -42,27 +45,40 @@ impl<R: ResourceContract> CreatePage<R> {
 
     /// 关联页面保存与取消时都返回当前父记录的地址。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
-        let heading = format!("New {}", R::label());
+        let locale = Locale::en();
+        let heading = Self::default_heading(&locale);
         Self {
             resource,
             routes,
             form: FormState::new(),
             page: ResourcePage::new(heading.clone()).title(heading),
-            submit_label: "Create".to_string(),
-            cancel_label: "Cancel".to_string(),
+            auto_heading: true,
+            submit_label: Text::msg("fly-create"),
+            cancel_label: Text::msg("fly-cancel"),
             after_create: AfterCreate::Index,
             actions: ActionState::new(R::actions()),
             error: None,
+            locale,
         }
+    }
+
+    fn default_heading(locale: &Locale) -> String {
+        i18n::text(
+            locale,
+            "fly-create-heading",
+            &[("resource", R::label().into())],
+        )
     }
 
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;
+        self.auto_heading = false;
         self
     }
 
     pub fn heading(mut self, heading: impl Into<String>) -> Self {
         self.page = self.page.heading(heading);
+        self.auto_heading = false;
         self
     }
 
@@ -71,12 +87,12 @@ impl<R: ResourceContract> CreatePage<R> {
         self
     }
 
-    pub fn submit_label(mut self, label: impl Into<String>) -> Self {
+    pub fn submit_label(mut self, label: impl Into<Text>) -> Self {
         self.submit_label = label.into();
         self
     }
 
-    pub fn cancel_label(mut self, label: impl Into<String>) -> Self {
+    pub fn cancel_label(mut self, label: impl Into<Text>) -> Self {
         self.cancel_label = label.into();
         self
     }
@@ -105,7 +121,12 @@ impl<R: ResourceContract> CreatePage<R> {
         let outcome = self.resource.create(context.viewer(), &data).await;
         match outcome {
             Ok(id) => {
-                context.notify("success", format!("{} created", R::label()));
+                let created = i18n::text(
+                    &self.locale,
+                    "fly-created",
+                    &[("resource", R::label().into())],
+                );
+                context.notify("success", created);
                 let url = match self.after_create {
                     AfterCreate::Index => self.routes.index(),
                     AfterCreate::Edit => self.routes.edit(&id.to_string()),
@@ -139,6 +160,12 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     /// 初始值经 `mount_form` 过一手，一次性副作用由实现方按 `MountReason` 自行抑制。
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let reason = context.reason();
+        self.locale = context.locale().clone();
+        self.actions.localize(&self.locale);
+        if self.auto_heading {
+            let heading = Self::default_heading(&self.locale);
+            self.page = self.page.clone().heading(heading.clone()).title(heading);
+        }
         Box::pin(async move {
             if let Err(error) = authorize(
                 &self.resource,
@@ -254,10 +281,13 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 render_form(
                     &context,
                     R::form(),
-                    Button::make(self.submit_label.clone())
+                    Button::make(i18n::label(&context, &self.submit_label))
                         .action(ACTION_SAVE)
                         .color(Color::Primary),
-                    Some(Link::make(self.cancel_label.clone(), cancel)),
+                    Some(Link::make(
+                        i18n::label(&context, &self.cancel_label),
+                        cancel,
+                    )),
                 )
             }
         };

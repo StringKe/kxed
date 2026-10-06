@@ -4,6 +4,7 @@
 
 pub mod account;
 mod audit;
+pub mod i18n;
 pub mod panel;
 pub mod relation;
 pub mod resource;

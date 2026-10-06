@@ -2,7 +2,7 @@ use super::{ActionScope, ResourceAction};
 use crate::resource::access::{authorize_bounded, settle_row};
 use crate::{ResourceContract, ResourceError};
 use futures_util::FutureExt;
-use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, Viewer};
+use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, Locale, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct ActionState {
@@ -11,6 +11,8 @@ pub(crate) struct ActionState {
     pub(super) records: BTreeSet<String>,
     pub(super) bulk: bool,
     pub(super) forms: BTreeMap<String, FormState>,
+    /// 页面 mount 时协商出的语言，事件里的通知按它取文案。
+    pub(super) locale: Locale,
 }
 
 impl ActionState {
@@ -21,7 +23,12 @@ impl ActionState {
             records: BTreeSet::new(),
             bulk: false,
             forms: BTreeMap::new(),
+            locale: Locale::en(),
         }
+    }
+
+    pub fn localize(&mut self, locale: &Locale) {
+        self.locale = locale.clone();
     }
 
     pub async fn refresh<R: ResourceContract>(

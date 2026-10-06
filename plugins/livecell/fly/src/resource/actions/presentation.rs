@@ -95,7 +95,7 @@ impl SchemaComponent for RowActions {
             .as_ref()
             .filter(|delete| (delete.allowed)(id.as_str()))
             .map(|delete| {
-                delete_confirm(&delete.label)
+                delete_confirm(delete.label.clone())
                     .key(format!("{ACTION_DELETE}:{id}"))
                     .arguments([Value::String(id.clone())])
             });
@@ -108,7 +108,7 @@ impl SchemaComponent for RowActions {
         let mut parts = Vec::new();
         if !actions.is_empty() {
             let group = ActionGroup::make(actions)
-                .label("More")
+                .label(crate::i18n::msg("fly-more"))
                 .color(Color::Default)
                 .outlined()
                 .key(format!("row-{id}"))

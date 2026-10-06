@@ -1,6 +1,7 @@
 //! 列表页：表格加页头动作。查询状态全部在 URL 里，翻页、排序、筛选与整行链接
 //! 因此可分享、可回退，换进程重挂后仍停在同一页。
 
+mod events;
 mod presentation;
 
 use presentation::tree_defaults;
@@ -8,15 +9,14 @@ use presentation::tree_defaults;
 use crate::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::resource::{
     actions::ActionState, records::ScopedRecords, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    ResourceOperation, ResourcePage, ResourceRoutes,
 };
 use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
-    cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
-    LiveComponent, LiveError, LiveResult, MountContext, RenderContext, SchemaRender, Style, Viewer,
+    cell_text, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, Locale,
+    MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -41,6 +41,7 @@ pub struct ListPage<R: ResourceContract> {
     row_access: BTreeMap<String, ResourceAccess>,
     actions: ActionState,
     error: Option<ResourceError>,
+    locale: Locale,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -69,6 +70,7 @@ impl<R: ResourceContract> ListPage<R> {
             row_access: BTreeMap::new(),
             actions: ActionState::new(R::actions()),
             error: None,
+            locale: Locale::en(),
         }
     }
 
@@ -121,38 +123,6 @@ impl<R: ResourceContract> ListPage<R> {
 
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
-    }
-
-    /// 删除一条记录，成功后重新取数。id 解析不出来时按未知事件报错，
-    /// 因为那说明按钮参数与 `key_field` 已经对不上了。
-    async fn delete(&mut self, params: &[Value], context: &mut EventContext<'_>) -> bool {
-        let raw = params.first().map(|value| cell_text(Some(value)));
-        let Some(id) = raw.and_then(|raw| raw.parse::<R::Id>().ok()) else {
-            return false;
-        };
-        if !self.row_delete {
-            context.notify("warning", "This operation is not allowed");
-            return true;
-        }
-        let outcome = match authorize(
-            self.resource.as_ref(),
-            context.viewer(),
-            Some(&id),
-            ResourceOperation::Delete,
-        )
-        .await
-        {
-            Ok(_) => self.resource.delete(context.viewer(), &id).await,
-            Err(error) => Err(error),
-        };
-        match outcome {
-            Ok(()) => {
-                self.table.load().await;
-                context.notify("success", format!("{} deleted", R::label()));
-            }
-            Err(error) => context.notify(error.level(), error.message()),
-        }
-        true
     }
 
     fn reject(&mut self, error: ResourceError) {
@@ -215,42 +185,6 @@ impl<R: ResourceContract> ListPage<R> {
         self.row_access = row_access;
         Ok(())
     }
-
-    async fn action(
-        &mut self,
-        event: &ComponentEvent,
-        context: &mut EventContext<'_>,
-    ) -> LiveResult {
-        let selection = self.table.selection(context.field_store());
-        if let Some(success) = self
-            .actions
-            .dispatch(
-                self.resource.as_ref(),
-                event,
-                context,
-                Some(selection.as_slice()),
-            )
-            .await
-        {
-            if success {
-                self.table.load().await;
-                self.table.clear_selection();
-            }
-            return Ok(());
-        }
-        match &event.operation {
-            ComponentOperation::Call { params, .. }
-                if event.target == ACTION_DELETE && self.delete(params, context).await =>
-            {
-                Ok(())
-            }
-            ComponentOperation::Call { .. } => Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            ))),
-            _ => Ok(()),
-        }
-    }
 }
 
 impl<R: ResourceContract> LiveComponent for ListPage<R> {
@@ -271,6 +205,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let path = context.path().to_string();
         let query = context.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());
+        self.locale = context.locale().clone();
+        self.actions.localize(&self.locale);
         Box::pin(async move {
             match self.authorize_list(context.viewer()).await {
                 Ok(true) => {}

@@ -1,4 +1,5 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
+use crate::i18n;
 use crate::resource::access::authorize_bounded;
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
@@ -30,7 +31,10 @@ impl ActionState {
             .await;
         match result {
             Ok(true) => {
-                context.notify("success", "Action completed");
+                context.notify(
+                    "success",
+                    i18n::text(&self.locale, "fly-action-completed", &[]),
+                );
                 Some(true)
             }
             Ok(false) => Some(false),
@@ -62,10 +66,10 @@ impl ActionState {
         )
         .await?;
         if granted.contains(&false) {
-            return Err(denied());
+            return Err(self.denied());
         }
         let Some(form) = self.forms.get(&key) else {
-            return Err(denied());
+            return Err(self.denied());
         };
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
@@ -101,34 +105,34 @@ impl ActionState {
             // 批量按钮只表达对当前选中执行，不带 key：渲染时的选中集合可能已被同一次渲染上的勾选改过。
             (ActionScope::Bulk, [], Some(selection)) if self.bulk => {
                 if selection.is_empty() || selection.len() > MAX_PER_PAGE as usize {
-                    return Err(denied());
+                    return Err(self.denied());
                 }
                 let mut seen = BTreeSet::new();
                 let mut ids = Vec::with_capacity(selection.len());
                 for raw in selection {
                     if !seen.insert(raw) {
-                        return Err(denied());
+                        return Err(self.denied());
                     }
                     ids.push(self.record_id::<R>(raw)?);
                 }
                 Ok((ActionTarget::Bulk(ids), action.key(None)))
             }
-            _ => Err(denied()),
+            _ => Err(self.denied()),
         }
     }
 
     fn record_id<R: ResourceContract>(&self, raw: &str) -> Result<R::Id, ResourceError> {
         if !self.records.contains(raw) {
-            return Err(denied());
+            return Err(self.denied());
         }
-        let id = raw.parse::<R::Id>().map_err(|_| denied())?;
+        let id = raw.parse::<R::Id>().map_err(|_| self.denied())?;
         if id.to_string() != raw {
-            return Err(denied());
+            return Err(self.denied());
         }
         Ok(id)
     }
-}
 
-fn denied() -> ResourceError {
-    ResourceError::denied("This action is not allowed")
+    fn denied(&self) -> ResourceError {
+        ResourceError::denied(i18n::text(&self.locale, "fly-action-denied", &[]))
+    }
 }

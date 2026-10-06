@@ -1,6 +1,7 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，
 //! 记录每次 mount 重新取回。
 
+use crate::i18n;
 use crate::resource::feedback::{back_link, failure_view, header_delete};
 use crate::resource::{
     access::authorize,
@@ -11,7 +12,7 @@ use crate::resource::{
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
     Color, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    LiveError, MountContext, RenderContext, SchemaRender, Style, Viewer,
+    LiveError, Locale, MountContext, RenderContext, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -22,13 +23,14 @@ pub struct ViewPage<R: ResourceContract> {
     id: Option<R::Id>,
     record: Value,
     page: ResourcePage,
-    edit_label: String,
+    edit_label: Text,
     auto_heading: bool,
     editable: bool,
     deletable: bool,
     access: ResourceAccess,
     actions: ActionState,
     error: Option<ResourceError>,
+    locale: Locale,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -46,13 +48,14 @@ impl<R: ResourceContract> ViewPage<R> {
             id: None,
             record: Value::Null,
             page: ResourcePage::new(heading.clone()).title(heading),
-            edit_label: "Edit".to_string(),
+            edit_label: Text::msg("fly-edit"),
             auto_heading: true,
             editable: true,
             deletable: false,
             access: ResourceAccess::none(),
             actions: ActionState::new(R::actions()),
             error: None,
+            locale: Locale::en(),
         }
     }
 
@@ -74,7 +77,7 @@ impl<R: ResourceContract> ViewPage<R> {
         self
     }
 
-    pub fn edit_label(mut self, label: impl Into<String>) -> Self {
+    pub fn edit_label(mut self, label: impl Into<Text>) -> Self {
         self.edit_label = label.into();
         self
     }
@@ -125,7 +128,10 @@ impl<R: ResourceContract> ViewPage<R> {
 
     async fn delete(&mut self, context: &mut EventContext<'_>) {
         if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
-            context.notify("warning", "This operation is not allowed");
+            context.notify(
+                "warning",
+                i18n::text(&self.locale, "fly-operation-denied", &[]),
+            );
             return;
         }
         let Some(id) = self.id.clone() else {
@@ -134,7 +140,12 @@ impl<R: ResourceContract> ViewPage<R> {
         let outcome = self.resource.delete(context.viewer(), &id).await;
         match outcome {
             Ok(()) => {
-                context.notify("success", format!("{} deleted", R::label()));
+                let deleted = i18n::text(
+                    &self.locale,
+                    "fly-deleted",
+                    &[("resource", R::label().into())],
+                );
+                context.notify("success", deleted);
                 context.navigate(self.routes.index());
             }
             Err(error) => context.notify(error.level(), error.message()),
@@ -148,7 +159,7 @@ impl<R: ResourceContract> ViewPage<R> {
                 page = page.heading(R::record_label(&self.record));
             } else if let Some(error) = &self.error {
                 // 没有记录时不退回资源名：那正是列表页面包屑段用的文案，退回会和它相邻重复。
-                page = page.heading(error.status_heading());
+                page = page.heading(i18n::text(&self.locale, error.status_heading(), &[]));
             }
         }
         let Some(id) = &self.id else {
@@ -160,12 +171,15 @@ impl<R: ResourceContract> ViewPage<R> {
         let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
             header.primary = Some(
-                Link::make(self.edit_label.clone(), self.routes.edit(&id.to_string()))
-                    .color(Color::Primary),
+                Link::make(
+                    i18n::label_closure(&self.edit_label),
+                    self.routes.edit(&id.to_string()),
+                )
+                .color(Color::Primary),
             );
         }
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
-            header.delete = Some(header_delete(&R::label()));
+            header.delete = Some(header_delete(R::label()));
         }
         self.actions.page(page, Some(&id.to_string()), header)
     }
@@ -188,10 +202,12 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let raw = self.routes.id_of(context).map(str::to_string);
         self.location = super::location(context);
+        self.locale = context.locale().clone();
+        self.actions.localize(&self.locale);
         Box::pin(async move {
             let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
                 Some(id) => self.load(context.viewer(), id).await,
-                None => Err(ResourceError::not_found("Record id is missing")),
+                None => Err(super::missing_id(&self.locale)),
             };
             if let Err(error) = loaded {
                 self.fail(error);
