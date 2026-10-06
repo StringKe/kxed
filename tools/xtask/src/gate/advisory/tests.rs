@@ -1,6 +1,26 @@
+use super::audit_command;
 use super::patched::{patched_packages, render_lock};
 use serde_json::json;
 use std::path::Path;
+
+/// 三份锁共用同一组参数：任何一份漏掉 `--deny warnings`，unmaintained 与 yanked 就只是告警。
+#[test]
+fn every_lockfile_is_audited_with_warnings_denied() {
+    for lock in [
+        "Cargo.lock",
+        "fuzz/Cargo.lock",
+        "/repo/target/advisory/third-party.lock",
+    ] {
+        let command = audit_command(Path::new("/repo"), lock);
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(command.get_program(), "cargo");
+        assert_eq!(args, ["audit", "--deny", "warnings", "--file", lock]);
+        assert_eq!(command.get_current_dir(), Some(Path::new("/repo")));
+    }
+}
 
 #[test]
 fn only_path_packages_under_third_party_count_as_patched_upstream_crates() {

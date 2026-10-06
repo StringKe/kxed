@@ -7,7 +7,6 @@ use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
 
 const CRATES_IO: &str = "registry+https://github.com/rust-lang/crates.io-index";
 
@@ -28,12 +27,7 @@ pub(super) fn audit(root: &Path) -> Result<()> {
     let lock = directory.join("third-party.lock");
     std::fs::write(&lock, render_lock(&packages))
         .with_context(|| format!("could not write {}", lock.display()))?;
-    support::run(
-        Command::new("cargo")
-            .current_dir(root)
-            .args(["audit", "--file"])
-            .arg(&lock),
-    )
+    support::run(&mut super::audit_command(root, &lock))
 }
 
 /// workspace 成员同样没有 source，只有 manifest 位于 `third_party/` 下的才是补丁副本。
