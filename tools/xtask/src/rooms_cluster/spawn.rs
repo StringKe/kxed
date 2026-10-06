@@ -1,3 +1,4 @@
+use crate::support::config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY};
 use crate::support::ports::Ports;
 use crate::support::process::{force_cleanup, ChildGuard};
 use anyhow::{ensure, Context, Result};
@@ -125,14 +126,19 @@ impl Cluster {
             .env("KXED__TASKS__STORAGE__URL", storage)
             .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
             .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")
-            .env("KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
-            .env("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
+            .env(PROCESS_LOCAL_KEY, FULL_BACKEND_PROCESS_LOCAL)
             .env(
                 "KXED__SERVER__HTTP__BIND",
                 format!("127.0.0.1:{}", node.http),
             )
-            .env("KXED__SERVER__TCP__BIND", format!("127.0.0.1:{}", node.tcp))
-            .env("KXED__SERVER__UDP__BIND", format!("127.0.0.1:{}", node.udp))
+            .env(
+                "KXED__SERVER__TCP__LISTENERS__MAIN__BIND",
+                format!("127.0.0.1:{}", node.tcp),
+            )
+            .env(
+                "KXED__SERVER__UDP__LISTENERS__MAIN__BIND",
+                format!("127.0.0.1:{}", node.udp),
+            )
             .env(
                 "KXED__FABRIC__CLUSTER__BIND",
                 format!("127.0.0.1:{}", node.cluster),

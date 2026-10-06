@@ -1,4 +1,5 @@
 use super::{contract, text};
+use crate::support::config_layer::{process_local_surfaces, PROCESS_LOCAL_KEY};
 use anyhow::Result;
 use serde_json::{Map, Value};
 
@@ -8,10 +9,6 @@ pub(super) const FABRIC_SECRET: &str = "/etc/kxed/environments/production/fabric
 const MANAGEMENT_KEY: &str = "KXED__SERVER__MANAGEMENT__BIND";
 const PSK_KEY: &str = "KXED__FABRIC__PSK";
 const PROBE: &str = "http://127.0.0.1:9090/readyz";
-const PROCESS_LOCAL_KEYS: &[&str] = &[
-    "KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER",
-    "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER",
-];
 
 /// 非回环 HTTP 绑定的进程不带 management 端口就拒绝启动，所以每个拓扑都把运维 endpoint
 /// 放到 9090 并只在 loopback 发布。N>1 拓扑另外要求 mesh 上的对端经 PSK 认证，
@@ -49,25 +46,23 @@ pub(super) fn validate(
     validate_process_local_scope(topology, name, env)
 }
 
-/// 进程内 cache 与 session store 在 N>1 下每个进程各存一份。判据是「写出了显式取值」
-/// 而不是取值本身：哪一种成立取决于有几个进程对外服务，只有部署方知道。
+/// 进程内 store 在 N>1 下每个进程各存一份。判据是「写出了显式取值」而不是取值本身：
+/// 哪些实现面可以分裂取决于有几个进程对外服务，只有部署方知道。
 /// 这里按 service 判定，比按文件判定严格：一个 service 声明了不能替另一个 service 声明。
 fn validate_process_local_scope(
     topology: &str,
     name: &str,
     env: &Map<String, Value>,
 ) -> Result<()> {
-    for key in PROCESS_LOCAL_KEYS {
-        let declared = matches!(
-            env.get(*key).and_then(Value::as_str),
-            Some("true") | Some("false")
+    let Some(value) = env.get(PROCESS_LOCAL_KEY).and_then(Value::as_str) else {
+        return contract(
+            false,
+            format!("{topology}/{name} joins a mesh and must declare {PROCESS_LOCAL_KEY}"),
         );
-        contract(
-            declared,
-            format!("{topology}/{name} joins a mesh and must declare {key} as true or false"),
-        )?;
-    }
-    Ok(())
+    };
+    process_local_surfaces(value)
+        .map(drop)
+        .map_err(|error| anyhow::anyhow!("{topology}/{name}: {error}"))
 }
 
 fn mounts_fabric_secret(service: &Value) -> bool {

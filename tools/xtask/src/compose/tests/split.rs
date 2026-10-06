@@ -21,12 +21,8 @@ fn split_member(public: bool) -> Value {
         json!((!public).to_string()),
     );
     environment.insert(
-        "KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
-        json!("true"),
-    );
-    environment.insert(
-        "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
-        json!("false"),
+        "KXED__FABRIC__ALLOW_PROCESS_LOCAL".into(),
+        json!("cache,session,rate_limit"),
     );
     service["secrets"] = json!([
         {"source": "fabric_config", "target": "/etc/kxed/environments/production/fabric.toml"},
@@ -88,29 +84,35 @@ fn rejects_a_literal_psk_in_the_process_environment() {
 }
 
 #[test]
-fn rejects_a_split_mesh_that_leaves_the_process_local_session_scope_undeclared() {
+fn rejects_a_split_mesh_that_leaves_the_process_local_scope_undeclared() {
     let mut model = split_model();
     model["services"]["background"]["environment"]
         .as_object_mut()
         .expect("object")
-        .remove("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER");
+        .remove("KXED__FABRIC__ALLOW_PROCESS_LOCAL");
     let error = validate_model("split", &model, "application:test").unwrap_err();
     assert!(
-        error
-            .to_string()
-            .contains("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER"),
+        error.to_string().contains("background joins a mesh")
+            && error
+                .to_string()
+                .contains("KXED__FABRIC__ALLOW_PROCESS_LOCAL"),
         "{error}"
     );
 }
 
-/// 空串或任意字符串不是一个决定；判据必须只接受 true 与 false。
+/// 拼错的名字在进程里启动失败，部署资产层提前拦住并列出合法名字；空串是显式的「一个都不承认」。
 #[test]
-fn rejects_a_process_local_scope_that_is_not_a_boolean_decision() {
+fn rejects_an_unknown_process_local_surface_and_accepts_an_explicit_empty_list() {
     let mut model = split_model();
-    model["services"]["public"]["environment"]["KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER"] =
-        json!("");
+    model["services"]["public"]["environment"]["KXED__FABRIC__ALLOW_PROCESS_LOCAL"] =
+        json!("cache,sesion");
     let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(error.to_string().contains("true or false"), "{error}");
+    assert!(
+        error.to_string().contains("\"sesion\"") && error.to_string().contains("task_storage"),
+        "{error}"
+    );
+    model["services"]["public"]["environment"]["KXED__FABRIC__ALLOW_PROCESS_LOCAL"] = json!("");
+    validate_model("split", &model, "application:test").unwrap();
 }
 
 #[test]

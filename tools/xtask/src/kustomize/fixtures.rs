@@ -23,28 +23,27 @@ pub(crate) fn prepare(context: &str) -> Result<()> {
     if !namespace.stdout.is_empty() {
         bail!("runtime fixtures require a fresh kxed namespace; existing resources were preserved");
     }
-    let directory = tempfile::tempdir()?;
-    compose::secrets::prepare(directory.path(), "full-stack")?;
-    compose::secrets::prepare(directory.path(), "split")?;
-    let read = |name| fs::read_to_string(directory.path().join(name));
-    let resource_names = [
-        "access.toml",
-        "resources.toml",
-        "database.toml",
-        "redis.toml",
-        "session.toml",
-    ];
+    let root = tempfile::tempdir()?;
+    let shared = compose::secrets::prepare_in(root.path(), "full-stack")?;
+    let mesh = compose::secrets::prepare_in(root.path(), "split")?;
+    let read = |directory: &std::path::Path, name| -> Result<String> {
+        Ok(fs::read_to_string(directory.join(name))?
+            .trim_end()
+            .to_owned())
+    };
+    let resource_names = ["access.toml", "database.toml", "redis.toml", "session.toml"];
     let mut resources = Map::new();
     for name in resource_names {
-        resources.insert(name.to_owned(), Value::String(read(name)?));
+        let content = fs::read_to_string(shared.join(name))?;
+        resources.insert(name.to_owned(), Value::String(content));
     }
-    let password = read("postgres_password")?;
+    let password = read(&shared, "postgres_password")?;
     let manifest = json!({"apiVersion": "v1", "kind": "List", "items": [
         {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": "kxed"}},
         secret("kxed-resources", Value::Object(resources)),
         secret("kxed-task-storage", json!({"url": format!("postgres://kxed:{password}@postgres:5432/kxed")})),
-        secret("kxed-fabric", json!({"psk": read("fabric_psk")?})),
-        secret("kxed-data-passwords", json!({"postgres": password, "redis": read("redis_password")?}))
+        secret("kxed-fabric", json!({"psk": read(&mesh, "fabric_psk")?})),
+        secret("kxed-data-passwords", json!({"postgres": password, "redis": read(&shared, "redis_password")?}))
     ]});
     let mut file = tempfile::NamedTempFile::new()?;
     serde_json::to_writer(&mut file, &manifest)?;

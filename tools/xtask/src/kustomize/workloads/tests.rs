@@ -1,4 +1,6 @@
-use super::{validate_config_layer, validate_environment, validate_public_bindings};
+use super::{
+    validate_config_layer, validate_environment, validate_ingress_trust, validate_public_bindings,
+};
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
@@ -7,15 +9,91 @@ fn value(text: &str) -> Value {
 }
 
 fn bindings(component: &str, http_bind: &str, port_names: &[&str]) -> anyhow::Result<()> {
+    listeners(component, http_bind, port_names, "LISTENERS__MAIN__BIND")
+}
+
+fn listeners(
+    component: &str,
+    http_bind: &str,
+    port_names: &[&str],
+    key: &str,
+) -> anyhow::Result<()> {
     let http = value(http_bind);
     let tcp = value("0.0.0.0:9443");
     let udp = value("0.0.0.0:9444");
+    let (tcp_key, udp_key) = (
+        format!("KXED__SERVER__TCP__{key}"),
+        format!("KXED__SERVER__UDP__{key}"),
+    );
     let mut env = HashMap::from([("KXED__SERVER__HTTP__BIND", &http)]);
     if component != "background" {
-        env.insert("KXED__SERVER__TCP__BIND", &tcp);
-        env.insert("KXED__SERVER__UDP__BIND", &udp);
+        env.insert(tcp_key.as_str(), &tcp);
+        env.insert(udp_key.as_str(), &udp);
     }
     validate_public_bindings(&env, port_names, Some(component), "kxed-test")
+}
+
+/// 旧键只是全部监听的缺省地址，部署资产必须写具名监听 `main`，否则改名后的监听不再对外。
+#[test]
+fn public_workloads_bind_the_named_main_listeners() {
+    let ports = ["http", "business-tcp", "business-udp", "management"];
+    let error = listeners("public", "0.0.0.0:8080", &ports, "BIND")
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("named main listeners"), "{error}");
+}
+
+fn trust(entries: &[(&str, &str)], component: &str, behind_proxy: bool) -> anyhow::Result<()> {
+    let values: Vec<(&str, Value)> = entries
+        .iter()
+        .map(|(key, text)| (*key, value(text)))
+        .collect();
+    let env: HashMap<&str, &Value> = values.iter().map(|(key, entry)| (*key, entry)).collect();
+    validate_ingress_trust(&env, Some(component), behind_proxy, true, "kxed-test")
+}
+
+#[test]
+fn only_http_behind_an_ingress_trusts_forwarded_headers() {
+    let policy = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
+    let local = "KXED__FABRIC__ALLOW_PROCESS_LOCAL";
+    trust(
+        &[(policy, "forwarded_headers"), (local, "cache")],
+        "app",
+        true,
+    )
+    .unwrap();
+    trust(&[(policy, "peer"), (local, "cache")], "app", false).unwrap();
+    trust(
+        &[(policy, "peer"), (local, "cache,session")],
+        "background",
+        true,
+    )
+    .unwrap();
+    for (entries, component, behind_proxy) in [
+        (vec![(policy, "peer"), (local, "cache")], "public", true),
+        (
+            vec![(policy, "forwarded_headers"), (local, "cache")],
+            "app",
+            false,
+        ),
+        (vec![(local, "cache")], "app", false),
+    ] {
+        let error = trust(&entries, component, behind_proxy)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(policy), "{entries:?}: {error}");
+    }
+    let error = trust(&[(policy, "peer")], "app", false)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("must declare KXED__FABRIC__ALLOW_PROCESS_LOCAL"),
+        "{error}"
+    );
+    let error = trust(&[(policy, "peer"), (local, "cache,redis")], "app", false)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("\"redis\""), "{error}");
 }
 
 #[test]

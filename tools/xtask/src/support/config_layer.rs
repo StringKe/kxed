@@ -11,6 +11,32 @@ pub fn shadows_config_base(target: &str) -> bool {
     ancestor || (inside_base && !inside_overlay)
 }
 
+/// N>1 进程承认按进程分裂的实现面；取值与 `kxed_fabric::allowed_process_local` 相同，未知名字启动失败。
+pub const PROCESS_LOCAL_KEY: &str = "KXED__FABRIC__ALLOW_PROCESS_LOCAL";
+const PROCESS_LOCAL_SURFACES: [&str; 5] =
+    ["session", "cache", "rate_limit", "task_storage", "search"];
+/// 不配 Redis 的 full-backend 多进程运行时，Cache、Session 与限流都落到进程内实现。
+pub const FULL_BACKEND_PROCESS_LOCAL: &str = "cache,session,rate_limit";
+
+/// 逗号文本拆成去重后的名字；空串是「一个都不承认」的显式取值。
+pub fn process_local_surfaces(value: &str) -> Result<std::collections::BTreeSet<&str>, String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            if PROCESS_LOCAL_SURFACES.contains(&name) {
+                Ok(name)
+            } else {
+                Err(format!(
+                    "{PROCESS_LOCAL_KEY} names unknown surface {name:?}; expected one of {}",
+                    PROCESS_LOCAL_SURFACES.join(", ")
+                ))
+            }
+        })
+        .collect()
+}
+
 /// 容器按规范化后的路径挂载，比较前折叠 `.`、`..` 与重复斜杠；根目录得到空串。
 fn normalized(target: &str) -> String {
     let mut parts = Vec::new();
@@ -28,7 +54,22 @@ fn normalized(target: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::shadows_config_base;
+    use super::{process_local_surfaces, shadows_config_base};
+
+    #[test]
+    fn process_local_surfaces_accept_known_names_and_name_the_choices_otherwise() {
+        let names = process_local_surfaces("cache, session,rate_limit,cache").unwrap();
+        assert_eq!(
+            names.into_iter().collect::<Vec<_>>(),
+            ["cache", "rate_limit", "session"]
+        );
+        assert!(process_local_surfaces("").unwrap().is_empty());
+        let error = process_local_surfaces("cache,sessions").unwrap_err();
+        assert!(
+            error.contains("\"sessions\"") && error.contains("task_storage"),
+            "{error}"
+        );
+    }
 
     #[test]
     fn only_the_production_overlay_leaves_the_base_layer_intact() {

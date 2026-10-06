@@ -60,8 +60,8 @@ impl Run<'_> {
         let ports = self.ports();
         let first = self.client.establish(ports[0].1)?;
         ensure!(
-            first.body["mode"] == "external",
-            "full-backend is not in external mode: {}",
+            first.body["backend"] == "shared" && first.body["redis"] == "ready",
+            "full-backend does not run on the shared Redis: {}",
             first.describe()
         );
         ensure!(

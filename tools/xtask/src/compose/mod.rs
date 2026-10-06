@@ -172,13 +172,17 @@ fn validate_application(
 }
 
 /// 代理拓扑的入口覆盖写入 `X-Forwarded-For`，按来源分桶才不会让单个客户端耗尽全进程限流；
-/// 直连拓扑的来源 header 由客户端控制，必须保持 `disabled`。
+/// 直连拓扑的来源 header 由客户端控制，只能按对端地址分桶。公网绑定未声明策略时进程拒绝启动。
 fn validate_trusted_proxy(topology: &str, name: &str, env: &Map<String, Value>) -> Result<()> {
     let key = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
-    let behind_proxy = matches!(topology, "nginx" | "caddy" | "full-stack");
+    let expected = if matches!(topology, "nginx" | "caddy" | "full-stack") {
+        "forwarded_headers"
+    } else {
+        "peer"
+    };
     contract(
-        env.get(key).and_then(Value::as_str) == behind_proxy.then_some("forwarded_headers"),
-        format!("{topology}/{name} must set {key}=forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For"),
+        env.get(key).and_then(Value::as_str) == Some(expected),
+        format!("{topology}/{name} must set {key}={expected}: forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For, peer otherwise"),
     )
 }
 

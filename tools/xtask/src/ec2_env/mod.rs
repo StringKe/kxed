@@ -3,11 +3,15 @@ mod tests;
 
 use crate::kustomize::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use crate::support;
+use crate::support::config_layer::PROCESS_LOCAL_KEY;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::fs;
 
 type Environment = BTreeMap<String, String>;
+
+const TCP_MAIN: &str = "KXED__SERVER__TCP__LISTENERS__MAIN__BIND";
+const UDP_MAIN: &str = "KXED__SERVER__UDP__LISTENERS__MAIN__BIND";
 
 #[derive(Clone, Copy)]
 enum Network {
@@ -132,7 +136,7 @@ fn valid_key(key: &str) -> bool {
 
 fn valid_value(value: &str) -> bool {
     value.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/')
+        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/' | b',')
     })
 }
 
@@ -160,20 +164,18 @@ fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
     validate_resources(env, preset)
 }
 
-/// 多个实例同时对外服务 HTTP 时进程内 session 不成立，未承认的进程内 store 在集群里启动即失败；
-/// 这些 preset 因此选 Redis session，其余 preset 保持示例默认的 local。
+/// 多个实例同时对外服务 HTTP 时进程内 session 与限流不成立，只承认 cache；
+/// 唯一的 background 不对外服务，三者都可承认。N=1 preset 不加入 mesh，不写这个键。
 fn validate_resources(env: &Environment, preset: &Preset) -> Result<()> {
-    let key = "KXED__RESOURCES__MODE";
+    absent(env, "KXED__RESOURCES__MODE")?;
     match (preset.network, preset.workload) {
         (Network::Distributed, Workload::App | Workload::Public) => {
-            expect(
-                env,
-                "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER",
-                "false",
-            )?;
-            expect(env, key, "external")
+            expect(env, PROCESS_LOCAL_KEY, "cache")
         }
-        _ => absent(env, key),
+        (Network::Distributed, Workload::Background) => {
+            expect(env, PROCESS_LOCAL_KEY, "cache,session,rate_limit")
+        }
+        (Network::Local, _) => absent(env, PROCESS_LOCAL_KEY),
     }
 }
 
@@ -258,21 +260,23 @@ fn validate_workload(env: &Environment, workload: Workload) -> Result<()> {
 /// 本机代理覆盖写入 `X-Forwarded-For`，公开 HTTP 按来源分桶限流；没有公开 HTTP 的角色不声明该策略。
 fn validate_listener(env: &Environment, listener: Listener) -> Result<()> {
     let trusted_proxy = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
+    absent(env, "KXED__SERVER__TCP__BIND")?;
+    absent(env, "KXED__SERVER__UDP__BIND")?;
     match listener {
         Listener::Nginx => {
             expect(env, trusted_proxy, "forwarded_headers")?;
-            expect(env, "KXED__SERVER__TCP__BIND", "127.0.0.1:19443")?;
-            expect(env, "KXED__SERVER__UDP__BIND", "127.0.0.1:19444")
+            expect(env, TCP_MAIN, "127.0.0.1:19443")?;
+            expect(env, UDP_MAIN, "127.0.0.1:19444")
         }
         Listener::Caddy => {
             expect(env, trusted_proxy, "forwarded_headers")?;
-            expect(env, "KXED__SERVER__TCP__BIND", "0.0.0.0:9443")?;
-            expect(env, "KXED__SERVER__UDP__BIND", "0.0.0.0:9444")
+            expect(env, TCP_MAIN, "0.0.0.0:9443")?;
+            expect(env, UDP_MAIN, "0.0.0.0:9444")
         }
         Listener::None => {
             absent(env, trusted_proxy)?;
-            absent(env, "KXED__SERVER__TCP__BIND")?;
-            absent(env, "KXED__SERVER__UDP__BIND")
+            absent(env, TCP_MAIN)?;
+            absent(env, UDP_MAIN)
         }
     }
 }

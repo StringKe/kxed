@@ -47,6 +47,7 @@ fn background(extra: &str) -> String {
          KXED__FABRIC__CLUSTER__ADVERTISE=10.0.1.10:7900\n\
          KXED__FABRIC__GOSSIP__ADVERTISE=10.0.1.10:7901\n\
          KXED__FABRIC__SEEDS=kxed-seed.internal:7901\n\
+         KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache,session,rate_limit\n\
          KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
          {extra}"
     )
@@ -126,8 +127,8 @@ fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
          KXED__FABRIC__SEEDS=\n\
          KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
          KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\
-         KXED__SERVER__TCP__BIND=127.0.0.1:19443\n\
-         KXED__SERVER__UDP__BIND=127.0.0.1:19444\n\
+         KXED__SERVER__TCP__LISTENERS__MAIN__BIND=127.0.0.1:19443\n\
+         KXED__SERVER__UDP__LISTENERS__MAIN__BIND=127.0.0.1:19444\n\
          KXED__TASKS__CONCURRENCY=256\n";
     let nginx = Preset {
         file: "fixture.env",
@@ -142,11 +143,14 @@ fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
     let unmanaged = trusted.replace("KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n", "");
     let error = validate(&parse(&unmanaged).unwrap(), &nginx).unwrap_err();
     assert!(error.to_string().contains("MANAGEMENT__BIND"), "{error}");
+    let retired = trusted.replace("TCP__LISTENERS__MAIN__BIND", "TCP__BIND");
+    let error = validate(&parse(&retired).unwrap(), &nginx).unwrap_err();
+    assert!(error.to_string().contains("TCP__"), "{error}");
 }
 
-/// 多实例对外服务 HTTP 的 preset 在集群里启动时，未承认的进程内 session store 直接失败，必须选 Redis session。
+/// 多实例对外服务 HTTP 时进程内 session 与限流按进程分裂，public preset 只承认 cache；退役的资源模式键被拒绝。
 #[test]
-fn a_replicated_public_preset_selects_the_shared_session_store() {
+fn a_replicated_public_preset_acknowledges_only_the_process_local_cache() {
     let public = |extra: &str| {
         format!(
             "KXED_ENV=production\n\
@@ -160,7 +164,6 @@ fn a_replicated_public_preset_selects_the_shared_session_store() {
              KXED__FABRIC__GOSSIP__ADVERTISE=10.0.1.10:7901\n\
              KXED__FABRIC__SEEDS=kxed-seed.internal:7901\n\
              KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\n\
-             KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false\n\
              KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
              {OPERATIONS}{extra}"
         )
@@ -171,12 +174,18 @@ fn a_replicated_public_preset_selects_the_shared_session_store() {
             &preset(Network::Distributed, Workload::Public),
         )
     };
-    check("KXED__RESOURCES__MODE=external\n").unwrap();
-    let error = check("").unwrap_err();
-    assert!(
-        error.to_string().contains("KXED__RESOURCES__MODE"),
-        "{error}"
-    );
+    check("KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache\n").unwrap();
+    for extra in [
+        "",
+        "KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache,session\n",
+        "KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache\nKXED__RESOURCES__MODE=external\n",
+    ] {
+        let error = check(extra).unwrap_err().to_string();
+        assert!(
+            error.contains("ALLOW_PROCESS_LOCAL") || error.contains("RESOURCES__MODE"),
+            "{extra}: {error}"
+        );
+    }
 }
 
 #[test]

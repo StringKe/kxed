@@ -1,4 +1,4 @@
-//! C4 数据源断连与恢复：真实 full-backend 进程以 external 模式连接本轮专用的数据源容器，
+//! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，
 //! 在 stop、pause 与黑洞三种故障下判定请求有界失败、readiness 按合同翻转、进程存活，
 //! 数据源回来后无需重启即恢复，故障前提交的持久 Task 各自恰好成功一次，session 计数不丢不重。
 

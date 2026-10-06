@@ -1,5 +1,6 @@
 use crate::support::{
     self,
+    config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY},
     jwt::Signer,
     process::{self, ChildGuard},
 };
@@ -168,8 +169,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
         .env("KXED__TASKS__STORAGE__URL", storage_url)
         .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
         .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")
-        .env("KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
-        .env("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER", "true")
+        .env(PROCESS_LOCAL_KEY, FULL_BACKEND_PROCESS_LOCAL)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
     for (key, val) in envs {

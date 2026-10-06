@@ -3,10 +3,18 @@ use super::helpers::{
 };
 use super::rollout::{effective_quorum, EXPECTED_KEY, QUORUM_KEY};
 use super::{hardening, operations, rollout, services};
-use crate::support::config_layer::{shadows_config_base, SECRET_DIR};
+use crate::support::config_layer::{
+    process_local_surfaces, shadows_config_base, PROCESS_LOCAL_KEY, SECRET_DIR,
+};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
+
+const TCP_MAIN: &str = "KXED__SERVER__TCP__LISTENERS__MAIN__BIND";
+const UDP_MAIN: &str = "KXED__SERVER__UDP__LISTENERS__MAIN__BIND";
+const RETIRED_TCP: &str = "KXED__SERVER__TCP__BIND";
+const RETIRED_UDP: &str = "KXED__SERVER__UDP__BIND";
+const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
 
 #[cfg(test)]
 mod tests;
@@ -15,8 +23,11 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     let deployments = resources(documents, "Deployment");
     let rollback = overlay.starts_with("deploy/k8s/rollback");
     let staged_rollback = overlay.ends_with("rollback/stage-app");
+    let behind_proxy = overlay
+        .split('/')
+        .any(|part| matches!(part, "ingress" | "gateway-api"));
     for deployment in &deployments {
-        validate_deployment(deployment, rollback, !rollback)?;
+        validate_deployment(deployment, rollback, behind_proxy)?;
     }
     rollout::validate(&deployments, overlay)?;
 
@@ -36,7 +47,8 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> Result<()> {
+fn validate_deployment(deployment: &Value, rollback: bool, behind_proxy: bool) -> Result<()> {
+    let clustered = !rollback;
     let name = display_name(deployment);
     let component = text(
         deployment,
@@ -80,7 +92,37 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     }
     operations::validate(container, template, &env, &port_names, name)?;
     validate_public_bindings(&env, &port_names, component, name)?;
-    Ok(())
+    validate_ingress_trust(&env, component, behind_proxy, clustered, name)
+}
+
+/// 经 Ingress 或 Gateway 进入的公网 HTTP 按代理追加的客户端地址限流，其余按连接对端；公网绑定缺声明时进程拒绝启动。
+/// mesh 成员必须显式承认哪些实现面按进程分裂，拼错的名字在进程里启动失败。
+fn validate_ingress_trust(
+    env: &HashMap<&str, &Value>,
+    component: Option<&str>,
+    behind_proxy: bool,
+    clustered: bool,
+    name: &str,
+) -> Result<()> {
+    let value = |key| env.get(key).and_then(|entry| text(entry, &["value"]));
+    let policy = if behind_proxy && component != Some("background") {
+        "forwarded_headers"
+    } else {
+        "peer"
+    };
+    contract(
+        value(TRUSTED_PROXY_KEY) == Some(policy),
+        format!("Deployment/{name} must set {TRUSTED_PROXY_KEY}={policy}"),
+    )?;
+    match value(PROCESS_LOCAL_KEY) {
+        Some(surfaces) => process_local_surfaces(surfaces)
+            .map(drop)
+            .map_err(|error| anyhow::anyhow!("Deployment/{name}: {error}")),
+        None => contract(
+            !clustered,
+            format!("Deployment/{name} joins a mesh and must declare {PROCESS_LOCAL_KEY}"),
+        ),
+    }
 }
 
 const SECRET_NAME: &str = "kxed-resources";
@@ -217,8 +259,9 @@ fn validate_public_bindings(
             "background workload must keep its operations-only HTTP listener on loopback",
         )?;
         contract(
-            !env.contains_key("KXED__SERVER__TCP__BIND")
-                && !env.contains_key("KXED__SERVER__UDP__BIND"),
+            [TCP_MAIN, UDP_MAIN, RETIRED_TCP, RETIRED_UDP]
+                .iter()
+                .all(|key| !env.contains_key(key)),
             "background workload must not configure public TCP or UDP",
         )?;
         contract(
@@ -233,15 +276,15 @@ fn validate_public_bindings(
             format!("Deployment/{name} must retain the operations HTTP listener"),
         )?;
         contract(
-            env.get("KXED__SERVER__TCP__BIND")
-                .and_then(|entry| text(entry, &["value"]))
-                == Some("0.0.0.0:9443"),
+            !env.contains_key(RETIRED_TCP) && !env.contains_key(RETIRED_UDP),
+            format!("Deployment/{name} must bind the named main listeners instead of {RETIRED_TCP} and {RETIRED_UDP}"),
+        )?;
+        contract(
+            env.get(TCP_MAIN).and_then(|entry| text(entry, &["value"])) == Some("0.0.0.0:9443"),
             format!("Deployment/{name} must expose business TCP"),
         )?;
         contract(
-            env.get("KXED__SERVER__UDP__BIND")
-                .and_then(|entry| text(entry, &["value"]))
-                == Some("0.0.0.0:9444"),
+            env.get(UDP_MAIN).and_then(|entry| text(entry, &["value"])) == Some("0.0.0.0:9444"),
             format!("Deployment/{name} must expose business UDP"),
         )?;
     }

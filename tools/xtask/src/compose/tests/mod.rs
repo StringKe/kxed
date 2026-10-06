@@ -23,7 +23,8 @@ pub(in crate::compose) fn hardened(image: &str) -> Value {
             "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true",
             "KXED__ACCESS__JWT_KEY_BASE64": "",
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": ""
+            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": "",
+            "KXED__SECURITY__TRUSTED_PROXY__POLICY": "peer"
         },
         "healthcheck": {
             "test": ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9090/readyz"]
@@ -173,6 +174,15 @@ fn trusts_forwarded_headers_only_behind_an_overwriting_proxy() {
     let model = json!({"services": {"app": behind_proxy(hardened("application:test"))}});
     let error = validate_model("n1", &model, "application:test").unwrap_err();
     assert!(error.to_string().contains("TRUSTED_PROXY"), "{error}");
+
+    let mut undeclared = hardened("application:test");
+    undeclared["environment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("KXED__SECURITY__TRUSTED_PROXY__POLICY");
+    let model = json!({"services": {"app": undeclared}});
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("=peer"), "{error}");
 }
 
 #[test]
