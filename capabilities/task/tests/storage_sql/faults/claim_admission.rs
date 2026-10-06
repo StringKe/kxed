@@ -72,13 +72,13 @@ fn blocking_remote_request() -> Bytes {
 
 /// 领取后本机准入失败：记录交还但任务没有结束，不发完成提示，这条 lane 按存储退避而不是立即重领。
 #[tokio::test]
-async fn a_claim_rejected_by_local_admission_backs_off_without_a_settled_hint() {
+async fn rejected_claims_back_off_without_a_settled_hint() {
     rejected_claims_back_off(false).await;
 }
 
-/// 退避期间持续提交，每次接纳提示都唤醒 dispatcher，领取轮数仍受退避约束。
+/// 退避期间持续提交，每次接纳提示都唤醒 dispatcher，领取间隔仍受退避约束。
 #[tokio::test]
-async fn admission_hints_during_a_rejection_backoff_keep_the_backoff() {
+async fn rejected_claims_keep_backing_off_under_admission_hints() {
     rejected_claims_back_off(true).await;
 }
 
