@@ -1,0 +1,879 @@
+# 升级指南
+
+本文按主题列出 0.1.0 发布前的破坏性变化与迁移步骤。每个主题给出受影响的写法、改法与在应用仓库里定位旧写法的 `rg` 搜索式。[CHANGELOG](../CHANGELOG.md) 的「破坏性变化」逐条链接到这里的小节，小节标题即锚点，不随版本改名。
+
+搜索式在应用仓库根目录运行，`-g '*.rs'` 只查 Rust 源码，`-g '*.toml'` 查 Cargo 与配置文件，部署清单按需加 `-g '*.yaml' -g '*.env'`。
+
+## dependency-patches
+
+kxed 还没有发布到 crates.io，应用从 git 依赖它，根 `Cargo.toml` 必须照抄 README 的 `[patch.crates-io]`，三项 `chitchat`、`fred`、`sqlx-core` 缺一不可。补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，漏掉补丁时编译直接失败，不会静默用上游原版。
+
+```bash
+rg -n 'patch.crates-io' -g 'Cargo.toml'
+```
+
+改前：
+
+```toml
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git" }
+
+[patch.crates-io]
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+改后：
+
+```toml
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git" }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+facade 再导出的 `kxed::tower_http` 为 tower-http 0.7，`kxed_plugin_session::tower_sessions` 为 tower-sessions 0.15，直接使用这两个再导出的代码按上游变更调整。
+
+## feature-names
+
+facade feature `session-memory` 改名为 `session`；`kxed-plugin-session` 删除 `memory-store` feature，进程内 `MokaStore` 总是编入。`auth-session`、`session-redis` 与 `livecell-fly` 都隐含 `session`。
+
+```bash
+rg -n 'session-memory|memory-store' -g '*.toml'
+```
+
+改前：
+
+```toml
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session-memory"] }
+```
+
+改后：
+
+```toml
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session"] }
+```
+
+## plugin-backends
+
+`SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()` 删除。三个 plugin 只剩 `new()`，后端由配置键 `session.backend`、`cache.backend`、`security.rate_limit.backend` 选择，取值 `auto`、`memory`、`redis`，默认 `auto`：`RedisPlugin` 提供连接池时选 Redis，否则选进程内实现。`redis` 缺连接池时启动失败，报 `<键> = "redis" requires redis.url`。`redis.url` 为空串表示不使用 Redis，`RedisPlugin` 照常启动但不提供连接池。三个 plugin 对 `RedisPlugin` 只保留排序软边，不再要求 `RedisCapability`。
+
+`CachePlugin` 发布的是 `Cache` 句柄，`get`、`insert`、`invalidate`、`invalidate_all` 返回 `Result<_, CacheError>`；`kxed::plugins::cache::moka` 再导出删除。
+
+```bash
+rg -n 'Plugin::redis\(\)|LocalCache|cache::moka' -g '*.rs'
+```
+
+改前：
+
+```rust
+App::new()
+    .plugin(RedisPlugin::new())
+    .plugin(SessionPlugin::redis())
+    .plugin(CachePlugin::redis())
+    .plugin(SecurityPlugin::redis());
+```
+
+改后：
+
+```rust
+App::new()
+    .plugin(RedisPlugin::new())
+    .plugin(SessionPlugin::new())
+    .plugin(CachePlugin::new())
+    .plugin(SecurityPlugin::new());
+```
+
+集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。`SessionPlugin::with_backend` 与 `SessionPlugin::sql` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。SQL 数据库里的 session 用 `SqlSessionStore`（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），由应用调用 `SqlSessionStore::migrate` 建表。
+
+## process-local
+
+进程内实现的集群承认键合并为一个 `fabric.allow_process_local`，取值是名字列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage` 与 `search`，未知名字启动失败。删除的键现在按未知字段拒绝：
+
+| 删除的键 | 改为在 `fabric.allow_process_local` 里列出 |
+|---|---|
+| `session.allow_process_local_in_cluster` | `session` |
+| `cache.allow_process_local_in_cluster` | `cache` |
+| `security.rate_limit.per_process_in_cluster` | `rate_limit` |
+| `tasks.storage.allow_process_local_in_cluster` | `task_storage` |
+| `search.allow_process_local_in_cluster` | `search` |
+
+```bash
+rg -n 'ALLOW_PROCESS_LOCAL_IN_CLUSTER|allow_process_local_in_cluster|PER_PROCESS_IN_CLUSTER|per_process_in_cluster'
+```
+
+改前：
+
+```bash
+KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER=true
+KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=true
+KXED__SECURITY__RATE_LIMIT__PER_PROCESS_IN_CLUSTER=true
+```
+
+改后：
+
+```bash
+KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache,session,rate_limit
+```
+
+配置了 `fabric.seeds` 的进程使用未承认的进程内实现时启动失败；单进程启动后才被加入集群的进程只写 warn，并把对应的 degraded gauge 置 1。
+
+## trusted-proxy
+
+`security.trusted_proxy.policy` 的取值改为 `unset`、`peer`、`forwarded_headers`，默认 `unset`。原 `disabled` 改名 `peer`，写 `disabled` 启动失败并列出合法值。注册了 SecurityPlugin、业务端口绑定在回环之外且取值仍为 `unset` 时启动失败。`unset` 与 `peer` 都按连接对端计 key，带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`。
+
+`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的取值改为 `inherit`、`peer`、`forwarded_headers`，默认 `inherit`，在 start 期跟随 Security 的取值，未装载 Security 时按连接对端；写 `disabled` 启动失败。
+
+```bash
+rg -n 'trusted_proxy|TRUSTED_PROXY'
+```
+
+改前：
+
+```toml
+[trusted_proxy]
+policy = "disabled"
+```
+
+改后，客户端直连：
+
+```toml
+[trusted_proxy]
+policy = "peer"
+```
+
+入口代理覆盖写入 `X-Forwarded-For` 时写 `policy = "forwarded_headers"`，取最右一项，只支持单层可信代理。设了 Security 取值的部署可以删掉 Livecell 与 Fly 的同名键。
+
+## csp
+
+`security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先。Livecell 页面改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，不再与 Security 的全站 CSP 交叉校验。该键封死 Livecell 或过宽时启动失败：script 的生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`。`REQUIRED_CSP` 的 `script-src` 不含 `'unsafe-eval'` 与 `'unsafe-inline'`，`connect-src` 为 `'self'`。
+
+```bash
+rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
+```
+
+为 Livecell 改写过全站 CSP 的应用，把 `security.headers.content_security_policy` 恢复为默认值；要给 Livecell 页面单独放行资源时改 `livecell.content_security_policy`。
+
+## listeners
+
+业务 TCP 与 UDP 改为具名监听：`App::tcp(name, TcpService)`、`App::udp(name, UdpService)`。删除 `ConnCtx`、`UdpCtx`、`TcpFramer`、`TcpDecoder`、`LengthPrefixTcpFramer`、`App::on_tcp`、`on_udp`、`tcp_framer`、`tcp_bind`、`udp_bind`。TCP handler 收到一条连接的 `Tcp`，UDP handler 收到一个数据报的 `Udp`，两者都有 `app()` 并实现 `AsRef<AppCtx>`。默认分帧是 4 字节 little-endian 长度前缀，自定义分帧用 `TcpService::codec` 接 tokio-util 编解码器，名字在 `kxed::codec`。WebSocket handler 的签名由 `Fn(Ws, ConnCtx)` 改为 `Fn(Ws)`。
+
+监听地址的键改为 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`，名字只能用 `[a-z0-9_]`，长度 1 到 64。`server.tcp.bind`、`server.udp.bind` 仍是全部监听的缺省地址。配置了却没有注册的名字启动失败；`Running::tcp_addr(name)`、`udp_addr(name)` 读回实际地址；tcp 日志的 `handler` 字段由 `framer` 改为 `codec`。
+
+```bash
+rg -n 'ConnCtx|UdpCtx|TcpFramer|TcpDecoder|on_tcp|on_udp|tcp_framer|tcp_bind|udp_bind|TCP__BIND|UDP__BIND'
+```
+
+改前：
+
+```rust
+App::new()
+    .tcp_framer(NewlineFramer)
+    .on_tcp(echo)
+    .ws("/ws", chat);
+
+async fn echo(mut socket: Tcp, _ctx: ConnCtx) -> Result<(), AppErr> {
+    while let Some(frame) = socket.recv().await? {
+        socket.send_bytes(frame)?;
+    }
+    Ok(())
+}
+
+async fn chat(mut socket: Ws, ctx: ConnCtx) -> Result<(), AppErr> {
+    ctx.broadcast("lobby", Joined)?;
+    Ok(())
+}
+```
+
+改后：
+
+```rust
+App::new()
+    .tcp("lines", TcpService::new(echo).codec(NewlineCodec::default))
+    .ws("/ws", chat);
+
+async fn echo(mut socket: Tcp) -> Result<(), AppErr> {
+    while let Some(frame) = socket.recv().await? {
+        socket.send_bytes(frame)?;
+    }
+    Ok(())
+}
+
+async fn chat(mut socket: Ws) -> Result<(), AppErr> {
+    socket.broadcast("lobby", Joined)?;
+    Ok(())
+}
+```
+
+`App` 的单值 setter（`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）重复调用时 `start` 报 `App::<方法> was called more than once`；同名监听注册两次在绑定端口之前报错，给出两处调用位置。测试客户端 `TestApp::tcp()` 改为 `tcp(name)`，返回 `TestTcp`，另有 `udp(name)`。
+
+## prelude
+
+`kxed::prelude` 只保留写 handler、Task、Resident 与监听服务时常用的名字。下面这些名字移出 prelude，改用 `kxed::` 根路径：`Authenticated`、`CallRetry`、`ConfigRepository`、`DeactivateReason`、`ExposeSecret`（trait 方法仍由 prelude 匿名引入）、`FailureClass`、`Guard`、`GuardName`、`InstanceTrigger`、`MapReport`、`RequestContext`、`Secret`、`SecretString`、`TaskAffinity`、`TaskHandle`、`TaskService`、`WsRoutes`、`BytesMut` 与 `metrics`。框架上限常量不再平铺在根命名空间，`MAX_*`、`MIN_*` 与 `DEFAULT_TASK_*` 移到 `kxed::limits`。
+
+```bash
+rg -n 'kxed::(MAX|MIN|DEFAULT)_[A-Z_]+' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::prelude::*;
+
+fn limit() -> usize {
+    kxed::MAX_HTTP_BODY_LIMIT
+}
+
+async fn handler(ctx: AppCtx) -> Option<std::sync::Arc<TaskService>> {
+    ctx.state::<TaskService>()
+}
+```
+
+改后：
+
+```rust
+use kxed::prelude::*;
+
+fn limit() -> usize {
+    kxed::limits::MAX_HTTP_BODY_LIMIT
+}
+
+async fn handler(ctx: AppCtx) -> Option<std::sync::Arc<kxed::TaskService>> {
+    ctx.state::<kxed::TaskService>()
+}
+```
+
+## context-calls
+
+跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxDurableEvents`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。`AppCtx`、`Ws`、`Tcp`、`Udp` 与 `ResidentCtx` 直接调用；Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler，跨能力调用写 `ctx.app()`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`submit_at`、`submit_after`、`schedule_cron`，以及 `ResidentCtx::state` 与 `Ws::state`。`Running::app_ctx()` 改为 `app()`。
+
+```bash
+rg -n 'TaskContext|MapContext|ReduceContext|JobCtx|ResidentCtxExt|::submit\(|\.emit\(\)|kxed::resident::<|app_ctx\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl NormalTask for Notify {
+    async fn run(self, ctx: TaskContext) -> Result<(), String> {
+        let mailer = ctx.state::<Mailer>();
+        Report::submit(&service, TaskOptions::default()).await?;
+        Ok(())
+    }
+}
+```
+
+改后：
+
+```rust
+impl NormalTask for Notify {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let mailer = ctx.app().state::<Mailer>();
+        ctx.app().submit(Report, TaskOptions::default()).await?;
+        Ok(())
+    }
+}
+```
+
+## push
+
+`AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 不变，仍立即返回 `Result<(), Reject>`。
+
+```bash
+rg -n '\.push\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+ctx.push(uid, ReportReady { id })?;
+```
+
+改后：
+
+```rust
+ctx.push(uid, ReportReady { id }).await?;
+```
+
+直接用 Fabric 的代码：`FabricHandle::push_user` 返回 `Result<(), UserPushError>`；未 ack 的 `tell(Dest::User)` 在收敛扇出中任一候选接纳即返回 `Ok`，同一 uid 扇出被抑制且没有否定确认、或有成员却没有可投递候选时返回 `Busy`（原为 `NoRoute`）。
+
+## errors
+
+错误分类由 `CallFailure` 推导 HTTP 状态：确定没有执行的（`NotExecuted`）一律 503，可能已执行的（`Indeterminate`）是 504、502 或 500，结局已定的（`Settled`）用各自的固定状态码。
+
+| 改动 | 迁移 |
+|---|---|
+| `AppErr::message` 改名为 `AppErr::internal(detail)`，响应体固定为 `internal error`，`detail` 只进日志；`From<String>` 与 `From<&str>` 同样不把文本写进响应 | 要把文案给客户端的 500 写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, msg)` |
+| `AppErr::from(Reject)` 的响应体改为 JSON `{"error":"<code>","message":"<说明>"}` | 按文本判断的客户端改读 `error` 字段 |
+| `AppErr` 增加字段级错误 `fields`，dispatch 与 Resident 业务错误的 wire 形状随之变化 | N>1 滚动升级时整批替换 binary |
+| `TaskStoreError::Overloaded` 的 code 由 `task_storage_unavailable` 改为 `task_storage_overloaded` | 按 code 分支的客户端补上新值 |
+| `TaskControlError::Timeout` 不再可重试（504）；`Closed`、`CronScheduleError::NoExecutor` 等改为可重试（503） | 按 `class()` 或状态码重试的代码复核分支 |
+| `#[dispatch]` 的框架错误改为 `kxed::DispatchError`，函数错误类型需要 `From<DispatchError>` | 自定义错误枚举加一个 `Dispatch(DispatchError)` 变体 |
+| 公开错误枚举一律 `#[non_exhaustive]` | 跨 crate 的 `match` 加通配臂 |
+
+```bash
+rg -n 'AppErr::message|From<AppErr> for|task_storage_unavailable' -g '*.rs'
+```
+
+改前：
+
+```rust
+return Err(AppErr::message(format!("upstream failed: {error}")));
+```
+
+改后：
+
+```rust
+return Err(AppErr::internal(format!("upstream failed: {error}")));
+```
+
+## macros
+
+| 宏 | 改动 | 迁移 |
+|---|---|---|
+| `#[task]` | `error` 缺省由 `String` 改为 `AppErr`；`kind` 参数删除；新增 `aliases` | 依赖缺省错误类型的 handler 改返回 `AppErr`，或显式写 `error = String`；删掉 `kind = N` |
+| `#[resident]` | `messages`、`call`、`reply` 参数删除，每种消息的 `impl Handles<M>` 标 `#[handles]`；`error` 可省，缺省 `AppErr`；`kind` 删除；`activate` 按引用拿 `&ResidentCtx` | 见下面的改前改后 |
+| `#[dispatch]` | 首参必须是 `ctx: &AppCtx`；全部函数共用一个 wire kind，按 identity 派生的 64 位键区分；`kind` 删除 | `async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)` |
+| `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)` |
+| `#[task]`、`#[event]`、`#[dispatch]` | 缺省 identity 由 `module_path!()::名字` 改为 `<crate 名>::名字` | 已落库的持久 Task 写显式 `identity`，或用 `aliases` 认领旧 identity |
+| `#[local]` | 删除 | 删掉该属性 |
+| 全部 | 字段上的 `#[serde(flatten)]`、`#[serde(skip_serializing_if = ..)]`，以及直接写出的 `serde_json::Value` 等自描述类型编译失败 | 改成具体的结构体或枚举，或把 JSON 文本放进 `String` |
+
+`App::events` 与 `kxed::Events` 删除，`#[event]` 与 `#[on]` 声明即校验；`EventPlugin::new()` 不再接收参数。
+
+```bash
+rg -n 'messages = \[|kind = [0-9]|#\[local\]|\.events\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+#[resident(messages = [Say => u64], error = String, max_call = 1024, max_reply = 1024)]
+impl Resident for Room {
+    async fn activate(ctx: ResidentCtx) -> Result<Self, String> {
+        Ok(Room::default())
+    }
+}
+
+impl Handles<Say> for Room {
+    type Reply = u64;
+
+    async fn handle(&mut self, Say(text): Say, _ctx: &ResidentCtx) -> Result<u64, String> {
+        Ok(self.append(text))
+    }
+}
+```
+
+改后：
+
+```rust
+#[resident(max_call = 1024, max_reply = 1024)]
+impl Resident for Room {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
+        Ok(Room::default())
+    }
+}
+
+#[handles]
+impl Handles<Say> for Room {
+    type Reply = u64;
+
+    async fn handle(&mut self, Say(text): Say, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
+        Ok(self.append(text))
+    }
+}
+```
+
+## plugin-api
+
+`Plugin` 收敛为 7 个方法与 3 种上下文。`dependencies(&mut PluginDependencies)` 与 `cleanup_barrier()` 合并为 `declare(&mut PluginDeclaration)`；`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，`build` 拿 `&mut PluginBuild`。`PluginStart`、`PluginReady`、`PluginDrain`、`PluginShutdown` 删除。hook 写 `async fn`，`PluginFuture` 删除；上下文的 `state::<T>()` 改名 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`。`provide` 与 `seal_http_pipeline` 在错误阶段返回 `PluginError::WrongPhase`。停止阶段超时先取消 `stop_token()`，宽限后丢弃 future，被丢弃的阶段经 `shutdown` 里的 `ctx.abandoned()` 报告。`kxed::PluginRoutes` 删除，统一用 `kxed::WsRoutes`。
+
+```bash
+rg -n 'PluginDependencies|PluginStart|PluginReady|PluginDrain|PluginShutdown|PluginFuture|fn dependencies|fn cleanup_barrier|\.state::<' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl Plugin for ArchivePlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<SearchPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+        let db = ctx.state::<DatabaseConnection>()?;
+        Ok(())
+    }
+}
+```
+
+改后：
+
+```rust
+impl Plugin for ArchivePlugin {
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        declaration.require::<SearchPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        Ok(())
+    }
+}
+```
+
+## async-handlers
+
+Task 与 Resident handler 改为 `async fn`：`NormalTask::run`、`MapTask::map`、`MapReduceTask::{map, reduce}` 与 `Resident::{activate, handle, tick, deactivate}` 返回 `impl Future + Send`，不再手写 `Box::pin` 与显式生命周期。`MapReduceTask::reduce` 由 `&mut self` 改为 `self`；`ResidentFuture` 不再公开，`TaskFuture` 移出 prelude。
+
+```bash
+rg -n 'TaskFuture|ResidentFuture|Box::pin\(async move' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn run(self, ctx: TaskContext) -> TaskFuture<'static, Result<u32, AppErr>> {
+    Box::pin(async move { Ok(self.count()) })
+}
+```
+
+改后：
+
+```rust
+async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
+    Ok(self.count())
+}
+```
+
+## task-storage
+
+自定义 `TaskStore` 与测试包装 store 要跟上 trait 的变化，持久数据由框架在启动时补列，不需要手工迁移，但滚动升级要整批替换。
+
+| 改动 | 迁移 |
+|---|---|
+| `TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`，`prune` 新增 `grace` 参数 | 同步两个签名 |
+| 新增必需方法 `hold_unexplained`、`clock`、`identity_census`，以及 supertrait `DeadLetterStore` | 自定义 store 补实现 |
+| `TaskAdmission` 新增 `priority` 与 `trace: Option<TraceContext>` | 结构体字面量补这两个字段 |
+| `TaskStatus` 新增 `Dead` | 穷举匹配补分支 |
+| `TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，读取改用同名方法 | 赋值写 `Some(d)`，读取加 `()` |
+| SQL 表 `kxed_task_records` 新增 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis`、`priority` 与 `trace_parent` 列 | 启动时自动补列；回退到旧 binary 前先清理死信 |
+| Redis ready 集合改为每个（声明, 优先级）一个，脚本回复改为 `[nonce, reply]` | 升级前让待执行任务跑完，或换新 namespace |
+| 带租约的远端执行帧版本由 3 升到 4，`REQUEST_ENVELOPE_OVERHEAD` 增加 26 字节 | 声明的最大输入随之减少 26 字节 |
+| 终态记录过了 `tasks.results.ttl` 后再留一个宽限期才删除，宽限期内读成 410 `task_result_expired` | 把 410 当作「结果已过期」处理 |
+
+```bash
+rg -n 'impl TaskStore for|TaskAdmission \{|control_deadline|storage_poll_interval|TaskStatus::' -g '*.rs'
+```
+
+改前：
+
+```rust
+settings.control_deadline = Duration::from_secs(1);
+let wait = settings.storage_poll_interval;
+```
+
+改后：
+
+```rust
+settings.control_deadline = Some(Duration::from_secs(1));
+let wait = settings.storage_poll_interval();
+```
+
+## task-retry
+
+`RetryPolicy::fixed` 与 `exponential` 默认只重试确定没有运行过 handler 的 attempt（`NotExecuted`），不再默认重试 `Business` 与 `AttemptTimeout`。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`max_encoded_result_bytes()` 返回 `Option<usize>`，`with_timeout` 返回 `Self`，越界值在提交时报错。`schedule_cron` 的 options 指定与声明不同的优先级时返回 `TaskOptionsError::CronPriority`。
+
+```bash
+rg -n 'RetryPolicy::(fixed|exponential)' -g '*.rs'
+```
+
+改前：
+
+```rust
+TaskOptions::default().with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)))
+```
+
+改后，需要原行为时显式选入并给幂等键：
+
+```rust
+TaskOptions::default()
+    .with_retry(
+        RetryPolicy::fixed(3, Duration::from_secs(1))
+            .with_retryable_failures(&[RetryableFailure::Business, RetryableFailure::AttemptTimeout]),
+    )
+    .with_idempotency_key(key)
+```
+
+## events
+
+`#[on(E, durable)]` 订阅者只经 `emit_durable` 或 `emit_durable_in` 执行，普通 `emit` 不执行它们；只有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
+
+```bash
+rg -n '#\[on\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+#[on(Audited)]
+async fn ledger(event: Audited, ctx: AppCtx) {
+    record(&ctx, event).await;
+}
+```
+
+改后，要求至少一次执行时：
+
+```rust
+#[on(Audited, durable)]
+async fn ledger(ctx: &AppCtx, event: Audited) -> Result<(), AppErr> {
+    record(ctx, event).await
+}
+
+async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
+    ctx.emit_durable(Audited { n: 1 }).await?;
+    Ok(())
+}
+```
+
+## fabric-wire
+
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。`HELLO_VERSION` 为 9，旧版本进程在 preamble 阶段被拒；TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+
+| 改动 | 迁移 |
+|---|---|
+| 任一 bind 或 advertise 离开回环时必须配置 `fabric.psk`，至少 32 字节（`kxed_fabric::MIN_PSK_BYTES`） | 全部进程配置同一个随机值，例如 `openssl rand -hex 32` 的输出 |
+| `FabricConfig::psk` 的类型改为 `Option<FabricPsk>` | direct assembly 写 `Some(FabricPsk::new(secret))` |
+| `fabric.placement.quorum` 不再缺省为 1，`fabric.seeds` 非空时由 `fabric.placement.expected_nodes / 2 + 1` 推出 | 多进程部署写 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES`，删掉 `PLACEMENT__QUORUM` |
+| `Envelope` 结构体字面量 | 补 `trace: None` |
+| `kxed_fabric::ConfigError` 改名 `FabricConfigError` | 按新名替换 |
+| benchmark 删除 `KXED_BENCH_FABRIC_PSK` 与 `ORCH_CONFIG` 的 `psk` 字段 | 被测进程由 launcher 注入 PSK |
+
+```bash
+rg -n 'FABRIC__PSK|PLACEMENT__QUORUM|Envelope \{|FabricConfig \{'
+```
+
+改前：
+
+```bash
+KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901
+KXED__FABRIC__PLACEMENT__QUORUM=2
+```
+
+改后：
+
+```bash
+KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=3
+KXED__FABRIC__PSK=<至少 32 字节的随机值>
+```
+
+## config-format
+
+| 改动 | 迁移 |
+|---|---|
+| 时长配置统一为 humantime 文本，键名去掉单位后缀，写整数或旧键名启动失败 | `backend_timeout_ms = 500` 改为 `backend_timeout = "500ms"`，环境变量同样去掉 `_MS`、`_SECS` |
+| 没有任何 `ConfigSection` 认领的 namespace 让启动失败 | 改正拼错的键；应用自己的 namespace 在 `App::start` 之前读一次；第三方 section 用 `kxed_core::config_section!` 登记 |
+| 显式选择的环境在 config 目录存在、但 `environments/<env>` 与 `.env.<env>` 都不存在时启动失败；`.env.<env>` 里写 `KXED_ENV` 或 `KXED_CONFIG_DIR` 启动失败 | 改正环境名或建出环境目录 |
+| `server.http.max_body_bytes`（默认 2 MiB）约束全部 HTTP 路由的请求体；Livecell 上传上限默认改为 2 MiB，大于 `max_body_bytes` 时启动失败 | 接收大请求体的路由调大该值 |
+| `presence.max_owner_routes` 取代写死的 Presence 上限，集群内必须一致 | 默认 8192，超过时显式配置 |
+| `residents.call_timeout + residents.deactivate_timeout` 超过 9s 600ms 时启动失败 | 收紧其中一项 |
+| `database.statement_timeout` 默认 `30s`，`kxed_plugin_seaorm::bound_release` 增加第三个参数 | 长查询显式调大或设 `null` |
+| `tasks.control_timeout`、`tasks.storage.poll_interval` 与 `residents.deactivate_timeout` 缺省值改为按租期与停机窗口推导 | 显式配置过的部署不受影响 |
+
+```bash
+rg -n '_ms =|_secs =|_MS=|_SECS=' -g '*.toml' -g '*.env' -g '*.yaml'
+```
+
+改前：
+
+```toml
+[session]
+backend_timeout_ms = 500
+```
+
+改后：
+
+```toml
+[session]
+backend_timeout = "500ms"
+```
+
+上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：它只加载并校验配置，通过退出 0，否则退出 78，一次列出全部错误，见 [配置参考](CONFIGURATION.md)。
+
+## logging
+
+`run()`、`run_blocking()` 与 `supervise()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，进程已有全局 subscriber 时沿用；`start()` 不安装。`App::logging(Logging)` 替换默认设置，遇到已有 subscriber 时启动失败；`App::without_logging()` 不安装。示例与教程不再调用 `kxed::logging::init()`。
+
+```bash
+rg -n 'logging::init' -g '*.rs'
+```
+
+改前：
+
+```rust
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let _logs = kxed::logging::init()?;
+    App::new().run().await
+}
+```
+
+改后：
+
+```rust
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    App::new().run().await
+}
+```
+
+自己先装了 subscriber 的应用保持原样即可，`run()` 会沿用它；要用 `Logging` builder 时改写成 `.logging(Logging::new().filter("info"))`。只用 `runtime_config(..)` 给配置的 OTel 应用写 `.logging(Logging::new().telemetry(config.repository())?)`，因为默认入口从 `ConfigLoader::new()` 读取 `telemetry` 段。
+
+## html
+
+`Html::trusted` 改名为 `Html::dangerously_from_raw`，`Html::as_str` 删除。
+
+```bash
+rg -n 'Html::trusted|\.as_str\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+let markup = Html::trusted(sanitized);
+let text = markup.as_str().to_owned();
+```
+
+改后：
+
+```rust
+let markup = Html::dangerously_from_raw(sanitized);
+let text = markup.to_string();
+```
+
+`dangerously_from_raw` 原样输出参数，参数里的任何用户输入都是 XSS 入口；只传入经 `sanitize_html` 清洗过或完全由服务端常量构成的文本。
+
+## livecell
+
+| 改动 | 迁移 |
+|---|---|
+| 组件错误改为类型化 `LiveError`，组件方法返回 `LiveResult`；wire 的 `component_error` 拆成 7 个 `component_*` code | `Err(String)` 按语义改成 `LiveError::invalid`、`forbidden`、`not_found` 或 `.or_unavailable()?`；`deny_access` 改成 `return Err(LiveError::forbidden(..))` |
+| 跨节点转发 `LC_VERSION` 由 5 改为 6，`LcRender` 与 `LcMessage` 新增可选 `locale` | N>1 整批替换 |
+| vendor 换成 Alpine CSP 构建，模板表达式只能用 CSP 子集；`window.$kxed` 在 `alpine:init` 时注册 | 第三方 before_alpine 脚本顶层不读 `window.$kxed` |
+| 删除 `script!`/`style!(inline:)`、`AssetSource::Inline` 与 `prewarm_assets` | 一次性样式写成 crate 内的文件 |
+| engine 的 `Notification` 改名 `NotificationRecord`；`NavigationAuthorizeRequest.reason` 改为 `AuthorizeReason` | 按新名替换 |
+| 入站 Relay 只接受存活的非本机成员与本机认得的资产描述 | `remote:` 资产先在本机渲染或经 `style!`/`script!` 声明 |
+| `MountedPage` 新增 `locale` 字段，首屏 `<html>` 带 `lang` | 构造 `MountedPage` 的测试补字段 |
+
+```bash
+rg -n 'component_error|deny_access|mark_unavailable|style!\(inline|script!|AssetSource::Inline|NotificationRenderer' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    Box::pin(async move {
+        if !allowed {
+            context.deny_access();
+        }
+        Ok(())
+    })
+}
+```
+
+改后：
+
+```rust
+fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    Box::pin(async move {
+        if !allowed {
+            return Err(LiveError::forbidden("not allowed"));
+        }
+        Ok(())
+    })
+}
+```
+
+## sdui-fly
+
+| 改动 | 迁移 |
+|---|---|
+| `TableState`、`ListState`、`PaginationState`、`FilterState` 的 `from_location` 改名 `read_location`；`DateRangeFilter::{from_key, to_key}` 改名 `{start_key, end_key}`；`ChartKind::from_baseline` 改名 `starts_at_baseline` | 按新名替换 |
+| 树勾选 `CheckState` 改名 `TreeCheckState`，表格行三态改名 `RowCheckState`，全局搜索的 `SearchError` 改名 `GlobalSearchError` | 按新名替换 |
+| `TextEntry::trusted_html()` 改名 `html()`，`Select::trusted_option_html()` 改名 `option_html()`，输出前经 `sanitize_html` 清洗 | 白名单外标签的展示内容用 `Html` 自行构造 |
+| 内置文案改为目录 key（`sdui-*`、`fly-*`），默认英文，另有 `zh-CN`；`ResultStatus::default_title` 与 `ChartKind::label` 改收 `&ClosureCtx`；`RichTextTool::label`/`symbol` 改名 `label_key`/`symbol_key`；`JsonView` 文案字段改为 `Option<String>` | 按字符串比较默认文案的代码改为渲染后比较，或改用 key |
+| `ResourceContract::Record` 要求 `Serialize` | 记录类型加 `#[derive(Serialize)]` |
+| `RecordError::permanent` 映射为 `ResourceErrorKind::Invalid` | 按冲突处理的分支复核 |
+| `AccountService::login` 新增 `source: Option<IpAddr>` | 自定义账户 service 补参数 |
+| `CreatePage`/`EditPage` 的 `submit_label`、`cancel_label` 与 `ViewPage::edit_label` 改收 `impl Into<Text>` | `String` 与 `&str` 照常可用 |
+
+```bash
+rg -n 'from_location|from_query_string|from_key|to_key|from_baseline|CheckState|trusted_html|trusted_option_html|default_title|RichTextTool' -g '*.rs'
+```
+
+改前：
+
+```rust
+let state = TableState::from_location(&location);
+let entry = TextEntry::make("bio").trusted_html();
+```
+
+改后：
+
+```rust
+let state = TableState::read_location(&location);
+let entry = TextEntry::make("bio").html();
+```
+
+## security-auth
+
+| 改动 | 迁移 |
+|---|---|
+| `security.request_timeout_ms` 与 `SecurityReject::Timeout` 删除，handler 期限由 `server.http.handler_timeout`（默认 30s，到期 504）约束 | 把配置值换算到 `server.http.handler_timeout` |
+| CSRF 与 WebSocket Origin 校验默认开启；`Origin` 与 `Sec-Fetch-Site` 都缺失且带 `Cookie` 的写请求返回 403 | 带 cookie 发写请求的脚本补发同源 `Origin`；部署入口保留原始 `Host` |
+| 注册 SecurityPlugin 后 extractor 的请求体上限跟随 `security.body_limit_bytes` | 按需调大 |
+| `SecurityPlugin` 用 `SecurityPlugin::new()` 构造，start 读取 framework state `ProcessTopology` | 直接用 `PluginManager` 的宿主提供 `ProcessTopology::single_process()` |
+| 公开连接的 HTTP 或 WebSocket 绑定非回环地址时，没有 SecurityPlugin（且未设 `server.http.allow_without_security`）或没有 `server.management.bind` 都启动失败 | 注册 SecurityPlugin 并配置 management 端口 |
+| `auth.default_policy` 默认 `required` | 公开入口写进 `auth.anonymous_paths`，Fly 应用写账户前缀 `/account` |
+| `AuthPlugin::with_store(store, validator)`，`with_validator` 删除，`AuthSessions::new` 增加 validator 参数 | 没有账户表的应用自己实现 `AuthSessionValidator` |
+| `auth.stateful.token_lifetime` 默认 `7d`；HMAC key 至少 32、48、64 字节；受限 token 只拿 grants 与 abilities 的交集 | 需要更长有效期时显式调大 |
+
+```bash
+rg -n 'request_timeout_ms|with_validator|SecurityPlugin\b|default_policy' -g '*.rs' -g '*.toml'
+```
+
+改前：
+
+```rust
+AuthPlugin::new().with_store(store).with_validator(accounts)
+```
+
+改后：
+
+```rust
+AuthPlugin::new().with_store(store, accounts)
+```
+
+## http
+
+| 改动 | 迁移 |
+|---|---|
+| `HttpDrainSignal` 在 Transport 的 drain 开始时取消（原为 begin_drain），公网连接同时收口：HTTP/2 发 GOAWAY，HTTP/1 不再 keep-alive | 长响应用 `ctx.state::<kxed::HttpDrainSignal>()` 或 `kxed::sse` 在 drain 时主动结束 |
+| `server.http.grpc.streaming = true` 时流式 gRPC 不计累计 `max_body_bytes`，按 5 字节帧头逐条检查 `server.http.grpc.max_message_bytes`，超限回 `grpc-status: 8` | 按单条消息估算上限；开启要求 `server.http.h2.enabled = true` |
+| `kxed_build_info` 新增 label `panic`，就绪日志 `kxed ready` 带同名字段 | 按全部 label 匹配的告警补上它 |
+| request id 改为 `<node 8 位 hex>-<generation 8 位 hex>-<序号 16 位 hex>` | 解析 request id 的日志工具更新格式 |
+| `Ws::with_read_pump` 新增读空闲期限参数，读泵返回 `ReadPumpExit` | 自建 `Ws` 的 plugin 补参数 |
+
+```bash
+rg -n 'HttpDrainSignal|with_read_pump|kxed_build_info' -g '*.rs' -g '*.yaml'
+```
+
+改前：
+
+```rust
+let drain = ctx.state::<kxed::HttpDrainSignal>();
+// begin_drain 时结束长响应
+```
+
+改后：
+
+```rust
+let drain = ctx.state::<kxed::HttpDrainSignal>();
+// Transport drain 开始时结束长响应；SSE 直接用 kxed::sse::Sse::new(&ctx, stream)
+```
+
+## metrics
+
+| 改名或删除 | 新名 |
+|---|---|
+| `kxed_task_duration_seconds_total` | 直方图 `kxed_task_duration_seconds` |
+| `kxed_livecell_forward_micros_total`、`kxed_livecell_forward_owner_micros_total`、`kxed_livecell_upload_handler_micros_total` | 同名的 `*_seconds_total`，单位为秒 |
+| `kxed_fabric_psk_configured` 与告警 `KxedFabricPskMissing` | 删除，PSK 必填 |
+| `kxed_dispatch_schema_mismatch_total` | 新增 label `reason` |
+
+```bash
+rg -n 'kxed_task_duration_seconds_total|_micros_total|kxed_fabric_psk_configured|KxedFabricPskMissing' -g '*.yaml' -g '*.json'
+```
+
+改前：
+
+```yaml
+expr: rate(kxed_livecell_forward_micros_total[5m]) / 1e6
+```
+
+改后：
+
+```yaml
+expr: rate(kxed_livecell_forward_seconds_total[5m])
+```
+
+## deploy
+
+| 改动 | 迁移 |
+|---|---|
+| 运维端点 `/healthz`、`/readyz`、`/metrics` 只在 `server.management.bind`（镜像默认 `0.0.0.0:9090`）上应答，业务端口对它们返回 404 | 探针、抓取与 target group 健康检查改打 9090 或代理的 `/readyz` |
+| 示例的 `resources.mode`、`resources.toml` 与 `KXED__RESOURCES__MODE` 删除，`RedisPlugin` 总是注册 | 部署去掉该变量与挂载；要用 Redis 时只设 `redis.url` |
+| full-backend 的业务监听名为 `main`，部署清单改用 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND` 与 `KXED__SERVER__UDP__LISTENERS__MAIN__BIND` | 自建清单同步改键 |
+| 清单显式写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`：直连拓扑 `peer`，代理拓扑与 k8s ingress、gateway-api overlay `forwarded_headers` | 见 [trusted-proxy](#trusted-proxy) |
+| 多进程清单写单个 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | 见 [process-local](#process-local) |
+| k8s base 新增 `kxed-egress` NetworkPolicy；app overlay 要求先创建 `kxed-fabric` Secret | 访问外部检索引擎、对象存储或 OTLP collector 的部署在 overlay 里补 egress |
+| Compose 的 `prepare-secrets.sh` 改为 POSIX sh，只依赖 openssl，不再生成 `resources.toml` | 部署机不再需要 Rust 工具链 |
+| Compose 的 PostgreSQL 18 数据卷挂到 `/var/lib/postgresql` | 旧卷数据不迁移 |
+
+```bash
+rg -n 'RESOURCES__MODE|resources.toml|TCP__BIND|UDP__BIND|:8080/(healthz|readyz|metrics)' -g '*.yaml' -g '*.env' -g '*.toml'
+```
+
+改前：
+
+```yaml
+env:
+  - name: KXED__RESOURCES__MODE
+    value: external
+  - name: KXED__SERVER__TCP__BIND
+    value: 0.0.0.0:9443
+```
+
+改后：
+
+```yaml
+env:
+  - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
+    value: 0.0.0.0:9443
+  - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+    value: peer
+```
+
+## renames
+
+| 旧名 | 新名 |
+|---|---|
+| `kxed_presence::EventJsonError` | `FrameJsonError` |
+| `kxed::PluginRoutes` | `kxed::WsRoutes` |
+| `UdpCtx::bind_addr(addr, uid)` | `Udp::bind(uid)`，只绑定本数据报的来源 |
+| `ResidentError::StateMissing` | 删除，实体经 `ResidentCtx::app().state::<T>()` 读 state |
+| `ResidentSettingsError` 的形状 | `{ field, rule }`，新增 `ResidentSettingRule` 与 `ResidentSettingBound` |
+| 9 个官方 plugin module 与 `kxed_fabric` 根部的通配再导出 | 显式再导出，plugin crate 新增的公开项不再自动出现在 facade |
+| `RedisConfig` 与 `DatabaseConfig` 的 `startup_timeout()`、`health_check_interval()`、`health_check_timeout()` 方法 | 直接读同名 `Duration` 字段 |
+| smoke binary 的 `/pid` 路由 | 删除，测试经地址文件或 `kxed::testing::TestCluster` 取进程信息 |
+
+```bash
+rg -n 'EventJsonError|PluginRoutes|bind_addr|StateMissing|startup_timeout\(\)|health_check_interval\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::PluginRoutes;
+```
+
+改后：
+
+```rust
+use kxed::WsRoutes;
+```
