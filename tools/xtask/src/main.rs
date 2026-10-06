@@ -6,6 +6,7 @@ mod default_smoke;
 #[cfg(unix)]
 mod disk_full;
 mod docs_check;
+mod doctor;
 mod ec2_env;
 mod fabric_failure_smoke;
 mod fly_cluster;
@@ -54,6 +55,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
         "release" => gate::release(args),
+        "doctor" => doctor::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "services" => services::run(args),
@@ -115,11 +117,12 @@ fn print_help() {
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
+           {doctor}\n\
            reliability [--only <step>] [--list]\n\
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
-           services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--bench pg|mysql|redis|valkey]\n\
-           services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--only <round>] [--list]\n\
+           services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]\n\
+           services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round>] [--list]\n\
            bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\
            package\n\
            guide-check\n\
@@ -143,6 +146,7 @@ fn print_help() {
            k8s-rolling\n\
            yaml-parse <path>...",
         fuzz = fuzz::USAGE,
+        doctor = doctor::USAGE,
         readme_consumer = readme_consumer::USAGE
     );
 }

@@ -8,7 +8,8 @@ mod steps;
 #[cfg(test)]
 mod tests;
 
-use crate::support;
+use crate::doctor::{self, Purpose};
+use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{bail, Result};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -17,12 +18,40 @@ use steps::{Action, Step};
 pub fn run(args: Vec<String>) -> Result<()> {
     run_steps("gate", steps::all(), args, |plan| {
         preflight::scrub_test_services();
-        preflight::smoke_ports(plan)
+        doctor::check(
+            Purpose::Gate,
+            &names(plan),
+            preflight::needs_smoke_ports(plan),
+        )
     })
 }
 
 pub fn release(args: Vec<String>) -> Result<()> {
-    run_steps("release", steps::release(), args, |_| Ok(()))
+    run_steps("release", steps::release(), args, |plan| {
+        doctor::check(Purpose::Release, &names(plan), false)
+    })
+}
+
+/// verify-all 的 gate 与 release 阶段：同样在首个失败处停止，之后的步骤记为 UNKNOWN。
+pub(crate) fn run_recorded(release: bool) -> Result<Vec<StepRecord>> {
+    let (command, all, purpose) = if release {
+        ("release", steps::release(), Purpose::Release)
+    } else {
+        ("gate", steps::all(), Purpose::Gate)
+    };
+    let plan: Vec<&Step> = all.iter().collect();
+    if !release {
+        preflight::scrub_test_services();
+    }
+    doctor::check(purpose, &names(&plan), !release)?;
+    Ok(execute_recorded(command, &plan, invoke))
+}
+
+/// 计划内的步骤名，并发组同时列出组名与子步骤名。
+fn names<'a>(plan: &[&'a Step]) -> Vec<&'a str> {
+    plan.iter()
+        .flat_map(|step| std::iter::once(step.name).chain(parts(step).iter().map(|part| part.name)))
+        .collect()
 }
 
 fn run_steps(
@@ -94,23 +123,51 @@ fn parts(step: &Step) -> &[Step] {
 }
 
 fn execute(command: &str, plan: Vec<&Step>) -> Result<()> {
+    let records = execute_recorded(command, &plan, invoke);
+    if let Some(failed) = records
+        .iter()
+        .find(|record| record.verdict == Verdict::Fail)
+    {
+        eprintln!("FAIL at {}: {}", failed.name, failed.detail);
+        eprintln!("resume with: cargo xtask {command} --from {}", failed.name);
+        bail!("{command} failed at {}", failed.name);
+    }
+    Ok(())
+}
+
+/// 逐步执行并记录；首个失败之后的步骤不再运行，记为 UNKNOWN，结论不会被误读成全绿。
+pub(crate) fn execute_recorded(
+    command: &str,
+    plan: &[&Step],
+    invoke: impl Fn(&Step) -> Result<()>,
+) -> Vec<StepRecord> {
     let total = plan.len();
-    let mut timings = Vec::new();
+    let mut records: Vec<StepRecord> = Vec::new();
+    let mut failed: Option<&str> = None;
     for (ordinal, step) in plan.iter().enumerate() {
+        let replay = format!("cargo xtask {command} --only {}", step.name);
+        if let Some(at) = failed {
+            records.push(StepRecord {
+                name: step.name.to_owned(),
+                verdict: Verdict::Unknown,
+                seconds: 0.0,
+                detail: format!("not run after {at} failed"),
+                command: replay,
+            });
+            continue;
+        }
         println!("=== [{}/{total}] {} ===", ordinal + 1, step.name);
         let started = Instant::now();
-        let outcome = invoke(step);
-        let elapsed = started.elapsed();
-        timings.push((step.name, elapsed, outcome.is_ok()));
-        if let Err(error) = outcome {
-            report(command, &timings);
-            eprintln!("FAIL at {}: {error:#}", step.name);
-            eprintln!("resume with: cargo xtask {command} --from {}", step.name);
-            bail!("{command} failed at {}", step.name);
+        let outcome = invoke(step).map(|()| support::evidence::Evidence::Pass);
+        let record =
+            StepRecord::from_outcome(step.name, replay, started.elapsed().as_secs_f64(), &outcome);
+        if record.verdict == Verdict::Fail {
+            failed = Some(step.name);
         }
+        records.push(record);
     }
-    report(command, &timings);
-    Ok(())
+    report(command, &records);
+    records
 }
 
 fn invoke(step: &Step) -> Result<()> {
@@ -173,13 +230,20 @@ fn invoke_concurrently(parts: &[Step]) -> Result<()> {
     Ok(())
 }
 
-fn report(command: &str, timings: &[(&str, Duration, bool)]) {
+fn report(command: &str, records: &[StepRecord]) {
     println!("--- {command} summary ---");
-    let mut total = Duration::ZERO;
-    for (name, elapsed, passed) in timings {
-        total += *elapsed;
-        let verdict = if *passed { "PASS" } else { "FAIL" };
-        println!("{verdict} {name} {:.0}s", elapsed.as_secs_f64());
+    let mut total = 0.0;
+    for record in records
+        .iter()
+        .filter(|record| record.seconds > 0.0 || record.verdict != Verdict::Unknown)
+    {
+        total += record.seconds;
+        println!(
+            "{} {} {:.0}s",
+            record.verdict.label(),
+            record.name,
+            record.seconds
+        );
     }
-    println!("total {:.0}s", total.as_secs_f64());
+    println!("total {total:.0}s");
 }

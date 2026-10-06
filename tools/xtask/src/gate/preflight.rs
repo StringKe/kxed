@@ -1,7 +1,5 @@
 use super::parts;
 use super::steps::Step;
-use crate::{default_smoke, livecell_cluster_smoke, task_cluster_smoke};
-use anyhow::{Context, Result};
 use std::ffi::OsString;
 
 const TEST_SERVICE_PREFIX: &str = "KXED_TEST_";
@@ -43,6 +41,7 @@ pub(super) fn scrub_test_services() {
     );
 }
 
+/// smoke 用固定端口，被占用时在 clippy 与 test 之前失败，不必等半小时后才发现。
 pub(super) fn needs_smoke_ports(plan: &[&Step]) -> bool {
     let smokes: Vec<&str> = std::iter::once(CLUSTER_SMOKES)
         .chain(cluster_smoke_parts())
@@ -56,16 +55,4 @@ fn cluster_smoke_parts() -> Vec<&'static str> {
         .find(|step| step.name == CLUSTER_SMOKES)
         .map(|step| parts(step).iter().map(|part| part.name).collect())
         .unwrap_or_default()
-}
-
-/// smoke 用固定端口，被占用时在 clippy 与 test 之前失败，不必等半小时后才发现。
-pub(super) fn smoke_ports(plan: &[&Step]) -> Result<()> {
-    if !needs_smoke_ports(plan) {
-        return Ok(());
-    }
-    let hint = "the cluster-smokes step needs these ports; free them before running the gate";
-    default_smoke::ports()?.require_available().context(hint)?;
-    livecell_cluster_smoke::require_ports_available().context(hint)?;
-    task_cluster_smoke::spawn::require_ports_available().context(hint)?;
-    Ok(())
 }

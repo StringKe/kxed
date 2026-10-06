@@ -7,7 +7,7 @@ mod ws;
 use anyhow::{bail, Result};
 use std::path::Path;
 
-pub use spawn::{build_example, require_ports_available};
+pub use spawn::{build_example, ports};
 
 pub fn run() -> Result<()> {
     if !cfg!(unix) {

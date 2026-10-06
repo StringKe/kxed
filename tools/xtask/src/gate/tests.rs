@@ -266,3 +266,38 @@ fn smoke_ports_are_checked_only_when_the_plan_runs_a_cluster_smoke() {
     assert!(!needs(&["--only", "fmt"]));
     assert!(!needs(&["--from", "browser-regression"]));
 }
+
+#[test]
+fn a_recorded_run_stops_at_the_first_failure_and_marks_the_rest_unknown() {
+    use crate::support::evidence::Verdict;
+    let step = |name| Step {
+        name,
+        action: Action::InProcess(|| Ok(())),
+    };
+    let steps = [step("first"), step("broken"), step("after")];
+    let plan: Vec<&Step> = steps.iter().collect();
+    let ran = std::sync::Mutex::new(Vec::new());
+    let records = super::execute_recorded("gate", &plan, |step| {
+        ran.lock().unwrap().push(step.name);
+        if step.name == "broken" {
+            anyhow::bail!("exit status 101");
+        }
+        Ok(())
+    });
+    assert_eq!(*ran.lock().unwrap(), ["first", "broken"]);
+    let verdicts: Vec<_> = records
+        .iter()
+        .map(|record| (record.name.as_str(), record.verdict))
+        .collect();
+    assert_eq!(
+        verdicts,
+        [
+            ("first", Verdict::Pass),
+            ("broken", Verdict::Fail),
+            ("after", Verdict::Unknown)
+        ]
+    );
+    assert_eq!(records[1].detail, "exit status 101");
+    assert_eq!(records[2].detail, "not run after broken failed");
+    assert_eq!(records[2].command, "cargo xtask gate --only after");
+}
