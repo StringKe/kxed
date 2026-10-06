@@ -1,12 +1,12 @@
 //! 本轮专用的数据源容器。每条 docker 命令都点名这里创建、名字带 `kxed-c4-` 前缀的容器，
 //! 不按镜像或前缀批量操作，因此不会碰到主机上的其他容器。
 
+mod diagnose;
 mod network;
 mod ready;
 
 pub use network::Placement;
 
-use super::client::host_secs;
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
 use std::net::SocketAddrV4;
@@ -196,51 +196,6 @@ impl Container {
             "-j",
             "DROP",
         ])
-    }
-
-    /// 结算失败时的现场：服务器时钟、每个 Task 的记录与过期索引分数。只对 KV 容器有意义。
-    pub fn diagnose(&self, ids: &[&str]) -> String {
-        let cli = match self.kind {
-            Kind::Redis => "redis-cli",
-            Kind::Valkey => "valkey-cli",
-            Kind::Postgres | Kind::Mysql | Kind::Tidb => {
-                return format!("{} holds no Task keys", self.name)
-            }
-        };
-        let run = |command: &[&str]| -> String {
-            let mut args = vec![
-                "exec",
-                self.name.as_str(),
-                cli,
-                "-a",
-                self.password.as_str(),
-                "--no-auth-warning",
-            ];
-            args.extend_from_slice(command);
-            match self.docker_quiet(&args) {
-                Ok(output) => String::from_utf8_lossy(&output.stdout)
-                    .trim()
-                    .replace('\n', " "),
-                Err(error) => format!("{error:#}"),
-            }
-        };
-        // 主机休眠后容器墙钟会前跳，保留期按服务器时间提前到期；并列两边时间才看得出来。
-        let mut report = format!("{} TIME={} host={}", self.name, run(&["TIME"]), host_secs());
-        for id in ids {
-            let pattern = format!("*:task:{id}");
-            let keys = run(&["--scan", "--pattern", pattern.as_str()]);
-            report.push_str(&format!("\n  {id}: keys=[{keys}]"));
-            for key in keys.split_whitespace() {
-                let base = key.trim_end_matches(&format!(":task:{id}")).to_owned();
-                let member = format!("task:{id}");
-                let score = run(&["ZSCORE", &format!("{base}:expires"), member.as_str()]);
-                report.push_str(&format!(
-                    " m={} expires_score={score}",
-                    run(&["HGET", key, "m"])
-                ));
-            }
-        }
-        report
     }
 
     /// 连同匿名数据卷一起删除；先尝试恢复暂停，冻结中的容器也能删掉。

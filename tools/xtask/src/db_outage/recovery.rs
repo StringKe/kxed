@@ -5,6 +5,8 @@ use anyhow::{anyhow, bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 const READS_AFTER_RECOVERY: usize = 20;
+const REREADS: usize = 10;
+const REREAD_INTERVAL: Duration = Duration::from_millis(50);
 
 impl Run<'_> {
     /// 全部进程 ready、带同一 cookie 的 `/plugins` 逐个成功、每个进程都能提交新任务，才算恢复。
@@ -131,10 +133,9 @@ impl Run<'_> {
 }
 
 fn verify(client: &Client, port: u16, task: &Task) -> Result<()> {
-    let body = client.result(port, &task.id).map_err(|error| {
-        let status = client.status(port, &task.id);
-        error.context(format!("status re-read right after: {status:?}"))
-    })?;
+    let body = client
+        .result(port, &task.id)
+        .map_err(|error| reread(client, port, task, error))?;
     ensure!(
         body["outcome"] == "succeeded" && body["value"].as_u64() == Some(task.millis),
         "task {} ({}ms) on {port}: {body}",
@@ -142,4 +143,35 @@ fn verify(client: &Client, port: u16, task: &Task) -> Result<()> {
         task.millis
     );
     Ok(())
+}
+
+/// 读失败本身仍判失败；同端口连续重读区分瞬时与持续丢失，并附上该进程的结果读取与存储指标。
+fn reread(client: &Client, port: u16, task: &Task, error: anyhow::Error) -> anyhow::Error {
+    let status = client.status(port, &task.id);
+    let recovered = (1..=REREADS).find(|_| {
+        std::thread::sleep(REREAD_INTERVAL);
+        client.result(port, &task.id).is_ok()
+    });
+    let rereads = match recovered {
+        Some(attempt) => format!("readable again on re-read {attempt} after the first failure"),
+        None => format!(
+            "still unreadable after {REREADS} re-reads {}ms apart",
+            REREAD_INTERVAL.as_millis()
+        ),
+    };
+    let metrics = client.metrics(port).map_or_else(
+        |error| format!("metrics unavailable: {error:#}"),
+        |text| {
+            text.lines()
+                .filter(|line| {
+                    line.starts_with("kxed_task_result_read_total")
+                        || line.starts_with("kxed_task_storage_")
+                })
+                .collect::<Vec<_>>()
+                .join("\n    ")
+        },
+    );
+    error.context(format!(
+        "status re-read right after: {status:?}; {rereads}\n    {metrics}"
+    ))
 }

@@ -123,7 +123,7 @@ impl Run<'_> {
                 |error| format!("metrics unavailable: {error:#}"),
                 |observed| observed.to_string(),
             );
-            return Err(error.context(format!("{}\n  {observed}", store.diagnose(&ids))));
+            return Err(error.context(format!("{}\n  {observed}", store.diagnose(&ids, &scene))));
         }
         let tally = self.resolve_candidates(&unconfirmed, &resubmitted, recovery)?;
         self.ensure_alive()?;
