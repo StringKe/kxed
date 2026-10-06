@@ -3104,6 +3104,7 @@ name = "kxed-plugin-security"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "blake3",
  "governor",
  "http-body-util",
  "humantime-serde",

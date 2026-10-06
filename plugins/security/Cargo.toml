@@ -5,15 +5,16 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Tower HTTP security policy plugin for kxed"
-documentation = "https://docs.rs/kxed-plugin-security"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]
 fuzz = []
-redis = ["dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
+redis = ["dep:blake3", "dep:fred", "dep:kxed-plugin-redis", "dep:tokio"]
 
 [dependencies]
 axum = { workspace = true, default-features = true }
+blake3 = { workspace = true, optional = true }
 fred = { workspace = true, features = ["i-scripts"], optional = true }
 governor = "0.10"
 http-body-util = { workspace = true, default-features = true }

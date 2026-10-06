@@ -1,6 +1,6 @@
 //! 集群共享的限流计数：全局一档与按路径前缀的分档都存在 Redis，所有进程扣同一个计数。
 
-use crate::rate::ClientKey;
+use crate::rate::{Client, ClientKey};
 use crate::reject::too_many_requests_response;
 use crate::route_rate::covers;
 use crate::{RateLimitConfig, SecurityMetrics, SecurityReject};
@@ -76,7 +76,7 @@ impl SharedLimits {
             .max_by_key(|tier| tier.scope.len())
     }
 
-    /// 返回 0 表示放行，否则是需要等待的微秒数。来源 IP 作 hash tag，Redis Cluster 下同一请求的各档落在同一个 slot。
+    /// 返回 0 表示放行，否则是需要等待的微秒数。来源 key 作 hash tag，Redis Cluster 下同一请求的各档落在同一个 slot。
     async fn check(&self, client: &str, path: &str) -> Result<u64, Error> {
         let mut keys = Vec::with_capacity(2);
         let mut args = Vec::with_capacity(4);
@@ -109,7 +109,7 @@ pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Nex
         limits.metrics.record(SecurityReject::ForwardedHeader);
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    let client = client.map_or_else(|| "unknown".to_owned(), |address| address.to_string());
+    let client = shared_label(client);
     let checked = tokio::time::timeout(limits.timeout, limits.check(&client, request.uri().path()));
     match checked.await {
         Ok(Ok(0)) => next.run(request).await,
@@ -125,6 +125,20 @@ pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Nex
             backend_unavailable(&limits.metrics)
         }
         Err(_) => backend_unavailable(&limits.metrics),
+    }
+}
+
+/// 应用 key 换成定长摘要：长度不受 header 影响；BLAKE3 跨 Rust 版本稳定，滚动升级时新旧 binary 扣同一个计数，
+/// `key:` 前缀让它不与 IP 文本相撞。
+fn shared_label(client: Client) -> String {
+    match client {
+        Client::Custom(key) => {
+            let digest = blake3::hash(key.as_bytes()).to_hex();
+            format!("key:{}", &digest[..16])
+        }
+        Client::Address(address) => {
+            address.map_or_else(|| "unknown".to_owned(), |address| address.to_string())
+        }
     }
 }
 

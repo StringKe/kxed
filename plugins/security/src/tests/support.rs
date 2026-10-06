@@ -47,6 +47,15 @@ pub(crate) async fn secured(
     http: Router,
     websocket: Option<Router>,
 ) -> TestApp {
+    secured_with(SecurityPlugin::new(), repository, http, websocket).await
+}
+
+pub(crate) async fn secured_with(
+    plugin: SecurityPlugin,
+    repository: ConfigRepository,
+    http: Router,
+    websocket: Option<Router>,
+) -> TestApp {
     let pipeline = Arc::new(Mutex::new(None));
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository).unwrap();
@@ -54,7 +63,7 @@ pub(crate) async fn secured(
         .provide_framework_state(ProcessTopology::single_process())
         .unwrap();
     manager.register(SealPipeline(pipeline.clone())).unwrap();
-    manager.register(SecurityPlugin::new()).unwrap();
+    manager.register(plugin).unwrap();
     manager.boot().await.unwrap();
     let sealed = pipeline.lock().unwrap().take().unwrap();
     let (http, websocket) = sealed

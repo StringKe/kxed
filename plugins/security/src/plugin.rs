@@ -1,10 +1,13 @@
 use crate::layer::{build_transform, RateStage};
-use crate::rate::ClientKey;
+use crate::rate::{ClientKey, RateKeyFn};
 use crate::{RateLimitBackendKind, SecurityConfig, SecurityMetrics};
+use axum::http::HeaderMap;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
 };
 use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use std::fmt;
+use std::sync::Arc;
 
 pub struct SecurityCapability;
 
@@ -13,12 +16,34 @@ impl PluginCapability for SecurityCapability {}
 /// 限流计数后端由 `security.rate_limit.backend` 决定：`auto`（默认）在 `RedisPlugin` 提供连接池时集群内所有进程共用
 /// 一个计数，否则在进程内计数，N 个进程的整体上限是配置值的 N 倍；启动时已在集群中的进程须在
 /// `fabric.allow_process_local` 列出 `rate_limit` 承认这一点，否则 start 失败。
-#[derive(Clone, Copy, Debug, Default)]
-pub struct SecurityPlugin;
+#[derive(Clone, Default)]
+pub struct SecurityPlugin {
+    rate_key: Option<Arc<RateKeyFn>>,
+}
 
 impl SecurityPlugin {
     pub const fn new() -> Self {
-        Self
+        Self { rate_key: None }
+    }
+
+    /// 全局与分档限流改按 `key` 返回的值计数，返回 `None` 的请求仍按来源地址计数。
+    /// Security 在认证之前运行：key 要取自本层能确认的值（入口网关写入的主体、验过签名的 token），
+    /// 客户端可随意改写的 header 每换一个值就得到一份新额度。
+    pub fn rate_limit_key<F>(mut self, key: F) -> Self
+    where
+        F: Fn(&HeaderMap) -> Option<String> + Send + Sync + 'static,
+    {
+        self.rate_key = Some(Arc::new(key));
+        self
+    }
+}
+
+impl fmt::Debug for SecurityPlugin {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SecurityPlugin")
+            .field("rate_limit_key", &self.rate_key.is_some())
+            .finish()
     }
 }
 
@@ -83,7 +108,7 @@ impl Plugin for SecurityPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         let metrics = SecurityMetrics::default();
-        let key = ClientKey::new(&config.trusted_proxy);
+        let key = ClientKey::new(&config.trusted_proxy, self.rate_key.clone());
         let rate = rate_stage(&ctx, &config, key, metrics.clone())?;
         // 同进程的其它 plugin 要拿「实际生效的加固策略」做交叉校验（例如
         // Livecell 判断 CSP 与 body limit 会不会封死页面），只读配置仓库

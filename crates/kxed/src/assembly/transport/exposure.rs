@@ -38,20 +38,42 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     Ok(())
 }
 
-/// 承认键放行了缺 SecurityPlugin 的公网绑定时仍留一条启动期 warn。
-pub(super) fn warn_acknowledged(policy: &ExposurePolicy) {
-    let Some(bind) = exposed_bind(policy) else {
-        return;
-    };
-    if policy.security_registered || !policy.allow_without_security {
-        return;
+/// 缺 SecurityPlugin 的进程在启动期留一条日志：承认键放行的公网绑定写 warn；
+/// 回环绑定是开发、示例与 benchmark 的常态，写 info，只提醒同机反向代理对外服务的情形。
+pub(super) fn warn_unsecured(policy: &ExposurePolicy) {
+    match unsecured_listener(policy) {
+        Some(Unsecured::Acknowledged(bind)) => tracing::warn!(
+            target: "kxed::runtime",
+            category = "security",
+            %bind,
+            "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
+        ),
+        Some(Unsecured::Loopback(bind)) => tracing::info!(
+            target: "kxed::runtime",
+            category = "security",
+            %bind,
+            "HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)"
+        ),
+        None => {}
     }
-    tracing::warn!(
-        target: "kxed::runtime",
-        category = "security",
-        %bind,
-        "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CORS policy, security headers, rate limit or request body limit"
-    );
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Unsecured {
+    Acknowledged(SocketAddr),
+    Loopback(SocketAddr),
+}
+
+fn unsecured_listener(policy: &ExposurePolicy) -> Option<Unsecured> {
+    if policy.security_registered || !policy.public_enabled {
+        return None;
+    }
+    if let Some(bind) = exposed_bind(policy) {
+        return policy
+            .allow_without_security
+            .then_some(Unsecured::Acknowledged(bind));
+    }
+    policy.http.or(policy.websocket).map(Unsecured::Loopback)
 }
 
 /// `PUBLIC_CONNECTIONS` 关闭的进程只有运维 HTTP 面，不受这两条规则约束。
@@ -143,6 +165,27 @@ mod tests {
         let mut exposed = policy("127.0.0.1:8080", false, false, false);
         exposed.websocket = Some("0.0.0.0:8081".parse().unwrap());
         assert!(rejection(&exposed).is_some());
+    }
+
+    #[test]
+    fn unsecured_listeners_are_classified_for_the_startup_warning() {
+        let loopback = policy("127.0.0.1:8080", false, false, false);
+        assert_eq!(
+            unsecured_listener(&loopback),
+            Some(Unsecured::Loopback("127.0.0.1:8080".parse().unwrap()))
+        );
+        let acknowledged = policy("0.0.0.0:8080", true, false, true);
+        assert_eq!(
+            unsecured_listener(&acknowledged),
+            Some(Unsecured::Acknowledged("0.0.0.0:8080".parse().unwrap()))
+        );
+        assert_eq!(
+            unsecured_listener(&policy("127.0.0.1:8080", false, true, false)),
+            None
+        );
+        let mut background = loopback;
+        background.public_enabled = false;
+        assert_eq!(unsecured_listener(&background), None);
     }
 
     #[test]

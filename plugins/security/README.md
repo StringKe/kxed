@@ -10,7 +10,7 @@ kxed-plugin-security = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
-应用注册 `SecurityPlugin::new()`（`const fn`），也可以启用 `kxed` 的 `security` feature 后使用 `kxed::plugins::security` 便利 re-export。限流计数的后端由 `security.rate_limit.backend` 选择：
+应用注册 `SecurityPlugin::new()`（`const fn`；按应用 key 限流时链式调用 `rate_limit_key`，见 [来源 key 与限流](#来源-key-与限流)），也可以启用 `kxed` 的 `security` feature 后使用 `kxed::plugins::security` 便利 re-export。限流计数的后端由 `security.rate_limit.backend` 选择：
 
 | package feature | facade feature | 可选后端 |
 |---|---|---|
@@ -50,6 +50,19 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 | `forwarded_headers` | 只信任一层代理：`X-Forwarded-For` 的最右一项；没有该 header 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=` | 返回 503，不回落到连接对端，避免入口配置失效后全部请求共用代理 IP 一个 key |
 
 `unset` 与 `peer` 的行为相同，区别是部署有没有表态：kxed host 在业务端口绑定在回环之外、注册了本 plugin 且取值仍是 `unset` 时启动失败，错误写明键名与两种选法。客户端直连应用 listener 时写 `peer`。`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的缺省值 `inherit` 跟随这里的取值。
+
+应用可以用 `SecurityPlugin::new().rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端把 key hash 到同一组 bucket；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
+
+```rust
+use kxed_plugin_security::SecurityPlugin;
+
+let security = SecurityPlugin::new().rate_limit_key(|headers| {
+    headers
+        .get("x-authenticated-client")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
+});
+```
 
 全局限流对每个请求先扣一次。`security.rate_limit.routes` 再按路径前缀叠加一档：`/login` 覆盖 `/login` 与 `/login/totp`，不覆盖 `/loginx`；以 `/` 结尾的前缀覆盖其下全部路径；多档都匹配时只取最长前缀的一档。分档与全局共用同一个来源 key。进程内后端在进程内计数，N 个副本时整个部署的实际上限是配置值的 N 倍。集群中注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis，或在 `fabric.allow_process_local` 列出 `rate_limit` 显式承认按进程计数：
 

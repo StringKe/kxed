@@ -175,7 +175,7 @@ impl Plugin for TransportPlugin {
         }
         ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
         runtime.ready.store(true, Ordering::SeqCst);
-        exposure::warn_acknowledged(&self.exposure());
+        exposure::warn_unsecured(&self.exposure());
         if let Some(addresses) = &self.addresses {
             startup_log::log_ready(&runtime, addresses);
         }
