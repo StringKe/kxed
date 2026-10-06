@@ -14,11 +14,11 @@ kxed 在同一份 Rust 业务代码里组合网络服务、后台任务、事件
 | 拆分并行子任务 | Map | 等待子任务终态，返回计数摘要 |
 | 拆分后聚合结果 | MapReduce | 按 ordinal 消费有界结果流并执行 reduce |
 | 在执行进程计算并取回 typed result | Result dispatch | 等待函数结果或明确错误 |
-| 通知每个活进程的订阅者 | Event | 每个订阅者各尝试处理，不持久回放 |
+| 通知每个活进程的订阅者 | Event | 每个订阅者各尝试处理，不持久回放；`durable` 订阅者经 `emit_durable` 各得到一个持久 Task，至少执行一次 |
 | 操作同一个账号、房间或其他有状态实体 | Resident | 按业务 ID 定位 owner，同一实体的调用串行执行 |
 | 向在线连接发送消息 | Presence、push、broadcast | 定位连接并写入有界发送队列，不是业务确认 |
 
-Task、Event 和 Resident 使用不同生命周期。需要重启恢复的工作使用持久 Task；需要同一实体串行处理的工作使用 Resident；仅通知当前进程订阅者的工作使用 Event。
+Task、Event 和 Resident 使用不同生命周期。需要重启恢复的工作使用持久 Task；需要同一实体串行处理的工作使用 Resident；仅通知当前活进程订阅者的工作使用 Event，订阅者的副作用不能丢时把它声明为 `durable`。
 
 ## 一个进程与多个进程
 
@@ -26,7 +26,7 @@ Task、Event 和 Resident 使用不同生命周期。需要重启恢复的工作
 
 默认 Task assembly 使用持久存储。共享数据库与 namespace 的实例自动领取工作，Cron 计划和图执行状态也在共享存储中协调。数据源由使用者配置，与进程数量无关。显式内存执行保留相同任务 API，但不提供整组进程停止后的恢复。详细限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
-Resident 根据成员放置视图用 [HRW](GLOSSARY.md#英文术语) 选择 owner，视图要经 [quorum](GLOSSARY.md#英文术语) 个成员确认才生效。成员变化时，旧 owner 停用，新 owner 从业务存储重建实体。业务使用 `ResidentRef`，不选择 `NodeId`，也不搬运 Rust 内存。需要安全持久写入时，业务存储必须校验 fence。quorum 或接管条件不成立时调用返回 `Unavailable`，详见 [Resident](RESIDENT.md)。
+Resident 根据成员放置视图用 [HRW](GLOSSARY.md#框架内部机制) 选择 owner，视图要经 [quorum](GLOSSARY.md#部署与运维) 个成员确认才生效。放置面最多 32 个活进程，超出与扩容步骤见 [扩容指南](SCALING.md)。成员变化时，旧 owner 停用，新 owner 从业务存储重建实体。业务使用 `ResidentRef`，不选择 `NodeId`，也不搬运 Rust 内存。需要安全持久写入时，业务存储必须校验 fence。quorum 或接管条件不成立时调用返回 `Unavailable`，详见 [Resident](RESIDENT.md)。
 
 扩容收益受可并行工作量、共享数据库、网络和硬件资源限制。同机增加进程与增加独立硬件资源是不同实验，性能结论必须声明资源条件。
 
@@ -42,7 +42,7 @@ Resident 根据成员放置视图用 [HRW](GLOSSARY.md#英文术语) 选择 owne
 | Livecell 可恢复字段与 URL | 浏览器快照和地址栏 | 重挂时重新授权并恢复允许字段 |
 | Plugin state | 当前 App | 随 lifecycle 释放，由下一次启动重建 |
 
-进程内 cache 与 session store 也保持各自的进程边界。多实例共享数据必须选择相应共享服务；配置不会把本地状态自动转换成分布式状态。
+进程内 cache、session store 与限流计数也保持各自的进程边界。多实例共享数据必须选择相应共享服务：配置 `redis.url` 后它们的 `backend = "auto"` 改用 Redis。框架不会把本地状态自动转换成分布式状态；集群里仍要按进程各存一份时，在 `fabric.allow_process_local` 里显式承认，否则启动失败。
 
 ## 接纳、结果与重试
 
@@ -58,7 +58,7 @@ Resident 根据成员放置视图用 [HRW](GLOSSARY.md#英文术语) 选择 owne
 
 Fabric 是内部执行底座，不是 Plugin。启动时先建立 Fabric，再启动 Plugin 图，最后开放接纳。退出时先停止接纳，等待已接纳工作，再释放 Plugin 资源，最后关闭 Fabric。
 
-Plugin 的生命周期是 `build -> start -> ready -> begin_drain -> drain -> shutdown`。`begin_drain` 与 `drain` 分两轮逆拓扑遍历，避免收尾中的工作失去下游服务。async task 由所属 Plugin 管理；已开始的同步 blocking closure 无法抢占，必须由操作自身限制耗时。
+Plugin 在注册时 `declare` 依赖与顺序，生命周期是 `build -> start -> ready -> begin_drain -> drain -> shutdown`。`begin_drain` 与 `drain` 分两轮逆拓扑遍历，避免收尾中的工作失去下游服务。async task 由所属 Plugin 管理；已开始的同步 blocking closure 无法抢占，必须由操作自身限制耗时。
 
 使用 `Running::shutdown().await` 或 `App::run()` 的信号退出路径等待清理完成。`Drop` 不能替代可等待的完整退出。编写 Plugin 见 [Plugin 指南](PLUGIN.md)。
 
