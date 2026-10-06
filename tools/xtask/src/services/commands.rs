@@ -1,17 +1,18 @@
 use super::rounds::Target;
-use super::{Sql, FAKETIME_IMAGE, NETFILTER_IMAGE};
+use super::{Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
 
 const ALL_FEATURES: &str = "target/all-features";
-/// 冻结用例会 `docker pause` 数据库容器，单独成轮串行运行；lib 里只有这几组用例读真实库变量。
-const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+/// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
+const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+const TASK_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E";
+const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E";
 /// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
 const SQLITE_ONLY: &str = "test(/::sqlite_/)";
 const PG_ONLY: &str = "test(/^concurrent_index::/) | test(=storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
 const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup)";
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
 const NOT_GROUPED: &str = "test(=storage::sql::transaction::admission_tests::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::settlement_tests::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
-/// 黑洞回池用例按轮次容器的镜像自起专用库，TiDB 轮次没有对应的数据库容器。
-const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^faults::blackhole_release::/)";
+const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
@@ -40,11 +41,34 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
     let all = Some(ALL_FEATURES);
     match (name, target) {
         ("task-sql", Target::Sql(sql)) => {
-            let mut step = cargo("nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E", all);
+            let mut step = cargo(TASK_SQL_NEXTEST, all);
             step.args.push(task_sql_filter(sql));
             vec![step]
         }
         ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored", all)],
+        // 用例按引擎自起 libfaketime 库容器，不读轮次的共享库；只跑与本轮后端同引擎的一组。
+        ("task-sql-clock", Target::Sql(sql)) => {
+            let engine = if sql == Sql::Pg { "postgres" } else { "mysql" };
+            let mut step = cargo(STORAGE_SQL_NEXTEST, all);
+            step.args.push(format!("binary(storage_sql) & test(/^server_clock::{engine}::/)"));
+            vec![step]
+        }
+        // 用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，TiDB 轮次没有对应的数据库容器。
+        ("task-sql-blackhole", _) => {
+            let mut step = cargo(STORAGE_SQL_NEXTEST, all);
+            step.args.push("binary(storage_sql) & test(/^faults::blackhole_release::/)".into());
+            vec![step]
+        }
+        // 只开所测后端的 feature，不用 --all-features：session 的 SQL store 按 feature 选驱动。
+        ("session-sql", Target::Sql(sql)) => {
+            let feature = if sql == Sql::Pg { "storage-postgres" } else { "storage-mysql" };
+            vec![cargo(&format!("test --locked -p kxed-plugin-session --features {feature} --test sql_shared -- --ignored"), None)]
+        }
+        ("upload-s3", _) => vec![
+            step("docker", "compose --profile storage up --detach --wait rustfs", None),
+            step("docker", "compose --profile storage run --rm rustfs-init", None),
+            cargo("test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored", None),
+        ],
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
         ("task-kv", _) => vec![
             step("docker", "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey", None),
@@ -91,9 +115,12 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
 }
 
 /// 轮次用例按本地构建的镜像启动辅助容器；镜像缺失时用例会在中途失败，所以开跑前先核对。
-pub(super) fn required_images(name: &str) -> &'static [&'static str] {
-    match name {
-        "task-kv" => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
+pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static str] {
+    match (name, target) {
+        ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
+        ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
+        ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
+        ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],
         _ => &[],
     }
 }

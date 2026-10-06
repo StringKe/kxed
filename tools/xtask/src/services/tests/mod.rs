@@ -92,6 +92,7 @@ fn invalid_arguments_are_rejected() {
         &["--kv"][..],
         &["--sql", "pg", "--sql", "mysql"][..],
         &["--cache", "redis"][..],
+        &["--s3", "minio"][..],
     ] {
         assert!(Round::parse(args.iter().map(|value| (*value).to_owned())).is_err());
     }
