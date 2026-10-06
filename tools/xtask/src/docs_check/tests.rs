@@ -19,9 +19,15 @@ fn failures(files: &[(&str, &str)]) -> Vec<String> {
     check(directory.path(), &tracked, &BTreeSet::new()).unwrap()
 }
 
-const ROOT_MANIFEST: &str = "[workspace]\nmembers = []\n\n[patch.crates-io]\nchitchat = { path = \"third_party/chitchat\" }\nfred = { path = \"third_party/fred\" }\nsqlx-core = { path = \"third_party/sqlx-core\" }\n";
+const ROOT_MANIFEST: &str = "[workspace]\nmembers = []\n\n[patch.crates-io]\nsqlx-core = { path = \"third_party/sqlx-core\" }\n";
+const QUICK_START: &str =
+    "[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n";
 
 fn readme(patched: &[&str], rows: &[&str]) -> String {
+    readme_with(QUICK_START, patched, rows)
+}
+
+fn readme_with(quick_start: &str, patched: &[&str], rows: &[&str]) -> String {
     let fence: String = patched
         .iter()
         .map(|name| format!("{name} = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n"))
@@ -30,53 +36,78 @@ fn readme(patched: &[&str], rows: &[&str]) -> String {
         .iter()
         .map(|name| format!("| `{name}` | 0.1 | fix |\n"))
         .collect();
-    format!("# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n\n[patch.crates-io]\n{fence}```\n\n## 依赖补丁\n\n| crate | 版本 | 修复 |\n|---|---|---|\n{table}\n## 其他\n\n| `extra` | x | y |\n|---|---|---|\n")
+    format!("# kxed\n\n## 快速开始\n\n```toml\n{quick_start}```\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\n{fence}```\n\n| crate | 版本 | 修复 |\n|---|---|---|\n{table}\n## 其他\n\n| `extra` | x | y |\n|---|---|---|\n")
 }
 
 #[test]
-fn the_readme_patch_block_must_match_the_root_manifest() {
-    let all = ["chitchat", "fred", "sqlx-core"];
+fn the_patch_section_block_must_match_the_root_manifest() {
     assert_eq!(
-        patches::check(ROOT_MANIFEST, &readme(&all, &all)),
+        patches::check(ROOT_MANIFEST, &readme(&["sqlx-core"], &["sqlx-core"])),
         Vec::<String>::new()
     );
-    let missing = patches::check(ROOT_MANIFEST, &readme(&["fred", "sqlx-core"], &all));
+    let missing = patches::check(ROOT_MANIFEST, &readme(&[], &["sqlx-core"]));
     assert_eq!(missing.len(), 1, "{missing:#?}");
-    assert!(missing[0].contains("omits `chitchat`"), "{missing:#?}");
+    assert!(missing[0].contains("omits `sqlx-core`"), "{missing:#?}");
     let extra = patches::check(
         ROOT_MANIFEST,
-        &readme(&["chitchat", "fred", "sqlx-core", "tokio"], &all),
+        &readme(&["fred", "sqlx-core"], &["sqlx-core"]),
     );
     assert!(
-        extra.iter().any(|line| line.contains("lists `tokio`")),
+        extra.iter().any(|line| line.contains("lists `fred`")),
         "{extra:#?}"
+    );
+    let absent = readme(&["sqlx-core"], &["sqlx-core"]).replace("```toml\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n", "");
+    assert_eq!(
+        patches::check(ROOT_MANIFEST, &absent),
+        vec!["README.md section 依赖补丁 has no toml code block with [patch.crates-io]"]
+    );
+}
+
+#[test]
+fn the_quick_start_must_not_carry_a_patch_table() {
+    let patched_quick_start = format!("{QUICK_START}\n[patch.crates-io]\nsqlx-core = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n");
+    let found = patches::check(
+        ROOT_MANIFEST,
+        &readme_with(&patched_quick_start, &["sqlx-core"], &["sqlx-core"]),
+    );
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with("README.md:5: section 快速开始 must not carry"),
+        "{found:#?}"
     );
 }
 
 #[test]
 fn the_patch_table_must_have_a_row_for_every_patched_crate() {
-    let all = ["chitchat", "fred", "sqlx-core"];
-    let found = patches::check(ROOT_MANIFEST, &readme(&all, &["fred", "sqlx-core"]));
+    let found = patches::check(ROOT_MANIFEST, &readme(&["sqlx-core"], &["fred"]));
     assert_eq!(
         found,
-        vec!["README.md section 依赖补丁 has no row for patched crate `chitchat`"]
+        vec!["README.md section 依赖补丁 has no row for patched crate `sqlx-core`"]
     );
+}
+
+/// fred 与 chitchat 改名为直接依赖后仍在表格里说明修复内容，表格多出的行不是错误。
+#[test]
+fn rows_for_crates_outside_the_patch_table_are_allowed() {
+    let found = patches::check(
+        ROOT_MANIFEST,
+        &readme(&["sqlx-core"], &["chitchat", "fred", "sqlx-core"]),
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[test]
 fn a_patch_entry_must_point_at_the_kxed_repository() {
-    let wrong = readme(
-        &["chitchat", "fred", "sqlx-core"],
-        &["chitchat", "fred", "sqlx-core"],
-    )
-    .replacen(
-        "chitchat = { git = \"https://github.com/StringKe/kxed.git\" }",
-        "chitchat = \"0.13\"",
+    let wrong = readme(&["sqlx-core"], &["sqlx-core"]).replacen(
+        "sqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }",
+        "sqlx-core = \"0.9\"",
         1,
     );
     let found = patches::check(ROOT_MANIFEST, &wrong);
     assert!(
-        found.iter().any(|line| line.contains("`chitchat` must be")),
+        found
+            .iter()
+            .any(|line| line.contains("`sqlx-core` must be")),
         "{found:#?}"
     );
 }

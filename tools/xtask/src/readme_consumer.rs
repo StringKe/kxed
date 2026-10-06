@@ -7,20 +7,34 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 use std::path::Path;
 use std::process::Command;
 
-pub const USAGE: &str = "readme-consumer --rev <commit> --out <dir> [--without-patches]";
+pub const USAGE: &str = "readme-consumer --rev <commit> --out <dir> [--patch-guard]";
 const SECTION: &str = "快速开始";
+const PATCH_SECTION: &str = "依赖补丁";
 const REPOSITORY: &str = "git = \"https://github.com/StringKe/kxed.git\"";
 const PATCH_TABLE: &str = "[patch.crates-io]";
 /// 补丁副本导出、上游没有的常量；漏抄补丁表时 kxed 引用它的地方编译失败。
 const PATCH_MARKER: &str = "REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML";
+/// 启用后会编译 sqlx-core 网络驱动、因而需要 README「依赖补丁」表的 facade feature；默认组合与 SQLite 不需要补丁。
+pub(crate) const NETWORK_SQL_FEATURES: &[&str] = &[
+    "task-postgres",
+    "task-mysql",
+    "seaorm-postgres",
+    "seaorm-mysql",
+    "auth-postgres",
+    "auth-mysql",
+    "session-postgres",
+    "session-mysql",
+];
+/// `--patch-guard` 选这一项作代表：它只开 Task 的 PostgreSQL 存储，编译量最小。
+const GUARD_FEATURE: &str = "task-postgres";
 
 pub fn run(args: Vec<String>) -> Result<()> {
-    let (rev, out, without_patches) = match &args[..] {
+    let (rev, out, patch_guard) = match &args[..] {
         [rev_flag, rev, out_flag, out] if rev_flag == "--rev" && out_flag == "--out" => {
             (rev, out, false)
         }
         [rev_flag, rev, out_flag, out, flag]
-            if rev_flag == "--rev" && out_flag == "--out" && flag == "--without-patches" =>
+            if rev_flag == "--rev" && out_flag == "--out" && flag == "--patch-guard" =>
         {
             (rev, out, true)
         }
@@ -29,73 +43,119 @@ pub fn run(args: Vec<String>) -> Result<()> {
     let readme = std::fs::read_to_string(support::workspace_root().join("README.md"))
         .context("reading README.md")?;
     let (manifest, main) = quick_start(&readme)?;
-    let manifest = if without_patches {
-        without_patch_table(&manifest)?
-    } else {
-        manifest
-    };
+    ensure!(!manifest.contains(PATCH_TABLE), "the README {SECTION} Cargo.toml must not carry {PATCH_TABLE}; the default features need no patch");
     let out = Path::new(out);
     std::fs::create_dir_all(out.join("src"))?;
-    std::fs::write(out.join("Cargo.toml"), pin(&manifest, rev)?)?;
     std::fs::write(out.join("src/main.rs"), main)?;
-    println!(
-        "wrote {} and {}",
-        out.join("Cargo.toml").display(),
-        out.join("src/main.rs").display()
-    );
-    if without_patches {
-        check_rejected(out)?;
+    if !patch_guard {
+        std::fs::write(out.join("Cargo.toml"), pin(&manifest, rev)?)?;
+        println!(
+            "wrote {} and {}",
+            out.join("Cargo.toml").display(),
+            out.join("src/main.rs").display()
+        );
+        return Ok(());
     }
-    Ok(())
+    let guarded = with_feature(&manifest, GUARD_FEATURE)?;
+    std::fs::write(out.join("Cargo.toml"), pin(&guarded, rev)?)?;
+    check_rejected(out)?;
+    let patched = format!("{}\n{}", guarded.trim_end(), patch_fence(&readme)?);
+    std::fs::write(out.join("Cargo.toml"), pin(&patched, rev)?)?;
+    check_accepted(out)
 }
 
-/// 下游漏抄补丁表时 cargo 静默解析到上游原版；这里证明这种工程在编译期失败，并且报错指向补丁表。
-fn check_rejected(out: &Path) -> Result<()> {
+fn cargo_check(out: &Path) -> Result<std::process::Output> {
     let mut command = Command::new("cargo");
     command
         .current_dir(out)
         .env("CARGO_TARGET_DIR", out.join("target"))
         .arg("check");
     println!("+ {}", support::command_display(&command));
-    let output = command.output().context("could not run cargo check")?;
+    command.output().context("could not run cargo check")
+}
+
+/// 下游开了网络 SQL feature 却漏抄补丁表时 cargo 静默解析到上游原版；这里证明这种工程在编译期失败，并且报错指向补丁表。
+fn check_rejected(out: &Path) -> Result<()> {
+    let output = cargo_check(out)?;
     let stderr = String::from_utf8_lossy(&output.stderr);
-    ensure!(
-        !output.status.success(),
-        "cargo check succeeded without [patch.crates-io]; the patched crates no longer guard against the upstream releases"
-    );
+    ensure!(!output.status.success(), "cargo check with {GUARD_FEATURE} succeeded without {PATCH_TABLE}; the patched sqlx-core no longer guards against the upstream release");
     ensure!(
         stderr.contains(PATCH_MARKER),
         "cargo check failed without naming {PATCH_MARKER}:\n{stderr}"
     );
-    println!(
-        "PASS: a consumer without [patch.crates-io] fails to compile and names {PATCH_MARKER}"
-    );
+    println!("PASS: a {GUARD_FEATURE} consumer without {PATCH_TABLE} fails to compile and names {PATCH_MARKER}");
     Ok(())
 }
 
-/// 删掉补丁表本身及其条目，其余内容原样保留；README 没有补丁表时这项检查没有意义，直接报错。
-pub(crate) fn without_patch_table(manifest: &str) -> Result<String> {
-    let mut kept = Vec::new();
-    let mut inside = false;
+fn check_accepted(out: &Path) -> Result<()> {
+    let output = cargo_check(out)?;
+    ensure!(
+        output.status.success(),
+        "cargo check with {GUARD_FEATURE} and the README {PATCH_SECTION} table failed:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    println!("PASS: the same consumer compiles once the README {PATCH_SECTION} table is appended");
+    Ok(())
+}
+
+/// 在 README 的单行 kxed 依赖上追加一个 feature；其他写法直接报错，避免静默测了别的组合。
+pub(crate) fn with_feature(manifest: &str, feature: &str) -> Result<String> {
     let mut found = false;
-    for line in manifest.lines() {
-        let header = line.trim_start().starts_with('[');
-        if header {
-            inside = line.trim() == PATCH_TABLE;
-            found |= inside;
-        }
-        if !inside {
-            kept.push(line);
-        }
-    }
-    ensure!(found, "the README Cargo.toml has no {PATCH_TABLE} table");
-    Ok(kept.join("\n").trim_end().to_owned() + "\n")
+    let lines: Vec<String> = manifest
+        .lines()
+        .map(|line| {
+            let Some(body) = line
+                .strip_prefix("kxed = {")
+                .and_then(|rest| rest.trim_end().strip_suffix('}'))
+            else {
+                return line.to_owned();
+            };
+            found = true;
+            match body.split_once("features = [") {
+                Some((head, tail)) => format!("kxed = {{{head}features = [\"{feature}\", {tail}}}"),
+                None => format!(
+                    "kxed = {{{}, features = [\"{feature}\"] }}",
+                    body.trim_end()
+                ),
+            }
+        })
+        .collect();
+    ensure!(
+        found,
+        "the README {SECTION} Cargo.toml has no single-line `kxed = {{ ... }}` dependency"
+    );
+    Ok(lines.join("\n") + "\n")
 }
 
 /// 该节第一个 `toml` 代码块是应用的 `Cargo.toml`，第一个 `rust` 代码块是 `src/main.rs`。
 pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
+    let blocks = section_blocks(readme, SECTION);
+    let first = |kind: &str| {
+        blocks
+            .iter()
+            .find(|(info, _)| info == kind)
+            .map(|(_, text)| text.clone())
+    };
+    match (first("toml"), first("rust")) {
+        (Some(manifest), Some(main)) => Ok((manifest, main)),
+        _ => bail!("README section {SECTION} must hold a toml block for Cargo.toml and a rust block for src/main.rs"),
+    }
+}
+
+/// 「依赖补丁」节里含 `[patch.crates-io]` 的第一个 `toml` 代码块，开启网络 SQL feature 的应用照抄它。
+pub(crate) fn patch_fence(readme: &str) -> Result<String> {
+    section_blocks(readme, PATCH_SECTION)
+        .into_iter()
+        .find(|(info, text)| info == "toml" && text.contains(PATCH_TABLE))
+        .map(|(_, text)| text)
+        .with_context(|| {
+            format!("README section {PATCH_SECTION} has no toml block with {PATCH_TABLE}")
+        })
+}
+
+fn section_blocks(readme: &str, section: &str) -> Vec<(String, String)> {
     let (mut inside, mut heading, mut fence) = (false, None::<String>, None::<String>);
-    let (mut manifest, mut main, mut text) = (None, None, String::new());
+    let (mut blocks, mut text) = (Vec::new(), String::new());
     for event in Parser::new(readme) {
         match event {
             Event::Start(Tag::Heading {
@@ -103,9 +163,9 @@ pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
                 ..
             }) => heading = Some(String::new()),
             Event::End(TagEnd::Heading(HeadingLevel::H2)) => {
-                inside = heading.take().is_some_and(|title| title.trim() == SECTION)
+                inside = heading.take().is_some_and(|title| title.trim() == section)
             }
-            Event::Text(value) if heading.is_some() => {
+            Event::Text(value) | Event::Code(value) if heading.is_some() => {
                 heading.as_mut().expect("inside a heading").push_str(&value)
             }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) if inside => {
@@ -113,18 +173,15 @@ pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
                 text.clear();
             }
             Event::Text(value) if fence.is_some() => text.push_str(&value),
-            Event::End(TagEnd::CodeBlock) => match fence.take().as_deref() {
-                Some("toml") if manifest.is_none() => manifest = Some(text.clone()),
-                Some("rust") if main.is_none() => main = Some(text.clone()),
-                _ => {}
-            },
+            Event::End(TagEnd::CodeBlock) => {
+                if let Some(info) = fence.take() {
+                    blocks.push((info, text.clone()));
+                }
+            }
             _ => {}
         }
     }
-    match (manifest, main) {
-        (Some(manifest), Some(main)) => Ok((manifest, main)),
-        _ => bail!("README section {SECTION} must hold a toml block for Cargo.toml and a rust block for src/main.rs"),
-    }
+    blocks
 }
 
 /// README 不写 rev，用户首次解析时取默认分支；发布检查要验证的是给定 commit，所以每处仓库引用都补同一个 rev。
@@ -142,39 +199,38 @@ pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pin, quick_start, without_patch_table};
+    use super::{patch_fence, pin, quick_start, with_feature, NETWORK_SQL_FEATURES};
 
-    #[test]
-    fn the_unpatched_consumer_keeps_everything_but_the_patch_table() {
-        let (manifest, _) = quick_start(README).unwrap();
-        let stripped = without_patch_table(&manifest).unwrap();
-        assert!(!stripped.contains("[patch.crates-io]"), "{stripped}");
-        assert!(!stripped.contains("fred ="), "{stripped}");
-        assert!(
-            stripped.starts_with("[dependencies]\nkxed = "),
-            "{stripped}"
-        );
-        let pinned = pin(&stripped, "abc123").unwrap();
-        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 1, "{pinned}");
-        let error = without_patch_table("[dependencies]\nkxed = { git = \"x\" }\n").unwrap_err();
-        assert!(error.to_string().contains("[patch.crates-io]"), "{error}");
-        let trailing =
-            "[patch.crates-io]\nfred = { git = \"x\" }\n\n[profile.release]\nlto = true\n";
-        assert_eq!(
-            without_patch_table(trailing).unwrap(),
-            "[profile.release]\nlto = true\n"
-        );
-    }
-
-    const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n\n[patch.crates-io]\nfred = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
+    const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
 
     #[test]
     fn the_quick_start_blocks_become_the_manifest_and_main_with_every_entry_pinned() {
         let (manifest, main) = quick_start(README).unwrap();
         assert_eq!(main, "fn main() {}\n");
+        assert!(!manifest.contains("[patch.crates-io]"), "{manifest}");
         let pinned = pin(&manifest, "abc123").unwrap();
-        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 2, "{pinned}");
+        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 1, "{pinned}");
         assert!(!pinned.contains("ignored"), "{pinned}");
+    }
+
+    #[test]
+    fn the_patch_guard_adds_a_network_sql_feature_and_then_the_patch_section_table() {
+        let (manifest, _) = quick_start(README).unwrap();
+        let guarded = with_feature(&manifest, NETWORK_SQL_FEATURES[0]).unwrap();
+        assert!(guarded.contains("kxed = { git = \"https://github.com/StringKe/kxed.git\", features = [\"task-postgres\"] }"), "{guarded}");
+        let featured = "[dependencies]\nkxed = { git = \"x\", features = [\"auth\"] }\n";
+        assert!(with_feature(featured, "task-postgres")
+            .unwrap()
+            .contains("features = [\"task-postgres\", \"auth\"] }"));
+        assert!(with_feature("[dependencies]\nserde = \"1\"\n", "task-postgres").is_err());
+        let fence = patch_fence(README).unwrap();
+        assert_eq!(
+            fence,
+            "[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n"
+        );
+        let pinned = pin(&format!("{}\n{fence}", guarded.trim_end()), "abc123").unwrap();
+        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 2, "{pinned}");
+        assert!(patch_fence("## 依赖补丁\n\n```toml\na = 1\n```\n").is_err());
     }
 
     #[test]

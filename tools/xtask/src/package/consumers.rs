@@ -17,14 +17,12 @@ pub(super) fn check_external_consumers(
     root: &Path,
     metadata: &Value,
     packages: &[Package],
+    upstream: &BTreeMap<String, PathBuf>,
 ) -> Result<()> {
     let target_directory = support::metadata_target_directory(metadata)?;
     let workspace = target_directory.join("package-consumers");
     let unpacked = unpack_all(&target_directory, packages, &workspace.join("crates"))?;
-    let manifest_path = root.join("Cargo.toml");
-    let manifest = std::fs::read_to_string(&manifest_path)
-        .with_context(|| format!("could not read {}", manifest_path.display()))?;
-    let patch = consumer_patch_config(&unpacked, &root_patches(root, &manifest)?);
+    let patch = consumer_patch_config(&unpacked, upstream);
     let target = workspace.join("target");
     let consumers = workspace.join("consumers");
     let fixtures = root.join("tests/repo/fixtures");
@@ -105,8 +103,8 @@ fn consumer_command(arguments: &[&str], consumer: &Path, target: &Path) -> Resul
     )
 }
 
-/// 打包的 crate 之外还要带上根 workspace 的上游补丁：consumer 解析到未打补丁的 fred 与 sqlx-core
-/// 就测不到发布后用户实际拿到的依赖组合。
+/// 打包的 crate 之外还要带上 `third_party/` 副本：改名的 kxed-fred、kxed-chitchat 不在 crates.io 上，
+/// sqlx-core 未打补丁就测不到用户实际拿到的依赖组合。
 fn consumer_patch_config(
     unpacked: &BTreeMap<String, PathBuf>,
     upstream: &BTreeMap<String, PathBuf>,
@@ -121,59 +119,70 @@ fn consumer_patch_config(
     config
 }
 
-/// 只接受 `name = { path = "..." }` 形式，其他写法直接报错，避免静默漏掉一条补丁。
-pub(super) fn root_patches(root: &Path, manifest: &str) -> Result<BTreeMap<String, PathBuf>> {
-    let mut patches = BTreeMap::new();
-    let mut inside = false;
-    for line in manifest.lines().map(str::trim) {
-        if line.starts_with('[') {
-            inside = line == "[patch.crates-io]";
+/// 全 feature 解析里 manifest 位于 `third_party/` 下、没有 source 的包就是副本，按包名打 path 补丁。
+pub(super) fn third_party_packages(
+    metadata: &Value,
+    third_party: &Path,
+) -> Result<BTreeMap<String, PathBuf>> {
+    let mut packages = BTreeMap::new();
+    for package in metadata["packages"].as_array().into_iter().flatten() {
+        let Some(manifest) = package["manifest_path"].as_str().map(Path::new) else {
             continue;
-        }
-        if !inside || line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let parsed = line.split_once('=').and_then(|(name, value)| {
-            let value = value.trim().strip_prefix('{')?.strip_suffix('}')?.trim();
-            let (key, path) = value.split_once('=')?;
-            let path = path.trim().strip_prefix('"')?.strip_suffix('"')?;
-            (key.trim() == "path").then(|| (name.trim().to_string(), root.join(path)))
-        });
-        let Some((name, path)) = parsed else {
-            bail!("root [patch.crates-io] entry is not `name = {{ path = \"...\" }}`: {line}");
         };
-        patches.insert(name, path);
+        if !package["source"].is_null() || !manifest.starts_with(third_party) {
+            continue;
+        }
+        let name = package["name"]
+            .as_str()
+            .context("cargo metadata package without a name")?;
+        let directory = manifest
+            .parent()
+            .context("third_party manifest without a parent directory")?;
+        packages.insert(name.to_owned(), directory.to_path_buf());
     }
-    Ok(patches)
+    if packages.is_empty() {
+        bail!("no third_party package resolved as a path package; consumers would build against unpatched crates.io releases");
+    }
+    Ok(packages)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{consumer_patch_config, root_patches};
+    use super::{consumer_patch_config, third_party_packages};
+    use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     #[test]
-    fn consumers_carry_the_root_upstream_patches() {
-        let manifest = "[workspace]\nmembers = []\n\n# 说明\n[patch.crates-io]\nfred = { path = \"third_party/fred\" }\nsqlx-core = { path = \"third_party/sqlx-core\" }\n\n[workspace.package]\nversion = \"0.1.0\"\n";
-        let upstream = root_patches(Path::new("/repo"), manifest).unwrap();
-        assert_eq!(upstream.len(), 2);
-        assert_eq!(upstream["fred"], PathBuf::from("/repo/third_party/fred"));
+    fn consumers_carry_every_third_party_copy_by_its_package_name() {
+        let metadata = json!({"packages": [
+            {"name": "kxed-fred", "source": null, "manifest_path": "/repo/third_party/fred/Cargo.toml"},
+            {"name": "kxed-chitchat", "source": null, "manifest_path": "/repo/third_party/chitchat/Cargo.toml"},
+            {"name": "sqlx-core", "source": null, "manifest_path": "/repo/third_party/sqlx-core/Cargo.toml"},
+            {"name": "kxed-core", "source": null, "manifest_path": "/repo/crates/core/Cargo.toml"},
+            {"name": "serde", "source": "registry+https://github.com/rust-lang/crates.io-index", "manifest_path": "/registry/serde-1.0.228/Cargo.toml"},
+        ]});
+        let upstream = third_party_packages(&metadata, Path::new("/repo/third_party")).unwrap();
+        assert_eq!(
+            upstream.keys().collect::<Vec<_>>(),
+            ["kxed-chitchat", "kxed-fred", "sqlx-core"]
+        );
         let unpacked = BTreeMap::from([("kxed".to_string(), PathBuf::from("/pkg/kxed-0.1.0"))]);
         let config = consumer_patch_config(&unpacked, &upstream);
-        assert!(
-            config.contains("kxed = { path = \"/pkg/kxed-0.1.0\" }"),
-            "{config}"
-        );
-        assert!(
-            config.contains("sqlx-core = { path = \"/repo/third_party/sqlx-core\" }"),
-            "{config}"
-        );
+        for line in [
+            "kxed = { path = \"/pkg/kxed-0.1.0\" }",
+            "kxed-fred = { path = \"/repo/third_party/fred\" }",
+            "sqlx-core = { path = \"/repo/third_party/sqlx-core\" }",
+        ] {
+            assert!(config.contains(line), "{config}");
+        }
     }
 
     #[test]
-    fn an_unrecognized_patch_entry_fails_instead_of_being_dropped() {
-        let manifest = "[patch.crates-io]\nfred = { git = \"https://example.com/fred\" }\n";
-        assert!(root_patches(Path::new("/repo"), manifest).is_err());
+    fn no_third_party_copy_fails_instead_of_building_unpatched() {
+        let metadata = json!({"packages": [
+            {"name": "kxed-core", "source": null, "manifest_path": "/repo/crates/core/Cargo.toml"},
+        ]});
+        assert!(third_party_packages(&metadata, Path::new("/repo/third_party")).is_err());
     }
 }

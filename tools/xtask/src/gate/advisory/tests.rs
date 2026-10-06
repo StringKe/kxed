@@ -25,14 +25,30 @@ fn every_lockfile_is_audited_with_warnings_denied() {
 #[test]
 fn only_path_packages_under_third_party_count_as_patched_upstream_crates() {
     let metadata = json!({"packages": [
-        {"name": "fred", "version": "10.1.0", "source": null, "manifest_path": "/repo/third_party/fred/Cargo.toml"},
-        {"name": "kxed-core", "version": "0.1.0", "source": null, "manifest_path": "/repo/crates/core/Cargo.toml"},
-        {"name": "serde", "version": "1.0.228", "source": "registry+https://github.com/rust-lang/crates.io-index", "manifest_path": "/registry/serde-1.0.228/Cargo.toml"},
+        {"name": "kxed-fred", "version": "10.1.0", "source": null, "manifest_path": "/repo/third_party/fred/Cargo.toml", "metadata": {"kxed": {"upstream": "fred"}}},
+        {"name": "kxed-core", "version": "0.1.0", "source": null, "manifest_path": "/repo/crates/core/Cargo.toml", "metadata": null},
+        {"name": "serde", "version": "1.0.228", "source": "registry+https://github.com/rust-lang/crates.io-index", "manifest_path": "/registry/serde-1.0.228/Cargo.toml", "metadata": null},
     ]});
-    let packages = patched_packages(&metadata, Path::new("/repo/third_party"));
-    assert_eq!(
-        packages.into_iter().collect::<Vec<_>>(),
-        [("fred".to_owned(), "10.1.0".to_owned())]
+    let packages = patched_packages(&metadata, Path::new("/repo/third_party")).unwrap();
+    let lock = render_lock(&packages);
+    assert!(
+        lock.contains("name = \"fred\"\nversion = \"10.1.0\"\n"),
+        "{lock}"
+    );
+    assert!(!lock.contains("kxed-fred"), "{lock}");
+}
+
+/// 回退到包名会让合成锁审计 crates.io 上不存在的 kxed-fred，等于什么都没审。
+#[test]
+fn a_third_party_package_without_an_upstream_name_fails_the_audit() {
+    let metadata = json!({"packages": [
+        {"name": "kxed-chitchat", "version": "0.13.0", "source": null, "manifest_path": "/repo/third_party/chitchat/Cargo.toml", "metadata": null},
+    ]});
+    let error = patched_packages(&metadata, Path::new("/repo/third_party")).unwrap_err();
+    assert!(error.to_string().contains("kxed-chitchat"), "{error}");
+    assert!(
+        error.to_string().contains("package.metadata.kxed.upstream"),
+        "{error}"
     );
 }
 

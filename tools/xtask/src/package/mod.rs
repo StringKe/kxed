@@ -4,9 +4,10 @@ mod sync;
 
 use crate::support;
 use anyhow::{bail, Result};
-use consumers::check_external_consumers;
+use consumers::{check_external_consumers, third_party_packages};
 use manifest::Package;
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn run() -> Result<()> {
@@ -14,8 +15,10 @@ pub fn run() -> Result<()> {
     let metadata = support::cargo_metadata(&root)?;
     let packages = manifest::published(&metadata)?;
     check_package_metadata(&packages)?;
-    package_all(&root, &packages)?;
-    check_external_consumers(&root, &metadata, &packages)?;
+    let upstream =
+        third_party_packages(&support::metadata(&root, None)?, &root.join("third_party"))?;
+    package_all(&root, &packages, &upstream)?;
+    check_external_consumers(&root, &metadata, &packages, &upstream)?;
     println!(
         "PASS: packaged {} crates and ran facade and direct consumers",
         packages.len()
@@ -45,11 +48,22 @@ fn check_package_metadata(packages: &[Package]) -> Result<()> {
 }
 
 /// 一次打包全部发布包，cargo 按「同仓依赖随之发布」解析彼此的依赖，dev 依赖也包括在内。
-fn package_all(root: &Path, packages: &[Package]) -> Result<()> {
+/// 打包时 path 依赖改按 crates.io 解析，crates.io 上没有的 kxed-fred、kxed-chitchat 要经 patch 指回副本。
+fn package_all(
+    root: &Path,
+    packages: &[Package],
+    upstream: &BTreeMap<String, PathBuf>,
+) -> Result<()> {
     let mut command = Command::new("cargo");
     command
         .current_dir(root)
         .args(["package", "--locked", "--allow-dirty", "--no-verify"]);
+    for (name, path) in upstream {
+        command.args([
+            "--config",
+            &format!("patch.crates-io.{name}.path={:?}", path.to_string_lossy()),
+        ]);
+    }
     for package in packages {
         command.args(["-p", &package.name]);
     }

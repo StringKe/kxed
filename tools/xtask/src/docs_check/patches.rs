@@ -1,5 +1,5 @@
-//! README 的快速开始片段被下游原样复制，`readme-consumer` 也按它构建；补丁表漏一项时，
-//! 下游会静默用上未修复的上游版本，所以片段与「依赖补丁」表都要覆盖根 manifest 的全部补丁。
+//! 开启网络 SQL feature 的下游照抄 README「依赖补丁」节的补丁表，漏一项就静默用上未修复的上游版本，
+//! 所以该节的代码块与表格都要覆盖根 manifest 的全部补丁；默认组合不需要补丁，「快速开始」不得带补丁表。
 
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 use std::collections::BTreeSet;
@@ -8,6 +8,8 @@ pub(super) const MANIFEST: &str = "Cargo.toml";
 pub(super) const README: &str = "README.md";
 const REPOSITORY: &str = "https://github.com/StringKe/kxed.git";
 const SECTION: &str = "依赖补丁";
+const QUICK_START: &str = "快速开始";
+const PATCH_TABLE: &str = "[patch.crates-io]";
 
 pub(super) fn check(manifest: &str, readme: &str) -> Vec<String> {
     let expected = match root_patches(manifest) {
@@ -15,17 +17,26 @@ pub(super) fn check(manifest: &str, readme: &str) -> Vec<String> {
         Err(message) => return vec![format!("{MANIFEST}: {message}")],
     };
     let mut failures = Vec::new();
-    let fences = patch_fences(readme);
-    if fences.is_empty() {
+    let fences = toml_fences(readme);
+    for fence in &fences {
+        if fence.section == QUICK_START && fence.body.contains(PATCH_TABLE) {
+            failures.push(format!("{README}:{}: section {QUICK_START} must not carry {PATCH_TABLE}; the default features need no patch, the table belongs in section {SECTION}", fence.line));
+        }
+    }
+    let patched: Vec<_> = fences
+        .iter()
+        .filter(|fence| fence.section != QUICK_START && fence.body.contains(PATCH_TABLE))
+        .collect();
+    if !patched.iter().any(|fence| fence.section == SECTION) {
         failures.push(format!(
-            "{README} has no toml code block with [patch.crates-io]"
+            "{README} section {SECTION} has no toml code block with {PATCH_TABLE}"
         ));
     }
-    for (line, fence) in fences {
+    for fence in patched {
         failures.extend(
-            fence_failures(&fence, &expected)
+            fence_failures(&fence.body, &expected)
                 .into_iter()
-                .map(|problem| format!("{README}:{line}: {problem}")),
+                .map(|problem| format!("{README}:{}: {problem}", fence.line)),
         );
     }
     let listed = table_crates(readme);
@@ -81,29 +92,45 @@ fn fence_failures(fence: &str, expected: &BTreeSet<String>) -> Vec<String> {
     failures
 }
 
-/// 带行号的 toml 代码块，只取内容里出现 `[patch.crates-io]` 的那些。
-fn patch_fences(readme: &str) -> Vec<(usize, String)> {
+struct Fence {
+    line: usize,
+    section: String,
+    body: String,
+}
+
+/// 带行号与所在二级标题的 toml 代码块。
+fn toml_fences(readme: &str) -> Vec<Fence> {
     let mut fences = Vec::new();
-    let mut open: Option<(usize, String)> = None;
+    let mut section = String::new();
+    let mut heading: Option<String> = None;
+    let mut open: Option<Fence> = None;
     for (event, range) in Parser::new(readme).into_offset_iter() {
         match event {
+            Event::Start(Tag::Heading {
+                level: HeadingLevel::H2,
+                ..
+            }) => heading = Some(String::new()),
+            Event::End(TagEnd::Heading(HeadingLevel::H2)) => {
+                section = heading.take().unwrap_or_default().trim().to_owned()
+            }
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
                 if info.split([' ', ',']).next() == Some("toml") =>
             {
-                open = Some((line_of(readme, range.start), String::new()));
+                open = Some(Fence {
+                    line: line_of(readme, range.start),
+                    section: section.clone(),
+                    body: String::new(),
+                });
+            }
+            Event::Text(text) | Event::Code(text) if heading.is_some() => {
+                heading.as_mut().expect("inside a heading").push_str(&text)
             }
             Event::Text(text) => {
-                if let Some((_, body)) = open.as_mut() {
-                    body.push_str(&text);
+                if let Some(fence) = open.as_mut() {
+                    fence.body.push_str(&text);
                 }
             }
-            Event::End(TagEnd::CodeBlock) => {
-                if let Some((line, body)) = open.take() {
-                    if body.contains("[patch.crates-io]") {
-                        fences.push((line, body));
-                    }
-                }
-            }
+            Event::End(TagEnd::CodeBlock) => fences.extend(open.take()),
             _ => {}
         }
     }
