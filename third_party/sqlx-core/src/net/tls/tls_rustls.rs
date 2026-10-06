@@ -44,8 +44,8 @@ impl<S: Socket> RustlsSocket<S> {
         future::poll_fn(|cx| self.poll_complete_io(cx)).await
     }
 
-    // kxed patch: flush 与 shutdown 只写出待发送的 TLS 记录。`complete_io` 在没有待写数据时会转去读，
-    // 服务端不回包（语句仍在执行或连接黑洞）时 flush 永远不返回，`close_hard` 因此放不出池名额。
+    // kxed patch: flush 与 shutdown 只写出待发送的 TLS 记录；`complete_io` 无待写数据时转去读，
+    // 优雅 close（关池、空闲回收）在服务端不回包时永不返回。
     fn poll_write_tls(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         while self.state.wants_write() {
             match self.state.write_tls(&mut self.inner) {

@@ -1,0 +1,169 @@
+use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig};
+use sea_orm::{ConnectOptions, DatabaseConnection, DbBackend};
+use std::process::Command;
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// 回池探测的期限等于 `connect_timeout`，名额应在它之后很快放出。
+const PROBE_LIMIT: Duration = Duration::from_secs(1);
+/// 低于 nextest 的单用例 60s 上限；本地已有镜像时库容器约 10s 就绪。
+const STARTUP: Duration = Duration::from_secs(45);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Engine {
+    Postgres,
+    MySql,
+}
+
+impl Engine {
+    pub fn of_round() -> Self {
+        let url = std::env::var("KXED_TEST_TASK_DATABASE_URL")
+            .expect("KXED_TEST_TASK_DATABASE_URL must name the PostgreSQL or MySQL round");
+        match url.split(':').next() {
+            Some("postgres" | "postgresql") => Self::Postgres,
+            Some("mysql") => Self::MySql,
+            other => panic!("blackhole release needs PostgreSQL or MySQL, got {other:?}"),
+        }
+    }
+
+    fn port(self) -> u16 {
+        match self {
+            Self::Postgres => 5432,
+            Self::MySql => 3306,
+        }
+    }
+
+    fn environment(self) -> [&'static str; 4] {
+        match self {
+            Self::Postgres => ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_USER=kxed"],
+            Self::MySql => [
+                "-e",
+                "MYSQL_ROOT_PASSWORD=kxed",
+                "-e",
+                "MYSQL_DATABASE=kxed",
+            ],
+        }
+    }
+
+    fn url(self, address: &str) -> String {
+        match self {
+            Self::Postgres => format!("postgres://kxed:kxed@{address}:5432/kxed"),
+            Self::MySql => format!("mysql://root:kxed@{address}:3306/kxed"),
+        }
+    }
+
+    pub fn sink(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Postgres => (
+                "CREATE TABLE IF NOT EXISTS sink (v BYTEA)",
+                "INSERT INTO sink (v) VALUES ($1)",
+            ),
+            Self::MySql => (
+                "CREATE TABLE IF NOT EXISTS sink (v LONGBLOB)",
+                "INSERT INTO sink (v) VALUES (?)",
+            ),
+        }
+    }
+
+    pub fn backend(self) -> DbBackend {
+        match self {
+            Self::Postgres => DbBackend::Postgres,
+            Self::MySql => DbBackend::MySql,
+        }
+    }
+
+    pub fn pool_size(self, database: &DatabaseConnection) -> u32 {
+        match self {
+            Self::Postgres => database.get_postgres_connection_pool().size(),
+            Self::MySql => database.get_mysql_connection_pool().size(),
+        }
+    }
+}
+
+/// 本用例自己的数据库容器，与轮次共享的库隔离；镜像取自轮次容器，客户端直连容器地址，不经端口转发的缓冲。
+pub struct Server {
+    name: String,
+    engine: Engine,
+    address: String,
+}
+
+impl Server {
+    pub fn start(engine: Engine) -> Self {
+        let shared = std::env::var("KXED_TEST_TASK_DATABASE_CONTAINER")
+            .expect("KXED_TEST_TASK_DATABASE_CONTAINER must name the round's database container");
+        let image = docker(&["inspect", "--format", "{{.Config.Image}}", &shared]);
+        let name = format!("kxed-blackhole-{}", uuid::Uuid::new_v4().simple());
+        let mut run = vec!["run", "--detach", "--rm", "--name", name.as_str()];
+        run.extend(engine.environment());
+        run.push(image.as_str());
+        docker(&run);
+        let address = docker(&[
+            "inspect",
+            "--format",
+            "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+            &name,
+        ]);
+        Self {
+            name,
+            engine,
+            address,
+        }
+    }
+
+    pub async fn pool(&self, tune: impl Fn(&mut ConnectOptions) + Clone) -> DatabaseConnection {
+        let config = SqlTaskStoreConfig {
+            url: self.engine.url(&self.address).into(),
+            max_connections: 1,
+            connect_timeout: PROBE_LIMIT,
+            startup_timeout: Duration::from_secs(5),
+            ..Default::default()
+        };
+        let started = Instant::now();
+        loop {
+            let tune = tune.clone();
+            let opened = SqlTaskStore::__connect_pool(&config, |options| {
+                options.min_connections(0);
+                tune(options);
+            });
+            match opened.await {
+                Ok(database) => return database,
+                Err(error) => assert!(
+                    started.elapsed() < STARTUP,
+                    "{} never accepted connections: {error:?}",
+                    self.name
+                ),
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    pub fn netfilter(&self, action: &str) {
+        let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
+            .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
+        let port = self.engine.port().to_string();
+        let network = format!("container:{}", self.name);
+        let mut run = vec!["run", "--rm", "--pull", "never", "--cap-add", "NET_ADMIN"];
+        run.extend(["--network", network.as_str(), image.as_str()]);
+        run.extend(["iptables", action, "INPUT", "!", "-i", "lo", "-p", "tcp"]);
+        run.extend(["--dport", port.as_str(), "-j", "DROP"]);
+        docker(&run);
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = Command::new("docker")
+            .args(["rm", "--force", &self.name])
+            .output();
+    }
+}
+
+fn docker(args: &[&str]) -> String {
+    let output = Command::new("docker").args(args).output().unwrap();
+    assert!(
+        output.status.success(),
+        "docker {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
