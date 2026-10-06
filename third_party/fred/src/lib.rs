@@ -19,6 +19,12 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![cfg_attr(docsrs, allow(unused_attributes))]
 #![doc = include_str!("../README.md")]
+// kxed patch: 唯一的 unsafe 已换成安全的 const 构造器；third_party 不在 workspace 内，不受 workspace 的 unsafe_code lint 约束。
+#![forbid(unsafe_code)]
+
+// kxed patch: kxed 的 redis 相关 crate 在编译期引用这个常量，根 Cargo.toml 的 [patch.crates-io] 漏掉本副本时会解析到上游原版而编译失败。
+#[doc(hidden)]
+pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();
 
 #[cfg(any(feature = "dns", feature = "replicas"))]
 #[macro_use]

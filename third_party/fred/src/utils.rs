@@ -66,8 +66,8 @@ const SENTINEL_PASSWORD_QUERY: &str = "sentinelPassword";
 
 /// Create a `Str` from a static str slice without copying.
 pub const fn static_str(s: &'static str) -> Str {
-  // it's already parsed as a string
-  unsafe { Str::from_inner_unchecked(Bytes::from_static(s.as_bytes())) }
+  // kxed patch: 上游用 unsafe 的 from_inner_unchecked，bytes-utils 的 const 构造器给出同样的零拷贝结果。
+  Str::from_static(s)
 }
 
 /// Create a `Bytes` from static bytes without copying.
