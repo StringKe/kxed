@@ -4,7 +4,7 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 
 一个或多个进程使用相同 API。实例共享配置指定的执行资源，由框架发现成员、分发任务并协调有状态实体。普通网络请求在接入进程执行；增加实例不需要把 handler 改成节点调用。
 
-文档以简体中文编写，API、命令与术语保持英文。
+文档以简体中文编写，API、命令与术语保持英文。README、上手教程与运行模型另有 [英文版](docs/en/README.md)。
 
 ## 快速开始
 
@@ -34,7 +34,6 @@ use kxed::prelude::*;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let _logs = kxed::logging::init()?;
     App::new()
         .routes(|router| {
             router.route("/", get(|| async { "hello from kxed\n" }));
@@ -51,7 +50,7 @@ cargo generate-lockfile
 cargo run --locked
 ```
 
-另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口；HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin，见 [SECURITY.md](SECURITY.md)。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout，返回的 guard 要活到 `main` 结束。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。
+另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口；HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin 并声明 `security.trusted_proxy.policy`，见 [SECURITY.md](SECURITY.md)。`run()` 在启动前按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。上线前用 `KXED_CONFIG_CHECK=1` 运行 binary，它只校验配置、不启动，通过退出 0，否则退出 78。
 
 handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`：卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
@@ -67,22 +66,32 @@ cargo run --locked -p kxed-example-hello
 
 | 能力 | 用途 | 详细说明 |
 | --- | --- | --- |
-| HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 和自定义 framing | [公开协议](docs/SPEC.md#5-http-和-websocket) |
-| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、取消和恢复；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
+| HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 与 tokio-util codec；业务 TCP、UDP 是具名监听，SSE 与流式 gRPC 有停机收尾 | [公开协议](docs/SPEC.md#5-http-和-websocket) |
+| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、死信、取消和恢复；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
 | Result dispatch | 在执行进程完成类型化函数并返回结果 | [运行模型](docs/MODEL.md)、[示例](examples/result-dispatch/README.md) |
-| Event、Presence | 进程订阅、连接定位、用户推送和主题广播 | [capabilities](capabilities/README.md) |
+| Event、Presence | 进程订阅、经持久 Task 至少一次的 durable 订阅、连接定位、用户推送和主题广播 | [capabilities](capabilities/README.md) |
 | Resident | 按业务 ID 定位串行执行的有状态实体 | [Resident](docs/RESIDENT.md) |
-| Livecell | Rust 定义 UI，浏览器回传事件并更新 HTML | [runtime](plugins/livecell/engine/README.md) |
+| Livecell | Rust 定义 UI，浏览器回传事件并更新 HTML，内置 en 与 zh-CN 文案 | [runtime](plugins/livecell/engine/README.md) |
 | SDUI | 字段、表格、标准与游标分页、布局和动作组件 | [基础组件](plugins/livecell/sdui/README.md) |
-| Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联和动作 | [应用层](plugins/livecell/fly/README.md) |
+| Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联、动作与账户 | [应用层](plugins/livecell/fly/README.md) |
 | Plugin | 生命周期、配置、资源管理和 HTTP pipeline | [Plugin 指南](docs/PLUGIN.md) |
 
-官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM 和 Search。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上，`[patch.crates-io]` 保持不变：
+官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search 与 Templates。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上，`[patch.crates-io]` 保持不变：
 
 ```toml
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "auth", "authz", "session", "livecell-fly"] }
 ```
+
+## 不做的事
+
+| 事项 | 说明 |
+| --- | --- |
+| crates.io 发布与版本 tag | 应用按上面的 git 依赖加补丁表使用 |
+| 邮件与 OIDC | 认证只有用户名、密码与可选 TOTP，没有密码重置、邮箱验证与邮件 MFA |
+| Windows | 不支持，见下文平台支持 |
+| 托管 CI | 仓库不带 GitHub Actions workflow 与 dependabot 配置，门禁与定时验证在本机由 `cargo xtask gate` 与 `cargo xtask verify-all` 执行 |
+| Event 历史与离线补收、超过 32 个活进程 | 取舍见 [产品规格第 1.1 节](docs/SPEC.md#11-能力边界) |
 
 ## 多进程与数据
 
@@ -90,13 +99,13 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定，共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
 
-从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据：
+从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据，逐项清单见 [扩容指南](docs/SCALING.md)：
 
 | 数据 | 跨主机时的要求 |
 |---|---|
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
-| Session、Cache 与限流 | `SessionPlugin::redis()`、`CachePlugin::redis()`（feature `cache-redis`）与 `SecurityPlugin::redis()`（feature `security-redis`）。进程内实现在集群里每个进程各一份，配置了 `fabric.seeds` 的进程未设承认键时启动失败 |
-| Livecell 上传 | `UploadHandler` 写全集群可读的共享存储，部署清单见 [Livecell 多进程](deploy/README.md#livecell-多进程) |
+| Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，`session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值 `auto` 自动选 Redis（feature `cluster-backends` 一次编入）；session 也可以用 `SqlSessionStore` 存进共享数据库。进程内实现在集群里每个进程一份，配置了 `fabric.seeds` 的进程没有在 `fabric.allow_process_local` 列出它们时启动失败 |
+| Livecell 上传 | `UploadHandler` 写全集群可读的共享存储，S3 兼容存储可用 feature `livecell-object-store`，部署清单见 [Livecell 多进程](deploy/README.md#livecell-多进程) |
 | Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-n1) |
 
 Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner 退出后从浏览器允许恢复的字段重挂。Rust 私有内存和进行中的上传不恢复。多实例上传需要共享存储，详见 [Livecell 合同](docs/LIVECELL.md)。
@@ -111,9 +120,9 @@ kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `s
 |---|---|---|
 | `chitchat` 0.13.0 | 以多字节 UTF-8 字符开头的 gossip key 不再越界 panic | 持有集群 PSK 的成员写入这样的 key，会让接收方的 chitchat task panic |
 | `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
-| `sqlx-core` 0.9.0 | 连接回池时直接丢弃失联连接；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
+| `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
-Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。三份补丁副本都导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，用到它们的 kxed crate 在编译期引用：漏抄补丁表时编译直接失败，不会静默拿到上游原版。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁，`cargo xtask readme-consumer --without-patches` 证明漏抄时编译失败。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
 
 ## 平台支持
 
@@ -128,11 +137,14 @@ Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿�
 - [文档索引](docs/README.md)：教程、合同、设计、配置和验证的统一入口。
 - [术语表](docs/GLOSSARY.md)：文档里英文术语与中文术语的含义。
 - [示例目录](examples/README.md)：最小应用、完整 backend、插件与 Livecell 示例。
-- [Fly 教程](docs/FLY-GUIDE.md)：从零编写 CRUD 应用。
+- [Fly 教程](docs/FLY-GUIDE.md)：从零编写 CRUD 应用并接上登录、租户与 session。
 - [部署指南](deploy/README.md)：Compose、EC2、Kubernetes 与可观测性。
+- [扩容指南](docs/SCALING.md)：从单进程到多进程要换掉的数据与要核对的配置。
+- [升级指南](docs/UPGRADING.md)：破坏性变化的迁移步骤与定位旧写法的搜索式。
+- [已知问题](docs/KNOWN-ISSUES.md)：未修复缺陷与缺少验证证据的项目。
 - [贡献指南](CONTRIBUTING.md)：代码规范、测试和提交要求。
-- [变更记录](CHANGELOG.md)：用户可见的行为变化与迁移方式，发布前记在 Unreleased。
-- [发布流程](docs/RELEASING.md)：版本号、tag、crate 发布顺序与发布后核对。
+- [变更记录](CHANGELOG.md)：用户可见的行为变化，发布前记在 Unreleased。
+- [发布流程](docs/RELEASING.md)：版本号、crate 发布顺序与发布后核对。
 
 ## 验证
 
