@@ -27,7 +27,7 @@ pub struct Pagination {
     pub(super) assets: Assets,
 }
 
-/// 分页的全部界面文案。缺省是英文，产品按自己的语言整组替换。
+/// 分页的全部界面文案。缺省按 page 的语言取 `sdui-*` 内置文案，产品可以整组替换。
 pub struct PaginationTexts {
     pub label: Closure<String>,
     pub first: Closure<String>,

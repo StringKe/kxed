@@ -142,7 +142,11 @@
 - Livecell 页面的 CSP 改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，`security.headers.content_security_policy` 不再与 Livecell 交叉校验。该键封死 Livecell 或过宽（script 生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`）时启动失败。迁移：为 Livecell 改写过全站 CSP 的应用可以恢复 Security 的默认值。
 - Livecell 入站 Relay 只接受存活的非本机成员，effect 只限 morph、event、custom、redirect、navigate，资产描述符的 key 必须与本机注册源一致、remote URL 必须是本机认得的；不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。`remote:` 资产只在本机渲染过或经 `style!`/`script!` 声明过时可经 Relay 送达。
 - Livecell `MountedPage` 新增 `locale` 字段，首屏 `<html>` 带 `lang`；`LcRender` 与重挂的 `LcMessage` 新增可选 `locale` 字段。
+- SDUI 与 Fly 的内置文案改为目录 key（`sdui-*`、`fly-*`）：`ResultStatus::default_title` 与 `ChartKind::label` 改收 `&ClosureCtx` 并返回 `String`（key 经 `default_title_key` 取得），`RichTextTool::label`/`symbol` 改名 `label_key`/`symbol_key`，`REQUIRED_MESSAGE`、`DEFAULT_ACCOUNT_LABEL`、`DEFAULT_NAVIGATION_LABEL` 的值改为目录 key；`JsonView` 的四个文案字段改为 `Option<String>` 并新增 `chars_label`；Fly `CreatePage`/`EditPage` 的 `submit_label`、`cancel_label` 与 `ViewPage::edit_label` 改收 `Text`。迁移：按字符串比较这些常量或默认标题的代码改为渲染后比较，或改用对应的 key。
 ### 新增
+
+- SDUI 新增 `i18n` 模块：`include_str!` 内置 `en.ftl` 与 `zh-CN.ftl`，组件默认文案、校验规则文案与无障碍名称按 page 的 locale 渲染；内置目录不覆盖的语言查应用装进 runtime 的目录，最后回到英文。`ClosureCtx` 新增 `localized`、`locale`、`t`、`t_with`、`builtin`、`text`，`Text` 可直接作为 label；`i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`。
+- Fly 新增 `i18n` 模块与 `fly-*` 内置文案（en、zh-CN），页面在 mount 时记下协商出的 locale，按它渲染按钮、页头、通知，以及空态、无权、请求无效与加载失败各自的文案。`Panel` 新增 `locales`、`catalog(locale, ftl)`、`supported_locales` 与 `build_catalog`，产出的目录交给 `LivecellPlugin::catalog`；声明的语言既无内置目录也无应用 FTL 时返回 `I18nError::MissingCatalog`。
 
 - Task：执行端建 `task.run` span，以提交时的 trace 上下文为父节点并关联本次领取的 `task.claim` span；持久记录与远端执行帧都携带该上下文。
 - Task：`TaskPlugin` 启动时做一次 identity 普查，没有声明或别名认领的未结束记录逐组写 warn，条数写入 gauge `kxed_task_unregistered_identity_records`，不拒绝启动。
@@ -311,6 +315,7 @@
 
 ### 修复
 
+- Fly SeaORM 写事务的 COMMIT 遇数据库明确回滚（SQLSTATE `40001`、`40P01`，MySQL 1213，TiDB 9007、8022）时返回 `ResourceErrorKind::Conflict`（「The save conflicted with another change. Try again.」），新建页保留表单；其余非 SQL 错误仍是 `Unconfirmed`。`kxed-livecell-fly` 的 `seaorm` feature 直接依赖 `sqlx-core` 并在编译期引用补丁标记，根 `[patch.crates-io]` 漏掉 sqlx-core 时编译失败。
 - Session Redis 后端的 create 只发一次 `SET NX`：已写入但回复丢失的命令被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；断连现在按后端不可用返回。
 - Auth SQL 存储的连接层复查与 SeaORM plugin 用同一 `ErrorCause` 判定，PostgreSQL `57P01` 等服务端断开的错误码也交探测连接复查；`kxed-plugin-auth` 的 SQL feature 改为依赖 `kxed-plugin-seaorm` 的同名 driver feature。
 - `kxed-plugin-seaorm` 不带 driver feature 时编译失败。

@@ -83,7 +83,7 @@ impl Table {
         self
     }
 
-    /// 批量操作条的可访问名称，缺省是 `Bulk actions`。
+    /// 批量操作条的可访问名称，缺省取 `sdui-action-bar-label`。
     pub fn action_bar_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.rows.action_bar_label = label.into_closure();
         self

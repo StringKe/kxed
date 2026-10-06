@@ -74,7 +74,7 @@ macro_rules! temporal_builders {
                 self
             }
 
-            /// 十二个月份的显示名，顺序从一月起。长度不是 12 时退回内置英文名。
+            /// 十二个月份的显示名，顺序从一月起。长度不是 12 时退回按 page 语言取的内置月份名。
             pub fn month_labels(mut self, labels: impl $crate::IntoClosure<Vec<String>>) -> Self {
                 self.temporal.calendar.month_labels = labels.into_closure();
                 self

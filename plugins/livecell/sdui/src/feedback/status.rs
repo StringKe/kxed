@@ -90,7 +90,7 @@ impl StatusView {
         self
     }
 
-    /// 重试按钮文字，默认 `Retry`。
+    /// 重试按钮文字，缺省取 `sdui-retry`。
     pub fn retry_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.retry_label = label.into_closure();
         self

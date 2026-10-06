@@ -27,7 +27,7 @@ pub enum FiltersLayout {
 /// 查询表单折叠时缺省显示的筛选项数。
 pub const DEFAULT_VISIBLE_FILTERS: usize = 3;
 
-/// 筛选区的全部界面文案。缺省是英文，产品按自己的语言整组替换。
+/// 筛选区的全部界面文案。缺省按 page 的语言取 `sdui-*` 内置文案，产品可以整组替换。
 pub struct FilterTexts {
     /// 面板标题，同时是查询表单与浮层筛选区的可访问名称。
     pub label: Closure<String>,

@@ -43,7 +43,7 @@ pub struct List {
     assets: Assets,
 }
 
-/// 列表的全部界面文案。缺省是英文，产品按自己的语言整组替换。
+/// 列表的全部界面文案。缺省按 page 的语言取 `sdui-*` 内置文案，产品可以整组替换。
 pub struct ListTexts {
     pub loading: Closure<String>,
     pub empty: Closure<String>,
@@ -172,7 +172,7 @@ impl List {
         self
     }
 
-    /// 批量操作条的可访问名称，缺省是 `Bulk actions`。
+    /// 批量操作条的可访问名称，缺省取 `sdui-action-bar-label`。
     pub fn action_bar_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.action_bar_label = label.into_closure();
         self

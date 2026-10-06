@@ -292,7 +292,7 @@ fn clock(display: &str) -> String {
         .to_string()
 }
 
-/// 文案数组长度不足时退回内置英文标签，越界索引会直接 panic 掉整页渲染。
+/// 文案数组长度不足时退回按 page 语言取的内置标签，越界索引会直接 panic 掉整页渲染。
 fn labels(authored: Vec<String>, fallback: &[&str], ctx: &ClosureCtx<'_>) -> Vec<String> {
     if authored.len() == fallback.len() {
         authored
