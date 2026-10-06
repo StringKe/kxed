@@ -1,0 +1,205 @@
+use crate::{LoadedRecord, SessionBackend, StoredRecord};
+use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
+};
+use time::OffsetDateTime;
+use tower_sessions::session::Id;
+use tower_sessions::session_store::{self, Error};
+
+mod schema;
+
+const TABLE: &str = "kxed_session_records";
+/// 每次 create 顺带删掉的过期行上限：不需要单独的清理任务，也不会一次锁住整张表。
+const EXPIRED_SWEEP_BATCH: u64 = 64;
+
+/// 把 session record 存进应用的 SQL 数据库（SQLite、PostgreSQL、MySQL），多个进程共用同一张表。
+/// 表由 [`SqlSessionStore::migrate`] 建立；到期按应用时钟判定，过期行在之后的 create 中分批删除。
+#[derive(Clone)]
+pub struct SqlSessionStore {
+    database: DatabaseConnection,
+    process_local: bool,
+}
+
+impl std::fmt::Debug for SqlSessionStore {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SqlSessionStore")
+            .field("backend", &self.database.get_database_backend())
+            .field("process_local", &self.process_local)
+            .finish()
+    }
+}
+
+impl SqlSessionStore {
+    /// SQLite 连接会查询一次 `main` 库的文件名：内存库只在本进程内，N>1 下按进程内 store 处理。
+    pub async fn new(database: DatabaseConnection) -> session_store::Result<Self> {
+        if matches!(database.inner, DatabaseConnectionType::Disconnected) {
+            return Err(Error::Backend(
+                "session store needs a connected database".to_owned(),
+            ));
+        }
+        let process_local = match database.get_database_backend() {
+            DbBackend::Sqlite => in_memory(&database).await?,
+            _ => false,
+        };
+        Ok(Self {
+            database,
+            process_local,
+        })
+    }
+
+    /// 建表与 `expires_at` 索引，可重复执行；PostgreSQL 上多个进程同时迁移由 advisory lock 串行。
+    pub async fn migrate(database: &DatabaseConnection) -> session_store::Result<()> {
+        schema::migrate(database).await
+    }
+
+    /// 内存 SQLite 为 true。
+    pub fn is_process_local(&self) -> bool {
+        self.process_local
+    }
+
+    fn backend(&self) -> DbBackend {
+        self.database.get_database_backend()
+    }
+
+    async fn sweep(&self, now: i64) -> session_store::Result<()> {
+        let expired = Expr::col("expires_at").lte(now);
+        let mut delete = Query::delete();
+        delete.from_table(TABLE);
+        if self.backend() == DbBackend::MySql {
+            // MySQL 不支持在 IN 子查询里用 LIMIT，也不能在 DELETE 里读同一张表；它直接支持 DELETE ... LIMIT。
+            delete.and_where(expired).limit(EXPIRED_SWEEP_BATCH);
+        } else {
+            let batch = Query::select()
+                .column("id")
+                .from(TABLE)
+                .and_where(expired)
+                .limit(EXPIRED_SWEEP_BATCH)
+                .to_owned();
+            delete.and_where(Expr::col("id").in_subquery(batch));
+        }
+        self.database.execute(&delete).await.map_err(unavailable)?;
+        Ok(())
+    }
+}
+
+/// `pragma_database_list` 里内存库的 `file` 为空串；URL 写法有 `:memory:`、`mode=memory` 等多种，不按字符串判断。
+async fn in_memory(database: &DatabaseConnection) -> session_store::Result<bool> {
+    let statement = Statement::from_string(
+        DbBackend::Sqlite,
+        "SELECT file FROM pragma_database_list WHERE name = 'main'",
+    );
+    let row = database
+        .query_one_raw(statement)
+        .await
+        .map_err(unavailable)?
+        .ok_or_else(|| Error::Backend("session store unavailable".to_owned()))?;
+    let file: String = row.try_get("", "file").map_err(unavailable)?;
+    Ok(file.is_empty())
+}
+
+fn now() -> i64 {
+    OffsetDateTime::now_utc().unix_timestamp()
+}
+
+/// 驱动错误文本会带出 SQL 与连接地址；返回固定文本，调用方的失败日志只写类别。
+fn unavailable(error: DbErr) -> Error {
+    let kind = match error {
+        DbErr::ConnectionAcquire(_) => "pool",
+        DbErr::Conn(_) => "connection",
+        DbErr::Exec(_) | DbErr::Query(_) => "statement",
+        _ => "other",
+    };
+    tracing::debug!(kind, "session store query failed");
+    Error::Backend("session store unavailable".to_owned())
+}
+
+#[async_trait::async_trait]
+impl SessionBackend for SqlSessionStore {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        let now = now();
+        self.sweep(now).await?;
+        let values = [
+            id.to_string().into(),
+            record.bytes.clone().into(),
+            record.expiry.unix_timestamp().into(),
+        ];
+        let result = if self.backend() == DbBackend::MySql {
+            let statement = Statement::from_sql_and_values(
+                DbBackend::MySql,
+                "INSERT IGNORE INTO kxed_session_records (id, bytes, expires_at) VALUES (?, ?, ?)",
+                values,
+            );
+            self.database.execute_raw(statement).await
+        } else {
+            let insert = Query::insert()
+                .into_table(TABLE)
+                .columns(["id", "bytes", "expires_at"])
+                .values_panic(values.map(Expr::val))
+                .on_conflict(OnConflict::column("id").do_nothing().to_owned())
+                .to_owned();
+            self.database.execute(&insert).await
+        };
+        Ok(result.map_err(unavailable)?.rows_affected() == 1)
+    }
+
+    /// 只改写仍未过期的行：logout 删除或过期后，并发请求晚到的保存不能恢复 session。
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        let update = Query::update()
+            .table(TABLE)
+            .value("bytes", record.bytes.clone())
+            .value("expires_at", record.expiry.unix_timestamp())
+            .and_where(Expr::col("id").eq(id.to_string()))
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        self.database.execute(&update).await.map_err(unavailable)?;
+        Ok(())
+    }
+
+    /// 超限 record 只按字节长度判定，内容不出数据库。
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        let length = match self.backend() {
+            DbBackend::Postgres => "octet_length",
+            _ => "length",
+        };
+        let max_bytes = i64::try_from(max_bytes).unwrap_or(i64::MAX);
+        let bounded = Expr::case(
+            Func::cust(length).arg(Expr::col("bytes")).lte(max_bytes),
+            Expr::col("bytes"),
+        )
+        .finally(Expr::null());
+        let select = Query::select()
+            .expr_as(bounded, "bytes")
+            .from(TABLE)
+            .and_where(Expr::col("id").eq(id.to_string()))
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        let Some(row) = self
+            .database
+            .query_one(&select)
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(LoadedRecord::Missing);
+        };
+        Ok(
+            match row
+                .try_get::<Option<Vec<u8>>>("", "bytes")
+                .map_err(unavailable)?
+            {
+                None => LoadedRecord::Oversized,
+                Some(bytes) => LoadedRecord::Encoded(bytes),
+            },
+        )
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        let delete = Query::delete()
+            .from_table(TABLE)
+            .and_where(Expr::col("id").eq(id.to_string()))
+            .to_owned();
+        self.database.execute(&delete).await.map_err(unavailable)?;
+        Ok(())
+    }
+}

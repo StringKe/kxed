@@ -15,18 +15,6 @@ use std::sync::{Arc, OnceLock};
 use tower::ServiceExt;
 use tower_sessions::session::Id;
 
-#[tokio::test]
-async fn redis_sessions_require_the_shared_redis_plugin() {
-    let error = PluginHarness::new()
-        .plugin(SessionPlugin::redis())
-        .boot()
-        .await
-        .err()
-        .expect("missing Redis capability must fail")
-        .to_string();
-    assert!(error.contains("RedisCapability"), "{error}");
-}
-
 async fn counter(session: Session) -> String {
     let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);
     session.insert("counter", value + 1).await.unwrap();
@@ -65,7 +53,8 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
         .config_override("session.max_record_bytes", 256)
         .config_override("session.anonymous.ttl", "60s")
         .plugin(RedisPlugin::new())
-        .plugin(SessionPlugin::redis())
+        .config_override("session.backend", "redis")
+        .plugin(SessionPlugin::new())
         .boot_http(router, None)
         .await
         .unwrap();
@@ -110,7 +99,8 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
         .config_override("redis.url", url)
         .config_override("session.max_record_bytes", 256)
         .plugin(RedisPlugin::new())
-        .plugin(SessionPlugin::redis())
+        .config_override("session.backend", "redis")
+        .plugin(SessionPlugin::new())
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
@@ -173,7 +163,8 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
         .config_override("redis.url", url)
         .config_override("session.anonymous.ttl", "60s")
         .plugin(RedisPlugin::new())
-        .plugin(SessionPlugin::redis())
+        .config_override("session.backend", "redis")
+        .plugin(SessionPlugin::new())
         .boot_http(router, None)
         .await
         .unwrap();

@@ -13,7 +13,6 @@ use std::time::Duration;
 const MAX_SESSION_LIFETIME: Duration = Duration::from_secs(31_557_600);
 const MAX_SESSION_RECORD_BYTES: usize = 1_048_576;
 const MAX_MEMORY_CAPACITY: u64 = 1_000_000;
-#[cfg(feature = "memory-store")]
 const MAX_MEMORY_PAYLOAD_BYTES: u64 = 268_435_456;
 pub(crate) const DEFAULT_MAX_RECORD_BYTES: usize = 16_384;
 pub(crate) const DEFAULT_ANONYMOUS_TTL: Duration = Duration::from_secs(3_600);
@@ -22,6 +21,8 @@ const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
 pub struct SessionConfig {
+    /// 只对 `SessionPlugin::new()` 生效；`with_backend` 与 `sql` 自带 store，此项须保持 `auto`。
+    pub backend: SessionBackendKind,
     pub cookie: SessionCookieConfig,
     pub expiry: SessionExpiry,
     pub max_record_bytes: usize,
@@ -31,6 +32,15 @@ pub struct SessionConfig {
     pub memory: SessionMemoryConfig,
     pub anonymous: SessionAnonymousConfig,
     pub always_save: bool,
+}
+
+/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时选 Redis，否则选进程内 memory。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionBackendKind {
+    Auto,
+    Memory,
+    Redis,
 }
 
 /// 两个容量各自约束 memory backend 的一个池：匿名请求只能挤占匿名池。
@@ -54,6 +64,7 @@ impl ConfigSection for SessionConfig {
 
     fn defaults() -> Value {
         json!({
+            "backend": "auto",
             "cookie": {
                 "name": "id",
                 "domain": null,
@@ -108,7 +119,6 @@ impl ConfigSection for SessionConfig {
 }
 
 impl SessionConfig {
-    #[cfg(feature = "memory-store")]
     pub(crate) fn validate_memory_budget(&self) -> Result<(), ConfigError> {
         let payload_budget = (self.memory.max_capacity + self.memory.anonymous_max_capacity)
             .checked_mul(self.max_record_bytes as u64)

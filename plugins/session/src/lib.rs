@@ -7,7 +7,6 @@ mod class;
 mod config;
 mod failure;
 mod layer;
-#[cfg(feature = "memory-store")]
 mod memory;
 mod metrics;
 mod plugin;
@@ -15,15 +14,19 @@ mod reader;
 #[cfg(feature = "redis")]
 mod redis;
 mod rotation;
+mod select;
+#[cfg(feature = "storage-sql")]
+mod sql;
 mod store;
 mod topology;
 
 pub use backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};
 pub use class::{clear_authenticated, is_authenticated, mark_authenticated, AUTHENTICATED_KEY};
 pub use config::{
-    CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionConfig, SessionCookieConfig,
-    SessionExpiry, SessionMemoryConfig,
+    CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionBackendKind, SessionConfig,
+    SessionCookieConfig, SessionExpiry, SessionMemoryConfig,
 };
+pub use memory::MokaStore;
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use reader::SessionStoreHandle;
@@ -32,12 +35,12 @@ pub use store::SessionRecords;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 
-#[cfg(feature = "memory-store")]
-#[cfg_attr(docsrs, doc(cfg(feature = "memory-store")))]
-pub use memory::MokaStore;
 #[cfg(feature = "redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub use redis::RedisStore;
+#[cfg(feature = "storage-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+pub use sql::SqlSessionStore;
 
 /// 自定义 [`SessionBackend`] 用它的 `#[async_trait]`，应用不必再单独依赖 async-trait。
 pub use async_trait;

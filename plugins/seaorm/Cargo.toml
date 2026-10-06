@@ -10,9 +10,9 @@ readme = "README.md"
 
 [features]
 default = ["postgres"]
-postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration?/sqlx-postgres"]
-mysql = ["sea-orm/sqlx-mysql", "sea-orm-migration?/sqlx-mysql"]
-sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration?/sqlx-sqlite"]
+postgres = ["dep:sqlx-core", "sea-orm/sqlx-postgres", "sea-orm-migration?/sqlx-postgres"]
+mysql = ["dep:sqlx-core", "sea-orm/sqlx-mysql", "sea-orm-migration?/sqlx-mysql"]
+sqlite = ["dep:sqlx-core", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration?/sqlx-sqlite"]
 migration = ["dep:sea-orm-migration"]
 with-rust_decimal = ["sea-orm/with-rust_decimal"]
 with-time = ["sea-orm/with-time"]
@@ -34,6 +34,8 @@ sea-orm = { version = "2.0.2", default-features = false, features = [
 sea-orm-migration = { version = "2.0.4", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
+sqlx-core = { version = "0.9.0", default-features = false, optional = true }
 tokio = { version = "1", features = ["time"] }
 tracing = "0.1"
 

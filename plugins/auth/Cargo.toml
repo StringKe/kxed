@@ -11,10 +11,10 @@ readme = "README.md"
 [features]
 fuzz = []
 session = ["dep:kxed-plugin-session", "dep:futures-util"]
-storage-sql = ["dep:sea-orm"]
-storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
-storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
-storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
+storage-sql = ["dep:sea-orm", "dep:kxed-plugin-seaorm"]
+storage-sqlite = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-sqlite", "kxed-plugin-seaorm/sqlite"]
+storage-postgres = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-postgres", "kxed-plugin-seaorm/postgres"]
+storage-mysql = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-mysql", "kxed-plugin-seaorm/mysql"]
 
 [dependencies]
 argon2 = { version = "0.6.0", features = ["zeroize"] }
@@ -26,12 +26,15 @@ getrandom = "0.3"
 humantime-serde = "1"
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["use_pem"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
-kxed-plugin-session = { version = "0.1.0", path = "../session", default-features = false, optional = true }
+kxed-plugin-seaorm = { version = "0.1.0", path = "../seaorm", default-features = false, optional = true }
+kxed-plugin-session = { version = "0.1.0", path = "../session", optional = true }
 ring = "0.17"
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+# 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
+sqlx-core = { version = "0.9.0", default-features = false, optional = true }
 subtle = "2"
 tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 tracing = "0.1"
@@ -41,7 +44,7 @@ zeroize = "1"
 async-trait = "0.1"
 http-body-util = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-kxed-plugin-session = { version = "0.1.0", path = "../session", features = ["memory-store"] }
+kxed-plugin-session = { version = "0.1.0", path = "../session" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
 tower = { version = "0.5", features = ["util"] }
 

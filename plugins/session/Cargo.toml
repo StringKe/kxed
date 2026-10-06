@@ -9,9 +9,12 @@ documentation = "https://docs.rs/kxed-plugin-session"
 readme = "README.md"
 
 [features]
-default = ["memory-store"]
-memory-store = ["dep:moka"]
+default = []
 redis = ["dep:kxed-plugin-redis"]
+storage-sql = ["dep:sea-orm"]
+storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
+storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
+storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
 
 [dependencies]
 async-trait = "0.1"
@@ -20,7 +23,8 @@ base64 = "0.23"
 humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }
-moka = { version = "0.12", features = ["future"], optional = true }
+moka = { version = "0.12.16", features = ["future"] }
+sea-orm = { version = "2.0.4", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 time = { version = "0.3", features = ["serde"] }
@@ -35,7 +39,8 @@ zeroize = "1"
 axum = "0.8"
 http-body-util = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 
 [package.metadata.docs.rs]

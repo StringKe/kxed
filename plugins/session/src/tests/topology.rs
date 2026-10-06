@@ -54,8 +54,7 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
         .await
         .expect_err("must fail closed");
     assert!(
-        error.contains("SessionPlugin::redis()")
-            && error.contains("fabric.allow_process_local = [\"session\"]"),
+        error.contains("redis.url") && error.contains("fabric.allow_process_local = [\"session\"]"),
         "{error}"
     );
 

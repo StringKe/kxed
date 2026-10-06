@@ -7,9 +7,9 @@ const DEGRADED_GAUGE: &str = "kxed_session_store_degraded";
 /// store 的作用域由构造 `SessionPlugin` 的入口决定，不靠类型名字符串猜。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SessionStoreLocality {
-    /// `SessionPlugin::new()` 的 MokaStore 只在本进程内存里。
+    /// memory 后端的 MokaStore 与内存 SQLite 只在本进程内存里。
     ProcessLocal,
-    /// `SessionPlugin::redis()` 的 RedisStore 全集群可读。
+    /// Redis 后端与 `SessionPlugin::sql` 的共享数据库全集群可读。
     Shared,
     /// `SessionPlugin::with_backend()` 的作用域由调用方决定，框架不做判定。
     CallerDefined,
@@ -58,13 +58,11 @@ impl SessionStoreScope {
         };
         if scope.degrades_in_cluster() {
             if topology.is_clustered() {
-                return Err(PluginError::message(
+                return Err(PluginError::message(format!(
                     "session: this process starts as part of a cluster but the session store is process-local \
-                     (`SessionPlugin::new()` keeps records in an in-process MokaStore); a client whose next request lands on \
-                     another process would be handed an empty session. Use `SessionPlugin::redis()` or \
-                     `SessionPlugin::with_backend` with a shared backend, or set `fabric.allow_process_local = [\"session\"]` \
-                     to record that per-process sessions are intended.",
-                ));
+                     (the memory backend or an in-memory SQLite database); a client whose next request lands on \
+                     another process would be handed an empty session. {REMEDY}"
+                )));
             }
             topology.when_clustered(warn_degraded);
         }
@@ -89,12 +87,14 @@ fn render(degraded: bool) -> String {
     output
 }
 
+const REMEDY: &str = "Register RedisPlugin with redis.url (kxed feature `session-redis`) so session.backend = \"auto\" \
+     selects Redis, use `SessionPlugin::sql` or `SessionPlugin::with_backend` with a shared database, or set \
+     `fabric.allow_process_local = [\"session\"]` to record that per-process sessions are intended.";
+
 fn warn_degraded() {
     tracing::warn!(
-        "session: this process joined a cluster but the session store is process-local (`SessionPlugin::new()` keeps \
-         records in an in-process MokaStore); a client whose next request lands on another process is handed an empty \
-         session, and a restart drops every session the process held. Switch to `SessionPlugin::redis()` or \
-         `SessionPlugin::with_backend` with a shared backend, or set `fabric.allow_process_local = [\"session\"]` to \
-         record that per-process sessions are intended."
+        "session: this process joined a cluster but the session store is process-local (the memory backend or an \
+         in-memory SQLite database); a client whose next request lands on another process is handed an empty \
+         session, and a restart drops every session the process held. {REMEDY}"
     );
 }

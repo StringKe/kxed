@@ -43,7 +43,7 @@ tracing = "0.1"
 
 [dev-dependencies]
 kxed-core = { version = "0.1.0", path = "../../../crates/core", features = ["testing"] }
-kxed-plugin-session = { version = "0.1.0", path = "../../session", features = ["memory-store"] }
+kxed-plugin-session = { version = "0.1.0", path = "../../session" }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
