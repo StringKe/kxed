@@ -210,7 +210,22 @@ fn both_repository_guides_parse_into_complete_projects() {
     );
     let fly = parse(&read("docs/FLY-GUIDE.md")).unwrap();
     let names: Vec<&str> = fly.keys().map(String::as_str).collect();
-    assert_eq!(names, ["Cargo.toml", "assets/app.css", "src/main.rs"]);
+    assert_eq!(
+        names,
+        [
+            "Cargo.toml",
+            "assets/app.css",
+            "config/auth.toml",
+            "config/database.toml",
+            "src/articles.rs",
+            "src/config.rs",
+            "src/db.rs",
+            "src/home.rs",
+            "src/main.rs",
+            "src/seed.rs",
+            "src/store.rs"
+        ]
+    );
 }
 
 /// 只写片段的节要等到后面第一个自洽工程才能运行，第 2 到 4 节的验证因此跑在第 5 节的工程上。
@@ -240,7 +255,21 @@ fn repository_guide_verifications_run_on_the_first_complete_project_after_them()
     );
     let fly = std::fs::read_to_string(root.join("docs/FLY-GUIDE.md")).unwrap();
     let stages = super::plan("docs/FLY-GUIDE.md", &fly).unwrap();
-    assert!(stages.iter().all(|stage| stage.checks.is_empty()));
+    let layout: Vec<(String, Vec<usize>)> = stages
+        .iter()
+        .map(|stage| {
+            let numbers = stage.checks.iter().map(|check| check.number).collect();
+            (stage.label.clone(), numbers)
+        })
+        .collect();
+    let at = |heading: &str| format!("docs/FLY-GUIDE.md at the end of `## {heading}`");
+    assert_eq!(
+        layout,
+        [
+            (at("3. 文章、首页与入口"), vec![4]),
+            (at("7. 登录、账户与租户"), vec![7]),
+        ]
+    );
 }
 
 #[test]

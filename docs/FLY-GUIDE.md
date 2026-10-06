@@ -1,6 +1,6 @@
 # Fly CRUD 教程
 
-本教程从空目录创建一个内存数据驱动的 CRUD 应用，包含列表、新建、详情、编辑和侧栏导航。它使用独立 Fly 应用层，字段与布局由 SDUI 提供。完整行为见 [Fly 合同](FLY.md)。
+本教程从空目录做出一个文章后台 `newsroom`：列表、新建、详情、编辑和侧栏导航，再接上登录、租户与 session。第 1 到第 6 节的数据放在进程内存里，第 7 节换成 SQLite，并加入账户、租户与 session 存储。它使用独立 Fly 应用层，字段与布局由 SDUI 提供。完整行为见 [Fly 合同](FLY.md)。
 
 本节的导入路径写成 facade 形式，适用于依赖 `kxed` crate 的应用。直接依赖 Livecell 各独立 crate 时按下表替换，其余不变。
 
@@ -13,6 +13,8 @@
 
 schema 层整体 re-export 了 runtime 层，因此 `sdui::` 一条路径就能取到两层的全部公开类型。直接 crate 与 facade 路径指向相同类型。
 
+门禁的 `cargo xtask guide-check` 按本文重建工程并编译，第 4 节与第 7 节的验证命令会真实运行，输出与本文的预期输出逐行比对，规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
+
 ## 1. 工程骨架
 
 ```text
@@ -22,6 +24,9 @@ newsroom/
     app.css
   src/
     main.rs
+    articles.rs
+    home.rs
+    store.rs
 ```
 
 `Cargo.toml` 的完整内容是：
@@ -31,15 +36,20 @@ newsroom/
 name = "newsroom"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.98"
+rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.1", features = ["livecell-fly"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly"] }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布后的 crates.io 写法。kxed 发布到 crates.io 之前，改用 [README 快速开始](../README.md#快速开始)里的 git 依赖并保留 `features`，再照抄同一节的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
+依赖写法与补丁表照抄 [README 快速开始](../README.md#快速开始)，补丁表的原因见[依赖补丁](../README.md#依赖补丁)。
 
-`livecell-fly` 隐含 `livecell-sdui` 与 `livecell`，选入应用层、基础组件与 runtime。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
+`livecell-fly` 隐含 `livecell-sdui`、`livecell`、`auth-session` 与 `session`，选入应用层、基础组件、runtime 与登录所需的 plugin。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
 `assets/app.css` 必须在编译前就存在：`style!(file: ...)` 展开成 `include_str!`，缺文件是编译错误而不是运行期 404。
 
@@ -73,53 +83,163 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 
 样式使用普通 CSS 文件与语义 class。不使用 Tailwind CSS、utility CSS framework 或 PostCSS。
 
-## 3. src/main.rs
+## 3. 文章、首页与入口
+
+代码分成四个文件：`store.rs` 存取文章，`articles.rs` 把文章声明成 Fly Resource，`home.rs` 是首页，`main.rs` 组装 Panel 与 App。第 7 节换存储时只重写 `store.rs` 与 `main.rs`，Resource 不变。
+
+`store.rs` 的每个方法都带租户参数。本节只有一个公开租户 `public`，第 7 节按登录用户的成员资格给出租户，每条查询与写入都按它过滤。
+
+新建 `src/store.rs`：
 
 ```rust
-use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livecell::fly::{
-    Panel, PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
-};
-use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, EventContext, Html,
-    LiveComponent, LiveError, MemoryRecords, RecordSource, RenderContext, Rule, Schema, Select, SelectOption,
-    Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
-};
-use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
-use kxed::prelude::*;
+use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::sdui::Viewer;
 use kxed::serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-const HTTP_BIND: &str = "127.0.0.1:18083";
+const PUBLIC: &str = "public";
 
-#[derive(Default)]
-struct ArticleData {
-    rows: Vec<Value>,
-    next_id: u64,
+pub(crate) struct Article {
+    pub(crate) title: String,
+    pub(crate) status: String,
+    pub(crate) body: String,
 }
 
-/// 页面共享同一份数据，避免每次创建组件时重置记录。
-#[derive(Clone, Default)]
-struct Articles(Arc<Mutex<ArticleData>>);
+#[derive(Default)]
+struct Data {
+    rows: Vec<Value>,
+    next_id: i64,
+}
 
-impl Articles {
-    fn seed() -> Self {
-        let articles = Self::default();
-        {
-            let mut data = articles.data();
-            data.rows = vec![
-                json!({"id": 1, "title": "Ship the admin panel", "status": "published", "body": "Panel skeleton, navigation and one resource."}),
-                json!({"id": 2, "title": "Draft the release notes", "status": "draft", "body": "Collect the changes worth announcing."}),
-                json!({"id": 3, "title": "Interview the on-call team", "status": "draft", "body": "Ask what breaks most often."}),
-            ];
-            data.next_id = 4;
+/// 页面共享同一份数据，创建组件时不重置记录。
+#[derive(Clone, Default)]
+pub(crate) struct Store(Arc<Mutex<Data>>);
+
+impl Store {
+    pub(crate) fn seed() -> Self {
+        let store = Self::default();
+        for (title, status, body) in [
+            ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
+            ("Draft the release notes", "draft", "Collect the changes worth announcing."),
+            ("Interview the on-call team", "draft", "Ask what breaks most often."),
+        ] {
+            store.insert(PUBLIC, Article {
+                title: title.to_owned(),
+                status: status.to_owned(),
+                body: body.to_owned(),
+            });
         }
-        articles
+        store
     }
 
-    fn data(&self) -> std::sync::MutexGuard<'_, ArticleData> {
+    fn data(&self) -> MutexGuard<'_, Data> {
         self.0.lock().expect("article data")
     }
+
+    fn insert(&self, tenant: &str, article: Article) -> i64 {
+        let mut data = self.data();
+        data.next_id += 1;
+        let id = data.next_id;
+        data.rows.push(json!({
+            "id": id,
+            "tenant": tenant,
+            "title": article.title,
+            "status": article.status,
+            "body": article.body,
+        }));
+        id
+    }
+
+    /// 公开演示里每个访客都在 `public` 租户；返回 `None` 表示这个 viewer 不属于任何租户。
+    pub(crate) async fn tenant(&self, _viewer: &Viewer) -> Result<Option<String>, ResourceError> {
+        Ok(Some(PUBLIC.to_owned()))
+    }
+
+    pub(crate) async fn list(&self, tenant: &str) -> Result<Vec<Value>, ResourceError> {
+        let data = self.data();
+        Ok(data.rows.iter().filter(|row| row["tenant"] == tenant).cloned().collect())
+    }
+
+    pub(crate) async fn find(&self, tenant: &str, id: i64) -> Result<Option<Value>, ResourceError> {
+        let data = self.data();
+        Ok(data
+            .rows
+            .iter()
+            .find(|row| row["tenant"] == tenant && row["id"] == id)
+            .cloned())
+    }
+
+    pub(crate) async fn create(&self, tenant: &str, article: Article) -> Result<i64, ResourceError> {
+        Ok(self.insert(tenant, article))
+    }
+
+    /// 返回是否改到了行；不在本租户的 id 与不存在的 id 一样返回 `false`。
+    pub(crate) async fn update(&self, tenant: &str, id: i64, article: Article) -> Result<bool, ResourceError> {
+        let mut data = self.data();
+        let Some(row) = data
+            .rows
+            .iter_mut()
+            .find(|row| row["tenant"] == tenant && row["id"] == id)
+        else {
+            return Ok(false);
+        };
+        row["title"] = json!(article.title);
+        row["status"] = json!(article.status);
+        row["body"] = json!(article.body);
+        Ok(true)
+    }
+
+    pub(crate) async fn delete(&self, tenant: &str, id: i64) -> Result<bool, ResourceError> {
+        let mut data = self.data();
+        let before = data.rows.len();
+        data.rows.retain(|row| !(row["tenant"] == tenant && row["id"] == id));
+        Ok(data.rows.len() != before)
+    }
+}
+```
+
+`ResourceContract` 是 Resource 的显式契约：表单、表格、权限和四个数据操作都由应用写出，框架不从模型推断。`access` 先确认 viewer 属于某个租户，带 id 时再确认这一行在该租户里；其余方法都只操作这个租户的数据。
+
+新建 `src/articles.rs`：
+
+```rust
+use crate::store::{Article, Store};
+use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture};
+use kxed::plugins::livecell::sdui::{
+    cell_text, record_loader, MemoryRecords, RecordError, RecordSource, Rule, Schema, Select,
+    SelectOption, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+};
+use kxed::serde_json::Value;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub(crate) struct Articles {
+    store: Store,
+}
+
+impl Articles {
+    pub(crate) fn new(store: Store) -> Self {
+        Self { store }
+    }
+
+    async fn tenant(&self, viewer: &Viewer) -> Result<String, ResourceError> {
+        self.store
+            .tenant(viewer)
+            .await?
+            .ok_or_else(|| ResourceError::denied("Select a tenant you belong to"))
+    }
+}
+
+fn article(data: &Value) -> Article {
+    Article {
+        title: cell_text(data.get("title")),
+        status: cell_text(data.get("status")),
+        body: cell_text(data.get("body")),
+    }
+}
+
+fn not_found() -> ResourceError {
+    ResourceError::not_found("Article not found")
 }
 
 fn title_field() -> TextInput {
@@ -148,7 +268,7 @@ fn body_field() -> Textarea {
 
 impl ResourceContract for Articles {
     type Record = Value;
-    type Id = u64;
+    type Id = i64;
 
     fn label() -> String {
         "Article".to_string()
@@ -178,94 +298,87 @@ impl ResourceContract for Articles {
             .component(body_field())
     }
 
-    // 公开示例允许全部操作；有身份与租户的数据必须查询实际权限。
-    fn access<'a>(&'a self, _viewer: &'a Viewer, _id: Option<&'a u64>) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    fn access<'a>(&'a self, viewer: &'a Viewer, id: Option<&'a i64>) -> ResourceFuture<'a, ResourceAccess> {
+        Box::pin(async move {
+            let Some(tenant) = self.store.tenant(viewer).await? else {
+                return Ok(ResourceAccess::none());
+            };
+            match id {
+                None => Ok(ResourceAccess::all()),
+                Some(id) => match self.store.find(&tenant, *id).await? {
+                    Some(_) => Ok(ResourceAccess::all()),
+                    None => Err(not_found()),
+                },
+            }
+        })
     }
 
-    /// 每次取数都复制一份当前快照，写操作之后的查询立刻反映新数据。
-    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
-        let rows = self.0.clone();
+    /// 每次取数都读一次当前数据，写操作之后的查询立刻反映新数据。
+    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+        let articles = self.clone();
+        let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {
-            let snapshot = rows.lock().expect("article data").rows.clone();
+            let articles = articles.clone();
+            let viewer = viewer.clone();
             async move {
-                MemoryRecords::new(snapshot)
+                let tenant = articles.tenant(&viewer).await?;
+                let rows = articles.store.list(&tenant).await?;
+                MemoryRecords::new(rows)
                     .searchable(["title", "body"])
                     .load(&query)
                     .await
+                    .map_err(RecordError::from)
             }
         })
     }
 
-    fn find<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
+    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, Value> {
         Box::pin(async move {
-            self.data()
-                .rows
-                .iter()
-                .find(|row| Self::record_id(row) == *id)
-                .cloned()
-                .ok_or_else(|| ResourceError::not_found("Article not found"))
+            let tenant = self.tenant(viewer).await?;
+            self.store.find(&tenant, *id).await?.ok_or_else(not_found)
         })
     }
 
-    fn create<'a>(&'a self, _viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
-        let title = cell_text(data.get("title"));
-        let status = cell_text(data.get("status"));
-        let body = cell_text(data.get("body"));
+    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, i64> {
         Box::pin(async move {
-            let mut articles = self.data();
-            let id = articles.next_id;
-            articles.next_id += 1;
-            articles
-                .rows
-                .push(json!({"id": id, "title": title, "status": status, "body": body}));
-            Ok(id)
+            let tenant = self.tenant(viewer).await?;
+            self.store.create(&tenant, article(data)).await
         })
     }
 
-    fn update<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
-        let title = cell_text(data.get("title"));
-        let status = cell_text(data.get("status"));
-        let body = cell_text(data.get("body"));
+    fn update<'a>(&'a self, viewer: &'a Viewer, id: &'a i64, data: &'a Value) -> ResourceFuture<'a, ()> {
         Box::pin(async move {
-            let mut articles = self.data();
-            let Some(row) = articles
-                .rows
-                .iter_mut()
-                .find(|row| Self::record_id(row) == *id)
-            else {
-                return Err(ResourceError::not_found("Article not found"));
-            };
-            row["title"] = json!(title);
-            row["status"] = json!(status);
-            row["body"] = json!(body);
-            Ok(())
-        })
-    }
-
-    fn delete<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            let mut articles = self.data();
-            let before = articles.rows.len();
-            articles.rows.retain(|row| Self::record_id(row) != *id);
-            if articles.rows.len() == before {
-                return Err(ResourceError::not_found("Article not found"));
+            let tenant = self.tenant(viewer).await?;
+            match self.store.update(&tenant, *id, article(data)).await? {
+                true => Ok(()),
+                false => Err(not_found()),
             }
-            Ok(())
+        })
+    }
+
+    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, ()> {
+        Box::pin(async move {
+            let tenant = self.tenant(viewer).await?;
+            match self.store.delete(&tenant, *id).await? {
+                true => Ok(()),
+                false => Err(not_found()),
+            }
         })
     }
 }
+```
 
-struct PublicDemoAccess;
+`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景；数据量大时 `records` 改用 SeaORM 数据服务 `SeaOrmStore`，见 [Fly 合同](FLY.md)。
 
-impl PanelAccess for PublicDemoAccess {
-    fn allows<'a>(&'a self, _panel: &'a str, _viewer: &'a Viewer, _path: &'a str) -> PanelFuture<'a, bool> {
-        // 此示例只有公开的临时文章；生产应用必须查询真实权限。
-        Box::pin(async { Ok(true) })
-    }
-}
+新建 `src/home.rs`：
 
-struct Home;
+```rust
+use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
+use kxed::plugins::livecell::sdui::{
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, RenderContext,
+};
+
+pub(crate) struct Home;
 
 impl LiveComponent for Home {
     fn title(&self) -> Option<String> {
@@ -291,39 +404,77 @@ impl LiveComponent for Home {
             .to_html()
     }
 }
+```
+
+`src/main.rs` 的完整内容是：
+
+```rust
+mod articles;
+mod home;
+mod store;
+
+use kxed::plugins::livecell::fly::{Panel, PanelAccess, PanelFuture};
+use kxed::plugins::livecell::sdui::{Brand, Viewer};
+use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+struct PublicDemoAccess;
+
+impl PanelAccess for PublicDemoAccess {
+    fn allows<'a>(&'a self, _panel: &'a str, _viewer: &'a Viewer, _path: &'a str) -> PanelFuture<'a, bool> {
+        // 此示例只有公开的临时文章；生产应用必须查询真实权限，见第 7 节。
+        Box::pin(async { Ok(true) })
+    }
+}
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let _logs = kxed::logging::init()?;
-    let articles = Articles::seed();
+    let articles = articles::Articles::new(store::Store::seed());
     let plugin = LivecellPlugin::new()
         .layout(Layout::new().styles([style!(file: "assets/app.css")]));
     Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Newsroom").url("/"))
-        .page("/", "Dashboard", || Home)
+        .page("/", "Dashboard", || home::Home)
         .resource(move || articles.clone())
         .register(&plugin.runtime())?;
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral()?)
-        .http_bind(HTTP_BIND.parse()?)
+        .runtime_config(RuntimeConfig::load()?)
         .plugin(plugin)
         .run()
         .await
 }
 ```
 
-`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本教程的公开临时数据；生产应用应接入实际账户与租户权限，可以直接用 `livecell-fly-seaorm` 的 `SeaOrmAccountService`，接线见 [Fly 合同](FLY.md#参考实现-seaormaccountservice) 与 [fly-tenant](../examples/fly-tenant/README.md)。
+`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
 
-`RuntimeConfig::ephemeral()` 分配 loopback 临时端口，随后的 `http_bind` 指定固定 HTTP 地址。读取配置文件与环境变量的部署使用 `RuntimeConfig::load()`。`kxed::logging::init()` 按 `RUST_LOG`（默认 `info`）把框架日志写到 stdout，plugin 失败的细节与运行期 warn 都在这里，返回的 guard 要活到 `main` 结束，见 [上手教程第 1 节](GUIDE.md#1-起点)。
+`RuntimeConfig::load()` 读取工作目录下的 `config/` 与 `KXED__*` 环境变量，零配置时 HTTP 监听 `127.0.0.1:8080`。`run()` 在启动前按 `RUST_LOG`（默认 `info`）安装日志，plugin 失败的细节与运行期 warn 都写在 stdout，见 [上手教程第 1 节](GUIDE.md#1-起点)。
 
 ## 4. 跑起来
 
-```bash
-cargo generate-lockfile
-cargo run --locked
+```bash run
+cargo run
 ```
 
-打开 `http://127.0.0.1:18083/`，页面上是：
+另开一个终端，确认首页、文章列表与不存在的详情页：
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/articles
+curl --silent http://127.0.0.1:8080/articles | grep -o 'Ship the admin panel' | head -n 1
+curl --silent http://127.0.0.1:8080/articles/999 | grep -o 'Back to Articles' | head -n 1
+```
+
+预期输出。首屏 HTML 总是 200，不存在的记录渲染成带返回入口的 404 结果页：
+
+```text output
+200
+200
+Ship the admin panel
+Back to Articles
+```
+
+在浏览器打开 `http://127.0.0.1:8080/`，页面上是：
 
 - 左侧固定侧栏：品牌名 `Newsroom`，`Dashboard` 与 `Articles` 两个入口，当前页处于激活态；
 - 顶栏：侧栏折叠按钮和主题开关。存在多层导航，或进入详情、编辑与新建页时显示面包屑，桌面折叠偏好与主题选择保存在浏览器 localStorage；
@@ -338,6 +489,8 @@ cargo run --locked
 点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先在旁边弹出 `Delete this Article?` 确认，焦点落在 `Cancel` 上，点 `Delete` 才落到 `delete()`。
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
+
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。Panel 默认只声明 `en`；要按浏览器语言显示中文时写 `.locales(["en", "zh-CN"])`，把 `Panel::build_catalog()` 的结果交给 `LivecellPlugin::catalog`，并在 `livecell.i18n.supported` 里列出同样的语言，见 [Fly 合同](FLY.md)。
 
 ## 5. 四个页面各自要什么
 
@@ -374,7 +527,7 @@ cargo run --locked
 | `authorize_action` | 一律返回 `false` |
 | `run_action` | 一律返回 `Denied` |
 
-本教程的列表要排序、搜索与徽标，因此自己实现 `table`；详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
+本教程的列表要排序、搜索与徽标，因此自己实现 `table`；`store.rs` 的行里带着 `tenant`，默认的 `record_value` 只取 `id` 与表单字段，租户列不会进入浏览器可见的 store。详情页要展示表单外的字段（例如创建人）时，同时实现 `record_value` 与 `infolist`。
 
 几个方法的调用方式与页面骨架的名字不完全对应：
 
@@ -383,7 +536,7 @@ cargo run --locked
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
 - `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装：`load`、`children` 与展开行的 `detail` 每次都用当前 viewer 重新取一次数据源。
-- `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。教程的 `find`、`update`、`delete` 用它在集合里定位记录。
+- `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
@@ -401,15 +554,15 @@ cargo run --locked
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。对象存储、共享卷或集中存储都可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
-组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。service 可以换成 SeaORM 数据服务 `SeaOrmStore`；带审计列的实体必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
+组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
 Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(viewer)` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
 
 ## 7. 登录、账户与租户
 
-本教程的 `PublicDemoAccess` 让任何人都能进 Panel。真实后台要先登录、按租户隔离数据，再按角色决定能做什么。Fly 把这件事拆给四个部件：
+前面的 `PublicDemoAccess` 让任何人都能进 Panel。真实后台要先登录、按租户隔离数据，再按角色决定能做什么。Fly 把这件事拆给四个部件：
 
 | 部件 | 负责 |
 |---|---|
@@ -420,68 +573,103 @@ Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(v
 
 认证只有用户名、密码与可选 TOTP，没有邮件，因此不提供密码重置、邮箱验证与邮件 MFA。
 
-### 接线
+本节把账户、认证记录、session 与文章放进同一个 SQLite 文件，Panel 挂到 `/t/{tenant}` 下，租户只取自登录 session，URL 里的租户段要与它一致。
 
-可运行的完整接线在 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。主干是下面几步，`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`：
+### 依赖与配置
 
-```rust
-let service = Arc::new(SeaOrmAccountService::new(database.clone(), totp_key, "my-app")?);
-let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/orders", service.clone())?);
-Panel::new("admin", "/t/{tenant}", accounts.clone())
-    .tenant_parameter("tenant")
-    .resource(move || orders.clone())
-    .register(&plugin.runtime())?;
-App::new()
-    .runtime_config(runtime_config)
-    .plugin(SessionPlugin::with_backend(sessions))
-    .plugin(AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions())
-    .plugin(FlyAccountPlugin::new(accounts))
-    .plugin(plugin)
-    .run()
-    .await
+`Cargo.toml` 的完整内容是：
+
+```toml
+[package]
+name = "newsroom"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-- `auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`（本例是 `/account`），否则未登录的用户连登录页都打不开。
-- `totp_key` 是 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开。生成方式见 [密钥生成](../deploy/README.md#密钥生成)。
-- 认证记录存进 `SqlAuthStore`，session 存进共享的 `SessionBackend`：N>1 时进程内的 store 会让登录态按进程分裂，`SessionPlugin::new()` 在带 seeds 的进程里直接拒绝启动。
-- 合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
+| feature | 提供 |
+|---|---|
+| `livecell-fly-seaorm` | `SeaOrmAccountService`，账户、租户与成员表 |
+| `auth-sqlite` | `SqlAuthStore`，可撤销认证记录存进 SQLite |
+| `session-sqlite` | `SqlSessionStore`，cookie session 存进同一个库 |
+| `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架 |
 
-自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。
+`auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`，否则未登录的用户连登录页都打不开。
 
-### 业务表迁移
+新建 `config/auth.toml`：
 
-账户表由 `SeaOrmAccountService::migrate` 建出，订单这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration`（同时开启某个 `seaorm-*` 数据库 feature）再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做：
+```toml
+anonymous_paths = ["/account"]
+```
+
+`database.url` 没有默认值，下面的启动命令用环境变量给出绝对路径，这里只写连接池与 WAL。
+
+新建 `config/database.toml`：
+
+```toml
+max_connections = 8
+sqlite_journal_mode = "wal"
+```
+
+应用自己有两项配置：`totp_key` 是加密 TOTP 密钥用的 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开，生成方式见 [密钥生成](../deploy/README.md#密钥生成)；`seed_password` 是演示账户 `alice` 的初始密码。两项都没有默认值，缺失时读取 section 失败，进程不启动，报错不回显取值。
+
+新建 `src/config.rs`：
 
 ```rust
-use kxed::plugins::seaorm::sea_orm::Schema;
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
-use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
+use kxed::plugins::livecell::fly::seaorm::account::{TotpKey, MIN_PASSWORD_CHARS};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use kxed::{ConfigError, SecretString};
 
-pub struct Migrator;
+#[derive(Deserialize)]
+pub(crate) struct NewsroomConfig {
+    pub(crate) totp_key: SecretString,
+    pub(crate) seed_password: SecretString,
+}
 
-#[async_trait]
-impl MigratorTrait for Migrator {
-    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(CreateOrders)]
+impl ConfigSection for NewsroomConfig {
+    const NAMESPACE: &'static str = "newsroom";
+
+    fn defaults() -> Value {
+        json!({ "totp_key": "", "seed_password": "" })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if TotpKey::from_hex(self.totp_key.expose_secret()).is_err() {
+            return Err(error("totp_key must be 64 hexadecimal characters shared by every process"));
+        }
+        if self.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
+            return Err(error(format!("seed_password must be at least {MIN_PASSWORD_CHARS} characters")));
+        }
+        Ok(())
     }
 }
 
-struct CreateOrders;
-
-impl MigrationName for CreateOrders {
-    fn name(&self) -> &str {
-        "m20261005_000001_create_orders"
+impl NewsroomConfig {
+    pub(crate) fn totp_key(&self) -> TotpKey {
+        TotpKey::from_hex(self.totp_key.expose_secret()).expect("validated when the section was read")
     }
 }
 
-#[async_trait]
-impl MigrationTrait for CreateOrders {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let schema = Schema::new(manager.get_database_backend());
-        manager.create_table(schema.create_table_from_entity(order::Entity)).await
+fn error(message: impl Into<String>) -> ConfigError {
+    ConfigError::Section {
+        namespace: NewsroomConfig::NAMESPACE,
+        message: message.into(),
     }
 }
 ```
+
+### 表与迁移
+
+账户表由 `SeaOrmAccountService::migrate` 建出，文章这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
 多个进程同时启动时迁移要串行：
 
@@ -490,7 +678,348 @@ impl MigrationTrait for CreateOrders {
 | SQLite 文件库 | 迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录 |
 | PostgreSQL、MySQL、TiDB | 应用用 advisory lock，或在部署前跑一次性的迁移任务 |
 
-迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数（含归还检查与语句期限，不含健康探测与 graceful close），并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。fly-tenant 的 `src/db/` 在同一个 IMMEDIATE 事务里依次执行 `SeaOrmAccountService::migrate` 与 `Migrator::up`。
+迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
+
+新建 `src/db.rs`：
+
+```rust
+use crate::store::entity as article;
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::seaorm::sea_orm::{
+    DatabaseConnection, DbErr, Schema, SqliteTransactionMode, TransactionOptions, TransactionTrait,
+};
+use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
+use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
+use kxed::plugins::seaorm::DatabaseConfig;
+
+/// 建表放进 IMMEDIATE 事务：`IF NOT EXISTS` 与迁移记录都是先读后写，
+/// 延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
+pub(crate) async fn open(config: &DatabaseConfig) -> Result<DatabaseConnection, DbErr> {
+    let db = config.connect().await?;
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let schema = db.begin_with_options(immediate).await?;
+    SeaOrmAccountService::migrate(&schema).await?;
+    Migrator::up(&schema, None).await?;
+    schema.commit().await?;
+    Ok(db)
+}
+
+pub(crate) struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateArticles)]
+    }
+}
+
+struct CreateArticles;
+
+impl MigrationName for CreateArticles {
+    fn name(&self) -> &str {
+        "m20261006_000001_create_articles"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateArticles {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(article::Entity)).await
+    }
+}
+```
+
+### 按租户存取
+
+`store.rs` 换成 SQLite 版本，方法签名不变，`articles.rs` 不用改。`tenant` 只信登录 session 里的用户与租户，再到成员表里确认这个用户仍属于该租户，被移出租户的用户下一次请求就看不到数据。每条查询、更新与删除都带 `tenant_id` 条件，别的租户的 id 与不存在的 id 一样返回「没有这一行」。
+
+`src/store.rs` 的完整内容是：
+
+```rust
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::sdui::Viewer;
+use kxed::plugins::seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, QueryOrder,
+};
+use kxed::serde_json::{json, Value};
+use std::sync::Arc;
+
+pub(crate) mod entity {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+    #[sea_orm(table_name = "newsroom_articles")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub tenant_id: String,
+        pub title: String,
+        pub status: String,
+        pub body: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+use entity::{ActiveModel, Column, Entity, Model};
+
+pub(crate) struct Article {
+    pub(crate) title: String,
+    pub(crate) status: String,
+    pub(crate) body: String,
+}
+
+#[derive(Clone)]
+pub(crate) struct Store {
+    db: DatabaseConnection,
+    accounts: Arc<SeaOrmAccountService>,
+}
+
+/// 数据库错误文本可能含表名与连接信息，只写日志，页面显示固定文案。
+fn failed(error: DbErr) -> ResourceError {
+    kxed::tracing::warn!(%error, "articles query failed");
+    ResourceError::failed("Articles are temporarily unavailable")
+}
+
+fn row(model: Model) -> Value {
+    json!({ "id": model.id, "title": model.title, "status": model.status, "body": model.body })
+}
+
+impl Store {
+    pub(crate) fn new(db: DatabaseConnection, accounts: Arc<SeaOrmAccountService>) -> Self {
+        Self { db, accounts }
+    }
+
+    pub(crate) async fn tenant(&self, viewer: &Viewer) -> Result<Option<String>, ResourceError> {
+        let (Some(user), Some(tenant)) = (
+            viewer.subject().and_then(|subject| subject.parse::<i64>().ok()),
+            viewer.tenant(),
+        ) else {
+            return Ok(None);
+        };
+        let role = self
+            .accounts
+            .role(user, tenant)
+            .await
+            .map_err(|_| ResourceError::failed("Articles are temporarily unavailable"))?;
+        Ok(role.map(|_| tenant.to_owned()))
+    }
+
+    pub(crate) async fn list(&self, tenant: &str) -> Result<Vec<Value>, ResourceError> {
+        let models = Entity::find()
+            .filter(Column::TenantId.eq(tenant))
+            .order_by_asc(Column::Id)
+            .all(&self.db)
+            .await
+            .map_err(failed)?;
+        Ok(models.into_iter().map(row).collect())
+    }
+
+    pub(crate) async fn find(&self, tenant: &str, id: i64) -> Result<Option<Value>, ResourceError> {
+        let model = Entity::find_by_id(id)
+            .filter(Column::TenantId.eq(tenant))
+            .one(&self.db)
+            .await
+            .map_err(failed)?;
+        Ok(model.map(row))
+    }
+
+    pub(crate) async fn create(&self, tenant: &str, article: Article) -> Result<i64, ResourceError> {
+        let model = ActiveModel {
+            tenant_id: Set(tenant.to_owned()),
+            title: Set(article.title),
+            status: Set(article.status),
+            body: Set(article.body),
+            ..Default::default()
+        }
+        .insert(&self.db)
+        .await
+        .map_err(failed)?;
+        Ok(model.id)
+    }
+
+    pub(crate) async fn update(&self, tenant: &str, id: i64, article: Article) -> Result<bool, ResourceError> {
+        let result = Entity::update_many()
+            .set(ActiveModel {
+                title: Set(article.title),
+                status: Set(article.status),
+                body: Set(article.body),
+                ..Default::default()
+            })
+            .filter(Column::Id.eq(id))
+            .filter(Column::TenantId.eq(tenant))
+            .exec(&self.db)
+            .await
+            .map_err(failed)?;
+        Ok(result.rows_affected > 0)
+    }
+
+    pub(crate) async fn delete(&self, tenant: &str, id: i64) -> Result<bool, ResourceError> {
+        let result = Entity::delete_many()
+            .filter(Column::Id.eq(id))
+            .filter(Column::TenantId.eq(tenant))
+            .exec(&self.db)
+            .await
+            .map_err(failed)?;
+        Ok(result.rows_affected > 0)
+    }
+}
+```
+
+演示数据是一个租户 `acme`、它的管理员 `alice` 与三篇文章。重复启动不重复创建：已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
+
+新建 `src/seed.rs`：
+
+```rust
+use crate::store::{Article, Store};
+use kxed::plugins::livecell::fly::account::AccountError;
+use kxed::plugins::livecell::fly::seaorm::account::NewAccount;
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+
+pub(crate) const TENANT: &str = "acme";
+
+pub(crate) async fn seed(accounts: &SeaOrmAccountService, store: &Store, password: &str) -> kxed::Result<()> {
+    accounts.create_tenant(TENANT, "Acme News").await?;
+    let alice = match accounts.find_user("alice").await? {
+        Some(id) => id,
+        None => match accounts
+            .create_user(NewAccount { username: "alice", display_name: "Alice", password })
+            .await
+        {
+            Ok(id) => id,
+            // 另一个进程同时创建了同名账户，用它的。
+            Err(AccountError::Conflict) => accounts.find_user("alice").await?.ok_or("seed account vanished")?,
+            Err(error) => return Err(error.into()),
+        },
+    };
+    accounts.add_member(alice, TENANT, "admin").await?;
+    if store.list(TENANT).await?.is_empty() {
+        for (title, status, body) in [
+            ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
+            ("Draft the release notes", "draft", "Collect the changes worth announcing."),
+            ("Interview the on-call team", "draft", "Ask what breaks most often."),
+        ] {
+            let article = Article {
+                title: title.to_owned(),
+                status: status.to_owned(),
+                body: body.to_owned(),
+            };
+            store.create(TENANT, article).await?;
+        }
+    }
+    Ok(())
+}
+```
+
+### 接线
+
+`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。
+
+`src/main.rs` 的完整内容是：
+
+```rust
+mod articles;
+mod config;
+mod db;
+mod home;
+mod seed;
+mod store;
+
+use config::NewsroomConfig;
+use kxed::audit::ActorIdKind;
+use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::fly::Panel;
+use kxed::plugins::livecell::sdui::Brand;
+use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin};
+use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let runtime = RuntimeConfig::load()?;
+    let repository = runtime.repository();
+    let database = db::open(&*repository.section::<DatabaseConfig>()?).await?;
+    let newsroom = repository.section::<NewsroomConfig>()?;
+
+    let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
+    let store = store::Store::new(database.clone(), service.clone());
+    seed::seed(&service, &store, newsroom.seed_password.expose_secret()).await?;
+    SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
+    let auth_store = SqlAuthStore::new(database.clone(), "newsroom").await?;
+    SqlSessionStore::migrate(&database).await?;
+    let sessions = SqlSessionStore::new(database).await?;
+
+    let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/articles", service)?);
+    let articles = articles::Articles::new(store);
+    let plugin = LivecellPlugin::new()
+        .layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    Panel::new("newsroom", "/t/{tenant}", accounts.clone())
+        .tenant_parameter("tenant")
+        .brand(Brand::make("Newsroom"))
+        .page("/", "Dashboard", || home::Home)
+        .resource(move || articles.clone())
+        .register(&plugin.runtime())?;
+
+    App::new()
+        .runtime_config(runtime)
+        .plugin(SessionPlugin::sql(sessions))
+        .plugin(AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions())
+        .plugin(FlyAccountPlugin::new(accounts))
+        .plugin(plugin)
+        .run()
+        .await
+}
+```
+
+`SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
+
+### 验证
+
+本机用明文 HTTP 访问，所以关掉 session cookie 的 `Secure` 标记，部署到 HTTPS 后保持默认值 `true`：
+
+```bash run
+KXED__SESSION__COOKIE__SECURE=false \
+KXED__DATABASE__URL="sqlite://$PWD/newsroom.sqlite?mode=rwc" \
+KXED__NEWSROOM__TOTP_KEY=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f \
+KXED__NEWSROOM__SEED_PASSWORD=newsroom-demo-password \
+  cargo run
+```
+
+未登录时打开文章列表被拒绝；用 `alice` 登录、选租户 `acme` 后再打开同一个地址。登录表单与租户表单都带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/t/acme/articles
+CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/login | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
+curl --silent --output /dev/null --write-out '%{http_code} %header{location}\n' --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode username=alice --data-urlencode password=newsroom-demo-password http://127.0.0.1:8080/account/login
+CSRF=$(curl --silent --cookie cookies.txt --cookie-jar cookies.txt http://127.0.0.1:8080/account/profile | sed -n 's/.*name="csrf" type="hidden" value="\([^"]*\)".*/\1/p')
+curl --silent --output /dev/null --write-out '%{http_code} %header{location}\n' --cookie cookies.txt --cookie-jar cookies.txt -H 'Origin: http://127.0.0.1:8080' --data-urlencode "csrf=$CSRF" --data-urlencode tenant=acme http://127.0.0.1:8080/account/tenant
+curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep -o 'Ship the admin panel' | head -n 1
+```
+
+预期输出，依次是未登录被拒、登录成功进入账户页、选租户后进入文章列表、列表里的文章：
+
+```text output
+401
+303 /account/profile
+303 /t/acme/articles
+Ship the admin panel
+```
+
+浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
+
+起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`，再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ## 下一步
 
