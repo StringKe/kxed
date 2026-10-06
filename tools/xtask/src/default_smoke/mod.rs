@@ -61,15 +61,12 @@ pub fn build_examples() -> Result<PathBuf> {
 }
 
 /// 默认端口下不注入任何变量，证明示例零配置即可启动；改了 base 才写入 bind 变量。
-fn bind_env(ports: &SmokePorts, http_only: bool) -> Result<Vec<(&'static str, String)>> {
+/// hello 没有业务监听，但 N=1 同样绑 Fabric 端口，只省去 TCP 与 UDP 监听键。
+fn bind_env(ports: &SmokePorts, business_listeners: bool) -> Result<Vec<(&'static str, String)>> {
     if !smoke_ports::overridden()? {
         return Ok(Vec::new());
     }
-    let mut env = ports.bind_env(!http_only);
-    if http_only {
-        env.truncate(1);
-    }
-    Ok(env)
+    Ok(ports.bind_env(business_listeners))
 }
 
 fn run_full_backend(binary: &Path, ports: &SmokePorts) -> Result<()> {
@@ -78,7 +75,7 @@ fn run_full_backend(binary: &Path, ports: &SmokePorts) -> Result<()> {
         .tempdir()?;
     let log = temporary.path().join("process.log");
     let signer = Signer::local_example()?;
-    let mut process = launch(binary, &log, &bind_env(ports, false)?)?;
+    let mut process = launch(binary, &log, &bind_env(ports, true)?)?;
     let options = Options {
         signer: signer.clone(),
         host: "127.0.0.1".to_owned(),
@@ -117,7 +114,7 @@ fn run_hello(binary: &Path, ports: &SmokePorts) -> Result<()> {
         .prefix("kxed-hello-smoke-")
         .tempdir()?;
     let log = temporary.path().join("process.log");
-    let mut process = launch(binary, &log, &bind_env(ports, true)?)?;
+    let mut process = launch(binary, &log, &bind_env(ports, false)?)?;
     let result = (|| {
         protocol::retry("hello HTTP", Duration::from_secs(30), || {
             ensure_running(&mut process, "hello")?;
