@@ -74,7 +74,7 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | --- | --- | --- | --- | --- | --- |
 | `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
 | `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
-| `TaskStoreError::Overloaded` | SQLite 写入队列满；PostgreSQL、MySQL 接纳在取得许可、连接、BEGIN 前到期；SQL 连接池已满且没有空闲连接时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期），数据库黑洞期间连接被挂住的语句占满也算。池未满时的超时来自新建连接失败，仍是 `Unavailable` | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_overloaded` | `kxed_task_reject_total{reason="overload"}` | true |
+| `TaskStoreError::Overloaded` | SQLite 与 MySQL 的 group commit 队列满，或接纳在所在批次开始前到期；PostgreSQL、TiDB 接纳在取得许可、连接、BEGIN 前到期；SQL 连接池已满且没有空闲连接时等连接超时（包括 `connect` 自建池上 BEGIN 的本地期限到期），数据库黑洞期间连接被挂住的语句占满也算。池未满时的超时来自新建连接失败，仍是 `Unavailable` | 队列满不等；等许可或连接时到调用方期限为止 | 503 `task_storage_overloaded` | `kxed_task_reject_total{reason="overload"}` | true |
 | 远端执行 `Busy`（内部应答） | 接收端 ready、result 或 running 额度不足 | 不等 | 不出现在 HTTP，协调者回落本机或交给 `RetryPolicy` | `kxed_task_remote_execute_total{outcome="fallback"}` 或 `{outcome="affinity_unavailable"}` | - |
 | Resident `Busy` | 实例数、mailbox 深度或 id 字节预算已满 | 不等 | 503 `resident_busy` | `kxed_resident_activate_reject_total`、`kxed_resident_mailbox_reject_total` | true |
 | dispatch `Reject::Busy` | 发送队列、在途预算或对端容量已满 | 不等 | 503 | - | true |
