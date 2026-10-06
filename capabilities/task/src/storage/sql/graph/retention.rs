@@ -19,6 +19,22 @@ impl SqlTaskStore {
             .to_owned()
     }
 
+    /// 按已读到的行取值，不与外层表关联：TiDB 会把投影里的关联 EXISTS 改写成扫全表的半连接。
+    pub(in crate::storage::sql) fn retained_graph_child_of(
+        &self,
+        id: &str,
+        incarnation: &str,
+    ) -> SelectStatement {
+        Query::select()
+            .expr(Expr::val(1_i64))
+            .from(CHILDREN)
+            .and_where(Expr::col((CHILDREN, "namespace")).eq(self.namespace.clone()))
+            .and_where(Expr::col((CHILDREN, "task_id")).eq(id))
+            .and_where(Expr::col((CHILDREN, "task_incarnation")).eq(incarnation))
+            .and_where(Expr::exists(self.retained_graph_root(CHILDREN)))
+            .to_owned()
+    }
+
     pub(super) fn retained_graph_root(&self, outer: &'static str) -> SelectStatement {
         Query::select()
             .expr(Expr::val(1_i64))

@@ -182,14 +182,12 @@ impl SqlTaskStore {
         self.check_graph_health().await
     }
 
-    /// 可见记录走原来的一条查询；读不到时再按 id 取状态与过期时刻，区分已过期与不存在。
-    /// 两次查询之间记录可能被重新接纳，第二步看到仍应可见的行就重读一次。
+    /// 快照、过期时刻与存储时钟同一条语句读出：分成两条查询时可能落到池里不同连接，刚结束的记录会被读成不存在。
+    /// 读到行之后只再查这一行是否因图 root 保留，结论只在 Found 与 Expired 之间。
     async fn inspection(&self, id: TaskId) -> Result<Inspection, TaskStoreError> {
-        if let Some(snapshot) = self.snapshot(id).await? {
-            return Ok(Inspection::Found(snapshot));
-        }
         let query = Query::select()
-            .columns(["id", "format_version", "state", "expires"])
+            .columns(record::SNAPSHOT_COLUMNS)
+            .column("expires")
             .expr_as(self.now(), "clock")
             .from(TABLE)
             .cond_where(self.by_id(id))
@@ -202,44 +200,34 @@ impl SqlTaskStore {
         else {
             return Ok(Inspection::Absent);
         };
-        let column = |name| {
-            row.try_get::<i64>("", name)
-                .map_err(|_| TaskStoreError::CorruptRecord)
-        };
-        let parsed = (column("format_version"), column("state"), column("expires"));
-        let (Ok(FORMAT), Ok(state), Ok(expires)) = parsed else {
+        let column = |name| row.try_get::<i64>("", name);
+        let parsed = (
+            column("format_version"),
+            column("state"),
+            column("expires"),
+            column("clock"),
+            row.try_get::<String>("", "incarnation"),
+        );
+        let (Ok(FORMAT), Ok(state), Ok(expires), Ok(clock), Ok(incarnation)) = parsed else {
             record::corrupt_row(&row);
             return Err(TaskStoreError::CorruptRecord);
         };
-        if state >= 6 && expires <= column("clock")? {
-            return Ok(Inspection::Expired {
-                expired_at_unix_millis: expires,
-            });
+        if state < 6 || expires > clock || self.retained_child(id, &incarnation).await? {
+            return record::snapshot(&row).map(Inspection::Found);
         }
-        Ok(match self.snapshot(id).await? {
-            Some(snapshot) => Inspection::Found(snapshot),
-            None => Inspection::Absent,
+        Ok(Inspection::Expired {
+            expired_at_unix_millis: expires,
         })
     }
 
-    async fn snapshot(&self, id: TaskId) -> Result<Option<TaskSnapshot>, TaskStoreError> {
-        let query = Query::select()
-            .from(TABLE)
-            .columns(record::SNAPSHOT_COLUMNS)
-            .cond_where(self.by_id(id))
-            .cond_where(
-                Cond::any()
-                    .add(Expr::col("state").lt(6_i64))
-                    .add(Expr::col("expires").gt(self.now()))
-                    .add(Expr::exists(self.retained_graph_child())),
-            )
-            .to_owned();
-        self.database
-            .query_one(&query)
+    async fn retained_child(&self, id: TaskId, incarnation: &str) -> Result<bool, TaskStoreError> {
+        let query = self.retained_graph_child_of(&id.to_string(), incarnation);
+        let row = self
+            .database
+            .query_one_raw(self.limited(&query, 1))
             .await
-            .map_err(|error| self.acquire_or_unavailable(error))?
-            .map(|row| record::snapshot(&row))
-            .transpose()
+            .map_err(|error| self.acquire_or_unavailable(error))?;
+        Ok(row.is_some())
     }
 
     /// 一条语句读出仍未结束的记录，其余 id 都交给等待者各自读取。
