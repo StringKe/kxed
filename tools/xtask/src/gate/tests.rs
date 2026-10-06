@@ -225,10 +225,11 @@ fn rustdoc_lint_and_license_checks_run_only_in_release() {
 }
 
 #[test]
-fn docs_check_runs_after_code_shape_and_before_clippy() {
+fn manifest_and_docs_checks_run_after_code_shape_and_before_clippy() {
     let selected = names(&[]);
     let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
-    assert_eq!(index("code-shape") + 1, index("docs-check"));
+    assert_eq!(index("code-shape") + 1, index("manifest-check"));
+    assert_eq!(index("manifest-check") + 1, index("docs-check"));
     assert!(index("docs-check") < index("clippy"));
     assert_eq!(names(&["--only", "docs-check"]), vec!["docs-check"]);
 }

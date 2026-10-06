@@ -1,6 +1,6 @@
 use crate::{
-    code_shape, default_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke, package,
-    task_cluster_smoke,
+    code_shape, default_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke,
+    manifest_check, package, task_cluster_smoke,
 };
 use anyhow::Result;
 
@@ -94,6 +94,7 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("code-shape", || code_shape::run(Vec::new())),
+        in_process("manifest-check", manifest_check::run),
         in_process("docs-check", docs_check::run),
         in_process("advisory", super::advisory::run),
         in_process("fuzz-check", fuzz::check),

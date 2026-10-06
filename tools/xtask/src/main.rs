@@ -17,6 +17,7 @@ mod guide_check;
 mod k8s_rolling;
 mod kustomize;
 mod livecell_cluster_smoke;
+mod manifest_check;
 mod mixed_cluster;
 mod package;
 mod protocol;
@@ -52,6 +53,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     match command.as_str() {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
+        "manifest-check" => no_arguments(&command, args, manifest_check::run),
         "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
@@ -116,6 +118,7 @@ fn print_help() {
          commands:\n\
            code-shape\n\
            docs-check\n\
+           manifest-check\n\
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
