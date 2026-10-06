@@ -1,0 +1,94 @@
+//! Panel 的语言与目录：按声明的语言组装内置与应用 FTL，页面按 mount 协商出的 locale 渲染。
+
+use super::{counters, Access};
+use crate::panel::Panel;
+use crate::resource::tests::support::Notes;
+use kxed_livecell_sdui::{I18nError, LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+fn panel() -> Panel {
+    Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true))))
+}
+
+fn zh() -> Locale {
+    Locale::parse("zh-CN").unwrap()
+}
+
+#[test]
+fn the_catalog_covers_each_declared_locale_or_fails() {
+    let catalog = panel().locales(["en", "zh-CN"]).build_catalog().unwrap();
+    assert_eq!(catalog.locales(), [Locale::en(), zh()]);
+    assert_eq!(catalog.message(&zh(), "fly-save"), "保存");
+    assert_eq!(catalog.message(&zh(), "sdui-search"), "搜索");
+    assert_eq!(panel().supported_locales().unwrap(), [Locale::en()]);
+
+    let missing = panel().locales(["en", "fr"]).build_catalog();
+    assert_eq!(missing.unwrap_err(), I18nError::MissingCatalog("fr".into()));
+    let french = panel()
+        .locales(["fr"])
+        .catalog("fr", "fly-save = Enregistrer\napp-title = Commandes")
+        .build_catalog()
+        .unwrap();
+    let fr = Locale::parse("fr").unwrap();
+    assert_eq!(french.message(&fr, "fly-save"), "Enregistrer");
+    assert_eq!(french.message(&fr, "app-title"), "Commandes");
+}
+
+fn localized_notes() -> (LivecellRuntime, Viewer) {
+    let notes = Notes::seed();
+    let viewer = Viewer::authenticated("alice");
+    notes.require_viewer(viewer.clone());
+    let runtime = LivecellRuntime::default();
+    let panel = panel().locales(["en", "zh-CN"]);
+    let catalog = panel.build_catalog().unwrap();
+    let locales = panel.supported_locales().unwrap();
+    panel
+        .resource(move || notes.clone())
+        .register(&runtime)
+        .unwrap();
+    runtime.i18n(catalog, Locale::en(), locales).unwrap();
+    (runtime, viewer)
+}
+
+#[tokio::test]
+async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
+    let (runtime, viewer) = localized_notes();
+    let create = runtime
+        .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    let html = create.html.__rendered();
+    assert!(html.contains(">创建<"), "{html}");
+    assert!(html.contains(">取消<"), "{html}");
+    assert!(!html.contains(">Cancel<"), "{html}");
+
+    let english = runtime
+        .mount_localized("/admin/notes/create", None, viewer, None, Locale::en())
+        .await
+        .unwrap();
+    let html = english.html.__rendered();
+    assert!(html.contains(">Create<"), "{html}");
+    assert!(html.contains(">Cancel<"), "{html}");
+}
+
+#[tokio::test]
+async fn a_denied_panel_explains_itself_in_the_negotiated_locale() {
+    let runtime = counters(Arc::new(Access::default()), Arc::default(), Arc::default());
+    runtime
+        .i18n(
+            panel().locales(["en", "zh-CN"]).build_catalog().unwrap(),
+            Locale::en(),
+            vec![Locale::en(), zh()],
+        )
+        .unwrap();
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    let denied = runtime
+        .mount_localized("/t/alpha/work", None, viewer, None, zh())
+        .await;
+    assert!(matches!(
+        denied,
+        Err(MountError::Component(error))
+            if error.kind() == LiveErrorKind::Forbidden && error.message() == "无权访问此后台"
+    ));
+}
