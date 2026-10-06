@@ -63,12 +63,12 @@ impl Plugin for SearchPlugin {
         let backend = match config.engine {
             EngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;
+                if !topology.allows_process_local(ProcessLocalSurface::Search) {
+                    return Err(PluginError::message(
+                        "search.engine = memory keeps a process-local index and cannot serve a cluster; set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
+                    ));
+                }
                 if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
-                    if topology.is_clustered() {
-                        return Err(PluginError::message(
-                            "search.engine = memory keeps a process-local index and cannot serve a cluster; set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
-                        ));
-                    }
                     topology.when_clustered(warn_memory_in_cluster);
                 }
                 SearchBackend::Memory(MemoryEngine::new())
