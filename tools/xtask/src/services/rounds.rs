@@ -208,13 +208,33 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
 }
 
 /// verify-all 的轮次阶段：给定的每个后端都跑一遍它参与的轮次，逐轮记录而不在首个失败处停止。
+/// `.env` 没有对象存储密钥时 S3 轮次记为 UNKNOWN，其余轮次照常运行。
 pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<StepRecord>> {
+    let mut flagged = targets.to_vec();
+    let mut missing = Vec::new();
+    if let Err(error) = load_secrets()?.require_s3() {
+        for target in targets
+            .iter()
+            .filter(|target| matches!(target, Target::S3(_)))
+        {
+            missing.push(StepRecord {
+                name: format!("upload-s3 {}", target.label()),
+                verdict: Verdict::Unknown,
+                seconds: 0.0,
+                detail: format!("{error:#}"),
+                command: format!("cargo xtask services rounds {}", flag(*target)),
+            });
+        }
+        flagged.retain(|target| !matches!(target, Target::S3(_)));
+    }
     let selection = Selection {
-        flagged: targets.to_vec(),
+        flagged,
         only: None,
         list: false,
     };
-    execute(&selection.plan()?)
+    let mut records = execute(&selection.plan()?)?;
+    records.extend(missing);
+    Ok(records)
 }
 
 fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
