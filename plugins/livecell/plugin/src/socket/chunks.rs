@@ -110,8 +110,17 @@ pub(super) async fn answer_probe(
     socket: &Ws,
     frame: &[u8],
 ) -> Option<Result<ControlFlow<()>, AppErr>> {
-    let id = kxed_livecell::probe_frame_id(frame)?;
+    let id = probe_id(frame)?;
     Some(send_ack(socket, &id).await)
+}
+
+/// 每条命令帧都先经过这里：不含 `"$kxed"` 键名的帧不可能是探活帧，跳过整帧 JSON 解析。
+fn probe_id(frame: &[u8]) -> Option<String> {
+    const MARKER: &[u8] = b"\"$kxed\"";
+    frame
+        .windows(MARKER.len())
+        .any(|window| window == MARKER)
+        .then(|| kxed_livecell::probe_frame_id(frame))?
 }
 
 /// 写出接入节点合成或 owner 产出的 JSON 体：调用方所在回合已复查过身份，这里只写帧。
@@ -151,6 +160,22 @@ mod tests {
             decoded.extend(STANDARD.decode(data).unwrap());
         }
         assert_eq!(String::from_utf8(decoded).unwrap(), original);
+    }
+
+    #[test]
+    fn only_frames_naming_the_control_key_are_answered_as_probes() {
+        assert_eq!(
+            probe_id(br#"{"$kxed":"ping","id":"p-1"}"#).as_deref(),
+            Some("p-1")
+        );
+        assert_eq!(
+            probe_id(br#"{"id":"p-1","$kxed":"ping"}"#).as_deref(),
+            Some("p-1")
+        );
+        assert_eq!(probe_id(br#"{"$kxed":"ack","id":"p-1"}"#), None);
+        let command =
+            serde_json::json!({"kind": "event", "event_id": "e-1", "payload": {"id": "x"}});
+        assert_eq!(probe_id(command.to_string().as_bytes()), None);
     }
 
     #[test]

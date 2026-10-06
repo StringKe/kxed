@@ -56,11 +56,15 @@ async fn a_command_panicking_after_its_caller_left_is_logged_without_failing_the
     let guard = tracing::subscriber::set_default(errors.clone());
     kxed_core::testing::pin_callsite_interest();
 
-    let command = spawn_tracked(&runtime, &tasks, async move {
-        parked.notify_one();
-        gate.notified().await;
-        framework_bug()
-    });
+    let command = spawn_tracked(
+        &runtime,
+        &tasks,
+        Box::pin(async move {
+            parked.notify_one();
+            gate.notified().await;
+            framework_bug()
+        }),
+    );
     tokio::select! {
         result = command => panic!("the command must stay parked: {result:?}"),
         () = entered.notified() => {}
