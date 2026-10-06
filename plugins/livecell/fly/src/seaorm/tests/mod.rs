@@ -1,6 +1,7 @@
 mod account;
 mod audit;
 mod cases;
+mod commit;
 mod cursor;
 mod many_to_many;
 mod models;
@@ -212,26 +213,6 @@ fn typed_keys_round_trip_without_losing_string_or_tuple_boundaries() {
         .parse::<RecordKey<(String, i32)>>()
         .is_err());
     assert!("1 trailing".parse::<RecordKey<i64>>().is_err());
-}
-
-#[test]
-fn a_lost_commit_reply_is_unconfirmed_rather_than_retryable() {
-    let lost = sea_orm::DbErr::Conn(sea_orm::RuntimeErr::Internal("connection reset".into()));
-    let error = ResourceError::from(super::error::commit_failure(lost));
-    assert_eq!(error.kind(), crate::ResourceErrorKind::Unconfirmed);
-    assert!(!error.is_retryable());
-    assert!(!error.message().contains("connection reset"), "{error}");
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_commit_stalled_past_its_deadline_is_unconfirmed() {
-    let started = tokio::time::Instant::now();
-    let stalled = std::future::pending::<Result<(), sea_orm::DbErr>>();
-    let outcome = super::error::settle(stalled, super::error::COMMIT_TIMEOUT).await;
-    let error = ResourceError::from(outcome.unwrap_err());
-    assert_eq!(error.kind(), crate::ResourceErrorKind::Unconfirmed);
-    assert!(!error.is_retryable());
-    assert!(started.elapsed() >= super::error::COMMIT_TIMEOUT);
 }
 
 fn viewer(tenant: &str) -> Viewer {

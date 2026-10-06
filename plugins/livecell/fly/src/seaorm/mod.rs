@@ -23,6 +23,8 @@ pub use many_to_many::ManyToMany;
 pub use scope::DataScope;
 pub use sea_orm;
 
+const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
+
 use crate::{ResourceError, ResourceFuture};
 use audit::Audit;
 use kxed_livecell_sdui::{record_loader, RecordSource, TableQuery, Viewer};

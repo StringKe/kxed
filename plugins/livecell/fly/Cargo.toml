@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
-seaorm = ["dep:sea-orm","dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
+seaorm = ["dep:sea-orm", "dep:sqlx-core", "dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
 seaorm-postgres = ["seaorm", "sea-orm/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "sea-orm/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
@@ -31,6 +31,8 @@ percent-encoding = "2"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 sea-orm = { version = "2.0.2", default-features = false, features = ["macros", "runtime-tokio-rustls", "with-json", "with-chrono", "with-uuid"], optional = true }
+# 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
+sqlx-core = { version = "0.9.0", optional = true, default-features = false }
 tokio = { version = "1", features = ["rt", "sync", "time"], optional = true }
 tracing = { version = "0.1", optional = true }
 

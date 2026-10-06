@@ -63,13 +63,80 @@ where
     }
 }
 
-/// 写事务 COMMIT 的非 SQL 错误（连接断开、回执丢失）不能证明事务没有生效。
+/// 写事务 COMMIT 的非 SQL 错误（连接断开、回执丢失）不能证明事务没有生效。数据库明确回滚时
+/// 事务确定没有生效，按冲突让用户重试，表单保留。
 pub(super) fn commit_failure(error: DbErr) -> StoreError {
+    if let Some(code) = rollback_code(&error) {
+        tracing::warn!(code, "Fly database commit rolled back");
+        return ResourceError::conflict("The save conflicted with another change. Try again.")
+            .into();
+    }
     if error.sql_err().is_some() {
         return StoreError::Database(error);
     }
     tracing::error!(error = ?error, "Fly database commit outcome unknown");
     unconfirmed()
+}
+
+/// 数据库明确回滚了事务的错误码：PostgreSQL 与 MySQL 的 SQLSTATE `40001`（序列化失败）与
+/// PostgreSQL `40P01`（死锁），MySQL 1213（死锁），TiDB 9007（写冲突）与 8022（事务重试失败）。
+pub(super) fn rolled_back(sqlstate: Option<&str>, number: Option<u16>) -> bool {
+    matches!(sqlstate, Some("40001" | "40P01")) || matches!(number, Some(1213 | 9007 | 8022))
+}
+
+/// 命中 `rolled_back` 时返回错误号或 SQLSTATE，供日志记录。
+pub(super) fn rollback_code(error: &DbErr) -> Option<String> {
+    let (sqlstate, number) = database_codes(error)?;
+    if !rolled_back(sqlstate.as_deref(), number) {
+        return None;
+    }
+    number.map(|number| number.to_string()).or(sqlstate)
+}
+
+/// 驱动回报的数据库错误的 SQLSTATE 与 MySQL 错误号；连接、协议与超时类错误没有这两项。
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+fn database_codes(error: &DbErr) -> Option<(Option<String>, Option<u16>)> {
+    use sea_orm::{RuntimeErr, SqlxError};
+    let (DbErr::Exec(RuntimeErr::SqlxError(error))
+    | DbErr::Query(RuntimeErr::SqlxError(error))
+    | DbErr::Conn(RuntimeErr::SqlxError(error))) = error
+    else {
+        return None;
+    };
+    let SqlxError::Database(database) = error.as_ref() else {
+        return None;
+    };
+    let sqlstate = database.code().map(|code| code.into_owned());
+    Some((sqlstate, mysql_number(&**database)))
+}
+
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
+fn database_codes(_: &DbErr) -> Option<(Option<String>, Option<u16>)> {
+    None
+}
+
+/// MySQL 与 TiDB 的回滚错误号只在错误号上区分，SQLSTATE 是通用的 `HY000`。
+#[cfg(feature = "seaorm-mysql")]
+fn mysql_number(error: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
+    error
+        .try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>()
+        .map(|error| error.number())
+}
+
+#[cfg(all(
+    not(feature = "seaorm-mysql"),
+    any(feature = "seaorm-postgres", feature = "seaorm-sqlite")
+))]
+fn mysql_number(_: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Option<u16> {
+    None
 }
 
 fn unconfirmed() -> StoreError {
