@@ -40,8 +40,6 @@ Node A（第一个终端，仓库根目录）：
 ```bash
 KXED_EXAMPLE_SHARED_DIR=/tmp/kxed-livecell-shared \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
-KXED__SERVER__TCP__BIND=127.0.0.1:18185 \
-KXED__SERVER__UDP__BIND=127.0.0.1:18187 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18191 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18193 \
 KXED__FABRIC__SEEDS=127.0.0.1:18194 \
@@ -54,8 +52,6 @@ Node B（第二个终端，仓库根目录）：
 ```bash
 KXED_EXAMPLE_SHARED_DIR=/tmp/kxed-livecell-shared \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18182 \
-KXED__SERVER__TCP__BIND=127.0.0.1:18186 \
-KXED__SERVER__UDP__BIND=127.0.0.1:18188 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18192 \
 KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18194 \
 KXED__FABRIC__SEEDS=127.0.0.1:18193 \
@@ -65,12 +61,29 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 
 每个变量都必须给：
 
-- `KXED_EXAMPLE_SHARED_DIR` 没有默认值。`src/main.rs` 读不到它就直接退出。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库。
-- 三个 `SERVER` 绑定的默认值是 `127.0.0.1:8080`、`127.0.0.1:9443` 与 `127.0.0.1:9444`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。
+- `KXED_EXAMPLE_SHARED_DIR` 没有默认值。`src/main.rs` 读不到它就直接退出。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库，见下文「对象存储上传」。
+- `KXED__SERVER__HTTP__BIND` 的默认值是 `127.0.0.1:8080`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。这个 example 没有注册业务 TCP、UDP 监听，不需要配置它们。
 - 两个 `FABRIC` 绑定与 `KXED__FABRIC__SEEDS` 互指，让两个进程发现彼此。
 - `KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2` 是硬性要求：`fabric.seeds` 非空时必须声明集群规模，放置 quorum 取 `expected_nodes / 2 + 1`，这里是 2；缺它时启动失败，因为 quorum 为 1 时被隔离的进程会继续自认 owner。
 
 浏览器打开 `http://127.0.0.1:18181/` 或 `http://127.0.0.1:18182/` 都能得到一个可用页面，各自由打开它的那个进程持有。
+
+## 对象存储上传
+
+`object-store` feature（选入 facade 的 `livecell-object-store`）把上传换成 `LivecellPlugin::s3_uploads()`：文件写进 S3 兼容存储，不再读 `KXED_EXAMPLE_SHARED_DIR`。桶与凭据取自 `livecell.uploads.s3.*`，缺 bucket 时启动失败，键见 [配置参考](../../docs/CONFIGURATION.md)：
+
+```bash
+cargo build --locked -p kxed-example-livecell-cluster --features object-store
+KXED__LIVECELL__UPLOADS__S3__BUCKET=kxed-test \
+KXED__LIVECELL__UPLOADS__S3__ENDPOINT=http://127.0.0.1:25900 \
+KXED__LIVECELL__UPLOADS__S3__ALLOW_HTTP=true \
+KXED__LIVECELL__UPLOADS__S3__ACCESS_KEY_ID=kxed-test \
+KXED__LIVECELL__UPLOADS__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
+KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
+  target/debug/kxed-example-livecell-cluster
+```
+
+上面的地址是仓库根 `compose.yaml` 里 `storage` profile 的 rustfs，启动方式见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。多进程时每个进程写同一个桶与 prefix，Fabric 变量同上一节。
 
 ## 手动确认转发与重挂
 

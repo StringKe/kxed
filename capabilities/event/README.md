@@ -51,7 +51,7 @@ async fn record_audit(event: AuditEvent) {
 }
 
 #[on(AuditEvent)]
-async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
+async fn count_audit(ctx: &AppCtx, _event: AuditEvent) {
     if let Some(counter) = ctx.state::<std::sync::atomic::AtomicU64>() {
         counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
@@ -64,7 +64,7 @@ async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
 
 `#[on(T, durable)]` 不进进程内队列：facade 的 `emit_durable` 为每个 durable 订阅者接纳一条持久 Task，执行时按 handler 名经 `durable_handler` 找回订阅者，因此 handler 名在整个 binary 内必须唯一，启动校验重名。普通 `emit` 遇到只有 durable 订阅者的 identity 时不执行它们，计 `kxed_event_durable_skipped_total{identity}` 并按 identity 限频 warn。跨进程帧携带 emit 方的 trace 上下文，handler 在以它为父节点的 `event.handle` span 里执行。
 
-`#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
+`#[on]` handler 的签名是 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，也可以直接调用 `broadcast`、`submit` 等跨能力方法，不需要进程级 static。
 
 `Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `<crate 名>::类型名`，移动同一 crate 内的 module 不改变它。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
 

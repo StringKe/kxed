@@ -3,14 +3,14 @@
 这个单二进制 backend 使用 `kxed` 的 `App` 便利 facade，同时直接依赖和注册独立发布的官方 plugin packages：
 
 - `SecurityPlugin` 提供 body limit、rate limit、CORS、WebSocket Origin 校验、CSRF 拒绝和 security headers。
-- `SessionPlugin` 使用有容量和按记录过期策略的 Moka memory store，或复用 Redis store，并提供 signed cookie。
+- `SessionPlugin` 按 `session.backend` 选择有容量和按记录过期策略的 Moka memory store 或 Redis store，并提供 signed cookie。
 - `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。
 - `AuthorizationPlugin` 使用 domain-aware RBAC 保护 `/private`。
-- `CachePlugin` 提供有 byte capacity 和 expiry 的 Moka cache。
-- `RedisPlugin` 管理 Redis pool、reconnect、health probe 和 shutdown。
+- `CachePlugin` 按 `cache.backend` 选择有 byte capacity 和 expiry 的 Moka cache 或 Redis cache。
+- `RedisPlugin` 总是注册，`redis.url` 非空时管理 Redis pool、reconnect、health probe 和 shutdown，为空时不提供连接池。
 - `SeaOrmPlugin` 管理 SQLite 或 PostgreSQL connection pool、health probe 和 shutdown。
 
-应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。同一个 binary 通过 typed `app.resources` 配置选择资源 plugin，HTTP 业务 API 不分叉。`app` section 拒绝未知键，拼错的键在启动时报错，不会静默回落到 `local`。
+应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。插件组合在所有环境里相同，后端由配置决定：`session.backend` 与 `cache.backend` 缺省 `auto`，`redis.url` 非空时用 Redis，否则用进程内实现，HTTP 业务 API 不分叉。`app` section 拒绝未知键，拼错的键在启动时报错。
 
 该 example 是根 workspace member，依赖根 `Cargo.lock`，没有 nested workspace 或第二份 lockfile。
 
@@ -29,17 +29,16 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 
 ### Local resources
 
-`app.resources = "local"` 是默认配置。应用注册 `SessionPlugin::new()` 和 `SeaOrmPlugin::new()`，使用 `session.memory.max_capacity` 与 `session.memory.anonymous_max_capacity` 分池有界的 memory session 与 SQLite memory database，不需要外部服务。
+默认配置不设 `redis.url`，session 与 cache 落到进程内实现：`session.memory.max_capacity` 与 `session.memory.anonymous_max_capacity` 分池有界的 memory session，加 SQLite memory database，不需要外部服务。
 
 ### External resources
 
 `KXED_ENV=external` 加载 `config/environments/external`：
 
-- `app.toml` 设置 `resources = "external"`。
-- `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 强制启动失败。
-- `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary，空 URL 强制启动失败。
+- `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 让启动失败。
+- `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary；注入 `redis.url` 后 session 与 cache 的 `backend = "auto"` 选中 Redis。
 
-external 模式注册 `RedisPlugin::new()`、`SessionPlugin::redis()` 和 `SeaOrmPlugin::new()`。database、Redis、session cookie 和 JWT key 是启动必需配置。前三个值可直接使用 environment 注入：
+database、session cookie 和 JWT key 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。前三个值可直接使用 environment 注入：
 
 ```bash
 KXED_ENV=external \
