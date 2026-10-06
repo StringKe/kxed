@@ -166,7 +166,10 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
     let store = FaultStore::new(fixture.store.clone());
     // 答复延迟短于 control_deadline：领取照常交给 dispatcher，而不是按超时放弃。
     store.delay_claim_reply_millis.store(250, Ordering::Release);
-    let first = Host::new(store.clone(), 1, settings()).await;
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_millis(4500);
+    config.control_deadline = Some(Duration::from_millis(1500));
+    let first = Host::new(store.clone(), 1, config).await;
     let task = first
         .service
         .submit(
