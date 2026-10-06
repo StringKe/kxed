@@ -165,7 +165,7 @@ impl App {
     fn install(
         &mut self,
         owner: &mut RuntimeOwner,
-        fabric: &FabricHandle,
+        #[cfg_attr(not(feature = "livecell"), allow(unused_variables))] fabric: &FabricHandle,
         topology: kxed_core::ProcessTopology,
         settings: AssemblySettings,
         custom_plugins: PluginRegistry,

@@ -1538,6 +1538,7 @@ dependencies = [
  "metrics-exporter-prometheus",
  "parking_lot",
  "postcard",
+ "sea-orm",
  "serde",
  "serde_json",
  "socket2",
