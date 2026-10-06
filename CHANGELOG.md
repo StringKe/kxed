@@ -93,6 +93,7 @@
 - fred 副本的 `utils::static_str` 去掉 unsafe，chitchat 与 fred 副本都加 `#![forbid(unsafe_code)]`。
 - Task SQL 自建连接池：回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，不再走无期限的优雅关闭（`third_party/sqlx-core`）。
 - Fabric：每个 hostname seed 至多一个在途 resolver 线程，挂起的系统 resolver 不再按轮数累积线程。
+- facade 用户写 `#[task]` 而省略 `max_input` 或 `max_result` 时不再因缺省上限常量不可见编译失败（E0603）；公开路径仍是 `kxed::limits`。
 - Presence 快照同步失败的 warn 如实描述重试节奏：`retrying with per-peer backoff capped at 5s`。
 - `kxed-plugin-seaorm` 不带 driver feature 时编译失败；Redis plugin 的 rustls 显式选择 CryptoProvider；Resident wire 解码拒绝有效帧之后的剩余字节。
 - Livecell 的 connection 与 csrf token 改用常量时间比较；Fly 登录限流不再能只凭用户名锁定已知账户；TOTP 待启用密钥 600 秒过期。

@@ -26,11 +26,11 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 ### 1.1 证据边界
 
-本文的阈值对任何 revision 都成立，某个 revision 是否达到阈值只看以该 revision 命名的验收记录。当前 HEAD 的证据范围：
+本文的阈值对任何 revision 都成立，某个 revision 是否达到阈值只看以该 revision 命名的验收记录。最近一次有记录的证据范围如下，表中的 PASS 只证明对应记录的 revision，当前 HEAD 一律以 `cargo xtask verify-all` 或对应门禁重跑为准：
 
 | 项目 | 状态 | 依据或缺少的条件 |
 |---|---|---|
-| R9、S23、L24 | 本机 PASS | 修复后在本机重跑，记录见 [验收记录](verification/README.md) |
+| R9、S23、L24 | 本机记录 PASS | 修复后在本机重跑，revision 与原始输出见 [验收记录](verification/README.md) |
 | S16 下限 | UNKNOWN | 需要 AWS 参考环境的分机运行 |
 | L14 与 S20 的 Linux RSS | UNKNOWN | 本机是 macOS，RSS 判定要在 Linux 主机或 AWS 参考环境上测；`65070a3a` 的 Linux 记录只证明那个 revision |
 | R10 多机网络分区 | UNKNOWN | docker 放置在本机可测；多机 ssh 放置需要 AWS 参考环境与 `KXED_BENCH_SSH_NETFILTER=1` |

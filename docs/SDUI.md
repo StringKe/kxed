@@ -970,7 +970,7 @@ SDUI 自带 `en` 与 `zh-CN` 两份 FTL 目录（`kxed_livecell_sdui::i18n::SOUR
 | 2 | 应用装进 runtime 的目录，内置目录不覆盖的语言在这里补齐 `sdui-*` 文案 |
 | 3 | 内置英文目录 |
 
-`kxed_livecell_sdui::i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`，应用再 `add_ftl` 自己的文案后交给 `LivecellPlugin::catalog`。schema 闭包里用 `ClosureCtx::t(key)` 与 `ClosureCtx::locale()`，组件标签写 `Text::msg(key)`。数字与日期在服务端格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
+`kxed_livecell_sdui::i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`，应用再 `add_ftl` 自己的文案后交给 `LivecellPlugin::catalog`。schema 闭包里用 `ClosureCtx::t(key)` 与 `ClosureCtx::locale()`，组件标签写 `Text::msg(key)`。数字在服务端按 `NumberFormatter` 的设置格式化，不依赖浏览器 locale。运行时的协商顺序、`livecell.i18n.*` 配置与切换端点见 [Livecell 界面语言](LIVECELL.md#界面语言)。
 
 ## 样式与资产
 

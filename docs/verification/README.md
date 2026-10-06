@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-06 本机 d841b260 定向性能](2026-10-06-d841b260-perf-local.md) | `d841b260` 与 `cde83589`、`629ed117` 对照 binary | PostgreSQL 持久 Task 回退归因（回池探测与 ping），MySQL group commit 的每 Task 提交与 fsync，`blackhole_release` 在原版 sqlx-core 上 MySQL 2/2 FAIL，Noise 加密下的通道对照与 16KiB Event，本机 dispatch 成本拆分与 S15；PostgreSQL 与 MySQL 的 N=4、N=10 为 UNKNOWN |
 | [2026-10-05 本机 6050e0b5 定向](2026-10-05-6050e0b5-local.md) | `6050e0b5`，另列 binary 摘要 | 本机 gates、N=10 orchestrator、MySQL 持久 Task、S12、S12b、S24、L13、L37，OrbStack docker 放置 Resident R0-R11 一次，db-outage 五种后端含黑洞 36 格；MySQL 持久 Task 两次 FAIL，与 `43b2dbe8` 同族，其余 PASS |
 | [2026-10-05 MySQL 持久 Task 判别试验](2026-10-05-mysql-task-probe.md) | `fix/S2` 分支 `ce6e9835` 与 `3328651a` 的 release binary | 专用 MySQL 容器上 N=4 的提交 fsync 开关对照、10ms 与 100ms 轮询对照与行锁等待采样：admission 延迟与 FAIL 以提交 fsync 为主因，轮询间隔已排除；候选加锁锁住已被别的进程领走的行是次要串行点，加锁前重读后行锁等待减半；默认 fsync 下的扩容倍率 UNKNOWN |
 | [2026-10-04 本机 43b2dbe8](2026-10-04-43b2dbe8-local.md) | `43b2dbe8`，另列 binary 摘要 | Noise 加密 Fabric 下本机第 3.1 至 3.7 节 release 门禁、OrbStack docker 放置 Resident R0-R11 连续 3 次、性能面、S20、S22、有界资源超限，并与 `629ed117` 的明文 Fabric 对比；gates、orchestrator、Resident、Event、PostgreSQL/Redis/Valkey Task 与 browser PASS；MySQL Task 5 次 FAIL（`629ed117` 对照 2 次也 FAIL）、S12、S12b、L37 FAIL，L13、L17、L49-search、S24 间歇 FAIL；S21 UNKNOWN |

@@ -417,13 +417,12 @@ Resident 放置、租约、接管门控或 fence 变化必须包含 `kxed-reside
 
 ## Pull request 证据
 
-Pull request 描述按 `.github/pull_request_template.md` 填写，必须包含：
+Pull request 描述按 `.github/pull_request_template.md` 的三节填写：
 
-| 项目 | 内容 |
+| 小节 | 内容 |
 |---|---|
-| 行为变化 | 用户可见的变化，破坏性变化附 UPGRADING 小节链接 |
-| 受影响合同 | 同步改动的 SPEC、DESIGN、教程、示例与部署资产 |
-| 执行的命令 | 每条命令一行，结果写 `PASS`、`FAIL`、`SKIP` 或 `UNKNOWN`；至少有 `cargo xtask gate` 或它的步骤名，改动真实库、部署或性能时加对应的 `services rounds`、`release` 或 BENCH 门禁 |
-| 证据位置 | 写进 `docs/verification/` 的记录路径，或 gate 输出的 `--- gate summary ---` 行 |
+| Behavior | 用户可见的行为、对应规格与失败语义，破坏性变化附 UPGRADING 小节链接 |
+| 受影响合同 | 同步改动的 SPEC、DESIGN、配置、教程、示例与部署资产，以及移动后的链接、锚点与 `.stdai/standards/` reference |
+| Evidence | `cargo xtask gate` 在最终 commit 上的各步结果，步骤名与 `cargo xtask gate --list` 一致；改动真实库、部署、Resident 或性能时加对应的 `services rounds`、`release`、`kxed-resident-orchestrator` 或 bench-gate 结果，留档的运行写进 `docs/verification/` |
 
 未执行或缺少运行环境的项目标为 `UNKNOWN`，并写明缺的条件。部分门禁失败时分别报告相关 `PASS` 与无关 `FAIL`，不能把整组描述成全绿。历史记录只证明它记录的 revision，不能代替本次运行。

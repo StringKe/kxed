@@ -1,6 +1,6 @@
 ## Behavior
 
-描述用户可见行为、对应规格和失败语义。
+描述用户可见行为、对应规格和失败语义。破坏性变化附 `docs/UPGRADING.md` 对应小节的链接。
 
 ## 受影响合同
 
@@ -13,11 +13,14 @@
 `cargo xtask gate` 在最终 commit 上本地运行一次，下列步骤名与 `cargo xtask gate --list` 一致。首个失败修复后用 `cargo xtask gate --from <step>` 续跑，不手写等价命令。
 
 - [ ] `cargo xtask gate` 全部通过
+  - [ ] msrv
   - [ ] fmt
   - [ ] xtask-test
   - [ ] code-shape
+  - [ ] manifest-check
   - [ ] docs-check
   - [ ] advisory
+  - [ ] fuzz-check
   - [ ] clippy
   - [ ] test-build
   - [ ] test
@@ -33,7 +36,7 @@
 
 按改动范围另外提供：
 
-- [ ] 发布 crate 或改动部署资产：`KXED_DEPLOY_DOCKER=1 cargo xtask release`，deploy-static 不得出现 SKIP
+- [ ] 发布 crate 或改动部署资产：`KXED_DEPLOY_DOCKER=1 cargo xtask release`（含 perf-smoke），deploy-static 不得出现 SKIP
 - [ ] 改动部署拓扑：deploy-verify skill（image、容器、EC2 proxy、Compose 与 kind）
 - [ ] 改动持久化或存储适配器：`cargo xtask services rounds` 覆盖受影响的后端轮次
 - [ ] 改动 Resident 放置、租约、接管门控或 fence：`kxed-resident-orchestrator`
