@@ -78,6 +78,35 @@ pub(crate) fn surfaces(stdout: &str) -> Vec<Ratio> {
         .collect()
 }
 
+/// 没有对照实现的面（S16）按 `SURFACE_BUDGET` 判定：缺行或任一项 FAIL 都失败；耗时项在非 macOS arm64 主机上
+/// 按 budgets.rs 的约定报 UNKNOWN，与 `kxed-surfaces` 自身一样不算失败。
+pub(crate) fn budgets(stdout: &str, surfaces: &[&str]) -> Vec<String> {
+    let lines: Vec<Value> = stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("SURFACE_BUDGET "))
+        .filter_map(|json| serde_json::from_str(json).ok())
+        .collect();
+    let mut failures = Vec::new();
+    for surface in surfaces {
+        let own: Vec<_> = lines
+            .iter()
+            .filter(|line| line["surface"] == *surface)
+            .collect();
+        if own.is_empty() {
+            failures.push(format!("{surface} reported no SURFACE_BUDGET"));
+        }
+        failures.extend(
+            own.iter()
+                .filter(|line| line["verdict"] != "PASS" && line["verdict"] != "UNKNOWN")
+                .map(|line| {
+                    let field = |name: &str| line[name].as_str().unwrap_or("missing").to_owned();
+                    format!("{surface} budget {} is {}", field("key"), field("verdict"))
+                }),
+        );
+    }
+    failures
+}
+
 /// 每个上限都要有对应的测量；缺测量或不是有限数都判 FAIL，不能因为没测到而通过。
 pub(crate) fn judge(ratios: &[Ratio], ceilings: &[(&str, f64)]) -> (bool, Vec<String>) {
     let mut passed = true;

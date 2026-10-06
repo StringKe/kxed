@@ -1,5 +1,5 @@
 //! 每事件成本上限，取值与依据见 `docs/BENCH.md` 第 3.9 节。判定输入是 N=1 kxed 各轮 worker 报告的 extras 中位数。
-//! 字节由渲染结果决定、与硬件无关，任何放置都判定；耗时上限在本机 macOS arm64 上校准，其他画像记 UNKNOWN。
+//! 字节由渲染结果决定、与硬件无关，任何放置都判定；耗时与 CPU 上限在本机 macOS arm64 上校准，其他画像记 UNKNOWN。
 
 use crate::thresholds::Verdict;
 use kxed::serde_json::json;
@@ -40,8 +40,20 @@ const S24: &[Budget] = &[
     bytes("filter_bytes", 106_600.0),
 ];
 
+/// 测量窗口内进程 CPU 除以完成数；S16 的客户端在同一进程，这个值含客户端收发帧的 CPU。
+pub(crate) const CPU_PER_OP: &str = "cpu_us_per_op";
+
+const S16_CPU_CEILING: f64 = 97.0;
+const S16_BYTES_CEILING: f64 = 359.0;
+
+const S16: &[Budget] = &[
+    micros(CPU_PER_OP, S16_CPU_CEILING),
+    bytes("morph_bytes_per_event", S16_BYTES_CEILING),
+];
+
 fn find(id: &str) -> &'static [Budget] {
     match id {
+        "S16" => S16,
         "S24" => S24,
         _ => &[],
     }
@@ -157,9 +169,42 @@ mod tests {
             panic!("missing extras must fail");
         };
         assert_eq!(missing.len(), find("S24").len());
+        assert_eq!(check("S1", &[], &reference()), Verdict::Checked(Vec::new()));
+    }
+
+    #[test]
+    fn s16_judges_cpu_on_the_calibration_host_and_bytes_everywhere() {
+        let within = BTreeMap::from([
+            (super::CPU_PER_OP.to_string(), super::S16_CPU_CEILING),
+            (
+                "morph_bytes_per_event".to_string(),
+                super::S16_BYTES_CEILING,
+            ),
+        ]);
         assert_eq!(
-            check("S16", &[], &reference()),
+            check("S16", std::slice::from_ref(&within), &reference()),
             Verdict::Checked(Vec::new())
         );
+        let mut slower = within;
+        slower.insert(super::CPU_PER_OP.to_string(), super::S16_CPU_CEILING + 1.0);
+        let slower = [slower];
+        let Verdict::Checked(failures) = check("S16", &slower, &reference()) else {
+            panic!("the calibration host judges CPU per event");
+        };
+        assert_eq!(failures.len(), 1);
+        let linux = HostProfile {
+            os: "linux".to_string(),
+            ..reference()
+        };
+        assert!(matches!(check("S16", &slower, &linux), Verdict::Unknown(_)));
+        let mut larger = slower;
+        larger[0].insert(
+            "morph_bytes_per_event".to_string(),
+            super::S16_BYTES_CEILING + 1.0,
+        );
+        let Verdict::Checked(failures) = check("S16", &larger, &linux) else {
+            panic!("oversized replies fail on every host");
+        };
+        assert_eq!(failures.len(), 1);
     }
 }

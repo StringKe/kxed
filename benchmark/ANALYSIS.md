@@ -279,6 +279,65 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
 
+## S16 Livecell 事件往返的回退
+
+AWS `cb9cede9` 的 S16 N=1 低于下限，当时怀疑的是 `18f73438`（WS 命令接收确认帧）、`43d95048`（推送通道字节预算与共享载荷）与 `579b769d`（通知渲染移出 sessions 锁）。本机二分的结论是这三个提交都不在 S16 的每事件路径上，回退来自更早的命令执行面与 WebSocket 读泵改动。测量方法与原始数据见 [2026-10-06 `cc4cbfa9` 本机记录](../docs/verification/2026-10-06-cc4cbfa9-local.md)。
+
+- 确认帧只在 connect 帧的 payload 带 `ack: true` 时才发送。浏览器 runtime 会带上这个字段，S16 驱动的 connect payload 是 `{}`，所以 S16 每个事件仍只有一次写出，确认帧不在计时路径里。确认帧必须早于 handler 执行写出，浏览器的命令期限据此区分半开 socket 与慢 handler，因此不能并入随后的 morph 回执。
+- `43d95048` 只改推送路径，S16 不产生推送；`579b769d` 改的是每条连接一次的 connect，以及导航时传入的期限参数。
+
+本机吞吐受同一主机其他会话的负载影响，load 从 8 升到 38 时同一 binary 的 3 次中位数可以相差一倍。二分因此以每操作退休指令数为主：S16 worker 跑 5s 窗口，`/usr/bin/time -l` 给出进程的退休指令数，除以窗口内完成数。指令数含 warmup 与启动，各 revision 口径相同；它在 load 25 至 41 之间的 3 次运行相差不超过 3%。
+
+| 代码 | 序号 | 每操作指令（千条，3 次中位数） | 与上一行之差 |
+| --- | ---: | ---: | ---: |
+| `bcbec996` | 0 | 294 | |
+| `a1df8e2a^` | 15 | 291 | -3 |
+| `a1df8e2a` | 16 | 315 | +24 |
+| `359ec3ea^` | 38 | 333 | +18 |
+| `359ec3ea` | 39 | 352 | +19 |
+| `e07745e2` | 47 | 353 | +1 |
+| `ef1a5ed0` | 55 | 359 | +6 |
+| `df44e3bc` | 58 | 379 | +20 |
+| `041fce6d^` | 62 | 391 | +12 |
+| `041fce6d` | 63 | 385 | -6 |
+| `18f73438^` | 103 | 398 | +13 |
+| `18f73438` | 104 | 389 | -9 |
+| `43d95048` | 126 | 394 | +5 |
+| `579b769d` | 182 | 398 | +4 |
+| `4a0a9df6` | 1032 | 351 | -47 |
+| `cc4cbfa9` | 1033 | 323 | -28 |
+
+- `a1df8e2a` 让 WS 命令在 `tokio::spawn` 出的独立 task 里执行，调用方 await 它的 JoinHandle，每个事件多一次 task 创建与跨 task 唤醒。
+- `359ec3ea` 让连接 owner 驱动读泵，入站帧经一条容量为 1 的 mpsc 交给 handler，每帧多一次 channel 往返与唤醒。
+- `df44e3bc` 把 Remount 等写命令也登记进 task group，`ef1a5ed0` 给每条命令加了页锁与执行两个 `tokio::time::timeout`。
+- `df44e3bc..041fce6d^` 与 `041fce6d..18f73438^` 两段各多约 12k，区间内与 S16 路径直接相关的提交没有找到，可能来自 binary 布局，归因为 UNKNOWN。
+- `18f73438`、`43d95048`、`579b769d` 三步的差在 ±9k 内，与 3 次运行的波动同量级。
+- `579b769d..4a0a9df6` 下降 47k，主要来自 `7c14d89b`：写命令改用 `PluginTasks::detachable` 在调用方 task 里执行，只在调用方离开时才转交 task group。
+
+`4a0a9df6` 的 `sample` 采样中，`kxed_core::plugin::task_group` 的 `detachable` 与 `finish_task` 每个事件各取一次 `TaskGroup.state` 的 parking_lot 锁，16 条连接并发时进入 `lock_slow` 后 `cthread_yield`。`swtch_pri` 占去掉等待类后活跃样本的 9.1%，基线为 0。`_platform_memmove` 占 9.0%，基线为 2.3%，来自命令 future 按值经过 `catch_unwind`、tracing span 与 `detachable` 时的整块拷贝。
+
+`cc4cbfa9` 在 plugin 内消除了两处：
+
+- 命令 future 在创建时装箱，之后各层只搬一个指针。同负载下 memmove 的活跃样本份额从 9.7% 降到 5.8%。
+- WS 入站的每条命令帧原来都先按探活帧做一次整帧 JSON 反序列化（`a62da427` 引入），现在先查 `"$kxed"` 键名，不含时直接跳过。
+
+线格式与浏览器 runtime 没有变化。修复后每操作指令数比 `4a0a9df6` 少 8%，仍比 `bcbec996` 多 9.8%。剩余部分的归属：
+
+| 来源 | 位置 | 估计 |
+| --- | --- | --- |
+| task group 每事件两次加锁、HashMap 插入删除与并发下的锁让出 | `crates/core/src/plugin/task_group/` | 约 5% 的活跃样本在锁让出上 |
+| 读泵的每帧 mpsc 往返 | `crates/core/src/transport/ws/pump.rs` | 约 +19k 条每操作 |
+| 两个命令期限的 timeout 包装与 `LivecellRuntime::handle` 内部的 future 拷贝 | `plugins/livecell/engine/src/runtime/dispatch/` | 约 +6k 条每操作，engine 内 memmove 仍占约 3% |
+| 未定位的两段 | `df44e3bc..18f73438^` | 约 +25k 条每操作，UNKNOWN |
+
+吞吐对照只能在负载低时比较。第一次二分在 load 8 至 17 下运行，`bcbec996` 3 次中位数为 96,165/s，`4a0a9df6` 为 82,821/s，比值 0.86。修复后的配对测量开始时 load 9.1，运行中升到 34，`bcbec996` 为 77,754、72,669、59,991/s，`cc4cbfa9` 为 84,753、56,437、58,957/s。各轮负载不同，这组数据不能给出可信的比值，「`cc4cbfa9` 不低于 `bcbec996` 的 0.95 倍」为 UNKNOWN。按每操作指令数折算的比值约为 0.91，前提是两者 IPC 相同、吞吐受 CPU 限制。每事件回执在全部 revision 上都是 326 至 327 字节，没有变化。
+
+S16 的回退守卫是 BENCH 第 3.9 节的每事件预算，判定值是 N=1 各轮的中位数：
+- 每操作进程 CPU 上限 97µs，只在本机放置的 macOS arm64 上判定。
+- 每事件回执字节上限 359 B，任何放置都判定。
+
+perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测于确认帧引入之前，S16 驱动不请求确认帧，所以基线与当前代码的每事件写出次数相同。修复后在 AWS 参考环境的复测为 UNKNOWN。
+
 ## 持久 Task 等待
 
 持久 Task 的计算在领取实例执行，结果写入共享存储。提交端必须从存储读到终态，不能把某条网络提示当成执行成功。没有跨进程提示时，空闲领取者和远端结果等待者依赖默认 100ms 轮询。

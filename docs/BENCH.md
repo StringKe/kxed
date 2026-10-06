@@ -523,6 +523,15 @@ S24 另有每事件成本上限，由 `benchmark/src/bin/surfaces/budgets.rs` �
 - 耗时上限取基线的 2 倍。基线在高负载主机上测得，3 次之间相差约 40%，余量按这个波动放宽。
 - 耗时上限只在本机放置的 macOS arm64 上判定，其他画像记 UNKNOWN。AWS c7gd.medium 上没有 S24 的实测，不能判定 AWS 下限，S24 也不在上面的 N=1 下限表里。
 
+S16 用同一机制守卫事件往返的回退，判定值同样是 N=1 kxed 各轮的中位数：
+
+| 项 | 上限 | 依据 | 判定范围 |
+|---|---|---|---|
+| 每操作进程 CPU（`cpu_us_per_op`） | 97µs | `bcbec996` 为 56.4µs，回退期间的 revision 为 86.6 至 88.1µs | 本机放置、macOS arm64 |
+| 每事件回执字节（`morph_bytes_per_event`） | 359 B | 全部 revision 为 326 至 327 B，上限取加 10% | 任何放置 |
+
+每操作 CPU 是测量窗口内的进程 CPU 除以完成数，S16 的客户端在同一进程，所以含客户端收发帧。主机负载升高时 worker 空转减少，这个值反而下降，上限因此留到基线的约 1.7 倍。数据见 [2026-10-06 记录](verification/2026-10-06-cc4cbfa9-local.md)。
+
 S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App。同一 binary 里 S11 声明了一个持久 Task kind，所以这个 App 装配了默认 SQLite 存储的 TaskService 和它的空闲扫描。对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
 
 - 启动 5 次，报告从 `main` 入口到监听就绪的中位数，以及从 spawn 到就绪的中位数。
@@ -569,7 +578,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 
 ### 3.10 perf-smoke
 
-`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，运行 `kxed-gates --single-process` 与 N=1 下的 S1、S3、S5、S7、S10、S15（每面 2 s、3 次），全程约几分钟。
+`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，运行 `kxed-gates --single-process` 与 N=1 下的 S1、S3、S5、S7、S10、S15、S16（每面 2 s、3 次），全程约几分钟。S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败。
 
 判定只看同一轮里的比值，机器快慢同时作用于分子与分母：
 

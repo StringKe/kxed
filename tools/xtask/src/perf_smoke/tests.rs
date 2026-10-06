@@ -1,4 +1,4 @@
-use super::verdict::{gates, judge, surfaces, Ratio, CEILINGS};
+use super::verdict::{budgets, gates, judge, surfaces, Ratio, CEILINGS};
 
 const GATES: &str = "B0 host_round_trip=1.396e5/s latency=7.2us INFO-only bare-tokio-baseline
 B1 4.947e6 tell/s
@@ -31,7 +31,11 @@ fn ratio(name: &str, value: f64) -> Ratio {
 fn gate_rates_are_normalised_by_the_bare_tokio_round_trip_of_the_same_run() {
     let ratios = gates(GATES);
     let names: Vec<_> = ratios.iter().map(|ratio| ratio.name.as_str()).collect();
-    assert_eq!(names, ["B1", "B2", "B3", "F1"]);
+    assert_eq!(
+        names,
+        ["B1", "B2", "B3", "F1"],
+        "F1d 含 SQL 提交，不按 B0 归一"
+    );
     assert!((ratios[0].value - 1.396e5 / 4.947e6).abs() < 1e-12);
     assert!((ratios[3].value - 1.396e5 / 2.306e5).abs() < 1e-12);
     assert!(
@@ -62,6 +66,26 @@ fn a_ratio_equal_to_its_ceiling_passes_and_anything_above_or_missing_fails() {
     assert_eq!(lines[1], "FAIL S3 was not measured");
     let (passed, _) = judge(&[ratio("S1", f64::NAN), ratio("S3", 1.0)], &ceilings);
     assert!(!passed, "NaN never passes");
+}
+
+#[test]
+fn budgeted_surfaces_need_every_budget_line_to_pass() {
+    let pass = r#"SURFACE_BUDGET {"surface":"S16","key":"cpu_us_per_op","median":9.0,"ceiling":20.0,"verdict":"PASS"}
+SURFACE_BUDGET {"surface":"S16","key":"morph_bytes_per_event","median":325.0,"ceiling":358.0,"verdict":"PASS"}
+SURFACE_BUDGET {"surface":"S24","key":"sort_bytes","median":1.0,"ceiling":0.5,"verdict":"FAIL"}
+"#;
+    assert!(budgets(pass, &["S16"]).is_empty());
+    let unknown = pass.replacen(r#""verdict":"PASS""#, r#""verdict":"UNKNOWN""#, 1);
+    assert!(budgets(&unknown, &["S16"]).is_empty());
+    let failed = pass.replacen(r#""verdict":"PASS""#, r#""verdict":"FAIL""#, 1);
+    assert_eq!(
+        budgets(&failed, &["S16"]),
+        ["S16 budget cpu_us_per_op is FAIL"]
+    );
+    assert_eq!(
+        budgets(SURFACES, &["S16"]),
+        ["S16 reported no SURFACE_BUDGET"]
+    );
 }
 
 #[test]

@@ -9,6 +9,7 @@ use kxed::serde_json::json;
 use kxed_bench::baseline::{HostProfile, Metric};
 use kxed_bench::histogram::Histogram;
 use kxed_bench::launch::{Launcher, HOST_ENV};
+use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -74,7 +75,7 @@ pub(crate) async fn surface(
                 let aggregate = aggregate(&samples);
                 print_trial(surface, n, mode, repetition, &aggregate, &samples);
                 if n == 1 && mode == "kxed" {
-                    single_extras.extend(samples.iter().map(|sample| sample.extras.clone()));
+                    single_extras.extend(samples.iter().map(budget_inputs));
                 }
                 if aggregate.errors > 0
                     || aggregate.rejected > 0
@@ -159,6 +160,18 @@ fn metrics(id: &str, medians: &[(usize, &str, f64)]) -> Vec<Metric> {
         }
     }
     metrics
+}
+
+/// 面自报的 extras 加上测量窗口内每次操作的进程 CPU；客户端与服务端同进程，CPU 两者都含。
+fn budget_inputs(sample: &Sample) -> BTreeMap<String, f64> {
+    let mut extras = sample.extras.clone();
+    if sample.accepted > 0 {
+        extras.insert(
+            budgets::CPU_PER_OP.to_string(),
+            sample.cpu_seconds * 1e6 / sample.accepted as f64,
+        );
+    }
+    extras
 }
 
 fn job(

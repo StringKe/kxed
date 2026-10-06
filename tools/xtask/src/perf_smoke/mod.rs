@@ -1,5 +1,5 @@
-//! release 末尾的短时性能冒烟：本机 release 构建跑 `kxed-gates --single-process` 与六个 N=1 性能面，
-//! 用同轮比值对照 `verdict::CEILINGS`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
+//! release 末尾的短时性能冒烟：本机 release 构建跑 `kxed-gates --single-process` 与七个 N=1 性能面，
+//! 用同轮比值对照 `verdict::CEILINGS`，S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
 
 #[cfg(test)]
 mod tests;
@@ -11,7 +11,9 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-const SURFACES: [&str; 6] = ["S1", "S3", "S5", "S7", "S10", "S15"];
+const SURFACES: [&str; 7] = ["S1", "S3", "S5", "S7", "S10", "S15", "S16"];
+/// 没有对照实现、按每事件预算判定的面。
+const BUDGETED: [&str; 1] = ["S16"];
 /// 基线比较只在显式设置时启用；冒烟只按同轮比值判定，不读写历史记录。
 const BASELINE_VARIABLES: [&str; 3] = [
     "KXED_BENCH_BASELINE",
@@ -51,6 +53,7 @@ pub fn run() -> Result<()> {
     if !surfaces_ok || !surfaces_out.lines().any(|line| line == "SURFACES PASS") {
         failures.push("kxed-surfaces did not print SURFACES PASS".to_owned());
     }
+    failures.extend(verdict::budgets(&surfaces_out, &BUDGETED));
     let mut ratios = verdict::gates(&gates_out);
     ratios.extend(verdict::surfaces(&surfaces_out));
     let (within, lines) = verdict::judge(&ratios, verdict::CEILINGS);
