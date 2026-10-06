@@ -1,6 +1,6 @@
 use crate::DatabaseConfig;
 use kxed_core::ExposeSecret;
-use sea_orm::{Database, DatabaseConnection, DbErr, RuntimeErr};
+use sea_orm::{Database, DatabaseConnection, DbErr};
 use std::time::{Duration, Instant};
 
 const BUSY_RETRY: Duration = Duration::from_millis(20);
@@ -23,8 +23,9 @@ impl DatabaseConfig {
 }
 
 /// SQLite 扩展错误码的低 8 位是主码：5 是 SQLITE_BUSY，6 是 SQLITE_LOCKED。
+#[cfg(feature = "sqlite")]
 fn busy(error: &DbErr) -> bool {
-    let DbErr::Conn(RuntimeErr::SqlxError(error)) = error else {
+    let DbErr::Conn(sea_orm::RuntimeErr::SqlxError(error)) = error else {
         return false;
     };
     error
@@ -32,4 +33,10 @@ fn busy(error: &DbErr) -> bool {
         .and_then(|error| error.code())
         .and_then(|code| code.parse::<u32>().ok())
         .is_some_and(|code| matches!(code & 0xff, 5 | 6))
+}
+
+/// 未编入 SQLite driver 时 `sqlite:` URL 连不上，没有 BUSY 可重试。
+#[cfg(not(feature = "sqlite"))]
+fn busy(_: &DbErr) -> bool {
+    false
 }

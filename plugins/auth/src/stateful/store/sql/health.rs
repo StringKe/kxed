@@ -54,25 +54,10 @@ impl SqlAuthStore {
     }
 }
 
-/// 连接层的快速失败（建连失败、连接被重置或读到 EOF、TLS 与协议错乱）；取连接超时与池已关闭不属于单条连接。
+/// 与 SeaORM plugin 的探测复查同一口径（含 PG `57P01` 等服务端断开的错误码）；取连接超时与池已关闭不属于单条连接。
 fn stale(error: &DbErr) -> bool {
-    match error {
-        DbErr::Conn(_) => true,
-        #[cfg(any(
-            feature = "storage-sqlite",
-            feature = "storage-postgres",
-            feature = "storage-mysql"
-        ))]
-        DbErr::Exec(sea_orm::RuntimeErr::SqlxError(error))
-        | DbErr::Query(sea_orm::RuntimeErr::SqlxError(error)) => matches!(
-            **error,
-            sea_orm::SqlxError::Io(_)
-                | sea_orm::SqlxError::Tls(_)
-                | sea_orm::SqlxError::Protocol(_)
-                | sea_orm::SqlxError::WorkerCrashed
-        ),
-        _ => false,
-    }
+    let cause = kxed_plugin_seaorm::ErrorCause::of(error);
+    cause.connection && !matches!(cause.kind, "pool_timeout" | "pool_closed")
 }
 
 /// 探测连接归 `SqlAuthStore` 所有：只沿用业务池的驱动级连接选项，不带池级钩子（如 PG 的 `schema_search_path`），单连接、首次复查时才建连。
