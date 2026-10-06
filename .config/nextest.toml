@@ -19,10 +19,10 @@ filter = '''
 '''
 priority = 100
 
-# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，4 核机器冷缓存时超过 3 分钟。
+# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，冷缓存时数分钟，单用例上限 180s。
 [[profile.default.overrides]]
 filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugin-seaorm) & binary(audit_ui))'
-slow-timeout = { period = "60s", terminate-after = 10 }
+slow-timeout = { period = "60s", terminate-after = 3 }
 
 # 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
 # gate 的 SQLite 运行每个用例一个临时文件，不限并发。
