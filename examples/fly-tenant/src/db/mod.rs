@@ -1,5 +1,5 @@
 //! 账户、成员资格、session、审计记录与订单共用一个 SQLite 文件，多个进程打开同一路径即共享全部状态。
-//! 账户表与限流计数由 `SeaOrmAccountService` 拥有，业务表由本模块的迁移建出。
+//! 账户表与限流计数由 `SeaOrmAccountService` 拥有，session 表由 `SqlSessionStore::migrate` 建出，订单表由本模块的迁移建出。
 
 mod migration;
 
@@ -9,7 +9,6 @@ use kxed::plugins::seaorm::sea_orm::{
 };
 use kxed::plugins::seaorm::sea_orm_migration::MigratorTrait;
 use kxed::plugins::seaorm::DatabaseConfig;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Db = DatabaseConnection;
 
@@ -27,12 +26,6 @@ pub async fn open(config: &DatabaseConfig) -> Result<Db, DbErr> {
     migration::Migrator::up(&schema, None).await?;
     schema.commit().await?;
     Ok(db)
-}
-
-pub fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
 /// 单连接内存库：每条新连接都是一个新的空库，用例只能用一条连接。

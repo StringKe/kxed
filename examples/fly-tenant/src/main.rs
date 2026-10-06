@@ -2,7 +2,6 @@ mod config;
 mod db;
 mod orders;
 mod seed;
-mod sessions;
 
 use config::FlyTenantConfig;
 use kxed::audit::ActorIdKind;
@@ -11,7 +10,7 @@ use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::seaorm::DatabaseConfig;
-use kxed::plugins::session::SessionPlugin;
+use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use std::sync::Arc;
@@ -39,6 +38,8 @@ async fn main() -> kxed::Result<()> {
     drop(tenant);
     SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant").await?;
+    SqlSessionStore::migrate(&database).await?;
+    let sessions = SqlSessionStore::new(database.clone()).await?;
 
     let accounts = Arc::new(FlyAccounts::new(
         "/account",
@@ -54,9 +55,7 @@ async fn main() -> kxed::Result<()> {
 
     App::new()
         .runtime_config(runtime_config)
-        .plugin(SessionPlugin::with_backend(sessions::SqliteSessions::new(
-            database,
-        )))
+        .plugin(SessionPlugin::sql(sessions))
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(auth_store), accounts.clone())

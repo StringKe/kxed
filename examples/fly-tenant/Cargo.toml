@@ -10,7 +10,7 @@ name = "kxed-fly-tenant"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { path = "../../crates/kxed", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration"] }
+kxed = { path = "../../crates/kxed", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
 
 [dev-dependencies]
 tempfile = "3"
