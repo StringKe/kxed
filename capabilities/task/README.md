@@ -16,19 +16,19 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 R
 
 ## 声明与提交
 
-用 `#[task(...)]` 声明，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）且在进程内唯一；经 facade 时 `kind` 可省略，由类型路径派生。
+用 `#[task(...)]` 声明。全部参数都可省略：`error` 缺省是 `AppErr`，`max_input` 与 `max_result` 缺省各 16 KiB。wire 上按 identity（缺省 `<crate 名>::类型名`）派生的 64 位键区分声明，宏不接受 `kind`；改名时用 `aliases` 让新声明认领旧 identity 的未结束记录。参数表见 [GUIDE 第 4 节](../../docs/GUIDE.md#4-后台任务)。
 
 ```rust
 use kxed_core::AppCtx;
-use kxed_task::{AppCtxTasks, NormalTask, TaskContext, TaskOptions, TaskOutcome};
+use kxed_task::{AppCtxTasks, NormalTask, TaskCtx, TaskOptions, TaskOutcome};
 
-#[kxed_task::task(mode = "normal", output = u64, error = String, max_input = 4096, max_result = 64, kind = 6100)]
+#[kxed_task::task(output = u64, error = String, max_input = 4096, max_result = 64)]
 struct Sum {
     values: Vec<u64>,
 }
 
 impl NormalTask for Sum {
-    async fn run(self, _ctx: TaskContext) -> Result<u64, String> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<u64, String> {
         self.values.into_iter().try_fold(0_u64, |total, value| {
             total.checked_add(value).ok_or_else(|| "sum overflow".to_owned())
         })
@@ -48,7 +48,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。handler 直接写成 `async fn`：`NormalTask::run(self, ..)`、`MapTask::map(self, ..)`、`MapReduceTask::map(&mut self, ..)` 与 `MapReduceTask::reduce(self, ..)`，trait 要求返回的 future 是 `Send`。MapReduce 的 `map` 改过的字段随 mapper 完成态持久化，`reduce` 从这个值开始。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 
-`TaskContext::app()` 读取实际执行进程的 typed state 和 config。Map 与 Reduce 用 `context.task().app()` 访问同一个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskContext::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
+`TaskCtx::app()` 读取实际执行进程的 typed state 和 config。三种上下文 `TaskCtx`、`MapCtx` 与 `ReduceCtx` 都按引用传给 handler，Map 与 Reduce 同样用 `ctx.app()` 访问这个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskCtx::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
 
 ## 生命周期与可观测状态
 

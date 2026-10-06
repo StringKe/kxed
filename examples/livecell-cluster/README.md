@@ -143,7 +143,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 
 ## 关键代码
 
-- `src/main.rs` 的 `main`：先调用 `kxed::logging::init()`，默认输出 info 以上，`RUST_LOG` 可覆盖；stdout 非阻塞写入，缓冲上限 8192 行，写不及时丢新行，不阻塞 tokio worker，guard 活到 `main` 结束时刷出缓冲。进程入口是 `App::run_blocking`：停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
+- `src/main.rs` 的 `main`：进程入口是 `App::run_blocking`，它在启动前安装默认日志，默认输出 info 以上，`RUST_LOG` 可覆盖，stdout 非阻塞写入，写不及时丢新行，不阻塞 tokio worker。`run_blocking`：停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
 - `src/main.rs` 的 `serve`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`KXED_EXAMPLE_BROADCAST_TOKEN` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
 - `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 先比对 Bearer token，再调用 `LivecellRuntime::push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
 - `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。

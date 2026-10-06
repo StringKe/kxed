@@ -359,7 +359,7 @@ pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
 }
 ```
 
-handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它与 facade 的 `App::ws` 不是同一个签名：后者是应用自己的 `Fn(Ws, ConnCtx)`，需要 facade 类型。
+handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，与 facade 的 `App::ws` 相同，plugin 与应用写的 WebSocket handler 可以互换。
 
 `Ws` 的读侧是 `recv()`，返回 `Ok(None)` 表示对端已离开，包括不发 close 帧直接断开与 RST。连接随即进入终止路径，handler future 在下一个挂起点被取消，因此 `None` 之后只能做同步收尾；进程关停时框架直接停止 handler，不保证它先看到 `None`。断开时必须释放的资源放进 `Drop`，future 被取消时同样会执行。写侧全部走 `ConnectionSink`：
 

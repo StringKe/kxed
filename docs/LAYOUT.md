@@ -273,7 +273,7 @@ capabilities/task/src/
   app_ext.rs               AppCtxTasks：从 AppCtx 提交 Task 与 Cron
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode，拒绝剩余字节
-  context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
+  context.rs               TaskCtx、MapCtx、ReduceCtx 与 CancellationToken
   contract.rs              NormalTask、MapTask、MapReduceTask 与 TaskSpec
   handle.rs                TaskHandle 与 TaskResult
   mode.rs                  TaskMode
@@ -322,7 +322,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 crates/kxed/src/
   app/                     App builder、Running、startup、shutdown 与 run_blocking
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
-  connection/              connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
+  connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
   plugin/                  kxed-core Plugin SPI re-export
@@ -341,7 +341,7 @@ crates/kxed/src/
   log_window.rs            过载类拒绝日志的按窗口限频
   logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
   plugins.rs               official plugin package 的 feature-gated re-export
-  prelude.rs               普通 backend 常用类型：TaskContext、AppCtx 扩展 trait、InstanceTrigger、CronSchedule
+  prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         postcard bytes 编码 helper
   lib.rs                   facade public surface
 ```
@@ -352,7 +352,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
-`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）、`CallFailure`、`FailureClass`、`CallRetry`、`DispatchError`，并匿名引入从上下文发起跨能力调用的四个扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`，具名路径仍在 `kxed::` 根下），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+`kxed::prelude` 导出 `TaskCtx`、`MapCtx`、`ReduceCtx`（Task handler 上下文）、`DispatchError`、`PushError` 与 `EmitDurableError`，并匿名引入从上下文发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents`、`AppCtxPush`）与失败分类 trait `CallFailure`，具名路径仍在 `kxed::` 根下；`FailureClass` 与 `CallRetry` 只在根路径，不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
 ## 8. 官方 integration plugin
 
