@@ -23,45 +23,40 @@ state 的返回形状按调用位置区分：handler 与实体代码里缺少 st
 
 ## 2. 声明
 
-`#[kxed::resident(...)]` 落在 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型、常量与消息分派。每种消息是一个独立类型，各写一个 `impl Handles<M>`：
+`#[resident(...)]` 落在 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型与常量。每种消息是一个独立类型，各写一个带 `#[handles]` 的 `impl Handles<M>`，宏把它登记到这个 Resident 的消息表：
 
 ```rust
-#[kxed::resident(
-    namespace = "game.room",
-    messages = [Score => u64, Snapshot => RoomSnapshot],
-    error = RoomError,
-    max_call = 4096, max_reply = 4096,
-    idle = "5m",
-)]
+#[resident(namespace = "game.room", max_call = 4096, max_reply = 4096, idle = "5m")]
 impl Resident for Room {
-    async fn activate(ctx: ResidentCtx) -> Result<Self, RoomError> { .. }
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> { .. }
 }
 
+#[handles]
 impl Handles<Score> for Room {
     type Reply = u64;
 
-    async fn handle(&mut self, Score(points): Score, ctx: &ResidentCtx) -> Result<u64, RoomError> { .. }
+    async fn handle(&mut self, Score(points): Score, ctx: &ResidentCtx) -> Result<u64, AppErr> { .. }
 }
 ```
 
-`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。
+`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。消息与 reply 需 `Serialize + DeserializeOwned`。`impl Handles<M>` 漏写 `#[handles]` 时编译报 E0271；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|
-| `messages` | 是 | `[M => Reply, ..]` 有序清单，至少一项；消息类型是不带泛型实参的路径，末段名不能重复；消息与 reply 需 `Serialize + DeserializeOwned`。旧的 `call`、`reply` 参数编译失败 |
-| `error` | 是 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone` |
-| `max_call`、`max_reply` | 是 | 编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（kind、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
+| `max_call`、`max_reply` | 是 | 编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（键、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
+| `error` | 否 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone`；省略时是 `AppErr`，调用方在 `ResidentCallError::Business` 里拿到 handler 返回的 `AppErr` |
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
 | `namespace` | 否 | 默认取类型路径最后一段的名字（`game::Room` 与 `Room` 都得到 `"Room"`，raw identifier 去掉 `r#`）；类型带泛型实参、不是普通路径或名字含非 ASCII 字符时编译期报错，必须显式写 `namespace` |
 | `version` | 否 | 默认 `1`，从 1 起算，`0` 编译期报错；owner 侧版本不匹配时调用方收到 `NotRegistered` |
-| `kind` | 否 | 默认由 `NAMESPACE` 派生；显式写 `kind = N` 且 `N <= 31`（Fabric 保留段）时编译期报错 |
 
-`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是默认 `KIND` 的唯一派生来源（`kxed_core::kind_of(NAMESPACE, KIND_RESERVED)`）。因此把类型移到另一个 module 不会改变 wire kind，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`KIND` 重复、`NAMESPACE` 重复、`KIND <= kxed_fabric::KIND_RESERVED`、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。两个不同 namespace 的派生 `KIND` 碰撞时显式指定其中一个 `kind`。wire 枚举按 `messages` 的声明顺序编码，帧格式、kind 与上限不随消息数变化；两端消息清单不一致时调用返回 `ResidentCallError::Codec`。宏另把有序的 `messages=[A=>R1,..];error=E;` 算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，调整顺序、增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
+`#[handles]` 可写 `message = "Name"` 固定消息名，缺省取消息类型名的最后一段。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败。
+
+`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAMESPACE` 重复、两条声明的键相同、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化；两端消息集合不一致时调用返回 `ResidentCallError::Codec`。宏另把 `error` 类型与每种消息的消息类型、reply 类型算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
 
 直接依赖 `kxed-resident` 的 consumer 手写全部常量并自行 `inventory::submit!` 一个 `ResidentDecl`；facade 宏生成同一份声明。
 
-可运行的完整声明见 [`examples/full-backend/src/rooms/mod.rs`](../examples/full-backend/src/rooms/mod.rs) 与 [`rooms/ledger.rs`](../examples/full-backend/src/rooms/ledger.rs)：`GameRoom` 覆盖 `activate` 重建、`handle` 串行调用、`tick = "1s"` 周期封盘、`TaskAffinity` 把结算 Task 送回同一进程，以及重复回执的幂等判定。运行方式与逐条说明见 [`examples/full-backend/README.md`](../examples/full-backend/README.md) 的「游戏房间」一节。
+可运行的完整声明见 [`examples/full-backend/src/rooms/mod.rs`](../examples/full-backend/src/rooms/mod.rs) 与 [`examples/full-backend/src/rooms/ledger.rs`](../examples/full-backend/src/rooms/ledger.rs)：`GameRoom` 覆盖 `activate` 重建、`handle` 串行调用、`tick = "1s"` 周期封盘、`TaskAffinity` 把结算 Task 送回同一进程，以及重复回执的幂等判定。运行方式与逐条说明见 [`examples/full-backend/README.md`](../examples/full-backend/README.md) 的「游戏房间」一节。
 
 ## 3. 生命周期
 
