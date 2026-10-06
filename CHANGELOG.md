@@ -346,6 +346,7 @@
 - advisory 门禁去掉 `RUSTSEC-2026-0235` 的 ignore 与 `rkyv@0.7.46` reachability 检查：rust_decimal 1.43 不再声明 rkyv 0.7 optional 依赖，`rkyv 0.7.46` 已离开根锁与 fuzz 锁，根锁、fuzz 锁与 third_party 补丁都不带 ignore 审计。
 - Task MySQL 存储：接纳、开始检查点与结算合进 group commit，每批一次提交与一次 redo fsync。并发批次数为 `max_connections` 的一半（至少 1），领取不入组；批次按锁序执行，遇数据库错误（含死锁 1213 与锁等待超时）整批回滚后其余项逐项重做，出错项返回逐项提交时的错误，提交结果未知时不重做。自建池上每项、提交与重做各受 `connect_timeout` 加 5s 约束。MySQL 上接纳不再占用 `max_connections - 1` 的接纳许可，调用方放弃结算不截断已开始的批次。PostgreSQL、TiDB 与应用传入的连接池行为不变。
 - benchmark：`kxed-event-orchestrator` 新增 `KXED_EVENT_BENCH_NODES` 与 `KXED_EVENT_BENCH_REPS`；`kxed-dispatch-orchestrator --local-breakdown` 按 Tokio、postcard 往返、完整 dispatch 与 `u64` 参数 dispatch 拆分本机轻量调用的每次调用 App CPU。
+- 依赖：根 `Cargo.toml` 新增 `[workspace.dependencies]`，登记全部内部可发布 crate（`version` 加 `path`）与至少两个成员共用的外部依赖（版本取 `Cargo.lock` 解析版本，一律 `default-features = false`，features 取各成员交集）；成员改为 `workspace = true`，自行追加 features、`optional` 与 `default-features = true`，`manifest-check` 随之生效。解析图、`Cargo.lock` 与 `fuzz/Cargo.lock` 不变。getrandom、hmac、sha1、sha2、socket2 与 tungstenite 在成员间解析到两个不兼容大版本，暂不收录。
 
 ### 修复
 
