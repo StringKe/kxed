@@ -38,8 +38,13 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | `compression` | 业务路由的响应压缩（gzip、br、zstd），`server.http.compression.*` |
 | `static-files` | 静态目录挂载，`static_files.mounts[]` |
 | `multipart` | `kxed::extract::Multipart` 与 `MultipartError` |
-| `otel` | 经 OTLP/HTTP 导出 traces 与两项 HTTP 指标，`telemetry.*` |
+| `validate` | `kxed::extract::Valid<Json<T>>` 等声明式校验与 `kxed::garde`；`#[derive(garde::Validate)]` 需要应用直接依赖同版本 `garde` |
+| `otel` | 经 OTLP/HTTP 导出 traces、两项 HTTP 指标与可选 logs，`telemetry.*`；Event、Resident、Task 跨进程沿用同一个 trace |
 | `testing` | `kxed::testing::{PluginHarness, TestApp, TestWs}` 与 `kxed::testing::reqwest` |
+
+`kxed::sse::Sse::new(&ctx, stream)` 返回 SSE 响应，默认 15s keep-alive；停机进入 drain 时先发带 `retry` 的 `event: kxed.drain` 再正常结束。`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，客户端读得慢时丢帧并计 `kxed_http_sse_dropped_total`。
+
+`AppCtxDurableEvents`（prelude 已引入）的 `emit_durable(event)` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，`emit_durable_in(&txn, event)` 在 SQL Task 存储的调用方事务里接纳；普通 `emit` 不执行 durable 订阅者。
 
 multipart 的 handler 参数写 `kxed::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
 

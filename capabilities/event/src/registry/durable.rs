@@ -44,7 +44,7 @@ pub fn has_durable_subscribers() -> bool {
     !BY_HANDLER.is_empty()
 }
 
-pub(super) fn validate_unique<'a>(handlers: &[&'a EventOn]) -> PluginResult {
+pub(super) fn validate_unique(handlers: &[&EventOn]) -> PluginResult {
     let mut seen = HashMap::new();
     for handler in durable(handlers.iter().copied()) {
         if let Some(first) = seen.insert(handler.handler, handler.identity) {

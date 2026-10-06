@@ -6,6 +6,12 @@
 
 ### 破坏性变化
 
+- facade feature `session-memory` 改名为 `session`；`auth-session`、`session-redis` 与 `livecell-fly` 都隐含 `session`。迁移：Cargo.toml 里把 `session-memory` 换成 `session`。
+- 默认 assembly 下注册了 SecurityPlugin、业务端口绑定在回环之外且 `security.trusted_proxy.policy` 仍是 `unset` 时启动失败，错误写明键名与 `peer`、`forwarded_headers` 两种选法。迁移：直连部署设 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时设 `forwarded_headers`。
+- `HttpDrainSignal` 改在 Transport 的 drain 切片开始时取消（原为 begin_drain），其余 plugin 在 begin_drain 里送出的最后几帧仍能经 SSE 与长轮询到达客户端。drain 开始时公网 HTTP 连接即收口：HTTP/2 发 GOAWAY，HTTP/1 不再 keep-alive。
+- `server.http.grpc.streaming = true` 时流式 gRPC 请求不再受累计 `max_body_bytes` 约束，改为按 5 字节帧头逐条检查 `max_message_bytes`，超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED）。
+- `kxed_build_info` 新增 label `panic="abort|unwind"`，就绪日志 `kxed ready` 带同名字段。
+- `#[on(E, durable)]` 订阅者不再随普通 `emit` 执行；`kxed_event::EventService::accept` 之外新增 `accept_traced`，fanout 不为 durable 订阅者建队列。
 - Fabric 未 ack 的 `tell(Dest::User)` 在没有 canonical route 的收敛扇出中，任一候选接纳即返回 `Ok`，全部失败才返回错误；同一 uid 扇出被抑制且没有否定确认时返回 `Busy`（原为 `NoRoute`），有成员却没有可投递候选时也返回 `Busy`。
 - `LivecellLimits::max_upload_bytes` 默认由 32 MiB 改为 2 MiB，与 `server.http.max_body_bytes` 默认一致；`server.http.max_body_bytes` 小于 Livecell 上传上限时启动失败，错误只写两个键名。
 - `TaskStoreError::Overloaded` 的 HTTP code 由 `task_storage_unavailable` 改为 `task_storage_overloaded`，仍是 503。
@@ -149,6 +155,11 @@
 - Fly 新增 `i18n` 模块与 `fly-*` 内置文案（en、zh-CN），页面在 mount 时记下协商出的 locale，按它渲染按钮、页头、通知，以及空态、无权、请求无效与加载失败各自的文案。`Panel` 新增 `locales`、`catalog(locale, ftl)`、`supported_locales` 与 `build_catalog`，产出的目录交给 `LivecellPlugin::catalog`；声明的语言既无内置目录也无应用 FTL 时返回 `I18nError::MissingCatalog`。`AccountError::message_key` 给出账户错误的 `fly-account-*` key，宿主按请求的 locale 取文案。
 - SDUI `FormState::submit_localized` 与 `Validator::run_localized` 按传入的 locale 生成校验失败文案；Fly 的新建、编辑与 Resource 动作提交改用 mount 时协商出的 locale，zh-CN 页面上的字段错误是中文。
 
+- 持久 Event：`AppCtxDurableEvents::emit_durable(event)` 与 `emit_durable_in(&connection, event)`（prelude 已引入）为每个 `#[on(E, durable)]` 订阅者接纳一条 identity 为 `kxed.event.durable` 的持久 NormalTask，幂等键是 `blake3(event_id + handler)`；handler 返回 `Err` 按指数退避重试，handler 已改名删除或版本不符时不重试并进入死信。显式内存 Task 模式返回 `EmitDurableError::DurableStorageRequired`，不能加入调用方事务的存储（Redis 或 `App::task_store` 注入）在 `emit_durable_in` 返回 `TransactionUnsupported`。普通 `emit` 遇到只有 durable 订阅者的事件计 `kxed_event_durable_skipped_total{identity}`。
+- `kxed::sse`：`Sse::new(&ctx, stream)` 默认 15s keep-alive，drain 时发 `retry` 与 `event: kxed.drain` 后正常结束，停机不记退出错误；`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，缓冲满时丢帧计 `kxed_http_sse_dropped_total`。
+- 流式 gRPC 停机：drain 切片快到期仍未结束的流以 `grpc-status: 1`（CANCELLED）收尾并计 `kxed_http_grpc_stream_drain_cancel_total`，不记退出错误。准入层的 handler poll 计入 `kxed_handler_slow_polls_total{surface="http"}`。
+- OTel：`otel` 构建安装跨进程 trace 钩子，HTTP 入站 span 即当前上下文；Event 跨进程帧、Resident ask 与 notify 携带 trace，对端在 `event.handle`、`resident.handle` span 里执行。新增 `telemetry.logs.enabled`（默认 false）与 `telemetry.logs.level`（默认 info，取 trace、debug、info、warn、error，非法值启动失败），经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest、tower 自身的日志不导出。
+- facade feature：`session-sqlite`、`session-postgres`、`session-mysql`（`SqlSessionStore`）、`cluster-backends`（编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端）、`templates` 与 `templates-autoreload`（`kxed::plugins::templates`）、`livecell-object-store`（`ObjectStoreUploads`、`S3UploadSettings`）。`kxed::plugins` 新增 `SessionBackendKind`、`CacheBackendKind`、`RateLimitBackendKind` 与 Livecell 的 i18n 名字。
 - Task：执行端建 `task.run` span，以提交时的 trace 上下文为父节点并关联本次领取的 `task.claim` span；持久记录与远端执行帧都携带该上下文。
 - Task：`TaskPlugin` 启动时做一次 identity 普查，没有声明或别名认领的未结束记录逐组写 warn，条数写入 gauge `kxed_task_unregistered_identity_records`，不拒绝启动。
 - Task：`kxed-task` 的 `storage-sql` feature 在编译期引用 `sqlx-core` 补丁副本的标记常量，根 `[patch.crates-io]` 漏掉 sqlx-core 时编译失败。
@@ -317,6 +328,7 @@
 ### 修复
 
 - Fly SeaORM 写事务的 COMMIT 遇数据库明确回滚（SQLSTATE `40001`、`40P01`，MySQL 1213，TiDB 9007、8022）时返回 `ResourceErrorKind::Conflict`（「The save conflicted with another change. Try again.」），新建页保留表单；其余非 SQL 错误仍是 `Unconfirmed`。`kxed-livecell-fly` 的 `seaorm` feature 直接依赖 `sqlx-core` 并在编译期引用补丁标记，根 `[patch.crates-io]` 漏掉 sqlx-core 时编译失败。
+- Presence 快照同步失败的 warn 改为如实描述重试节奏：`retrying with per-peer backoff capped at 5s`。
 - Session Redis 后端的 create 只发一次 `SET NX`：已写入但回复丢失的命令被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；断连现在按后端不可用返回。
 - Auth SQL 存储的连接层复查与 SeaORM plugin 用同一 `ErrorCause` 判定，PostgreSQL `57P01` 等服务端断开的错误码也交探测连接复查；`kxed-plugin-auth` 的 SQL feature 改为依赖 `kxed-plugin-seaorm` 的同名 driver feature。
 - `kxed-plugin-seaorm` 不带 driver feature 时编译失败。

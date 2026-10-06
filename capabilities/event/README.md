@@ -60,7 +60,9 @@ async fn count_audit(_event: AuditEvent, ctx: AppCtx) {
 
 发布从 `AppCtx` 发起：`ctx.emit(event)`（`AppCtxEvents`），返回 `Result<(), Reject>`；`AppState` 里没有 `EventService`、启动屏障之前或 drain 之后返回 `Reject::Closed`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
 
-`#[on(T)]` 在每个进程各执行一次：emit 所在进程本机派发，其余进程经 `KIND_EVENT` 收到后再派发，N 个进程就有 N 次副作用。`#[on(T, once)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同。某个事件只有 `once` handler 时，emit 不发跨进程帧。`once` 与 Event 的其余部分一样是 at-most-once：emit 所在进程在派发前崩溃或订阅者队列已满，这次副作用就丢失；必须执行的业务由 emit 方直接提交 Task。生成的 `EventOn` 用 `delivery: OnDelivery::{EachProcess, Once}` 区分两者。
+`#[on(T)]` 在每个进程各执行一次：emit 所在进程本机派发，其余进程经 `KIND_EVENT` 收到后再派发，N 个进程就有 N 次副作用。`#[on(T, once)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同。某个事件只有 `once` handler 时，emit 不发跨进程帧。`once` 与 Event 的其余部分一样是 at-most-once：emit 所在进程在派发前崩溃或订阅者队列已满，这次副作用就丢失；必须执行的业务由 emit 方直接提交 Task。生成的 `EventOn` 用 `delivery: OnDelivery::{EachProcess, Once, Durable}` 区分三者。
+
+`#[on(T, durable)]` 不进进程内队列：facade 的 `emit_durable` 为每个 durable 订阅者接纳一条持久 Task，执行时按 handler 名经 `durable_handler` 找回订阅者，因此 handler 名在整个 binary 内必须唯一，启动校验重名。普通 `emit` 遇到只有 durable 订阅者的 identity 时不执行它们，计 `kxed_event_durable_skipped_total{identity}` 并按 identity 限频 warn。跨进程帧携带 emit 方的 trace 上下文，handler 在以它为父节点的 `event.handle` span 里执行。
 
 `#[on]` handler 的参数是事件本身，可选第二个参数 `AppCtx`。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，不需要进程级 static。
 
