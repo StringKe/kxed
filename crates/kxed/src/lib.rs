@@ -164,9 +164,6 @@ pub use kxed_resident::{
 };
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};
-/// `#[task]` 省略 `max_input`、`max_result` 时展开成 `<kxed>::DEFAULT_TASK_*_BYTES`；公开路径是 `kxed::limits`。
-#[doc(hidden)]
-pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
 pub use kxed_task::storage as task_storage;
 pub use kxed_task::{
     task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
@@ -180,6 +177,9 @@ pub use kxed_task::{
     TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
     TaskStatusError, TaskSubmitError, Tasks,
 };
+/// `#[task]` 省略 `max_input`、`max_result` 时展开成 `<kxed>::DEFAULT_TASK_*_BYTES`；公开路径是 `kxed::limits`。
+#[doc(hidden)]
+pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
 #[cfg(test)]
 use plugin::Plugin;
 #[cfg(test)]
