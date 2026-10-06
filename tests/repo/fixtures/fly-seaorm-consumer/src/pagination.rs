@@ -15,8 +15,8 @@ pub async fn verify(
     assert_eq!(first.total(), None);
     assert_eq!(first.records().len(), 1);
     let rendered = runtime.mount(path, None, viewer.clone()).await.unwrap();
-    assert!(rendered.html.as_str().contains(labels[0]));
-    assert!(!rendered.html.as_str().contains(labels[1]));
+    assert!(rendered.html.to_string().contains(labels[0]));
+    assert!(!rendered.html.to_string().contains(labels[1]));
     query.set_cursor(first.cursors().unwrap().next().map(str::to_string));
     let url = TableUrl::new(ResourceRoutes::new(path).key());
     let encoded = url.encode("", &query, &defaults);
@@ -24,8 +24,8 @@ pub async fn verify(
         .mount(path, Some(&encoded), viewer.clone())
         .await
         .unwrap();
-    assert!(!next.html.as_str().contains(labels[0]));
-    assert!(next.html.as_str().contains(labels[1]));
+    assert!(!next.html.to_string().contains(labels[0]));
+    assert!(next.html.to_string().contains(labels[1]));
     let second = records.load(&query).await.unwrap();
     assert!(!second.cursors().unwrap().has_next());
     query.set_cursor(second.cursors().unwrap().previous().map(str::to_string));
@@ -34,6 +34,6 @@ pub async fn verify(
         .mount(path, Some(&encoded), viewer.clone())
         .await
         .unwrap();
-    assert!(previous.html.as_str().contains(labels[0]));
-    assert!(!previous.html.as_str().contains(labels[1]));
+    assert!(previous.html.to_string().contains(labels[0]));
+    assert!(!previous.html.to_string().contains(labels[1]));
 }

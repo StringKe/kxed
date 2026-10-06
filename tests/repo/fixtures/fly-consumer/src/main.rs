@@ -109,13 +109,13 @@ async fn main() {
         .mount("/catalog", None, Viewer::anonymous())
         .await
         .expect("list mount");
-    assert!(list.html.as_str().contains("Published package"));
-    assert!(list.html.as_str().contains("/catalog/7"));
+    assert!(list.html.to_string().contains("Published package"));
+    assert!(list.html.to_string().contains("/catalog/7"));
     let view = runtime
         .mount(&Catalog::routes().view("7"), None, Viewer::anonymous())
         .await
         .expect("view mount");
-    assert!(view.html.as_str().contains("Published package"));
+    assert!(view.html.to_string().contains("Published package"));
     assert!(view.assets.file("assets/resource.css").is_some());
     println!("PASS: independent Fly package mounted service-backed list and detail pages");
 }

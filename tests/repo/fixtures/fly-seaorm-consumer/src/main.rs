@@ -99,9 +99,9 @@ async fn main() {
     assert_eq!(record.tenant, "alpha");
     assert!(store.find(&beta, id.0).await.is_err());
     let listed = runtime.mount("/notes", None, alpha.clone()).await.unwrap();
-    assert!(listed.html.as_str().contains("Updated"));
+    assert!(listed.html.to_string().contains("Updated"));
     let foreign = runtime.mount("/notes", None, beta).await.unwrap();
-    assert!(!foreign.html.as_str().contains("Updated"));
+    assert!(!foreign.html.to_string().contains("Updated"));
     store
         .create(&alpha, &json!({"title":"Next note"}))
         .await

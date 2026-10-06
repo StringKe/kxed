@@ -3,10 +3,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use bytes::Bytes;
-use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild,  PluginRun, PluginResult, PluginStop,
-    PluginRun,
-};
+use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
 use kxed_core::{AppCtx, AppErr, RequestContext, Uid, Ws, WsRoutes, RESERVED_HTTP_PATHS};
 use std::sync::{Arc, Mutex};
 

@@ -131,9 +131,9 @@ pub async fn verify(
     let listed = runtime.mount(&base, None, viewer.clone()).await.unwrap();
     assert!(listed
         .html
-        .as_str()
+        .to_string()
         .contains(&format!("{base}/{comment}/edit")));
-    assert!(listed.html.as_str().contains("Related"));
+    assert!(listed.html.to_string().contains("Related"));
     let next = relation
         .create(&viewer, owner, &json!({"text":"Next comment"}))
         .await
@@ -199,6 +199,6 @@ pub async fn verify(
         .unwrap();
     assert!(!foreign
         .html
-        .as_str()
+        .to_string()
         .contains("Saved through relation page"));
 }

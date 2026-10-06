@@ -11,14 +11,15 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn verify_redis() -> Result<(), Box<dyn std::error::Error>> {
     let repository = ConfigLoader::testing().load()?;
-    assert_section(repository.section::<RedisConfig>(), "redis");
+    assert!(!repository.section::<RedisConfig>()?.is_configured());
 
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;
     manager.register(RedisPlugin::new())?;
-    assert_start_failure(manager.boot().await, "kxed_plugin_redis");
+    manager.boot().await?;
     assert!(!manager.app_state().contains::<RedisPool>());
-    assert!(!manager.readiness().is_ready());
+    assert!(manager.readiness().is_ready());
+    manager.shutdown().await?;
     Ok(())
 }
 

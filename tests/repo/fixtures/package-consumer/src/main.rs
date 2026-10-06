@@ -31,7 +31,7 @@ async fn main() -> kxed::Result<()> {
         .await?;
     assert_ne!(running.http_addr().port(), 0);
     assert!(running.plugin_statuses().iter().all(|status| status.ready));
-    running.state::<TaskService>().expect("TaskService");
+    running.state::<kxed::TaskService>().expect("TaskService");
     running.shutdown().await?;
     println!("PASS: packaged kxed default assembly lifecycle");
     Ok(())
