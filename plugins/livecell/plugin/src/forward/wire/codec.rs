@@ -56,29 +56,35 @@ pub(crate) fn effect_from_value(
     })
 }
 
-/// 按描述符在接收节点重建 engine 的 Assets。浏览器按 key 去重已应用的资产，
-/// 重建必须复现与发送侧逐字节相同的 source key，否则同一 script 会被二次执行；
-/// File 源的内容由本机注册表与编译期资产表按内容哈希取出，两处都没有的资产只能丢弃。
+/// 资产描述符与本机注册表对不上：整帧拒绝，不投递一份 key 与内容不一致的资产。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ForeignAsset;
+
+/// 按描述符在接收节点重建 engine 的 Assets。源只取本机注册表与编译期资产表里的 `'static` 值，
+/// 对端送来的字符串只用于比对：key 必须与本机源的 key 逐字节相同，否则浏览器按 key 去重会失效；
+/// remote URL 必须是本机认得的，未登记的整帧拒绝。File 的哈希本机没有时只丢弃这一项并计数。
 pub(crate) fn assets_from_descriptors(
     runtime: &kxed_livecell::LivecellRuntime,
     descriptors: &[kxed_livecell::AssetDescriptor],
     metrics: &LivecellMetrics,
-) -> kxed_livecell::Assets {
+) -> Result<kxed_livecell::Assets, ForeignAsset> {
     use kxed_livecell::{AssetDescriptor, Script, Style};
     let mut assets = kxed_livecell::Assets::default();
     for descriptor in descriptors {
         match descriptor {
-            AssetDescriptor::Style { key, source } => match rebuild_source(runtime, key, source) {
-                Some(source) => assets = assets.styles([Style { source }]),
-                None => report_dropped(key, source, metrics),
-            },
+            AssetDescriptor::Style { key, source } => {
+                match rebuild_source(runtime, "style", key, source)? {
+                    Some(source) => assets = assets.styles([Style { source }]),
+                    None => report_dropped(key, source, metrics),
+                }
+            }
             AssetDescriptor::Script {
                 key,
                 source,
                 defer,
                 module,
                 order,
-            } => match rebuild_source(runtime, key, source) {
+            } => match rebuild_source(runtime, "script", key, source)? {
                 Some(source) => {
                     assets = assets.scripts([Script {
                         source,
@@ -91,7 +97,7 @@ pub(crate) fn assets_from_descriptors(
             },
         }
     }
-    assets
+    Ok(assets)
 }
 
 /// 丢弃是静默的功能降级：morph 照常投递，页面却少了它依赖的样式或脚本。
@@ -114,38 +120,36 @@ fn report_dropped(
     );
 }
 
+/// `Ok(None)` 是本机没有这份 File 内容；描述符 key 是 `<kind>:<源 key>`，源 key 必须等于本机源的 key。
 fn rebuild_source(
     runtime: &kxed_livecell::LivecellRuntime,
+    kind: &str,
     key: &str,
     source: &kxed_livecell::AssetDescriptorSource,
-) -> Option<kxed_livecell::AssetSource> {
+) -> Result<Option<kxed_livecell::AssetSource>, ForeignAsset> {
     use kxed_livecell::{AssetDescriptorSource, AssetSource};
-    match source {
+    let source_key = key
+        .strip_prefix(kind)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .ok_or(ForeignAsset)?;
+    let local = match source {
         AssetDescriptorSource::File { url } => {
-            let request_path = url.strip_prefix("assets/").unwrap_or(url);
-            let content = runtime.asset(request_path)?;
-            // logical_path 从描述符 key 还原（file:{path}:{hash}），保证重建的
-            // source key 与发送侧完全一致；同值字符串经 intern 只泄漏一次。
-            let file_key = key.split_once(':').map(|(_, rest)| rest)?;
-            let (path, _) = file_key.strip_prefix("file:")?.rsplit_once(':')?;
-            Some(AssetSource::File {
-                logical_path: intern_string(path),
-                content,
-            })
+            let request_path = url.strip_prefix("assets/").ok_or(ForeignAsset)?;
+            let Some(local) = runtime.registered_file(request_path) else {
+                // key 仍须是 file 形状，否则一条未知哈希就能夹带任意 key 进日志与计数。
+                return match source_key.starts_with("file:") {
+                    true => Ok(None),
+                    false => Err(ForeignAsset),
+                };
+            };
+            local
         }
-        AssetDescriptorSource::Remote { url } => Some(AssetSource::Remote(intern_string(url))),
+        AssetDescriptorSource::Remote { url } => {
+            AssetSource::Remote(runtime.registered_remote(url).ok_or(ForeignAsset)?)
+        }
+    };
+    if local.key() != source_key {
+        return Err(ForeignAsset);
     }
-}
-
-fn intern_string(value: &str) -> &'static str {
-    use std::collections::HashMap;
-    use std::sync::{Mutex, OnceLock};
-    static INTERNED: OnceLock<Mutex<HashMap<Box<str>, &'static str>>> = OnceLock::new();
-    let interned = INTERNED.get_or_init(|| Mutex::new(HashMap::new()));
-    let mut guard = interned.lock().expect("Livecell asset string interner");
-    guard.get(value).copied().unwrap_or_else(|| {
-        let leaked: &'static str = Box::leak(value.to_string().into_boxed_str());
-        guard.insert(Box::from(value), leaked);
-        leaked
-    })
+    Ok(Some(local))
 }

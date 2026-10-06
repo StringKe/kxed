@@ -12,14 +12,14 @@ use tokio::sync::watch;
 const PEERS: u128 = 9;
 
 /// 本机是 0 号，1..=9 号是 peer；`refuse` 号 peer 的 tell 被拒。
-struct Recorder {
+pub(super) struct Recorder {
     refuse: Option<OwnerId>,
     told: Mutex<Vec<(OwnerId, Bytes)>>,
     membership: watch::Sender<u64>,
 }
 
 impl Recorder {
-    fn new(refuse: Option<OwnerId>) -> Self {
+    pub(super) fn new(refuse: Option<OwnerId>) -> Self {
         Self {
             refuse,
             told: Mutex::new(Vec::new()),

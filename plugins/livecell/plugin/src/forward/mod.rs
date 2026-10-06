@@ -222,6 +222,10 @@ impl LivecellForward {
         self.mesh.tell(peer, metadata, payload).is_ok()
     }
 
+    pub(crate) fn mesh(&self) -> &dyn LivecellMesh {
+        self.mesh.as_ref()
+    }
+
     pub(crate) fn owner_live(&self, owner: OwnerId) -> bool {
         self.mesh.live_owners().contains(&owner)
     }

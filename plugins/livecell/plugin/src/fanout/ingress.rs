@@ -1,10 +1,11 @@
 //! 入站 Relay 的受管泵：帧从 tell 入口进有界队列，泵在 TaskGroup 里以
 //! max_inflight 为并发上限消费，进程 shutdown 能把它一并收走。
 
+use super::admit::{admit_relay, admit_source};
 use super::{seq_key, target_label, RELAY_INGRESS};
 use crate::forward::{
-    assets_from_descriptors, effect_from_value, LcRelay, LcRelayBody, LcRelayTarget, LcReply,
-    LivecellForward, SeqVerdict,
+    assets_from_descriptors, LcRelay, LcRelayBody, LcRelayTarget, LcReply, LivecellForward,
+    SeqVerdict,
 };
 use crate::mesh::OwnerId;
 use futures_util::stream::FuturesUnordered;
@@ -37,7 +38,7 @@ pub(crate) fn spawn_relay_ingress(ctx: &PluginRun, forward: Arc<LivecellForward>
     })
 }
 
-async fn deliver_relayed(
+pub(super) async fn deliver_relayed(
     forward: Arc<LivecellForward>,
     order: Arc<tokio::sync::Mutex<()>>,
     source: OwnerId,
@@ -45,6 +46,18 @@ async fn deliver_relayed(
     body: LcRelayBody,
 ) {
     let metrics = forward.metrics();
+    if admit_source(forward.mesh(), source).is_err() {
+        let label = match &body {
+            LcRelayBody::Retire { .. } => "retire",
+            _ => "topic",
+        };
+        return refuse(
+            &forward,
+            label,
+            source,
+            "relay source is not a live cluster peer",
+        );
+    }
     if let LcRelayBody::Retire { page, session } = &body {
         // touch_connection 只在 page 登记于该 session 时成功：token 可被旁人看到，
         // session cookie 不能，伪造的作废因此摘不掉别人的页面。
@@ -58,7 +71,7 @@ async fn deliver_relayed(
         metrics.record_relay("retire", "delivered");
         return;
     }
-    let relay = match reassemble_relay(&forward, source, body).await {
+    let mut relay = match reassemble_relay(&forward, source, body).await {
         Ok(relay) => relay,
         Err(()) => {
             metrics.record_relay("topic", "rejected");
@@ -66,12 +79,18 @@ async fn deliver_relayed(
         }
     };
     let label = target_label(&relay.target);
-    let Ok(effect) = effect_from_value(relay.delivery.effect) else {
-        metrics.record_relay(label, "rejected");
-        return;
+    let runtime = forward.runtime();
+    let Ok(effect) = admit_relay(forward.mesh(), &runtime, source, &mut relay) else {
+        return refuse(&forward, label, source, "relayed effect is not admissible");
     };
-    let runtime = forward.runtime().clone();
-    let assets = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics);
+    let Ok(assets) = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics) else {
+        return refuse(
+            &forward,
+            label,
+            source,
+            "relayed asset does not match the local registry",
+        );
+    };
     // 拉取并发、序号判定与投递串行：大载荷拉取中的旧帧晚于新帧完成时放弃，
     // 不能覆盖新 DOM；缺口证明中间有帧被丢弃，先补 lagged 让浏览器重取状态。
     let _ordered = order.lock().await;
@@ -94,6 +113,7 @@ async fn deliver_relayed(
                     target: selector,
                     html,
                 } => {
+                    // 已经过 admit：来源是存活成员，大小在本机限额内；HTML 正文按集群成员信任边界原样投递。
                     let html = Html::dangerously_from_raw(html).with_assets(&assets);
                     runtime.realtime(&topic, selector, html).await
                 }
@@ -105,6 +125,13 @@ async fn deliver_relayed(
     match delivery.await {
         Ok(_) => metrics.record_relay(label, "delivered"),
         Err(_) => metrics.record_relay(label, "rejected"),
+    }
+}
+
+fn refuse(forward: &LivecellForward, label: &'static str, source: OwnerId, reason: &'static str) {
+    forward.metrics().record_relay(label, "rejected");
+    if let Some(suppressed) = forward.relay_warnings().admit() {
+        tracing::warn!(target: "kxed::livecell", %source, suppressed, reason, "livecell relay frame rejected");
     }
 }
 
