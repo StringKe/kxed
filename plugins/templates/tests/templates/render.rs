@@ -52,6 +52,22 @@ async fn with_env_registers_filters_and_globals() {
 }
 
 #[tokio::test]
+async fn without_autoreload_compiled_templates_are_kept() {
+    let fixture = Fixture::new(&[("page.html", "v1")]);
+    let mut running = fixture
+        .harness()
+        .plugin(TemplatesPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let templates = running.require_state::<Templates>().unwrap();
+    assert_eq!(templates.render("page.html", ()).unwrap().0, "v1");
+    fixture.write("page.html", "v2");
+    assert_eq!(templates.render("page.html", ()).unwrap().0, "v1");
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn names_outside_the_directory_are_not_loaded() {
     let fixture = Fixture::new(&[("page.html", "inside")]);
     std::fs::write(fixture.root.path().join("secret.html"), "outside").unwrap();

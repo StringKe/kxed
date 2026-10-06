@@ -126,10 +126,10 @@ async fn a_later_start_failure_rolls_back_the_started_plugin() {
         error.to_string().contains("dependent startup failed"),
         "{error}"
     );
-    let rounds = seen.lock().unwrap().clone();
     assert_eq!(
-        rounds[0], "start:ok",
-        "templates were provided before the failure"
+        *seen.lock().unwrap(),
+        ["start:ok", "begin_drain:ok", "drain:ok"],
+        "rollback runs the shared exit path while templates stay renderable"
     );
 }
 

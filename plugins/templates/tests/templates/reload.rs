@@ -35,19 +35,3 @@ async fn autoreload_picks_up_edited_and_new_templates() {
     assert_eq!(templates.render("added.html", ()).unwrap().0, "v2!");
     running.shutdown().await.unwrap();
 }
-
-#[tokio::test]
-async fn without_autoreload_compiled_templates_are_kept() {
-    let fixture = Fixture::new(&[("page.html", "v1")]);
-    let mut running = fixture
-        .harness()
-        .plugin(TemplatesPlugin::new())
-        .boot()
-        .await
-        .unwrap();
-    let templates = running.require_state::<Templates>().unwrap();
-    assert_eq!(templates.render("page.html", ()).unwrap().0, "v1");
-    fixture.write("page.html", "v2");
-    assert_eq!(templates.render("page.html", ()).unwrap().0, "v1");
-    running.shutdown().await.unwrap();
-}
