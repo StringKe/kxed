@@ -3,6 +3,7 @@
 //! 只能经 crate 私有路径到达的解码入口在各 crate 的 `fuzz` feature 下（`fuzz_entry`），其余直接用公开 API。
 
 pub mod edge;
+pub mod session;
 pub mod text;
 pub mod wire;
 
@@ -22,6 +23,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("fabric_handshake", kxed_fabric::fuzz_entry::handshake),
     ("fabric_hello", kxed_fabric::fuzz_entry::hello),
     ("fabric_record", kxed_fabric::fuzz_entry::record),
+    (
+        "fly_account_form",
+        kxed_plugin_livecell::fuzz_entry::account_form,
+    ),
     ("forwarded_headers", edge::forwarded_headers),
     ("http_headers", edge::http_headers),
     ("livecell_client_message", wire::livecell_client_message),
@@ -31,12 +36,17 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ),
     ("livecell_locale", text::livecell_locale),
     (
+        "livecell_relay_markup",
+        kxed_plugin_livecell::fuzz_entry::relay_markup,
+    ),
+    (
         "livecell_upload_headers",
         kxed_plugin_livecell::fuzz_entry::upload_headers,
     ),
     ("presence_client_frame", wire::presence_client_frame),
     ("resident_wire", wire::resident_wire),
     ("sdui_query_text", text::sdui_query_text),
+    ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
     ("task_stored_record", kxed_task::fuzz_entry::stored_record),
@@ -51,5 +61,6 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(wire::seeds());
     seeds.extend(text::seeds());
     seeds.extend(edge::seeds());
+    seeds.extend(session::seeds());
     seeds
 }

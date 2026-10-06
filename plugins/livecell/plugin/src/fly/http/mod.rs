@@ -1,5 +1,5 @@
 mod actions;
-mod forms;
+pub(crate) mod forms;
 mod pages;
 mod source;
 mod status;

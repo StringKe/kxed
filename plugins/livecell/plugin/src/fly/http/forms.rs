@@ -94,6 +94,54 @@ pub(super) async fn verify(session: &Session, fields: &Fields) -> Result<(), Fai
         .map_err(failure)
 }
 
+/// 生产提取器解码表单体：拒绝时提取器状态只能是 413、415 或 422；接受时字段校验与长度上限一致。
+#[cfg(feature = "fuzz")]
+pub(crate) fn fuzz_decode(data: &[u8]) -> bool {
+    use axum::http::{header::CONTENT_TYPE, StatusCode};
+    const LIMIT: usize = 8;
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri("/")
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(axum::body::Body::from(data.to_vec()))
+        .expect("a form request builds");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a current-thread runtime builds");
+    let fields = match runtime.block_on(PostedForm::from_request(request, &())) {
+        Ok(PostedForm(fields)) => fields,
+        Err(response) => {
+            let super::Rejected(status) = *response
+                .extensions()
+                .get::<super::Rejected>()
+                .expect("a rejected form keeps the extractor status");
+            assert!([
+                StatusCode::PAYLOAD_TOO_LARGE,
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                StatusCode::UNPROCESSABLE_ENTITY,
+            ]
+            .contains(&status));
+            return false;
+        }
+    };
+    for value in [
+        &fields.username,
+        &fields.password,
+        &fields.current_password,
+        &fields.password_confirmation,
+        &fields.code,
+        &fields.display_name,
+        &fields.tenant,
+    ] {
+        let expected = value
+            .as_deref()
+            .filter(|text| !text.is_empty() && text.len() <= LIMIT);
+        assert_eq!(fields.field(value, "form", "name", LIMIT).ok(), expected);
+        assert_eq!(fields.required(value, LIMIT).ok(), expected);
+    }
+    true
+}
+
 fn failure(error: CsrfError) -> Failure {
     Failure(match error {
         CsrfError::Rejected => AccountError::Denied,

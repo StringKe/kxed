@@ -1,6 +1,6 @@
 mod audit;
 mod config;
-mod http;
+pub(crate) mod http;
 mod session;
 #[cfg(test)]
 mod tests;

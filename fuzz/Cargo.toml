@@ -14,6 +14,7 @@ fabric_frame = 70000
 fabric_record = 70000
 livecell_client_message = 70000
 resident_wire = 70000
+session_record = 20000
 task_remote_request = 70000
 task_stored_record = 70000
 tcp_length_prefix = 70000
@@ -27,14 +28,17 @@ kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
 kxed-livecell = { path = "../plugins/livecell/engine" }
 kxed-livecell-sdui = { path = "../plugins/livecell/sdui" }
 kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
-kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz"] }
+kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
+kxed-plugin-session = { path = "../plugins/session" }
 kxed-presence = { path = "../capabilities/presence" }
 kxed-resident = { path = "../capabilities/resident" }
 kxed-task = { path = "../capabilities/task", features = ["fuzz"] }
 libfuzzer-sys = "0.4.13"
 serde = "1"
-serde_json = "1"
+# session_record 断言重编码后 data 相等，浮点必须精确往返。
+serde_json = { version = "1", features = ["float_roundtrip"] }
+tokio = { version = "1", features = ["rt", "time"] }
 
 # nightly 独立 workspace，不进根 workspace 的 --locked 门禁；锁由 `cargo xtask fuzz lock` 从根锁派生。
 [workspace]
@@ -118,6 +122,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "fly_account_form"
+path = "fuzz_targets/fly_account_form.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "forwarded_headers"
 path = "fuzz_targets/forwarded_headers.rs"
 test = false
@@ -153,6 +164,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "livecell_relay_markup"
+path = "fuzz_targets/livecell_relay_markup.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "livecell_upload_headers"
 path = "fuzz_targets/livecell_upload_headers.rs"
 test = false
@@ -176,6 +194,13 @@ bench = false
 [[bin]]
 name = "sdui_query_text"
 path = "fuzz_targets/sdui_query_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "session_record"
+path = "fuzz_targets/session_record.rs"
 test = false
 doc = false
 bench = false

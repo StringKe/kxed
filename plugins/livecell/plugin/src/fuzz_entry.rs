@@ -139,6 +139,25 @@ pub fn upload_headers(data: &[u8]) -> bool {
     true
 }
 
+/// Fly 账户表单的 POST 体，经生产 `Form` 提取器解码。
+#[cfg(feature = "fly")]
+pub fn account_form(data: &[u8]) -> bool {
+    crate::fly::http::forms::fuzz_decode(data)
+}
+
+/// 组成员送来的 morph HTML。被接受的输入里所有结构都已闭合，追加的可执行标记必须仍被拒绝。
+pub fn relay_markup(data: &[u8]) -> bool {
+    let html = String::from_utf8_lossy(data);
+    if crate::fanout::check_markup(&html).is_err() {
+        return false;
+    }
+    assert!(!html.contains('\0'));
+    for tail in ["<script>", "<a onclick=x>", "<!--"] {
+        assert!(crate::fanout::check_markup(&format!("{html}{tail}")).is_err());
+    }
+    true
+}
+
 /// 合法样本，`fuzz/tests/seeds.rs` 校验后写入初始语料。
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let viewer = kxed_livecell::Viewer::authenticated("alice")
@@ -181,5 +200,14 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     ]
     .join("\n");
     seeds.push(("livecell_upload_headers", upload.into_bytes()));
+    seeds.push((
+        "livecell_relay_markup",
+        br#"<div class="row" x-on:click="open = true"><a href="/orders?page=2">Next</a><style>.row{color:red}</style></div>"#.to_vec(),
+    ));
+    #[cfg(feature = "fly")]
+    seeds.push((
+        "fly_account_form",
+        b"csrf=token&username=alice&password=secret%21".to_vec(),
+    ));
     seeds
 }
