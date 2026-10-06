@@ -11,12 +11,12 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 官方 HTTP Plugin 提供以下当前能力：
 
 - `SecurityPlugin`：body limit、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、security headers、trusted proxy policy，以及全局加按路径分档的有界 rate limit。
-- `SessionPlugin`：signed 或 private cookie，以及 memory 或 Redis store。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
+- `SessionPlugin`：signed 或 private cookie，以及进程内、Redis 或 SQL store（`session.backend` 选择进程内或 Redis，`SessionPlugin::sql` 用 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
 
-这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、CSRF token、secret manager、tenant data isolation 或集群级 edge abuse control。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、CSRF token、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
 
 ### HTTP 与 WebSocket 默认防线
 
@@ -24,17 +24,22 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 |---|---|---|---|
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | upgrade 的 `Origin` 的 host 与端口等于 `Host`（不比较 scheme），或按字节等于 `security.cors.allow_origins` 的某个非 `*` 条目；缺 `Origin` 返回 403 | 入口代理必须转发原始 `Host`；非浏览器客户端要发送同源 `Origin` |
 | CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法，按顺序取第一条成立的规则：(1) 有 `Sec-Fetch-Site`：`same-origin` 或 `none` 放行，否则 `Origin` 在 allowlist 放行，其余 403；(2) 没有 `Sec-Fetch-Site`、有 `Origin`：同源或在 allowlist 放行，其余 403；(3) 两者都没有且不带 `Cookie` 头：放行；(4) 两者都没有且带 `Cookie` 头：403。拒绝计入 `kxed_security_reject_total{reason="csrf"}`。无状态，不发 token | 同上；GET 等安全方法不能有副作用；带 cookie 的非浏览器客户端要发与 `Host` 同源的 `Origin`。不发 `Origin` 的旧浏览器提交同源表单会被拒绝 |
-| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。`SecurityPlugin::new()` 按进程计数，N 个副本时整个部署的上限是 N 倍：启动时已在集群中（配置了 `fabric.seeds`）且未设 `security.rate_limit.per_process_in_cluster = true` 时 start 失败；运行期才被加入集群的进程只写 warn，gauge `kxed_security_rate_limit_process_local_clustered` 在 `SecurityPlugin::new()` 处于集群中时为 1，承认键不清零它。`SecurityPlugin::redis()`（facade `security-redis`）把计数放进 Redis，全集群共用一个上限，忽略承认键，gauge 保持 0，Redis 不可用时返回 503 | 集群部署选 `SecurityPlugin::redis()`，或设承认键并在入口层限流 |
+| 限流 | 开 | 来源 key 默认取连接对端 IP；`security.rate_limit.routes` 按最长路径前缀叠加一档。计数后端由 `security.rate_limit.backend`（`auto`、`memory`、`redis`，默认 `auto`）选择：`auto` 在注册了 `RedisPlugin` 且 `redis.url` 非空时把计数放进 Redis，全集群共用一个上限，Redis 不可用时返回 503；否则按进程计数，N 个副本时整个部署的上限是 N 倍。进程内计数在启动时已在集群中（配置了 `fabric.seeds`）且 `fabric.allow_process_local` 没有列出 `rate_limit` 时 start 失败；运行期才被加入集群的进程只写 warn，gauge `kxed_security_rate_limit_process_local_clustered` 在进程内计数处于集群中时为 1，承认不清零它 | 集群部署设 `redis.url`，或在 `fabric.allow_process_local` 列出 `rate_limit` 并在入口层限流 |
+| 转发头 | 不信任 | `security.trusted_proxy.policy` 默认 `unset`，与 `peer` 一样只认连接对端；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`，每进程每 60 秒至多一条 warn | 业务端口绑在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败 |
+| 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
 | handler 期限（核心 `server.http.handler_timeout`） | 30s | 超时返回 504 并关闭连接，handler 可能已执行 | 无 |
 
-转发来源头只支持单层可信代理，三处共用 `kxed_core::forwarded_client` 一份解析：取 `X-Forwarded-For` 最右一项，那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造；没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或解析不出 IP 时取不到来源。三处是 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`），取不到来源时 Security 返回 503，Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端。三个键默认都是 `disabled`，只认连接对端；只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才打开。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
+转发来源头只支持单层可信代理，三处共用 `kxed_core::forwarded_client` 一份解析：取 `X-Forwarded-For` 最右一项，那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造；没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或解析不出 IP 时取不到来源。三处是 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`），取不到来源时 Security 返回 503，Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端。Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随 Security 的取值，本进程没有装载 Security 时只认连接对端，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。四处写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
 
-默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做两项检查，任一不满足启动失败：
+默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做三项检查，任一不满足启动失败：
 
 | 检查 | 失败时的错误 | 承认键 |
 |---|---|---|
 | 已注册 `SecurityPlugin` | `server.http.bind <addr> is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true` | `server.http.allow_without_security = true`，设了仍写一条 warn（target `kxed::runtime`，category `security`） |
 | 配置了 `server.management.bind` | `server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
+| 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 错误含 `security.trusted_proxy.policy` 与 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
+
+第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 
 配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
@@ -50,17 +55,19 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。
 
-UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`UdpCtx::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。
+UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。
 
 ### Livecell
 
-Livecell 页面要求的 CSP 是 `kxed_livecell::REQUIRED_CSP`：
+Livecell 页面与 Fly 账户路由的响应带 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：
 
 ```text
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-`script-src` 只需 `'self'`：vendor 的 Alpine 是 CSP 构建（3.17.4），不经 `Function` 或 `AsyncFunction` 求值字符串，页面脚本全部同源加载，首屏主题也由同源 `assets/theme.js` 写入。在 `script-src 'self'` 下，runtime、Alpine CSP 构建与 Morph 实测没有 CSP 违规。模板表达式只能用 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义，组件不拼接未转义的用户输入。
+这个 header 以「响应没有时才补」的方式下发，Security 的全站 CSP 不覆盖它，API 路由仍带全站 CSP。build 期两类页面策略都启动失败：封死 Livecell runtime 的策略；过宽的策略，即 script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`。`img-src` 的 `data:` 不算过宽。
+
+`script-src` 只需 `'self'`：vendor 的 Alpine 是 CSP 构建（3.17.4），不经 `Function` 或 `AsyncFunction` 求值字符串，页面脚本全部同源加载，首屏主题也由同源 `plugins/livecell/engine/assets/theme.js` 写入。在 `script-src 'self'` 下，runtime、Alpine CSP 构建与 Morph 实测没有 CSP 违规。模板表达式只能用 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义，组件不拼接未转义的用户输入。
 
 `style-src` 保留 `'unsafe-inline'`，依据有三条：
 
@@ -70,9 +77,9 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 
 富文本是浏览器来的 HTML，属于不可信输入。`RichText` 的提交值经 `kxed_livecell_sdui::sanitize_html`（基于 ammonia 的白名单）清洗后才交给 handler；展示出口 `TextEntry::html()` 与 `Select::option_html()` 输出前按同一白名单再清洗一次。白名单见 [SDUI 合同](docs/SDUI.md) 的编辑器字段安全边界。
 
-`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时的 fail-closed 条件见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
+`connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时只保留一项交叉校验：`security.body_limit_bytes` 不小于 Livecell 的 `max_upload_bytes`，见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
-N>1 时接入节点把请求转发给 page 所在的 owner。owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令与上传授权、上传提交都在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
+N>1 时接入节点把请求转发给 page 所在的 owner。入站 Relay（owner 推给接入节点的帧）只接受存活成员表中的非本机来源；effect 只限 morph、event、custom、redirect、navigate；大小与 URL 按接收节点的 `LivecellLimits` 复核，`javascript:` 与 `data:` 链接被拒；资产描述符的 key 必须等于本机源的写法，`remote:` URL 必须在本机渲染过或经 `style!`、`script!` 声明过。不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。通过准入的 morph HTML 仍按原样投递：持组 PSK 的存活成员在 HTML 信任边界之内，这与持 PSK 的成员能伪造其他 Fabric 帧是同一类风险。owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令与上传授权、上传提交都在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。Livecell 的 connection token 与 csrf token、Fly 账户表单的 csrf token 都用 `subtle` 做常量时间比较。
 
 navigate、remount、已打开页面上的 event、query 与上传都按页面路径重新裁决 `auth.guard_paths`、`auth.required_paths` 与 AuthorizationPlugin 策略；只装 AuthPlugin 时匿名 viewer 也进不了 required 路径。规则见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
@@ -81,7 +88,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
 | 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s |
-| 登录来源 | 默认取连接对端；只有入口代理改写来源头时才设 `fly.accounts.trusted_proxy = "forwarded_headers"`，此时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
+| 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自 typed section `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`） |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
@@ -166,7 +173,9 @@ cargo audit --file target/advisory/third-party.lock
 
 这道门禁是 `cargo xtask gate` 的 `advisory` 步，在本机运行。依赖与镜像升级由维护者在本机按 advisory 结果处理。
 
-供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
+三份锁的 `cargo audit` 都带 `--deny warnings`，unmaintained、unsound 与 yanked 也判 FAIL。
+
+供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。三份补丁副本都导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，依赖它们的 crate 在编译期引用，下游漏抄 `[patch.crates-io]` 时编译失败而不是静默用上游原版；chitchat 与 fred 副本带 `#![forbid(unsafe_code)]`。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
 
 Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。密码学原语来自 ring 0.17（AES-256-GCM、SHA-256、随机数）与 curve25519-dalek 4.1.3（X25519）。snow 0.10 只开 `use-aes-gcm` 时编译失败（缺 `KeyInit` 导入），因此额外编入 chacha20poly1305、sha2 与 blake2，运行时不选用它们。
 
