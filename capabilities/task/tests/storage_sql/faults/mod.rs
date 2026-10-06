@@ -5,7 +5,9 @@ use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
 
+#[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
 mod blackhole_release;
+#[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
 mod blackhole_server;
 mod checkpoint;
 mod claim_admission;
