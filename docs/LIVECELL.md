@@ -61,13 +61,13 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 首屏资产标签带稳定的 `data-kxed-asset` key。导航响应在顶层 `assets` 中传递结构化 descriptor，File 使用相对 Livecell endpoint 的 content-hash URL，Remote 传 URL，wire 上没有其他 `source.kind`，`inline` 一律 fail closed；browser asset registry 在 morph 前安装并复用已有 key。动态导航只能新增 Application script；首屏未加载的 BeforeAlpine 或 Alpine script 会拒绝该响应，因为 Alpine 启动后已无法满足插件先于 core 注册的顺序合同。
 
-浏览器 runtime 以 TypeScript 维护，由 Vite+ library packaging 从唯一的 `browser/index.ts` 生成 ES2017 IIFE 和 source map，只有这一条产物链。runtime 不发布类型声明：接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件，不安装 npm 包。TypeScript 只用于内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同。源码按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/` 和 `extensions/` 分责，目录 barrel 统一使用 `index.ts`。`PageSession` 编排页面状态，`KxedClient` 是 `$kxed` facade，GET、QUERY、POST 和 WebSocket adapter 分别拥有自己的运输行为。第三方脚本通过全局 `$kxed` 和 lifecycle event 接入，不存在独立 SDK bundle，也不能 import 第二份 runtime。Layout 只加载打包后的一个 `runtime.js`。Alpine 与 Morph 使用钉版本（`ALPINE_VERSION` 为 `3.17.4`）、已提交到 `assets/vendor/alpine-morph.min.js` 和 `assets/vendor/alpine-csp.min.js` 的官方 IIFE，Alpine 是 CSP 构建，不从 npm import，也不打进 runtime bundle。`Assets::livecell()` 的脚本顺序固定为：
+浏览器 runtime 以 TypeScript 维护，由 Vite+ library packaging 从唯一的 `plugins/livecell/engine/browser/index.ts` 生成 ES2017 IIFE 和 source map，只有这一条产物链。runtime 不发布类型声明：接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件，不安装 npm 包。TypeScript 只用于内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同。源码按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/` 和 `extensions/` 分责，目录 barrel 统一使用 `index.ts`。`PageSession` 编排页面状态，`KxedClient` 是 `$kxed` facade，GET、QUERY、POST 和 WebSocket adapter 分别拥有自己的运输行为。第三方脚本通过全局 `$kxed` 和 lifecycle event 接入，不存在独立 SDK bundle，也不能 import 第二份 runtime。Layout 只加载打包后的一个 `runtime.js`。Alpine 与 Morph 使用钉版本（`ALPINE_VERSION` 为 `3.17.4`）、已提交到 `plugins/livecell/engine/assets/vendor/alpine-morph.min.js` 和 `plugins/livecell/engine/assets/vendor/alpine-csp.min.js` 的官方 IIFE，Alpine 是 CSP 构建，不从 npm import，也不打进 runtime bundle。`Assets::livecell()` 的脚本顺序固定为：
 
-1. `assets/theme.js`：同源首屏主题脚本，before_alpine 组，不带 `defer`，同步写入配色属性。
-2. `assets/vendor/alpine-morph.min.js`。
-3. `assets/runtime.js`。
+1. `plugins/livecell/engine/assets/theme.js`：同源首屏主题脚本，before_alpine 组，不带 `defer`，同步写入配色属性。
+2. `plugins/livecell/engine/assets/vendor/alpine-morph.min.js`。
+3. `plugins/livecell/engine/assets/runtime.js`。
 4. 第三方 before_alpine 脚本。
-5. `assets/vendor/alpine-csp.min.js`（alpine_core 组）。
+5. `plugins/livecell/engine/assets/vendor/alpine-csp.min.js`（alpine_core 组）。
 6. application 脚本。
 
 Alpine CSP 构建在模块求值那一刻把 `window` 上全部属性记成禁止访问的全局量，所以 runtime 在 `alpine:init` 时才注册 `$kxed`、`$get`、`$set`、`$theme` 四个 magic 与内置 `Alpine.data` 组件、赋值 `window.$kxed`，页面有 page root 时再启动 transport。第三方 before_alpine 脚本顶层不能读 `window.$kxed`，注册组件写成 `document.addEventListener('alpine:init', () => Alpine.data('acmeX', (args) => ({...})))`；application 脚本可以直接用 `window.$kxed`。不要把对象挂到 `window` 上再在表达式里引用；runtime 在 Alpine 之后执行时抛 `Livecell runtime must load before Alpine`。
@@ -142,7 +142,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 ### 主题 token
 
-基础主题 token 在 `assets/tokens.css`，是 `Assets::livecell()` 与 `STYLE_CSS` 的第一份样式，SDUI、Fly 与第三方 CSS 只读这些 `--kxed-*` 变量，不写死色值。视觉取值对齐 Mantine 8 默认主题（`packages/@mantine/core/src/core/MantineProvider` 的 `default-colors.ts`、`default-theme.ts` 与 `default-css-variables-resolver.ts`）；字阶、行高、间距与动效取 Ant Design spec（`docs/spec/font`、`layout`、`motion` 与 `theme/themes/seed.ts`）。
+基础主题 token 在 `plugins/livecell/engine/assets/tokens.css`，是 `Assets::livecell()` 与 `STYLE_CSS` 的第一份样式，SDUI、Fly 与第三方 CSS 只读这些 `--kxed-*` 变量，不写死色值。视觉取值对齐 Mantine 8 默认主题（`packages/@mantine/core/src/core/MantineProvider` 的 `default-colors.ts`、`default-theme.ts` 与 `default-css-variables-resolver.ts`）；字阶、行高、间距与动效取 Ant Design spec（`docs/spec/font`、`layout`、`motion` 与 seed 主题 token）。
 
 | 组 | 变量 | 取值 |
 | --- | --- | --- |
@@ -159,6 +159,25 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 `color.css` 为每个 `.kxed-color-<name>` 设置角色变量：`--kxed-role`（文字色）、`--kxed-role-bg`、`--kxed-role-hover`、`--kxed-role-fg`（filled），`--kxed-role-light`、`--kxed-role-light-hover`、`--kxed-role-light-color`（light），`--kxed-role-outline`、`--kxed-role-outline-hover`（outline），以及兼容名 `--kxed-role-border`（等于 outline）与 `--kxed-role-soft`（等于 light）。语义名 `primary`、`danger`、`success`、`warning`、`info` 读对应语义 token，应用在 `:root` 覆盖语义 token 即可换主色；Mantine 的 14 个命名色按同一算法从色阶派生；`default` 对应 Mantine default variant，即中性底加默认边框。角色变量不在 `:root` 声明，消费处以 `var(--kxed-role-*, fallback)` 取值。
 
+
+### 界面语言
+
+界面文案用 Fluent（FTL）目录书写。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败。
+
+首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
+
+| 顺序 | 来源 |
+|---|---|
+| 1 | `kxed_locale` cookie（用户显式选择） |
+| 2 | `Viewer::preferred_locale`（账户偏好） |
+| 3 | `Accept-Language`，超过 1024 bytes 整条不用 |
+| 都不在集合里 | `default_locale` |
+
+每个来源独立判定，解析失败或不在集合里就落到下一个来源。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
+
+render 用 `RenderContext::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountContext::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 先查英文目录，再原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`。
+
+`POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 
 ### 资产交付
 
@@ -703,12 +722,12 @@ HTTP 面的限流 key 依次取：
 
 | 顺序 | 限流 key |
 | --- | --- |
-| 1 | `livecell.forward.trusted_proxy = forwarded_headers` 时 `kxed_core::forwarded_client` 给出的来源 IP：`X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造），没有时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes 或解析不出 IP 时跳过这一项 |
+| 1 | `livecell.forward.trusted_proxy` 的生效值是 `forwarded_headers` 时 `kxed_core::forwarded_client` 给出的来源 IP；缺省 `inherit` 在 start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按 `peer`。来源 IP 取：`X-Forwarded-For` 的最右一项（只信单层可信代理亲自追加的地址，左侧各项客户端可伪造），没有时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes 或解析不出 IP 时跳过这一项 |
 | 2 | 已认证 viewer 的 guard 加 subject |
 | 3 | 连接对端 IP |
 | 都没有 | 共用一个桶 |
 
-身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
+身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而生效值是 `peer` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
 命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。
 
@@ -787,16 +806,14 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::s3_uploads()` 按 `livecell.uploads.s3.*` 建 S3 兼容客户端，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version`（`LC_VERSION`）当前为 6，接收方拒绝其他版本，不同版本的节点不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
-4. **与官方 SecurityPlugin 同时装载**：下列任一不成立时进程启动期 fail-closed：
-   - `script-src`、`style-src`、`connect-src` 的生效值都不是 `'none'`。生效值按 CSP3 回落链取，script 为 `script-src-elem` -> `script-src` -> `default-src`。
-   - style 分别按 `style-src-elem` 与 `style-src-attr` 的回落链取，两者都放行 `'unsafe-inline'`。同一 directive 带 `'nonce-'` 或 `'sha256-'`、`'sha384-'`、`'sha512-'` 时 `'unsafe-inline'` 失效，按缺失报 `style-src ('unsafe-inline')`。
-   - `security.body_limit_bytes` 不小于 Livecell 的 `max_upload_bytes`。
-   - 推荐策略即 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。`script-src` 只需 `'self'`，style 保留 `'unsafe-inline'` 的依据见 [`SECURITY.md`](../SECURITY.md)。
-   - CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。
-   - 校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。
+4. **页面 CSP**：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。这个头只在响应还没有 CSP 时写入，handler 自己设的值优先；SecurityPlugin 的全站 `security.headers.content_security_policy`（默认 `default-src 'none'`）同样只补缺，不覆盖页面策略。build 期按 CSP3 回落链取生效值，下列任一成立时启动失败：
+   - 封死 Livecell：`script-src`、`style-src`、`connect-src` 的生效值是 `'none'`，或 style 按 `style-src-elem` 与 `style-src-attr` 两条回落链取到的值没有真正放行 `'unsafe-inline'`。同一 directive 带 `'nonce-'` 或 `'sha256-'`、`'sha384-'`、`'sha512-'` 时 `'unsafe-inline'` 失效，按缺失报 `style-src ('unsafe-inline')`。
+   - 放得过宽：`script-src-elem` 或 `script-src-attr` 的回落链生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或两条链都取不到值；策略里缺 `base-uri` 或 `frame-ancestors`。
+   - `script-src` 只需 `'self'`，style 保留 `'unsafe-inline'` 的依据见 [`SECURITY.md`](../SECURITY.md)。CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。
+   - 与官方 SecurityPlugin 同时装载时，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`。校验取 `SecurityPlugin` 发布到 `AppState` 的生效配置，运维没有显式写 `security` 段时也覆盖默认值。
    - 核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 plugin `start` 失败，错误只写这两个键名，不写取值。该校验读 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`；host 没有注入时不校验。
    - 框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。
 5. **共享密钥**：`fabric.psk` 保护 mesh 成员资格与节点间流量，不给浏览器持有的 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
@@ -811,6 +828,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。connection 与 csrf 用 `subtle` 做常量时间比较，两项都比完再合并结果，耗时不随公共前缀长度变化。
 - navigate、remount、event、query 与上传按页面路径重新裁决授权，规则见第 4 节。
 - N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
+- 入站 relay 帧按不可信输入准入：来源必须是存活的非本机成员；effect 只限 morph、event、custom、redirect、navigate，并按本机限额复核；携带的资产 descriptor 必须与本机注册的同 key 源逐字节一致。任一不符时整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。持有集群 PSK 的成员因此不能借 relay 向别的进程的页面注入脚本资产或任意 effect。
 - 页面 CSP 的 `script-src` 只需 `'self'`：Alpine 是 CSP 构建，不求值字符串，页面没有内联脚本，`Document::to_html` 不注入任何内联脚本。模板表达式限于 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义属性与文本。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。

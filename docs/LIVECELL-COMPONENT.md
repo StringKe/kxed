@@ -780,9 +780,9 @@ wire 属性只挂在 hidden input 上：runtime 的取值、防抖与表单态�
 
 ### 10.2 用普通脚本注册插件
 
-browser runtime 不发布类型声明，也不发布 npm 包。产物只有 `assets/runtime.js` 与它的 source map。第三方用普通脚本在 `window.$kxed` 上注册插件。
+browser runtime 不发布类型声明，也不发布 npm 包。产物只有 `plugins/livecell/engine/assets/runtime.js` 与它的 source map。第三方用普通脚本在 `window.$kxed` 上注册插件。
 
-`assets/acme-swatch.js`：
+应用 assets 目录下的 `acme-swatch.js`：
 
 ```js
 window.$kxed.use({

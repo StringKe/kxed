@@ -43,6 +43,10 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 
 Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。它不定义任何颜色、阴影或圆角取值，这些全部继承 `tokens.css` 中基于 Mantine 色阶、按对比度取档的 token；它只规定后台结构：工作区用 `--kxed-body` 底色，页面标题 20px、区块标题 16px、正文 14px 的字阶，section 与 fieldset 的 24px 内边距，页头与表单底部按钮区里的 `Link` 按按钮呈现（带语义色的是 filled，其余是 default variant），表单页限宽 `--kxed-fly-form-width`（45rem），详情页顶层 `Infolist` 放进带边框的纸面，登录与二次验证这类单表单账户页去掉标题下的分隔线并让提交按钮占满宽度。它还给 SDUI 的度量组件设主题变量：`GaugeChart` 与 `SemiCircleProgress` 的底轨取 Mantine Progress 的轨道色（light 方案 gray-2，dark 方案 dark-4），弧线端点为 `round`，数值与刻度沿用正文色与次要文字色。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
 
+### 界面语言
+
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。`Panel::locales(["zh-CN", "en"])` 声明 Panel 提供的语言，第一项是默认语言，不设时只有 `en`；`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 按这些语言组装 SDUI、Fly 内置文案与应用文案，某种语言既没有内置目录也没有应用 FTL 时返回 `I18nError::MissingCatalog`。产出的目录交给 `LivecellPlugin::catalog`，`livecell.i18n.supported` 与 `default_locale` 写同一组语言。只用 Fly 内置文案的应用也可以从 `kxed_livecell_fly::i18n::catalog()` 起步。
+
 ## 账户与会话
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)。
@@ -81,7 +85,7 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：默认是连接对端，`fly.accounts.trusted_proxy = "forwarded_headers"` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
