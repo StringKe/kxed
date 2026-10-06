@@ -220,17 +220,16 @@ impl Assets {
             .iter()
             .map(|asset| asset.source)
             .chain(self.scripts.iter().map(|asset| asset.source))
-            .find_map(|source| match source {
+            .find(|source| match source {
                 AssetSource::File {
                     logical_path: candidate,
                     content,
-                } if (candidate == logical_path
-                    || candidate.strip_prefix("assets/") == Some(logical_path))
-                    && expected_hash.is_none_or(|hash| hash == content_hash(content)) =>
-                {
-                    Some(source)
+                } => {
+                    (*candidate == logical_path
+                        || candidate.strip_prefix("assets/") == Some(logical_path))
+                        && expected_hash.is_none_or(|hash| hash == content_hash(content))
                 }
-                _ => None,
+                AssetSource::Remote(_) => false,
             })
     }
 

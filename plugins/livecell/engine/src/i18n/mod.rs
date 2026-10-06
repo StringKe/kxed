@@ -44,9 +44,16 @@ impl Locale {
         if tag.is_empty() || tag.len() > MAX_LOCALE_BYTES {
             return Err(I18nError::InvalidLocale(truncated(tag)));
         }
-        tag.parse::<LanguageIdentifier>()
-            .map(|id| Self::from_id(&id))
-            .map_err(|_| I18nError::InvalidLocale(truncated(tag)))
+        let invalid = || I18nError::InvalidLocale(truncated(tag));
+        let canonical = tag
+            .parse::<LanguageIdentifier>()
+            .map_err(|_| invalid())?
+            .to_string();
+        // 少数畸形标签的规范写法再解析会换一种写法：这样的值做 cookie 与比较键都不稳定，按非法处理。
+        match canonical.parse::<LanguageIdentifier>() {
+            Ok(again) if again.to_string() == canonical => Ok(Self(Arc::from(canonical))),
+            _ => Err(invalid()),
+        }
     }
 
     pub fn en() -> Self {

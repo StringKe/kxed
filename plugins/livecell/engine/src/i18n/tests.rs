@@ -42,6 +42,19 @@ fn negotiation_prefers_cookie_then_viewer_then_accept_language() {
     );
 }
 
+/// fuzz `livecell_locale` 发现：这类标签的规范写法再解析会改变大小写，必须整体拒绝。
+#[test]
+fn a_tag_whose_canonical_form_is_not_stable_is_rejected() {
+    assert!(matches!(
+        Locale::parse("zhx-private-Hant-TWaaaa"),
+        Err(I18nError::InvalidLocale(_))
+    ));
+    for tag in ["en", "zh-CN", "zh-Hant-TW", "fr-CA", "EN-us"] {
+        let locale = locale(tag);
+        assert_eq!(Locale::parse(locale.as_str()).unwrap(), locale, "{tag}");
+    }
+}
+
 #[test]
 fn malformed_or_unsupported_inputs_fall_through_to_the_next_source() {
     let supported = [locale("en"), locale("zh-CN")];
