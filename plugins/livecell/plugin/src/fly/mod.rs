@@ -49,14 +49,21 @@ impl Plugin for FlyAccountPlugin {
             )
             .into());
         };
-        self.accounts.install(sessions, config.clone())?;
+        let repository = context.config_repository()?;
+        let trusts_forwarded = config
+            .trusted_proxy
+            .resolve(&context.app_state(), repository.as_ref())?;
+        let livecell = context.config::<crate::LivecellSection>()?;
+        let csp = crate::hardening::csp_layer(&livecell)?;
+        self.accounts
+            .install(sessions, config.clone(), trusts_forwarded)?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts
                 .uninstall()
                 .map_err(|error| error.to_string())?;
             return Err(error);
         }
-        let router = http::router(self.accounts.clone(), config.max_form_bytes);
+        let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
         let result = context.http_transform(HttpStage::ApplicationHooks, move |graphs| {
             graphs.merge_main(router)
         });

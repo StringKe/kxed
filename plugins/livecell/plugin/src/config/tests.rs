@@ -1,4 +1,4 @@
-//! `livecell.assets` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
+//! `livecell.*` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
 
 use super::{LivecellSection, SwitchMode};
 use kxed_core::{ConfigError, ConfigLoader};
@@ -111,6 +111,58 @@ fn switches_and_sizes_accept_their_environment_text() {
 
     let scalar = section(&[], &[("livecell.recovery", json!("true"))]).expect("section");
     assert_eq!(scalar.recovery().mode, SwitchMode::On);
+}
+
+#[test]
+fn the_page_policy_defaults_to_the_required_csp_and_rejects_bad_header_values() {
+    let defaults = section(&[], &[]).expect("section");
+    assert_eq!(
+        defaults.content_security_policy(),
+        kxed_livecell::REQUIRED_CSP
+    );
+    let configured = section(
+        &[(
+            "livecell.content_security_policy",
+            json!("default-src 'self'"),
+        )],
+        &[(
+            "livecell.content_security_policy",
+            json!("default-src 'none'"),
+        )],
+    )
+    .expect("section");
+    assert_eq!(configured.content_security_policy(), "default-src 'none'");
+    for invalid in ["", "   ", "default-src 'self'\r\nx-injected: 1"] {
+        let error = section(&[], &[("livecell.content_security_policy", json!(invalid))])
+            .expect_err("an unusable header value fails closed");
+        assert!(!error.to_string().contains("x-injected"), "{error}");
+    }
+}
+
+#[test]
+fn trusted_proxy_defaults_to_inherit_and_accepts_three_modes() {
+    use super::TrustedProxyMode;
+    let defaults = section(&[], &[]).expect("section");
+    assert_eq!(defaults.forward().trusted_proxy, TrustedProxyMode::Inherit);
+    for (value, mode) in [
+        ("inherit", TrustedProxyMode::Inherit),
+        ("peer", TrustedProxyMode::Peer),
+        ("forwarded_headers", TrustedProxyMode::ForwardedHeaders),
+    ] {
+        let section =
+            section(&[], &[("livecell.forward.trusted_proxy", json!(value))]).expect("section");
+        assert_eq!(section.forward().trusted_proxy, mode, "{value}");
+    }
+    assert!(section(
+        &[],
+        &[("livecell.forward.trusted_proxy", json!("disabled"))]
+    )
+    .is_err());
+    assert!(TrustedProxyMode::Inherit.trusts_forwarded(Some(true)));
+    assert!(!TrustedProxyMode::Inherit.trusts_forwarded(Some(false)));
+    assert!(!TrustedProxyMode::Inherit.trusts_forwarded(None));
+    assert!(!TrustedProxyMode::Peer.trusts_forwarded(Some(true)));
+    assert!(TrustedProxyMode::ForwardedHeaders.trusts_forwarded(None));
 }
 
 #[test]

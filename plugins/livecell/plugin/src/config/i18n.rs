@@ -1,0 +1,56 @@
+//! `livecell.i18n.*`：默认语言与可协商的语言集合。目录由应用经 `LivecellPlugin::catalog` 提供，
+//! 集合里的每一项都必须在目录里，否则 build 失败。
+
+use super::config_error;
+use kxed_core::ConfigError;
+use kxed_livecell::Locale;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct I18nSettings {
+    pub default_locale: String,
+    pub supported: Vec<String>,
+}
+
+impl Default for I18nSettings {
+    fn default() -> Self {
+        Self {
+            default_locale: "en".to_string(),
+            supported: vec!["en".to_string()],
+        }
+    }
+}
+
+impl I18nSettings {
+    pub(super) fn defaults() -> serde_json::Value {
+        serde_json::json!({ "default_locale": "en", "supported": ["en"] })
+    }
+
+    pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        self.locales().map(drop)
+    }
+
+    /// 解析后的默认语言与集合，按规范写法去重。
+    pub fn locales(&self) -> Result<(Locale, Vec<Locale>), ConfigError> {
+        let parse = |field: &str, tag: &str| {
+            Locale::parse(tag).map_err(|_| {
+                config_error(format!(
+                    "i18n.{field} contains an invalid BCP 47 language tag"
+                ))
+            })
+        };
+        let default = parse("default_locale", &self.default_locale)?;
+        let mut supported = Vec::new();
+        for tag in &self.supported {
+            let locale = parse("supported", tag)?;
+            if !supported.contains(&locale) {
+                supported.push(locale);
+            }
+        }
+        if !supported.contains(&default) {
+            return Err(config_error(format!(
+                "i18n.default_locale {default} must be listed in i18n.supported"
+            )));
+        }
+        Ok((default, supported))
+    }
+}

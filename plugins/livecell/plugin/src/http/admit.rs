@@ -50,13 +50,13 @@ pub(crate) struct LocalGate {
 }
 
 impl LocalGate {
-    pub(crate) fn new(settings: &ForwardSettings) -> Self {
+    pub(crate) fn new(settings: &ForwardSettings, trusts_forwarded: bool) -> Self {
         Self {
             gate: Arc::new(AdmissionGate::new(
                 settings.max_inflight,
                 settings.source_rps,
             )),
-            trusts_forwarded: settings.trusted_proxy.trusts_forwarded(),
+            trusts_forwarded,
         }
     }
 

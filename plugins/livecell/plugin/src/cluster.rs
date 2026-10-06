@@ -19,6 +19,8 @@ pub(crate) struct ClusterInputs<'a> {
     pub section: &'a LivecellSection,
     pub slot: Arc<ForwardSlot>,
     pub tasks: &'a PluginTasks,
+    /// `livecell.forward.trusted_proxy` 在 start 期解析出的结论。
+    pub trusts_forwarded: bool,
 }
 
 pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResult {
@@ -29,6 +31,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         section,
         slot,
         tasks,
+        trusts_forwarded,
     } = inputs;
     let configured = mesh.cluster_configured();
     let forward_mode = section.forward().enabled;
@@ -60,7 +63,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         settings.max_channels,
         settings.max_attachments,
         settings.connection_ttl,
-        settings.trusted_proxy.trusts_forwarded(),
+        trusts_forwarded,
     );
     forwarder.install_commands(tasks.clone());
     let inbound = forwarder.inbound();

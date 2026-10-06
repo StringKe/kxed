@@ -35,6 +35,7 @@ pub struct ScriptedMesh {
     public: bool,
     membership: watch::Sender<u64>,
     failing_peer: Option<MeshAskError>,
+    members: Vec<OwnerId>,
 }
 
 impl ScriptedMesh {
@@ -45,6 +46,7 @@ impl ScriptedMesh {
             public: true,
             membership: watch::channel(1).0,
             failing_peer: None,
+            members: Vec::new(),
         }
     }
 
@@ -55,7 +57,14 @@ impl ScriptedMesh {
             public: true,
             membership: watch::channel(1).0,
             failing_peer: None,
+            members: Vec::new(),
         }
+    }
+
+    /// 加入一个存活成员：入站 Relay 只接受存活的非本机成员作为来源。
+    pub fn with_member(mut self, owner: OwnerId) -> Self {
+        self.members.push(owner);
+        self
     }
 
     /// 启动配置没有声明集群的进程在运行期被别的进程当 seed 加入。
@@ -106,6 +115,7 @@ impl LivecellMesh for ScriptedMesh {
         if self.failing_peer.is_some() {
             tags.push((PEER_TAG, PEER_OWNER));
         }
+        tags.extend(self.members.iter().map(|owner| ([0x3c; 8], *owner)));
         tags
     }
 

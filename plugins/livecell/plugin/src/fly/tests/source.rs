@@ -1,4 +1,4 @@
-//! 登录来源：默认取连接对端，只有声明了可信代理才读转发头，取不到时退回对端。
+//! 登录来源：默认跟随 Security 的代理策略，未装载时取连接对端；声明可信代理才读转发头，取不到时退回对端。
 
 use super::service::Directory;
 use super::support::Browser;
@@ -22,6 +22,13 @@ const FORWARDED: &str = "203.0.113.9, 198.51.100.4";
 async fn boot(
     trusted_proxy: Option<&str>,
 ) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
+    boot_with(trusted_proxy, None).await
+}
+
+async fn boot_with(
+    trusted_proxy: Option<&str>,
+    security_policy: Option<&str>,
+) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
     let directory = Arc::new(Directory::default());
     let accounts =
         Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());
@@ -30,6 +37,11 @@ async fn boot(
         .config_override("auth.anonymous_paths", ["/account/login"]);
     if let Some(mode) = trusted_proxy {
         harness = harness.config_override("fly.accounts.trusted_proxy", mode);
+    }
+    if let Some(policy) = security_policy {
+        harness = harness
+            .config_override("security.trusted_proxy.policy", policy)
+            .config_override("security.body_limit_bytes", 4 * 1024 * 1024);
     }
     let running = harness
         .plugin(SessionPlugin::new())
@@ -127,4 +139,30 @@ async fn a_trusted_proxy_reads_real_ip_and_falls_back_to_the_peer_over_budget() 
 #[tokio::test]
 async fn an_unknown_trusted_proxy_mode_fails_the_boot() {
     assert!(boot(Some("first_hop")).await.is_err());
+    assert!(boot(Some("disabled")).await.is_err());
+}
+
+#[tokio::test]
+async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {
+    let (mut running, directory) = boot_with(None, Some("forwarded_headers")).await.unwrap();
+    assert_eq!(
+        login_source(&running, &directory).await,
+        Some("198.51.100.4".parse().unwrap()),
+        "inherit follows security.trusted_proxy.policy"
+    );
+    running.shutdown().await.unwrap();
+    let (mut running, directory) = boot_with(Some("peer"), Some("forwarded_headers"))
+        .await
+        .unwrap();
+    assert_eq!(
+        login_source(&running, &directory).await,
+        Some("10.0.0.7".parse().unwrap())
+    );
+    running.shutdown().await.unwrap();
+    let (mut running, directory) = boot_with(Some("inherit"), Some("peer")).await.unwrap();
+    assert_eq!(
+        login_source(&running, &directory).await,
+        Some("10.0.0.7".parse().unwrap())
+    );
+    running.shutdown().await.unwrap();
 }

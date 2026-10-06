@@ -4,9 +4,13 @@ use kxed_core::{ConfigError, ConfigSection};
 use std::time::Duration;
 
 mod assets;
+mod i18n;
+mod proxy;
 mod recovery;
 
 pub use assets::AssetSettings;
+pub use i18n::I18nSettings;
+pub use proxy::TrustedProxyMode;
 pub use recovery::{RecoverySettings, SwitchMode};
 
 const LIVECELL_SECTION_NAMESPACE: &str = "livecell";
@@ -44,22 +48,6 @@ const MAX_STORE_BYTES: usize = 4 * 1024 * 1024;
 const DEFAULT_STORE_BYTES: usize = 256 * 1024;
 const DEFAULT_STREAM_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
-/// 转发准入的来源判定：`disabled` 不采信任何 forwarded header，与
-/// `security.trusted_proxy.policy` 的默认取值一致。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrustedProxyMode {
-    #[default]
-    Disabled,
-    ForwardedHeaders,
-}
-
-impl TrustedProxyMode {
-    pub fn trusts_forwarded(self) -> bool {
-        matches!(self, TrustedProxyMode::ForwardedHeaders)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 pub struct ForwardSettings {
     #[serde(default)]
@@ -95,7 +83,7 @@ impl Default for ForwardSettings {
             max_attachments: 4096,
             connection_ttl: Duration::from_secs(30),
             max_pending_uploads: 256,
-            trusted_proxy: TrustedProxyMode::Disabled,
+            trusted_proxy: TrustedProxyMode::Inherit,
         }
     }
 }
@@ -113,7 +101,7 @@ impl Default for SessionCookieSettings {
     }
 }
 
-#[derive(Debug, Default, serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 pub struct LivecellSection {
     #[serde(default)]
     recovery: RecoverySettings,
@@ -123,9 +111,39 @@ pub struct LivecellSection {
     assets: AssetSettings,
     #[serde(default)]
     session_cookie: SessionCookieSettings,
+    #[serde(default)]
+    i18n: I18nSettings,
+    /// Livecell 路由（页面、端点与 Fly 账户页）自带的 CSP；全站 CSP 不覆盖它。
+    #[serde(default = "required_csp")]
+    content_security_policy: String,
+}
+
+fn required_csp() -> String {
+    kxed_livecell::REQUIRED_CSP.to_string()
+}
+
+impl Default for LivecellSection {
+    fn default() -> Self {
+        Self {
+            recovery: RecoverySettings::default(),
+            forward: ForwardSettings::default(),
+            assets: AssetSettings::default(),
+            session_cookie: SessionCookieSettings::default(),
+            i18n: I18nSettings::default(),
+            content_security_policy: required_csp(),
+        }
+    }
 }
 
 impl LivecellSection {
+    pub fn i18n(&self) -> &I18nSettings {
+        &self.i18n
+    }
+
+    pub fn content_security_policy(&self) -> &str {
+        &self.content_security_policy
+    }
+
     pub fn session_cookie(&self) -> SessionCookieSettings {
         self.session_cookie
     }
@@ -194,7 +212,7 @@ impl ConfigSection for LivecellSection {
                 "max_attachments": 4096,
                 "connection_ttl": "30s",
                 "max_pending_uploads": 256,
-                "trusted_proxy": "disabled"
+                "trusted_proxy": TrustedProxyMode::DEFAULT
             },
             "assets": {
                 "local_dir": "",
@@ -203,7 +221,9 @@ impl ConfigSection for LivecellSection {
             },
             "session_cookie": {
                 "secure": true
-            }
+            },
+            "i18n": I18nSettings::defaults(),
+            "content_security_policy": kxed_livecell::REQUIRED_CSP
         })
     }
 
@@ -279,6 +299,14 @@ impl ConfigSection for LivecellSection {
             MIN_PENDING_UPLOADS,
             MAX_PENDING_UPLOADS,
         )?;
+        if axum::http::HeaderValue::from_str(&self.content_security_policy).is_err()
+            || self.content_security_policy.trim().is_empty()
+        {
+            return Err(config_error(
+                "content_security_policy must be a non-empty header value",
+            ));
+        }
+        self.i18n.validate()?;
         self.assets.validate()
     }
 }

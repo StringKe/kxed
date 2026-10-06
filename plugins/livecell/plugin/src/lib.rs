@@ -181,6 +181,7 @@ impl Plugin for LivecellPlugin {
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = ctx.config::<LivecellSection>()?;
+        hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
         // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进
         // LivecellForward 与 http::router，晚一步两者都拿不到。
         assets::install(&mut self.layout, section.assets())?;
@@ -229,12 +230,8 @@ impl Plugin for LivecellPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = ctx.require_state::<LivecellRuntime>()?;
         hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
-        hardening::validate_http_hardening(
-            &ctx.app_state(),
-            ctx.config_repository()?.as_ref(),
-            &self.endpoint,
-            &runtime.config(),
-        )?;
+        let repository = ctx.config_repository()?;
+        hardening::validate_http_hardening(&ctx.app_state(), &repository, &runtime.config())?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(
             ctx.config::<kxed_core::audit::AuditConfig>()?
@@ -256,6 +253,8 @@ impl Plugin for LivecellPlugin {
         );
         let slot = ctx.require_state::<socket::ForwardSlot>()?;
         slot.install_commands(tasks.clone());
+        let trusts_forwarded =
+            (section.forward().trusted_proxy).resolve(&ctx.app_state(), &repository)?;
         cluster::assemble(
             &ctx,
             cluster::ClusterInputs {
@@ -265,9 +264,11 @@ impl Plugin for LivecellPlugin {
                 section: &section,
                 slot: slot.clone(),
                 tasks: &tasks,
+                trusts_forwarded,
             },
         )?;
-        let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
+        let local_gate = Arc::new(http::LocalGate::new(&section.forward(), trusts_forwarded));
+        let csp = hardening::csp_layer(&section)?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();
         let secure_cookie = section.session_cookie().secure;
@@ -280,7 +281,7 @@ impl Plugin for LivecellPlugin {
         })?;
         ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
             let router = http::router(&endpoint, runtime, layout, slot, local_gate, tasks);
-            graphs.merge_main(session_cookie::finalize(router, secure_cookie))
+            graphs.merge_main(session_cookie::finalize(router, secure_cookie).layer(csp))
         })
     }
 

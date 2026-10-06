@@ -11,8 +11,8 @@ pub struct FlyAccountConfig {
     pub challenge_ttl: Duration,
     pub max_form_bytes: usize,
     pub max_credential_bytes: usize,
-    /// 登录限流的来源判定。只有入口代理改写 X-Forwarded-For 时才开 `forwarded_headers`，
-    /// 否则客户端能自报来源绕开按来源计数。
+    /// 登录限流的来源判定，默认 `inherit` 跟随 `security.trusted_proxy.policy`。只有入口代理改写
+    /// X-Forwarded-For 时才采信它，否则客户端能自报来源绕开按来源计数。
     pub trusted_proxy: TrustedProxyMode,
 }
 
@@ -26,7 +26,7 @@ impl ConfigSection for FlyAccountConfig {
             "challenge_ttl": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
-            "trusted_proxy": "disabled"
+            "trusted_proxy": TrustedProxyMode::DEFAULT
         })
     }
 

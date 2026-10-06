@@ -82,7 +82,7 @@ async fn a_retire_only_drops_a_page_registered_in_the_named_session() {
     let livecell = plugin();
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
-        .state(ScriptedMesh::clustered().installed())
+        .state(ScriptedMesh::clustered().with_member(PEER).installed())
         .plugin(livecell)
         .boot()
         .await
