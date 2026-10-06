@@ -22,6 +22,10 @@
 // <https://doc.rust-lang.org/unstable-book/language-features/doc-cfg.html>
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+// kxed patch: 标明本副本由根 Cargo.toml 的 [patch.crates-io] 引入；上游原版没有这个常量。
+#[doc(hidden)]
+pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();
+
 #[macro_use]
 pub mod ext;
 

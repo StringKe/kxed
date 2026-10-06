@@ -275,14 +275,16 @@ impl<DB: Database> Floating<DB, Live<DB>> {
     async fn return_to_pool(mut self) -> bool {
         // Immediately close the connection.
         if self.guard.pool.is_closed() {
-            self.close().await;
+            // kxed patch: 回池的连接可能带着被放弃语句的未读回复或写缓冲，优雅关闭在黑洞上无期限；直接丢弃。
+            self.close_hard().await;
             return false;
         }
 
         // If the connection is beyond max lifetime, close the connection and
         // immediately create a new connection
         if is_beyond_max_lifetime(&self.inner, &self.guard.pool.options) {
-            self.close().await;
+            // kxed patch: 超龄判定在 after_release 探测之前，连接状态未经检查；直接丢弃，不走无期限的优雅关闭。
+            self.close_hard().await;
             return false;
         }
 
@@ -291,7 +293,8 @@ impl<DB: Database> Floating<DB, Live<DB>> {
             match (test)(&mut self.inner.raw, meta).await {
                 Ok(true) => (),
                 Ok(false) => {
-                    self.close().await;
+                    // kxed patch: 探测判定不再复用的连接（带未计事务或早于只读报告）直接丢弃，不走无期限的优雅关闭。
+                    self.close_hard().await;
                     return false;
                 }
                 Err(error) => {
