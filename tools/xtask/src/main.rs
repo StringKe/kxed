@@ -1,6 +1,7 @@
 mod bench_compare;
 mod code_shape;
 mod compose;
+mod config_check;
 mod db_outage;
 mod default_smoke;
 #[cfg(unix)]
@@ -56,6 +57,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "gate" => gate::run(args),
         "release" => gate::release(args),
         "doctor" => doctor::run(args),
+        "config-check" => config_check::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "services" => services::run(args),
@@ -118,6 +120,7 @@ fn print_help() {
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
            {doctor}\n\
+           {config_check}\n\
            reliability [--only <step>] [--list]\n\
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
@@ -147,6 +150,7 @@ fn print_help() {
            yaml-parse <path>...",
         fuzz = fuzz::USAGE,
         doctor = doctor::USAGE,
+        config_check = config_check::USAGE,
         readme_consumer = readme_consumer::USAGE
     );
 }
