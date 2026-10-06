@@ -4,7 +4,8 @@ use crate::protocol::{self, http, Options};
 use crate::support::{
     self,
     jwt::Signer,
-    process::{self, ensure_running, force_cleanup, stop_cleanly, ChildGuard},
+    process::{ensure_running, force_cleanup, stop_cleanly, ChildGuard},
+    smoke_ports::{self, SmokePorts},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::fs::File;
@@ -13,20 +14,36 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-const TCP_PORTS: &[u16] = &[8080, 9443, 7900];
-const UDP_PORTS: &[u16] = &[9444, 7901];
+/// 示例不带任何环境变量时的监听地址；改了 base 才注入 bind 变量。
+const DEFAULT_PORTS: SmokePorts = SmokePorts {
+    http: 8080,
+    tcp: 9443,
+    udp: 9444,
+    cluster: 7900,
+    gossip: 7901,
+};
+
+pub fn ports() -> Result<SmokePorts> {
+    SmokePorts::resolve(0, DEFAULT_PORTS)
+}
 
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
         bail!("default-process-smoke requires POSIX SIGTERM semantics");
     }
-    require_ports_available()?;
+    let ports = ports()?;
+    ports.require_available()?;
     let target = build_examples()?;
-    run_full_backend(&target.join("kxed-full-backend"))?;
-    require_ports_available()?;
-    run_hello(&target.join("kxed-example-hello"))?;
-    require_ports_available()?;
-    println!("PASS: zero-environment process smoke");
+    run_full_backend(&target.join("kxed-full-backend"), &ports)?;
+    ports.require_available()?;
+    run_hello(&target.join("kxed-example-hello"), &ports)?;
+    ports.require_available()?;
+    let label = if smoke_ports::overridden()? {
+        format!("{}={}", smoke_ports::BASE_VARIABLE, ports.http)
+    } else {
+        "zero-environment".to_owned()
+    };
+    println!("PASS: {label} process smoke");
     Ok(())
 }
 
@@ -43,17 +60,25 @@ pub fn build_examples() -> Result<PathBuf> {
     Ok(support::target_directory(&root)?.join("debug"))
 }
 
-pub(crate) fn require_ports_available() -> Result<()> {
-    process::require_ports_available(TCP_PORTS, UDP_PORTS)
+/// 默认端口下不注入任何变量，证明示例零配置即可启动；改了 base 才写入 bind 变量。
+fn bind_env(ports: &SmokePorts, http_only: bool) -> Result<Vec<(&'static str, String)>> {
+    if !smoke_ports::overridden()? {
+        return Ok(Vec::new());
+    }
+    let mut env = ports.bind_env(!http_only);
+    if http_only {
+        env.truncate(1);
+    }
+    Ok(env)
 }
 
-fn run_full_backend(binary: &Path) -> Result<()> {
+fn run_full_backend(binary: &Path, ports: &SmokePorts) -> Result<()> {
     let temporary = tempfile::Builder::new()
         .prefix("kxed-full-smoke-")
         .tempdir()?;
     let log = temporary.path().join("process.log");
     let signer = Signer::local_example()?;
-    let mut process = launch(binary, &log)?;
+    let mut process = launch(binary, &log, &bind_env(ports, false)?)?;
     let options = Options {
         signer: signer.clone(),
         host: "127.0.0.1".to_owned(),
@@ -61,9 +86,9 @@ fn run_full_backend(binary: &Path) -> Result<()> {
         public_only: false,
         public_metrics_denied: false,
         min_mapper_pids: 1,
-        http_port: 8080,
-        tcp_port: 9443,
-        udp_port: 9444,
+        http_port: ports.http,
+        tcp_port: ports.tcp,
+        udp_port: ports.udp,
         management_host: "127.0.0.1".to_owned(),
         management_port: None,
         wait_for_cron: false,
@@ -75,11 +100,11 @@ fn run_full_backend(binary: &Path) -> Result<()> {
             http::ok(&options, "POST", "/cron/tick", None)
         })?;
         ensure_running(&mut process, "full-backend")?;
-        rooms::check(&signer)?;
+        rooms::check(&signer, ports.http)?;
         http::check_cron(&options)?;
-        assert_single_node_metrics()?;
-        assert_tcp_bound(7900)?;
-        assert_udp_bound(7901)?;
+        assert_single_node_metrics(ports.http)?;
+        assert_tcp_bound(ports.cluster)?;
+        assert_udp_bound(ports.gossip)?;
         stop_cleanly(&mut process, Duration::from_secs(20))
     })();
     finish_process_result(&mut process, &log, result)?;
@@ -87,16 +112,17 @@ fn run_full_backend(binary: &Path) -> Result<()> {
     Ok(())
 }
 
-fn run_hello(binary: &Path) -> Result<()> {
+fn run_hello(binary: &Path, ports: &SmokePorts) -> Result<()> {
     let temporary = tempfile::Builder::new()
         .prefix("kxed-hello-smoke-")
         .tempdir()?;
     let log = temporary.path().join("process.log");
-    let mut process = launch(binary, &log)?;
+    let mut process = launch(binary, &log, &bind_env(ports, true)?)?;
     let result = (|| {
         protocol::retry("hello HTTP", Duration::from_secs(30), || {
             ensure_running(&mut process, "hello")?;
-            let response = http::request_to("127.0.0.1", 8080, "127.0.0.1", "GET", "/", None)?;
+            let response =
+                http::request_to("127.0.0.1", ports.http, "127.0.0.1", "GET", "/", None)?;
             ensure!(response.status == 200, "hello returned {}", response.status);
             ensure!(
                 response.body == b"hello from kxed\n",
@@ -111,7 +137,7 @@ fn run_hello(binary: &Path) -> Result<()> {
     Ok(())
 }
 
-fn launch(binary: &Path, log_path: &Path) -> Result<ChildGuard> {
+fn launch(binary: &Path, log_path: &Path, env: &[(&str, String)]) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing example binary: {}",
@@ -122,6 +148,7 @@ fn launch(binary: &Path, log_path: &Path) -> Result<ChildGuard> {
     Command::new(binary)
         .current_dir(log_path.parent().context("process log has no directory")?)
         .env_clear()
+        .envs(env.iter().map(|(key, value)| (*key, value)))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .spawn()
@@ -138,8 +165,8 @@ fn finish_process_result(process: &mut Child, log: &Path, result: Result<()>) ->
     Ok(())
 }
 
-fn assert_single_node_metrics() -> Result<()> {
-    let response = http::request_to("127.0.0.1", 8080, "127.0.0.1", "GET", "/metrics", None)?;
+fn assert_single_node_metrics(port: u16) -> Result<()> {
+    let response = http::request_to("127.0.0.1", port, "127.0.0.1", "GET", "/metrics", None)?;
     ensure!(
         response.status == 200,
         "metrics returned {}",

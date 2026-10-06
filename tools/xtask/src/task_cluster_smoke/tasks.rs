@@ -1,4 +1,4 @@
-use super::spawn::{ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
+use super::spawn::{http_a, http_b, ClusterNodes};
 use super::{body_text, cron, delete, get, json_string, json_u64, metric, post};
 use crate::support;
 use anyhow::{bail, ensure, Result};
@@ -10,7 +10,7 @@ const NON_TERMINAL: [&str; 3] = ["scheduled", "queued", "running"];
 const RECOVERED_SLEEP_MS: u64 = 2_000;
 
 pub(super) fn assert_cross_process_control() -> Result<()> {
-    let long = submit_sleep(PORT_HTTP_A, 8_000)?;
+    let long = submit_sleep(http_a(), 8_000)?;
     assert_peer_sees_non_terminal_status(&long)?;
     assert_peer_cancel_is_authoritative(&long)?;
     assert_peer_reads_real_result()?;
@@ -32,7 +32,7 @@ fn assert_peer_sees_non_terminal_status(id: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut last = String::new();
     while Instant::now() < deadline {
-        let response = get(PORT_HTTP_B, &format!("/tasks/{id}"))?;
+        let response = get(http_b(), &format!("/tasks/{id}"))?;
         let body = body_text(&response)?;
         if response.status == 200 {
             let status = json_string(&body, "status")?;
@@ -49,8 +49,8 @@ fn assert_peer_sees_non_terminal_status(id: &str) -> Result<()> {
 }
 
 fn assert_peer_cancel_is_authoritative(id: &str) -> Result<()> {
-    expect_cancel(PORT_HTTP_B, id, "cancelled")?;
-    let response = get(PORT_HTTP_A, &format!("/tasks/{id}/result"))?;
+    expect_cancel(http_b(), id, "cancelled")?;
+    let response = get(http_a(), &format!("/tasks/{id}/result"))?;
     let body = body_text(&response)?;
     ensure!(
         response.status == 200,
@@ -62,7 +62,7 @@ fn assert_peer_cancel_is_authoritative(id: &str) -> Result<()> {
         outcome == "cancelled",
         "owner reported outcome {outcome} after a peer cancel"
     );
-    expect_cancel(PORT_HTTP_B, id, "cancelled")
+    expect_cancel(http_b(), id, "cancelled")
 }
 
 fn expect_cancel(port: u16, id: &str, expected: &str) -> Result<()> {
@@ -82,10 +82,10 @@ fn expect_cancel(port: u16, id: &str, expected: &str) -> Result<()> {
 }
 
 fn assert_peer_reads_real_result() -> Result<()> {
-    let id = submit_sleep(PORT_HTTP_A, 300)?;
+    let id = submit_sleep(http_a(), 300)?;
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
-        let response = get(PORT_HTTP_B, &format!("/tasks/{id}/result"))?;
+        let response = get(http_b(), &format!("/tasks/{id}/result"))?;
         let body = body_text(&response)?;
         if response.status == 200 {
             let outcome = json_string(&body, "outcome")?;
@@ -104,7 +104,7 @@ fn assert_peer_reads_real_result() -> Result<()> {
 }
 
 fn assert_cancel_after_success_is_too_late(id: &str) -> Result<()> {
-    let response = delete(PORT_HTTP_B, &format!("/tasks/{id}"))?;
+    let response = delete(http_b(), &format!("/tasks/{id}"))?;
     let body = body_text(&response)?;
     ensure!(
         response.status == 200,
@@ -125,7 +125,7 @@ fn assert_cancel_after_success_is_too_late(id: &str) -> Result<()> {
 }
 
 fn assert_unknown_id_is_not_found() -> Result<()> {
-    let response = get(PORT_HTTP_B, &format!("/tasks/{UNKNOWN_TASK_ID}"))?;
+    let response = get(http_b(), &format!("/tasks/{UNKNOWN_TASK_ID}"))?;
     ensure!(
         response.status == 404,
         "unknown task id returned {}",
@@ -136,12 +136,12 @@ fn assert_unknown_id_is_not_found() -> Result<()> {
 
 /// 返回存活进程端口与它在 SIGKILL 之后的 Cron tick 基线。
 pub(super) fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<(u16, f64)> {
-    let id = submit_sleep(PORT_HTTP_A, RECOVERED_SLEEP_MS)?;
+    let id = submit_sleep(http_a(), RECOVERED_SLEEP_MS)?;
     let executor = wait_for_sleep_executor(&id)?;
-    let (process, survivor) = if executor == PORT_HTTP_A {
-        (&mut nodes.process_a, PORT_HTTP_B)
+    let (process, survivor) = if executor == http_a() {
+        (&mut nodes.process_a, http_b())
     } else {
-        (&mut nodes.process_b, PORT_HTTP_A)
+        (&mut nodes.process_b, http_a())
     };
     support::process::send_sigkill(process)?;
     process.wait()?;
@@ -187,13 +187,13 @@ fn wait_for_sleep_executor(id: &str) -> Result<u16> {
     let mut candidate = None;
     let mut consecutive = 0;
     while Instant::now() < deadline {
-        let response = get(PORT_HTTP_A, &format!("/tasks/{id}"))?;
+        let response = get(http_a(), &format!("/tasks/{id}"))?;
         let status = json_string(&body_text(&response)?, "status")?;
-        let running_a = metric(PORT_HTTP_A, "kxed_task_running")?;
-        let running_b = metric(PORT_HTTP_B, "kxed_task_running")?;
+        let running_a = metric(http_a(), "kxed_task_running")?;
+        let running_b = metric(http_b(), "kxed_task_running")?;
         let observed = match (status.as_str(), running_a, running_b) {
-            ("running", 1.0, 0.0) => Some(PORT_HTTP_A),
-            ("running", 0.0, 1.0) => Some(PORT_HTTP_B),
+            ("running", 1.0, 0.0) => Some(http_a()),
+            ("running", 0.0, 1.0) => Some(http_b()),
             _ => None,
         };
         if observed == candidate && observed.is_some() {

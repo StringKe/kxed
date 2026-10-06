@@ -41,11 +41,11 @@ pub fn run() -> Result<()> {
 fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     wait_for_cluster()?;
     cron::assert_cluster_wide_cancellation(tasks::assert_cross_process_control)?;
-    let schedule = cron::create_schedule(spawn::PORT_HTTP_A)?;
+    let schedule = cron::create_schedule(spawn::http_a())?;
     let (survivor, ticks_at_kill) = tasks::assert_executor_failure_is_recovered(nodes)?;
     cron::assert_survivor_continues_schedule(survivor, ticks_at_kill, &schedule)?;
     // 关停预算是进程级 shutdown_timeout，断言窗口必须比它宽。
-    let process = if survivor == spawn::PORT_HTTP_A {
+    let process = if survivor == spawn::http_a() {
         &mut nodes.process_a
     } else {
         &mut nodes.process_b
@@ -56,7 +56,7 @@ fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
 /// 承载 Resident 的进程要等接管门控第一次放行（默认 7.5s）才返回 200，窗口覆盖汇合加一个接管跨度。
 fn wait_for_cluster() -> Result<()> {
     let deadline = Instant::now() + READY_TIMEOUT;
-    for port in [spawn::PORT_HTTP_A, spawn::PORT_HTTP_B] {
+    for port in [spawn::http_a(), spawn::http_b()] {
         let mut converged = false;
         while Instant::now() < deadline {
             if ready_with_two_nodes(port) {

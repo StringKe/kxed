@@ -1,6 +1,6 @@
 use super::remount;
 use super::reply::{self, EventReply};
-use super::spawn::{ClusterNodes, BROADCAST_TOKEN, PORT_HTTP_A, PORT_HTTP_B};
+use super::spawn::{http_a, http_b, ClusterNodes, BROADCAST_TOKEN};
 use super::ws;
 use crate::protocol::http;
 use crate::support::process;
@@ -15,22 +15,22 @@ pub(super) struct MountedPage {
 }
 
 pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()> {
-    let page_a = wait_for_mount(PORT_HTTP_A, "Node A")?;
-    let page_b = wait_for_mount(PORT_HTTP_B, "Node B")?;
-    wait_for_convergence(&[PORT_HTTP_A, PORT_HTTP_B], 2)?;
+    let page_a = wait_for_mount(http_a(), "Node A")?;
+    let page_b = wait_for_mount(http_b(), "Node B")?;
+    wait_for_convergence(&[http_a(), http_b()], 2)?;
 
-    assert_forwarded_event(PORT_HTTP_B, &page_a)?;
-    assert_forwarded_upload(PORT_HTTP_B, &page_a, shared_dir, 1)?;
-    assert_forward_metrics(PORT_HTTP_B)?;
+    assert_forwarded_event(http_b(), &page_a)?;
+    assert_forwarded_upload(http_b(), &page_a, shared_dir, 1)?;
+    assert_forward_metrics(http_b())?;
     assert_cluster_push_fanout(&page_b)?;
 
     process::send_sigkill(&nodes.process_a)?;
     let _ = nodes.process_a.wait();
 
-    remount::assert_remount_signal_after_kill(PORT_HTTP_B, &page_a)?;
-    let remounted = remount::assert_remount_restores_form_state(PORT_HTTP_B, &page_a)?;
-    remount::assert_remount_replay_is_idempotent(PORT_HTTP_B, &page_a, &remounted)?;
-    assert_fresh_mount_after_kill(PORT_HTTP_B, &page_a.token, &page_b.token)?;
+    remount::assert_remount_signal_after_kill(http_b(), &page_a)?;
+    let remounted = remount::assert_remount_restores_form_state(http_b(), &page_a)?;
+    remount::assert_remount_replay_is_idempotent(http_b(), &page_a, &remounted)?;
+    assert_fresh_mount_after_kill(http_b(), &page_a.token, &page_b.token)?;
 
     // 关停预算是进程级 shutdown_timeout（12s），begin_drain 只从中切一段而不追加
     // 窗口；断言窗口必须大于它，否则慢机器上会把合同内的关停判成失败。
@@ -201,7 +201,7 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
 /// page 在 mount 时订阅了 `cluster:broadcast`，Node A 上触发的 push 必须经 Fabric
 /// relay 到达 Node B 并投递到一条落在 Node B 上的真实 WebSocket 连接。
 fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
-    let mut socket = ws::WsClient::connect(PORT_HTTP_B, "/_livecell")
+    let mut socket = ws::WsClient::connect(http_b(), "/_livecell")
         .context("connecting cluster smoke WebSocket to node B")?;
     let connect_message = format!(
         r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"connect","kind":"connect","target":"connect"}}"#,
@@ -220,7 +220,7 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
     let authorization = format!("Bearer {BROADCAST_TOKEN}");
     let resp = http::request_with_headers_to(
         "127.0.0.1",
-        PORT_HTTP_A,
+        http_a(),
         "127.0.0.1",
         "POST",
         "/cluster-broadcast",
@@ -251,7 +251,7 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
 fn assert_broadcast_trigger_is_guarded() -> Result<()> {
     let anonymous = http::request_to(
         "127.0.0.1",
-        PORT_HTTP_A,
+        http_a(),
         "127.0.0.1",
         "POST",
         "/cluster-broadcast",
@@ -265,7 +265,7 @@ fn assert_broadcast_trigger_is_guarded() -> Result<()> {
     let wrong = [("authorization", "Bearer wrong-token")];
     let forged = http::request_with_headers_to(
         "127.0.0.1",
-        PORT_HTTP_A,
+        http_a(),
         "127.0.0.1",
         "POST",
         "/cluster-broadcast",
@@ -279,7 +279,7 @@ fn assert_broadcast_trigger_is_guarded() -> Result<()> {
     );
     let cross_site = http::request_to(
         "127.0.0.1",
-        PORT_HTTP_A,
+        http_a(),
         "127.0.0.1",
         "GET",
         "/cluster-broadcast",

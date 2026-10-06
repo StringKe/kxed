@@ -6,6 +6,7 @@ pub mod ports;
 pub mod privileged;
 pub mod process;
 pub mod rate_limit;
+pub mod smoke_ports;
 pub mod toolchain;
 
 use anyhow::{bail, Context, Result};

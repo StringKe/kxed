@@ -64,7 +64,7 @@ pub(super) fn smoke_ports(plan: &[&Step]) -> Result<()> {
         return Ok(());
     }
     let hint = "the cluster-smokes step needs these ports; free them before running the gate";
-    default_smoke::require_ports_available().context(hint)?;
+    default_smoke::ports()?.require_available().context(hint)?;
     livecell_cluster_smoke::require_ports_available().context(hint)?;
     task_cluster_smoke::spawn::require_ports_available().context(hint)?;
     Ok(())

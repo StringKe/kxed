@@ -1,4 +1,4 @@
-use super::spawn::{PORT_HTTP_A, PORT_HTTP_B};
+use super::spawn::{http_a, http_b};
 use super::{body_text, delete, json_string, metric, post};
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
@@ -11,9 +11,9 @@ const CANCEL_OBSERVATION: Duration = Duration::from_secs(3);
 pub(super) fn assert_cluster_wide_cancellation(
     during_observation: impl FnOnce() -> Result<()>,
 ) -> Result<()> {
-    let id = create_schedule(PORT_HTTP_A)?;
+    let id = create_schedule(http_a())?;
     wait_for_ticks(3.0, Duration::from_secs(20))?;
-    expect_cancel(PORT_HTTP_B, &id, "cancelled")?;
+    expect_cancel(http_b(), &id, "cancelled")?;
     let settled = ticks()?;
     let observing = Instant::now();
     during_observation()?;
@@ -25,12 +25,12 @@ pub(super) fn assert_cluster_wide_cancellation(
         "cron ticks grew by {grown} after persistent cancellation"
     );
     assert_same_content_rebuilds_a_new_generation(&id, settled + grown)?;
-    expect_cancel(PORT_HTTP_A, &id, "cancelled")?;
+    expect_cancel(http_a(), &id, "cancelled")?;
     assert_repeat_cancel_is_idempotent(&id)
 }
 
 fn assert_same_content_rebuilds_a_new_generation(id: &str, baseline: f64) -> Result<()> {
-    let rebuilt = create_schedule(PORT_HTTP_A)?;
+    let rebuilt = create_schedule(http_a())?;
     ensure!(
         rebuilt == id,
         "rebuilt schedule id {rebuilt} differs from {id}"
@@ -66,7 +66,7 @@ fn expect_cancel(port: u16, id: &str, expected: &str) -> Result<()> {
 }
 
 fn assert_repeat_cancel_is_idempotent(id: &str) -> Result<()> {
-    expect_cancel(PORT_HTTP_A, id, "already_cancelled")
+    expect_cancel(http_a(), id, "already_cancelled")
 }
 
 /// 被 kill 的进程不会再给存活进程的计数加数，基线取在 SIGKILL 之后即可，tick 等待与 Task 恢复重叠。
@@ -99,7 +99,7 @@ pub(super) fn assert_survivor_continues_schedule(
 }
 
 fn ticks() -> Result<f64> {
-    Ok(metric(PORT_HTTP_A, TICKS)? + metric(PORT_HTTP_B, TICKS)?)
+    Ok(metric(http_a(), TICKS)? + metric(http_b(), TICKS)?)
 }
 
 fn wait_for_ticks(target: f64, timeout: Duration) -> Result<()> {

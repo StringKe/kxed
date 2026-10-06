@@ -1,23 +1,31 @@
 use crate::support::{
     self,
     process::{self, ChildGuard},
+    smoke_ports::SmokePorts,
 };
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
-pub const PORT_HTTP_A: u16 = 18181;
-pub const PORT_HTTP_B: u16 = 18182;
-pub const PORT_CLUSTER_A: u16 = 18191;
-pub const PORT_CLUSTER_B: u16 = 18192;
-pub const PORT_GOSSIP_A: u16 = 18193;
-pub const PORT_GOSSIP_B: u16 = 18194;
-pub const PORT_TCP_A: u16 = 18185;
-pub const PORT_TCP_B: u16 = 18186;
-pub const PORT_UDP_A: u16 = 18187;
-pub const PORT_UDP_B: u16 = 18188;
+const DEFAULT_A: SmokePorts = SmokePorts {
+    http: 18181,
+    tcp: 18185,
+    udp: 18187,
+    cluster: 18191,
+    gossip: 18193,
+};
+const DEFAULT_B: SmokePorts = SmokePorts {
+    http: 18182,
+    tcp: 18186,
+    udp: 18188,
+    cluster: 18192,
+    gossip: 18194,
+};
 pub const BROADCAST_TOKEN: &str = "cluster-smoke-broadcast-token";
+
+static PORTS: OnceLock<[SmokePorts; 2]> = OnceLock::new();
 
 pub struct ClusterNodes {
     pub process_a: ChildGuard,
@@ -39,89 +47,54 @@ pub fn build_example() -> Result<PathBuf> {
         .join("kxed-example-livecell-cluster"))
 }
 
+/// 两个节点在 `KXED_SMOKE_PORT_BASE` 下占第 1、2 个槽位。
+pub fn ports() -> Result<[SmokePorts; 2]> {
+    if let Some(ports) = PORTS.get() {
+        return Ok(*ports);
+    }
+    let ports = [
+        SmokePorts::resolve(1, DEFAULT_A)?,
+        SmokePorts::resolve(2, DEFAULT_B)?,
+    ];
+    Ok(*PORTS.get_or_init(|| ports))
+}
+
+pub fn http_a() -> u16 {
+    PORTS
+        .get()
+        .expect("livecell-cluster ports resolved before use")[0]
+        .http
+}
+
+pub fn http_b() -> u16 {
+    PORTS
+        .get()
+        .expect("livecell-cluster ports resolved before use")[1]
+        .http
+}
+
 pub fn require_ports_available() -> Result<()> {
-    process::require_ports_available(
-        &[
-            PORT_HTTP_A,
-            PORT_HTTP_B,
-            PORT_CLUSTER_A,
-            PORT_CLUSTER_B,
-            PORT_TCP_A,
-            PORT_TCP_B,
-        ],
-        &[PORT_GOSSIP_A, PORT_GOSSIP_B, PORT_UDP_A, PORT_UDP_B],
-    )
+    ports()?.iter().try_for_each(SmokePorts::require_available)
 }
 
 pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
     let shared_str = shared_dir.to_str().context("invalid shared dir path")?;
-
-    let process_a = launch_node(
-        binary,
-        &log_a,
-        &[
-            ("KXED_ENV", "testing"),
-            (
-                "KXED__SERVER__HTTP__BIND",
-                &format!("127.0.0.1:{PORT_HTTP_A}"),
-            ),
-            (
-                "KXED__SERVER__TCP__BIND",
-                &format!("127.0.0.1:{PORT_TCP_A}"),
-            ),
-            (
-                "KXED__SERVER__UDP__BIND",
-                &format!("127.0.0.1:{PORT_UDP_A}"),
-            ),
-            (
-                "KXED__FABRIC__CLUSTER__BIND",
-                &format!("127.0.0.1:{PORT_CLUSTER_A}"),
-            ),
-            (
-                "KXED__FABRIC__GOSSIP__BIND",
-                &format!("127.0.0.1:{PORT_GOSSIP_A}"),
-            ),
-            ("KXED__FABRIC__SEEDS", &format!("127.0.0.1:{PORT_GOSSIP_B}")),
-            ("KXED__FABRIC__PLACEMENT__QUORUM", "2"),
-            ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms"),
-            ("KXED_EXAMPLE_SHARED_DIR", shared_str),
-        ],
-    )?;
-
-    let process_b = launch_node(
-        binary,
-        &log_b,
-        &[
-            ("KXED_ENV", "testing"),
-            (
-                "KXED__SERVER__HTTP__BIND",
-                &format!("127.0.0.1:{PORT_HTTP_B}"),
-            ),
-            (
-                "KXED__SERVER__TCP__BIND",
-                &format!("127.0.0.1:{PORT_TCP_B}"),
-            ),
-            (
-                "KXED__SERVER__UDP__BIND",
-                &format!("127.0.0.1:{PORT_UDP_B}"),
-            ),
-            (
-                "KXED__FABRIC__CLUSTER__BIND",
-                &format!("127.0.0.1:{PORT_CLUSTER_B}"),
-            ),
-            (
-                "KXED__FABRIC__GOSSIP__BIND",
-                &format!("127.0.0.1:{PORT_GOSSIP_B}"),
-            ),
-            ("KXED__FABRIC__SEEDS", &format!("127.0.0.1:{PORT_GOSSIP_A}")),
-            ("KXED__FABRIC__PLACEMENT__QUORUM", "2"),
-            ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms"),
-            ("KXED_EXAMPLE_SHARED_DIR", shared_str),
-        ],
-    )?;
-
+    let [a, b] = ports()?;
+    let node = |own: &SmokePorts, peer: &SmokePorts| {
+        let mut env = own.bind_env(false);
+        env.extend([
+            ("KXED_ENV", "testing".to_owned()),
+            ("KXED__FABRIC__SEEDS", format!("127.0.0.1:{}", peer.gossip)),
+            ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
+            ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms".to_owned()),
+            ("KXED_EXAMPLE_SHARED_DIR", shared_str.to_owned()),
+        ]);
+        env
+    };
+    let process_a = launch_node(binary, &log_a, &node(&a, &b))?;
+    let process_b = launch_node(binary, &log_b, &node(&b, &a))?;
     Ok(ClusterNodes {
         process_a,
         process_b,
@@ -130,7 +103,7 @@ pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<C
     })
 }
 
-fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<ChildGuard> {
+fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, String)]) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing cluster example binary: {}",
@@ -144,11 +117,9 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
         .env_clear()
         .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
         .env("KXED_EXAMPLE_BROADCAST_TOKEN", BROADCAST_TOKEN)
+        .envs(envs.iter().map(|(key, value)| (*key, value)))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
-    for (key, val) in envs {
-        command.env(key, val);
-    }
     command
         .spawn()
         .map(ChildGuard::new)
