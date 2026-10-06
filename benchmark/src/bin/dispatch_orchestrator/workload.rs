@@ -14,6 +14,12 @@ async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {
     Ok(compute(work).await)
 }
 
+#[dispatch]
+async fn add(_ctx: &AppCtx, left: u64, right: u64) -> Result<u64, AppErr> {
+    COMPLETED.fetch_add(1, Ordering::Relaxed);
+    Ok(std::hint::black_box(left) + right)
+}
+
 async fn compute(work: Work) -> Answer {
     let value = if work.compute {
         kxed_bench::cpu::run(work.sequence).await
@@ -75,6 +81,15 @@ pub async fn run(
     })
 }
 
+fn round_trip<T>(value: &T) -> Result<T, String>
+where
+    T: kxed::prelude::Serialize + for<'de> kxed::prelude::Deserialize<'de>,
+{
+    let bytes =
+        kxed::__private::postcard_bytes(value).map_err(|error| format!("encode: {error:?}"))?;
+    kxed::postcard_from(&bytes).ok_or_else(|| "decode".to_string())
+}
+
 async fn execute(
     fabric: &FabricHandle,
     app: &AppCtx,
@@ -86,6 +101,20 @@ async fn execute(
         Mode::Dispatch => calculate(app, work)
             .await
             .map_err(|error| error.to_string()),
+        Mode::Codec => {
+            let decoded = round_trip(&work)?;
+            round_trip(&compute(decoded).await)
+        }
+        Mode::NativeAdd => {
+            let value = add(app, work.sequence, 0)
+                .await
+                .map_err(|error| error.to_string())?;
+            Ok(Answer {
+                sequence: work.sequence,
+                value,
+                pid: std::process::id(),
+            })
+        }
         Mode::LocalAsk | Mode::PeerAsk => {
             let payload = kxed::__private::postcard_bytes(&work)
                 .map_err(|error| format!("encode: {error:?}"))?;

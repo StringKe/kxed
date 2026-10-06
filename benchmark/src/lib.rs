@@ -16,6 +16,7 @@ pub mod http;
 pub mod launch;
 pub mod process;
 pub mod resources;
+pub mod selection;
 
 const SAMPLE_TIME: Duration = Duration::from_millis(400);
 const CONTROL_FILE_MAX_BYTES: usize = 4_096;

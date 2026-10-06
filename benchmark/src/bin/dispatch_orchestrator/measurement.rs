@@ -4,6 +4,12 @@ use futures_util::future::try_join_all;
 use kxed_bench::percentile_us;
 use std::time::Instant;
 
+/// `cpu_seconds` 是全部 App 进程在本轮的 CPU 增量，不含控制进程。
+pub struct Sample {
+    pub per_second: f64,
+    pub cpu_seconds: f64,
+}
+
 pub async fn run(
     nodes: &mut [Node],
     threads: usize,
@@ -11,7 +17,7 @@ pub async fn run(
     expected: &[u64],
     compute: bool,
     repetition: usize,
-) -> Result<f64, String> {
+) -> Result<Sample, String> {
     let before = observations(nodes, true).await?;
     let count = expected.len() as u64;
     let start = Instant::now();
@@ -107,7 +113,10 @@ pub async fn run(
             "p99_us": percentile_us(&mut latencies, 0.99), "workers": workers,
         })
     );
-    Ok(rate)
+    Ok(Sample {
+        per_second: rate,
+        cpu_seconds,
+    })
 }
 
 async fn measure(

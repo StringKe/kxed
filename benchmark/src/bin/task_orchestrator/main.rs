@@ -5,7 +5,6 @@ mod process;
 mod report;
 mod resources;
 mod scale;
-mod selection;
 mod sustained;
 mod worker;
 mod workload;
@@ -14,6 +13,7 @@ use exercise::Case;
 use fixture::Fixture;
 use kxed_bench::baseline::{finish, Report};
 use kxed_bench::launch::Launcher;
+use kxed_bench::selection;
 use process::Node;
 use scale::Summary;
 use sustained::check::Expected;
@@ -47,8 +47,8 @@ async fn run(distribution: bool) -> Result<(), String> {
     let launcher = Launcher::from_env()?;
     let poll_interval_millis = worker::poll_interval_millis()?;
     let sustained_ms = sustained::window_ms()?;
-    let selected_nodes = selection::nodes()?.filter(|_| !distribution);
-    let selected_repetitions = selection::repetitions()?.filter(|_| !distribution);
+    let selected_nodes = selection::TASK.nodes()?.filter(|_| !distribution);
+    let selected_repetitions = selection::TASK.repetitions()?.filter(|_| !distribution);
     let counts: &[usize] = match (&selected_nodes, distribution) {
         (_, true) => &[10],
         (Some(nodes), false) => nodes,

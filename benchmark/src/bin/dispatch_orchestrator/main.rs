@@ -1,3 +1,4 @@
+mod breakdown;
 mod measurement;
 mod process;
 mod protocol;
@@ -35,6 +36,12 @@ fn main() {
 }
 
 async fn run(args: &[String]) -> Result<(), String> {
+    if let [flag] = args {
+        if flag == "--local-breakdown" {
+            let light: Vec<_> = (0..8192).collect();
+            return breakdown::run(&Launcher::from_env()?, &light).await;
+        }
+    }
     let cases = match args {
         [] => vec![
             (1, 1),
@@ -54,7 +61,12 @@ async fn run(args: &[String]) -> Result<(), String> {
             }
             vec![(nodes, parse_threads(threads)?)]
         }
-        _ => return Err("usage: kxed-dispatch-orchestrator [--nodes N --threads 1|2|4]".into()),
+        _ => {
+            return Err(
+                "usage: kxed-dispatch-orchestrator [--nodes N --threads 1|2|4 | --local-breakdown]"
+                    .into(),
+            )
+        }
     };
     let expected: Vec<_> = (0..512).map(kxed_bench::cpu::expected).collect();
     let light: Vec<_> = (0..8192).collect();
@@ -115,7 +127,7 @@ async fn run_case(
             for repetition in 1..=3 {
                 for offset in 0..modes.len() {
                     let index = (offset + repetition - 1) % modes.len();
-                    rates[index].push(measurement::run(&mut nodes, threads, modes[index], values, compute, repetition).await?);
+                    rates[index].push(measurement::run(&mut nodes, threads, modes[index], values, compute, repetition).await?.per_second);
                 }
             }
             for (mode, mut rates) in modes.iter().zip(rates) {
