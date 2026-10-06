@@ -148,6 +148,9 @@
 - Livecell 页面的 CSP 改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，`security.headers.content_security_policy` 不再与 Livecell 交叉校验。该键封死 Livecell 或过宽（script 生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`）时启动失败。迁移：为 Livecell 改写过全站 CSP 的应用可以恢复 Security 的默认值。
 - Livecell 入站 Relay 只接受存活的非本机成员，effect 只限 morph、event、custom、redirect、navigate，资产描述符的 key 必须与本机注册源一致、remote URL 必须是本机认得的；不符的整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。`remote:` 资产只在本机渲染过或经 `style!`/`script!` 声明过时可经 Relay 送达。
 - Livecell `MountedPage` 新增 `locale` 字段，首屏 `<html>` 带 `lang`；`LcRender` 与重挂的 `LcMessage` 新增可选 `locale` 字段。
+- full-backend 与 plugin-stack 示例删除 `resources.mode`（`ResourcesConfig`、`ResourceMode`、`resources.toml`）：`RedisPlugin` 总是注册，`redis.url` 为空时 Cache、Session 与限流落到进程内实现。full-backend `/plugins` 去掉 `mode`，新增 `backend`（`process_local` 或 `shared`，取自 `CacheScope`），`redis` 按 `RedisPool` 是否存在报 `ready` 或 `not_configured`；plugin-stack `/` 的 `resources` 改为 `session_store`。迁移：部署去掉 `KXED__RESOURCES__MODE` 与挂载的 `resources.toml`，要用 Redis 时只设 `redis.url`。
+- full-backend 的业务 TCP、UDP 监听名由 `game` 改为 `main`，镜像与全部部署资产改用 `server.tcp.listeners.main.bind`、`server.udp.listeners.main.bind`；compose、k8s 与 ec2 显式设置 `security.trusted_proxy.policy`（直连拓扑 `peer`，代理拓扑与 k8s ingress、gateway-api overlay `forwarded_headers`）。
+- compose 演示拓扑的 `prepare-secrets.sh` 改为 POSIX sh，只依赖 openssl，不再调用 `cargo xtask compose-secrets`，也不再生成 `resources.toml`。
 - SDUI 与 Fly 的内置文案改为目录 key（`sdui-*`、`fly-*`）：`ResultStatus::default_title` 与 `ChartKind::label` 改收 `&ClosureCtx` 并返回 `String`（key 经 `default_title_key` 取得），`RichTextTool::label`/`symbol` 改名 `label_key`/`symbol_key`，`REQUIRED_MESSAGE`、`DEFAULT_ACCOUNT_LABEL`、`DEFAULT_NAVIGATION_LABEL` 的值改为目录 key；`JsonView` 的四个文案字段改为 `Option<String>` 并新增 `chars_label`；Fly `CreatePage`/`EditPage` 的 `submit_label`、`cancel_label` 与 `ViewPage::edit_label` 改收 `Text`。迁移：按字符串比较这些常量或默认标题的代码改为渲染后比较，或改用对应的 key。
 ### 新增
 
@@ -272,9 +275,16 @@
 - Livecell `upload-object-store` feature：`ObjectStoreUploads`（handler、`get`、`signed_url`）把上传写入 S3 兼容对象存储，locality 为 `Shared`；`LivecellPlugin::s3_uploads()` 读取 `livecell.uploads.s3.*`，缺 bucket 时启动失败，凭据以 `SecretString` 脱敏。
 - `LivecellRuntime::check_relayed`、`registered_file`、`registered_remote`、`mount_localized`、`remount_localized`；`ViewerProfileSource::locale`（默认 `None`）提供账户保存的界面语言。
 - fuzz target `livecell_upload_headers`（上传请求头）与 `livecell_locale`（locale 协商输入）。
+- full-backend 示例用 utoipa 6 为全部 HTTP 路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载，bearer JWT 为默认安全要求。
+- livecell-cluster 示例新增 `object-store` feature，上传经 `LivecellPlugin::s3_uploads()` 写入对象存储。
+- 告警组 `kxed-delivery`（`deploy/observability/prometheus-delivery.yaml`）：`KxedEventDurableSkipped`、`KxedTaskUnregisteredIdentityRecords`、`KxedSseEventsDropped`、`KxedGrpcStreamsCancelledAtDrain`。
+- k8s component `deploy/k8s/forwarded-headers`：ingress 与 gateway-api overlay 把 app、public 的 `trusted_proxy.policy` 设为 `forwarded_headers`。
 
 ### 变更
 
+- full-backend 镜像的 Dockerfile 以固定 digest 的 `# syntax=docker/dockerfile:1.27` 开头，target、Cargo registry 与 git 用 `sharing=locked` 的 BuildKit cache mount，产物经 `/out` 复制进运行层。
+- fly-tenant 示例删除自写的 `SessionBackend`，改用 `SqlSessionStore` 与 `SessionPlugin::sql`；迁移去掉 `fly_sessions` 表，名称改为 `m20261005_000001_orders`。
+- 没有 Redis 的 compose split 与 ec2 background 在 `fabric.allow_process_local` 中承认 `rate_limit`；会话、cache 与限流的进程内告警改为指引设置 `redis.url`。
 - Fabric：`fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1（cluster 端口为 0 时 gossip 也取 0，为 65535 时必须显式给出）。默认值仍是 `127.0.0.1:7901`；本机两进程的 Fabric 变量减为 `CLUSTER__BIND`、`SEEDS`、`PLACEMENT__EXPECTED_NODES` 三个。
 - Task 持久领取：一次领满一批时把接纳提示接力给下一个进程，积压不必等存储轮询才被其他进程领取；wire 不变。
 - 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`。
