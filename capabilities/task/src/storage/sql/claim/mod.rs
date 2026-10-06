@@ -93,7 +93,7 @@ impl SqlTaskStore {
             owner: request.owner,
             duration,
         };
-        match self.driver.group() {
+        match self.driver.group().filter(|group| group.claims()) {
             Some(group) => claimed.tasks = self.grouped_claim(group, claim).await?,
             None => claimed = self.claim_skipping_locked(claim).await?,
         }

@@ -8,7 +8,10 @@ const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/)
 const SQLITE_ONLY: &str = "test(/::sqlite_/)";
 const PG_ONLY: &str = "test(/^concurrent_index::/) | test(=storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline)";
 const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup)";
-const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
+/// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
+const NOT_GROUPED: &str = "test(=storage::sql::transaction::admission_tests::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::settlement_tests::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
+/// 黑洞回池用例按轮次容器的镜像自起专用库，TiDB 轮次没有对应的数据库容器。
+const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^faults::blackhole_release::/)";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
@@ -98,7 +101,7 @@ pub(super) fn required_images(name: &str) -> &'static [&'static str] {
 pub(super) fn task_sql_filter(sql: Sql) -> String {
     let excluded = match sql {
         Sql::Pg => [SQLITE_ONLY, MYSQL_PROTOCOL_ONLY].join(" | "),
-        Sql::Mysql => [SQLITE_ONLY, PG_ONLY].join(" | "),
+        Sql::Mysql => [SQLITE_ONLY, PG_ONLY, NOT_GROUPED].join(" | "),
         Sql::Tidb => [SQLITE_ONLY, PG_ONLY, NOT_TIDB].join(" | "),
     };
     format!("({TASK_SQL_FILTER}) & !({excluded})")

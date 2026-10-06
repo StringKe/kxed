@@ -1,15 +1,12 @@
 use super::{quoted, Dialect, Driver};
 use crate::storage::sql::claim::{decode_rows, ClaimCandidate, WindowKey};
+use crate::storage::sql::group::{GroupCommit, GroupMode};
 use crate::storage::sql::{SqlTaskStore, TaskStoreError, TABLE};
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
 use sea_orm::{ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, Statement};
 use std::sync::Arc;
-
-mod group;
-
-pub(in crate::storage::sql) use group::GroupCommit;
 
 const DIALECT: Dialect = Dialect {
     clock: "(SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER))",
@@ -20,9 +17,17 @@ const DIALECT: Dialect = Dialect {
     audit: SqlDialect::Sqlite,
 };
 
-#[derive(Default)]
 pub(in crate::storage::sql) struct Sqlite {
     group: Arc<GroupCommit>,
+}
+
+/// SQLite 同一时刻只有一个写者，领取也并入同一写事务。
+impl Default for Sqlite {
+    fn default() -> Self {
+        Self {
+            group: Arc::new(GroupCommit::new(GroupMode::Serial)),
+        }
+    }
 }
 
 impl Driver for Sqlite {

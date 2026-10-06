@@ -1,4 +1,5 @@
 use super::claim::{ClaimCandidate, WindowKey};
+use super::group::GroupCommit;
 use super::{SqlTaskStore, TaskStoreError};
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
@@ -17,8 +18,6 @@ pub(in crate::storage::sql) mod read_only;
 mod release;
 pub(in crate::storage::sql) mod sqlite;
 mod tidb;
-
-pub(in crate::storage::sql) use sqlite::GroupCommit;
 
 /// 同一语义在各数据库中的写法。
 pub(in crate::storage::sql) struct Dialect {
@@ -209,11 +208,15 @@ fn quoted(names: &[&str]) -> String {
         .join(", ")
 }
 
-pub(in crate::storage::sql) fn of(backend: DbBackend) -> Result<Arc<dyn Driver>, TaskStoreError> {
+/// `max_connections` 是连接池容量，决定 group commit 的并发批次数。
+pub(in crate::storage::sql) fn of(
+    backend: DbBackend,
+    max_connections: u32,
+) -> Result<Arc<dyn Driver>, TaskStoreError> {
     match backend {
         DbBackend::Sqlite => Ok(Arc::new(sqlite::Sqlite::default())),
         DbBackend::Postgres => Ok(Arc::new(pgsql::Postgres)),
-        DbBackend::MySql => Ok(Arc::new(mysql::MySql)),
+        DbBackend::MySql => Ok(Arc::new(mysql::MySql::new(max_connections))),
         _ => Err(TaskStoreError::UnsupportedBackend),
     }
 }
@@ -221,10 +224,11 @@ pub(in crate::storage::sql) fn of(backend: DbBackend) -> Result<Arc<dyn Driver>,
 /// TiDB 走 MySQL 协议，SeaORM 报告为 MySQL，只能从服务器版本区分。
 pub(in crate::storage::sql) async fn detect(
     database: &DatabaseConnection,
+    max_connections: u32,
 ) -> Result<Arc<dyn Driver>, TaskStoreError> {
     let backend = super::backend(database)?;
     if backend != DbBackend::MySql {
-        return of(backend);
+        return of(backend, max_connections);
     }
     let row = database
         .query_one_raw(Statement::from_string(
@@ -242,15 +246,28 @@ pub(in crate::storage::sql) async fn detect(
             tidb::check(database).await?;
             Ok(Arc::new(tidb::TiDb))
         }
-        _ => of(backend),
+        _ => of(backend, max_connections),
     }
+}
+
+/// 应用传入的连接池也按它自己的容量计算；只有 MySQL 用到这个值。
+pub(in crate::storage::sql) fn pool_size(database: &DatabaseConnection) -> u32 {
+    #[cfg(feature = "storage-mysql")]
+    if let sea_orm::DatabaseConnectionType::SqlxMySqlPoolConnection(_) = database.inner {
+        return database
+            .get_mysql_connection_pool()
+            .options()
+            .get_max_connections();
+    }
+    let _ = database;
+    1
 }
 
 impl SqlTaskStore {
     /// 没有行锁的数据库在进程内按 FIFO 排队后再向数据库要写锁。
-    pub(in crate::storage::sql) async fn writer(&self) -> Option<OwnedMutexGuard<()>> {
+    pub(in crate::storage::sql) async fn serial_writer(&self) -> Option<OwnedMutexGuard<()>> {
         match self.driver.group() {
-            Some(group) => Some(group.writer().await),
+            Some(group) => group.serial_writer().await,
             None => None,
         }
     }

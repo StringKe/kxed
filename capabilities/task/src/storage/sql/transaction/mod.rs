@@ -197,7 +197,7 @@ impl SqlTaskStore {
         permit: Option<OwnedSemaphorePermit>,
         cutoff: Cutoff,
     ) -> Result<SqlTransaction, TaskStoreError> {
-        let writer = self.writer().await;
+        let writer = self.serial_writer().await;
         let (database, limit) = (&self.database, self.begin_limit);
         let mut begun =
             begin_detached(database, isolation, access, limit, deadline, permit, cutoff).await?;
@@ -216,7 +216,7 @@ impl SqlTaskStore {
         &self,
         statement: &S,
     ) -> Result<ExecResult, DbErr> {
-        let Some(writer) = self.writer().await else {
+        let Some(writer) = self.serial_writer().await else {
             return self.database.execute(statement).await;
         };
         let statement = self.database.get_database_backend().build(statement);

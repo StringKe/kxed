@@ -68,7 +68,7 @@ impl Driver for TiDb {
     }
 
     fn locked_read_isolation(&self) -> Option<IsolationLevel> {
-        MySql.locked_read_isolation()
+        MySql::PLAIN.locked_read_isolation()
     }
 
     /// TiDB 拒绝 `SET TRANSACTION READ ONLY`；REPEATABLE READ 已是只读一致快照。
@@ -81,35 +81,35 @@ impl Driver for TiDb {
     }
 
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
-        MySql.limited(query, limit)
+        MySql::PLAIN.limited(query, limit)
     }
 
     fn locks_whole_window(&self) -> bool {
-        MySql.locks_whole_window()
+        MySql::PLAIN.locks_whole_window()
     }
 
     fn ignored_insert_counts(&self) -> bool {
-        MySql.ignored_insert_counts()
+        MySql::PLAIN.ignored_insert_counts()
     }
 
     fn partial_indexes(&self) -> bool {
-        MySql.partial_indexes()
+        MySql::PLAIN.partial_indexes()
     }
 
     fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
-        MySql.indexes(table, indexes)
+        MySql::PLAIN.indexes(table, indexes)
     }
 
     fn add_index(&self, table: &str, index: &Index) -> String {
-        MySql.add_index(table, index)
+        MySql::PLAIN.add_index(table, index)
     }
 
     fn catalog(&self, tables: &str, indexes: &str) -> String {
-        MySql.catalog(tables, indexes)
+        MySql::PLAIN.catalog(tables, indexes)
     }
 
     fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
-        MySql.columns(tables, columns)
+        MySql::PLAIN.columns(tables, columns)
     }
 
     fn lock_skipping<'a>(

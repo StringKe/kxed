@@ -1,4 +1,5 @@
-use super::{GroupCommit, GROUP_LIMIT, QUEUE_BYTES, QUEUE_ITEMS, WRITE_OVERHEAD};
+use super::{GroupCommit, GroupMode, Write, GROUP_LIMIT, QUEUE_BYTES, QUEUE_ITEMS, WRITE_OVERHEAD};
+use crate::storage::sql::settlement::Finish;
 use crate::storage::sql::{SqlTaskStore, SqlTaskStoreConfig};
 use crate::storage::{
     StoredTaskType, TaskAdmission, TaskLease, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
@@ -47,7 +48,7 @@ fn admission(bytes: usize) -> TaskAdmission {
 /// 写锁被占住时提交 `count` 条接纳，返回写锁释放前就已结束的（被拒绝的）条数，并确认其余全部提交。
 async fn admit_while_stalled(count: usize, bytes: usize) -> usize {
     let (store, group, _directory) = store().await;
-    let stalled = group.writer().await;
+    let stalled = group.serial_writer().await.unwrap();
     // 先构造再 spawn：拒绝发生在入队的同步段，首次 poll 不能被构造信封的耗时拖过下面的观察点。
     let tasks = (0..count).map(|_| admission(bytes)).collect::<Vec<_>>();
     let admissions = tasks
@@ -112,7 +113,7 @@ async fn flood(
 #[tokio::test]
 async fn an_admit_flood_leaves_queue_room_for_settlement() {
     let (store, group, _directory) = store().await;
-    let stalled = group.writer().await;
+    let stalled = group.serial_writer().await.unwrap();
     // 第一波填满后 drain 取走一批并停在写锁上，空出的位置由第二波补满，结算入队时接纳已占到上限。
     let mut admissions = flood(&store, QUEUE_ITEMS + GROUP_LIMIT).await;
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -144,7 +145,7 @@ async fn an_admit_flood_leaves_queue_room_for_settlement() {
 #[tokio::test]
 async fn an_admit_that_expires_in_the_queue_is_definitely_not_written() {
     let (store, group, _directory) = store().await;
-    let stalled = group.writer().await;
+    let stalled = group.serial_writer().await.unwrap();
     let task = admission(8);
     let id = task.id;
     let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
@@ -157,6 +158,80 @@ async fn an_admit_that_expires_in_the_queue_is_definitely_not_written() {
     assert!(store.get(barrier).await.unwrap().is_some());
     assert!(store.get(id).await.unwrap().is_none());
     store.close().await.unwrap();
+}
+
+#[test]
+fn server_batches_take_at_most_half_the_pool() {
+    let lanes = |max| match GroupMode::server(max) {
+        GroupMode::Server { lanes } => lanes,
+        GroupMode::Serial => unreachable!(),
+    };
+    assert_eq!((lanes(1), lanes(2), lanes(4), lanes(9)), (1, 1, 2, 4));
+}
+
+#[tokio::test]
+async fn server_batches_lock_rows_in_one_order() {
+    let lease = |byte| TaskLease {
+        id: TaskId::from_bytes([byte; 16]),
+        ..stale_lease()
+    };
+    let finish = |byte| {
+        let (reply, _) = tokio::sync::oneshot::channel();
+        let statement = sea_orm::sea_query::Query::update().to_owned();
+        let finish = Finish {
+            statement,
+            lease: lease(byte),
+            status: TaskStatus::Succeeded,
+            retention: Duration::from_secs(1),
+            bytes: 0,
+        };
+        Write::Finish(Box::new(finish), reply)
+    };
+    let checkpoint = |byte| {
+        let (reply, _) = tokio::sync::oneshot::channel();
+        let checkpoint = crate::storage::TaskCheckpoint {
+            input: Bytes::new(),
+            due_unix_millis: 0,
+            status: TaskStatus::Running,
+            attempt: 1,
+            sequence: 1,
+        };
+        Write::Checkpoint(lease(byte), checkpoint, reply)
+    };
+    let admit = |key: Option<u8>, byte| {
+        let (reply, _) = tokio::sync::oneshot::channel();
+        let mut task = admission(8);
+        task.id = TaskId::from_bytes([byte; 16]);
+        task.idempotency = key.map(|key| [key; 32]);
+        let state = Arc::new(std::sync::atomic::AtomicU8::new(super::QUEUED));
+        let by = Actor::system()
+            .stamp(kxed_core::audit::ActorIdKind::BigInt)
+            .unwrap();
+        Write::Admit(task, by, reply, state, None)
+    };
+    let mut batch = [
+        admit(Some(1), 1),
+        finish(9),
+        admit(None, 7),
+        checkpoint(3),
+        admit(None, 2),
+    ];
+    batch.sort_by_key(super::batch::lock_order);
+    let order = batch
+        .iter()
+        .map(super::batch::lock_order)
+        .collect::<Vec<_>>();
+    let id = |byte| TaskId::from_bytes([byte; 16]);
+    assert_eq!(
+        order,
+        [
+            (false, None, id(3)),
+            (false, None, id(9)),
+            (true, None, id(2)),
+            (true, None, id(7)),
+            (true, Some([1; 32]), id(1))
+        ]
+    );
 }
 
 #[tokio::test]
@@ -177,7 +252,7 @@ async fn a_stalled_writer_bounds_the_queued_write_bytes() {
 #[tokio::test]
 async fn a_write_abandoned_before_its_batch_runs_is_never_committed() {
     let (store, group, _directory) = store().await;
-    let stalled = group.writer().await;
+    let stalled = group.serial_writer().await.unwrap();
     let abandoned = admission(8);
     let id = abandoned.id;
     assert!(

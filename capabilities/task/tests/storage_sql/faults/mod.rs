@@ -5,6 +5,7 @@ use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
 
+mod blackhole_release;
 mod checkpoint;
 mod claim_admission;
 mod clock;

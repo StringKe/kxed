@@ -58,29 +58,47 @@ impl SqlTaskStore {
             .terminal(status, result, retention, UpdatedBy::Creator)?
             .cond_where(self.live_lease(lease)?)
             .to_owned();
+        let finish = Finish {
+            statement,
+            lease,
+            status,
+            retention,
+            bytes,
+        };
         if let Some(group) = self.driver.group() {
-            let finish = Finish {
-                statement,
-                lease,
-                status,
-                retention,
-                bytes,
-            };
             return self.grouped_finish(group, finish).await;
         }
         let store = self.clone();
-        self.detach(|cutoff| async move {
-            let transaction = store.begin_locked_read_until(cutoff).await?;
-            let updated = store
-                .finish_on(&transaction, &statement, lease, status, retention)
-                .await?;
-            transaction.commit().await.map_err(|error| {
-                crate::storage::backend::commit_unknown(error);
-                TaskStoreError::CommitUnknown(lease.id)
-            })?;
-            Ok(updated)
-        })
-        .await
+        self.detach(|cutoff| async move { store.finish_until(finish, cutoff).await })
+            .await
+    }
+
+    /// group commit 批次回滚后单独重做一条结算；批次本身已在独立任务里，不再另起续跑。
+    pub(super) async fn finish_alone(&self, finish: Finish) -> Result<bool, TaskStoreError> {
+        self.finish_until(finish, Default::default()).await
+    }
+
+    async fn finish_until(
+        &self,
+        finish: Finish,
+        cutoff: super::transaction::Cutoff,
+    ) -> Result<bool, TaskStoreError> {
+        let Finish {
+            statement,
+            lease,
+            status,
+            retention,
+            ..
+        } = finish;
+        let transaction = self.begin_locked_read_until(cutoff).await?;
+        let updated = self
+            .finish_on(&transaction, &statement, lease, status, retention)
+            .await?;
+        transaction.commit().await.map_err(|error| {
+            crate::storage::backend::commit_unknown(error);
+            TaskStoreError::CommitUnknown(lease.id)
+        })?;
+        Ok(updated)
     }
 
     pub(super) async fn finish_on(

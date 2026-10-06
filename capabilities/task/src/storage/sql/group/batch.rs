@@ -1,115 +1,152 @@
-use super::{Reply, Write};
+use super::reply::{rejected, settle, Commit, Outcome};
+use super::{GroupMode, Write};
+use crate::storage::sql::transaction::SqlTransaction;
 use crate::storage::sql::SqlTaskStore;
-use crate::storage::{StoredTask, TaskStoreError};
+use crate::storage::TaskStoreError;
 use crate::TaskId;
-use sea_orm::{DatabaseTransaction, SqliteTransactionMode, TransactionOptions, TransactionTrait};
+use sea_orm::{
+    DatabaseTransaction, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
+};
+use std::future::Future;
+use std::time::Duration;
+use tokio::sync::OwnedMutexGuard;
+use tokio::time::Instant;
 
-/// `unknown` 是提交结果未知时交给调用方的错误；领取失败时租约只会自然过期，按不可用处理。
-struct Pending<T> {
-    result: Result<T, TaskStoreError>,
-    unknown: TaskStoreError,
-    reply: Reply<T>,
-}
-
-enum Applied {
-    Admit(Pending<TaskId>),
-    Flag(Pending<bool>),
-    Claim(Pending<Vec<StoredTask>>),
-}
-
-#[derive(Clone, Copy)]
-enum Commit {
-    Committed,
-    Unknown,
-    RolledBack,
-}
+/// 与自建池会话设置的锁等待上限（MySQL `innodb_lock_wait_timeout`、PostgreSQL `lock_timeout`）一致。
+const STATEMENT_WAIT: Duration = Duration::from_secs(5);
 
 /// savepoint 无法释放或回滚，或单条写入遇到数据库错误时，本批状态不可信，整批回滚。
-struct Poisoned;
+pub(super) struct Poisoned;
+
+/// `Serial` 的写闸与 IMMEDIATE 事务一起持有到批次结束；`Server` 的事务由池连接与行锁隔离。
+enum Open {
+    Serial(DatabaseTransaction, OwnedMutexGuard<()>),
+    Server(SqlTransaction),
+}
+
+impl Open {
+    fn transaction(&self) -> &DatabaseTransaction {
+        match self {
+            Open::Serial(transaction, _) => transaction,
+            Open::Server(transaction) => transaction,
+        }
+    }
+
+    async fn end(self, commit: bool) -> Result<(), DbErr> {
+        match (self, commit) {
+            (Open::Serial(transaction, _writer), true) => transaction.commit().await,
+            (Open::Serial(transaction, _writer), false) => transaction.rollback().await,
+            (Open::Server(transaction), true) => transaction.commit().await,
+            (Open::Server(transaction), false) => transaction.rollback().await,
+        }
+    }
+}
 
 impl SqlTaskStore {
-    pub(super) async fn commit_group(&self, batch: Vec<Write>) {
+    pub(super) async fn commit_group(&self, mode: GroupMode, batch: Vec<Write>) {
+        let open = match mode {
+            GroupMode::Serial => self.open_serial().await,
+            // 整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限，调用方都已放弃后不再占着池的排队位置。
+            GroupMode::Server { .. } => self
+                .begin_gated(None, admissions_deadline(&batch))
+                .await
+                .map(Open::Server),
+        };
+        let open = match open {
+            Ok(open) => open,
+            Err(error) => {
+                let failed = batch.iter().map(|_| rejected(error)).collect();
+                return settle(batch, failed, Commit::RolledBack);
+            }
+        };
+        // 等写锁或池连接可能跨过调用方的期限；拿到事务时才判断，放弃的写入不再占这一轮提交。
+        let mut batch = batch.into_iter().filter(Write::begin).collect::<Vec<_>>();
+        let limit = self.item_limit(mode);
+        if batch.is_empty() {
+            let _ = bounded(limit, open.end(false)).await;
+            return;
+        }
+        if matches!(mode, GroupMode::Server { .. }) {
+            // 并发批次按同一顺序取行锁，避免互相等待成环；图结算连带的 child 行不在此序内，残余死锁由回退重做兜底。
+            batch.sort_by_key(lock_order);
+        }
+        let mut outcomes = Vec::with_capacity(batch.len());
+        for write in &batch {
+            let Some((outcome, closed)) =
+                bounded(limit, self.apply(open.transaction(), write)).await
+            else {
+                // 语句超过期限没有回复（连接黑洞）：从未发出 COMMIT，丢弃事务由 Drop 限时回滚，连接由回池探测断开。
+                drop(open);
+                return settle(batch, outcomes, Commit::RolledBack);
+            };
+            outcomes.push(outcome);
+            if closed.is_err() {
+                let _ = bounded(limit, open.end(false)).await;
+                return match mode {
+                    GroupMode::Serial => settle(batch, outcomes, Commit::RolledBack),
+                    GroupMode::Server { .. } => self.redo(batch, outcomes).await,
+                };
+            }
+        }
+        let commit = match bounded(limit, open.end(true)).await {
+            Some(Ok(())) => Commit::Committed,
+            Some(Err(error)) => {
+                crate::storage::backend::commit_unknown(error);
+                Commit::Unknown
+            }
+            None => Commit::Unknown,
+        };
+        settle(batch, outcomes, commit);
+    }
+
+    /// 自建网络连接池上每项写入、提交与重做的期限：服务端锁等待上限之外再留一个 `connect_timeout`。
+    /// 应用传入的池没有回池清理，截断语句会让连接带着事务回池，与逐项提交的路径一样不设期限。
+    fn item_limit(&self, mode: GroupMode) -> Option<Duration> {
+        match mode {
+            GroupMode::Serial => None,
+            GroupMode::Server { .. } => self.server_item_limit(),
+        }
+    }
+
+    pub(super) fn server_item_limit(&self) -> Option<Duration> {
+        self.begin_limit.map(|limit| limit + STATEMENT_WAIT)
+    }
+
+    async fn open_serial(&self) -> Result<Open, TaskStoreError> {
         let options = TransactionOptions {
             sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
             ..TransactionOptions::default()
         };
-        let _writer = self.writer().await;
-        // 等写锁可能跨过调用方的期限；拿到锁时才判断，放弃的写入不再占这一轮 fsync。
-        let batch = batch.into_iter().filter(Write::begin).collect::<Vec<_>>();
-        if batch.is_empty() {
-            return;
+        let writer = self
+            .serial_writer()
+            .await
+            .expect("serial group commit holds the process write gate");
+        match self.database.begin_with_options(options).await {
+            Ok(transaction) => Ok(Open::Serial(transaction, writer)),
+            Err(error) => Err(self.acquire_or_unavailable(error)),
         }
-        let transaction = match self.database.begin_with_options(options).await {
-            Ok(transaction) => transaction,
-            Err(error) => {
-                let error = self.acquire_or_unavailable(error);
-                return settle(
-                    batch
-                        .into_iter()
-                        .map(|write| rejected(write, error))
-                        .collect(),
-                    Commit::RolledBack,
-                );
-            }
-        };
-        let mut applied = Vec::with_capacity(batch.len());
-        let mut writes = batch.into_iter();
-        while let Some(write) = writes.next() {
-            match self.apply(&transaction, write).await {
-                (done, Ok(())) => applied.push(done),
-                (done, Err(Poisoned)) => {
-                    applied.push(done);
-                    applied
-                        .extend(writes.map(|write| rejected(write, TaskStoreError::Unavailable)));
-                    let _ = transaction.rollback().await;
-                    return settle(applied, Commit::RolledBack);
-                }
-            }
-        }
-        let commit = match transaction.commit().await {
-            Ok(()) => Commit::Committed,
-            Err(error) => {
-                crate::storage::backend::commit_unknown(error);
-                Commit::Unknown
-            }
-        };
-        settle(applied, commit);
     }
 
     async fn apply(
         &self,
         transaction: &DatabaseTransaction,
-        write: Write,
-    ) -> (Applied, Result<(), Poisoned>) {
+        write: &Write,
+    ) -> (Outcome, Result<(), Poisoned>) {
         match write {
-            Write::Admit(task, by, reply, _) => {
-                let (result, closed) = direct(self.admit_on(transaction, &task, &by).await);
-                (
-                    Applied::Admit(Pending {
-                        result,
-                        unknown: TaskStoreError::CommitUnknown(task.id),
-                        reply,
-                    }),
-                    closed,
-                )
+            // MySQL 的接纳是清理过期行、插入与读回多条语句；逻辑错误时前面的清理只删改已过期的行，与任何后续接纳的清理相同，随批提交无害。
+            Write::Admit(task, by, ..) => {
+                let (result, closed) = direct(self.admit_on(transaction, task, by).await);
+                (Outcome::Admit(result), closed)
             }
-            Write::Checkpoint(lease, checkpoint, reply) => {
+            Write::Checkpoint(lease, checkpoint, _) => {
                 let (result, closed) =
-                    direct(self.checkpoint_on(transaction, lease, &checkpoint).await);
-                (
-                    Applied::Flag(Pending {
-                        result,
-                        unknown: TaskStoreError::CommitUnknown(lease.id),
-                        reply,
-                    }),
-                    closed,
-                )
+                    direct(self.checkpoint_on(transaction, *lease, checkpoint).await);
+                (Outcome::Flag(result), closed)
             }
             // 图 root 的结算会连带关闭子任务，领取会写多条租约，多条语句必须一起生效或一起撤销。
-            Write::Finish(finish, reply) => {
-                let unknown = TaskStoreError::CommitUnknown(finish.lease.id);
+            Write::Finish(finish, _) => {
                 let lease = finish.lease;
-                // 非图任务的结算只有一条 UPDATE，SQLite 会整体撤销失败的单条语句，不需要 savepoint。
+                // 非图任务的结算只有一条 UPDATE，数据库会整体撤销失败的单条语句，不需要 savepoint。
                 let single = match self
                     .read_graph_record(transaction, lease.id, lease.incarnation)
                     .await
@@ -120,22 +157,11 @@ impl SqlTaskStore {
                 };
                 if let Some(result) = single {
                     let (result, closed) = direct(result);
-                    return (
-                        Applied::Flag(Pending {
-                            result,
-                            unknown,
-                            reply,
-                        }),
-                        closed,
-                    );
+                    return (Outcome::Flag(result), closed);
                 }
                 let Ok(savepoint) = transaction.begin().await else {
                     return (
-                        Applied::Flag(Pending {
-                            result: Err(TaskStoreError::Unavailable),
-                            unknown,
-                            reply,
-                        }),
+                        Outcome::Flag(Err(TaskStoreError::Unavailable)),
                         Err(Poisoned),
                     );
                 };
@@ -143,49 +169,61 @@ impl SqlTaskStore {
                     .finish_on(
                         &savepoint,
                         &finish.statement,
-                        finish.lease,
+                        lease,
                         finish.status,
                         finish.retention,
                     )
                     .await;
                 let (result, closed) = close(savepoint, result).await;
-                (
-                    Applied::Flag(Pending {
-                        result,
-                        unknown,
-                        reply,
-                    }),
-                    closed,
-                )
+                (Outcome::Flag(result), closed)
             }
-            Write::Claim(claim, reply) => {
-                let unknown = TaskStoreError::Unavailable;
+            Write::Claim(claim, _) => {
                 let Ok(savepoint) = transaction.begin().await else {
                     return (
-                        Applied::Claim(Pending {
-                            result: Err(TaskStoreError::Unavailable),
-                            unknown,
-                            reply,
-                        }),
+                        Outcome::Claim(Err(TaskStoreError::Unavailable)),
                         Err(Poisoned),
                     );
                 };
-                let result = self.claim_on(&savepoint, &claim).await;
+                let result = self.claim_on(&savepoint, claim).await;
                 let (result, closed) = close(savepoint, result).await;
-                (
-                    Applied::Claim(Pending {
-                        result,
-                        unknown,
-                        reply,
-                    }),
-                    closed,
-                )
+                (Outcome::Claim(result), closed)
             }
         }
     }
 }
 
-/// 接纳与检查点只写一条记录，SQLite 会撤销失败的单条语句，逻辑错误不影响同批写入。
+pub(super) async fn bounded<T>(
+    limit: Option<Duration>,
+    work: impl Future<Output = T>,
+) -> Option<T> {
+    match limit {
+        None => Some(work.await),
+        Some(limit) => tokio::time::timeout(limit, work).await.ok(),
+    }
+}
+
+fn admissions_deadline(batch: &[Write]) -> Option<Instant> {
+    batch
+        .iter()
+        .map(|write| match write {
+            Write::Admit(.., deadline) => *deadline,
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .and_then(|deadlines| deadlines.into_iter().max())
+}
+
+/// 同一 store 的写入 scope 相同：接纳按幂等键与 id 排在其余写入之后，其余按 task id。
+pub(super) fn lock_order(write: &Write) -> (bool, Option<[u8; 32]>, TaskId) {
+    match write {
+        Write::Admit(task, ..) => (true, task.idempotency, task.id),
+        Write::Checkpoint(lease, ..) => (false, None, lease.id),
+        Write::Finish(finish, _) => (false, None, finish.lease.id),
+        Write::Claim(..) => (false, None, TaskId::from_bytes([0; 16])),
+    }
+}
+
+/// 失败的单条语句由数据库撤销，逻辑错误只作用于本项；数据库错误后事务状态不可信。
 fn direct<T>(
     result: Result<T, TaskStoreError>,
 ) -> (Result<T, TaskStoreError>, Result<(), Poisoned>) {
@@ -218,51 +256,5 @@ async fn close<T>(
             let closed = savepoint.rollback().await.map_err(|_| Poisoned);
             (Err(error), closed)
         }
-    }
-}
-
-fn rejected(write: Write, error: TaskStoreError) -> Applied {
-    match write {
-        Write::Admit(_, _, reply, _) => Applied::Admit(Pending {
-            result: Err(error),
-            unknown: error,
-            reply,
-        }),
-        Write::Checkpoint(_, _, reply) | Write::Finish(_, reply) => Applied::Flag(Pending {
-            result: Err(error),
-            unknown: error,
-            reply,
-        }),
-        Write::Claim(_, reply) => Applied::Claim(Pending {
-            result: Err(error),
-            unknown: error,
-            reply,
-        }),
-    }
-}
-
-fn settle(applied: Vec<Applied>, commit: Commit) {
-    for done in applied {
-        match done {
-            Applied::Admit(pending) => pending.resolve(commit),
-            Applied::Flag(pending) => pending.resolve(commit),
-            Applied::Claim(pending) => pending.resolve(commit),
-        }
-    }
-}
-
-impl<T> Pending<T> {
-    fn resolve(self, commit: Commit) {
-        let result = match (self.result, commit) {
-            // 冲突可能来自同批未提交的行；批次未确认提交时该结论不成立，本项自身也没有写入，调用方可重试。
-            (Err(TaskStoreError::IdempotencyConflict), Commit::Unknown | Commit::RolledBack) => {
-                Err(TaskStoreError::Unavailable)
-            }
-            (Err(error), _) => Err(error),
-            (Ok(value), Commit::Committed) => Ok(value),
-            (Ok(_), Commit::Unknown) => Err(self.unknown),
-            (Ok(_), Commit::RolledBack) => Err(TaskStoreError::Unavailable),
-        };
-        let _ = self.reply.send(result);
     }
 }

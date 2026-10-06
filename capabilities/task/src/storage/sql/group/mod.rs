@@ -1,6 +1,6 @@
-use crate::storage::sql::claim::PreparedClaim;
-use crate::storage::sql::settlement::Finish;
-use crate::storage::sql::SqlTaskStore;
+use super::claim::PreparedClaim;
+use super::settlement::Finish;
+use super::SqlTaskStore;
 use crate::storage::{StoredTask, TaskAdmission, TaskCheckpoint, TaskLease, TaskStoreError};
 use crate::TaskId;
 use kxed_core::audit::Stamp;
@@ -10,11 +10,13 @@ use tokio::sync::{oneshot, OwnedMutexGuard};
 use tokio::time::Instant;
 
 mod batch;
+mod fallback;
+mod reply;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests;
 
-/// SQLite 同一时刻只有一个写者。领取、接纳、开始检查点与结算若各自提交，每个 Task 要付多次 fsync。
-/// 合并后一轮只提交一次；单项的逻辑错误只作用于该项，数据库错误才让整批回滚。
+/// 接纳、开始检查点与结算若各自提交，每个 Task 要付多次提交 fsync。合并后一轮只提交一次；
+/// 单项的逻辑错误只作用于该项，数据库错误才让整批回滚。
 const GROUP_LIMIT: usize = 64;
 
 /// fsync 卡住时调用方超时只丢弃回复端，排队的写入与信封仍占内存；队列按条数与字节封顶，满了直接拒绝。
@@ -31,8 +33,32 @@ const CANCELLED: u8 = 2;
 
 type Reply<T> = oneshot::Sender<Result<T, TaskStoreError>>;
 
-#[derive(Default)]
+/// `Serial` 用于没有行锁的数据库：同一时刻一个写者，批次在进程内写闸下开 IMMEDIATE 事务，领取也入组。
+/// `Server` 用于有行锁的数据库：至多 `lanes` 个批次各占一条池连接并发提交，领取不入组。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::storage::sql) enum GroupMode {
+    Serial,
+    Server { lanes: usize },
+}
+
+impl GroupMode {
+    /// 批次至多占连接池的一半，续租、领取与控制面读取总有连接。
+    pub(in crate::storage::sql) fn server(max_connections: u32) -> Self {
+        Self::Server {
+            lanes: (max_connections as usize / 2).max(1),
+        }
+    }
+
+    fn lanes(self) -> usize {
+        match self {
+            Self::Serial => 1,
+            Self::Server { lanes } => lanes,
+        }
+    }
+}
+
 pub(in crate::storage::sql) struct GroupCommit {
+    mode: GroupMode,
     state: Mutex<State>,
     writer: Arc<tokio::sync::Mutex<()>>,
 }
@@ -43,11 +69,18 @@ struct State {
     bytes: usize,
     admit_items: usize,
     admit_bytes: usize,
-    running: bool,
+    running: usize,
 }
 
 enum Write {
-    Admit(TaskAdmission, Stamp, Reply<TaskId>, Arc<AtomicU8>),
+    /// 最后一项是调用方的期限。
+    Admit(
+        TaskAdmission,
+        Stamp,
+        Reply<TaskId>,
+        Arc<AtomicU8>,
+        Option<Instant>,
+    ),
     Checkpoint(TaskLease, TaskCheckpoint, Reply<bool>),
     Finish(Box<Finish>, Reply<bool>),
     Claim(PreparedClaim, Reply<Vec<StoredTask>>),
@@ -74,11 +107,11 @@ impl Write {
         }
     }
 
-    /// 拿到写锁后决定是否执行。调用方已放弃的写入不再执行：领取若照常写入租约，没有人会释放它们；
+    /// 拿到事务后决定是否执行。调用方已放弃的写入不再执行：领取若照常写入租约，没有人会释放它们；
     /// 接纳以 CAS 抢占开始标记，抢到后调用方只能得到 `CommitUnknown`，抢不到说明调用方已按“未写入”返回。
     fn begin(&self) -> bool {
         match self {
-            Write::Admit(_, _, reply, state) => {
+            Write::Admit(_, _, reply, state, _) => {
                 !reply.is_closed()
                     && state
                         .compare_exchange(QUEUED, STARTED, Ordering::AcqRel, Ordering::Acquire)
@@ -108,9 +141,26 @@ impl Drop for Waiting {
 }
 
 impl GroupCommit {
-    /// 进程内写入按 FIFO 排队后再向 SQLite 要写锁；busy handler 的退避轮询会让一方反复错过锁。
-    pub(in crate::storage::sql) async fn writer(&self) -> OwnedMutexGuard<()> {
-        self.writer.clone().lock_owned().await
+    pub(in crate::storage::sql) fn new(mode: GroupMode) -> Self {
+        Self {
+            mode,
+            state: Mutex::default(),
+            writer: Arc::default(),
+        }
+    }
+
+    /// 没有行锁的数据库在进程内按 FIFO 排队后再向数据库要写锁；busy handler 的退避轮询会让一方反复错过锁。
+    /// 有行锁的数据库由行锁互斥，不经进程内写闸。
+    pub(in crate::storage::sql) async fn serial_writer(&self) -> Option<OwnedMutexGuard<()>> {
+        match self.mode {
+            GroupMode::Serial => Some(self.writer.clone().lock_owned().await),
+            GroupMode::Server { .. } => None,
+        }
+    }
+
+    /// 有行锁时领取按 `SKIP LOCKED` 跳过并发领取者，入组会让领取排在整批写入之后。
+    pub(in crate::storage::sql) fn claims(&self) -> bool {
+        self.mode == GroupMode::Serial
     }
 }
 
@@ -125,7 +175,10 @@ impl SqlTaskStore {
         let id = task.id;
         let (reply, mut outcome) = oneshot::channel();
         let state = Arc::new(AtomicU8::new(QUEUED));
-        self.enqueue(group, Write::Admit(task, by, reply, state.clone()))?;
+        self.enqueue(
+            group,
+            Write::Admit(task, by, reply, state.clone(), deadline),
+        )?;
         let waiting = Waiting(state);
         let result = match deadline {
             None => outcome.await,
@@ -201,7 +254,9 @@ impl SqlTaskStore {
                 state.admit_bytes += weight;
             }
             state.queue.push(write);
-            !std::mem::replace(&mut state.running, true)
+            let start = state.running < group.mode.lanes();
+            state.running += usize::from(start);
+            start
         };
         if start {
             tokio::spawn(drain(self.clone(), group.clone()));
@@ -219,7 +274,7 @@ async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
         let batch = {
             let mut state = group.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.queue.is_empty() {
-                state.running = false;
+                state.running -= 1;
                 running.armed = false;
                 return;
             }
@@ -236,11 +291,11 @@ async fn drain(store: SqlTaskStore, group: Arc<GroupCommit>) {
             }
             batch
         };
-        store.commit_group(batch).await;
+        store.commit_group(group.mode, batch).await;
     }
 }
 
-/// drain 因 panic 或 runtime 关闭被丢弃时清除运行标记，下一次写入会重新拉起 drain。
+/// drain 因 panic 或 runtime 关闭被丢弃时归还运行名额，下一次写入会重新拉起 drain。
 struct Running {
     group: Arc<GroupCommit>,
     armed: bool,
@@ -253,7 +308,7 @@ impl Drop for Running {
                 .state
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .running = false;
+                .running -= 1;
         }
     }
 }

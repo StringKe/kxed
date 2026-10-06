@@ -42,23 +42,39 @@ impl SqlTaskStore {
         };
         let begin = self.begin_gated(permit, Some(deadline));
         let transaction = super::transaction::begun_before(deadline, begin).await?;
-        let admit = async {
-            let admitted =
-                self.admit_on(&*transaction, task, by)
-                    .await
-                    .map_err(|error| match error {
-                        TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
-                        error => error,
-                    })?;
-            transaction.commit().await.map_err(|error| {
-                crate::storage::backend::commit_unknown(error);
-                TaskStoreError::CommitUnknown(id)
-            })?;
-            Ok::<_, TaskStoreError>(admitted)
-        };
-        tokio::time::timeout_at(deadline, admit)
+        tokio::time::timeout_at(deadline, self.admit_committed(transaction, task, by))
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+    }
+
+    /// group commit 批次回滚后单独重做一条接纳，事务与 `admit_before` 相同，没有期限。
+    pub(super) async fn admit_alone(
+        &self,
+        task: &TaskAdmission,
+        by: &Stamp,
+    ) -> Result<TaskId, TaskStoreError> {
+        let transaction = self.begin_locked_read().await?;
+        self.admit_committed(transaction, task, by).await
+    }
+
+    async fn admit_committed(
+        &self,
+        transaction: super::transaction::SqlTransaction,
+        task: &TaskAdmission,
+        by: &Stamp,
+    ) -> Result<TaskId, TaskStoreError> {
+        let admitted =
+            self.admit_on(&*transaction, task, by)
+                .await
+                .map_err(|error| match error {
+                    TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
+                    error => error,
+                })?;
+        transaction.commit().await.map_err(|error| {
+            crate::storage::backend::commit_unknown(error);
+            TaskStoreError::CommitUnknown(task.id)
+        })?;
+        Ok(admitted)
     }
 
     pub(super) async fn admit_on<C: ConnectionTrait>(

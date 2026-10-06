@@ -6,8 +6,9 @@ use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 /// 接纳在 BEGIN 后、COMMIT 前到期被放弃，许可随回滚留到语句结束，回滚后交还，可用许可回到 `max_connections - 1`。
+/// 逐项提交的接纳才走这道许可；MySQL 的接纳在 group commit 里由批次通道数约束连接。
 #[tokio::test]
-#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or TiDB)"]
 async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_permit() {
     let url = database_url();
     let config = SqlTaskStoreConfig {
@@ -17,6 +18,10 @@ async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_per
         ..Default::default()
     };
     let store = SqlTaskStore::connect(&config).await.unwrap();
+    assert!(
+        store.driver.group().is_none(),
+        "admissions on this backend go through group commit, not the admission permit"
+    );
     let gate = store.admission_gate.clone().unwrap();
     let blocked = admission(b"blocked");
     store.admit(blocked.clone()).await.unwrap();

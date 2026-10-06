@@ -2,8 +2,12 @@ use super::super::connection_rules;
 use super::{SqlTaskStore, TaskStoreError};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
-use sea_orm::{ConnectOptions, Database};
+use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use std::time::Duration;
+use tokio::time::Instant;
+
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
 
 #[derive(Clone, serde::Deserialize)]
 pub struct SqlTaskStoreConfig {
@@ -58,37 +62,35 @@ impl SqlTaskStoreConfig {
             .map(drop)
             .map_err(|_| TaskStoreError::InvalidConfig(connection_rules::URL_SYNTAX_RULE))
     }
-}
 
-impl SqlTaskStore {
-    pub async fn connect(config: &SqlTaskStoreConfig) -> Result<Self, TaskStoreError> {
-        Self::connect_tuned(config, |_| {}).await
-    }
-
-    async fn connect_tuned(
-        config: &SqlTaskStoreConfig,
-        tune: impl FnOnce(&mut ConnectOptions),
-    ) -> Result<Self, TaskStoreError> {
-        config.validate()?;
-        let deadline = tokio::time::Instant::now() + config.startup_timeout;
-        let mut options = ConnectOptions::new(config.url.expose_secret().to_owned());
+    /// 自建连接池的选项：会话上限、回池探测与取出前探活都在这里按数据库设置。
+    fn pool_options(&self, tune: impl FnOnce(&mut ConnectOptions)) -> ConnectOptions {
+        let mut options = ConnectOptions::new(self.url.expose_secret().to_owned());
         options
-            .max_connections(config.max_connections)
+            .max_connections(self.max_connections)
             .min_connections(1)
-            .connect_timeout(config.connect_timeout)
-            .acquire_timeout(config.connect_timeout)
+            .connect_timeout(self.connect_timeout)
+            .acquire_timeout(self.connect_timeout)
             .sqlx_logging(false);
-        let sqlite = config.url.expose_secret().starts_with("sqlite:");
-        let mysql = config.url.expose_secret().starts_with("mysql:");
-        if sqlite {
+        let url = self.url.expose_secret();
+        if url.starts_with("sqlite:") {
             super::driver::sqlite::connect_options(&mut options);
-        } else if mysql {
-            super::driver::mysql::connect_options(&mut options, config.connect_timeout);
+        } else if url.starts_with("mysql:") {
+            super::driver::mysql::connect_options(&mut options, self.connect_timeout);
         } else {
-            super::driver::pgsql::connect_options(&mut options, config.connect_timeout);
+            super::driver::pgsql::connect_options(&mut options, self.connect_timeout);
         }
         tune(&mut options);
-        let database = tokio::time::timeout_at(deadline, async {
+        options
+    }
+
+    async fn open_pool(
+        &self,
+        options: ConnectOptions,
+        deadline: Instant,
+    ) -> Result<DatabaseConnection, TaskStoreError> {
+        let sqlite = self.url.expose_secret().starts_with("sqlite:");
+        tokio::time::timeout_at(deadline, async {
             loop {
                 match Database::connect(options.clone()).await {
                     Ok(database) => return Ok(database),
@@ -101,7 +103,36 @@ impl SqlTaskStore {
             }
         })
         .await
-        .map_err(crate::storage::backend::unavailable)??;
+        .map_err(crate::storage::backend::unavailable)?
+    }
+}
+
+impl SqlTaskStore {
+    pub async fn connect(config: &SqlTaskStoreConfig) -> Result<Self, TaskStoreError> {
+        Self::connect_tuned(config, |_| {}).await
+    }
+
+    /// 按 `connect` 自建池的选项打开连接池，不建表、不建 store；回池清理的回归用例用它直接驱动池连接。
+    #[doc(hidden)]
+    pub async fn __connect_pool(
+        config: &SqlTaskStoreConfig,
+        tune: impl FnOnce(&mut ConnectOptions),
+    ) -> Result<DatabaseConnection, TaskStoreError> {
+        config.validate()?;
+        let deadline = Instant::now() + config.startup_timeout;
+        config.open_pool(config.pool_options(tune), deadline).await
+    }
+
+    async fn connect_tuned(
+        config: &SqlTaskStoreConfig,
+        tune: impl FnOnce(&mut ConnectOptions),
+    ) -> Result<Self, TaskStoreError> {
+        config.validate()?;
+        let deadline = Instant::now() + config.startup_timeout;
+        let database = config
+            .open_pool(config.pool_options(tune), deadline)
+            .await?;
+        let sqlite = config.url.expose_secret().starts_with("sqlite:");
         let mut store = tokio::time::timeout_at(
             deadline,
             Self::new(database, &config.namespace, config.actor_id),
@@ -149,191 +180,5 @@ impl SqlTaskStore {
             .close_by_ref()
             .await
             .map_err(crate::storage::backend::unavailable)
-    }
-}
-
-#[cfg(all(test, feature = "storage-sqlite"))]
-mod tests {
-    use super::*;
-    use crate::storage::{TaskLease, TaskStore};
-    use crate::TaskId;
-    use sea_orm::{ConnectionTrait, DbBackend, Statement};
-
-    #[test]
-    fn control_reads_always_leave_a_connection_for_lease_writes() {
-        assert_eq!(control_reads(4), 2);
-        assert_eq!(control_reads(2), 1);
-        assert_eq!(control_reads(1), 1);
-        assert!((2..64).all(|max| control_reads(max) < max as usize));
-    }
-
-    /// 控制面读取占满闸门时排队等待，续租仍然直接执行。
-    #[tokio::test]
-    async fn saturated_control_reads_do_not_block_lease_writes() {
-        let directory = tempfile::tempdir().unwrap();
-        let config = SqlTaskStoreConfig {
-            url: format!(
-                "sqlite://{}?mode=rwc",
-                directory.path().join("tasks.sqlite").display()
-            )
-            .into(),
-            ..SqlTaskStoreConfig::default()
-        };
-        let store = SqlTaskStore::connect(&config).await.unwrap();
-        let gate = store.control_gate.clone().unwrap();
-        let mut held = Vec::new();
-        for _ in 0..control_reads(config.max_connections) {
-            held.push(gate.foreground().await);
-        }
-        let id = TaskId::from_bytes([7; 16]);
-        assert!(
-            tokio::time::timeout(Duration::from_millis(100), store.inspect(id))
-                .await
-                .is_err()
-        );
-        let lease = TaskLease {
-            id,
-            incarnation: [1; 16],
-            owner: [2; 16],
-            generation: 1,
-        };
-        assert_eq!(store.renew(lease, Duration::from_secs(1)).await, Ok(false));
-        drop(held);
-        assert!(matches!(
-            store.inspect(id).await,
-            Ok(crate::storage::Inspection::Absent)
-        ));
-        store.close().await.unwrap();
-    }
-
-    /// 后台读占满连接池的全部请求时，只有闸门后台份额数的读拿到连接，续租在 `control_deadline` 内返回。
-    #[tokio::test]
-    async fn saturated_background_reads_do_not_block_lease_writes() {
-        let directory = tempfile::tempdir().unwrap();
-        let config = SqlTaskStoreConfig {
-            url: format!(
-                "sqlite://{}?mode=rwc",
-                directory.path().join("tasks.sqlite").display()
-            )
-            .into(),
-            ..SqlTaskStoreConfig::default()
-        };
-        let store = SqlTaskStore::connect(&config).await.unwrap();
-        let (ready, mut opened) = tokio::sync::mpsc::unbounded_channel();
-        let release = std::sync::Arc::new(tokio::sync::Semaphore::new(0));
-        let readers: Vec<_> = (0..config.max_connections)
-            .map(|_| {
-                let (store, ready, release) = (store.clone(), ready.clone(), release.clone());
-                tokio::spawn(async move {
-                    let transaction = store.begin_read().await.unwrap();
-                    ready.send(()).unwrap();
-                    assert!(release.acquire().await.is_err());
-                    transaction.rollback().await.unwrap();
-                })
-            })
-            .collect();
-        for _ in 1..control_reads(config.max_connections) {
-            opened.recv().await.unwrap();
-        }
-        let id = TaskId::from_bytes([8; 16]);
-        assert!(
-            tokio::time::timeout(Duration::from_millis(100), store.observe_lease(lease(id)))
-                .await
-                .is_err()
-        );
-        let control_deadline = Duration::from_secs(1);
-        let renewed =
-            tokio::time::timeout(control_deadline, store.renew(lease(id), control_deadline));
-        assert_eq!(renewed.await, Ok(Ok(false)));
-        release.close();
-        for reader in readers {
-            reader.await.unwrap();
-        }
-        store.close().await.unwrap();
-    }
-
-    fn lease(id: TaskId) -> TaskLease {
-        TaskLease {
-            id,
-            incarnation: [1; 16],
-            owner: [2; 16],
-            generation: 1,
-        }
-    }
-
-    /// 取消在闸门排队时到期就没有执行：返回确定未写入的 `Overloaded`，记录保持未终态。
-    #[tokio::test]
-    async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
-        let config = SqlTaskStoreConfig {
-            url: "sqlite::memory:".to_owned().into(),
-            ..SqlTaskStoreConfig::default()
-        };
-        let store = SqlTaskStore::connect(&config).await.unwrap();
-        let input = bytes::Bytes::from_static(b"queued-cancel");
-        let admission = crate::storage::TaskAdmission {
-            id: TaskId::from_bytes([9; 16]),
-            task_type: crate::storage::StoredTaskType {
-                kind: 100,
-                identity: "control_gate_test".into(),
-                version: 1,
-            },
-            fingerprint: *blake3::hash(&input).as_bytes(),
-            input,
-            due_unix_millis: 0,
-            scheduled: false,
-            idempotency: None,
-            actor: kxed_core::audit::Actor::system(),
-            priority: crate::TaskPriority::Normal,
-        };
-        let id = store.admit(admission).await.unwrap();
-        let gate = store.control_gate.clone().unwrap();
-        let mut held = Vec::new();
-        for _ in 0..control_reads(config.max_connections) {
-            held.push(gate.foreground().await);
-        }
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(50);
-        let actor = kxed_core::audit::Actor::system();
-        let cancel = store.cancel_within(
-            id,
-            bytes::Bytes::new(),
-            Duration::from_secs(1),
-            actor,
-            deadline,
-        );
-        assert_eq!(cancel.await, Err(TaskStoreError::Overloaded));
-        drop(held);
-        assert!(!store
-            .inspect(id)
-            .await
-            .unwrap()
-            .found()
-            .unwrap()
-            .status
-            .is_terminal());
-        store.close().await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn memory_database_outlives_every_pooled_connection() {
-        let config = SqlTaskStoreConfig {
-            url: "sqlite::memory:".to_owned().into(),
-            ..SqlTaskStoreConfig::default()
-        };
-        let store = SqlTaskStore::connect_tuned(&config, |options| {
-            options
-                .idle_timeout(Duration::from_secs(1))
-                .max_lifetime(Duration::from_secs(1));
-        })
-        .await
-        .expect("connect");
-        tokio::time::sleep(Duration::from_secs(3)).await;
-        let count =
-            Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) FROM kxed_task_records");
-        store
-            .database
-            .query_one_raw(count)
-            .await
-            .expect("task table survives pool recycling");
-        store.close().await.expect("close store");
     }
 }

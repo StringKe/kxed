@@ -31,7 +31,7 @@ impl Legacy {
         let mut options = ConnectOptions::new(url);
         options.max_connections(1).sqlx_logging(false);
         let database = Database::connect(options).await.unwrap();
-        let driver = driver::of(DbBackend::Sqlite).unwrap();
+        let driver = driver::of(DbBackend::Sqlite, 1).unwrap();
         super::initialize(&database, driver.as_ref(), KIND)
             .await
             .unwrap();

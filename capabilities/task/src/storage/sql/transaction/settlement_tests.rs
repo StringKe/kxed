@@ -9,8 +9,9 @@ use tokio::time::Instant;
 
 /// 终态提交的 UPDATE 被外部行锁卡住时调用方放弃：回滚与事务体共用续跑的截止时刻，不再另续一个 `connect_timeout`。
 /// 回池探测同样卡在未回复的语句上，到期断开，所以连接在放弃后续跑与探测各一个 `connect_timeout` 内空出。
+/// MySQL 的结算在 group commit 批次里执行，调用方放弃不截断批次，批次项另有期限。
 #[tokio::test]
-#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or MySQL)"]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL or TiDB)"]
 async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe() {
     let url = database_url();
     let connect_timeout = Duration::from_secs(1);
@@ -22,6 +23,10 @@ async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one
         ..Default::default()
     };
     let store = SqlTaskStore::connect(&config).await.unwrap();
+    assert!(
+        store.driver.group().is_none(),
+        "finishes on this backend run in group commit batches, not in an abandoned continuation"
+    );
     let blocked = admission(b"blocked-finish");
     store.admit(blocked.clone()).await.unwrap();
     let claim = TaskClaim {

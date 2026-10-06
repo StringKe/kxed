@@ -21,6 +21,7 @@ mod dead;
 mod driver;
 mod gate;
 mod graph;
+mod group;
 mod lease;
 mod locality;
 mod outbox;
@@ -71,7 +72,7 @@ impl SqlTaskStore {
                 super::connection_rules::NAMESPACE_RULE,
             ));
         }
-        let driver = driver::detect(&database).await?;
+        let driver = driver::detect(&database, driver::pool_size(&database)).await?;
         let audit = audit::Audit {
             dialect: driver.dialect().audit,
             kind: actor_id,
@@ -97,7 +98,7 @@ impl SqlTaskStore {
         database: &DatabaseConnection,
         actor_id: ActorIdKind,
     ) -> Result<(), TaskStoreError> {
-        let driver = driver::detect(database).await?;
+        let driver = driver::detect(database, driver::pool_size(database)).await?;
         schema::initialize(database, driver.as_ref(), actor_id).await
     }
 

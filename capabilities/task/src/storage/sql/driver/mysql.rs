@@ -1,5 +1,6 @@
 use super::{quoted, Dialect, Driver, Index, UnboundedDdl};
 use crate::storage::sql::claim::{decode_rows, window_keys, ClaimCandidate, WindowKey, WINDOW};
+use crate::storage::sql::group::{GroupCommit, GroupMode};
 use crate::storage::sql::{SqlTaskStore, TABLE};
 use crate::storage::TaskStoreError;
 use crate::TaskFuture;
@@ -8,6 +9,7 @@ use sea_orm::sea_query::{Cond, Query, SelectStatement};
 use sea_orm::{
     ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, Statement,
 };
+use std::sync::Arc;
 use std::time::Duration;
 
 /// `lock_wait_timeout` 管元数据锁：并发 DDL 期间行锁上限不生效，语句会一直排在 MDL 之后。
@@ -67,11 +69,30 @@ pub(super) const DIALECT: Dialect = Dialect {
     audit: SqlDialect::MySql,
 };
 
-pub(in crate::storage::sql) struct MySql;
+pub(in crate::storage::sql) struct MySql {
+    group: Option<Arc<GroupCommit>>,
+}
+
+impl MySql {
+    /// TiDB 复用 MySQL 的方言与加锁写法，不带 group commit。
+    pub(super) const PLAIN: MySql = MySql { group: None };
+
+    /// 默认 `innodb_flush_log_at_trx_commit=1` 下每次提交一次 redo fsync，接纳、检查点与结算合批后每批只付一次。
+    pub(super) fn new(max_connections: u32) -> Self {
+        let mode = GroupMode::server(max_connections);
+        Self {
+            group: Some(Arc::new(GroupCommit::new(mode))),
+        }
+    }
+}
 
 impl Driver for MySql {
     fn dialect(&self) -> &'static Dialect {
         &DIALECT
+    }
+
+    fn group(&self) -> Option<&Arc<GroupCommit>> {
+        self.group.as_ref()
     }
 
     /// MySQL 默认 REPEATABLE READ 会沿用首次读取的快照（TiDB 是事务开始时的快照），加锁之后的读必须看到最新提交。

@@ -16,6 +16,7 @@ mod dead_letter;
 mod faults;
 mod graph_service;
 mod graph_store;
+mod group_commit;
 mod idempotent_retry;
 mod leases;
 mod limits;

@@ -176,8 +176,24 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
             "{case}"
         );
     }
-    let not_tidb = "statements_outside_transactions_carry_session_wait_limits";
-    assert!(tidb.contains(not_tidb) && !pg.contains(not_tidb) && !mysql.contains(not_tidb));
+    for not_grouped in [
+        "an_admission_abandoned_inside_its_transaction_returns_the_admission_permit",
+        "an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe",
+    ] {
+        assert!(
+            mysql.contains(not_grouped) && !pg.contains(not_grouped) && !tidb.contains(not_grouped),
+            "{not_grouped}"
+        );
+    }
+    for not_tidb in [
+        "statements_outside_transactions_carry_session_wait_limits",
+        "faults::blackhole_release::",
+    ] {
+        assert!(
+            tidb.contains(not_tidb) && !pg.contains(not_tidb) && !mysql.contains(not_tidb),
+            "{not_tidb}"
+        );
+    }
 }
 
 #[test]
