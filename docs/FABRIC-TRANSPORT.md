@@ -311,7 +311,7 @@ Fabric 自有 task 的失败不可恢复：service 在停机前退出（membersh
 
 因此 kxed 复用 tokio、bytes、flume、chitchat、blake3、snow、ring 和 curve25519-dalek，自持有 `Envelope`、`Dest`、frame codec、信用、AckBatch、ask table、session 调度、放置内核和生命周期。
 
-chitchat 0.13.0 用的是仓库内 [`third_party/chitchat`](../third_party/README.md) 的补丁副本：以多字节 UTF-8 字符开头的 gossip key 不再越界 panic。副本带 `#![forbid(unsafe_code)]`，并导出 `doc(hidden)` 常量 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-fabric` 在编译期引用它：应用根 `Cargo.toml` 的 `[patch.crates-io]` 漏掉 chitchat 时编译失败，不会静默用上游原版。
+chitchat 0.13.0 用的是仓库内 [`third_party/chitchat`](../third_party/README.md) 的补丁副本：以多字节 UTF-8 字符开头的 gossip key 不再越界 panic。副本带 `#![forbid(unsafe_code)]`，改名为 `kxed-chitchat` 作 path 依赖随 kxed 一起解析，应用不需要补丁表，也不会解析到上游原版。
 
 hostname seed 由 Fabric 自己的 seed 循环解析。每个 hostname seed 至多一个在途系统 resolver 线程，单轮限时 5 秒，超时计入 `kxed_fabric_seed_resolve_failed_total`；超时的 lookup future 留到下一轮继续 poll，不新起线程，挂起的 resolver 因此不会按轮数累积线程。
 

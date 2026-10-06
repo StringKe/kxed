@@ -8,7 +8,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-security = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
 应用注册 `SecurityPlugin::new()`（`const fn`），也可以启用 `kxed` 的 `security` feature 后使用 `kxed::plugins::security` 便利 re-export。限流计数的后端由 `security.rate_limit.backend` 选择：
 

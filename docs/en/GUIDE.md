@@ -30,12 +30,9 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Cargo reads `[patch.crates-io]` only from the root workspace, so the patch table must be copied too; without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, for the reasons in [Dependency patches](README.md#dependency-patches). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`, and the patch table stays the same. This guide needs the `seaorm-sqlite` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
+kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
 
 Do not set `panic = "abort"` in any `[profile.*]`. kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding; under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup.
 
@@ -1605,9 +1602,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
 `SeaOrmPlugin` connects to the business database at `database.url`.
@@ -1961,9 +1955,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search", "auth"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
 `auth.default_policy` defaults to `required`: every path not listed in `auth.anonymous_paths` needs an identity. The earlier routes of this guide should stay public, so switch the default to anonymous and list only paths starting with `/me` as requiring login.

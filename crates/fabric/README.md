@@ -7,7 +7,7 @@
 kxed-fabric = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`；本 crate 在编译期引用 `chitchat` 补丁副本的标记，漏掉 `chitchat` 一行时编译失败。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`chitchat` 补丁副本改名为 `kxed-chitchat`，作为 path 依赖随 git 依赖一起解析，不需要补丁表。
 
 应用可以直接组合这个 package，也可以使用 `kxed` facade 提供的官方默认组合。业务代码不需要暴露进程身份或成员选举。
 

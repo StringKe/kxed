@@ -8,7 +8,7 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 
 ## 快速开始
 
-仓库使用 Rust `1.98.1`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。kxed 还没有发布到 crates.io，应用从 git 仓库依赖它，并照抄下面的 `[patch.crates-io]`，原因见[依赖补丁](#依赖补丁)：
+仓库使用 Rust `1.98.1`。应用可通过 `kxed` facade 使用默认组合，也可以直接依赖 capability 与 plugin crate。kxed 还没有发布到 crates.io，应用从 git 仓库依赖它。默认组合不需要补丁表；启用 PostgreSQL 或 MySQL 的 feature 时还要照抄[依赖补丁](#依赖补丁)一节的 `[patch.crates-io]`：
 
 ```toml
 [package]
@@ -18,12 +18,9 @@ edition = "2021"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给 `[dependencies]` 与 `[patch.crates-io]` 的每一项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
+`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给每个指向本仓库的 git 依赖与补丁项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
 
 在 `src/main.rs` 中注册 HTTP 路由：
 
@@ -74,7 +71,7 @@ cargo run --locked -p kxed-example-hello
 | Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联、动作与账户 | [应用层](plugins/livecell/fly/README.md) |
 | Plugin | 生命周期、配置、资源管理和 HTTP pipeline | [Plugin 指南](docs/PLUGIN.md) |
 
-官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search 与 Templates。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上，`[patch.crates-io]` 保持不变：
+官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search 与 Templates。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上；选了 PostgreSQL 或 MySQL 的 feature 时加上[依赖补丁](#依赖补丁)的补丁表：
 
 ```toml
 [dependencies]
@@ -85,7 +82,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 | 事项 | 说明 |
 | --- | --- |
-| crates.io 发布与版本 tag | 应用按上面的 git 依赖加补丁表使用 |
+| crates.io 发布与版本 tag | 应用按上面的 git 依赖使用，PostgreSQL 与 MySQL feature 另加补丁表 |
 | 邮件与 OIDC | 认证只有用户名、密码与可选 TOTP，没有密码重置、邮箱验证与邮件 MFA |
 | Windows | 不支持，见下文平台支持 |
 | 托管 CI | 仓库不带 GitHub Actions workflow 与 dependabot 配置，门禁与定时验证在本机由 `cargo xtask gate` 与 `cargo xtask verify-all` 执行 |
@@ -120,7 +117,14 @@ kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `s
 | `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
 | `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
-Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。`sqlx-core` 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，用到它的 kxed crate 在编译期引用：漏抄补丁表时编译直接失败，不会静默拿到上游原版。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁，`cargo xtask readme-consumer --without-patches` 证明漏抄时编译失败。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres`、`auth-mysql`、`session-postgres` 或 `session-mysql` 的应用，要在自己的根 `Cargo.toml` 写上这张补丁表；默认组合与 SQLite 不编译 sqlx-core 的网络驱动，不需要它：
+
+```toml
+[patch.crates-io]
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+`sqlx-core` 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，PostgreSQL 与 MySQL 驱动下用到它的 kxed crate 在编译期引用：漏抄补丁表时编译直接失败，不会静默拿到上游原版。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁，`cargo xtask readme-consumer --patch-guard` 给快速开始的工程加上 `task-postgres`，证明漏抄时编译失败、加上本节补丁表后编译通过。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
 
 ## 平台支持
 

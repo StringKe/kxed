@@ -8,7 +8,7 @@ This page is the English translation of the [Chinese README](../../README.md). T
 
 ## Quick start
 
-The repository uses Rust `1.98.1`. An application can take the default assembly through the `kxed` facade, or depend on the capability and plugin crates directly. kxed is not published on crates.io: applications depend on the git repository and copy the `[patch.crates-io]` table below, for the reasons in [Dependency patches](#dependency-patches):
+The repository uses Rust `1.98.1`. An application can take the default assembly through the `kxed` facade, or depend on the capability and plugin crates directly. kxed is not published on crates.io, so applications depend on the git repository. The default assembly needs no patch table; enabling a PostgreSQL or MySQL feature also requires copying the `[patch.crates-io]` table from [Dependency patches](#dependency-patches):
 
 ```toml
 [package]
@@ -18,12 +18,9 @@ edition = "2021"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`Cargo.lock` records the commit that was resolved, and later builds stay on it. To pin a specific commit, add the same `rev = "<commit>"` to every entry under `[dependencies]` and `[patch.crates-io]`. Before a release, `cargo xtask readme-consumer` builds a project outside the repository from these two code blocks verbatim and runs it against the pushed commit.
+`Cargo.lock` records the commit that was resolved, and later builds stay on it. To pin a specific commit, add the same `rev = "<commit>"` to every git dependency and patch entry that points at this repository. Before a release, `cargo xtask readme-consumer` builds a project outside the repository from these two code blocks verbatim and runs it against the pushed commit.
 
 Register an HTTP route in `src/main.rs`:
 
@@ -74,7 +71,7 @@ To continue with WebSocket, background tasks and stateful entities, see the [get
 | Fly | The standalone `kxed-livecell-fly` crate combining Resource, CRUD, relations, actions and accounts | [Application layer](../../plugins/livecell/fly/README.md) |
 | Plugin | Lifecycle, configuration, resource management and the HTTP pipeline | [Plugin guide](../PLUGIN.md) |
 
-Official integrations include Security, Session, Auth, Authz, Cache, Redis, SeaORM, Search and Templates. Optional features are off by default; once selected, the application registers the plugins it needs. Feature names and configuration entry points are listed in [Official plugins](../../plugins/README.md). Features go on the git dependency from the quick start, and `[patch.crates-io]` stays unchanged:
+Official integrations include Security, Session, Auth, Authz, Cache, Redis, SeaORM, Search and Templates. Optional features are off by default; once selected, the application registers the plugins it needs. Feature names and configuration entry points are listed in [Official plugins](../../plugins/README.md). Features go on the git dependency from the quick start; selecting a PostgreSQL or MySQL feature adds the patch table from [Dependency patches](#dependency-patches):
 
 ```toml
 [dependencies]
@@ -85,7 +82,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 | Item | Notes |
 | --- | --- |
-| crates.io releases and version tags | Applications use the git dependency plus the patch table above |
+| crates.io releases and version tags | Applications use the git dependency above, plus the patch table for PostgreSQL and MySQL features |
 | Email and OIDC | Authentication is username, password and optional TOTP only; there is no password reset, email verification or email MFA |
 | Windows | Not supported, see Platform support below |
 | Hosted CI | The repository ships no GitHub Actions workflow or dependabot configuration; gates and scheduled verification run locally through `cargo xtask gate` and `cargo xtask verify-all` |
@@ -120,9 +117,16 @@ The `chitchat` (Fabric gossip), `fred` (Redis client) and `sqlx-core` (SQL drive
 | `fred` 10.1.0 | Commands the caller has abandoned are no longer written after a reconnect; a full command channel no longer leaks the queued count; cluster `ASK` redirects go to the target node; array replies shaped like pubsub frames are no longer swallowed; `ExclusiveConnection::request_response` returns the IO error `Connection closed before reply.` on EOF instead of Null | A Task admission, cancellation or checkpoint already reported as failed can land late after Redis recovers; commands on a low-traffic connection wait until the command timeout; writing a new key during slot migration fails and stops the whole cluster client from reconnecting; after one swallowed reply every reply on the same connection is misaligned; a connection closed during the handshake by a port proxy or a restarting node is reported by `fail_fast` as `Protocol Error: Expected string.`, and without a password the PING handshake silently passes on a closed connection |
 | `sqlx-core` 0.9.0 | When a connection returns to a closed pool, exceeds its age, or fails the check, it is dropped directly, and no extra ping follows a passed check; flush and shutdown on a TLS connection no longer wait for the server to reply | While the database is black-holed, pool slots stay occupied until the kernel gives up TCP retransmission |
 
-Cargo reads `[patch.crates-io]` only from the root workspace, so an application depending on kxed does not get the patch table from the kxed repository and must copy the one from the [quick start](#quick-start) into its own root `Cargo.toml`. The `sqlx-core` copy exports the compile-time marker `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, and the kxed crates that use it reference it at compile time: forgetting the patch table fails the build instead of silently using the upstream release.
+Cargo reads `[patch.crates-io]` only from the root workspace, so an application depending on kxed does not get the patch table from the kxed repository. An application that enables `task-postgres`, `task-mysql`, `seaorm-postgres`, `seaorm-mysql`, `auth-postgres`, `auth-mysql`, `session-postgres` or `session-mysql` must write this patch table into its own root `Cargo.toml`; the default assembly and SQLite do not compile the sqlx-core network drivers and do not need it:
 
-`cargo xtask docs-check` verifies that the code blocks here and this table cover every patch in the root `Cargo.toml`, and `cargo xtask readme-consumer --without-patches` proves that the build fails without them. The patches stay until an upstream release contains the same fixes; removal conditions are in [`third_party/README.md`](../../third_party/README.md).
+```toml
+[patch.crates-io]
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+The `sqlx-core` copy exports the compile-time marker `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, and the kxed crates that use it under the PostgreSQL and MySQL drivers reference it at compile time: forgetting the patch table fails the build instead of silently using the upstream release.
+
+`cargo xtask docs-check` verifies that the code blocks here and this table cover every patch in the root `Cargo.toml`, and `cargo xtask readme-consumer --patch-guard` adds `task-postgres` to the quick-start project and proves that the build fails without the table and passes once this section's table is appended. The patches stay until an upstream release contains the same fixes; removal conditions are in [`third_party/README.md`](../../third_party/README.md).
 
 ## Platform support
 

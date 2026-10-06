@@ -26,7 +26,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 ```
 
-kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与 [README 快速开始](../README.md#快速开始)一致。最终组装 binary 的应用照抄同一节的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
+kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与 [README 快速开始](../README.md#快速开始)一致。最终组装 binary 的应用启用 PostgreSQL 或 MySQL 的 feature 时，照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]` 片段。
 
 示例里的 `Router` 是 `axum::Router`。Plugin 不依赖 facade，所以直接用 axum 的路径；`merge_main` 接收的就是这个类型。它与应用代码里的 `kxed::Router`（交给 `App::routes` 的路由表）不是同一个类型，facade 把 axum 的版本再导出为 `kxed::AxumRouter`。
 
@@ -157,7 +157,7 @@ tower = { version = "0.5", features = ["util"] }
 
 `kxed-core` 的 `testing` feature 只在 dev-dependencies 里打开，`PluginHarness` 不会进入产物。
 
-kxed 不发布到 crates.io，Plugin 同样以 git 仓库分发；`cargo publish` 不接受 git 依赖，因此 Plugin 也不发布到 crates.io。使用者在自己的根 `Cargo.toml` 写 Plugin 的 git 依赖，并照抄 [README 快速开始](../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 不发布到 crates.io，Plugin 同样以 git 仓库分发；`cargo publish` 不接受 git 依赖，因此 Plugin 也不发布到 crates.io。使用者在自己的根 `Cargo.toml` 写 Plugin 的 git 依赖；依赖图里开了 PostgreSQL 或 MySQL 的 sqlx 驱动时，照抄 [README 依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`。
 
 ## 3. `Plugin` trait 的完整表面
 

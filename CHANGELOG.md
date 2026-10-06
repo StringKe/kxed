@@ -6,7 +6,7 @@
 
 ### 破坏性变化
 
-- 依赖 kxed 的应用的根 `[patch.crates-io]` 必须照抄 README 的 `chitchat`、`fred`、`sqlx-core` 三项，漏掉时编译失败；tower-http 升到 0.7，tower-sessions 升到 0.15。见 [dependency-patches](docs/UPGRADING.md#dependency-patches)。
+- 启用 PostgreSQL 或 MySQL feature 的应用，根 `[patch.crates-io]` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项，漏掉时编译失败；`chitchat`、`fred` 改为 path 依赖，补丁表删掉这两项；tower-http 升到 0.7，tower-sessions 升到 0.15。见 [dependency-patches](docs/UPGRADING.md#dependency-patches)。
 - facade feature `session-memory` 改名 `session`，`kxed-plugin-session` 删除 `memory-store` feature。见 [feature-names](docs/UPGRADING.md#feature-names)。
 - 删除 `SessionPlugin::redis()`、`CachePlugin::redis()`、`SecurityPlugin::redis()`，后端改由 `session.backend`、`cache.backend`、`security.rate_limit.backend`（`auto`、`memory`、`redis`）选择；`CachePlugin` 发布 `Cache` 句柄，操作返回 `Result`。见 [plugin-backends](docs/UPGRADING.md#plugin-backends)。
 - 各 plugin 的 `allow_process_local_in_cluster` 与 `security.rate_limit.per_process_in_cluster` 删除，统一为 `fabric.allow_process_local`；集群里未承认的进程内实现启动失败。见 [process-local](docs/UPGRADING.md#process-local)。
@@ -63,7 +63,7 @@
 - `kxed::CallRetry` 与 `Retried` 按 `FailureClass` 重发；`kxed::codec` 再导出 tokio-util 编解码器；`kxed::tracing` 再导出 tracing；`App::cron`、`App::provide`、`App::version`、`App::run_blocking`、`App::logging`、`App::without_logging`。
 - full-backend 示例用 utoipa 6 为全部 HTTP 路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载；livecell-cluster 示例新增 `object-store` feature；`examples/resident-sql`、`examples/result-dispatch` 与 `examples/search`。
 - 可观测性：告警组 `kxed-delivery`（`KxedEventDurableSkipped`、`KxedTaskUnregisteredIdentityRecords`、`KxedSseEventsDropped`、`KxedGrpcStreamsCancelledAtDrain`）；k8s component `deploy/k8s/forwarded-headers`。
-- xtask：`doctor`、`config-check`、`manifest-check`、`perf-smoke`、`verify-all`、`bench-compare`、`reliability`、`readme-consumer --without-patches`；`services rounds` 新增 `task-sql-clock`、`task-sql-blackhole`、`session-sql`、`upload-s3`、`cache` 与 `security-shared` 轮次；`KXED_SMOKE_PORT_BASE` 整体挪动 smoke 端口。
+- xtask：`doctor`、`config-check`、`manifest-check`、`perf-smoke`、`verify-all`、`bench-compare`、`reliability`、`readme-consumer --patch-guard`；`services rounds` 新增 `task-sql-clock`、`task-sql-blackhole`、`session-sql`、`upload-s3`、`cache` 与 `security-shared` 轮次；`KXED_SMOKE_PORT_BASE` 整体挪动 smoke 端口。
 - xtask：docs-check 核对 LAYOUT 目录树、Markdown 链接与锚点、README 补丁表、feature 名、`docs/en` 译文结构、仓库路径、full-backend curl 的认证头、告警条数与 promtool 用例、破坏性变化的升级链接、前置工具表、指标名与错误码；guide-check 编译每个自洽的中间工程，运行教程里的验证命令并逐行比对输出，要求教程依赖与 README 快速开始一致。
 - fuzz：`fuzz/` nightly 独立 workspace 与 23 个 target（含 `livecell_upload_headers` 与 `livecell_locale`），`cargo xtask fuzz list|lock|check|run|replay|cmin`。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。

@@ -9,7 +9,7 @@ kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", features = 
 kxed-plugin-search = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
 应用在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，也可以启用 `kxed` 的 `search` feature 后使用 `kxed::plugins::search`。plugin start 发布 `Search` state，handler 从 `AppState` 取得 `Arc<Search>`。
 

@@ -237,7 +237,7 @@ cargo xtask readme-consumer --rev <已推送的 commit> --out <仓库外目录>
 cd <仓库外目录> && cargo run
 ```
 
-命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`；`cargo run` 构建并运行 hello，验证 git 依赖加补丁表的用户路径。代码块原样使用 README 的 `[patch.crates-io]`，fence 里已经写了 `rev` 时报错。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
+命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`；`cargo run` 构建并运行 hello，验证默认组合不带补丁表的用户路径；「快速开始」的代码块带 `[patch.crates-io]` 或 fence 里已经写了 `rev` 时报错。加 `--patch-guard` 时命令给工程加上 `task-postgres` 并直接 `cargo check`：先证明不带补丁表时编译失败且报错指向 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，再追加 README「依赖补丁」的补丁表证明编译通过。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
 
 真实库轮次（[本地测试服务](#本地测试服务)）、可靠性场景（[可靠性聚合](#可靠性聚合)）与长时间 fuzz 都不进日常 gate，改动对应范围时在本机运行，结果按 revision 记入 `docs/verification/`。
 

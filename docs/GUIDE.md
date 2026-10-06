@@ -30,12 +30,9 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。Cargo 只读取根 workspace 的 `[patch.crates-io]`，所以补丁表也要照抄，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，原因见 [依赖补丁](../README.md#依赖补丁)。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`，补丁表不变。本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，第 11 节再加 `auth`，都到对应那一节再加。
+kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，第 11 节再加 `auth`，都到对应那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
@@ -1589,9 +1586,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
 `SeaOrmPlugin` 按 `database.url` 连接业务数据库。
@@ -1945,9 +1939,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search", "auth"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
 `auth.default_policy` 默认是 `required`：没有列进 `auth.anonymous_paths` 的路径都要求身份。本教程前面的路由要保持公开，所以改成默认匿名，只把 `/me` 开头的路径列为必须登录。

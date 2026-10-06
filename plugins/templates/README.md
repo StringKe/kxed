@@ -8,7 +8,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-templates = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
 应用可以直接把 `TemplatesPlugin` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `templates` feature 后使用 `kxed::plugins::templates`。开发期需要改模板即生效时，启用 crate feature `autoreload`（facade 为 `templates-autoreload`）。
 

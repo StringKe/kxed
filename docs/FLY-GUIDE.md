@@ -40,12 +40,9 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-依赖写法与补丁表照抄 [README 快速开始](../README.md#快速开始)，补丁表的原因见[依赖补丁](../README.md#依赖补丁)。
+依赖写法照抄 [README 快速开始](../README.md#快速开始)。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时加上 [依赖补丁](../README.md#依赖补丁)的补丁表。
 
 `livecell-fly` 隐含 `livecell-sdui`、`livecell`、`auth-session` 与 `session`，选入应用层、基础组件、runtime 与登录所需的 plugin。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
@@ -586,9 +583,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
-
-[patch.crates-io]
-sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
 | feature | 提供 |

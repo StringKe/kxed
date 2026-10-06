@@ -8,7 +8,7 @@ typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每
 kxed-event = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
 ## 独立组装
 

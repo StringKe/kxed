@@ -388,7 +388,7 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 `plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。`plugins/auth/src/fuzz_entry.rs`、`plugins/security/src/fuzz_entry.rs` 与 `plugins/livecell/plugin/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，分别把 bearer token 解析、同源与名单判断、Livecell 转发帧解码转给 `fuzz/` 的 target，签名都是 `fn(&[u8]) -> bool` 或对已有函数的直接转调。
 
-两种写法都从 git 仓库依赖，应用根 `Cargo.toml` 还要照抄 [README 快速开始](../README.md#快速开始)的 `[patch.crates-io]` 片段，原因见[依赖补丁](../README.md#依赖补丁)。
+两种写法都从 git 仓库依赖，写法见 [README 快速开始](../README.md#快速开始)；启用 PostgreSQL 或 MySQL 的 feature 时，应用根 `Cargo.toml` 还要照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]` 片段。
 
 facade convenience：
 

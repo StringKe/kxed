@@ -8,7 +8,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-session = { git = "https://github.com/StringKe/kxed.git", features = ["storage-sqlite"] }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)；开 PostgreSQL 或 MySQL 存储 feature 时照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
 
 后端有三种入口：
 

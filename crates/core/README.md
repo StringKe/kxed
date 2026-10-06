@@ -7,7 +7,7 @@
 kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
 第三方 plugin 直接实现 `kxed_core::plugin::Plugin` 的 7 个方法：`declare` 里经 `PluginDeclaration` 声明 concrete 或 typed capability 依赖与顺序，`build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，在这三种上下文里使用受生命周期约束的 state、task 与 HTTP transform。完整合同见 [Plugin 指南](../../docs/PLUGIN.md)。
 

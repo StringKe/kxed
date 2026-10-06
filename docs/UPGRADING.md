@@ -6,7 +6,7 @@
 
 ## dependency-patches
 
-kxed 还没有发布到 crates.io，应用从 git 依赖它，根 `Cargo.toml` 必须照抄 README 的 `[patch.crates-io]`，三项 `chitchat`、`fred`、`sqlx-core` 缺一不可。补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，漏掉补丁时编译直接失败，不会静默用上游原版。
+kxed 还没有发布到 crates.io，应用从 git 依赖它。`chitchat` 与 `fred` 的补丁副本改为 path 依赖 `kxed-chitchat`、`kxed-fred`，补丁表删掉这两项。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres`、`auth-mysql`、`session-postgres` 或 `session-mysql` 的应用，根 `Cargo.toml` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，漏掉时编译直接失败，不会静默用上游原版。默认组合与 SQLite 不需要补丁表。
 
 ```bash
 rg -n 'patch.crates-io' -g 'Cargo.toml'
@@ -27,13 +27,13 @@ sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 
 ```toml
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git" }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["task-postgres"] }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
+
+不开 PostgreSQL 或 MySQL feature 的应用删掉整个 `[patch.crates-io]` 表。
 
 facade 再导出的 `kxed::tower_http` 为 tower-http 0.7，`kxed_plugin_session::tower_sessions` 为 tower-sessions 0.15，直接使用这两个再导出的代码按上游变更调整。
 

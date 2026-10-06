@@ -8,7 +8,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-livecell = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../../README.md#快速开始)。
 
 `kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。`fly` feature 选入独立的 [Fly](../fly/README.md) 应用层及账户 host 接线，facade 的 `livecell-fly` feature 选它。Fly 本身不依赖 adapter。`upload-object-store` feature 选入基于 `object_store` 的 S3 兼容上传存储 `ObjectStoreUploads`。
 

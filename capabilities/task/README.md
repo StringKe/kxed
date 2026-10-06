@@ -12,7 +12,7 @@ facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 
 kxed-task = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)；开 PostgreSQL 或 MySQL 存储 feature 时照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`。
 
 ## 声明与提交
 
