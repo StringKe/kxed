@@ -225,13 +225,10 @@ mod tests {
         );
     }
 
+    /// 临时端口释放后会被并行用例的 `bind(0)` 拿走；预留区间在临时端口范围之外，本进程也不会再发出它。
     #[test]
     fn a_closed_port_is_unreachable() {
-        let port = TcpListener::bind(("127.0.0.1", 0))
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
+        let port = crate::support::ports::Ports::new().unwrap().tcp().unwrap();
         assert_eq!(
             exchange(port, "GET", "/", None).outcome,
             Outcome::Unreachable
