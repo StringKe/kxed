@@ -26,7 +26,7 @@ impl MapReduceTask for Sum {
     async fn map(&mut self, context: &MapCtx<Increment>) -> Result<(), String> {
         for value in 1..=2 {
             context
-                .emit(
+                .emit_child(
                     ChildKey::new(value.to_string()).unwrap(),
                     Increment {
                         value,

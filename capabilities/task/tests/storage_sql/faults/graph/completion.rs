@@ -30,7 +30,7 @@ impl MapReduceTask for GatedGraph {
     async fn map(&mut self, context: &MapCtx<Probe>) -> Result<(), String> {
         for ordinal in 0..4 {
             context
-                .emit(
+                .emit_child(
                     ChildKey::new(ordinal.to_string()).unwrap(),
                     Probe {
                         wait: true,

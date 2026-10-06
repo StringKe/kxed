@@ -5,6 +5,7 @@ use kxed::{
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+mod map_events;
 mod storage;
 
 #[task(
@@ -51,7 +52,7 @@ impl MapTask for FacadeMap {
 
     async fn map(self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
         context
-            .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+            .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())
@@ -73,7 +74,7 @@ impl MapReduceTask for FacadeReduce {
 
     async fn map(&mut self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
         context
-            .emit(ChildKey::new("one").unwrap(), FacadeChild(self.0))
+            .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())

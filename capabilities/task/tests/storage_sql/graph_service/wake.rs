@@ -31,7 +31,7 @@ impl MapTask for WakeGraph {
         stages.maps.fetch_add(1, Ordering::AcqRel);
         state.gate.acquire().await.unwrap().forget();
         context
-            .emit(
+            .emit_child(
                 ChildKey::new("child").unwrap(),
                 Probe {
                     wait: false,

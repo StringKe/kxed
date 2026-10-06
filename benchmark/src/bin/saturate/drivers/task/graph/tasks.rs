@@ -113,7 +113,7 @@ impl MapTask for Fanout {
     async fn map(self, context: &MapCtx<Tiny>) -> Result<(), String> {
         for index in 0..self.children {
             context
-                .emit(key(index)?, Tiny { root: self.root })
+                .emit_child(key(index)?, Tiny { root: self.root })
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -137,7 +137,7 @@ impl MapTask for Heavy {
                 padding: vec![7; Held::PADDING],
             };
             context
-                .emit(key(index)?, child)
+                .emit_child(key(index)?, child)
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -155,7 +155,7 @@ impl MapTask for Spread {
 
     async fn map(self, context: &MapCtx<Wide>) -> Result<(), String> {
         context
-            .emit(
+            .emit_child(
                 key(0)?,
                 Wide {
                     hold_ms: self.hold_ms,

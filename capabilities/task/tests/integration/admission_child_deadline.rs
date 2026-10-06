@@ -63,11 +63,12 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
     CONTEXT_READY.notified().await;
     let context = CONTEXT.lock().unwrap().take().unwrap();
     context
-        .emit(ChildKey::new("held").unwrap(), BoundaryChild(0))
+        .emit_child(ChildKey::new("held").unwrap(), BoundaryChild(0))
         .await
         .unwrap();
     CHILD_STARTED.notified().await;
-    let mut candidate = Box::pin(context.emit(ChildKey::new("expired").unwrap(), BoundaryChild(1)));
+    let mut candidate =
+        Box::pin(context.emit_child(ChildKey::new("expired").unwrap(), BoundaryChild(1)));
     assert!(candidate
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
@@ -79,7 +80,7 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
     let result = candidate.await;
     let timed_out = matches!(result, Err(MapEmitError::AdmissionTimeout));
     context
-        .emit(ChildKey::new("recovery").unwrap(), BoundaryChild(2))
+        .emit_child(ChildKey::new("recovery").unwrap(), BoundaryChild(2))
         .await
         .unwrap();
     CHILD_COMPLETED.notified().await;

@@ -46,7 +46,7 @@ impl MapReduceTask for IdMap {
     async fn map(&mut self, context: &MapCtx<IdProbe>) -> Result<(), String> {
         for ordinal in 0..self.0 {
             context
-                .emit(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
+                .emit_child(ChildKey::new(format!("child-{ordinal}")).unwrap(), IdProbe)
                 .await
                 .map_err(|error| error.to_string())?;
         }

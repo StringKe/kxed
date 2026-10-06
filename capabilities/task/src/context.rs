@@ -241,17 +241,19 @@ impl<C: 'static> MapCtx<C> {
         &self.task.app
     }
 
-    pub async fn emit(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
-        self.emitter.emit(key, child).await
+    /// 名字带 child：`MapCtx` 经 `AsRef<AppCtx>` 也有 `AppCtxEvents::emit`，同名固有方法会把事件发布遮蔽掉。
+    pub async fn emit_child(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
+        self.emitter.emit_child(key, child).await
     }
 
-    /// 按顺序接纳一批 child，语义等同逐个 `emit`；重复 key、总数超限或编码失败会在写入任何 child 前整批拒绝。
+    /// 按顺序接纳一批 child，语义等同逐个 `emit_child`；重复 key、总数超限或编码失败会在写入任何 child 前整批拒绝。
     /// 持久模式按 `GRAPH_APPEND_BATCH` 分块原子提交，一次存储往返接纳一块；后续块失败时已提交的块保留，map 重放得到相同记录。
-    pub async fn emit_all<I>(&self, children: I) -> Result<(), MapEmitError>
+    pub async fn emit_children<I>(&self, children: I) -> Result<(), MapEmitError>
     where
         I: IntoIterator<Item = (ChildKey, C)>,
     {
-        self.emitter.emit_all(children.into_iter().collect()).await
+        let children = children.into_iter().collect();
+        self.emitter.emit_children(children).await
     }
 
     pub async fn seal(&self) -> Result<(), MapEmitError> {
@@ -325,8 +327,8 @@ impl<T: 'static> Debug for ReduceCtx<T> {
 }
 
 pub(crate) trait ChildEmitter<C>: Send + Sync + 'static {
-    fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>>;
-    fn emit_all<'a>(
+    fn emit_child(&self, key: ChildKey, child: C) -> TaskFuture<'_, Result<(), MapEmitError>>;
+    fn emit_children<'a>(
         &'a self,
         children: Vec<(ChildKey, C)>,
     ) -> TaskFuture<'a, Result<(), MapEmitError>>;

@@ -33,11 +33,15 @@ impl<C> GraphEmitter<C> {
 }
 
 impl<C: NormalTask> ChildEmitter<C> for GraphEmitter<C> {
-    fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>> {
+    fn emit_child<'a>(
+        &'a self,
+        key: ChildKey,
+        child: C,
+    ) -> TaskFuture<'a, Result<(), MapEmitError>> {
         Box::pin(async move { self.root.admit(key, child, self.runner.clone()).await })
     }
 
-    fn emit_all<'a>(
+    fn emit_children<'a>(
         &'a self,
         children: Vec<(ChildKey, C)>,
     ) -> TaskFuture<'a, Result<(), MapEmitError>> {
@@ -63,7 +67,7 @@ impl GraphRoot {
         self.admit_payload::<C>(&shared, key, payload, runner).await
     }
 
-    /// 进程内图没有存储往返，整批校验后逐个接纳，每个 child 仍按单个 `emit` 背压。
+    /// 进程内图没有存储往返，整批校验后逐个接纳，每个 child 仍按单个 `emit_child` 背压。
     async fn admit_all<C: NormalTask>(
         &self,
         children: Vec<(ChildKey, C)>,

@@ -157,7 +157,9 @@ async fn emit_partitions(
         let key = ChildKey::new(child.sequence.to_string()).map_err(AppErr::internal)?;
         children.push((key, child));
     }
-    ctx.emit_all(children).await.map_err(AppErr::internal)?;
+    ctx.emit_children(children)
+        .await
+        .map_err(AppErr::internal)?;
     ctx.seal().await.map_err(AppErr::internal)
 }
 

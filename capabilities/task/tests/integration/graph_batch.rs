@@ -7,7 +7,7 @@ use kxed_task::{
 use serde::{Deserialize, Serialize};
 use support::graph::GraphChild;
 
-/// 每一步是一次 `emit_all` 与期望的错误文本；实际结果不符时 mapper 失败。
+/// 每一步是一次 `emit_children` 与期望的错误文本；实际结果不符时 mapper 失败。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct BatchPlan {
     steps: Vec<(Vec<String>, Option<String>)>,
@@ -33,7 +33,7 @@ impl MapTask for BatchPlan {
                 .iter()
                 .map(|key| (ChildKey::new(key.as_str()).unwrap(), GraphChild::ok(1)));
             let observed = context
-                .emit_all(children)
+                .emit_children(children)
                 .await
                 .err()
                 .map(|error| error.to_string());

@@ -36,7 +36,7 @@ impl MapTask for Hasty {
     type Child = Probe;
 
     async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
-        let first = context.emit(ChildKey::new("0").unwrap(), probe());
+        let first = context.emit_child(ChildKey::new("0").unwrap(), probe());
         if tokio::time::timeout(Duration::from_millis(20), first)
             .await
             .is_ok()
@@ -44,7 +44,7 @@ impl MapTask for Hasty {
             return Err("the held append reply must outlast the timeout".into());
         }
         context
-            .emit(ChildKey::new("1").unwrap(), probe())
+            .emit_child(ChildKey::new("1").unwrap(), probe())
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())

@@ -62,7 +62,7 @@ impl MapReduceTask for Sum {
         for value in 0..PARTITIONS_PER_OPERATION as u64 {
             let key = ChildKey::new(value.to_string()).map_err(|error| error.to_string())?;
             context
-                .emit(
+                .emit_child(
                     key,
                     Partition {
                         root: self.root,

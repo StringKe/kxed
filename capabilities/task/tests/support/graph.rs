@@ -87,7 +87,7 @@ impl MapTask for MapPlan {
     async fn map(self, context: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children {
             context
-                .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
+                .emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -136,7 +136,7 @@ impl MapReduceTask for ReducePlan {
     async fn map(&mut self, context: &MapCtx<GraphChild>) -> Result<(), String> {
         for (key, behavior) in self.children.clone() {
             context
-                .emit(ChildKey::new(key).unwrap(), GraphChild { behavior })
+                .emit_child(ChildKey::new(key).unwrap(), GraphChild { behavior })
                 .await
                 .map_err(|error| error.to_string())?;
         }
@@ -233,9 +233,12 @@ impl MapTask for DuplicateMap {
 
     async fn map(self, context: &MapCtx<CountingChild>) -> Result<(), String> {
         let key = ChildKey::new("same").unwrap();
-        context.emit(key.clone(), CountingChild(1)).await.unwrap();
+        context
+            .emit_child(key.clone(), CountingChild(1))
+            .await
+            .unwrap();
         if matches!(
-            context.emit(key, CountingChild(2)).await,
+            context.emit_child(key, CountingChild(2)).await,
             Err(kxed_task::MapEmitError::DuplicateKey(_))
         ) {
             DUPLICATE_RESULT.store(1, Ordering::Release);

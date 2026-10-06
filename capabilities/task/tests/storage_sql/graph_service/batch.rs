@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-/// mapper 先 `emit_all` 前 `split` 个 child，再 `emit_all` 其余 child；`pause` 让 host 1 停在两批之间。
+/// mapper 先 `emit_children` 前 `split` 个 child，再 `emit_children` 其余 child；`pause` 让 host 1 停在两批之间。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Spread {
     pub children: u8,
@@ -59,11 +59,11 @@ impl MapReduceTask for Spread {
         if self.duplicate {
             let mut repeated = children.clone();
             repeated.push(children[1].clone());
-            expect_duplicate(context.emit_all(repeated).await, "1")?;
+            expect_duplicate(context.emit_children(repeated).await, "1")?;
         }
         let (head, tail) = children.split_at(usize::from(self.split));
         context
-            .emit_all(head.to_vec())
+            .emit_children(head.to_vec())
             .await
             .map_err(|error| error.to_string())?;
         if host == 1 && self.pause {
@@ -71,10 +71,10 @@ impl MapReduceTask for Spread {
             std::future::pending::<()>().await;
         }
         if self.duplicate {
-            expect_duplicate(context.emit_all([children[0].clone()]).await, "0")?;
+            expect_duplicate(context.emit_children([children[0].clone()]).await, "0")?;
         }
         context
-            .emit_all(tail.to_vec())
+            .emit_children(tail.to_vec())
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())

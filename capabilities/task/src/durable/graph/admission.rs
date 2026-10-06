@@ -183,11 +183,15 @@ impl GraphExecution {
 struct Emitter<C>(Arc<GraphExecution>, PhantomData<C>);
 
 impl<C: NormalTask> ChildEmitter<C> for Emitter<C> {
-    fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>> {
-        self.emit_all(vec![(key, child)])
+    fn emit_child<'a>(
+        &'a self,
+        key: ChildKey,
+        child: C,
+    ) -> TaskFuture<'a, Result<(), MapEmitError>> {
+        self.emit_children(vec![(key, child)])
     }
 
-    fn emit_all<'a>(
+    fn emit_children<'a>(
         &'a self,
         children: Vec<(ChildKey, C)>,
     ) -> TaskFuture<'a, Result<(), MapEmitError>> {

@@ -89,7 +89,7 @@ impl MapReduceTask for ActorTree {
         self.mapper = Some(view(&current_actor()));
         for key in ["first", "second"] {
             context
-                .emit(ChildKey::new(key).unwrap(), WhoRuns)
+                .emit_child(ChildKey::new(key).unwrap(), WhoRuns)
                 .await
                 .map_err(|error| error.to_string())?;
         }

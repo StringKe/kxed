@@ -39,7 +39,7 @@ impl MapTask for Gated {
                 failures: 0,
             };
             context
-                .emit(ChildKey::new(child.to_string()).unwrap(), probe)
+                .emit_child(ChildKey::new(child.to_string()).unwrap(), probe)
                 .await
                 .map_err(|error| error.to_string())?;
         }

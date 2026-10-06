@@ -90,7 +90,7 @@ impl MapReduceTask for GraphProbe {
             observed(self.id).wait_then_apply().await;
         }
         context
-            .emit(
+            .emit_child(
                 ChildKey::new("child").unwrap(),
                 Probe {
                     id: self.id,

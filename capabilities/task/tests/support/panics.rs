@@ -68,7 +68,7 @@ impl MapReduceTask for Graph {
         async move {
             assert!(self.0 != PanicAt::MapPoll, "intentional map poll panic");
             context
-                .emit(
+                .emit_child(
                     ChildKey::new("one").unwrap(),
                     Child {
                         failures: if self.0 == PanicAt::Child { 2 } else { 0 },

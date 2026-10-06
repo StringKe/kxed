@@ -76,7 +76,7 @@ impl MapReduceTask for Fold {
         stages.maps.fetch_add(1, Ordering::AcqRel);
         for child in 0..self.children {
             context
-                .emit(
+                .emit_child(
                     ChildKey::new(child.to_string()).unwrap(),
                     Probe {
                         wait: self.hold_children,
@@ -149,7 +149,7 @@ impl MapTask for Batch {
     async fn map(self, context: &MapCtx<Probe>) -> Result<(), String> {
         for child in 0..self.children {
             context
-                .emit(
+                .emit_child(
                     ChildKey::new(child.to_string()).unwrap(),
                     Probe {
                         wait: false,

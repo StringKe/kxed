@@ -110,7 +110,7 @@ impl MapReduceTask for BusinessReduce {
     async fn map(&mut self, context: &MapCtx<ReadBusiness>) -> Result<(), String> {
         self.mapped = Some(observe(context.task(), "map-reduce-map").await?);
         context
-            .emit(ChildKey::new("business").unwrap(), ReadBusiness)
+            .emit_child(ChildKey::new("business").unwrap(), ReadBusiness)
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())
@@ -152,7 +152,7 @@ impl MapTask for BusinessMap {
     async fn map(self, context: &MapCtx<ReadBusiness>) -> Result<(), String> {
         observe(context.task(), "map").await?;
         context
-            .emit(ChildKey::new("business").unwrap(), ReadBusiness)
+            .emit_child(ChildKey::new("business").unwrap(), ReadBusiness)
             .await
             .map_err(|error| error.to_string())?;
         context.seal().await.map_err(|error| error.to_string())

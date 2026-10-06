@@ -62,7 +62,7 @@ impl MapReduceTask for ProcessFold {
         }
         for child in 0..self.children {
             context
-                .emit(
+                .emit_child(
                     ChildKey::new(child.to_string()).unwrap(),
                     ProcessTask { delay_millis: 200 },
                 )

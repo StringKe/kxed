@@ -58,13 +58,13 @@ impl MapReduceTask for Fold {
         if crate::worker::emits_each() {
             for (key, child) in children {
                 context
-                    .emit(key, child)
+                    .emit_child(key, child)
                     .await
                     .map_err(|error| error.to_string())?;
             }
         } else {
             context
-                .emit_all(children)
+                .emit_children(children)
                 .await
                 .map_err(|error| error.to_string())?;
         }
