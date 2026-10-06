@@ -6,7 +6,7 @@ mod task;
 #[cfg(test)]
 mod tests;
 
-use crate::support::evidence::Evidence;
+use crate::support::evidence::{Evidence, StepRecord};
 use crate::{db_outage, fly_cluster, mixed_cluster, rooms_cluster};
 use anyhow::{bail, Result};
 use std::time::{Duration, Instant};
@@ -83,6 +83,24 @@ pub fn run(args: Vec<String>) -> Result<()> {
         outcomes.push((step.name, started.elapsed(), outcome));
     }
     summarize(&outcomes)
+}
+
+/// verify-all 的可靠性阶段：全部场景各跑一次并逐个记录，缺条件的场景记为 UNKNOWN。
+pub fn run_recorded() -> Vec<StepRecord> {
+    steps()
+        .iter()
+        .map(|step| {
+            println!("=== reliability {} ===", step.name);
+            let started = Instant::now();
+            let outcome = (step.run)();
+            StepRecord::from_outcome(
+                step.name,
+                format!("cargo xtask reliability --only {}", step.name),
+                started.elapsed().as_secs_f64(),
+                &outcome,
+            )
+        })
+        .collect()
 }
 
 pub(super) fn select<'a>(all: &'a [Step], args: &[String]) -> Result<Vec<&'a Step>> {

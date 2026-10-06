@@ -1,4 +1,6 @@
+use super::stats::{show, verdict, Stats};
 use super::{lock, targets, Target};
+use crate::support::evidence::{StepRecord, Verdict};
 use crate::support::{self, toolchain::parse_channel};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
@@ -7,10 +9,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
+use std::time::Instant;
 
-const DEFAULT_SECONDS: u64 = 60;
-/// ASan 加 debug assertions 下本机 M 系列每秒数千次；低于此值说明 target 卡在慢路径，结果不能算覆盖。
-pub(super) const MIN_EXECS_PER_SECOND: u64 = 200;
+pub(super) const DEFAULT_SECONDS: u64 = 60;
 const ARTIFACT_PREFIXES: [&str; 4] = ["crash-", "timeout-", "oom-", "leak-"];
 /// macOS 的 ld 拒绝链接被 ASan 插桩的 inventory 构造器（dtolnay/inventory#90），macOS 只能不带 sanitizer；
 /// Linux 上跑 ASan。
@@ -29,13 +30,18 @@ pub(super) struct Options {
 }
 
 impl Options {
-    pub(super) fn parse(args: &[String]) -> Result<Self> {
+    /// 全部 target、每个 `seconds` 秒，并行度取 CPU 的一半。
+    pub(super) fn every_target(seconds: u64) -> Self {
         let parallelism = std::thread::available_parallelism().map_or(1, |count| count.get());
-        let mut options = Self {
-            seconds: DEFAULT_SECONDS,
+        Self {
+            seconds,
             targets: Vec::new(),
             jobs: (parallelism / 2).max(1),
-        };
+        }
+    }
+
+    pub(super) fn parse(args: &[String]) -> Result<Self> {
+        let mut options = Self::every_target(DEFAULT_SECONDS);
         let mut args = args.iter();
         while let Some(flag) = args.next() {
             let value = args
@@ -83,6 +89,22 @@ pub(super) fn select(all: Vec<Target>, wanted: &[String]) -> Result<Vec<Target>>
 }
 
 pub(super) fn fuzz(options: &Options) -> Result<()> {
+    let records = records(options)?;
+    let failed = records
+        .iter()
+        .filter(|record| record.verdict != Verdict::Pass)
+        .count();
+    if failed > 0 {
+        bail!(
+            "{failed} of {} fuzz targets failed; inputs are under fuzz/artifacts/<target>/",
+            records.len()
+        );
+    }
+    Ok(())
+}
+
+/// 每个 target 一条记录；构建或种子测试失败时返回错误，由调用方整体记为 FAIL。
+pub(super) fn records(options: &Options) -> Result<Vec<StepRecord>> {
     lock::check()?;
     let root = support::workspace_root();
     let targets = select(targets()?, &options.targets)?;
@@ -106,37 +128,44 @@ pub(super) fn fuzz(options: &Options) -> Result<()> {
         for _ in 0..options.jobs.min(targets.len()) {
             scope.spawn(|| {
                 while let Some(target) = targets.get(next.fetch_add(1, Ordering::SeqCst)) {
-                    let report = run_target(&root, &channel, target, options.seconds)
-                        .unwrap_or_else(|error| format!("FAIL {} {error:#}", target.name));
-                    println!("{report}");
-                    reports
-                        .lock()
-                        .expect("report lock")
-                        .push((target.name.clone(), report));
+                    let started = Instant::now();
+                    let outcome = run_target(&root, &channel, target, options.seconds);
+                    let (verdict, detail) = match outcome {
+                        Ok(Ok(detail)) => (Verdict::Pass, detail),
+                        Ok(Err(detail)) => (Verdict::Fail, detail),
+                        Err(error) => (Verdict::Fail, format!("{} {error:#}", target.name)),
+                    };
+                    println!("{} {detail}", verdict.label());
+                    reports.lock().expect("report lock").push(StepRecord {
+                        name: format!("fuzz {}", target.name),
+                        verdict,
+                        seconds: started.elapsed().as_secs_f64(),
+                        detail,
+                        command: format!(
+                            "cargo xtask fuzz run --seconds {} --target {}",
+                            options.seconds, target.name
+                        ),
+                    });
                 }
             });
         }
     });
     let mut reports = reports.into_inner().expect("report lock");
-    reports.sort();
+    reports.sort_by(|left, right| left.name.cmp(&right.name));
     println!("fuzz summary ({}s per target):", options.seconds);
     reports
         .iter()
-        .for_each(|(_, report)| println!("  {report}"));
-    let failed = reports
-        .iter()
-        .filter(|(_, report)| report.starts_with("FAIL"))
-        .count();
-    if failed > 0 {
-        bail!(
-            "{failed} of {} fuzz targets failed; inputs are under fuzz/artifacts/<target>/",
-            reports.len()
-        );
-    }
-    Ok(())
+        .for_each(|record| println!("  {} {}", record.verdict.label(), record.detail));
+    Ok(reports)
 }
 
-fn run_target(root: &Path, channel: &str, target: &Target, seconds: u64) -> Result<String> {
+/// 内层 `Err` 是 libFuzzer 判定的失败，外层 `Err` 是没能运行起来。
+fn run_target(
+    root: &Path,
+    channel: &str,
+    target: &Target,
+    seconds: u64,
+) -> Result<Result<String, String>> {
     let name = &target.name;
     let artifacts = root.join("fuzz/artifacts").join(name);
     fs::create_dir_all(root.join("fuzz/corpus").join(name))?;
@@ -175,14 +204,9 @@ fn run_target(root: &Path, channel: &str, target: &Target, seconds: u64) -> Resu
         show(stats.corpus),
         log_path.display()
     );
-    Ok(match verdict(status.success(), &found, &stats, seconds) {
-        Ok(()) => format!("PASS {detail}"),
-        Err(reason) => format!("FAIL {detail}: {reason}"),
-    })
-}
-
-fn show(value: Option<u64>) -> String {
-    value.map_or_else(|| "?".to_string(), |value| value.to_string())
+    Ok(verdict(status.success(), &found, &stats, seconds)
+        .map(|()| detail.clone())
+        .map_err(|reason| format!("{detail}: {reason}")))
 }
 
 fn findings(dir: &Path) -> Result<BTreeSet<String>> {
@@ -197,58 +221,6 @@ fn findings(dir: &Path) -> Result<BTreeSet<String>> {
         }
     }
     Ok(names)
-}
-
-#[derive(Debug, Default, PartialEq)]
-pub(super) struct Stats {
-    pub executed: Option<u64>,
-    pub cov: Option<u64>,
-    pub corpus: Option<u64>,
-}
-
-impl Stats {
-    /// `stat::` 行来自 `-print_final_stats=1`；cov 与 corp 取最后一条状态行，只用于汇报。
-    pub(super) fn parse(log: &str) -> Self {
-        let mut stats = Self::default();
-        for line in log.lines() {
-            if let Some(value) = line.strip_prefix("stat::number_of_executed_units:") {
-                stats.executed = value.trim().parse().ok();
-            }
-            if line.starts_with('#') && line.contains(" cov: ") {
-                stats.cov = field(line, "cov:");
-                stats.corpus = field(line, "corp:");
-            }
-        }
-        stats
-    }
-}
-
-fn field(line: &str, key: &str) -> Option<u64> {
-    let mut words = line.split_whitespace();
-    words.find(|word| *word == key)?;
-    words.next()?.split('/').next()?.parse().ok()
-}
-
-pub(super) fn verdict(
-    success: bool,
-    found: &[String],
-    stats: &Stats,
-    seconds: u64,
-) -> Result<(), String> {
-    if !found.is_empty() {
-        return Err(format!("libFuzzer saved {}", found.join(", ")));
-    }
-    if !success {
-        return Err("libFuzzer exited with failure".to_string());
-    }
-    let executed = stats.executed.ok_or("libFuzzer printed no final stats")?;
-    let floor = MIN_EXECS_PER_SECOND * seconds;
-    if executed < floor {
-        return Err(format!(
-            "executed {executed} inputs, below the floor of {floor} ({MIN_EXECS_PER_SECOND}/s)"
-        ));
-    }
-    Ok(())
 }
 
 /// `fuzz/regressions/<target>/` 里是修复过的崩溃输入，逐个文件执行一次，不做变异。

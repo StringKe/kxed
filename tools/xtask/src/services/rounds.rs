@@ -207,10 +207,8 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-pub(crate) type RoundRecord = StepRecord;
-
 /// verify-all 的轮次阶段：给定的每个后端都跑一遍它参与的轮次，逐轮记录而不在首个失败处停止。
-pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<RoundRecord>> {
+pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<StepRecord>> {
     let selection = Selection {
         flagged: targets.to_vec(),
         only: None,
@@ -219,7 +217,7 @@ pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<RoundRecord>> {
     execute(&selection.plan()?)
 }
 
-fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<RoundRecord>> {
+fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
     let images: Vec<_> = planned_images(plan)
         .into_iter()
         .map(|image| (image, IMAGE_BUILD))

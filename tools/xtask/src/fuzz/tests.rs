@@ -1,5 +1,6 @@
 use super::lock::{compat_class, drift};
-use super::run::{select, verdict, Options, Stats};
+use super::run::{select, Options};
+use super::stats::{verdict, Stats};
 use super::{parse_targets, Target};
 use serde_json::{json, Value};
 

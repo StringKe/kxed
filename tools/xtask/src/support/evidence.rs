@@ -19,6 +19,7 @@ impl Evidence {
 pub enum Verdict {
     Pass,
     Fail,
+    Skip,
     Unknown,
 }
 
@@ -27,6 +28,7 @@ impl Verdict {
         match self {
             Self::Pass => "PASS",
             Self::Fail => "FAIL",
+            Self::Skip => "SKIP",
             Self::Unknown => "UNKNOWN",
         }
     }

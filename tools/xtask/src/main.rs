@@ -20,6 +20,7 @@ mod livecell_cluster_smoke;
 mod manifest_check;
 mod mixed_cluster;
 mod package;
+mod perf_smoke;
 mod protocol;
 mod readme_consumer;
 mod reliability;
@@ -30,6 +31,7 @@ mod shutdown_load;
 mod slow_disk;
 mod support;
 mod task_cluster_smoke;
+mod verify_all;
 
 use anyhow::{bail, Result};
 
@@ -54,6 +56,8 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
+        "perf-smoke" => no_arguments(&command, args, perf_smoke::run),
+        "verify-all" => verify_all::run(args),
         "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
         "gate" => gate::run(args),
@@ -119,6 +123,8 @@ fn print_help() {
            code-shape\n\
            docs-check\n\
            manifest-check\n\
+           perf-smoke\n\
+           {verify_all}\n\
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            release [--from <step>] [--only <step>] [--list]\n\
@@ -154,6 +160,7 @@ fn print_help() {
         fuzz = fuzz::USAGE,
         doctor = doctor::USAGE,
         config_check = config_check::USAGE,
+        verify_all = verify_all::USAGE,
         readme_consumer = readme_consumer::USAGE
     );
 }

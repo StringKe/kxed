@@ -1,0 +1,211 @@
+//! verify-all 的验收记录：每次运行写一份 `docs/verification/<日期>-<rev8>-verify-all.md`，
+//! 并在 `docs/verification/README.md` 的索引表头之后插入一行；README 的其余部分不由代码改动。
+
+use super::Phase;
+use crate::doctor;
+use crate::support::evidence::{StepRecord, Verdict};
+use anyhow::{bail, Context, Result};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const DIRECTORY: &str = "docs/verification";
+const TOOLS: &[(&str, &[&str])] = &[
+    ("rustc", &["rustc", "--version"]),
+    ("cargo", &["cargo", "--version"]),
+    ("cargo-nextest", &["cargo", "nextest", "--version"]),
+    ("cargo-audit", &["cargo", "audit", "--version"]),
+    ("cargo-deny", &["cargo", "deny", "--version"]),
+    ("cargo-fuzz", &["cargo", "fuzz", "--version"]),
+    ("vp", &["vp", "--version"]),
+    (
+        "docker",
+        &["docker", "version", "--format", "{{.Server.Version}}"],
+    ),
+    ("uname", &["uname", "-srm"]),
+];
+const PROFILES: [&str; 8] = [
+    "--profile",
+    "tools",
+    "--profile",
+    "storage",
+    "--profile",
+    "tidb",
+    "--profile",
+    "task",
+];
+
+pub(super) struct Run {
+    pub date: String,
+    pub revision: String,
+    pub dirty: bool,
+    pub seconds: f64,
+    pub command: String,
+    pub tools: Vec<(String, String)>,
+    pub images: Vec<(String, String)>,
+    pub results: Vec<(Phase, Vec<StepRecord>)>,
+}
+
+impl Run {
+    pub(super) fn file_name(&self) -> String {
+        format!("{}-{}-verify-all.md", self.date, self.short())
+    }
+
+    fn short(&self) -> &str {
+        &self.revision[..self.revision.len().min(8)]
+    }
+
+    fn count(&self, verdict: Verdict) -> usize {
+        self.results
+            .iter()
+            .flat_map(|(_, records)| records)
+            .filter(|record| record.verdict == verdict)
+            .count()
+    }
+
+    fn tally(&self) -> String {
+        format!(
+            "PASS {}，FAIL {}，UNKNOWN {}，SKIP {}",
+            self.count(Verdict::Pass),
+            self.count(Verdict::Fail),
+            self.count(Verdict::Unknown),
+            self.count(Verdict::Skip)
+        )
+    }
+}
+
+pub(super) fn tool_versions() -> Vec<(String, String)> {
+    TOOLS
+        .iter()
+        .map(|(name, command)| {
+            let version = doctor::probe(&[*command]).unwrap_or_else(|| "absent".to_owned());
+            ((*name).to_owned(), version)
+        })
+        .collect()
+}
+
+/// 本地构建的辅助镜像没有 registry digest，记镜像 ID；没拉取或没构建的镜像记为 absent。
+pub(super) fn image_digests() -> Vec<(String, String)> {
+    let listed = Command::new("docker")
+        .current_dir(crate::support::workspace_root())
+        .arg("compose")
+        .args(PROFILES)
+        .args(["config", "--images"])
+        .output();
+    let Ok(listed) = listed else {
+        return Vec::new();
+    };
+    let mut images: Vec<String> = String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    images.sort();
+    images.dedup();
+    images
+        .into_iter()
+        .map(|image| {
+            let inspect: &[&str] = &["docker", "image", "inspect", "--format", "{{.Id}}", &image];
+            let id = doctor::probe(&[inspect]).unwrap_or_else(|| "absent".to_owned());
+            (image, id)
+        })
+        .collect()
+}
+
+pub(super) fn write(root: &Path, run: &Run) -> Result<PathBuf> {
+    let directory = root.join(DIRECTORY);
+    let path = directory.join(run.file_name());
+    std::fs::write(&path, render(run))
+        .with_context(|| format!("could not write {}", path.display()))?;
+    let index = directory.join("README.md");
+    let readme = std::fs::read_to_string(&index)
+        .with_context(|| format!("could not read {}", index.display()))?;
+    std::fs::write(&index, insert_index(&readme, run)?)?;
+    Ok(path)
+}
+
+fn cell(text: &str) -> String {
+    let flat = text.replace('|', "\\|").replace('\n', " ");
+    match flat.char_indices().nth(400) {
+        Some((cut, _)) => format!("{}...", &flat[..cut]),
+        None => flat,
+    }
+}
+
+pub(super) fn render(run: &Run) -> String {
+    let mut out = format!("# {} 本机 {} verify-all\n\n", run.date, run.short());
+    let identity = if run.dirty {
+        format!("`{}`，工作区有未提交改动（`--allow-dirty`）", run.revision)
+    } else {
+        format!("`{}`", run.revision)
+    };
+    let _ = write!(
+        out,
+        "| 项 | 值 |\n| --- | --- |\n| 代码身份 | {identity} |\n| 命令 | `{}` |\n| 总耗时 | {:.0}s |\n| 结论 | {} |\n\n",
+        run.command,
+        run.seconds,
+        run.tally()
+    );
+    out.push_str("## 工具版本\n\n| 工具 | 版本 |\n| --- | --- |\n");
+    for (name, version) in &run.tools {
+        let _ = writeln!(out, "| {name} | {} |", cell(version));
+    }
+    out.push_str("\n## 镜像\n\n| 镜像 | 本机 ID |\n| --- | --- |\n");
+    for (image, id) in &run.images {
+        let _ = writeln!(out, "| `{image}` | `{id}` |");
+    }
+    for (phase, records) in &run.results {
+        let _ = write!(
+            out,
+            "\n## {}\n\n| 结论 | 步骤 | 耗时 | 说明 | 复现 |\n| --- | --- | --- | --- | --- |\n",
+            phase.name()
+        );
+        for record in records {
+            let _ = writeln!(
+                out,
+                "| {} | {} | {:.0}s | {} | `{}` |",
+                record.verdict.label(),
+                cell(&record.name),
+                record.seconds,
+                cell(&record.detail),
+                record.command
+            );
+        }
+    }
+    out
+}
+
+/// 只在索引表头分隔行之后插入一行；同一份记录重复运行时不重复登记。
+pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
+    let file = run.file_name();
+    if readme.contains(&format!("]({file})")) {
+        return Ok(readme.to_owned());
+    }
+    let failed: Vec<String> = run
+        .results
+        .iter()
+        .flat_map(|(phase, records)| records.iter().map(move |record| (phase, record)))
+        .filter(|(_, record)| matches!(record.verdict, Verdict::Fail | Verdict::Unknown))
+        .map(|(phase, record)| format!("{} {}", phase.name(), record.name))
+        .collect();
+    let mut summary = format!("verify-all 六阶段：{}", run.tally());
+    if !failed.is_empty() {
+        let _ = write!(summary, "；未通过：{}", failed.join("、"));
+    }
+    let row = format!(
+        "| [{} 本机 {} verify-all]({file}) | `{}` | {} |",
+        run.date,
+        run.short(),
+        run.short(),
+        cell(&summary)
+    );
+    let Some(separator) = readme.lines().position(|line| line.starts_with("| --- |")) else {
+        bail!("docs/verification/README.md has no index table");
+    };
+    let mut lines: Vec<&str> = readme.lines().collect();
+    lines.insert(separator + 1, &row);
+    let mut updated = lines.join("\n");
+    if readme.ends_with('\n') {
+        updated.push('\n');
+    }
+    Ok(updated)
+}

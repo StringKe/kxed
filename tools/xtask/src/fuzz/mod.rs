@@ -1,9 +1,10 @@
 mod lock;
 mod run;
+mod stats;
 #[cfg(test)]
 mod tests;
 
-use crate::support;
+use crate::support::{self, evidence::StepRecord};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -32,6 +33,13 @@ pub fn run(args: Vec<String>) -> Result<()> {
 pub fn check() -> Result<()> {
     lock::check()
 }
+
+/// verify-all 的 fuzz 阶段：全部 target 各跑 `seconds` 秒，逐个记录。
+pub fn run_recorded(seconds: u64) -> Result<Vec<StepRecord>> {
+    run::records(&run::Options::every_target(seconds))
+}
+
+pub const DEFAULT_SECONDS: u64 = run::DEFAULT_SECONDS;
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Target {
