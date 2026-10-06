@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 pub enum DispatchError {
     /// 没有可用的执行进程（繁忙、停机、对端离开或版本不符），调用确定没有执行。
     Unavailable,
+    /// 没有接纳新工作的执行进程（集群未就绪、执行进程全部离开或在 drain），调用确定没有执行。
     NoRoute,
     TooLarge,
     /// 参数无法用 postcard 编码。
@@ -31,8 +32,7 @@ pub enum DispatchError {
 impl DispatchError {
     fn status(self) -> StatusCode {
         match self {
-            Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Self::NoRoute => StatusCode::NOT_FOUND,
+            Self::Unavailable | Self::NoRoute => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
             Self::Interrupted | Self::ReplyUndeliverable | Self::ReplyUndecodable => {
@@ -91,8 +91,8 @@ impl CallFailure for DispatchError {
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Unavailable => FailureClass::NotExecuted,
-            Self::NoRoute | Self::TooLarge | Self::Encode | Self::Decode | Self::NotRegistered => {
+            Self::Unavailable | Self::NoRoute => FailureClass::NotExecuted,
+            Self::TooLarge | Self::Encode | Self::Decode | Self::NotRegistered => {
                 FailureClass::Settled
             }
             Self::Timeout
@@ -173,7 +173,7 @@ mod tests {
         use FailureClass::*;
         let table = [
             (Unavailable, 503, "dispatch_unavailable", NotExecuted),
-            (NoRoute, 404, "dispatch_no_route", Settled),
+            (NoRoute, 503, "dispatch_no_route", NotExecuted),
             (TooLarge, 413, "dispatch_too_large", Settled),
             (Encode, 500, "dispatch_encode", Settled),
             (Decode, 500, "dispatch_decode", Settled),
@@ -203,6 +203,13 @@ mod tests {
             assert_eq!(app.to_string(), error.to_string(), "{error:?}");
             assert_eq!(error.class(), class, "{error:?}");
             assert_eq!(error.is_retryable(), status == 503, "{error:?}");
+            let response = axum::response::IntoResponse::into_response(AppErr::from(error));
+            let retry_after = response.headers().get(axum::http::header::RETRY_AFTER);
+            assert_eq!(
+                retry_after.map(|value| value.as_bytes()),
+                (status == 503).then_some(b"1".as_slice()),
+                "{error:?}"
+            );
         }
     }
 }

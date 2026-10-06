@@ -9,6 +9,10 @@ fn macro_contract_diagnostics() {
 #[allow(clippy::let_underscore_future)]
 mod dispatch_attributes;
 
+#[path = "ui/pass/dispatch_caller_context.rs"]
+#[allow(clippy::let_underscore_future)]
+mod dispatch_caller_context;
+
 #[path = "ui/pass/facade_surface.rs"]
 #[allow(dead_code, clippy::unused_unit, clippy::let_underscore_future)]
 mod facade_surface;

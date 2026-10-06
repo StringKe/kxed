@@ -1,5 +1,5 @@
 //! 两个真实进程：网关关闭执行资格，报价只能在 worker 上执行；业务错误跨进程原样返回、不重发，
-//! worker 缺席时网关得到 `Settled` 的 `dispatch_no_route`，同样只调用一次。
+//! worker 缺席时网关得到 `NotExecuted` 的 `dispatch_no_route`，按 `QUOTE_RETRY` 重发到上限。
 #![cfg(unix)]
 
 use kxed::serde_json::Value;
@@ -113,10 +113,10 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
             &alone.1["attempts"]
         ),
         (
-            404,
+            503,
             &"dispatch_no_route".into(),
-            &"settled".into(),
-            &1.into()
+            &"not_executed".into(),
+            &3.into()
         )
     );
 
@@ -143,6 +143,6 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
     });
     assert_eq!(
         (&gone["retry"], &gone["attempts"]),
-        (&"settled".into(), &1.into())
+        (&"not_executed".into(), &3.into())
     );
 }

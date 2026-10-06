@@ -34,8 +34,8 @@ fn business_errors_are_settled_and_framework_errors_keep_their_class() {
         ),
         (
             DispatchError::NoRoute,
-            StatusCode::NOT_FOUND,
-            FailureClass::Settled,
+            StatusCode::SERVICE_UNAVAILABLE,
+            FailureClass::NotExecuted,
         ),
         (
             DispatchError::TooLarge,
