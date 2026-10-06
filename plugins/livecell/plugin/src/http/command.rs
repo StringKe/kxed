@@ -149,7 +149,7 @@ async fn message_command(
         }
         Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         Locality::Foreign(node) => {
-            let payload = match raw_message_payload(body, None) {
+            let payload = match raw_message_payload(body, None, None) {
                 Ok(payload) => payload,
                 Err(response) => return *response,
             };
@@ -158,9 +158,11 @@ async fn message_command(
     }
 }
 
+/// `locale` 只在重挂时携带：只有重挂会在 owner 上 mount 新 page。
 pub(crate) fn raw_message_payload(
     body: Vec<u8>,
     session: Option<&str>,
+    locale: Option<&kxed_livecell::Locale>,
 ) -> Result<Vec<u8>, Box<axum::response::Response>> {
     let raw = String::from_utf8(body)
         .map_err(|_| Box::new(protocol_error_response(ProtocolError::InvalidOperations)))?;
@@ -169,6 +171,7 @@ pub(crate) fn raw_message_payload(
     serde_json::to_vec(&LcMessage {
         session: session.map(str::to_string),
         body: raw,
+        locale: locale.map(ToString::to_string),
     })
     .map_err(|_| Box::new(protocol_error_response(ProtocolError::InvalidOperations)))
 }

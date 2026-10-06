@@ -4,7 +4,8 @@ use crate::{as_viewer, assembly::log_command_error};
 use futures_util::FutureExt;
 use kxed_core::plugin::{PluginTaskAborted, PluginTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, LivecellRuntime, Remounted, RuntimeError, ServerMessage, Viewer,
+    ClientKind, ClientMessage, LivecellRuntime, Locale, Remounted, RuntimeError, ServerMessage,
+    Viewer,
 };
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -66,16 +67,18 @@ pub(crate) async fn remount_detached(
     message: ClientMessage,
     viewer: &Viewer,
     session: Option<&str>,
+    locale: Locale,
 ) -> Result<Remounted, RuntimeError> {
     let Some(tasks) = commands.tasks.get() else {
-        return as_viewer(viewer, runtime.remount(message, viewer, session)).await;
+        let remounted = runtime.remount_localized(message, viewer, session, locale);
+        return as_viewer(viewer, remounted).await;
     };
     let runtime = runtime.clone();
     let viewer = viewer.clone();
     let session = session.map(str::to_owned);
     let busy = runtime.clone();
     spawn_tracked(&busy, tasks, async move {
-        let remounted = runtime.remount(message, &viewer, session.as_deref());
+        let remounted = runtime.remount_localized(message, &viewer, session.as_deref(), locale);
         as_viewer(&viewer, remounted).await
     })
     .await

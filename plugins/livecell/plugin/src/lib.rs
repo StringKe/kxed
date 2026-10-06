@@ -23,6 +23,9 @@ pub use kxed_livecell::{
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, PROTOCOL_VERSION, REQUIRED_CSP,
     STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
+pub use kxed_livecell::{
+    Catalog, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,
+};
 
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
 /// 因此产品页面只从这一个 module 取类型。
@@ -59,6 +62,7 @@ mod forward;
 pub mod fuzz_entry;
 mod hardening;
 mod http;
+mod locale;
 pub mod mesh;
 mod metrics;
 pub(crate) mod notify;
@@ -75,8 +79,8 @@ mod upload_scope;
 mod warn_count;
 
 pub use config::{
-    AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SessionCookieSettings,
-    SwitchMode, TrustedProxyMode,
+    AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
+    SessionCookieSettings, SwitchMode, TrustedProxyMode,
 };
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use metrics::{idle_metrics, runtime_metrics};
@@ -93,23 +97,31 @@ pub struct LivecellPlugin {
     endpoint: String,
     runtime: LivecellRuntime,
     layout: Layout,
+    catalog: Option<Catalog>,
 }
 
 impl LivecellPlugin {
     pub fn new() -> Self {
-        Self {
-            endpoint: DEFAULT_ENDPOINT.to_string(),
-            runtime: LivecellRuntime::default(),
-            layout: Layout::new(),
-        }
+        Self::with_runtime(LivecellRuntime::default())
     }
 
     pub fn with_config(config: LivecellLimits) -> Result<Self, String> {
-        Ok(Self {
+        Ok(Self::with_runtime(LivecellRuntime::try_new(config)?))
+    }
+
+    fn with_runtime(runtime: LivecellRuntime) -> Self {
+        Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
-            runtime: LivecellRuntime::try_new(config)?,
+            runtime,
             layout: Layout::new(),
-        })
+            catalog: None,
+        }
+    }
+
+    /// 文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
+    pub fn catalog(mut self, catalog: Catalog) -> Self {
+        self.catalog = Some(catalog);
+        self
     }
 
     pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
@@ -182,6 +194,14 @@ impl Plugin for LivecellPlugin {
         socket::validate_limits(self.runtime.config())?;
         let section = ctx.config::<LivecellSection>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
+        let (default_locale, supported) = section
+            .i18n()
+            .locales()
+            .map_err(|error| error.to_string())?;
+        let catalog = self.catalog.take().unwrap_or_else(Catalog::empty);
+        self.runtime
+            .i18n(catalog, default_locale, supported)
+            .map_err(|error| format!("livecell.i18n: {error}"))?;
         // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进
         // LivecellForward 与 http::router，晚一步两者都拿不到。
         assets::install(&mut self.layout, section.assets())?;
@@ -280,7 +300,9 @@ impl Plugin for LivecellPlugin {
             Ok(())
         })?;
         ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+            let locale_runtime = runtime.clone();
             let router = http::router(&endpoint, runtime, layout, slot, local_gate, tasks);
+            let router = locale::switch_route(router, &endpoint, locale_runtime, secure_cookie);
             graphs.merge_main(session_cookie::finalize(router, secure_cookie).layer(csp))
         })
     }

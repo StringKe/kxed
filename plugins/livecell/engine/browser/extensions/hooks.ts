@@ -11,6 +11,8 @@ export interface KxedBrowser {
   readonly theme: KxedThemeControl
   send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>
   navigate(url: string): Promise<KxedResult>
+  // 切换界面语言，返回服务端规范化后的标签；不在可协商集合里的语言被拒绝。
+  setLocale(locale: string): Promise<string>
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
   hook(name: string, handler: KxedHookHandler, options?: KxedHookOptions): KxedDispose
   directive(name: string, events: string[], handler: KxedDirectiveHandler): KxedDispose

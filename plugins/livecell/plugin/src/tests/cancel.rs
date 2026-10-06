@@ -256,7 +256,15 @@ async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_
     message.calls.clear();
     let session = Some(origin.session.as_str());
 
-    let first = remount_detached(&runtime, &commands, message.clone(), &viewer, session);
+    let locale = runtime.default_locale();
+    let first = remount_detached(
+        &runtime,
+        &commands,
+        message.clone(),
+        &viewer,
+        session,
+        locale.clone(),
+    );
     tokio::select! {
         result = first => panic!("the old component's drop must stay parked: {result:?}"),
         () = component.entered.notified() => {}
@@ -270,7 +278,7 @@ async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_
     tokio::time::timeout(Duration::from_secs(5), finished)
         .await
         .expect("the retiring drop runs to completion without its caller");
-    let replay = remount_detached(&runtime, &commands, message, &viewer, session)
+    let replay = remount_detached(&runtime, &commands, message, &viewer, session, locale)
         .await
         .unwrap();
 

@@ -7,7 +7,24 @@ use std::fmt::Write as _;
 /// runtime 未注册时按零值渲染，N=1 与未启用 Livecell 的进程同样保有这组时间序列。
 pub fn runtime_metrics(runtime: Option<&LivecellRuntime>) -> String {
     let stats = runtime.map(LivecellRuntime::stats).unwrap_or_default();
-    render(&stats)
+    let mut out = render(&stats);
+    header(
+        &mut out,
+        "kxed_livecell_i18n_missing_total",
+        "Livecell message keys rendered as the key itself because no catalog defines them, by page locale.",
+        "counter",
+    );
+    let missing = runtime
+        .and_then(LivecellRuntime::catalog)
+        .map(kxed_livecell::Catalog::missing_total)
+        .unwrap_or_default();
+    for (locale, count) in missing {
+        let _ = writeln!(
+            out,
+            "kxed_livecell_i18n_missing_total{{locale=\"{locale}\"}} {count}"
+        );
+    }
+    out
 }
 
 fn render(stats: &LivecellStats) -> String {
@@ -200,6 +217,24 @@ mod tests {
             let family = line.split(' ').nth(2).unwrap();
             assert!(idle.contains(&format!("# HELP {family} ")), "{family}");
         }
+    }
+
+    #[test]
+    fn missing_message_keys_are_counted_per_locale() {
+        let runtime = LivecellRuntime::default();
+        let catalog = kxed_livecell::Catalog::builder()
+            .add_ftl("en", "greeting = Hello")
+            .unwrap()
+            .build();
+        let en = kxed_livecell::Locale::en();
+        runtime.i18n(catalog, en.clone(), vec![en.clone()]).unwrap();
+        runtime.catalog().unwrap().message(&en, "absent");
+        let rendered = runtime_metrics(Some(&runtime));
+        assert!(
+            rendered.contains("kxed_livecell_i18n_missing_total{locale=\"en\"} 1\n"),
+            "{rendered}"
+        );
+        assert!(runtime_metrics(None).contains("# TYPE kxed_livecell_i18n_missing_total counter"));
     }
 
     #[test]

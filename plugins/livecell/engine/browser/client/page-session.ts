@@ -9,6 +9,7 @@ import { createWireMessage, type Command, type DispatchRequest, type KxedCapabil
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { reportError } from './errors'
+import { switchLocale } from './locale'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
 import { LivecellPageState } from './page-state'
@@ -135,6 +136,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
 
   remount() {
     return this.remountController.request()
+  }
+
+  setLocale(locale: string) {
+    return switchLocale(this.state.endpoint, locale, () => this.remount())
   }
 
   private initializeAlpine() {

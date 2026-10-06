@@ -8,6 +8,7 @@ export interface KxedClientHost extends KxedRequestHost {
   readonly theme: KxedThemeControl
   send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>
   navigate(url: string): Promise<KxedResult>
+  setLocale(locale: string): Promise<string>
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
 }
 
@@ -32,6 +33,10 @@ export class KxedClient implements KxedBrowser {
 
   navigate(url: string) {
     return this.host.navigate(url)
+  }
+
+  setLocale(locale: string) {
+    return this.host.setLocale(locale)
   }
 
   effect(kind: string, handler: (effect: Record<string, unknown>) => void) {

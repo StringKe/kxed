@@ -163,12 +163,17 @@ pub(crate) struct LcRender {
     pub path: String,
     pub query: Option<String>,
     pub session: Option<String>,
+    /// 接入节点协商出的语言：请求头只在接入节点，owner 据此 mount 并写 `<html lang>`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct LcMessage {
     pub session: Option<String>,
     pub body: Box<serde_json::value::RawValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -8,7 +8,32 @@ use kxed_livecell::Locale;
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
 pub struct I18nSettings {
     pub default_locale: String,
+    /// 列表，或环境变量里的逗号分隔文本（`en,zh-CN`）。
+    #[serde(deserialize_with = "list_or_text")]
     pub supported: Vec<String>,
+}
+
+fn list_or_text<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Supported {
+        List(Vec<String>),
+        Text(String),
+    }
+    Ok(
+        match <Supported as serde::Deserialize>::deserialize(deserializer)? {
+            Supported::List(list) => list,
+            Supported::Text(text) => text
+                .split(',')
+                .map(str::trim)
+                .filter(|tag| !tag.is_empty())
+                .map(str::to_string)
+                .collect(),
+        },
+    )
 }
 
 impl Default for I18nSettings {

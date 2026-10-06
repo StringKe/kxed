@@ -1,0 +1,195 @@
+//! `livecell.i18n.*` 的配置合同与请求侧行为：来源优先级、非法 locale 让启动失败、
+//! 首屏 `<html lang>`、切换 action 写 cookie 与重挂后沿用新语言。
+
+use axum::body::{to_bytes, Body};
+use axum::http::{header, Request, StatusCode};
+use axum::Router;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::ConfigLoader;
+use kxed_plugin_livecell::{
+    Catalog, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    LivecellSection, Locale, RenderContext,
+};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+struct Greeting;
+
+impl LiveComponent for Greeting {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        Html::text(&context.t("greeting"))
+    }
+}
+
+fn catalog() -> Catalog {
+    Catalog::builder()
+        .add_ftl("en", "greeting = Hello")
+        .unwrap()
+        .add_ftl("zh-CN", "greeting = 你好")
+        .unwrap()
+        .build()
+}
+
+fn plugin() -> LivecellPlugin {
+    LivecellPlugin::new()
+        .catalog(catalog())
+        .page("/hello", || Greeting)
+        .unwrap()
+}
+
+async fn boot(overrides: &[(&str, Value)]) -> Result<RunningPluginHarness, String> {
+    let mut harness = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.i18n.supported", json!(["en", "zh-CN"]));
+    for (path, value) in overrides {
+        harness = harness.config_override(path, value.clone());
+    }
+    harness
+        .plugin(plugin())
+        .boot_http(Router::new(), None)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+async fn send(router: &Router, request: Request<Body>) -> (StatusCode, Vec<String>, String) {
+    let response = router.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let cookies = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_string())
+        .collect();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, cookies, String::from_utf8(body.to_vec()).unwrap())
+}
+
+fn first_screen(headers: &[(header::HeaderName, &str)]) -> Request<Body> {
+    let mut request = Request::get("/hello");
+    for (name, value) in headers {
+        request = request.header(name, *value);
+    }
+    request.body(Body::empty()).unwrap()
+}
+
+#[test]
+fn configured_locales_follow_source_precedence_and_environment_text() {
+    let load = |defaults: &[(&str, Value)], overrides: &[(&str, Value)]| {
+        let mut loader = ConfigLoader::testing();
+        for (path, value) in defaults {
+            loader = loader.with_default(path, value.clone()).unwrap();
+        }
+        for (path, value) in overrides {
+            loader = loader.with_override(path, value.clone()).unwrap();
+        }
+        let section = loader.load().unwrap().section::<LivecellSection>().unwrap();
+        section.i18n().locales().unwrap()
+    };
+    let (default, supported) = load(&[], &[]);
+    assert_eq!((default.as_str(), supported.len()), ("en", 1));
+    let (default, supported) = load(
+        &[
+            ("livecell.i18n.default_locale", json!("en")),
+            ("livecell.i18n.supported", json!(["en", "fr"])),
+        ],
+        &[
+            ("livecell.i18n.default_locale", json!("zh-CN")),
+            ("livecell.i18n.supported", json!("en, zh-CN")),
+        ],
+    );
+    assert_eq!(default, Locale::parse("zh-CN").unwrap());
+    assert_eq!(
+        supported,
+        vec![Locale::en(), Locale::parse("zh-CN").unwrap()]
+    );
+}
+
+#[tokio::test]
+async fn an_invalid_or_uncatalogued_locale_fails_the_boot() {
+    for overrides in [
+        vec![("livecell.i18n.default_locale", json!("not a tag!"))],
+        vec![("livecell.i18n.supported", json!(["en", "zh-CN", "fr"]))],
+        vec![("livecell.i18n.default_locale", json!("fr"))],
+    ] {
+        let booted = boot(&overrides).await;
+        assert!(booted.is_err(), "{overrides:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_first_screen_writes_the_negotiated_lang() {
+    let mut running = boot(&[]).await.unwrap();
+    let router = running.http().unwrap();
+    let (_, _, html) = send(&router, first_screen(&[])).await;
+    assert!(html.contains("<html lang=\"en\">"), "{html}");
+    assert!(html.contains("Hello"), "{html}");
+    let chinese = [(header::ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.5")];
+    let (_, _, html) = send(&router, first_screen(&chinese)).await;
+    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+    assert!(html.contains("你好"), "{html}");
+    let chosen = [
+        (header::ACCEPT_LANGUAGE, "zh-CN"),
+        (header::COOKIE, "theme=dark; kxed_locale=en"),
+    ];
+    let (_, _, html) = send(&router, first_screen(&chosen)).await;
+    assert!(
+        html.contains("<html lang=\"en\">"),
+        "the cookie outranks Accept-Language"
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_switch_action_writes_the_cookie_and_a_remount_keeps_the_locale() {
+    let mut running = boot(&[("livecell.recovery", json!("true"))]).await.unwrap();
+    let router = running.http().unwrap();
+    let switch = |locale: &str| {
+        Request::post("/_livecell/locale")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json!({ "locale": locale }).to_string()))
+            .unwrap()
+    };
+    let (status, cookies, body) = send(&router, switch("zh-cn")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({"locale": "zh-CN", "remount": true})
+    );
+    let cookie = cookies
+        .iter()
+        .find(|cookie| cookie.starts_with("kxed_locale=zh-CN;"))
+        .expect("the switch writes kxed_locale");
+    assert!(cookie.contains("SameSite=Lax"), "{cookie}");
+    for rejected in ["fr", "not a tag!"] {
+        let (status, cookies, _) = send(&router, switch(rejected)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
+        assert!(cookies.is_empty(), "{rejected}");
+    }
+
+    let remount = json!({
+        "version": 1, "connection": "c", "page": format!("{:032x}", 1), "csrf": "x",
+        "revision": 0, "event_id": "r1", "kind": "remount", "target": "/hello",
+        "updates": [], "calls": [],
+    });
+    let request = Request::post("/_livecell")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::ACCEPT_LANGUAGE, "en")
+        .header(header::COOKIE, "kxed_locale=zh-CN")
+        .body(Body::from(remount.to_string()))
+        .unwrap();
+    let (status, _, body) = send(&router, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body.contains("你好"),
+        "the remount renders in the switched locale: {body}"
+    );
+    running.shutdown().await.unwrap();
+}

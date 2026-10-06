@@ -23,19 +23,21 @@ pub(super) async fn mount(
         .get(COOKIE)
         .and_then(|value| value.to_str().ok())
         .and_then(session_token);
+    let locale = crate::locale::negotiate(runtime, headers, &viewer);
     let scope = viewer.clone();
     as_viewer(&scope, async move {
         if let Some(session) = requested {
-            match runtime
-                .mount_in_session(path, query, viewer.clone(), Some(session))
-                .await
-            {
+            let mounted =
+                runtime.mount_localized(path, query, viewer.clone(), Some(session), locale.clone());
+            match mounted.await {
                 Ok(mounted) => return Ok(mounted),
                 Err(MountError::SessionUnauthorized | MountError::SessionUnavailable) => {}
                 Err(error) => return Err(error),
             }
         }
-        runtime.mount(path, query, viewer).await
+        runtime
+            .mount_localized(path, query, viewer, None, locale)
+            .await
     })
     .await
 }
@@ -115,8 +117,9 @@ pub(super) async fn remount_command(
 ) -> Response {
     let cookie = requested_session(headers);
     let locality = cookie.map(|session| forward.locate(session));
+    let locale = crate::locale::negotiate(&runtime, headers, request_viewer);
     if let Some(Locality::Foreign(node)) = locality {
-        if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie) {
+        if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie, Some(&locale)) {
             let reply = forward
                 .ask_owner(node, LcOp::Message, request_viewer, payload.into())
                 .await;
@@ -182,16 +185,19 @@ pub(super) async fn remount_command(
         _ => None,
     };
     let retire = cookie.map(|session| (&forward, session));
-    local_remount(
-        runtime,
-        commands,
-        ctx,
+    let request = RemountRequest {
         body,
-        session_for_remount,
-        Some(&forward),
-        retire,
-    )
-    .await
+        session: session_for_remount,
+        headers,
+    };
+    local_remount(runtime, commands, ctx, request, Some(&forward), retire).await
+}
+
+/// 本机重挂的输入：请求头只用于按本次请求重新协商 locale。
+struct RemountRequest<'a> {
+    body: Vec<u8>,
+    session: Option<&'a str>,
+    headers: &'a HeaderMap,
 }
 
 /// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，死 page 的
@@ -203,8 +209,12 @@ pub(super) async fn local_remount_command(
     body: Vec<u8>,
     headers: &HeaderMap,
 ) -> Response {
-    let session = requested_session(headers);
-    local_remount(runtime, commands, ctx, body, session, None, None).await
+    let request = RemountRequest {
+        body,
+        session: requested_session(headers),
+        headers,
+    };
+    local_remount(runtime, commands, ctx, request, None, None).await
 }
 
 /// `retire` 是作废广播的收件凭据：旧 page 所在 session 的 cookie，没有它就不广播。
@@ -212,11 +222,15 @@ async fn local_remount(
     runtime: Arc<LivecellRuntime>,
     commands: &CommandTasks,
     ctx: AppCtx,
-    body: Vec<u8>,
-    session: Option<&str>,
+    request: RemountRequest<'_>,
     forward: Option<&Arc<LivecellForward>>,
     retire: Option<(&Arc<LivecellForward>, &str)>,
 ) -> Response {
+    let RemountRequest {
+        body,
+        session,
+        headers,
+    } = request;
     let message = match runtime.decode_message(&body) {
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
@@ -226,7 +240,15 @@ async fn local_remount(
         Ok(viewer) => viewer,
         Err(error) => return error.into_response(),
     };
-    let remounted = remount_detached(&runtime, commands, message, &request_viewer, session);
+    let locale = crate::locale::negotiate(&runtime, headers, &request_viewer);
+    let remounted = remount_detached(
+        &runtime,
+        commands,
+        message,
+        &request_viewer,
+        session,
+        locale,
+    );
     match remounted.await {
         Ok(remounted) => {
             let body = match runtime.encode_response(&remounted.response) {

@@ -148,10 +148,12 @@ async fn forwarded_render(
     node: OwnerId,
     target: RenderTarget<'_>,
 ) -> Response {
+    let locale = crate::locale::negotiate(&runtime, target.headers, target.viewer);
     let payload = match serde_json::to_vec(&LcRender {
         path: target.path.to_string(),
         query: target.query.map(str::to_string),
         session: target.cookie.map(str::to_string),
+        locale: Some(locale.to_string()),
     }) {
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),

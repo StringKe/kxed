@@ -133,31 +133,25 @@ impl LivecellInbound {
         let request: LcRender =
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
         let viewer = header.viewer();
-        let mounted = match request.session.as_deref() {
-            Some(session) => match self
-                .runtime
-                .mount_in_session(
-                    &request.path,
-                    request.query.as_deref(),
-                    viewer.clone(),
-                    Some(session),
-                )
-                .await
+        let locale = crate::locale::from_wire(&self.runtime, request.locale.as_deref());
+        let mounted = self.runtime.mount_localized(
+            &request.path,
+            request.query.as_deref(),
+            viewer.clone(),
+            request.session.as_deref(),
+            locale,
+        );
+        let mounted = match mounted.await {
+            Ok(mounted) => mounted,
+            // 本机没有这个 session 就没有任何理由在本机建页：session token 的
+            // tag 是客户端可读可伪造的，回落到全新 mount 会让任意请求指定
+            // 由哪个节点承担渲染。Missing 让接入节点在本地建页。
+            Err(MountError::SessionUnauthorized | MountError::SessionUnavailable)
+                if request.session.is_some() =>
             {
-                Ok(mounted) => mounted,
-                // 本机没有这个 session 就没有任何理由在本机建页：session token 的
-                // tag 是客户端可读可伪造的，回落到全新 mount 会让任意请求指定
-                // 由哪个节点承担渲染。Missing 让接入节点在本地建页。
-                Err(MountError::SessionUnauthorized | MountError::SessionUnavailable) => {
-                    return Ok((LcReply::Missing, Bytes::new()))
-                }
-                Err(error) => return Err(InboundFailure::Mount(error)),
-            },
-            None => {
-                self.runtime
-                    .mount(&request.path, request.query.as_deref(), viewer.clone())
-                    .await?
+                return Ok((LcReply::Missing, Bytes::new()))
             }
+            Err(error) => return Err(InboundFailure::Mount(error)),
         };
         let session_changed = (request.session.as_deref() != Some(mounted.session.as_str()))
             .then_some(mounted.session.clone());
@@ -208,8 +202,9 @@ impl LivecellInbound {
             }
             let commands = self.attach.commands();
             let session = request.session.as_deref();
+            let locale = crate::locale::from_wire(&self.runtime, request.locale.as_deref());
             let remounted =
-                crate::remount_detached(&self.runtime, commands, message, &viewer, session)
+                crate::remount_detached(&self.runtime, commands, message, &viewer, session, locale)
                     .await
                     .inspect_err(|error| {
                         self.metrics.record_remount(RemountOutcome::of_error(error))
