@@ -54,6 +54,20 @@ pub enum AccountError {
     Unavailable,
 }
 
+impl AccountError {
+    /// 面向用户的文案在 Fly 内置目录里的 key，宿主按请求的 locale 用 `i18n::builtin()` 取文案；
+    /// `Display` 是英文回退。
+    pub const fn message_key(&self) -> &'static str {
+        match self {
+            Self::InvalidCredentials => "fly-account-invalid-credentials",
+            Self::Denied => "fly-account-denied",
+            Self::Conflict => "fly-account-conflict",
+            Self::RateLimited => "fly-account-rate-limited",
+            Self::Unavailable => "fly-account-unavailable",
+        }
+    }
+}
+
 impl std::fmt::Display for AccountError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {

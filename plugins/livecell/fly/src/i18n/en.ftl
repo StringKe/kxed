@@ -35,3 +35,11 @@ fly-access-denied = Access denied
 fly-invalid-request = Invalid request
 fly-load-failed = Unable to load
 fly-panel-denied = Panel access denied
+
+## Account
+
+fly-account-invalid-credentials = Invalid credentials
+fly-account-denied = Account access denied
+fly-account-conflict = Account has changed; reload and retry
+fly-account-rate-limited = Too many attempts; try again later
+fly-account-unavailable = Account service unavailable

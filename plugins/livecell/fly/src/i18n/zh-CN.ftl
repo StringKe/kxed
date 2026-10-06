@@ -35,3 +35,11 @@ fly-access-denied = 无访问权限
 fly-invalid-request = 请求无效
 fly-load-failed = 加载失败
 fly-panel-denied = 无权访问此后台
+
+## 账户
+
+fly-account-invalid-credentials = 用户名或密码错误
+fly-account-denied = 无权访问此账户
+fly-account-conflict = 账户已变更，请刷新后重试
+fly-account-rate-limited = 尝试次数过多，请稍后再试
+fly-account-unavailable = 账户服务暂不可用

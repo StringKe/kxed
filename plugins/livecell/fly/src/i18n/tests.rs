@@ -34,6 +34,27 @@ fn notifications_follow_the_mounted_locale() {
 }
 
 #[test]
+fn account_errors_have_a_translated_message_matching_their_english_display() {
+    use crate::account::AccountError;
+    let zh = Locale::parse("zh-CN").unwrap();
+    for error in [
+        AccountError::InvalidCredentials,
+        AccountError::Denied,
+        AccountError::Conflict,
+        AccountError::RateLimited,
+        AccountError::Unavailable,
+    ] {
+        assert_eq!(
+            text(&Locale::en(), error.message_key(), &[]),
+            error.to_string()
+        );
+        let translated = text(&zh, error.message_key(), &[]);
+        assert_ne!(translated, error.to_string());
+        assert_ne!(translated, error.message_key());
+    }
+}
+
+#[test]
 fn the_seeded_builder_carries_sdui_and_fly_messages() {
     let catalog = catalog().unwrap().build();
     let zh = Locale::parse("zh-CN").unwrap();

@@ -146,7 +146,8 @@
 ### 新增
 
 - SDUI 新增 `i18n` 模块：`include_str!` 内置 `en.ftl` 与 `zh-CN.ftl`，组件默认文案、校验规则文案与无障碍名称按 page 的 locale 渲染；内置目录不覆盖的语言查应用装进 runtime 的目录，最后回到英文。`ClosureCtx` 新增 `localized`、`locale`、`t`、`t_with`、`builtin`、`text`，`Text` 可直接作为 label；`i18n::catalog()` 返回预装 SDUI 文案的 `CatalogBuilder`。
-- Fly 新增 `i18n` 模块与 `fly-*` 内置文案（en、zh-CN），页面在 mount 时记下协商出的 locale，按它渲染按钮、页头、通知，以及空态、无权、请求无效与加载失败各自的文案。`Panel` 新增 `locales`、`catalog(locale, ftl)`、`supported_locales` 与 `build_catalog`，产出的目录交给 `LivecellPlugin::catalog`；声明的语言既无内置目录也无应用 FTL 时返回 `I18nError::MissingCatalog`。
+- Fly 新增 `i18n` 模块与 `fly-*` 内置文案（en、zh-CN），页面在 mount 时记下协商出的 locale，按它渲染按钮、页头、通知，以及空态、无权、请求无效与加载失败各自的文案。`Panel` 新增 `locales`、`catalog(locale, ftl)`、`supported_locales` 与 `build_catalog`，产出的目录交给 `LivecellPlugin::catalog`；声明的语言既无内置目录也无应用 FTL 时返回 `I18nError::MissingCatalog`。`AccountError::message_key` 给出账户错误的 `fly-account-*` key，宿主按请求的 locale 取文案。
+- SDUI `FormState::submit_localized` 与 `Validator::run_localized` 按传入的 locale 生成校验失败文案；Fly 的新建、编辑与 Resource 动作提交改用 mount 时协商出的 locale，zh-CN 页面上的字段错误是中文。
 
 - Task：执行端建 `task.run` span，以提交时的 trace 上下文为父节点并关联本次领取的 `task.claim` span；持久记录与远端执行帧都携带该上下文。
 - Task：`TaskPlugin` 启动时做一次 identity 普查，没有声明或别名认领的未结束记录逐组写 warn，条数写入 gauge `kxed_task_unregistered_identity_records`，不拒绝启动。
