@@ -108,7 +108,19 @@ SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把�
 
 ## 多进程下的存储位置
 
-`TaskPlugin` 按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果。启动时已在集群中（配置了 `fabric.seeds`）的进程在 build 阶段拒绝启动，此时尚未连接存储；单进程启动后才被加入集群的进程写一条 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。显式内存模式经 Fabric 路由与 owner 查询，结果跨进程可见，不受这条约束。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 与绝对路径的 SQLite 文件不判分裂；确实需要按进程分裂时设 `tasks.storage.allow_process_local_in_cluster = true`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
+`TaskPlugin` 按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果。启动时已在集群中（配置了 `fabric.seeds`）的进程在 build 阶段拒绝启动，此时尚未连接存储；单进程启动后才被加入集群的进程写一条 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。显式内存模式经 Fabric 路由与 owner 查询，结果跨进程可见，不受这条约束。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 与绝对路径的 SQLite 文件不判分裂；确实需要按进程分裂时设 `fabric.allow_process_local = ["task_storage"]`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
+
+## 改名与遗留记录
+
+存储记录按声明的 key、identity 与 version 领取。改名或删除声明后，旧 identity 的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["old::Name"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::identity_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_identity_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+
+## trace
+
+`storage::TaskAdmission.trace` 记下提交时的 trace 上下文，SQL 存在可空列 `trace_parent`，Redis 存在记录的 `trace` 字段。执行端建 `task.run` span，以提交时的上下文为父节点，并以 follows-from 关联本次领取的 `task.claim` span；远端执行帧带上协调者 `task.run` 的上下文，接收端以它为父节点建同名 span。facade 未安装 trace 导出时只建本地 span，不传播上下文。
+
+## 控制期限与轮询间隔
+
+`TaskSettings::control_deadline` 与 `storage_poll_interval` 为 `None` 时分别取 1s、100ms 与 `storage_lease_duration / 3` 中较小者，读取用同名方法。显式值超过租期的三分之一时，校验以原字段名报错。
 
 ## 死信、优先级与队列
 

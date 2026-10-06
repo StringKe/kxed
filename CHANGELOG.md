@@ -130,9 +130,16 @@
 - 公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（含 `0.0.0.0`、`[::]`）时，在绑定之前做两项检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有配置 `server.management.bind` 时启动失败，后者没有承认键。原先的两条启动 warn 删除，设了承认键时仍记一条 warn。`server.public.enabled = false` 的进程不受影响。迁移：公网监听的进程注册 `SecurityPlugin`（facade feature `security`）或显式设承认键，并把 `server.management.bind` 配到单独端口，健康检查改打 management 端口。
 - `App` 的单值 setter（`on_tcp`、`on_udp`、`tcp_framer`、`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`tcp_bind`、`udp_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）重复调用不再静默覆盖，`start` 返回 `App::<方法> was called more than once`；`metrics_text` 与 `metrics_renderer` 共用一个槽位。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。迁移：每个单值 setter 只调用一次。
 - 依赖 kxed 的应用的根 `[patch.crates-io]` 要多一项 `chitchat = { git = "https://github.com/StringKe/kxed.git" }`，与 `fred`、`sqlx-core` 一起照抄 README「快速开始」；不加时 chitchat 0.13.0 取自 crates.io，多字节字符开头的 gossip key 会让 chitchat task panic。
+- Task：`TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，`None` 取 1s、100ms 与 `storage_lease_duration / 3` 中较小者，读取改用同名方法 `control_deadline()`、`storage_poll_interval()`；显式值超过租期的三分之一仍以原字段名报错。迁移：`settings.control_deadline = d` 改为 `Some(d)`，读取处加 `()`。
+- Task：`TaskStore` 新增必须实现的 `identity_census()`，`storage::TaskAdmission` 新增 `trace: Option<TraceContext>`。迁移：自定义 store 与测试包装 store 补这个方法，结构体字面量补 `trace: None`。
+- Task：`RemoteExecuteRequest` 新增尾字段 `trace`，带租约的远端执行帧版本由 3 升到 4，接收端仍解码版本 1 至 3；`REQUEST_ENVELOPE_OVERHEAD` 增加 26 字节，声明的最大输入随之减少 26 字节。SQL 表 `kxed_task_records` 新增可空列 `trace_parent`，已有表在启动时补列。
 
 ### 新增
 
+- Task：执行端建 `task.run` span，以提交时的 trace 上下文为父节点并关联本次领取的 `task.claim` span；持久记录与远端执行帧都携带该上下文。
+- Task：`TaskPlugin` 启动时做一次 identity 普查，没有声明或别名认领的未结束记录逐组写 warn，条数写入 gauge `kxed_task_unregistered_identity_records`，不拒绝启动。
+- Task：`kxed-task` 的 `storage-sql` feature 在编译期引用 `sqlx-core` 补丁副本的标记常量，根 `[patch.crates-io]` 漏掉 sqlx-core 时编译失败。
+- Task：PostgreSQL 与 MySQL 的服务器时钟跳变用例（`server_clock::`，需 `KXED_TEST_PG_FAKETIME_IMAGE`、`KXED_TEST_MYSQL_FAKETIME_IMAGE`）覆盖前跳越过租约、后跳与前跳越过 `result_ttl`。
 - 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir`（默认 `templates`，集群内必须一致）加载模板，目录不存在时 start 失败；`with_env` 注册过滤器、函数与全局变量；handler 经 `AppCtxTemplates::render_template(name, ctx)` 或 `Templates::render` 得到 `Html<String>`，`.html` 与 `.xml` 自动转义，模板缺失、语法或渲染错误返回 500 且响应体固定为 `internal error`，模板名不能跳出 `dir`。`templates.autoreload = true` 在文件变化后重建 `Environment`，需要 crate feature `autoreload`，渲染串行，只用于开发态。
 - Fabric `FabricHandle::push_user(uid, kind, tag, payload)` 返回 `Result<(), UserPushError>`（`Rejected(Reject)`、`Unconfirmed`）：已知 owner 时只入队；没有 route 时收敛扇出等 ack 1 秒，任一候选收下即 `Ok`，全部 NoRoute 为 `Rejected(NoRoute)`，候选 Busy、Closed、PeerDead 或 acked 在途额度满为 `Rejected(Busy)`，超时或断连且无成功为 `Unconfirmed`。一次 acked 扇出全部回 NoRoute 时按 uid 记录否定确认，窗口内被抑制的推送据此报 `NoRoute`，没有确认报 `Busy`，Presence Put 到达即清除。
 - Fabric `FabricHandle::traced(trace)` 返回 `Traced`，其 `tell`、`tell_tagged`、`tell_segmented`、`tell_topic_with`、`tell_acked`、`ask`、`ask_segmented`、`push_user` 在帧上携带 25 字节 trace context，接收端从 `Envelope::trace` 读出。
