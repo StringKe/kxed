@@ -11,8 +11,8 @@ mod session;
 #[test]
 fn empty_env_loopback() {
     let c = FabricConfig::from_vars(|_| None).unwrap();
-    assert_eq!(c.cluster_bind, "127.0.0.1:7900".parse().unwrap());
-    assert_eq!(c.gossip_bind, "127.0.0.1:7901".parse().unwrap());
+    assert_eq!(c.cluster_bind, "127.0.0.1:0".parse().unwrap());
+    assert_eq!(c.gossip_bind, "127.0.0.1:0".parse().unwrap());
     assert_eq!(c.cluster_advertise, c.cluster_bind);
     assert!(c.seeds.is_empty());
 }
@@ -29,7 +29,7 @@ fn explicit_bind_enables_seedless_first_node() {
 fn pod_ip_alone_keeps_loopback_addresses() {
     let c =
         FabricConfig::from_vars(|key| (key == "POD_IP").then(|| "10.0.1.8".to_string())).unwrap();
-    assert_eq!(c.cluster_advertise, "127.0.0.1:7900".parse().unwrap());
+    assert_eq!(c.cluster_advertise, "127.0.0.1:0".parse().unwrap());
 }
 
 #[test]

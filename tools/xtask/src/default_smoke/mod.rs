@@ -60,8 +60,8 @@ pub fn build_examples() -> Result<PathBuf> {
     Ok(support::target_directory(&root)?.join("debug"))
 }
 
-/// 默认端口下不注入任何变量，证明示例零配置即可启动；改了 base 才写入 bind 变量。
-/// hello 没有业务监听，但 N=1 同样绑 Fabric 端口，只省去 TCP 与 UDP 监听键。
+/// 默认端口下不注入任何变量，证明示例只靠自带配置即可启动；改了 base 才写入 bind 变量。
+/// full-backend 的 fabric.toml 显式写了 7900/7901，hello 无配置，Fabric 由内核分配端口，只省去 TCP 与 UDP 监听键。
 fn bind_env(ports: &SmokePorts, business_listeners: bool) -> Result<Vec<(&'static str, String)>> {
     if !smoke_ports::overridden()? {
         return Ok(Vec::new());

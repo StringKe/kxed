@@ -6,7 +6,7 @@ use std::time::Duration;
 #[derive(Deserialize)]
 pub(super) struct FabricSection {
     pub(super) cluster: Endpoint,
-    pub(super) gossip: GossipEndpoint,
+    pub(super) gossip: Endpoint,
     #[serde(default)]
     pub(super) seeds: Seeds,
     pub(super) cluster_id: String,
@@ -71,15 +71,9 @@ pub(super) struct Placement {
     pub(super) expected_nodes: Option<u16>,
 }
 
+/// bind 缺省按 seeds 与 cluster bind 推出，推导在 `config/endpoint.rs`。
 #[derive(Deserialize)]
 pub(super) struct Endpoint {
-    pub(super) bind: String,
-    pub(super) advertise: Option<String>,
-}
-
-/// bind 缺省由 cluster bind 推出，推导在 `config/endpoint.rs`。
-#[derive(Deserialize)]
-pub(super) struct GossipEndpoint {
     pub(super) bind: Option<String>,
     pub(super) advertise: Option<String>,
 }
@@ -131,7 +125,7 @@ impl ConfigSection for FabricSection {
 
     fn defaults() -> serde_json::Value {
         json!({
-            "cluster": { "bind": "127.0.0.1:7900", "advertise": null },
+            "cluster": { "bind": null, "advertise": null },
             "gossip": { "bind": null, "advertise": null },
             "seeds": [],
             "cluster_id": "kxed",

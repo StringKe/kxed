@@ -16,7 +16,7 @@ mod session;
 use boot::validate_advertise;
 pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
-use endpoint::gossip_bind;
+use endpoint::{cluster_bind, gossip_bind};
 use placement::placement_quorum;
 pub use process_local::allowed_process_local;
 use psk::require_psk_off_loopback;
@@ -84,10 +84,9 @@ impl FabricConfig {
         let gossip_bind_value = get("GOSSIP_BIND")?;
         let cluster_advertise_value = get("CLUSTER_ADVERTISE")?;
         let gossip_advertise_value = get("GOSSIP_ADVERTISE")?;
-        let seeds_value = get("CLUSTER_SEEDS")?;
+        let seeds = parse_seed_list(get("CLUSTER_SEEDS")?)?;
         let pod_ip = get("POD_IP")?;
-        let cluster_bind: SocketAddr =
-            parse_addr(cluster_bind_value.as_deref().unwrap_or("127.0.0.1:7900"))?;
+        let cluster_bind = cluster_bind(cluster_bind_value.as_deref(), &seeds)?;
         let gossip_bind = gossip_bind(cluster_bind, gossip_bind_value.as_deref())?;
         let cluster_advertise = resolve_advertise(
             cluster_advertise_value.as_deref(),
@@ -108,7 +107,6 @@ impl FabricConfig {
                 "advertise 不得是未指定地址或组播地址".into(),
             ));
         }
-        let seeds = parse_seed_list(seeds_value)?;
         let expected_nodes = get("PLACEMENT_EXPECTED_NODES")?;
         let placement_quorum = placement_quorum(
             get("PLACEMENT_QUORUM")?.as_deref(),
@@ -180,7 +178,8 @@ impl FabricConfig {
 
     fn from_settings(settings: &FabricSection) -> Result<Self, ConfigError> {
         process_local::parse(&settings.allow_process_local)?;
-        let cluster_bind = parse_addr(&settings.cluster.bind)?;
+        let seeds = parse_seed_list(settings.seeds.as_text())?;
+        let cluster_bind = cluster_bind(settings.cluster.bind.as_deref(), &seeds)?;
         let gossip_bind = gossip_bind(cluster_bind, settings.gossip.bind.as_deref())?;
         let cluster_advertise = resolve_advertise(
             settings.cluster.advertise.as_deref(),
@@ -197,7 +196,6 @@ impl FabricConfig {
         let generation = settings.generation.as_ref().map(|value| value.as_str());
         let explicit_identity = node_id.is_some() && generation.is_some();
         let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
-        let seeds = parse_seed_list(settings.seeds.as_text())?;
         let expected_nodes = settings
             .placement
             .expected_nodes

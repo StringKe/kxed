@@ -19,22 +19,32 @@ fn actual_port_preserves_advertised_ip() {
 }
 
 #[tokio::test]
-async fn empty_environment_boot_listens_on_loopback() {
-    let config = FabricConfig::from_vars(|_| None).unwrap();
-    let handle = FabricHandle::boot(config, CountingHandler::new())
-        .await
-        .unwrap();
-    assert_eq!(
-        handle.cluster_advertise(),
-        Some("127.0.0.1:7900".parse().unwrap())
+async fn seedless_default_processes_share_a_host_on_ephemeral_loopback_ports() {
+    let mut handles = Vec::new();
+    for _ in 0..2 {
+        let config = FabricConfig::from_vars(|_| None).unwrap();
+        let handle = FabricHandle::boot(config, CountingHandler::new())
+            .await
+            .unwrap();
+        handles.push(handle);
+    }
+    for handle in &handles {
+        let cluster = handle.cluster_advertise().unwrap();
+        let gossip = handle.gossip_advertise().unwrap();
+        assert!(cluster.ip().is_loopback() && gossip.ip().is_loopback());
+        assert_ne!(cluster.port(), 0);
+        assert_ne!(gossip.port(), 0);
+        assert_eq!(handle.live_nodes(), vec![handle.local_id()]);
+        assert!(handle.inner.sessions.lock().is_empty());
+    }
+    assert_ne!(
+        handles[0].cluster_advertise(),
+        handles[1].cluster_advertise()
     );
-    assert_eq!(
-        handle.gossip_advertise(),
-        Some("127.0.0.1:7901".parse().unwrap())
-    );
-    assert_eq!(handle.live_nodes(), vec![handle.local_id()]);
-    assert!(handle.inner.sessions.lock().is_empty());
-    handle.shutdown().await;
+    assert_ne!(handles[0].gossip_advertise(), handles[1].gossip_advertise());
+    for handle in handles {
+        handle.shutdown().await;
+    }
 }
 
 #[tokio::test]

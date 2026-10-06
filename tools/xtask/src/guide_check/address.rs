@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const HOST: &str = "127.0.0.1:";
 
-/// 没写这几个变量的进程也要换端口，按框架零配置时的监听地址补上。
+/// 教程进程统一固定 cluster bind，换端口时才能映射；没写这几个变量的进程按教程约定的地址补上。
 const DEFAULT_ENV: [(&str, &str); 2] = [
     ("KXED__SERVER__HTTP__BIND", "127.0.0.1:8080"),
     ("KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:7900"),

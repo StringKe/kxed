@@ -8,7 +8,7 @@ cargo xtask default-process-smoke
 
 门禁要求默认端口在运行前可用，之后按顺序断言：
 
-1. full-backend 启动后，其默认端口必须被占用且可经 `127.0.0.1` 访问：`127.0.0.1:8080`、`127.0.0.1:9443`、`127.0.0.1:9444`、`127.0.0.1:7900` 与 `127.0.0.1:7901`。harness 只断言 `AddrInUse` 与 `127.0.0.1` 可达，不校验进程实际绑定的具体地址。
+1. full-backend 启动后，其自带配置（`examples/full-backend/config/`）显式写入的端口必须被占用且可经 `127.0.0.1` 访问，包括 Fabric 的 bind（框架自身默认是内核分配端口）：`127.0.0.1:8080`、`127.0.0.1:9443`、`127.0.0.1:9444`、`127.0.0.1:7900` 与 `127.0.0.1:7901`。harness 只断言 `AddrInUse` 与 `127.0.0.1` 可达，不校验进程实际绑定的具体地址。
 2. 调用同一个 Rust `protocol-smoke` 命令（不带 `--wait-for-cron`）验证 HTTP、WebSocket、TCP、UDP、immediate/delayed Task、MapReduce、Event 和 Presence。
 3. 用 operator JWT 调 `POST /cron/tick` 建一份每秒触发的 Cron 计划，刚就绪时的 503 在 10 秒内重试。启动时注册的 `0/30` 心跳要到墙钟 :00 或 :30 才首次触发，门禁不等它。
 4. 向 `/rooms/default-smoke` 提交一次计分，要求 20 秒内房间快照以 `round=1 pending=0 settled=7` 开头（其后是当前激活的 `fence`）：`Resident::tick` 在 owner 进程上封盘，带 `TaskAffinity` 的结算 Task 回到同一进程写回房间。同时要求 `/metrics` 上 `kxed_resident_tick_total>0`、`kxed_resident_tick_error_total=0`、`kxed_placement_primed=1` 与 `kxed_resident_call_total{outcome="ok"}>=3`。
