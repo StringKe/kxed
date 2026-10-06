@@ -51,7 +51,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| backend auto | `session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值：`redis.url` 非空时用 Redis，否则用进程内实现 | [CONFIGURATION](CONFIGURATION.md#推导默认值与键间约束) |
+| backend auto | `session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值：`redis.url` 非空时用 Redis，否则用进程内实现 | [SCALING](SCALING.md#扩容前后对照) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
@@ -66,7 +66,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
-| 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [CONFIGURATION](CONFIGURATION.md#推导默认值与键间约束) |
+| 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
 | 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
 
 ## 框架内部机制
