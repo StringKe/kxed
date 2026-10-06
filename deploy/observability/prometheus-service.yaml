@@ -94,7 +94,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed session store is local to one process in a cluster
-          description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store such as SessionPlugin::redis(), or list session in fabric.allow_process_local if every request of a user reaches this process.
+          description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store by setting redis.url so session.backend = "auto" selects Redis (facade feature session-redis) or by using SessionPlugin::sql on a shared database, or list session in fabric.allow_process_local if every request of a user reaches this process.
 
       - alert: KxedCacheProcessLocal
         expr: kxed_cache_degraded == 1
@@ -103,7 +103,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed cache is local to one process in a cluster
-          description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Switch to CachePlugin::redis(), or list cache in fabric.allow_process_local if stale reads across processes are acceptable.
+          description: This process joined a multi-node mesh while its cache lives in process memory, so an invalidation on another process does not reach it and the hit ratio is split across processes. Set redis.url so cache.backend = "auto" selects Redis (facade feature cache-redis), or list cache in fabric.allow_process_local if stale reads across processes are acceptable.
 
       - alert: KxedRateLimitProcessLocal
         expr: kxed_security_rate_limit_process_local_clustered == 1
@@ -112,7 +112,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed rate limits are counted per process in a cluster
-          description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Listing rate_limit in fabric.allow_process_local only lets such a process start and does not clear this gauge; switch to SecurityPlugin::redis() (facade feature security-redis), or silence this alert where the multiplied budget is intended.
+          description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Listing rate_limit in fabric.allow_process_local only lets such a process start and does not clear this gauge; set redis.url so security.rate_limit.backend = "auto" shares one counter in Redis (facade feature security-redis), or silence this alert where the multiplied budget is intended.
 
       - alert: KxedTaskResultUnreadable
         expr: increase(kxed_task_unexplained_total{outcome="settled"}[1h]) > 0

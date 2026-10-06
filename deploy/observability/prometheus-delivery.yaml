@@ -1,0 +1,40 @@
+groups:
+  - name: kxed-delivery
+    rules:
+      # 普通 emit 不执行 durable 订阅者，计数只在调用方用错入口时增长，增长一次就是丢了一次业务副作用。
+      - alert: KxedEventDurableSkipped
+        expr: increase(kxed_event_durable_skipped_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed skipped durable Event subscribers on a plain emit
+          description: A plain emit reached an Event identity whose only subscribers are durable, so none of them ran and nothing was persisted. The identity label names the Event. Change the emitting code to emit_durable or emit_durable_in so each durable subscriber gets a persistent Task, and replay the missed events from the business record if their effects are still needed.
+
+      - alert: KxedTaskUnregisteredIdentityRecords
+        expr: kxed_task_unregistered_identity_records > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Task storage holds unfinished records no declaration claims
+          description: At startup this process found unfinished stored Tasks whose identity and version match no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Register the old identity as an alias on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each identity and its count.
+
+      # SSE 订阅缓冲满时丢帧而不是阻塞广播方，持续丢帧说明客户端或网络跟不上推送速率。
+      - alert: KxedSseEventsDropped
+        expr: rate(kxed_http_sse_dropped_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps dropping Server-Sent Events for slow subscribers
+          description: Topic events have been dropped for SSE subscribers whose buffer of 64 events was full in every five-minute window for ten minutes. Those clients miss updates without an error. Check client network quality and proxy buffering, lower the publish rate of the topic, or have clients resynchronise state after reconnecting.
+
+      - alert: KxedGrpcStreamsCancelledAtDrain
+        expr: increase(kxed_http_grpc_stream_drain_cancel_total[30m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed cancelled streaming gRPC calls during shutdown
+          description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.

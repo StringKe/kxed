@@ -1,0 +1,78 @@
+rule_files:
+  - prometheus-delivery.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-1",identity="orders.placed"}'
+        values: '0x5 1x20'
+      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-2",identity="orders.placed"}'
+        values: '0x25'
+      - series: 'kxed_task_unregistered_identity_records{job="kxed",instance="app-1"}'
+        values: '3x25'
+      - series: 'kxed_task_unregistered_identity_records{job="kxed",instance="app-2"}'
+        values: '0x25'
+      - series: 'kxed_http_sse_dropped_total{job="kxed",instance="app-1"}'
+        values: '0+5x25'
+      - series: 'kxed_http_sse_dropped_total{job="kxed",instance="app-2"}'
+        values: '0x25'
+      - series: 'kxed_http_grpc_stream_drain_cancel_total{job="kxed",instance="app-1"}'
+        values: '0x5 2x20'
+      - series: 'kxed_http_grpc_stream_drain_cancel_total{job="kxed",instance="app-2"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedEventDurableSkipped
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedEventDurableSkipped
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              identity: orders.placed
+              severity: warning
+            exp_annotations:
+              summary: kxed skipped durable Event subscribers on a plain emit
+              description: A plain emit reached an Event identity whose only subscribers are durable, so none of them ran and nothing was persisted. The identity label names the Event. Change the emitting code to emit_durable or emit_durable_in so each durable subscriber gets a persistent Task, and replay the missed events from the business record if their effects are still needed.
+      - eval_time: 10m
+        alertname: KxedTaskUnregisteredIdentityRecords
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: KxedTaskUnregisteredIdentityRecords
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage holds unfinished records no declaration claims
+              description: At startup this process found unfinished stored Tasks whose identity and version match no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Register the old identity as an alias on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each identity and its count.
+      - eval_time: 8m
+        alertname: KxedSseEventsDropped
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: KxedSseEventsDropped
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps dropping Server-Sent Events for slow subscribers
+              description: Topic events have been dropped for SSE subscribers whose buffer of 64 events was full in every five-minute window for ten minutes. Those clients miss updates without an error. Check client network quality and proxy buffering, lower the publish rate of the topic, or have clients resynchronise state after reconnecting.
+      - eval_time: 5m
+        alertname: KxedGrpcStreamsCancelledAtDrain
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedGrpcStreamsCancelledAtDrain
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled streaming gRPC calls during shutdown
+              description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.
