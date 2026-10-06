@@ -193,7 +193,7 @@ async fn a_rolled_back_batch_is_redone_item_by_item() {
     let gate = lock_row(&fixture, leases[0].id).await;
     let stalled = spawn_checkpoint(&store, leases[0]);
     tokio::time::sleep(SETTLE).await;
-    // 第二把锁持有超过 5s 的锁等待上限，挡住下一批里的检查点直到它超时。
+    // 第二把锁挡住下一批里的检查点，直到它超过 5s 的锁等待上限。
     let timeout = lock_row(&fixture, leases[1].id).await;
     let blocked = spawn_checkpoint(&store, leases[1]);
     let neighbours = [
@@ -203,11 +203,11 @@ async fn a_rolled_back_batch_is_redone_item_by_item() {
     tokio::time::sleep(SETTLE).await;
     gate.rollback().await.unwrap();
     assert_eq!(stalled.await.unwrap(), Ok(true));
-    tokio::time::sleep(Duration::from_secs(6)).await;
-    timeout.rollback().await.unwrap();
+    // 第二把锁一直持有：同批的结算只有在批次因锁等待超时回滚、逐项重做之后才可能完成。
     for neighbour in neighbours {
         assert_eq!(neighbour.await.unwrap(), Ok(true));
     }
+    timeout.rollback().await.unwrap();
     let blocked = blocked.await.unwrap();
     assert!(
         matches!(

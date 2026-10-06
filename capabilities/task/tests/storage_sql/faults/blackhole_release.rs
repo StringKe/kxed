@@ -12,7 +12,8 @@ const ABANDON_AFTER: Duration = Duration::from_millis(300);
 /// 回池探测的期限等于 `connect_timeout`，名额应在它之后很快放出。
 const PROBE_LIMIT: Duration = Duration::from_secs(1);
 const RELEASED_WITHIN: Duration = Duration::from_secs(3);
-const STARTUP: Duration = Duration::from_secs(120);
+/// 低于 nextest 的单用例 60s 上限；本地已有镜像时库容器约 10s 就绪。
+const STARTUP: Duration = Duration::from_secs(45);
 
 #[derive(Clone, Copy)]
 enum Engine {
