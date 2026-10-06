@@ -33,7 +33,7 @@ fn business_errors_are_settled_and_framework_errors_keep_their_class() {
             FailureClass::Indeterminate,
         ),
         (
-            DispatchError::NoRoute,
+            DispatchError::NoExecutor,
             StatusCode::SERVICE_UNAVAILABLE,
             FailureClass::NotExecuted,
         ),

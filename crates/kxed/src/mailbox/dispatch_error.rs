@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 /// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。
 /// 错误类型 `E` 需要 `From<DispatchError>`，`E = AppErr` 时按 [`From<DispatchError> for AppErr`] 得到带 code 的 HTTP 错误。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum DispatchError {
-    /// 没有可用的执行进程（繁忙、停机、对端离开或版本不符），调用确定没有执行。
+    /// 选中的执行进程拒收（繁忙、停机、对端离开或版本不符），调用确定没有执行。
     Unavailable,
-    /// 没有接纳新工作的执行进程（集群未就绪、执行进程全部离开或在 drain），调用确定没有执行。
-    NoRoute,
+    /// 此刻集群里没有接纳新工作的执行进程（执行进程尚未加入、全部离开或在 drain），调用确定没有执行；
+    /// 执行进程加入后重发即可成功，与 `Reject::NoRoute`（目标不存在，404）不是同一种结局。
+    NoExecutor,
     TooLarge,
     /// 参数无法用 postcard 编码。
     Encode,
@@ -32,7 +34,7 @@ pub enum DispatchError {
 impl DispatchError {
     fn status(self) -> StatusCode {
         match self {
-            Self::Unavailable | Self::NoRoute => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unavailable | Self::NoExecutor => StatusCode::SERVICE_UNAVAILABLE,
             Self::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
             Self::Interrupted | Self::ReplyUndeliverable | Self::ReplyUndecodable => {
@@ -52,7 +54,7 @@ impl std::fmt::Display for DispatchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             Self::Unavailable => "dispatch unavailable",
-            Self::NoRoute => "dispatch route was not found",
+            Self::NoExecutor => "no process accepts dispatch work",
             Self::TooLarge => "dispatch payload is too large",
             Self::Encode => "dispatch argument encode",
             Self::Decode => "dispatch argument decode",
@@ -74,7 +76,7 @@ impl CallFailure for DispatchError {
     fn code(&self) -> &'static str {
         match self {
             Self::Unavailable => "dispatch_unavailable",
-            Self::NoRoute => "dispatch_no_route",
+            Self::NoExecutor => "dispatch_no_executor",
             Self::TooLarge => "dispatch_too_large",
             Self::Encode => "dispatch_encode",
             Self::Decode => "dispatch_decode",
@@ -91,7 +93,7 @@ impl CallFailure for DispatchError {
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Unavailable | Self::NoRoute => FailureClass::NotExecuted,
+            Self::Unavailable | Self::NoExecutor => FailureClass::NotExecuted,
             Self::TooLarge | Self::Encode | Self::Decode | Self::NotRegistered => {
                 FailureClass::Settled
             }
@@ -115,7 +117,7 @@ impl From<DispatchError> for AppErr {
 #[doc(hidden)]
 pub fn dispatch_error_from_reject(reject: Reject) -> DispatchError {
     match reject {
-        Reject::NoRoute => DispatchError::NoRoute,
+        Reject::NoRoute => DispatchError::NoExecutor,
         Reject::TooLarge => DispatchError::TooLarge,
         Reject::Encode => DispatchError::Encode,
         _ => DispatchError::Unavailable,
@@ -127,7 +129,7 @@ pub(crate) fn dispatch_error_from_ask(error: AskErr) -> DispatchError {
         AskErr::Busy | AskErr::Overloaded | AskErr::Closed | AskErr::PeerDead => {
             DispatchError::Unavailable
         }
-        AskErr::NoRoute => DispatchError::NoRoute,
+        AskErr::NoRoute => DispatchError::NoExecutor,
         // 请求帧在发出前已按帧上限判定，Ask 返回的 TooLarge 只可能来自 handler 执行后的应答。
         AskErr::TooLarge => DispatchError::ReplyUndeliverable,
         AskErr::Timeout => DispatchError::Timeout,
@@ -173,7 +175,7 @@ mod tests {
         use FailureClass::*;
         let table = [
             (Unavailable, 503, "dispatch_unavailable", NotExecuted),
-            (NoRoute, 503, "dispatch_no_route", NotExecuted),
+            (NoExecutor, 503, "dispatch_no_executor", NotExecuted),
             (TooLarge, 413, "dispatch_too_large", Settled),
             (Encode, 500, "dispatch_encode", Settled),
             (Decode, 500, "dispatch_decode", Settled),
@@ -211,5 +213,26 @@ mod tests {
                 "{error:?}"
             );
         }
+    }
+
+    /// 选路层的 `NoRoute` 在 dispatch 里只表示此刻没有执行进程，执行进程加入后重发会成功，不能沿用 404 Settled。
+    #[test]
+    fn a_missing_executor_is_retryable_unlike_a_missing_delivery_route() {
+        for error in [
+            dispatch_error_from_reject(Reject::NoRoute),
+            dispatch_error_from_ask(AskErr::NoRoute),
+        ] {
+            assert_eq!(error, DispatchError::NoExecutor);
+            assert_eq!(error.class(), FailureClass::NotExecuted);
+            assert_eq!(
+                AppErr::from(error).status(),
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+        }
+        assert_eq!(Reject::NoRoute.class(), FailureClass::Settled);
+        assert_eq!(
+            AppErr::from(Reject::NoRoute).status(),
+            StatusCode::NOT_FOUND
+        );
     }
 }

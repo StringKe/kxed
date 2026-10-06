@@ -51,14 +51,14 @@ pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Q
 
 | `DispatchError` | code | HTTP 状态 | 分类 |
 | --- | --- | --- | --- |
-| `Unavailable` | `dispatch_unavailable` | 503 | `not_executed`（目标繁忙、关闭、失联，或版本不符被拒收） |
+| `Unavailable` | `dispatch_unavailable` | 503 | `not_executed`（选中的执行进程繁忙、关闭、失联，或版本不符被拒收；集群未达 `fabric.placement.expected_nodes` 时也是它） |
+| `NoExecutor` | `dispatch_no_executor` | 503 | `not_executed`（此刻没有接纳新工作的执行进程，例如 worker 尚未加入、全部离开或在 drain；worker 加入后重发即可成功） |
 | `Timeout` | `dispatch_timeout` | 504 | `indeterminate` |
 | `Interrupted` | `dispatch_interrupted` | 502 | `indeterminate` |
 | `ReplyUndeliverable` | `dispatch_reply_undeliverable` | 502 | `indeterminate`（已执行，应答超过 64 KiB 帧上限） |
 | `ReplyUndecodable` | `dispatch_reply_undecodable` | 502 | `indeterminate`（已执行，应答解不开，通常是两端返回类型不兼容） |
 | `ReplyEncode` | `dispatch_reply_encode` | 500 | `indeterminate`（已执行，应答无法编码） |
 | `Panic`、`Failed` | `dispatch_panic`、`dispatch_failed` | 500 | `indeterminate` |
-| `NoRoute` | `dispatch_no_route` | 404 | `settled`（集群里没有可执行的进程，先修正部署） |
 | `TooLarge` | `dispatch_too_large` | 413 | `settled`（参数超过帧上限） |
 | `Encode`、`Decode` | `dispatch_encode`、`dispatch_decode` | 500 | `settled`（参数无法编码或执行侧解不开） |
 | `NotRegistered` | `dispatch_not_registered` | 500 | `settled` |
@@ -92,7 +92,7 @@ curl http://127.0.0.1:8080/quotes/apple/3
 KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
 KXED__FABRIC__SEEDS=127.0.0.1:7911 \
-KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
 KXED__TASKS__EXECUTION__ENABLED=false \
   ./target/debug/kxed-result-dispatch
 ```
@@ -104,8 +104,10 @@ curl http://127.0.0.1:8080/quotes/apple/3
 ```
 
 ```json
-{"error":"dispatch_no_route","message":"dispatch route was not found","retry":"settled","attempts":1}
+{"error":"dispatch_no_executor","message":"no process accepts dispatch work","retry":"not_executed","attempts":3}
 ```
+
+网关自己不执行，集群里没有执行进程，调用确定没有执行；`QUOTE_RETRY` 按 `not_executed` 退避重发到 3 次上限后返回 503。
 
 worker：
 
@@ -113,7 +115,7 @@ worker：
 KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
 KXED__FABRIC__SEEDS=127.0.0.1:7901 \
-KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
   ./target/debug/kxed-result-dispatch
 ```
 
@@ -131,7 +133,7 @@ curl http://127.0.0.1:8080/quotes/apple/0
 {"error":"invalid_quantity","message":"quantity must be between 1 and 1000","retry":"settled","attempts":1}
 ```
 
-后两条是 worker 返回的业务错误，跨进程后仍是原来的枚举值。停掉 worker 后，网关再次返回 `dispatch_no_route`。
+后两条是 worker 返回的业务错误，跨进程后仍是原来的枚举值。停掉 worker 后，网关再次返回 `dispatch_no_executor`。
 
 调用期限由 `dispatch.timeout` 配置，集群内各进程必须设成同一个值，见 [配置参考](../../docs/CONFIGURATION.md)。行为合同见 [SPEC](../../docs/SPEC.md) 第 7.8 节。
 
@@ -141,4 +143,4 @@ curl http://127.0.0.1:8080/quotes/apple/0
 cargo test --locked -p kxed-example-result-dispatch
 ```
 
-单元测试覆盖错误到分类的映射、`CallRetry` 的重发次数，以及单进程下的本机执行和业务错误。`tests/cluster.rs` 启动网关与 worker 两个真实进程，验证报价在 worker 执行、业务错误跨进程原样返回且不重发、worker 缺席时返回 `settled` 的 `dispatch_no_route`。
+单元测试覆盖错误到分类的映射、`CallRetry` 的重发次数，以及单进程下的本机执行和业务错误。`tests/cluster.rs` 启动网关与 worker 两个真实进程，验证报价在 worker 执行、业务错误跨进程原样返回且不重发、worker 缺席时返回 `not_executed` 的 `dispatch_no_executor` 并重发到上限。

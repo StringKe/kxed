@@ -106,7 +106,7 @@ fn membership_formed(runtime: &Runtime) -> bool {
 }
 
 /// 候选集只含接纳新工作的节点；一个都没有而本机仍能执行时回落本机，
-/// drain 中的进程因此还能跑完手上请求发起的调用，而不是得到 NoRoute。
+/// drain 中的进程因此还能跑完手上请求发起的调用，而不是得到 `DispatchError::NoExecutor`。
 fn reserve_route(
     runtime: Arc<Runtime>,
     excluded: &[NodeId],

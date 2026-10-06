@@ -1,5 +1,5 @@
 //! 两个真实进程：网关关闭执行资格，报价只能在 worker 上执行；业务错误跨进程原样返回、不重发，
-//! worker 缺席时网关得到 `NotExecuted` 的 `dispatch_no_route`，按 `QUOTE_RETRY` 重发到上限。
+//! worker 缺席时网关得到 `NotExecuted` 的 `dispatch_no_executor`，按 `QUOTE_RETRY` 重发到上限。
 #![cfg(unix)]
 
 use kxed::serde_json::Value;
@@ -114,7 +114,7 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
         ),
         (
             503,
-            &"dispatch_no_route".into(),
+            &"dispatch_no_executor".into(),
             &"not_executed".into(),
             &3.into()
         )
@@ -139,7 +139,7 @@ fn the_gateway_runs_quotes_on_the_worker_and_reports_codes_without_one() {
 
     drop(worker);
     let gone = wait_until(&mut gateway, "/quotes/apple/3", |_, body| {
-        body["error"] == "dispatch_no_route"
+        body["error"] == "dispatch_no_executor"
     });
     assert_eq!(
         (&gone["retry"], &gone["attempts"]),
