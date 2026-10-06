@@ -63,8 +63,7 @@ async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
         .expect_err("must fail closed")
         .to_string();
     assert!(
-        error.contains("CachePlugin::redis()")
-            && error.contains("fabric.allow_process_local = [\"cache\"]"),
+        error.contains("redis.url") && error.contains("fabric.allow_process_local = [\"cache\"]"),
         "{error}"
     );
 

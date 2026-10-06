@@ -6,6 +6,7 @@ use kxed_core::plugin::{
 use kxed_core::{ConfigLoader, ProcessTopology};
 use std::sync::Mutex;
 
+mod backend;
 mod config;
 mod limits;
 mod scope;

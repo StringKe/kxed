@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 const DEGRADED_GAUGE: &str = "kxed_cache_degraded";
 
-/// 由构造入口决定：`CachePlugin::new()` 是进程内 moka，`CachePlugin::redis()` 全集群共享。
+/// 由 `cache.backend` 选出的后端决定：memory 是进程内 Moka，redis 全集群共享。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CacheLocality {
     ProcessLocal,
@@ -54,12 +54,11 @@ impl CacheScope {
         };
         if scope.degrades_in_cluster() {
             if topology.is_clustered() {
-                return Err(PluginError::message(
-                    "cache: this process starts as part of a cluster but `CachePlugin::new()` is a process-local moka cache; \
+                return Err(PluginError::message(format!(
+                    "cache: this process starts as part of a cluster but the cache backend is a process-local Moka cache; \
                      every process would keep its own copy and an invalidation on one process never reaches the others. \
-                     Use `CachePlugin::redis()` for a cluster-wide cache, or set `fabric.allow_process_local = [\"cache\"]` \
-                     to record that a per-process cache is intended.",
-                ));
+                     {REMEDY}"
+                )));
             }
             topology.when_clustered(warn_degraded);
         }
@@ -84,11 +83,14 @@ fn render(degraded: bool) -> String {
     output
 }
 
+const REMEDY: &str = "Register RedisPlugin with redis.url (kxed feature `cache-redis`) so cache.backend = \"auto\" \
+     selects the cluster-wide Redis cache, or set `fabric.allow_process_local = [\"cache\"]` to record that a \
+     per-process cache is intended.";
+
 fn warn_degraded() {
     tracing::warn!(
-        "cache: this process joined a cluster but the `cache` plugin is a process-local moka cache; every process keeps \
+        "cache: this process joined a cluster but the cache backend is a process-local Moka cache; every process keeps \
          its own copy, so the hit rate is divided by the process count and an invalidation on one process never reaches \
-         the others. Switch to `CachePlugin::redis()`, or set `fabric.allow_process_local = [\"cache\"]` to record \
-         that a per-process cache is intended."
+         the others. {REMEDY}"
     );
 }

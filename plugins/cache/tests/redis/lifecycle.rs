@@ -70,6 +70,7 @@ async fn a_cancelled_start_rolls_back_without_touching_shared_entries() {
         .with_override("redis.url", url())
         .and_then(|loader| loader.with_override("cache.redis.prefix", prefix.as_str()))
         .and_then(|loader| loader.with_override("cache.redis.max_value_bytes", 64))
+        .and_then(|loader| loader.with_override("cache.backend", "redis"))
         .and_then(|loader| loader.load())
         .unwrap();
     let mut manager = PluginManager::new();
@@ -78,7 +79,7 @@ async fn a_cancelled_start_rolls_back_without_touching_shared_entries() {
         .provide_framework_state(ProcessTopology::single_process())
         .unwrap();
     manager.register(RedisPlugin::new()).unwrap();
-    manager.register(CachePlugin::redis()).unwrap();
+    manager.register(CachePlugin::new()).unwrap();
     manager.register(HangAfterCache).unwrap();
     let boot_result = tokio::time::timeout(Duration::from_secs(2), manager.boot()).await;
     assert!(

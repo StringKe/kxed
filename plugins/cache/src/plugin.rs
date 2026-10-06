@@ -1,5 +1,5 @@
 use crate::handle::{Backend, LocalCache};
-use crate::{Cache, CacheConfig, CacheLocality, CacheScope};
+use crate::{Cache, CacheBackendKind, CacheConfig, CacheLocality, CacheScope};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     PluginStopToken,
@@ -34,48 +34,32 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
     }
 }
 
-enum CacheSource {
-    Local,
+/// `cache.backend` 选出的后端。
+enum Selected {
+    Memory,
     #[cfg(feature = "redis")]
-    Redis,
+    Redis(kxed_plugin_redis::RedisPool),
 }
 
+impl Selected {
+    fn locality(&self) -> CacheLocality {
+        match self {
+            Self::Memory => CacheLocality::ProcessLocal,
+            #[cfg(feature = "redis")]
+            Self::Redis(_) => CacheLocality::Shared,
+        }
+    }
+}
+
+#[derive(Default)]
 pub struct CachePlugin {
-    source: CacheSource,
     local: Option<Arc<LocalCache>>,
 }
 
 impl CachePlugin {
-    /// 进程内 moka cache；启动时已在集群里且`fabric.allow_process_local` 未列出 `cache` 时拒绝启动。
+    /// 按 `cache.backend` 选择后端：`auto`（默认）在 `RedisPlugin` 提供连接池时用全集群共享的 Redis，否则用进程内 Moka。
     pub fn new() -> Self {
-        Self {
-            source: CacheSource::Local,
-            local: None,
-        }
-    }
-
-    /// 经 `RedisPlugin` 连接池读写的全集群共享 cache，`time_to_live` 与 `time_to_idle` 至少配置一项。
-    #[cfg(feature = "redis")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
-    pub fn redis() -> Self {
-        Self {
-            source: CacheSource::Redis,
-            local: None,
-        }
-    }
-
-    fn locality(&self) -> CacheLocality {
-        match self.source {
-            CacheSource::Local => CacheLocality::ProcessLocal,
-            #[cfg(feature = "redis")]
-            CacheSource::Redis => CacheLocality::Shared,
-        }
-    }
-}
-
-impl Default for CachePlugin {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 
@@ -83,17 +67,16 @@ impl Plugin for CachePlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<CacheCapability>();
         #[cfg(feature = "redis")]
-        if matches!(self.source, CacheSource::Redis) {
-            dependencies.require_capability::<kxed_plugin_redis::RedisCapability>();
-        }
+        dependencies.after::<kxed_plugin_redis::RedisPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
+        let selected = select(&ctx, config.backend)?;
         let topology = ctx.require_state::<ProcessTopology>()?;
-        let scope = CacheScope::evaluate(&topology, self.locality())?;
-        let backend = match self.source {
-            CacheSource::Local => {
+        let scope = CacheScope::evaluate(&topology, selected.locality())?;
+        let backend = match selected {
+            Selected::Memory => {
                 let cache = Arc::new(config.build_cache());
                 self.local = Some(cache.clone());
                 ctx.spawn(
@@ -106,7 +89,7 @@ impl Plugin for CachePlugin {
                 }
             }
             #[cfg(feature = "redis")]
-            CacheSource::Redis => Backend::Redis(redis_backend(&ctx, &config)?),
+            Selected::Redis(pool) => Backend::Redis(redis_backend(pool, &config)?),
         };
         ctx.provide(Cache::new(backend))?;
         ctx.provide(scope)?;
@@ -129,12 +112,41 @@ impl Plugin for CachePlugin {
     }
 }
 
+fn select(ctx: &PluginRun, kind: CacheBackendKind) -> PluginResult<Selected> {
+    match kind {
+        CacheBackendKind::Memory => Ok(Selected::Memory),
+        CacheBackendKind::Auto => Ok(redis(ctx).unwrap_or(Selected::Memory)),
+        CacheBackendKind::Redis => redis(ctx).ok_or_else(|| {
+            PluginError::message(if cfg!(feature = "redis") {
+                "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+            } else {
+                "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `redis`)"
+            })
+        }),
+    }
+}
+
 #[cfg(feature = "redis")]
-fn redis_backend(ctx: &PluginRun, config: &CacheConfig) -> PluginResult<crate::redis::RedisCache> {
+fn redis(ctx: &PluginRun) -> Option<Selected> {
+    let pool = ctx.app_state().get::<kxed_plugin_redis::RedisPool>()?;
+    Some(Selected::Redis(pool.as_ref().clone()))
+}
+
+#[cfg(not(feature = "redis"))]
+fn redis(_: &PluginRun) -> Option<Selected> {
+    None
+}
+
+/// `auto` 选中 Redis 时同样要求期限：不能因为部署多配了 `redis.url` 就悄悄在共享 Redis 上写无界数据。
+#[cfg(feature = "redis")]
+fn redis_backend(
+    pool: kxed_plugin_redis::RedisPool,
+    config: &CacheConfig,
+) -> PluginResult<crate::redis::RedisCache> {
     use crate::redis::{Expire, RedisCache};
     if config.time_to_live.is_none() && config.time_to_idle.is_none() {
         return Err(PluginError::message(
-            "cache: `CachePlugin::redis()` needs cache.time_to_live or cache.time_to_idle; \
+            "cache: the Redis backend needs cache.time_to_live or cache.time_to_idle; \
              unbounded entries are not allowed on a shared Redis",
         ));
     }
@@ -142,10 +154,9 @@ fn redis_backend(ctx: &PluginRun, config: &CacheConfig) -> PluginResult<crate::r
         live: config.time_to_live,
         idle: config.time_to_idle,
     };
-    let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
     let redis = &config.redis;
     Ok(RedisCache::new(
-        pool.as_ref().clone(),
+        pool,
         &redis.prefix,
         expire,
         redis.max_value_bytes,

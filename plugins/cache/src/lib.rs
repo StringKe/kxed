@@ -12,7 +12,7 @@ mod topology;
 
 use std::sync::Arc;
 
-pub use config::{CacheConfig, CacheRedisConfig};
+pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES};
 pub use plugin::{CacheCapability, CachePlugin};

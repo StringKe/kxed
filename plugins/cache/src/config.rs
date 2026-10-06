@@ -15,6 +15,7 @@ const MAX_GENERATION_REFRESH: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Deserialize)]
 pub struct CacheConfig {
+    pub backend: CacheBackendKind,
     pub max_capacity_bytes: u64,
     pub max_entries: u64,
     #[serde(with = "humantime_serde")]
@@ -24,7 +25,16 @@ pub struct CacheConfig {
     pub redis: CacheRedisConfig,
 }
 
-/// 只被 `CachePlugin::redis()` 读取；容量由 Redis 的 `maxmemory` 承担，`max_capacity_bytes` 与 `max_entries` 只约束 Local。
+/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时选 Redis，否则选进程内 Moka。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CacheBackendKind {
+    Auto,
+    Memory,
+    Redis,
+}
+
+/// 只被 Redis 后端读取；容量由 Redis 的 `maxmemory` 承担，`max_capacity_bytes` 与 `max_entries` 只约束 Moka。
 #[derive(Clone, Deserialize)]
 pub struct CacheRedisConfig {
     pub prefix: String,
@@ -41,6 +51,7 @@ impl ConfigSection for CacheConfig {
 
     fn defaults() -> Value {
         json!({
+            "backend": "auto",
             "max_capacity_bytes": 67_108_864,
             "max_entries": 65_536,
             "time_to_live": "5m",

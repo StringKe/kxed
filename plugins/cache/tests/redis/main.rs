@@ -29,7 +29,7 @@ fn harness(prefix: &str) -> PluginHarness {
         .config_override("cache.redis.max_value_bytes", 64)
         .config_override("cache.redis.generation_refresh", "200ms")
         .plugin(RedisPlugin::new())
-        .plugin(CachePlugin::redis())
+        .plugin(CachePlugin::new())
 }
 
 async fn boot(harness: PluginHarness) -> (RunningPluginHarness, Arc<Cache>) {
@@ -38,19 +38,7 @@ async fn boot(harness: PluginHarness) -> (RunningPluginHarness, Arc<Cache>) {
     (running, cache)
 }
 
-#[tokio::test]
-async fn redis_caches_require_the_shared_redis_plugin() {
-    let error = PluginHarness::new()
-        .plugin(CachePlugin::redis())
-        .boot()
-        .await
-        .err()
-        .expect("missing Redis capability must fail")
-        .to_string();
-    assert!(error.contains("RedisCapability"), "{error}");
-}
-
-/// 两个进程各自的句柄读到彼此的写入与失效；集群里启动也不判降级。
+/// `cache.backend = "auto"` 在有连接池时选中 Redis：两个进程各自的句柄读到彼此的写入与失效，集群里启动也不判降级。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn two_handles_share_values_and_invalidations() {
@@ -162,7 +150,7 @@ async fn expiry_follows_time_to_live_or_time_to_idle() {
     running.shutdown().await.unwrap();
 }
 
-/// 共享 Redis 上不允许无界写入：两项期限都为 null 时 start 失败。
+/// 共享 Redis 上不允许无界写入：`auto` 选中 Redis 时两项期限都为 null 也 start 失败，不退回 Moka。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn redis_caches_need_an_expiry() {
