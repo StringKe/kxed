@@ -33,7 +33,7 @@ impl ClientKey {
     /// header 失效时不回落到连接对端，否则全部请求并到代理 IP 一个 key，按合同返回 503。
     pub(crate) fn client<T>(&self, request: &Request<T>) -> Result<Option<IpAddr>, NoClient> {
         match self.policy {
-            TrustedProxyPolicy::Disabled => Ok(request
+            TrustedProxyPolicy::Unset | TrustedProxyPolicy::Peer => Ok(request
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
                 .map(|ConnectInfo(peer)| peer.ip())),

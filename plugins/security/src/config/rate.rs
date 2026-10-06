@@ -12,13 +12,23 @@ const MAX_REDIS_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Deserialize)]
 pub struct RateLimitConfig {
+    pub backend: RateLimitBackendKind,
     pub requests_per_second: u32,
     pub burst: u32,
     #[serde(default)]
     pub routes: Vec<RouteRateLimitConfig>,
-    /// `SecurityPlugin::redis()` 每次限流判定等 Redis 的上限，超时按 503 拒绝。
+    /// Redis 后端每次限流判定等 Redis 的上限，超时按 503 拒绝。
     #[serde(with = "humantime_serde")]
     pub redis_timeout: Duration,
+}
+
+/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时用集群共享计数，否则在进程内计数。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RateLimitBackendKind {
+    Auto,
+    Memory,
+    Redis,
 }
 
 /// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。
@@ -35,10 +45,13 @@ pub struct TrustedProxyConfig {
     pub rate_key_buckets: u32,
 }
 
+/// `unset` 与 `peer` 都按连接对端计限流 key；`unset` 表示部署还没声明是否在反向代理之后。
+/// 这两种策略下带转发头的请求计入 `kxed_security_forwarded_header_ignored_total` 并限速告警。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustedProxyPolicy {
-    Disabled,
+    Unset,
+    Peer,
     ForwardedHeaders,
 }
 

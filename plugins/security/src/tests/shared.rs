@@ -1,4 +1,4 @@
-//! `SecurityPlugin::redis()`：两个独立启动的 plugin 实例代表两个进程，扣同一个 Redis 计数。
+//! `security.rate_limit.backend = "auto"` 在有连接池时选中 Redis：两个独立启动的 plugin 实例代表两个进程，扣同一个 Redis 计数。
 
 use super::support::from_peer;
 use crate::{SecurityMetrics, SecurityPlugin, SecurityReject};
@@ -12,18 +12,6 @@ use kxed_plugin_redis::RedisPlugin;
 use serde_json::json;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tower::ServiceExt;
-
-#[tokio::test]
-async fn the_shared_rate_limit_requires_the_redis_plugin() {
-    let error = PluginHarness::new()
-        .plugin(SecurityPlugin::redis())
-        .boot()
-        .await
-        .err()
-        .expect("missing Redis capability must fail")
-        .to_string();
-    assert!(error.contains("RedisCapability"), "{error}");
-}
 
 async fn process(url: &str) -> RunningPluginHarness {
     let routes = Router::new()
@@ -39,7 +27,7 @@ async fn process(url: &str) -> RunningPluginHarness {
         )
         .config_override("security.rate_limit.redis_timeout", "2s")
         .plugin(RedisPlugin::new())
-        .plugin(SecurityPlugin::redis())
+        .plugin(SecurityPlugin::new())
         .boot_http(routes, None)
         .await
         .unwrap()

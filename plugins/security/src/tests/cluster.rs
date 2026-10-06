@@ -98,7 +98,7 @@ async fn an_unacknowledged_clustered_process_fails_start_and_rolls_back() {
         message.contains("fabric.allow_process_local = [\"rate_limit\"]"),
         "{message}"
     );
-    assert!(message.contains("SecurityPlugin::redis()"), "{message}");
+    assert!(message.contains("redis.url"), "{message}");
     assert!(stopped.load(Ordering::SeqCst));
 }
 

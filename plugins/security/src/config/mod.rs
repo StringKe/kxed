@@ -4,7 +4,10 @@ mod rate;
 
 pub use cors::CorsConfig;
 pub use headers::SecurityHeadersConfig;
-pub use rate::{RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig, TrustedProxyPolicy};
+pub use rate::{
+    RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig,
+    TrustedProxyPolicy,
+};
 
 use axum::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection};
@@ -38,6 +41,7 @@ impl ConfigSection for SecurityConfig {
         json!({
             "body_limit_bytes": 1_048_576,
             "rate_limit": {
+                "backend": "auto",
                 "requests_per_second": 100,
                 "burst": 200,
                 "routes": [],
@@ -58,7 +62,7 @@ impl ConfigSection for SecurityConfig {
                 "referrer_policy": "no-referrer"
             },
             "trusted_proxy": {
-                "policy": "disabled",
+                "policy": "unset",
                 "rate_key_buckets": 4096
             }
         })

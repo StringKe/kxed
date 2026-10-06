@@ -10,7 +10,7 @@ fn defaults_are_closed_and_valid() {
     let config = repository(&[]).section::<SecurityConfig>().unwrap();
     assert!(config.cors.allow_origins.is_empty());
     assert!(!config.cors.allow_credentials);
-    assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Disabled);
+    assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Unset);
     assert!(config.body_limit_bytes > 0);
     assert!(config.cors.enforce_websocket_origin);
     assert!(config.csrf.enabled);

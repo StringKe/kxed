@@ -1,0 +1,51 @@
+use crate::SecurityMetrics;
+use axum::extract::Request;
+use axum::http::header::FORWARDED;
+use axum::http::HeaderName;
+use axum::middleware::Next;
+use axum::response::Response;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+/// 与 `kxed_core::forwarded_client` 读取的头一致。
+const X_FORWARDED_FOR: HeaderName = HeaderName::from_static("x-forwarded-for");
+const X_REAL_IP: HeaderName = HeaderName::from_static("x-real-ip");
+const WARN_EVERY: Duration = Duration::from_secs(60);
+
+static ANCHOR: OnceLock<Instant> = OnceLock::new();
+static NEXT_WARN: AtomicU64 = AtomicU64::new(0);
+
+/// 策略按连接对端计 key 时带转发头的请求：放行但计数，反向代理之后漏配会让全站共用代理 IP 一个桶。
+pub(crate) async fn observe(metrics: SecurityMetrics, request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    if [FORWARDED, X_FORWARDED_FOR, X_REAL_IP]
+        .iter()
+        .any(|name| headers.contains_key(name))
+    {
+        metrics.record_forwarded_ignored();
+        warn_ignored();
+    }
+    next.run(request).await
+}
+
+/// 每个进程每 60 秒至多一条：转发头随每个请求出现，逐条日志没有增量信息。
+fn warn_ignored() {
+    let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
+    let due = NEXT_WARN.load(Ordering::Acquire);
+    if now < due
+        || NEXT_WARN
+            .compare_exchange(
+                due,
+                now + WARN_EVERY.as_secs(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_err()
+    {
+        return;
+    }
+    tracing::warn!(
+        "security: requests carry X-Forwarded-For, X-Real-IP or Forwarded but security.trusted_proxy.policy keys rate limits on the connecting peer; behind a reverse proxy that overwrites these headers set security.trusted_proxy.policy = \"forwarded_headers\"; when clients connect directly the headers are client-supplied and kxed_security_forwarded_header_ignored_total counts them"
+    );
+}

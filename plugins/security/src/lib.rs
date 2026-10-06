@@ -8,6 +8,7 @@ const _: () = fred::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 
 mod body_limit;
 mod config;
 mod csrf;
+mod forwarded;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
@@ -23,8 +24,8 @@ mod same_origin;
 mod shared_rate;
 
 pub use config::{
-    CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityConfig,
-    SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
+    CorsConfig, CsrfConfig, RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig,
+    SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
 };
 pub use plugin::{SecurityCapability, SecurityPlugin};
 pub use reject::{SecurityMetrics, SecurityReject};

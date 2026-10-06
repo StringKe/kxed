@@ -3,7 +3,7 @@ use crate::preflight::PreflightLayer;
 use crate::rate::ClientKey;
 use crate::route_rate::{self, RouteLimits};
 use crate::{csrf, origin};
-use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
+use crate::{SecurityConfig, SecurityMetrics, SecurityReject, TrustedProxyPolicy};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::{
@@ -31,18 +31,20 @@ struct PreparedSecurity {
     cors: Option<PreflightLayer>,
     websocket_origins: Option<Arc<Vec<String>>>,
     csrf_origins: Option<Arc<Vec<String>>>,
+    forwarded_ignored: bool,
     response_headers: Vec<(HeaderName, HeaderValue)>,
-    referrer_policy: HeaderValue,
+    /// 路由自带的值优先：账户页要更严的 referrer 策略，Livecell 页面要放开脚本与 WebSocket 的 CSP。
+    route_overridable: Vec<(HeaderName, HeaderValue)>,
 }
 
-/// 限流计数所在：进程内 governor，或 `SecurityPlugin::redis()` 的集群共享计数。
+/// 限流计数所在：进程内 governor，或 Redis 后端的集群共享计数。
 pub(crate) enum RateStage {
     Process(ClientKey),
     #[cfg(feature = "redis")]
     Shared(std::sync::Arc<crate::shared_rate::SharedLimits>),
 }
 
-/// 由内到外：body limit、分档限流、全局限流、413 计数、CSRF、CORS、WebSocket Origin、响应头。
+/// 由内到外：body limit、分档限流、全局限流、转发头计数、413 计数、CSRF、CORS、WebSocket Origin、响应头。
 /// 被 CSRF 拒绝的请求不消耗限流 token，403 与 429 仍带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
@@ -57,6 +59,12 @@ pub(crate) fn build_transform(
         // axum extractor 在没有该扩展时按 2 MiB 截断，与 body_limit_bytes 对齐；路由自带的上限在内层仍优先。
         graphs = graphs.layer_all(DefaultBodyLimit::max(prepared.body_limit));
         graphs = rate(graphs);
+        if prepared.forwarded_ignored {
+            let forwarded_metrics = metrics.clone();
+            graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+                crate::forwarded::observe(forwarded_metrics.clone(), request, next)
+            }));
+        }
         let body_metrics = metrics.clone();
         graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
             count_body_limit(body_metrics.clone(), request, next)
@@ -76,11 +84,9 @@ pub(crate) fn build_transform(
         for (name, value) in prepared.response_headers {
             graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
         }
-        // 账户页等响应需要比全局更严的 referrer 策略，路由自带的值优先。
-        graphs = graphs.layer_all(SetResponseHeaderLayer::if_not_present(
-            REFERRER_POLICY,
-            prepared.referrer_policy,
-        ));
+        for (name, value) in prepared.route_overridable {
+            graphs = graphs.layer_all(SetResponseHeaderLayer::if_not_present(name, value));
+        }
         graphs = graphs.layer_all(SetSensitiveResponseHeadersLayer::new([SET_COOKIE]));
         graphs.layer_all(SetSensitiveRequestHeadersLayer::new([
             AUTHORIZATION,
@@ -147,11 +153,15 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
     let headers = &config.headers;
     let response_headers = vec![
         header("strict-transport-security", &headers.hsts)?,
-        header("content-security-policy", &headers.content_security_policy)?,
         header("x-content-type-options", &headers.x_content_type_options)?,
     ];
-    let referrer_policy =
-        HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?;
+    let route_overridable = vec![
+        header("content-security-policy", &headers.content_security_policy)?,
+        (
+            REFERRER_POLICY,
+            HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?,
+        ),
+    ];
     let rate = u64::from(config.rate_limit.requests_per_second);
     let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
     let explicit = Arc::new(config.cors.explicit_origins());
@@ -165,8 +175,9 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
             .enforce_websocket_origin
             .then(|| explicit.clone()),
         csrf_origins: config.csrf.enabled.then_some(explicit),
+        forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
         response_headers,
-        referrer_policy,
+        route_overridable,
     })
 }
 

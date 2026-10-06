@@ -11,7 +11,9 @@ const REJECT_HELP: &str =
     "Requests rejected by the security plugin before reaching a handler, by reason.";
 const CLUSTERED_METRIC: &str = "kxed_security_rate_limit_process_local_clustered";
 const CLUSTERED_HELP: &str =
-    "1 when SecurityPlugin::new() counts rate limits per process in a clustered process.";
+    "1 when the security plugin counts rate limits per process in a clustered process.";
+const FORWARDED_IGNORED_METRIC: &str = "kxed_security_forwarded_header_ignored_total";
+const FORWARDED_IGNORED_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded while security.trusted_proxy.policy keys rate limits on the connecting peer.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
 const REASONS: usize = 6;
 
@@ -58,11 +60,21 @@ pub struct SecurityMetrics(Arc<Counters>);
 struct Counters {
     rejects: [AtomicU64; REASONS],
     process_local_clustered: AtomicBool,
+    forwarded_ignored: AtomicU64,
 }
 
 impl SecurityMetrics {
     pub(crate) fn record(&self, reason: SecurityReject) {
         self.0.rejects[reason as usize].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_forwarded_ignored(&self) {
+        self.0.forwarded_ignored.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 策略按连接对端计 key 时仍带转发头的请求数；非零通常说明进程在反向代理之后却没设 `forwarded_headers`。
+    pub fn forwarded_headers_ignored(&self) -> u64 {
+        self.0.forwarded_ignored.load(Ordering::Relaxed)
     }
 
     pub(crate) fn mark_process_local_clustered(&self) {
@@ -84,11 +96,12 @@ impl SecurityMetrics {
         render(
             |reason| self.rejects(reason),
             self.process_local_clustered(),
+            self.forwarded_headers_ignored(),
         )
     }
 
     pub fn idle_metrics() -> String {
-        render(|_| 0, false)
+        render(|_| 0, false, 0)
     }
 
     // forwarded 来源 key 取不到时 extractor 返回 Other；对端 key 从不失败。
@@ -126,7 +139,11 @@ fn too_many_requests(truncated_secs: u64, mut headers: HeaderMap) -> GovernorErr
     }
 }
 
-fn render(value: impl Fn(SecurityReject) -> u64, process_local_clustered: bool) -> String {
+fn render(
+    value: impl Fn(SecurityReject) -> u64,
+    process_local_clustered: bool,
+    forwarded_ignored: u64,
+) -> String {
     let mut output =
         format!("# HELP {REJECT_METRIC} {REJECT_HELP}\n# TYPE {REJECT_METRIC} counter\n");
     for reason in SecurityReject::ALL {
@@ -141,6 +158,10 @@ fn render(value: impl Fn(SecurityReject) -> u64, process_local_clustered: bool) 
         output,
         "# HELP {CLUSTERED_METRIC} {CLUSTERED_HELP}\n# TYPE {CLUSTERED_METRIC} gauge\n{CLUSTERED_METRIC} {}",
         u8::from(process_local_clustered)
+    );
+    let _ = writeln!(
+        output,
+        "# HELP {FORWARDED_IGNORED_METRIC} {FORWARDED_IGNORED_HELP}\n# TYPE {FORWARDED_IGNORED_METRIC} counter\n{FORWARDED_IGNORED_METRIC} {forwarded_ignored}"
     );
     output
 }
