@@ -14,14 +14,14 @@ use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
 
 #[derive(Debug)]
-struct FlakyBackend {
+pub(super) struct FlakyBackend {
     inner: MokaStore,
     down: Arc<AtomicBool>,
     save_down: Arc<AtomicBool>,
 }
 
 impl FlakyBackend {
-    fn new(down: Arc<AtomicBool>, save_down: Arc<AtomicBool>) -> Self {
+    pub(super) fn new(down: Arc<AtomicBool>, save_down: Arc<AtomicBool>) -> Self {
         Self {
             inner: MokaStore::new(8, 8),
             down,

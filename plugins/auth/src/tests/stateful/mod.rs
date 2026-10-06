@@ -1,5 +1,7 @@
 mod causes;
 #[cfg(feature = "session")]
+mod csrf;
+#[cfg(feature = "session")]
 mod guards;
 mod lifecycle;
 #[cfg(feature = "session")]

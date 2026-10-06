@@ -8,6 +8,7 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 mod backend;
 mod class;
 mod config;
+mod csrf;
 mod failure;
 mod layer;
 mod memory;
@@ -28,6 +29,9 @@ pub use class::{clear_authenticated, is_authenticated, mark_authenticated, AUTHE
 pub use config::{
     CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionBackendKind, SessionConfig,
     SessionCookieConfig, SessionExpiry, SessionMemoryConfig,
+};
+pub use csrf::{
+    csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
 };
 pub use memory::MokaStore;
 pub use metrics::SessionMetrics;

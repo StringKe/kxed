@@ -3,6 +3,7 @@ mod backend;
 mod bounded;
 mod config;
 mod cookie;
+mod csrf;
 mod http;
 mod limits;
 mod metrics;

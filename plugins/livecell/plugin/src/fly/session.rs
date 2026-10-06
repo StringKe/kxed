@@ -13,7 +13,6 @@ use kxed_plugin_session::Session;
 use std::sync::{Arc, RwLock};
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
-pub(super) const CSRF_KEY: &str = "fly.csrf";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
 
 pub(super) struct Installed {

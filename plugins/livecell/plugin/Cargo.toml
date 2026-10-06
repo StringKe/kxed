@@ -12,7 +12,7 @@ readme = "README.md"
 default = []
 fuzz = []
 sdui = ["dep:kxed-livecell-sdui"]
-fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:getrandom", "dep:subtle", "dep:time"]
+fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:time"]
 auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
@@ -24,7 +24,6 @@ base64 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }
-getrandom = { version = "0.3", optional = true }
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
 kxed-livecell.workspace = true
@@ -39,7 +38,6 @@ object_store = { workspace = true, features = ["aws"], optional = true }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true, features = ["float_roundtrip", "raw_value"] }
-subtle = { workspace = true, default-features = true, optional = true }
 time = { workspace = true, default-features = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
 tower-http = { workspace = true, default-features = true, features = ["set-header"] }

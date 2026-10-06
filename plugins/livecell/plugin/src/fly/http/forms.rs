@@ -1,11 +1,10 @@
-use super::{session, Failure};
+use super::Failure;
 use axum::extract::{FromRequest, Request};
 use axum::response::Response;
 use axum::Form;
 use kxed_livecell_fly::account::AccountError;
-use kxed_plugin_session::Session;
+use kxed_plugin_session::{CsrfError, Session};
 use serde::Deserialize;
-use subtle::ConstantTimeEq;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -84,23 +83,20 @@ impl<S: Send + Sync> FromRequest<S> for PostedForm {
 }
 
 pub(super) async fn csrf(session: &Session) -> Result<String, Failure> {
-    if let Some(token) = session.get::<String>(session::CSRF_KEY).await? {
-        return Ok(token);
-    }
-    let mut bytes = [0u8; 32];
-    getrandom::fill(&mut bytes).map_err(|_| Failure(AccountError::Unavailable))?;
-    let token = const_hex::encode(bytes);
-    session.insert(session::CSRF_KEY, &token).await?;
-    Ok(token)
+    kxed_plugin_session::csrf_token(session)
+        .await
+        .map_err(failure)
 }
 
 pub(super) async fn verify(session: &Session, fields: &Fields) -> Result<(), Failure> {
-    let token = session
-        .get::<String>(session::CSRF_KEY)
-        .await?
-        .ok_or(Failure(AccountError::Denied))?;
-    if token.len() != 64 || !bool::from(token.as_bytes().ct_eq(fields.csrf.as_bytes())) {
-        return Err(Failure(AccountError::Denied));
-    }
-    Ok(())
+    kxed_plugin_session::verify_csrf(session, &fields.csrf)
+        .await
+        .map_err(failure)
+}
+
+fn failure(error: CsrfError) -> Failure {
+    Failure(match error {
+        CsrfError::Rejected => AccountError::Denied,
+        CsrfError::Unavailable => AccountError::Unavailable,
+    })
 }
