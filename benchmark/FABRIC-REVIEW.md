@@ -21,9 +21,9 @@ Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后�
 | 执行隔离 | consumer 并发等待准入额度，取得额度后才独立运行 Ask handler；reader 在队列为空时直接分派 | 4 线程时指定 peer 轻量 Ask 为本机 Ask 的 60%；1 vCPU 通道往返为裸 TCP 的 45% 至 71% | 减少短调用的调度成本，保留并行度、背压和回收 |
 | 第二批 | control、Reply 和应用队列最终复用一个 socket；当前批次写完后才重新选择队列 | 新到的紧急帧无法越过已经进入当前写批次或内核发送缓冲的数据 | 完整帧边界调度、限制一次写入工作量；再比较独立连接 |
 | 第二批 | peer 的应用流量共享 256 条信用，另有 byte budget；bulk 保留 32 条信用给其他流量 | 既有保护不能保证任意业务类别之间的公平，条数也不能代表字节或执行成本 | 联合测量按类别的信用、字节和执行槽；独立流预算需定义 wire 合同 |
-| 第二批 | 全进程 Ask 表使用一个 Mutex，登记同时维护 HashMap 与 deadline heap；session 失效时按 owner 筛选全表 | 多 peer 请求与完成竞争同一热点；清理成本可能影响健康 peer | 比较按 peer/分片持有请求表与截止时间索引，保留全局容量上限 |
+| 第二批 | Ask 表按递增槽位键分成 16 个分片，各持一个 Mutex 与 deadline 索引；全进程容量由一个原子计数在登记前预占，单 peer 另有槽位配额；session 失效时逐分片按 owner 筛选 | 相邻请求落在不同分片，登记与结算不再竞争同一把锁；session 清理仍要依次锁住全部分片 | 分片后的锁等待与清理成本未单独测量；需要时再比较 peer 本地请求表 |
 | 第二批 | 远端发送查找全局 session map 后还会进入 session 发送锁 | 多生产者存在重复同步与引用操作 | 在成员变更时发布可用路由快照，减少逐消息查找，保留代际与关闭校验 |
-| 第三批 | topic 广播已编码一次并复用帧；writer 把批次拷贝进连续缓冲加密后一次写出，这是加密带来的一次拷贝 | 不能再用增加零拷贝或批量概括问题；剩余成本可能在加密拷贝、头部分配、通知、上层解码和 fanout | 按分配次数、复制字节和唤醒次数定位后缩减实际重复工作 |
+| 第三批 | topic 广播已编码一次并复用帧；writer 把批次拷贝进连续缓冲加密后一次写出，这是加密带来的一次拷贝；读侧在密文缓冲里原地解密，明文缓冲为空时直接把这条 record 切下来当明文，帧按 `Bytes` 切片交出，不再拷贝 | 写侧的一次拷贝来自加密；剩余成本可能在加密本身、头部分配、通知、上层解码和 fanout | 按分配次数、复制字节和唤醒次数定位后缩减实际重复工作 |
 | 独立验证 | 本机 CPU、失效检测、重连、放置探测和业务传输共同影响集群稳定 | CPU 饱和或慢 peer 可能放大恢复与重连工作，当前贡献未知 | 混合负载下测本机调度延迟、误判和重连，不先扩大超时掩盖问题 |
 
 优先级表示修复与实验的顺序，不表示已证明某项占据最多耗时。HTTP 在分机放置下与裸 Axum 同样接近线性扩容，持久 Task 的存储路径有独立等待；不能把整个系统的损失都归给 Fabric。
@@ -77,9 +77,9 @@ Fabric 已有控制队列和 Reply 优先队列。writer 开始 `write_frames()`
 
 ## 请求状态与发送热路径
 
-`AskTable` 将所有 peer 的请求放在一个 Mutex 下，登记时创建 oneshot 并维护 deadline heap。定时 sweep 不是逐次扫描全部请求，但 `fail_session` 会按 owner 筛选表，过多失效 heap 项还会触发重建。因此应分别计量正常登记/结算、过期、取消和 session 清理，不能只用一个平均 Ask/s 判断。[Ask 表](../crates/fabric/src/ask_table/mod.rs) 的 `AskTable`、[deadline 索引](../crates/fabric/src/ask_table/deadline.rs) 的 `DeadlineMap`。
+`AskTable` 把请求按递增槽位键的低位分到 16 个分片，每个分片一个 Mutex，各自维护 deadline 索引；登记时创建 oneshot。全进程 Ask 上限由一个原子计数在登记前预占、移出后归还，它同时是在途 gauge，单 peer 另有槽位配额。定时 sweep 与 `fail_session` 逐分片加锁收集过期项或按 owner 筛选，过多失效索引项仍会触发分片内重建。应分别计量正常登记/结算、过期、取消和 session 清理，不能只用一个平均 Ask/s 判断。[Ask 表](../crates/fabric/src/ask_table/mod.rs) 的 `AskTable`、[分片](../crates/fabric/src/ask_table/shards.rs) 的 `ShardedSlots`、[deadline 索引](../crates/fabric/src/ask_table/deadline.rs) 的 `DeadlineMap`。
 
-可比较固定数量分片、peer 本地请求表或有界 slot 加 generation 的索引。必须保留全进程 Ask 上限、旧 Reply 拒绝、截止时间不得提前触发的语义、取消后的槽位复用安全和 session 定向失败。无锁结构不是前提，减少竞争的所有权划分才是目标。
+分片保留了全进程 Ask 上限、旧 Reply 拒绝、截止时间不得提前触发、取消后的槽位复用安全和 session 定向失败。分片后的锁等待与 session 清理耗时没有单独测量；若 session 清理成为健康 peer 的延迟来源，再比较 peer 本地请求表。
 
 每次远端发送还要锁住 session map 取出 `Arc<Session>`，随后进入 session 的发送锁。候选重构是在成员或 session 变化时构建可用路由快照，让热路径读取快照中的目标句柄；旧快照仍可能存在，因此发送前的关闭、资格和代际校验不能删除。[session 查找](../crates/fabric/src/handle/delivery/node.rs) 的 `FabricHandle::remote_session_for_kind`、[发送队列](../crates/fabric/src/session/core.rs) 的 `Session::enqueue_reserved`。
 

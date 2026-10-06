@@ -2,10 +2,10 @@
 
 每个实例独占一台 1 vCPU 主机时，HTTP、本机调用和整数计算的完成量随实例数接近线性增长。macOS 同宿主测量中出现的 HTTP 平台期，在分机放置下没有出现，也同时存在于裸 Axum 对照，属于共享宿主的限制。剩余限制来自以下几处：
 
-- Fabric 每条消息的 CPU 成本，体现在单发布者 Event。
+- Fabric 每条消息的 CPU 成本，体现在单发布者 Event；Noise 加密后大载荷的加密成本随对端数增长，16 KiB 单发布者在 N≥8 低于加密前，见下文「Event 单发布者扇出」。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
-- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行改为编解码同一请求帧后，1 线程单次调用 CPU 约为原来的 2.5 倍。
-- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)。
+- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的 postcard 往返，去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，见下文「Dispatch 轻量调用」。
+- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)；MySQL 的接纳、检查点与结算已改为 group commit，N≥4 的效果同样为 UNKNOWN，见下文「SQL 连接往返与提交」。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
@@ -99,7 +99,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | `272b04a` | 434,834、457,439 |
 | `ef4629c9` | 202,619、194,794 |
 
-2 与 4 线程时轻量 dispatch 为 33 万至 35 万次/s，与旧记录接近，帧往返的 CPU 由另一个线程分担。编解码、操作者恢复与分配各占多少为 UNKNOWN。
+2 与 4 线程时轻量 dispatch 为 33 万至 35 万次/s，与旧记录接近，帧往返的 CPU 由另一个线程分担。各项成本的拆分见本节末尾去分配之后的测量。
 
 `00f2f582` 让本机 dispatch 不再构造请求信封与应答帧，只按信封长度判定帧上限；参数与应答仍各做一次 postcard 编解码，调用在 `run_local_until` 内执行。[2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md#b585本机-dispatch-轻量调用)中，同一放置的结果：
 
@@ -125,7 +125,16 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 参数与应答的 postcard 往返本身保留，不能省掉。postcard 往返可能改变值，例如 `#[serde(skip)]` 字段、自定义 serde 实现和 `deserialize_any`，也可能在编码或解码阶段失败，例如 `serde(flatten)` 与 `serde_json::Value`。只做类型检查或尺寸计算，本机就会得到远端不会得到的值或结局。`dispatch_parity` 在本机与远端对照以下结局：帧上限两侧的边界值（system 与已登录操作者各一组）、参数解码 panic、handler panic、应答编码 panic，以及交错创建的调用。
 
-这些改动后的吞吐与每次调用 CPU 尚未测量，为 UNKNOWN。三项成本各占多少同样为 UNKNOWN。
+`kxed-dispatch-orchestrator --local-breakdown` 在 1 个 1 线程 App 上交替测量四种方式，按每次调用的 App CPU 差值拆分。[2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md#dispatch-本机拆分与-s15)在 macOS 宿主上的两次结果：
+
+| 方式 | 次/s | 每次调用 CPU，us |
+| --- | --- | --- |
+| Tokio 直接执行 | 910,901、919,451 | 1.519、1.516 |
+| Tokio 加参数与应答 postcard 往返 | 868,621、865,729 | 1.609、1.632 |
+| `#[dispatch]`，结构体参数 | 743,328、715,032 | 1.895、1.987 |
+| `#[dispatch]`，`u64` 参数 | 798,340、781,595 | 1.769、1.820 |
+
+去分配之后，本机 dispatch 为同轮 Tokio 对照的 0.78 至 0.82 倍。postcard 往返只占 0.09 至 0.12us，其余 dispatch 路径（信封长度计算、操作者作用域与 `run_local_until`）占 0.29 至 0.36us，结构体参数比 `u64` 参数多 0.13 至 0.17us。1 vCPU 测试机上的倍数没有复测，为 UNKNOWN，解除条件是在 AWS 参考环境运行同一入口。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 
@@ -178,6 +187,8 @@ N=8 的 16 KiB 慢于 N=4 与 N=10，机制尚未拆清：
 - N=8 时 App CPU 合计只有 52% 到 59%，每个 32 事件窗口耗时 35 到 40ms；N=10 约 16ms。
 
 窗口停顿与丢包恢复、配额整形之间的具体关系为 UNKNOWN。2026-09-27 的矩阵中 16 KiB N=8 为 64,482 callback/s，高于 N=4 的 35,664，发布机 `bw_out_allowance_exceeded` 在整次运行中增加 249,972 次。
+
+Fabric 改用 Noise record 加密后，单发布者向 N-1 个对端各加密一次同一个 16 KiB 事件。macOS 宿主上与加密前的 `629ed117` 按 N 交替配对各 2 次：N=2 为加密前的 1.04 至 1.14 倍，N=8 为 0.76 至 0.80 倍，N=10 为 0.77 至 0.83 倍。同批 binary 的通道对照里，16 KiB 有窗口时 Fabric 往返只有加密前的 0.61 至 0.64 倍，64 B 不变。N≥8 的下降来自发布端随对端数增长的加密量，见 [2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md#fabric-加密对照)。
 
 小 N 的小载荷结果还受编排控制 IPC 的位置影响。驱动每个窗口都要与控制进程往返一次，控制进程经 ssh 管道连接 App。在 test-01 上运行 64 B 单发布者 `--nodes 1`：
 
@@ -277,6 +288,12 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 接纳和完成后，框架通过现有 Fabric 连接发送有界、可丢的存储变更提示。接纳标记只轮转给一个额外成员，包含完成 TaskId 的批次发给其他全部成员。提示不传送结果、不改变租约，不重试或再次转发；拥塞和断线仍依靠轮询。
 
 持久领取分为两个 lane：lane 0 领取 Normal 与图子任务，lane 1 领取图根。接纳只唤醒对应 mode 的 lane。到期时间晚于当前时间的接纳不唤醒领取，因为此刻领取只会读到空集，并把下一次轮询推后一个完整间隔。结果等待者先订阅完成提示再读取状态，读取期间到达的提示不会丢失。
+
+## SQL 连接往返与提交
+
+`cb9cede9` 的 PostgreSQL Normal N=10 比 `cde83589` 低约 15%。在加了 pg_stat_statements 与 150us netem 的专用 PostgreSQL 上与 `cde83589` 交替运行，按每 Task 的语句次数与 `xact_commit` 定位：Normal N=1 每 Task 的提交由 8.0 升到 15，其中 7.7 至 7.8 个是回池探测 `SELECT now() = statement_timestamp()`。探测之后 sqlx 还按原样 ping 一次，PostgreSQL 连接池又在每次取出前 ping 一次，每次借用连接在语句之外多付 3 个往返，原先是 2 个；回退前的 binary 能跑完 N=1 各段，回退后的 binary 5 次中 4 次在首批接纳上因拿不到连接而失败。修复保留探测，探测通过后不再 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活；Normal N=1 由 35.3 升到 56.7 至 67.5 Task/s，两项只带一项时为 44.6 至 47.1。探测仍是每次交还一个只读隐式事务，不写 WAL。
+
+MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘的专用 MySQL 上，N=1 每 Task 的 redo fsync 为改动前的 0.54 至 0.62 倍，`Com_commit` 为 0.68 倍，没有死锁；Normal N=1 吞吐为 0.65 至 0.76 倍。默认 4 条连接时只有 2 条批次通道，批内语句依次执行，而改动前的写入分散在 4 条连接上，MySQL 自身也会合并并发事务的 fsync；本机提交 fsync 不是 N=1 的限制。两组 binary 的 N=4、N=10 在本机都在首批接纳上失败，扩容效果为 UNKNOWN，解除条件是在不与其他负载共用的 MySQL 上复测 `KXED_TASK_BENCH_NODES=1,4,10`。数据见 [2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md)。
 
 ## SQL 领取
 

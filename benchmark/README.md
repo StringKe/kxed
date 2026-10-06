@@ -65,7 +65,7 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `kxed-resident-orchestrator` | 编排 `kxed-resident-node`，验证租约、接管、fence 和退出 | [R 门禁](../docs/BENCH.md#35-resident-多进程门禁) |
 | `kxed-task-orchestrator` | 验证共享数据源下 Task 与 MapReduce 的完成吞吐和实例分担 | [D 门禁](../docs/BENCH.md#36-共享数据源的持久-task-门禁) |
 | `kxed-event-orchestrator` | 验证本机与跨进程的实际监听回调、过载、崩溃重入和排空 | [E 门禁](../docs/BENCH.md#37-event-分发传播与监听者性能) |
-| `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用 | 诊断入口；不替代 B/F/O/D/E 门禁 |
+| `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用；`--local-breakdown` 拆分本机轻量调用的每次调用成本 | 诊断入口；不替代 B/F/O/D/E 门禁 |
 | `kxed-saturate` | 有界资源在超限负载下持续 60s 的拒绝、内存、描述符与恢复 | [有界资源](../docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` | 协议、Presence、Resident、Livecell 与插件各面的吞吐、分位延迟、外部对照、N 倍率与 2 倍过载，以及进程启动与空闲成本 | [性能面](../docs/BENCH.md#39-性能面) |
 | `kxed-browser` | headless Chrome 中 Livecell 首连、runtime.js 体积、点击到 DOM 的延迟与 morph 耗时，WebSocket echo 对照 | [性能面](../docs/BENCH.md#39-性能面) |
@@ -150,7 +150,11 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 | `KXED_TASK_BENCH_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
 | `KXED_TASK_BENCH_NODES` | 只跑列出的进程数（逗号分隔，1 至 32，多于一个值时必须含 1），用于单面短时复测；只给一个值时不做扩容倍率判定，输出 `DURABLE_TASKS UNKNOWN single N=<n>` |
 | `KXED_TASK_BENCH_REPS` | 每档轮数，1 至 100，默认 3；与 `KXED_TASK_BENCH_NODES` 任一被设置时写入基线 scope，不与默认基线比较 |
+| `KXED_EVENT_BENCH_NODES` | `kxed-event-orchestrator` 只跑列出的进程数（逗号分隔，1 至 32，不要求含 1），未设置时跑 1、2、4、8、10 |
+| `KXED_EVENT_BENCH_REPS` | `kxed-event-orchestrator` 每档轮数，1 至 100，默认 3，各档报中位数（偶数轮取较低的中间值） |
 | `KXED_EVENT_BENCH_PAYLOADS` | `kxed-event-orchestrator` 只跑列出载荷的健康轮次（逗号分隔，可取 64、1024、16384），跳过计算与故障阶段，最后仍跑 drain，供配对对照使用 |
+
+`kxed-dispatch-orchestrator --local-breakdown` 只起 1 个 1 线程 App，对 8,192 次轻量调用交替运行 5 轮四种方式：Tokio 直接执行、Tokio 加参数与应答各一次 postcard 往返、完整 `#[dispatch]`、参数与应答都是 `u64` 的 `#[dispatch]`。它逐轮输出 `DISPATCH_SAMPLE`，最后输出 `DISPATCH_BREAKDOWN`：各方式的吞吐与每次调用 App CPU 中位数，以及按差值拆出的 postcard 往返、其余 dispatch 路径与结构体参数的份额。
 
 Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。`kxed-gates` 与各节点进程把框架 warn 以上日志写到 stderr，`RUST_LOG` 可覆盖级别；F1d 至 F3 出现存储错误时，错误类别只在这些日志里。网络分区由 Resident 编排的 R10（对称切分）、R11（owner 与一个进程互不可达、第三个进程两边都通）与 `kxed-task-orchestrator --partition` 在 docker 或 ssh 放置下注入，本机放置输出 `R10 partition=SKIP`、`R11 partition=SKIP` 与 `TASK_PARTITION=SKIP`。
 

@@ -285,8 +285,13 @@
 - benchmark：`kxed-task-orchestrator` 新增 `KXED_TASK_BENCH_NODES` 与 `KXED_TASK_BENCH_REPS`，用于单 N、单轮的短时复测，只给一个 N 时输出 `DURABLE_TASKS UNKNOWN single N=<n>`；`kxed-surfaces` 的 S12、S12b 把 `Overloaded` 记为有界拒绝，`CommitUnknown` 用同一幂等键重提，结果读取遇到 `Overloaded` 在 `IO_LIMIT` 内重读。
 - 依赖：`kxed-macros` 与 `kxed-plugin-seaorm-macros` 改用 syn 3；`kxed::testing`、benchmark 与 xtask 的 WebSocket 客户端改用 tokio-tungstenite 与 tungstenite 0.30，`kxed::testing` 的 `TestWsError::Transport` 因此携带 tungstenite 0.30 的错误类型。`kxed-core` 的 tungstenite 保持与 axum 0.8 内部相同的 0.29，Redis 适配器的 socket2 保持与 fred 10.1 相同的 0.5。
 - advisory 门禁去掉 `RUSTSEC-2026-0235` 的 ignore 与 `rkyv@0.7.46` reachability 检查：rust_decimal 1.43 不再声明 rkyv 0.7 optional 依赖，`rkyv 0.7.46` 已离开根锁与 fuzz 锁，根锁、fuzz 锁与 third_party 补丁都不带 ignore 审计。
+- Task MySQL 存储：接纳、开始检查点与结算合进 group commit，每批一次提交与一次 redo fsync。并发批次数为 `max_connections` 的一半（至少 1），领取不入组；批次按锁序执行，遇数据库错误（含死锁 1213 与锁等待超时）整批回滚后其余项逐项重做，出错项返回逐项提交时的错误，提交结果未知时不重做。自建池上每项、提交与重做各受 `connect_timeout` 加 5s 约束。MySQL 上接纳不再占用 `max_connections - 1` 的接纳许可，调用方放弃结算不截断已开始的批次。PostgreSQL、TiDB 与应用传入的连接池行为不变。
+- benchmark：`kxed-event-orchestrator` 新增 `KXED_EVENT_BENCH_NODES` 与 `KXED_EVENT_BENCH_REPS`；`kxed-dispatch-orchestrator --local-breakdown` 按 Tokio、postcard 往返、完整 dispatch 与 `u64` 参数 dispatch 拆分本机轻量调用的每次调用 App CPU。
 
 ### 修复
+
+- Task SQL 自建连接池：回池时池已关闭、连接超过 `max_lifetime` 与回池探测判定不复用三种情况改为直接丢弃连接，不再走无期限的优雅关闭；连接带着被放弃语句的写缓冲或未读回复时名额在探测期限内放出（`third_party/sqlx-core`）。
+- Task SQL 自建连接池：回池探测通过后不再追加 sqlx 的 ping，PostgreSQL 连接池只对空闲 1s 以上的连接在取出前探活，每次借用连接在语句之外的往返由 3 个降为 1 个；修复 PostgreSQL 持久 Task 相对 `cde83589` 的吞吐回退。
 
 - Redis plugin：rustls 显式选择 CryptoProvider，`redis-rustls` 与 `redis-rustls-ring` 同时开启时不再启动 panic（两者都开时用 ring）。
 - Redis plugin：URL 校验按原因报错并写出缺少的 facade feature。
