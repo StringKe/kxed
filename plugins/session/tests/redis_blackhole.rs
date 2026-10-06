@@ -39,14 +39,8 @@ impl Proxy {
             let _ = tokio::io::copy(&mut upstream_read, &mut client_write).await;
         });
         let mut buffer = vec![0_u8; 65_536];
-        loop {
-            let Ok(read) = client_read.read(&mut buffer).await else {
-                break;
-            };
+        while let Ok(read @ 1..) = client_read.read(&mut buffer).await {
             let chunk = &buffer[..read];
-            if read == 0 {
-                break;
-            }
             if self.swallow.load(Ordering::SeqCst)
                 && chunk.windows(7).any(|window| window == b"\r\nSET\r\n")
             {
