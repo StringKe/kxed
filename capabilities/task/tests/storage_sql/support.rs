@@ -22,7 +22,6 @@ pub struct DatabaseFixture {
 
 impl DatabaseFixture {
     pub async fn new() -> Self {
-        let database_slot = DATABASE_SLOTS.acquire().await.unwrap();
         let directory = tempfile::tempdir().unwrap();
         let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap_or_else(|_| {
             format!(
@@ -30,6 +29,12 @@ impl DatabaseFixture {
                 directory.path().join("tasks.sqlite").display()
             )
         });
+        Self::at(url, directory).await
+    }
+
+    /// 连到用例自己起的数据库，例如服务器时钟用例的专用容器。
+    pub async fn at(url: String, directory: tempfile::TempDir) -> Self {
+        let database_slot = DATABASE_SLOTS.acquire().await.unwrap();
         let database = connect(&url).await;
         {
             let _migration = MIGRATION.lock().await;
@@ -107,6 +112,7 @@ pub fn admission() -> TaskAdmission {
         fingerprint: *blake3::hash(b"payload").as_bytes(),
         actor: Actor::system(),
         priority: kxed_task::TaskPriority::Normal,
+        trace: None,
     }
 }
 

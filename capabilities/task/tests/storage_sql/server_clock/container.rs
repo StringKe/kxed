@@ -1,0 +1,117 @@
+use std::process::Command;
+use std::time::Duration;
+
+#[derive(Clone, Copy)]
+pub enum Engine {
+    Postgres,
+    Mysql,
+}
+
+impl Engine {
+    fn image(self) -> String {
+        let (variable, service) = match self {
+            Self::Postgres => ("KXED_TEST_PG_FAKETIME_IMAGE", "postgres-faketime"),
+            Self::Mysql => ("KXED_TEST_MYSQL_FAKETIME_IMAGE", "mysql-faketime"),
+        };
+        std::env::var(variable).unwrap_or_else(|_| {
+            panic!("{variable} must name the image built by `docker compose --profile tools build {service}`")
+        })
+    }
+
+    fn port(self) -> &'static str {
+        match self {
+            Self::Postgres => "5432/tcp",
+            Self::Mysql => "3306/tcp",
+        }
+    }
+
+    fn environment(self) -> [&'static str; 4] {
+        match self {
+            Self::Postgres => ["-e", "POSTGRES_PASSWORD=kxed", "-e", "POSTGRES_DB=kxed"],
+            Self::Mysql => [
+                "-e",
+                "MYSQL_ROOT_PASSWORD=kxed",
+                "-e",
+                "MYSQL_DATABASE=kxed",
+            ],
+        }
+    }
+
+    fn url(self, address: &str) -> String {
+        match self {
+            Self::Postgres => format!("postgres://postgres:kxed@{address}/kxed"),
+            Self::Mysql => format!("mysql://root:kxed@{address}/kxed"),
+        }
+    }
+}
+
+/// 专用数据库容器经 libfaketime 读偏移文件，运行中改偏移就是服务器墙钟跳变；monotonic 时钟不受影响，与 NTP 步进一致。
+pub struct FakeClockDatabase {
+    name: String,
+    pub url: String,
+}
+
+impl FakeClockDatabase {
+    pub async fn start(engine: Engine) -> Self {
+        let image = engine.image();
+        let name = format!("kxed-task-sql-faketime-{}", uuid::Uuid::new_v4().simple());
+        let published = format!("127.0.0.1::{}", engine.port().trim_end_matches("/tcp"));
+        let mut args = vec!["run", "-d", "--pull", "never", "--name", &name];
+        args.extend(["-p", &published]);
+        args.extend(engine.environment());
+        args.push(&image);
+        docker(&args);
+        let mut server = Self {
+            url: String::new(),
+            name,
+        };
+        let port = docker(&["port", &server.name, engine.port()]);
+        let address = port.lines().next().expect("published port").trim();
+        server.url = engine.url(address);
+        server.wait_ready().await;
+        server
+    }
+
+    /// 初始化阶段的临时服务器不监听 TCP，能经发布端口连上并执行查询才算就绪。
+    async fn wait_ready(&self) {
+        let ready = async {
+            loop {
+                let connected = sea_orm::Database::connect(self.url.as_str()).await;
+                if let Ok(database) = connected {
+                    if database.ping().await.is_ok() {
+                        let _ = database.close().await;
+                        return;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(120), ready)
+            .await
+            .unwrap_or_else(|_| panic!("{} never accepted connections", self.name));
+    }
+
+    /// 偏移只接受带符号的纯秒数，写成 `+400s` 时 libfaketime 报 invalid time offset。
+    pub fn jump_to(&self, offset_seconds: i64) {
+        let line = format!("echo {offset_seconds:+} > /var/lib/faketime/offset");
+        docker(&["exec", &self.name, "sh", "-c", &line]);
+    }
+}
+
+impl Drop for FakeClockDatabase {
+    fn drop(&mut self) {
+        let _ = Command::new("docker")
+            .args(["rm", "-f", &self.name])
+            .output();
+    }
+}
+
+fn docker(args: &[&str]) -> String {
+    let output = Command::new("docker").args(args).output().unwrap();
+    assert!(
+        output.status.success(),
+        "docker {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
