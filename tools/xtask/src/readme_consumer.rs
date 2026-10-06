@@ -2,22 +2,38 @@
 //! 每个指向本仓库的 git 依赖与补丁固定到给定 commit。发布前用它在仓库外构建并运行，验证用户照抄 README 的路径。
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 use std::path::Path;
+use std::process::Command;
 
-pub const USAGE: &str = "readme-consumer --rev <commit> --out <dir>";
+pub const USAGE: &str = "readme-consumer --rev <commit> --out <dir> [--without-patches]";
 const SECTION: &str = "快速开始";
 const REPOSITORY: &str = "git = \"https://github.com/StringKe/kxed.git\"";
+const PATCH_TABLE: &str = "[patch.crates-io]";
+/// 补丁副本导出、上游没有的常量；漏抄补丁表时 kxed 引用它的地方编译失败。
+const PATCH_MARKER: &str = "REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML";
 
 pub fn run(args: Vec<String>) -> Result<()> {
-    let (rev, out) = match &args[..] {
-        [rev_flag, rev, out_flag, out] if rev_flag == "--rev" && out_flag == "--out" => (rev, out),
+    let (rev, out, without_patches) = match &args[..] {
+        [rev_flag, rev, out_flag, out] if rev_flag == "--rev" && out_flag == "--out" => {
+            (rev, out, false)
+        }
+        [rev_flag, rev, out_flag, out, flag]
+            if rev_flag == "--rev" && out_flag == "--out" && flag == "--without-patches" =>
+        {
+            (rev, out, true)
+        }
         _ => bail!("usage: cargo xtask {USAGE}"),
     };
     let readme = std::fs::read_to_string(support::workspace_root().join("README.md"))
         .context("reading README.md")?;
     let (manifest, main) = quick_start(&readme)?;
+    let manifest = if without_patches {
+        without_patch_table(&manifest)?
+    } else {
+        manifest
+    };
     let out = Path::new(out);
     std::fs::create_dir_all(out.join("src"))?;
     std::fs::write(out.join("Cargo.toml"), pin(&manifest, rev)?)?;
@@ -27,7 +43,53 @@ pub fn run(args: Vec<String>) -> Result<()> {
         out.join("Cargo.toml").display(),
         out.join("src/main.rs").display()
     );
+    if without_patches {
+        check_rejected(out)?;
+    }
     Ok(())
+}
+
+/// 下游漏抄补丁表时 cargo 静默解析到上游原版；这里证明这种工程在编译期失败，并且报错指向补丁表。
+fn check_rejected(out: &Path) -> Result<()> {
+    let mut command = Command::new("cargo");
+    command
+        .current_dir(out)
+        .env("CARGO_TARGET_DIR", out.join("target"))
+        .arg("check");
+    println!("+ {}", support::command_display(&command));
+    let output = command.output().context("could not run cargo check")?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        !output.status.success(),
+        "cargo check succeeded without [patch.crates-io]; the patched crates no longer guard against the upstream releases"
+    );
+    ensure!(
+        stderr.contains(PATCH_MARKER),
+        "cargo check failed without naming {PATCH_MARKER}:\n{stderr}"
+    );
+    println!(
+        "PASS: a consumer without [patch.crates-io] fails to compile and names {PATCH_MARKER}"
+    );
+    Ok(())
+}
+
+/// 删掉补丁表本身及其条目，其余内容原样保留；README 没有补丁表时这项检查没有意义，直接报错。
+pub(crate) fn without_patch_table(manifest: &str) -> Result<String> {
+    let mut kept = Vec::new();
+    let mut inside = false;
+    let mut found = false;
+    for line in manifest.lines() {
+        let header = line.trim_start().starts_with('[');
+        if header {
+            inside = line.trim() == PATCH_TABLE;
+            found |= inside;
+        }
+        if !inside {
+            kept.push(line);
+        }
+    }
+    ensure!(found, "the README Cargo.toml has no {PATCH_TABLE} table");
+    Ok(kept.join("\n").trim_end().to_owned() + "\n")
 }
 
 /// 该节第一个 `toml` 代码块是应用的 `Cargo.toml`，第一个 `rust` 代码块是 `src/main.rs`。
@@ -80,7 +142,29 @@ pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{pin, quick_start};
+    use super::{pin, quick_start, without_patch_table};
+
+    #[test]
+    fn the_unpatched_consumer_keeps_everything_but_the_patch_table() {
+        let (manifest, _) = quick_start(README).unwrap();
+        let stripped = without_patch_table(&manifest).unwrap();
+        assert!(!stripped.contains("[patch.crates-io]"), "{stripped}");
+        assert!(!stripped.contains("fred ="), "{stripped}");
+        assert!(
+            stripped.starts_with("[dependencies]\nkxed = "),
+            "{stripped}"
+        );
+        let pinned = pin(&stripped, "abc123").unwrap();
+        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 1, "{pinned}");
+        let error = without_patch_table("[dependencies]\nkxed = { git = \"x\" }\n").unwrap_err();
+        assert!(error.to_string().contains("[patch.crates-io]"), "{error}");
+        let trailing =
+            "[patch.crates-io]\nfred = { git = \"x\" }\n\n[profile.release]\nlto = true\n";
+        assert_eq!(
+            without_patch_table(trailing).unwrap(),
+            "[profile.release]\nlto = true\n"
+        );
+    }
 
     const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n\n[patch.crates-io]\nfred = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
 
