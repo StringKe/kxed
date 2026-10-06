@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 rust-version = "1.86"
-name = "chitchat"
+name = "kxed-chitchat" # kxed patch
 version = "0.13.0"
 authors = ["Quickwit, Inc. <hello@quickwit.io>"]
 build = false
@@ -26,6 +26,9 @@ readme = false
 license = "MIT"
 repository = "https://github.com/quickwit-oss/chitchat"
 resolver = "2"
+
+[package.metadata.kxed] # kxed patch
+upstream = "chitchat"
 
 [features]
 testsuite = ["tracing-subscriber"]
@@ -107,3 +110,7 @@ features = [
     "test-util",
     "time",
 ]
+
+# kxed: crates.io builds this crate with --cap-lints allow; keep the vendored copy equivalent.
+[lints.rust]
+warnings = "allow"

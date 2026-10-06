@@ -348,23 +348,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chitchat"
-version = "0.13.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "bytes",
- "itertools 0.15.0",
- "lru",
- "rand 0.10.3",
- "serde",
- "tokio",
- "tokio-stream",
- "tracing",
- "zstd",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1553,6 +1536,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-chitchat"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "itertools 0.15.0",
+ "lru",
+ "rand 0.10.3",
+ "serde",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "zstd",
+]
+
+[[package]]
 name = "kxed-core"
 version = "0.1.0"
 dependencies = [
@@ -1612,7 +1612,6 @@ dependencies = [
  "async-trait",
  "blake3",
  "bytes",
- "chitchat",
  "const-hex",
  "constant_time_eq",
  "flume",
@@ -1620,6 +1619,7 @@ dependencies = [
  "getrandom 0.3.4",
  "humantime",
  "humantime-serde",
+ "kxed-chitchat",
  "kxed-core",
  "parking_lot",
  "ring",

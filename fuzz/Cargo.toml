@@ -40,9 +40,8 @@ serde_json = "1"
 [workspace]
 members = ["."]
 
-# 沿用根 Cargo.toml 的 patch；fred 不在本图里，加了会报 unused patch。
+# 沿用根 Cargo.toml 的 patch。
 [patch.crates-io]
-chitchat = { path = "../third_party/chitchat" }
 sqlx-core = { path = "../third_party/sqlx-core" }
 
 [profile.release]

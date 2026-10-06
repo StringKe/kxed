@@ -2,8 +2,6 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-const _: () = fred::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 fred 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
-
 mod config;
 mod connections;
 mod health;

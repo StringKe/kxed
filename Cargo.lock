@@ -818,23 +818,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "chitchat"
-version = "0.13.0"
-dependencies = [
- "anyhow",
- "async-trait",
- "bytes",
- "itertools 0.15.0",
- "lru",
- "rand 0.10.3",
- "serde",
- "tokio",
- "tokio-stream",
- "tracing",
- "zstd 0.13.3",
-]
-
-[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1626,33 +1609,6 @@ checksum = "8835f84f38484cc86f110a805655697908257fb9a7af005234060891557198e9"
 dependencies = [
  "nonempty",
  "thiserror 1.0.69",
-]
-
-[[package]]
-name = "fred"
-version = "10.1.0"
-dependencies = [
- "arc-swap",
- "async-trait",
- "bytes",
- "bytes-utils",
- "float-cmp",
- "fred-macros",
- "futures",
- "log",
- "parking_lot",
- "rand 0.8.8",
- "redis-protocol",
- "rustls",
- "rustls-native-certs",
- "semver",
- "socket2 0.5.10",
- "tokio",
- "tokio-rustls",
- "tokio-stream",
- "tokio-util",
- "url",
- "urlencoding",
 ]
 
 [[package]]
@@ -2641,10 +2597,10 @@ name = "kxed-bench"
 version = "0.1.0"
 dependencies = [
  "bytes",
- "fred",
  "futures-util",
  "kxed",
  "kxed-fabric",
+ "kxed-fred",
  "kxed-presence",
  "libc",
  "moka",
@@ -2655,6 +2611,23 @@ dependencies = [
  "tokio-tungstenite 0.30.0",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "kxed-chitchat"
+version = "0.13.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "bytes",
+ "itertools 0.15.0",
+ "lru",
+ "rand 0.10.3",
+ "serde",
+ "tokio",
+ "tokio-stream",
+ "tracing",
+ "zstd 0.13.3",
 ]
 
 [[package]]
@@ -2827,7 +2800,6 @@ dependencies = [
  "async-trait",
  "blake3",
  "bytes",
- "chitchat",
  "const-hex",
  "constant_time_eq",
  "flume",
@@ -2835,6 +2807,7 @@ dependencies = [
  "getrandom 0.3.4",
  "humantime",
  "humantime-serde",
+ "kxed-chitchat",
  "kxed-core",
  "libc",
  "parking_lot",
@@ -2849,6 +2822,33 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "kxed-fred"
+version = "10.1.0"
+dependencies = [
+ "arc-swap",
+ "async-trait",
+ "bytes",
+ "bytes-utils",
+ "float-cmp",
+ "fred-macros",
+ "futures",
+ "log",
+ "parking_lot",
+ "rand 0.8.8",
+ "redis-protocol",
+ "rustls",
+ "rustls-native-certs",
+ "semver",
+ "socket2 0.5.10",
+ "tokio",
+ "tokio-rustls",
+ "tokio-stream",
+ "tokio-util",
+ "url",
+ "urlencoding",
 ]
 
 [[package]]
@@ -2890,7 +2890,6 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.0",
- "sqlx-core",
  "subtle",
  "tokio",
  "tracing",
@@ -3019,9 +3018,9 @@ dependencies = [
 name = "kxed-plugin-redis"
 version = "0.1.0"
 dependencies = [
- "fred",
  "humantime-serde",
  "kxed-core",
+ "kxed-fred",
  "serde",
  "serde_json",
  "socket2 0.5.10",
@@ -3087,11 +3086,11 @@ name = "kxed-plugin-security"
 version = "0.1.0"
 dependencies = [
  "axum",
- "fred",
  "governor",
  "http-body-util",
  "humantime-serde",
  "kxed-core",
+ "kxed-fred",
  "kxed-plugin-redis",
  "serde",
  "serde_json",
@@ -3120,6 +3119,7 @@ dependencies = [
  "sea-orm",
  "serde",
  "serde_json",
+ "sqlx-core",
  "tempfile",
  "time",
  "tokio",
@@ -3202,11 +3202,11 @@ dependencies = [
  "chrono",
  "const-hex",
  "cron",
- "fred",
  "futures-util",
  "humantime-serde",
  "inventory",
  "kxed-core",
+ "kxed-fred",
  "kxed-macros",
  "postcard",
  "proptest",

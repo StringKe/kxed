@@ -18,7 +18,7 @@ arc-swap = { workspace = true, default-features = true }
 async-trait = { workspace = true, default-features = true }
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
-chitchat = "0.13"
+chitchat = { workspace = true }
 const-hex = { workspace = true, default-features = true }
 constant_time_eq = "0.4"
 flume = "0.12"

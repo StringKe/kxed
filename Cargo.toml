@@ -83,11 +83,9 @@ default-members = [
 ]
 exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 
-# 上游缺陷修复发布前用 third_party 中打过补丁的副本：chitchat 的多字节 key 越界 panic，fred 的 Backpressure 计数泄漏，sqlx-core 的 TLS 断开等服务端回包与连接池硬关闭等写缓冲写出。
-# 缺陷、补丁位置与删除条件见 third_party/README.md。
+# sqlx-core 是 sea-orm 的传递依赖，只能经 patch 换成 third_party 副本：修复 TLS 断开等服务端回包与连接池硬关闭等写缓冲写出。
+# fred 与 chitchat 的副本改名为 kxed-fred、kxed-chitchat 作直接依赖。缺陷、补丁位置与删除条件见 third_party/README.md。
 [patch.crates-io]
-chitchat = { path = "third_party/chitchat" }
-fred = { path = "third_party/fred" }
 sqlx-core = { path = "third_party/sqlx-core" }
 
 [workspace.package]
@@ -129,10 +127,11 @@ axum = { version = "0.8.9", default-features = false }
 base64 = { version = "0.23.1", default-features = false }
 blake3 = { version = "1.8.7", default-features = false }
 bytes = { version = "1.12.1", default-features = false }
+chitchat = { package = "kxed-chitchat", version = "=0.13.0", path = "third_party/chitchat", default-features = false }
 chrono = { version = "0.4.45", default-features = false }
 const-hex = { version = "1.19.3", default-features = false }
 form_urlencoded = { version = "1.2.2", default-features = false }
-fred = { version = "10.1.0", default-features = false }
+fred = { package = "kxed-fred", version = "=10.1.0", path = "third_party/fred", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
 garde = { version = "0.23.0", default-features = false, features = ["derive"] }
 http-body = { version = "1.1.0", default-features = false }

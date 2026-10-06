@@ -12,7 +12,7 @@
 [package]
 edition = "2021"
 rust-version = "1.75"
-name = "fred"
+name = "kxed-fred" # kxed patch
 version = "10.1.0"
 authors = ["Alec Embke <aembke@gmail.com>"]
 build = false
@@ -44,6 +44,9 @@ categories = [
 ]
 license = "MIT"
 repository = "https://github.com/aembke/fred.rs"
+
+[package.metadata.kxed] # kxed patch
+upstream = "fred"
 
 [package.metadata.docs.rs]
 features = [
