@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
-seaorm = ["dep:sea-orm", "dep:sqlx-core", "dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
+seaorm = ["dep:sea-orm","dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
 seaorm-postgres = ["seaorm", "sea-orm/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "sea-orm/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
@@ -31,8 +31,6 @@ percent-encoding = { workspace = true, default-features = true }
 serde_json = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 sea-orm = { workspace = true, features = ["macros", "runtime-tokio-rustls", "with-json", "with-chrono", "with-uuid"], optional = true }
-# 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
-sqlx-core = { workspace = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"], optional = true }
 tracing = { workspace = true, default-features = true, optional = true }
 

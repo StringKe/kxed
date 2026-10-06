@@ -13,8 +13,8 @@ default = []
 redis = ["dep:kxed-plugin-redis"]
 storage-sql = ["dep:sea-orm"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
-storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
-storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
+storage-postgres = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-postgres"]
+storage-mysql = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-mysql"]
 
 [dependencies]
 async-trait = { workspace = true, default-features = true }
@@ -27,6 +27,8 @@ moka = { workspace = true, default-features = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
+# 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
+sqlx-core = { workspace = true, optional = true }
 time = { workspace = true, default-features = true, features = ["serde"] }
 tokio = { workspace = true, default-features = true, features = ["rt", "time"] }
 tower = { workspace = true, default-features = true }

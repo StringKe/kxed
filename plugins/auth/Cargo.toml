@@ -12,7 +12,7 @@ readme = "README.md"
 fuzz = []
 session = ["dep:kxed-plugin-session", "dep:futures-util"]
 storage-sql = ["dep:sea-orm", "dep:kxed-plugin-seaorm"]
-storage-sqlite = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-sqlite", "kxed-plugin-seaorm/sqlite"]
+storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite", "kxed-plugin-seaorm/sqlite"]
 storage-postgres = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-postgres", "kxed-plugin-seaorm/postgres"]
 storage-mysql = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-mysql", "kxed-plugin-seaorm/mysql"]
 
