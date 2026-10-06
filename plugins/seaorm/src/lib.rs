@@ -2,7 +2,8 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+// 补丁只修 TLS、网络 socket 硬关闭 flush 与回池优雅关闭，SQLite 不受影响，只在网络后端要求。
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
 pub mod audit;
@@ -10,6 +11,7 @@ mod cause;
 mod config;
 mod connect;
 mod dialect;
+pub mod fence;
 mod health;
 mod memory;
 mod plugin;
@@ -37,6 +39,8 @@ mod backend_tests;
 mod cause_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
 mod config_tests;
+#[cfg(all(test, feature = "sqlite"))]
+mod fence_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod journal_tests;
 #[cfg(all(test, feature = "sqlite"))]
