@@ -79,6 +79,7 @@ mod livecell_upload;
 mod log_redaction;
 mod logging_init;
 mod map_reduce_panic;
+mod metrics_catalog;
 mod metrics_upkeep;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;
