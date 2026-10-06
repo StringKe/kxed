@@ -44,28 +44,10 @@ impl Open {
 
 impl SqlTaskStore {
     pub(super) async fn commit_group(&self, mode: GroupMode, batch: Vec<Write>) {
-        let open = match mode {
-            GroupMode::Serial => self.open_serial().await,
-            // 整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限，调用方都已放弃后不再占着池的排队位置。
-            GroupMode::Server { .. } => self
-                .begin_gated(None, admissions_deadline(&batch))
-                .await
-                .map(Open::Server),
-        };
-        let open = match open {
-            Ok(open) => open,
-            Err(error) => {
-                let failed = batch.iter().map(|_| rejected(error)).collect();
-                return settle(batch, failed, Commit::RolledBack);
-            }
-        };
-        // 等写锁或池连接可能跨过调用方的期限；拿到事务时才判断，放弃的写入不再占这一轮提交。
-        let mut batch = batch.into_iter().filter(Write::begin).collect::<Vec<_>>();
-        let limit = self.item_limit(mode);
-        if batch.is_empty() {
-            let _ = bounded(limit, open.end(false)).await;
+        let Some((open, mut batch)) = self.open_group(mode, batch).await else {
             return;
-        }
+        };
+        let limit = self.item_limit(mode);
         if matches!(mode, GroupMode::Server { .. }) {
             // 并发批次按同一顺序取行锁，避免互相等待成环；图结算连带的 child 行不在此序内，残余死锁由回退重做兜底。
             batch.sort_by_key(lock_order);
@@ -112,19 +94,54 @@ impl SqlTaskStore {
         self.begin_limit.map(|limit| limit + STATEMENT_WAIT)
     }
 
-    async fn open_serial(&self) -> Result<Open, TaskStoreError> {
-        let options = TransactionOptions {
-            sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-            ..TransactionOptions::default()
+    /// 等写闸或池连接可能跨过调用方的期限，到这时才判断，调用方已放弃的写入不再占这一轮提交。SQLite 在 BEGIN IMMEDIATE 之前判断，
+    /// 之后等 SQLite 写锁的写入已算开始；有行锁时拿到事务之后才判断，等池连接期间到期的写入仍能确定未写入。
+    async fn open_group(&self, mode: GroupMode, batch: Vec<Write>) -> Option<(Open, Vec<Write>)> {
+        let begun = match mode {
+            GroupMode::Serial => {
+                let writer = self
+                    .serial_writer()
+                    .await
+                    .expect("serial group commit holds the process write gate");
+                let batch = started(batch);
+                if batch.is_empty() {
+                    return None;
+                }
+                let options = TransactionOptions {
+                    sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                    ..TransactionOptions::default()
+                };
+                let begun = self.database.begin_with_options(options).await;
+                let begun = begun.map(|transaction| Open::Serial(transaction, writer));
+                (
+                    begun.map_err(|error| self.acquire_or_unavailable(error)),
+                    batch,
+                )
+            }
+            // 整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限，调用方都已放弃后不再占着池的排队位置。
+            GroupMode::Server { .. } => {
+                let deadline = admissions_deadline(&batch);
+                let begun = self.begin_gated(None, deadline).await.map(Open::Server);
+                (begun, batch)
+            }
         };
-        let writer = self
-            .serial_writer()
-            .await
-            .expect("serial group commit holds the process write gate");
-        match self.database.begin_with_options(options).await {
-            Ok(transaction) => Ok(Open::Serial(transaction, writer)),
-            Err(error) => Err(self.acquire_or_unavailable(error)),
+        let (open, batch) = match begun {
+            (Ok(open), batch) => (open, batch),
+            (Err(error), batch) => {
+                let failed = batch.iter().map(|_| rejected(error)).collect();
+                settle(batch, failed, Commit::RolledBack);
+                return None;
+            }
+        };
+        let batch = match mode {
+            GroupMode::Serial => batch,
+            GroupMode::Server { .. } => started(batch),
+        };
+        if batch.is_empty() {
+            let _ = bounded(self.item_limit(mode), open.end(false)).await;
+            return None;
         }
+        Some((open, batch))
     }
 
     async fn apply(
@@ -200,6 +217,10 @@ pub(super) async fn bounded<T>(
         None => Some(work.await),
         Some(limit) => tokio::time::timeout(limit, work).await.ok(),
     }
+}
+
+fn started(batch: Vec<Write>) -> Vec<Write> {
+    batch.into_iter().filter(Write::begin).collect()
 }
 
 fn admissions_deadline(batch: &[Write]) -> Option<Instant> {
