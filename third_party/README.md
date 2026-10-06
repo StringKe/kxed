@@ -2,6 +2,15 @@
 
 根 `Cargo.toml` 的 `[patch.crates-io]` 引用这里的上游 crate 副本。副本保持上游发布包原样，只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
 
+每份副本的 `src/lib.rs` 带两处 `kxed patch`：
+
+| 改动 | 作用 |
+|---|---|
+| `#![forbid(unsafe_code)]` | 副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
+| `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = <crate>::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
+
+引用编译期标记的 crate：chitchat 由 `kxed-fabric` 引用；fred 由 `kxed-plugin-redis` 与 `kxed-plugin-security` 引用；sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-livecell-fly` 的 SeaORM 数据服务引用。`cargo xtask readme-consumer --without-patches` 证明去掉补丁表时编译失败。
+
 副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应出现在 `kxed patch` 标注处。
 
 | 发布包 | SHA-256 |
@@ -74,7 +83,7 @@
 
 ## sqlx-core 0.9.0
 
-副本来自 crates.io 发布包 `sqlx-core-0.9.0`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_flush` 与 `poll_shutdown`（新增 `poll_write_tls`），以及 `src/pool/connection.rs` 的两个 `Floating::close_hard` 与 `src/pool/inner.rs` 中 `after_connect` 失败后的关闭。
+副本来自 crates.io 发布包 `sqlx-core-0.9.0`，修改在 `src/net/tls/tls_rustls.rs` 的 `RustlsSocket::poll_flush` 与 `poll_shutdown`（新增 `poll_write_tls`），`src/pool/connection.rs` 的 `return_to_pool` 与两个 `Floating::close_hard`，以及 `src/pool/inner.rs` 中 `after_connect` 失败后的关闭。
 
 ### TLS 连接断开等服务端回包
 
@@ -90,6 +99,14 @@
 
 **补丁。** 连接池的三处硬关闭直接丢弃原始连接，不经 shutdown 与 flush，由内核关闭 socket。这些调用点都在连接已判定损坏的分支上，不需要关闭报文；SQLite 驱动的 `close_hard` 本来就是丢弃连接。`close` 的优雅关闭不受影响。
 
-**回归测试。** UNKNOWN：在本机回环上用不读数据的代理构造写缓冲残留时，探测超时之前内核已收下全部待写数据，原版 `close_hard` 同样立即返回，复现不了；补丁依据是代码路径（`pool/connection.rs` 的 `close_hard` 不再调用驱动的 shutdown）。需要能让发送缓冲持续满载的黑洞网络环境才能取证。
+**回归测试。** 见下一节的黑洞用例：它们让发送缓冲在 iptables 黑洞上持续满载，覆盖硬关闭与回池的三个分支。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。两处修复分别核对，只修了一处时保留副本与另一处补丁。
+### 连接回池时三处关闭与多余的 ping 无期限
+
+**上游缺陷。** `return_to_pool` 在三种情况下关闭连接：池已关闭、连接超过最大寿命、`after_release` 探测返回 `false`。这三处都走优雅关闭，先发关闭报文再 flush 写缓冲；探测返回 `true` 时还要再 ping 一次。优雅关闭与这次 ping 都不设期限。调用方放弃的写语句只写出一部分而数据库主机黑洞时，它们一直等到内核放弃 TCP 重传，期间占着一个池名额，默认 4 个名额很快耗尽。
+
+**补丁。** 三处关闭都改为直接丢弃连接（`close_hard`），由内核关闭 socket；探测通过时直接回池，不再追加 ping：探测本身是一次往返，已经排空被放弃语句的回复并证明连接可用。
+
+**回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。
+
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。

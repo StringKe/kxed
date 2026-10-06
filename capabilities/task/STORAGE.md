@@ -21,11 +21,10 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查同样使用这个预算（`TaskSettings::storage_startup_deadline`） |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
-| `tasks.storage.allow_process_local_in_cluster` | `KXED__TASKS__STORAGE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；为 true 时承认集群里相对路径或内存 SQLite 按进程分裂，启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0 |
 
 facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。URL 的 scheme 受支持而对应 feature 没有打开时返回 `TaskStoreError::FeatureDisabled`，错误文本同时写出 `kxed-task` feature 与 facade feature 名；不认识的 scheme 返回 `UnsupportedBackend`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储，也不要求配置它。
 
-`TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
+`TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。按进程分裂的承认由 `fabric.allow_process_local` 统一给出，列出 `task_storage` 即承认集群里相对路径或内存 SQLite 按进程分裂：启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0。相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
 `App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
 
@@ -115,7 +114,7 @@ shutdown 中交还租约与 join 远端执行这两段等待合计越过调用�
 
 SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间隔与协调端续租节奏相同，为 `storage_lease_duration` 的 1/3，且不超过剩余租期的 1/3：更密的读取拿不到新的截止时间，只会与本机续租争用同一个连接池。handler 完成时立即返回，不等下一次观察。取消或提前释放的传播因此最长滞后一个观察间隔，不能据此承诺外部副作用没有重叠窗口。
 
-持久执行 frame 使用前缀 `0, 3`，后接含审计操作者与 attempt 期限字段的执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `2` 与 `1` 的帧：版本 `2` 的执行请求没有 attempt 期限，接收端按 context deadline 或 `remote_execute_deadline` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `3` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限和租约的最大编码长度。
+持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_deadline` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。执行期间不按 `storage_poll_interval` 逐任务查询记录：开始执行时查询一次，之后只在收到该 TaskId 的完成提示时重新查询，其余时间的读写只有续租。本进程或经 Fabric 提示的取消因此立即停止执行；提示丢失（含停机超过期限而中止转发）、未注入 `TaskControlAdapter`，以及图 root 结束时在同一事务中关闭的子任务，由下一次续租返回租约失效发现，最迟约为租期的三分之一。这段窗口内 handler 可能继续运行，终态提交仍被 fencing 拒绝。PostgreSQL/MySQL 的 root 续租会等待同一 root 上正在进行的打开图、接纳 child 或 map 检查点事务，重试避免一次慢写入就撤销协调者；领取事务锁的是图行，不挡 root 续租。
 
@@ -363,16 +362,27 @@ PostgreSQL 的 session 级设置让外部事务持有行锁时，事务外语句
 
 超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
-调用方超时丢弃的查询会把连接交回 sqlx 连接池，sqlx 在回池时 ping 一次且不设期限。数据库主机不回 RST 地失联时，这次 ping 要等内核 TCP 重传耗尽才失败，期间一直占着一个池名额，默认 4 个名额很快耗尽。
+### 连接回池
 
-`connect` 创建的 PostgreSQL 与 MySQL 连接池因此在回池时先做一次以 `connect_timeout` 为期限的探测：超时后连接被直接丢弃，不发关闭报文，也不等写缓冲写出，池名额立即放出（sqlx-core 原本的硬关闭会先 flush 写缓冲，对端不再读时一直等到内核放弃，仓库在 `third_party/sqlx-core` 中改为直接丢弃）。
+调用方超时丢弃的查询会把连接交回 sqlx 连接池。上游 sqlx-core 在回池时 ping 一次，关闭连接时走优雅关闭，两者都不设期限。数据库主机不回 RST 地失联时，它们要等内核 TCP 重传耗尽才结束，期间一直占着一个池名额，默认 4 个名额很快耗尽。
 
-| 数据库 | 回池探测 | 结果 |
+`connect` 创建的 PostgreSQL 与 MySQL 连接池在回池时做一次以 `connect_timeout` 为期限的探测：
+
+| 数据库 | 回池探测 | 判定关闭的条件 |
 | --- | --- | --- |
-| PostgreSQL | 比较 `now()` 与 `statement_timestamp()` | 两者不同说明连接上还开着事务，连接关闭而不回池 |
-| MySQL | 执行 `ROLLBACK` | 结束同类残留事务，事务外执行是空操作 |
+| PostgreSQL | 比较 `now()` 与 `statement_timestamp()` | 两者不同说明连接上还开着事务 |
+| MySQL | 执行 `ROLLBACK` | 结束同类残留事务，事务外执行是空操作；早于最近一次只读报告建立的连接同样关闭 |
 
-这次探测在 sqlx 自带的 ping 之前执行，每次回池因此多一次往返。探测通过后 sqlx 的那次 ping，以及判定关闭后 sqlx 的优雅关闭，仍然不设期限，sqlx 没有替换这两步的钩子：连接恰好在探测之后失联时，仍会占住一个池名额直到内核重传耗尽。
+回池的每个分支都有界，依据是 `third_party/sqlx-core` 的补丁：
+
+| 回池时的情况 | 处理 |
+| --- | --- |
+| 连接池已关闭 | 直接丢弃连接，不发关闭报文，也不等写缓冲写出 |
+| 连接超过最大寿命 | 同上，超龄判定在探测之前，连接状态未经检查 |
+| 探测判定关闭，或探测超时、出错 | 同上 |
+| 探测通过 | 直接回池，不再追加 ping：探测本身已排空被放弃语句的回复并证明连接可用 |
+
+每次回池因此只多一次有期限的往返，名额最晚在一个 `connect_timeout` 后放出。补丁的回归用例是 `faults::blackhole_release` 的两条黑洞用例，由 `cargo xtask services rounds --only task-sql-blackhole` 运行；补丁内容与删除条件见 [`third_party/README.md`](../../third_party/README.md#sqlx-core-090)。
 
 TLS 连接的优雅关闭在没有待写数据时立即返回。sqlx-core 0.9.0 的 rustls 套接字在 flush 时即使没有待写数据也会等服务端回包，被放弃的语句仍在执行或连接黑洞时关闭永远不返回、名额放不出；仓库因此在 `third_party/sqlx-core` 中打了补丁，flush 与 shutdown 只写出待发送的 TLS 记录。
 
@@ -465,6 +475,16 @@ SQLite 的接纳、检查点、结算与领取合并在同一个 group commit �
 `checkpoint` 在有效租约下原子保存编码输入、下一次到期时间和非终态，不能改写声明、fingerprint 或提交终态。`TaskCheckpoint::attempt` 是写入方的 attempt，`TaskCheckpoint::sequence` 是同一租约内按发起顺序递增的写序号，重发同一检查点时不变。Redis/Valkey 会在同一租约内拒绝 attempt 或写序号小于已写入值的检查点，并返回 false：调用方已经放弃、但早先写进 socket 的 begin，可能在之后提交的 retry 检查点后面才到达，拒绝它是为了不让 attempt 倒退；停机交还写的 interrupt 与 begin 属于同一 attempt，只能靠写序号判定先后，迟到的 begin 若覆盖 interrupt，记录会回到已开始，下一个 owner 多计一次接管。换租约后，这两个比较重新开始。SQL 后端用同一规则：UPDATE 条件要求 `cp_generation` 与当前代次不同，或 `cp_attempt` 与 `cp_sequence` 都不大于本次写入，并在同一语句里写下这三列；零行时的确认查询同时比对三列，MySQL 把重复写入报告为零行时仍能确认。`inspect` 读取声明、状态、结果和租约，不加载输入信封。`observe_lease` 只读取匹配的有效租约，并返回当前检查点供实际执行端确认 attempt。排队与等待重试的记录也可持有有效租约。
 
 租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，SQL 语句不把进程本机时间用于租约有效性判断。持有者只按本机单调时钟记本地期限，因此租约协议依赖存储时钟单调、不跳变。存储时钟（数据库服务器，或 Redis/Valkey 主节点的 `TIME`）向前跳过剩余租期时，全部在跑的租约同时过期，其他进程以新 generation 接管并按接管计一次 attempt；原 owner 的 handler 继续运行到下一次续租返回 Lost，重叠至多约三分之一个租期，它的终态提交被 fence 拒绝，重复执行仍在至少一次语义之内，但每次跳变消耗一次接管额度，多次跳变可使任务结算为 `Lost`。时钟向后跳会让崩溃 owner 的租约晚同样时长才被回收。存储主机与主从切换目标须由 NTP 以 slew 方式同步，不做 step 校时；跳变由 `kxed_task_storage_clock_jump_total{direction}` 与 `kxed_task_storage_clock_offset_seconds` 暴露，采样方式见 [TaskService 接入](#taskservice-接入)一节的存储时钟说明。数据库时钟写成无关联标量子查询，每条语句只求值一次。PostgreSQL 的时钟来自 VOLATILE 函数 `clock_timestamp()`，只有写成这种子查询才能界定索引范围。
+
+存储时钟跳变的行为由 `server_clock` 用例在真实服务器上证明：用例起一个带 libfaketime 的专用 PostgreSQL 或 MySQL 容器，运行中改写偏移文件让服务器墙钟跳变，单调时钟不受影响。
+
+| 用例 | 跳变 | 断言 |
+| --- | --- | --- |
+| `a_forward_jump_past_the_lease_hands_over_exactly_once` | 向前越过剩余租期 | 另一进程以新 generation 接管且只接管一次，原 owner 的终态提交被 fence 拒绝 |
+| `a_backward_jump_neither_takes_over_early_nor_repeats_cron` | 向后 | 不提前接管，Cron 不重复触发已提交的 occurrence |
+| `a_forward_jump_past_the_result_ttl_reads_gone_then_not_found` | 向前越过结果保留期 | 结果先读成 410 `task_result_expired`，回收后读成 404 |
+
+这组用例由 `cargo xtask services rounds --only task-sql-clock` 在 PostgreSQL 与 MySQL 上运行。TiDB 的租期取 TiDB server 的时钟，没有可注入偏移的镜像，跳变行为记 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md)。
 
 调用方必须持续续租，在无法确认有效租约时停止该次执行，并在正常交接时调用 `release`。租约超时允许其他执行者接管；返回 `false` 表示调用方已经没有修改该记录的权限。没有 owner 的记录只能是 `Scheduled` 或 `Queued`：`release` 让等待重试的 `Scheduled` 保持不变，其余状态回到 `Queued`；领取把这两种状态改为 `Running`，接管过期租约时保留 root 当前的图阶段；`open_graph` 每次打开都把 root 状态恢复为图阶段对应的 `Mapping`、`WaitingChildren` 或 `Reducing`，两种后端一致。runtime 在 mapper 与 reducer 运行前、mapper 检查点之后对 root 调用 `checkpoint` 记录或清除接管计数用的 started，`status` 取 root 当前阶段对应的状态，因此存储必须接受这三种非终态。存储原子条件写保护终态，不保证外部副作用只发生一次；业务使用稳定业务键、事务或外部系统的幂等能力处理重复执行。
 
@@ -573,7 +593,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 扩容预期
 
-共享数据源的 N=1/2/4/8/10 吞吐记录在 [2026-10-02 AWS 记录](../../docs/verification/2026-10-02-aws-cb9c.md)：N=10 相对 N=1，Normal 在 PostgreSQL 为 6.2 倍、MySQL 5.4 倍、Redis 8.6 倍、Valkey 8.3 倍；MapReduce 在 PostgreSQL 为 5.3 倍、Redis 8.2 倍、Valkey 8.0 倍，MySQL 在 N≥4 后受领取事务持有的 root 行锁限制，N=10 只有 N=1 的约 2.5 倍。这些数字来自 `cb9cede9`，当前 HEAD 没有在 AWS 上复测。
+共享数据源的 N=1/2/4/8/10 吞吐记录在 [2026-10-02 AWS 记录](../../docs/verification/2026-10-02-aws-cb9c.md)：N=10 相对 N=1，Normal 在 PostgreSQL 为 6.2 倍、MySQL 5.4 倍、Redis 8.6 倍、Valkey 8.3 倍；MapReduce 在 PostgreSQL 为 5.3 倍、Redis 8.2 倍、Valkey 8.0 倍，MySQL 在 N≥4 后受领取事务持有的 root 行锁限制，N=10 只有 N=1 的约 2.5 倍。这些数字来自 `cb9cede9`，当前 HEAD 没有在 AWS 上复测。MySQL 的接纳、检查点与结算之后改为 group commit，N=1 的 fsync 减少约 40%；默认落盘设置下 N≥4 的倍率为 UNKNOWN，解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md)。
 
 ## 验证
 
@@ -583,7 +603,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
-只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，真实库上方言不符的用例仍打印 SKIP。持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
+只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，真实库上方言不符的用例仍打印 SKIP。持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
 
 冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头，本机是 `kxed-test-pg` 或 `kxed-test-mysql`，`services env` 随 `--sql` 一并输出），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
 
