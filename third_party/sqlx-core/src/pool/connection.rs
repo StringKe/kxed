@@ -291,7 +291,11 @@ impl<DB: Database> Floating<DB, Live<DB>> {
         if let Some(test) = &self.guard.pool.options.after_release {
             let meta = self.metadata();
             match (test)(&mut self.inner.raw, meta).await {
-                Ok(true) => (),
+                Ok(true) => {
+                    // kxed patch: 探测本身是一次往返，已排空被放弃语句的回复与排队的回滚并证明连接可用；不再追加一次无期限的 ping。
+                    self.release();
+                    return true;
+                }
                 Ok(false) => {
                     // kxed patch: 探测判定不再复用的连接（带未计事务或早于只读报告）直接丢弃，不走无期限的优雅关闭。
                     self.close_hard().await;

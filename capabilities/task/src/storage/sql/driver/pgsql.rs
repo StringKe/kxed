@@ -27,6 +27,8 @@ pub(in crate::storage::sql) const SESSION_LIMITS: &str = "SET statement_timeout 
 /// sqlx 不计这层深度也不会回滚，连接必须关闭。扩展协议的语句时刻取 Execute，事务外也不相等。
 #[cfg_attr(not(feature = "storage-postgres"), allow(unused_variables))]
 pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions, release: Duration) {
+    // 回池探测已证明刚交还的连接可用，只对空闲过的连接在取出前再探活，热连接不为每次取出多付一次往返。
+    options.test_before_acquire_if_idle_for(Duration::from_secs(1));
     #[cfg(feature = "storage-postgres")]
     options.map_sqlx_postgres_pool_opts(move |pool| {
         pool.after_release(move |connection, meta| {
