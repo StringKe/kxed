@@ -21,6 +21,7 @@ pub(super) type Service =
 pub(super) struct Connection {
     pub(super) service: Service,
     pub(super) shutdown: watch::Receiver<bool>,
+    pub(super) goaway: Option<CancellationToken>,
     pub(super) scope: ConnectionScope,
     /// `(header_read_timeout, write_idle_timeout)`
     pub(super) timeouts: (Duration, Duration),
@@ -38,9 +39,11 @@ pub(super) async fn drive<IO>(
     let Connection {
         service,
         shutdown,
+        goaway,
         scope,
         timeouts: (header_read_timeout, write_idle_timeout),
     } = connection;
+    let shutdown = closing(shutdown, goaway);
     let io = WriteDeadline::new(io, write_idle_timeout);
     let upgraded = io.upgraded();
     if let Some(settings) = h2 {
@@ -73,7 +76,7 @@ async fn drive_h2<IO>(
     io: TokioIo<WriteDeadline<IO>>,
     service: Service,
     settings: &H2Settings,
-    shutdown: watch::Receiver<bool>,
+    shutdown: Closing,
     scope: ConnectionScope,
 ) where
     IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -101,7 +104,7 @@ async fn drive_h2<IO>(
     _io: TokioIo<WriteDeadline<IO>>,
     _service: Service,
     _settings: &H2Settings,
-    _shutdown: watch::Receiver<bool>,
+    _shutdown: Closing,
     _scope: ConnectionScope,
 ) {
     tracing::error!(
@@ -111,11 +114,11 @@ async fn drive_h2<IO>(
     );
 }
 
-/// 停机信号与 HTTP/2 空闲都只触发一次 graceful shutdown（HTTP/1 不再 keep-alive，HTTP/2 发 GOAWAY）。
+/// 停机、drain 开始与 HTTP/2 空闲都只触发一次 graceful shutdown（HTTP/1 不再 keep-alive，HTTP/2 发 GOAWAY）。
 async fn run<C>(
     connection: C,
     graceful: impl Fn(Pin<&mut C>),
-    shutdown: watch::Receiver<bool>,
+    mut signal: Closing,
     cancel: CancellationToken,
     idle: impl Future<Output = ()>,
     upgraded: &AtomicBool,
@@ -123,8 +126,6 @@ async fn run<C>(
     C: Future<Output = Result<(), hyper::Error>>,
 {
     tokio::pin!(connection);
-    let signal = shutdown_signalled(shutdown);
-    tokio::pin!(signal);
     tokio::pin!(idle);
     let mut closing = false;
     loop {
@@ -153,8 +154,22 @@ async fn run<C>(
     }
 }
 
-async fn shutdown_signalled(mut shutdown: watch::Receiver<bool>) {
-    wait_for_watch(&mut shutdown).await;
+type Closing = Pin<Box<dyn Future<Output = ()> + Send>>;
+
+/// 整体停机或 drain 开始（`goaway`），先到者触发收口。
+fn closing(mut shutdown: watch::Receiver<bool>, goaway: Option<CancellationToken>) -> Closing {
+    Box::pin(async move {
+        let goaway = async {
+            match goaway {
+                Some(token) => token.cancelled_owned().await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = wait_for_watch(&mut shutdown) => {}
+            () = goaway => {}
+        }
+    })
 }
 
 fn log_connection_error(error: &hyper::Error) {

@@ -29,6 +29,8 @@ mod event_payload_boundary;
 mod exposure_policy;
 #[cfg(all(feature = "livecell-fly", feature = "session"))]
 mod fly_accounts;
+#[cfg(feature = "http2")]
+mod grpc_streaming;
 mod handler_setup_panic;
 #[cfg(all(feature = "http2", feature = "tls"))]
 mod http2_protocol;

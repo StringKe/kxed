@@ -96,7 +96,7 @@ impl TransportPlugin {
             self.public_enabled,
             self.serve.compression.as_ref(),
         )?;
-        let public_router = track_http_requests(http_router, runtime.clone());
+        let public_router = track_http_requests(http_router, runtime.clone(), self.grpc.clone());
         let (public_router, public_kind) = if separate_mgmt && self.public_enabled {
             (
                 isolate_operations_paths(public_router),
@@ -106,9 +106,14 @@ impl TransportPlugin {
             (public_router, HttpListener::BusinessWithProbes)
         };
         // 公网端口（含同端口的 WebSocket upgrade）按 ALPN 或 h2c 前言协商 HTTP/2；公开连接关闭时只是运维面，保持 HTTP/1。
+        // drain 一开始就让公网连接收口：HTTP/2 发 GOAWAY，HTTP/1 不再 keep-alive，在途响应照常写完。
         let public_options = ServeOptions {
             tls: tls.http.clone(),
             h2: self.serve.h2.filter(|_| self.public_enabled),
+            goaway: runtime
+                .plugin_state
+                .get::<kxed_core::HttpDrainSignal>()
+                .map(|signal| signal.0.clone()),
         };
         spawn_http(
             &runtime,
@@ -118,7 +123,7 @@ impl TransportPlugin {
             public_options,
         );
         if let Some((mgmt_listener, _)) = management_listener {
-            let router = track_http_requests(health, runtime.clone());
+            let router = track_http_requests(health, runtime.clone(), self.grpc.clone());
             let options = ServeOptions::default();
             spawn_http(
                 &runtime,
@@ -132,13 +137,14 @@ impl TransportPlugin {
             let router = track_http_requests(
                 separate_ws_router.expect("separate WebSocket router was built"),
                 runtime.clone(),
+                self.grpc.clone(),
             );
             // 独立 WebSocket 端口从不提供 operations 端点，但准入按路径分类：不挡住这三个路径，
             // 打向它的 GET /metrics 照样能吃掉 health 端口的 operations 预算。
             let router = isolate_operations_paths(router);
             let options = ServeOptions {
                 tls: tls.websocket.clone(),
-                h2: None,
+                ..ServeOptions::default()
             };
             spawn_http(&runtime, listener, router, HttpListener::Business, options);
         }

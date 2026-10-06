@@ -7,6 +7,7 @@ mod supervisor;
 use super::{MailboxPlugin, RuntimeViewState};
 use crate::app::Listeners;
 use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop};
+use crate::protocol::http::grpc_stream::GrpcDrain;
 use crate::runtime::HttpServeConfig;
 use crate::{
     App, ListenerBinds, PluginError, PluginId, Router, Runtime, TcpService, UdpService, WsRoute,
@@ -27,6 +28,7 @@ pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 /// 卡住的 handler 或不结束的 SSE 吃不掉后面实体 deactivate 的预算。
 const HTTP_DRAIN_FRACTION: f32 = 0.1;
 const HTTP_DRAIN_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
+const GRPC_CANCEL_RESERVE: std::time::Duration = std::time::Duration::from_millis(250);
 
 #[derive(Clone)]
 pub(crate) struct TransportState {
@@ -54,6 +56,7 @@ pub(crate) struct TransportPlugin {
     trusted_proxy_unset: bool,
     pub(super) serve: HttpServeConfig,
     addresses: Option<TransportState>,
+    pub(super) grpc: GrpcDrain,
 }
 
 impl TransportPlugin {
@@ -82,6 +85,7 @@ impl TransportPlugin {
             trusted_proxy_unset: false,
             serve,
             addresses: None,
+            grpc: GrpcDrain::default(),
         }
     }
 
@@ -146,6 +150,7 @@ impl Plugin for TransportPlugin {
             .ws
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::sse::register_metrics();
+        crate::protocol::http::grpc_stream::register_metrics();
         let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
         self.addresses = Some(addresses.clone());
         ctx.provide(addresses)?;
@@ -191,11 +196,15 @@ impl Plugin for TransportPlugin {
     /// 切片一开始就通知 SSE 与长轮询收尾：它们在 begin_drain 阶段还要转发业务的最后几帧。
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
-        let http_window =
-            std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
+        let slice = ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
+        let http_window = std::time::Instant::now() + slice;
         ctx.require_state::<kxed_core::HttpDrainSignal>()?
             .0
             .cancel();
+        // 流式 gRPC 不会自己结束：留出一小段让 CANCELLED trailers 写出，连接就能在切片内正常关闭。
+        let grpc_cutoff = http_window - (slice / 4).min(GRPC_CANCEL_RESERVE);
+        runtime.settle_http_requests(grpc_cutoff).await;
+        self.grpc.cancel();
         runtime.settle_http_requests(http_window).await;
         runtime.begin_shutdown();
         runtime.close_connections();

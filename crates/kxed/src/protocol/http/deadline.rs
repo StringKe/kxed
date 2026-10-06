@@ -20,13 +20,15 @@ use tokio::time::Sleep;
 pub(crate) enum BodyFault {
     TimedOut = 1,
     TooLarge = 2,
+    /// 流式 gRPC 的单条消息超过 `server.http.grpc.max_message_bytes`。
+    MessageTooLarge = 3,
 }
 
 #[derive(Default)]
 pub(crate) struct BodyFaultCell(AtomicU8);
 
 impl BodyFaultCell {
-    fn record(&self, fault: BodyFault) {
+    pub(super) fn record(&self, fault: BodyFault) {
         let _ = self
             .0
             .compare_exchange(0, fault as u8, Ordering::AcqRel, Ordering::Acquire);
@@ -36,6 +38,7 @@ impl BodyFaultCell {
         match self.0.load(Ordering::Acquire) {
             1 => Some(BodyFault::TimedOut),
             2 => Some(BodyFault::TooLarge),
+            3 => Some(BodyFault::MessageTooLarge),
             _ => None,
         }
     }
@@ -85,7 +88,7 @@ impl DeadlineBody {
                 io::ErrorKind::TimedOut,
                 "HTTP request body was not received before the read deadline",
             ),
-            BodyFault::TooLarge => io::Error::new(
+            BodyFault::TooLarge | BodyFault::MessageTooLarge => io::Error::new(
                 io::ErrorKind::InvalidData,
                 "HTTP request body exceeds server.http.max_body_bytes",
             ),
