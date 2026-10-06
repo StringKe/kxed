@@ -19,12 +19,12 @@ pub(super) fn ticks() -> u64 {
     CRON_TICKS.load(Ordering::Relaxed)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct ScheduleIdResponse {
     id: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct CronCancelResponse {
     cancel: String,
 }
@@ -39,6 +39,7 @@ impl NormalTask for CronTick {
     }
 }
 
+#[utoipa::path(post, path = "/cron/tick", tag = "cron", responses((status = 200, body = ScheduleIdResponse)))]
 pub(super) async fn create_tick_schedule(
     _operator: Operator,
     ctx: AppCtx,
@@ -53,6 +54,11 @@ pub(super) async fn create_tick_schedule(
     }))
 }
 
+#[utoipa::path(
+    delete, path = "/cron/{id}", tag = "cron",
+    params(("id" = String, Path, description = "Schedule id returned by POST /cron/tick")),
+    responses((status = 200, body = CronCancelResponse), (status = 400, description = "Malformed schedule id")),
+)]
 pub(super) async fn cancel_schedule(
     _operator: Operator,
     Path(id): Path<String>,

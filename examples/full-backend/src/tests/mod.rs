@@ -1,4 +1,5 @@
 mod frame;
+mod openapi;
 mod token;
 
 use super::{access, build_app, resources};
@@ -314,7 +315,8 @@ fn concurrent_plugin_probes_all_succeed() {
         for probe in probes.collect::<Vec<_>>() {
             let response = probe.await.unwrap();
             assert_eq!(response.status, 200, "{}", response.body);
-            let status: kxed::serde_json::Value = kxed::serde_json::from_str(&response.body).unwrap();
+            let status: kxed::serde_json::Value =
+                kxed::serde_json::from_str(&response.body).unwrap();
             assert_eq!(status["backend"], "process_local", "{}", response.body);
             assert_eq!(status["redis"], "not_configured", "{}", response.body);
         }

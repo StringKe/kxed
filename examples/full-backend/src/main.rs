@@ -3,6 +3,7 @@ mod compute;
 mod cron_api;
 mod jobs;
 mod logging;
+mod openapi;
 mod resources;
 mod rooms;
 mod submission;
@@ -18,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize, Serialize, utoipa::ToSchema)]
 struct ClientMessage {
     text: String,
 }
@@ -87,6 +88,7 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 .route("/push/{uid}", post(push_to_user))
                 .route("/broadcast/{topic}", post(broadcast_to_topic));
         })
+        .axum_router(openapi::router())
         .cron(
             jobs::CronHeartbeat,
             CronSchedule::parse("0/30 * * * * *")?,
@@ -106,10 +108,15 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
     Ok(access::install(resources::install(app)))
 }
 
+#[utoipa::path(get, path = "/", tag = "service", responses((status = 200, description = "Plain-text banner", body = String)))]
 async fn index() -> &'static str {
     "kxed full backend: HTTP + WebSocket + TCP + UDP + Task + Event\n"
 }
 
+#[utoipa::path(
+    post, path = "/audit", tag = "events", request_body = ClientMessage,
+    responses((status = 200, description = "Event accepted for local subscribers", body = String)),
+)]
 async fn emit_audit(
     _operator: Operator,
     ctx: AppCtx,
@@ -124,6 +131,14 @@ async fn emit_audit(
     ))
 }
 
+#[utoipa::path(
+    post, path = "/push/{uid}", tag = "events", request_body = ClientMessage,
+    params(("uid" = String, Path, description = "WebSocket uid bound from a JWT subject")),
+    responses(
+        (status = 200, description = "Delivered to the uid's connection", body = String),
+        (status = 404, description = "No connection is bound to the uid"),
+    ),
+)]
 async fn push_to_user(
     _operator: Operator,
     Path(user): Path<String>,
@@ -141,6 +156,11 @@ async fn push_to_user(
     Ok("accepted\n")
 }
 
+#[utoipa::path(
+    post, path = "/broadcast/{topic}", tag = "events", request_body = ClientMessage,
+    params(("topic" = String, Path, description = "Topic joined by WebSocket connections")),
+    responses((status = 200, description = "Broadcast accepted", body = String)),
+)]
 async fn broadcast_to_topic(
     _operator: Operator,
     Path(topic): Path<String>,

@@ -10,10 +10,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Serialize)]
-struct ResourceStatus {
+#[derive(Serialize, utoipa::ToSchema)]
+pub(super) struct ResourceStatus {
     visits: u64,
-    /// Cache 实际落到的后端：`shared` 是 Redis，`process_local` 是本进程 Moka。
+    #[schema(example = "process_local")]
     backend: &'static str,
     cache: &'static str,
     database: &'static str,
@@ -36,7 +36,11 @@ pub(super) fn install(app: App) -> App {
     .plugin(SessionPlugin::new())
 }
 
-async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
+#[utoipa::path(
+    get, path = "/plugins", tag = "service", security(()),
+    responses((status = 200, body = ResourceStatus), (status = 503, description = "A data source is temporarily unavailable")),
+)]
+pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
     let visits = session
         .get::<u64>("visits")
         .await

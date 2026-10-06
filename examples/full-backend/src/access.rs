@@ -15,7 +15,7 @@ pub(super) const AUDIENCE: &str = "kxed-full-backend";
 pub(super) const ROLE_CLAIM: &str = "role";
 pub(super) const OPERATOR_ROLE: &str = "operator";
 /// 未列出的路由按 `auth.default_policy = "required"` 要求 JWT，新增路由默认受保护。
-const PUBLIC_PATHS: [&str; 1] = ["/plugins"];
+const PUBLIC_PATHS: [&str; 2] = ["/plugins", super::openapi::PATH];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

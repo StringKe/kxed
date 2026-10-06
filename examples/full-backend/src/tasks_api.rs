@@ -9,29 +9,31 @@ use std::time::Duration;
 
 const MAX_SLEEP_MS: u64 = 60_000;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub(super) struct SleepQuery {
+    #[param(maximum = 60000)]
     ms: u64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct TaskIdResponse {
     id: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct StatusResponse {
     status: &'static str,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct OutcomeResponse {
     outcome: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<u64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct CancelResponse {
     cancel: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,6 +53,11 @@ impl NormalTask for SleepTask {
     }
 }
 
+#[utoipa::path(
+    post, path = "/tasks/sleep", tag = "tasks",
+    params(SleepQuery, ("idempotency-key" = Option<String>, Header, description = "Client idempotency key")),
+    responses((status = 200, body = TaskIdResponse), (status = 400, description = "ms above 60000")),
+)]
 pub(super) async fn submit_sleep(
     _operator: Operator,
     Query(query): Query<SleepQuery>,
@@ -70,6 +77,10 @@ pub(super) async fn submit_sleep(
     }))
 }
 
+#[utoipa::path(
+    get, path = "/tasks/{id}", tag = "tasks", params(("id" = String, Path, description = "Task id returned by POST /tasks/sleep")),
+    responses((status = 200, body = StatusResponse), (status = 404, description = "Unknown task id")),
+)]
 pub(super) async fn task_status(
     _operator: Operator,
     Path(id): Path<String>,
@@ -84,6 +95,11 @@ pub(super) async fn task_status(
 
 /// `result` 会长轮询到终态，调用方要么先确认状态、要么只对短任务取结果，
 /// 否则会先撞上 `server.http.handler_timeout`。
+#[utoipa::path(
+    get, path = "/tasks/{id}/result", tag = "tasks",
+    summary = "Wait for the task outcome", description = "Long-polls until the task is terminal; check the status first for long tasks to stay within server.http.handler_timeout.", params(("id" = String, Path, description = "Task id returned by POST /tasks/sleep")),
+    responses((status = 200, body = OutcomeResponse), (status = 404, description = "Unknown task id")),
+)]
 pub(super) async fn task_result(
     _operator: Operator,
     Path(id): Path<String>,
@@ -104,6 +120,10 @@ pub(super) async fn task_result(
     Ok(Json(response))
 }
 
+#[utoipa::path(
+    delete, path = "/tasks/{id}", tag = "tasks", params(("id" = String, Path, description = "Task id returned by POST /tasks/sleep")),
+    responses((status = 200, body = CancelResponse), (status = 404, description = "Unknown task id")),
+)]
 pub(super) async fn cancel_task(
     _operator: Operator,
     Path(id): Path<String>,

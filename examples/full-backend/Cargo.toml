@@ -22,6 +22,7 @@ kxed = { path = "../../crates/kxed", features = [
     "task-redis",
 ] }
 tracing = "0.1"
+utoipa = { version = "6.0.0", features = ["macros"] }
 
 [dev-dependencies]
 kxed = { path = "../../crates/kxed", features = ["testing"] }

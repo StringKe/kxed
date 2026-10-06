@@ -109,6 +109,15 @@ impl MapReduceTask for ComputeJob {
 
 /// 超限在提交前按字符数判 413：图容量与编码上限都按 `MAX_PARTITIONS` 推导，
 /// 等到 Task 内部才失败只能变成 500。两次提交共用客户端的幂等键，键按声明分域。
+#[utoipa::path(
+    post, path = "/compute", tag = "tasks", request_body = ClientMessage,
+    summary = "Uppercase text with a map Task", description = "Splits the text into one child Task per character across the cluster and joins the results.",
+    params(("idempotency-key" = Option<String>, Header, description = "Client idempotency key shared by both submissions")),
+    responses(
+        (status = 200, description = "Uppercased text; x-kxed-mapper-pids lists the executing processes", body = String),
+        (status = 413, description = "Text exceeds 1024 characters"),
+    ),
+)]
 pub(super) async fn compute_report(
     _operator: Operator,
     headers: HeaderMap,

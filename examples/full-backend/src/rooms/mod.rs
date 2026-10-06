@@ -183,6 +183,10 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, App
         .with_retry(retry))
 }
 
+#[utoipa::path(
+    post, path = "/rooms/{room}/score", tag = "residents", request_body = ScoreRequest, params(("room" = String, Path, description = "Room Resident id")),
+    responses((status = 200, description = "Score accepted by the room Resident", body = String), (status = 400, description = "Invalid room id")),
+)]
 pub(super) async fn score(
     _operator: Operator,
     ctx: AppCtx,
@@ -194,6 +198,10 @@ pub(super) async fn score(
     Ok("accepted\n")
 }
 
+#[utoipa::path(
+    get, path = "/rooms/{room}", tag = "residents", params(("room" = String, Path, description = "Room Resident id")),
+    responses((status = 200, description = "`round=<n> pending=<n> settled=<n> fence=<n>`", body = String), (status = 400, description = "Invalid room id")),
+)]
 pub(super) async fn snapshot(
     _operator: Operator,
     ctx: AppCtx,
@@ -211,7 +219,7 @@ pub(super) async fn snapshot(
     ))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, utoipa::ToSchema)]
 pub(super) struct ScoreRequest {
     points: u64,
 }
