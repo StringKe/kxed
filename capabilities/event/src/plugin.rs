@@ -1,7 +1,7 @@
 use crate::fanout::EventFanout;
 use crate::metrics::EventMetrics;
 use crate::registry::validate_events;
-use crate::{EventOn, EventService};
+use crate::{EventOn, EventService, OnDelivery};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     PluginStop,
@@ -70,11 +70,18 @@ impl Plugin for EventPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let fabric = ctx.require_state::<FabricHandle>()?;
-        let metrics = Arc::new(EventMetrics::with_identities(
-            inventory::iter::<EventOn>
-                .into_iter()
-                .map(|handler| handler.identity),
-        ));
+        let handlers = || inventory::iter::<EventOn>.into_iter();
+        let durable_only = handlers()
+            .map(|handler| handler.identity)
+            .filter(|identity| {
+                handlers().all(|handler| {
+                    handler.identity != *identity || handler.delivery == OnDelivery::Durable
+                })
+            });
+        let metrics = Arc::new(
+            EventMetrics::with_identities(handlers().map(|handler| handler.identity))
+                .with_durable(durable_only),
+        );
         let (fanout, runners) = EventFanout::from_handlers(
             inventory::iter::<EventOn>,
             metrics,

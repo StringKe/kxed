@@ -3,16 +3,16 @@
 
 pub use crate::{
     dispatch, event, handles, on, resident, task, App, AppCtx, AppErr, ChildKey, ChildOutcomeOf,
-    ConfigLoader, ConfigSection, CronSchedule, DispatchError, Event, Handles, Identity, MapCtx,
-    MapReduceTask, MapTask, NormalTask, PushError, ReduceCtx, Reject, Resident, ResidentCallError,
-    ResidentCtx, ResidentId, ResidentRef, Router, Running, RuntimeConfig, TaskCtx, TaskOptions,
-    TaskOutcome, Tcp, TcpService, Udp, UdpService, Uid, Ws, WsExt, WsFrame,
+    ConfigLoader, ConfigSection, CronSchedule, DispatchError, EmitDurableError, Event, Handles,
+    Identity, MapCtx, MapReduceTask, MapTask, NormalTask, PushError, ReduceCtx, Reject, Resident,
+    ResidentCallError, ResidentCtx, ResidentId, ResidentRef, Router, Running, RuntimeConfig,
+    TaskCtx, TaskOptions, TaskOutcome, Tcp, TcpService, Udp, UdpService, Uid, Ws, WsExt, WsFrame,
 };
 /// 扩展 trait 只引入方法：任何上下文直接调用 `submit`、`emit`、`resident`、`push`，错误上 `class()`，
 /// secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
-    AppCtxEvents as _, AppCtxPush as _, AppCtxResidents as _, AppCtxTasks as _, CallFailure as _,
-    ExposeSecret as _,
+    AppCtxDurableEvents as _, AppCtxEvents as _, AppCtxPush as _, AppCtxResidents as _,
+    AppCtxTasks as _, CallFailure as _, ExposeSecret as _,
 };
 pub use ::tokio;
 pub use axum::extract::{Json, Path, Query, State};

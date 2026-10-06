@@ -1,5 +1,6 @@
 mod capability;
 mod codec_rejection;
+mod durable_skip;
 mod frame_preflight;
 mod lifecycle_boundary;
 mod log_capture;

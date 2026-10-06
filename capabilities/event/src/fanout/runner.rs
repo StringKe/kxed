@@ -3,10 +3,11 @@ use crate::handler::invoke_event_on;
 use crate::metrics::EventMetrics;
 use crate::EventOn;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, TraceContext};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::{mpsc, watch};
+use tracing::Instrument as _;
 
 pub(crate) struct SubscriberRunner {
     pub(super) handler: &'static EventOn,
@@ -26,14 +27,17 @@ impl SubscriberRunner {
                 drop(delivery);
                 return Err(self.abandon_queue(1, "started no further"));
             }
-            let (payload, process, subscriber) = delivery.into_parts();
+            let parts = delivery.into_parts();
+            let span = handle_span(self.handler, parts.trace.as_ref());
             let timer = self.metrics.start_handler(self.handler.identity);
+            let invocation =
+                invoke_event_on(self.handler, parts.payload, self.app.clone(), &self.metrics);
             let cancelled = tokio::select! {
                 biased;
-                () = invoke_event_on(self.handler, payload, self.app.clone(), &self.metrics) => false,
+                () = invocation.instrument(span) => false,
                 () = abandoned(&mut abandon) => true,
             };
-            drop((timer, process, subscriber));
+            drop((timer, parts.leases));
             if cancelled {
                 return Err(self.abandon_queue(0, "cancelled an in-flight"));
             }
@@ -56,6 +60,13 @@ impl SubscriberRunner {
             self.handler.identity
         ))
     }
+}
+
+/// 有 emit 方的 trace 上下文时以它为父节点（跨进程帧来自 envelope），未安装导出时退回本地 span。
+fn handle_span(handler: &EventOn, trace: Option<&TraceContext>) -> tracing::Span {
+    trace
+        .and_then(|parent| kxed_core::trace::instrument(parent, "event.handle"))
+        .unwrap_or_else(|| tracing::info_span!("event.handle", event_identity = handler.identity))
 }
 
 fn abandon_elapsed(abandon: &watch::Receiver<Option<Instant>>) -> bool {

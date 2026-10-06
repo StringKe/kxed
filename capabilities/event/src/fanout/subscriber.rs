@@ -1,4 +1,5 @@
 use crate::{Bytes, OnDelivery};
+use kxed_core::TraceContext;
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 
@@ -12,15 +13,24 @@ pub(super) enum EventByteLease {
 
 pub(crate) struct EventDelivery {
     pub(super) payload: Bytes,
+    pub(super) trace: Option<TraceContext>,
     process: Option<EventByteLease>,
     subscriber: Option<OwnedSemaphorePermit>,
 }
 
+pub(super) struct DeliveryParts {
+    pub(super) payload: Bytes,
+    pub(super) trace: Option<TraceContext>,
+    pub(super) leases: (Option<EventByteLease>, Option<OwnedSemaphorePermit>),
+}
+
 impl EventDelivery {
-    pub(super) fn into_parts(
-        self,
-    ) -> (Bytes, Option<EventByteLease>, Option<OwnedSemaphorePermit>) {
-        (self.payload, self.process, self.subscriber)
+    pub(super) fn into_parts(self) -> DeliveryParts {
+        DeliveryParts {
+            payload: self.payload,
+            trace: self.trace,
+            leases: (self.process, self.subscriber),
+        }
     }
 }
 
@@ -47,6 +57,7 @@ impl EventSubscriber {
     pub(super) fn try_send(
         &self,
         payload: Bytes,
+        trace: Option<TraceContext>,
         process: Option<EventByteLease>,
     ) -> EventSendResult {
         let Some(subscriber) = reserve_bytes(&self.bytes, payload.len()) else {
@@ -55,6 +66,7 @@ impl EventSubscriber {
         self.sender
             .try_send(EventDelivery {
                 payload,
+                trace,
                 process,
                 subscriber,
             })

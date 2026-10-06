@@ -4,6 +4,7 @@ use crate::log_gate::RejectLog;
 use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
 use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
 use kxed_core::plugin::{PluginActivation, PluginHealth};
+use kxed_core::TraceContext;
 use kxed_fabric::{FabricHandle, TopicId, KIND_EVENT};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
@@ -73,16 +74,24 @@ impl EventService {
             self.fanout
                 .dispatch_local(identity, route.local(), payload.clone())
         });
+        if route.is_none() && !crate::durable_subscribers(identity).is_empty() {
+            self.durable_skipped(identity);
+        }
         // 只有 `once` handler 时远端没有接收者：与没有 peer 时一样返回 Ok，本机拒绝已经计入 drop 指标。
         if route.as_ref().is_some_and(EventRoute::once_only) {
             return Ok(());
         }
-        let remote = self.fabric.tell_topic_with(
-            TopicId(Bytes::from_static(identity.as_bytes())),
-            KIND_EVENT,
-            frame_len,
-            || encode_event_frame(identity, version, &payload),
-        );
+        let topic = TopicId(Bytes::from_static(identity.as_bytes()));
+        let encode = || encode_event_frame(identity, version, &payload);
+        let remote = match kxed_core::trace::current() {
+            Some(trace) => self
+                .fabric
+                .traced(trace.to_bytes())
+                .tell_topic_with(topic, KIND_EVENT, frame_len, encode),
+            None => self
+                .fabric
+                .tell_topic_with(topic, KIND_EVENT, frame_len, encode),
+        };
         // 本机已接纳时远端任何失败都按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
         match remote {
             Err(_) if delivered_locally => Ok(()),
@@ -93,6 +102,16 @@ impl EventService {
     /// 跨进程入口。identity 命中但 version 不匹配时丢弃并计数、限频写 warn，不按旧版本尽力解析：
     /// Event 是 fire-and-forget，发送方没有应答通道能承接拒绝，回错给本机 mailbox 救不回那一帧。
     pub fn accept(&self, identity: &str, frame: Bytes) -> Result<(), Reject> {
+        self.accept_traced(identity, frame, None)
+    }
+
+    /// `trace` 是 envelope 携带的 emit 方上下文，本机 handler 的 span 以它为父节点。
+    pub fn accept_traced(
+        &self,
+        identity: &str,
+        frame: Bytes,
+        trace: Option<TraceContext>,
+    ) -> Result<(), Reject> {
         if identity.is_empty() || identity.len() > u16::MAX as usize {
             return Err(Reject::NoRoute);
         }
@@ -125,8 +144,24 @@ impl EventService {
             return Ok(());
         }
         self.fanout
-            .dispatch_remote(identity, route.remote(), &decoded.payload);
+            .dispatch_remote(identity, route.remote(), &decoded.payload, trace);
         Ok(())
+    }
+
+    /// 普通 emit 不执行 durable 订阅者；只有它们的 identity 走这里说明调用方多半该用 `emit_durable`。
+    fn durable_skipped(&self, identity: &str) {
+        let metrics = self.fanout.metrics();
+        metrics.record_durable_skipped(identity);
+        if let Some(suppressed) = metrics.admit_reject_log(identity, RejectLog::DurableSkipped) {
+            tracing::warn!(
+                category = "delivery",
+                status = "skipped",
+                protocol = "event",
+                event_identity = identity,
+                suppressed,
+                "event has only durable subscribers; emit does not run them, use emit_durable"
+            );
+        }
     }
 
     /// 坏帧只由 Event 计数与告警：回 Err 会让 Fabric 再 warn 一次并计入表示容量淘汰的

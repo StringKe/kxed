@@ -2598,6 +2598,7 @@ dependencies = [
  "rcgen",
  "reqwest",
  "rustls",
+ "sea-orm",
  "serde",
  "serde_json",
  "socket2 0.6.5",

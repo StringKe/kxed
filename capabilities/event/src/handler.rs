@@ -11,6 +11,19 @@ pub fn in_event_handler() -> bool {
     execution_origin() == ExecutionOrigin::EventHandler
 }
 
+/// durable 投递由 Task 执行：panic 与重试交给 Task 的失败分类，这里只给出与普通订阅相同的执行来源与操作者。
+#[doc(hidden)]
+pub async fn invoke_durable(
+    handler: &'static EventOn,
+    payload: Bytes,
+    app: AppCtx,
+) -> EventOnOutcome {
+    within_execution_origin(ExecutionOrigin::EventHandler, async move {
+        as_actor(Actor::event(), (handler.call)(payload, &app)).await
+    })
+    .await
+}
+
 pub(crate) async fn invoke_event_on(
     handler: &'static EventOn,
     payload: Bytes,

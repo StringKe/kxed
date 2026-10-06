@@ -1,8 +1,9 @@
 use crate::log_gate::{RejectLog, RejectLogGate};
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::time::Instant;
+
+mod render;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EventMetricsSnapshot {
@@ -15,6 +16,7 @@ pub struct EventMetricsSnapshot {
     pub panic_total: u64,
     pub version_mismatch_total: u64,
     pub wire_reject_total: u64,
+    pub durable_skipped_total: u64,
     pub handler_total: u64,
     pub handler_nanos_total: u64,
     pub handler_inflight: u64,
@@ -67,27 +69,30 @@ pub(crate) struct EventMetrics {
     panic_total: AtomicU64,
     version_mismatch_total: AtomicU64,
     wire_reject_total: AtomicU64,
-    // 两张按 identity 的计数表的标签基数在进程启动时就被本机注册的 identity 集合钉死，
+    durable_skipped_total: AtomicU64,
+    // 按 identity 的计数表的标签基数在进程启动时就被本机注册的 identity 集合钉死，
     // 远端发来的任意 identity 不会新增 series。
     version_mismatch_by_identity: HashMap<&'static str, AtomicU64>,
     drop_by_identity: HashMap<&'static str, AtomicU64>,
+    durable_skipped_by_identity: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,
     handler_by_identity: HashMap<&'static str, HandlerCounters>,
     reject_log: RejectLogGate,
 }
 
+fn counters(identities: &[&'static str]) -> HashMap<&'static str, AtomicU64> {
+    identities
+        .iter()
+        .map(|identity| (*identity, AtomicU64::new(0)))
+        .collect()
+}
+
 impl EventMetrics {
     pub(crate) fn with_identities(identities: impl Iterator<Item = &'static str>) -> Self {
         let identities = identities.collect::<Vec<_>>();
-        let counters = || {
-            identities
-                .iter()
-                .map(|identity| (*identity, AtomicU64::new(0)))
-                .collect()
-        };
         Self {
-            version_mismatch_by_identity: counters(),
-            drop_by_identity: counters(),
+            version_mismatch_by_identity: counters(&identities),
+            drop_by_identity: counters(&identities),
             handler_by_identity: identities
                 .iter()
                 .map(|identity| (*identity, HandlerCounters::default()))
@@ -95,6 +100,12 @@ impl EventMetrics {
             reject_log: RejectLogGate::with_identities(&identities),
             ..Self::default()
         }
+    }
+
+    /// 只有 durable 订阅者的 identity 才可能被普通 emit 跳过，series 只为它们预建。
+    pub(crate) fn with_durable(mut self, identities: impl Iterator<Item = &'static str>) -> Self {
+        self.durable_skipped_by_identity = counters(&identities.collect::<Vec<_>>());
+        self
     }
 
     /// 放行时返回同一 identity、同一类拒绝在窗口内被压下的条数，`None` 表示这条 warn 不写。
@@ -117,6 +128,13 @@ impl EventMetrics {
     pub(crate) fn record_version_mismatch(&self, identity: &str) {
         self.version_mismatch_total.fetch_add(1, Ordering::Relaxed);
         if let Some(counter) = self.version_mismatch_by_identity.get(identity) {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn record_durable_skipped(&self, identity: &str) {
+        self.durable_skipped_total.fetch_add(1, Ordering::Relaxed);
+        if let Some(counter) = self.durable_skipped_by_identity.get(identity) {
             counter.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -173,85 +191,11 @@ impl EventMetrics {
             panic_total: self.panic_total.load(Ordering::Relaxed),
             version_mismatch_total: self.version_mismatch_total.load(Ordering::Relaxed),
             wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
+            durable_skipped_total: self.durable_skipped_total.load(Ordering::Relaxed),
             handler_total: self.handlers.completed.load(Ordering::Relaxed),
             handler_nanos_total: self.handlers.nanos.load(Ordering::Relaxed),
             handler_inflight: self.handlers.inflight.load(Ordering::Relaxed),
         }
-    }
-
-    pub(crate) fn render(&self, inflight_bytes: usize) -> String {
-        let snapshot = self.snapshot(inflight_bytes);
-        let mut output = String::new();
-        render_by_identity(
-            &mut output,
-            "kxed_event_drop_total",
-            "Event deliveries dropped before a subscriber ran them, by identity.",
-            &self.drop_by_identity,
-        );
-        header(
-            &mut output,
-            "kxed_event_inflight_bytes",
-            "gauge",
-            "Event payload bytes queued for local subscribers.",
-        );
-        let _ = writeln!(
-            output,
-            "kxed_event_inflight_bytes {}",
-            snapshot.inflight_bytes
-        );
-        header(
-            &mut output,
-            "kxed_event_admission_reject_total",
-            "counter",
-            "Event deliveries refused because a byte or item budget was full, by scope.",
-        );
-        for (scope, value) in [
-            ("process_bytes", snapshot.process_byte_reject_total),
-            ("subscriber_bytes", snapshot.subscriber_byte_reject_total),
-            ("subscriber_items", snapshot.subscriber_item_reject_total),
-        ] {
-            let _ = writeln!(
-                output,
-                "kxed_event_admission_reject_total{{scope=\"{scope}\"}} {value}"
-            );
-        }
-        header(
-            &mut output,
-            "kxed_event_decode_reject_total",
-            "counter",
-            "Event payloads a subscriber could not decode, including trailing bytes.",
-        );
-        let _ = writeln!(
-            output,
-            "kxed_event_decode_reject_total {}",
-            snapshot.decode_reject_total
-        );
-        header(
-            &mut output,
-            "kxed_event_panic_total",
-            "counter",
-            "Event handler invocations that panicked.",
-        );
-        let _ = writeln!(output, "kxed_event_panic_total {}", snapshot.panic_total);
-        header(
-            &mut output,
-            "kxed_event_wire_reject_total",
-            "counter",
-            "Cross-process Event frames rejected before decoding the envelope.",
-        );
-        let _ = writeln!(
-            output,
-            "kxed_event_wire_reject_total {}",
-            snapshot.wire_reject_total
-        );
-        render_by_identity(
-            &mut output,
-            "kxed_event_version_mismatch_total",
-            "Cross-process Event frames dropped because the schema version differs, by identity.",
-            &self.version_mismatch_by_identity,
-        );
-        render_handlers(&mut output, &self.handler_by_identity);
-        output
     }
 
     fn record_drop(&self, identity: &str, deliveries: u64) {
@@ -259,70 +203,5 @@ impl EventMetrics {
         if let Some(counter) = self.drop_by_identity.get(identity) {
             counter.fetch_add(deliveries, Ordering::Relaxed);
         }
-    }
-}
-
-fn header(output: &mut String, name: &str, kind: &str, help: &str) {
-    let _ = writeln!(output, "# HELP {name} {help}");
-    let _ = writeln!(output, "# TYPE {name} {kind}");
-}
-
-fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, HandlerCounters>) {
-    header(
-        output,
-        "kxed_event_handler_total",
-        "counter",
-        "Event handler invocations completed, by identity.",
-    );
-    for (identity, counters) in handlers {
-        let value = counters.completed.load(Ordering::Relaxed);
-        let _ = writeln!(
-            output,
-            "kxed_event_handler_total{{identity=\"{identity}\"}} {value}"
-        );
-    }
-    header(
-        output,
-        "kxed_event_handler_seconds_total",
-        "counter",
-        "Seconds spent in completed Event handler invocations, by identity.",
-    );
-    for (identity, counters) in handlers {
-        let seconds = counters.nanos.load(Ordering::Relaxed) as f64 / 1e9;
-        let _ = writeln!(
-            output,
-            "kxed_event_handler_seconds_total{{identity=\"{identity}\"}} {seconds}"
-        );
-    }
-    header(
-        output,
-        "kxed_event_handler_inflight",
-        "gauge",
-        "Event handler invocations currently running, by identity.",
-    );
-    for (identity, counters) in handlers {
-        let value = counters.inflight.load(Ordering::Relaxed);
-        let _ = writeln!(
-            output,
-            "kxed_event_handler_inflight{{identity=\"{identity}\"}} {value}"
-        );
-    }
-}
-
-/// 只渲染本机注册过的 identity，且计数为 0 的行也保留：曲线从 0 抬起来
-/// 才是可观测的信号，例如滚动升级期的 version mismatch 或某个慢 subscriber 开始丢弃。
-fn render_by_identity(
-    output: &mut String,
-    name: &str,
-    help: &str,
-    counters: &HashMap<&'static str, AtomicU64>,
-) {
-    header(output, name, "counter", help);
-    for (identity, counter) in counters {
-        let _ = writeln!(
-            output,
-            "{name}{{identity=\"{identity}\"}} {}",
-            counter.load(Ordering::Relaxed)
-        );
     }
 }

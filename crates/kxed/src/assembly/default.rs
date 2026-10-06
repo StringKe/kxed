@@ -63,7 +63,8 @@ impl DefaultAssembly {
             .with_cron_placement(cron_placement)
             .with_control_adapter(control);
         // 没有 Task 声明就没有可提交或可排期的 Task，打开存储只会让不用 Task 的应用也要配置并承担它。
-        let declared = kxed_task::validate_registry().is_ok_and(|tasks| !tasks.is_empty());
+        let declared =
+            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
         let plugin = if let Some(store) = app.task_store.take() {
             plugin.with_storage(store)
         } else if declared {

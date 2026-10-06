@@ -44,7 +44,7 @@ fn local_emit_reaches_once_and_each_but_a_remote_frame_reaches_only_each() {
     assert_eq!(received(&mut receivers, OnDelivery::Once), 2);
     assert_eq!(received(&mut receivers, OnDelivery::EachProcess), 1);
 
-    assert!(fanout.dispatch_remote("event::mixed", route.remote(), b"x"));
+    assert!(fanout.dispatch_remote("event::mixed", route.remote(), b"x", None));
     assert_eq!(received(&mut receivers, OnDelivery::Once), 0);
     assert_eq!(received(&mut receivers, OnDelivery::EachProcess), 1);
 }
@@ -54,8 +54,29 @@ fn an_identity_with_only_once_handlers_has_no_remote_receivers() {
     let (fanout, mut receivers) = route_with(&[OnDelivery::Once]);
     let route = fanout.route("event::mixed").expect("route");
     assert!(route.once_only());
-    assert!(!fanout.dispatch_remote("event::mixed", route.remote(), b"x"));
+    assert!(!fanout.dispatch_remote("event::mixed", route.remote(), b"x", None));
     assert_eq!(received(&mut receivers, OnDelivery::Once), 0);
+}
+
+fn handled(_payload: Bytes, _ctx: &AppCtx) -> crate::OnFut<'_> {
+    Box::pin(async { crate::EventOnOutcome::Handled })
+}
+
+static DURABLE: EventOn = EventOn {
+    identity: "event::durable",
+    version: 1,
+    handler: "event::audit",
+    delivery: OnDelivery::Durable,
+    call: handled,
+};
+
+#[test]
+fn durable_handlers_get_neither_a_queue_nor_a_route() {
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    let (fanout, runners) =
+        EventFanout::from_handlers([&DURABLE], Arc::new(EventMetrics::default()), app);
+    assert!(runners.is_empty());
+    assert!(fanout.route("event::durable").is_none());
 }
 
 #[test]

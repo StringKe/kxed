@@ -6,6 +6,10 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::LazyLock;
 
+mod durable;
+
+pub use durable::{durable_handler, durable_subscribers, has_durable_subscribers};
+
 pub const MAX_EVENT_REGISTRATIONS: usize = 1024;
 
 /// WebSocket 信封的 `kind` 是前端分辨事件的唯一依据，与宏的 `name` 校验同一上限。
@@ -138,11 +142,11 @@ fn validate_inventory<'a>(
         }
     }
 
-    for handler in handlers {
+    for handler in &handlers {
         validate_identity(handler.identity)?;
         validate_version(&identities, handler.identity, handler.version, "handler")?;
     }
-    Ok(())
+    durable::validate_unique(&handlers)
 }
 
 /// handler 与 codec 的版本必须一致：本机订阅方期待的版本一旦和事件定义

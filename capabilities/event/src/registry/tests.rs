@@ -89,6 +89,29 @@ fn validation_names_both_sources_of_a_duplicate_identity() {
 }
 
 #[test]
+fn validation_rejects_two_durable_handlers_with_the_same_name() {
+    let first = codec("crate::First", "First", 1);
+    let second = codec("crate::Second", "Second", 1);
+    let named = |identity| EventOn {
+        handler: "crate::audit",
+        ..handler(identity, 1, OnDelivery::Durable)
+    };
+    let (left, right) = (named("crate::First"), named("crate::Second"));
+    let error = message(validate_inventory(
+        [&first, &second].into_iter(),
+        [&left, &right].into_iter(),
+    ));
+    assert!(error.contains("crate::audit"), "{error}");
+    assert!(error.contains("declared twice"), "{error}");
+
+    let each = EventOn {
+        handler: "crate::audit",
+        ..handler("crate::Second", 1, OnDelivery::EachProcess)
+    };
+    assert!(validate_inventory([&first, &second].into_iter(), [&left, &each].into_iter()).is_ok());
+}
+
+#[test]
 fn validation_rejects_an_empty_kind() {
     let empty = codec("crate::Empty", "", 1);
     let error = message(validate_inventory([&empty].into_iter(), std::iter::empty()));

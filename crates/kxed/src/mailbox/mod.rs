@@ -185,7 +185,11 @@ impl MailboxHandler for AppMailbox {
                     return Err(Reject::NoRoute);
                 };
                 let name = std::str::from_utf8(&topic.0).map_err(|_| Reject::NoRoute)?;
-                self.events.accept(name, envelope.payload)
+                let trace = envelope
+                    .trace
+                    .as_ref()
+                    .map(kxed_core::TraceContext::from_bytes);
+                self.events.accept_traced(name, envelope.payload, trace)
             }
             KIND_BROADCAST => {
                 let result = self.deliver_remote_broadcast(envelope);

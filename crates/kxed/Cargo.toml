@@ -107,6 +107,7 @@ parking_lot = "0.12"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
+sea-orm = { version = "2.0.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 socket2 = { version = "0.6", features = ["all"] }
@@ -134,6 +135,7 @@ kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = 
 kxed-fabric = { version = "0.1.0", path = "../fabric", features = ["testing"] }
 rcgen = "0.14"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "json", "gzip", "brotli", "zstd", "multipart"] }
+sea-orm = { version = "2.0.2", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = "0.30"

@@ -165,7 +165,7 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
     let buffer = read_buffer.as_ptr_range();
 
     let route = fanout.route("event::remote").unwrap();
-    assert!(fanout.dispatch_remote("event::remote", route.remote(), &frame));
+    assert!(fanout.dispatch_remote("event::remote", route.remote(), &frame, None));
     let delivery = receiver.recv().await.unwrap();
 
     assert_eq!(delivery.payload, frame);
@@ -210,7 +210,7 @@ fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
     let route = fanout.route("event::full").unwrap();
     let before = PROBE_ALLOCS.load(SeqCst);
 
-    assert!(!fanout.dispatch_remote("event::full", route.remote(), &frame));
+    assert!(!fanout.dispatch_remote("event::full", route.remote(), &frame, None));
 
     assert_eq!(PROBE_ALLOCS.load(SeqCst), before, "被拒绝的帧不得先被复制");
     assert_eq!(metrics.snapshot(0).process_byte_reject_total, 1);

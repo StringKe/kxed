@@ -1,0 +1,148 @@
+//! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，handler 的 `Err` 按退避重试，
+//! 显式内存模式与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
+
+use kxed::prelude::*;
+use std::io::Write as _;
+use std::path::{Path as FsPath, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::OnceLock;
+use std::time::Duration;
+
+mod in_process;
+mod processes;
+
+pub(super) const EVENT_LIMIT: Duration = Duration::from_secs(55);
+static LOG: OnceLock<PathBuf> = OnceLock::new();
+static MAILER_FAILURES: AtomicU64 = AtomicU64::new(0);
+static PARK_LEDGER: AtomicBool = AtomicBool::new(false);
+
+#[event]
+pub struct Audited {
+    pub n: u64,
+}
+
+/// 停住时只记一行 `parked`，之后永不返回：用来让进程在执行中途被杀。
+#[on(Audited, durable)]
+async fn ledger(event: Audited) -> std::result::Result<(), AppErr> {
+    if PARK_LEDGER.load(Ordering::Relaxed) {
+        record("parked", event.n);
+        std::future::pending::<()>().await;
+    }
+    record("ledger", event.n);
+    Ok(())
+}
+
+#[on(Audited, durable)]
+async fn mailer(event: Audited) -> std::result::Result<(), AppErr> {
+    let failing = MAILER_FAILURES
+        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+            left.checked_sub(1)
+        })
+        .is_ok();
+    if failing {
+        record("mailer-failed", event.n);
+        return Err(AppErr::internal("mailer is down"));
+    }
+    record("mailer", event.n);
+    Ok(())
+}
+
+fn record(kind: &str, n: u64) {
+    let path = LOG.get().expect("durable test log is configured");
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .expect("open durable log");
+    writeln!(file, "{kind} {n} {}", std::process::id()).expect("write durable log");
+}
+
+/// `(kind, n, pid)` 每行一条；多个进程以 append 方式写同一个文件。
+pub(super) fn lines(path: &FsPath) -> Vec<(String, u64, u32)> {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let mut parts = line.split(' ');
+            let kind = parts.next()?.to_owned();
+            let n = parts.next()?.parse().ok()?;
+            let pid = parts.next()?.parse().ok()?;
+            Some((kind, n, pid))
+        })
+        .collect()
+}
+
+pub(super) fn count(path: &FsPath, kind: &str, n: u64) -> usize {
+    lines(path)
+        .iter()
+        .filter(|(seen, value, _)| seen == kind && *value == n)
+        .count()
+}
+
+pub(super) async fn wait_for(path: &FsPath, what: &str, done: impl Fn(&FsPath) -> bool) {
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while !done(path) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what}; log: {:?}", lines(path)));
+}
+
+pub(super) fn sqlite_url(db: &FsPath) -> String {
+    format!("sqlite://{}?mode=rwc", db.display())
+}
+
+pub(super) fn runtime(db: &FsPath, addr_file: Option<&FsPath>) -> RuntimeConfig {
+    let mut loader = ConfigLoader::testing();
+    let url = sqlite_url(db);
+    for (path, value) in [
+        ("server.http.bind", "127.0.0.1:0"),
+        ("server.tcp.bind", "127.0.0.1:0"),
+        ("server.udp.bind", "127.0.0.1:0"),
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+        ("tasks.storage.url", url.as_str()),
+        ("tasks.storage.lease_duration", "3s"),
+    ] {
+        loader = loader.with_override(path, value).expect("override");
+    }
+    if let Some(addr_file) = addr_file {
+        let addr_file = addr_file.display().to_string();
+        loader = loader
+            .with_override("server.addr_file", addr_file)
+            .expect("addr_file override");
+    }
+    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+}
+
+/// `POST /emit/{from}/{count}` 依次 durable 地发出 `from..from + count`。
+pub(super) fn app(db: &FsPath, addr_file: Option<&FsPath>) -> App {
+    App::new()
+        .runtime_config(runtime(db, addr_file))
+        .routes(|router| {
+            router.post("/emit/{from}/{count}", emit);
+        })
+}
+
+async fn emit(
+    ctx: AppCtx,
+    Path((from, count)): Path<(u64, u64)>,
+) -> std::result::Result<&'static str, AppErr> {
+    for n in from..from + count {
+        ctx.emit_durable(Audited { n }).await?;
+    }
+    Ok("emitted")
+}
+
+pub(super) fn use_log(path: PathBuf) {
+    LOG.set(path)
+        .expect("durable log is configured once per process");
+}
+
+pub(super) fn fail_mailer(times: u64) {
+    MAILER_FAILURES.store(times, Ordering::SeqCst);
+}
+
+pub(super) fn park_ledger() {
+    PARK_LEDGER.store(true, Ordering::Relaxed);
+}

@@ -3,7 +3,7 @@ mod subscriber;
 
 use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn, OnDelivery};
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, TraceContext};
 use parking_lot::Mutex;
 pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
@@ -80,6 +80,10 @@ impl EventFanout {
     ) -> (Self, Vec<SubscriberRunner>) {
         let mut subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)> = HashMap::new();
         let mut runners = Vec::new();
+        // durable 订阅者只经 Task 投递记录执行，普通 emit 的进程内队列不认识它们。
+        let handlers = handlers
+            .into_iter()
+            .filter(|handler| handler.delivery != OnDelivery::Durable);
         for handler in handlers {
             let (subscriber, receiver) = EventSubscriber::channel(handler.delivery);
             subscribers
@@ -125,7 +129,7 @@ impl EventFanout {
         self.shard(identity).lock().get(identity).cloned()
     }
 
-    /// 返回是否至少一个 subscriber 接纳了这次投递。
+    /// 返回是否至少一个 subscriber 接纳了这次投递；handler 以 emit 处的 trace 上下文为父节点。
     pub(crate) fn dispatch_local(
         &self,
         identity: &str,
@@ -138,7 +142,8 @@ impl EventFanout {
         let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
             return false;
         };
-        self.deliver(identity, subscribers, payload, process)
+        let trace = kxed_core::trace::current();
+        self.deliver(identity, subscribers, (payload, trace), process)
     }
 
     /// 跨进程帧的 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而预算只计 payload 长度；
@@ -149,6 +154,7 @@ impl EventFanout {
         identity: &str,
         subscribers: &[EventSubscriber],
         payload: &[u8],
+        trace: Option<TraceContext>,
     ) -> bool {
         if subscribers.is_empty() {
             return false;
@@ -157,7 +163,7 @@ impl EventFanout {
             return false;
         };
         let payload = Bytes::copy_from_slice(payload);
-        self.deliver(identity, subscribers, payload, process)
+        self.deliver(identity, subscribers, (payload, trace), process)
     }
 
     fn reserve_process(
@@ -179,7 +185,7 @@ impl EventFanout {
         &self,
         identity: &str,
         subscribers: &[EventSubscriber],
-        payload: Bytes,
+        payload: (Bytes, Option<TraceContext>),
         process: Option<OwnedSemaphorePermit>,
     ) -> bool {
         let (accepted, closed) = self.send(identity, subscribers, payload, process);
@@ -207,12 +213,12 @@ impl EventFanout {
         &self,
         identity: &str,
         subscribers: &[EventSubscriber],
-        payload: Bytes,
+        (payload, trace): (Bytes, Option<TraceContext>),
         process: Option<OwnedSemaphorePermit>,
     ) -> (bool, bool) {
         if subscribers.len() == 1 {
             let process = process.map(|permit| EventByteLease::Exclusive { _permit: permit });
-            return self.observe(identity, subscribers[0].try_send(payload, process));
+            return self.observe(identity, subscribers[0].try_send(payload, trace, process));
         }
         let process = process.map(Arc::new);
         let mut payload = Some(payload);
@@ -231,7 +237,7 @@ impl EventFanout {
             let lease = process.as_ref().map(|permit| EventByteLease::Shared {
                 _permit: permit.clone(),
             });
-            let (sent, gone) = self.observe(identity, subscriber.try_send(delivery, lease));
+            let (sent, gone) = self.observe(identity, subscriber.try_send(delivery, trace, lease));
             accepted |= sent;
             closed |= gone;
         }

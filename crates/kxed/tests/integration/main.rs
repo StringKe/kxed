@@ -21,6 +21,7 @@ mod dispatch_local;
 mod dispatch_reroute;
 mod dispatch_wire;
 mod drain_semantics;
+mod durable_event;
 mod event_identity;
 mod event_lifecycle_boundary;
 mod event_payload_boundary;

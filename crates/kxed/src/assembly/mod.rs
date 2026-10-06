@@ -1,5 +1,6 @@
 mod cron_placement;
 mod default;
+mod durable_event;
 #[cfg(feature = "livecell")]
 mod livecell_mesh;
 mod mailbox;
@@ -16,6 +17,7 @@ pub(crate) use kxed_presence::PresencePlugin;
 
 pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
+pub use durable_event::{AppCtxDurableEvents, EmitDurableError};
 #[cfg(feature = "livecell")]
 pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]

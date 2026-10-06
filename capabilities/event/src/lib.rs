@@ -21,7 +21,7 @@ pub use app_ext::AppCtxEvents;
 pub use bytes::Bytes;
 pub use contract::{EncodedEvent, Event, EventJsonError};
 #[doc(hidden)]
-pub use handler::in_event_handler;
+pub use handler::{in_event_handler, invoke_durable};
 pub use kxed_fabric::Reject;
 pub use kxed_macros::{event, on};
 pub use metrics::EventMetricsSnapshot;
@@ -32,8 +32,9 @@ pub use service::EventService;
 pub use codec::{event_json_result, postcard_bytes, postcard_from};
 #[doc(hidden)]
 pub use registry::{
-    __event_codec, event_json_from_parts, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome,
-    OnCall, OnDelivery, OnFut,
+    __event_codec, durable_handler, durable_subscribers, event_json_from_parts,
+    has_durable_subscribers, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall,
+    OnDelivery, OnFut,
 };
 #[doc(hidden)]
 pub use wire::{
