@@ -70,6 +70,75 @@ pub fn forward(data: &[u8]) -> bool {
     }
 }
 
+const UPLOAD_HEADERS: [&str; 8] = [
+    "content-length",
+    "x-kxed-page",
+    "x-kxed-connection",
+    "x-kxed-csrf",
+    "x-kxed-revision",
+    "x-kxed-upload-field",
+    "x-kxed-upload-name",
+    "x-kxed-upload-type",
+];
+
+/// 浏览器上传请求头：每行首字节选 header，其余是值。申报长度只接受去掉空白后的十进制整数；
+/// 解出的凭据必填项非空，元数据按百分号编码写回再解析得到同一份凭据。
+pub fn upload_headers(data: &[u8]) -> bool {
+    use crate::http::upload::headers::{declared_length, upload_credentials};
+    use axum::http::{HeaderMap, HeaderName, HeaderValue};
+    let mut headers = HeaderMap::new();
+    for line in data.split(|byte| *byte == b'\n') {
+        let Some((kind, value)) = line.split_first() else {
+            continue;
+        };
+        let name =
+            HeaderName::from_static(UPLOAD_HEADERS[usize::from(*kind) % UPLOAD_HEADERS.len()]);
+        if let Ok(value) = HeaderValue::from_bytes(value) {
+            headers.append(name, value);
+        }
+    }
+    if let Some(length) = declared_length(&headers) {
+        let text = headers["content-length"]
+            .to_str()
+            .expect("a parsed length is text");
+        assert_eq!(text.trim().parse::<usize>().ok(), Some(length));
+    }
+    let Ok(credentials) = upload_credentials(&headers) else {
+        return false;
+    };
+    for required in [
+        &credentials.page,
+        &credentials.connection,
+        &credentials.csrf,
+    ] {
+        assert!(!required.is_empty());
+    }
+    assert!(!credentials.field.is_empty() && !credentials.name.is_empty());
+    let encode = |text: &str| {
+        percent_encoding::utf8_percent_encode(text, percent_encoding::NON_ALPHANUMERIC).to_string()
+    };
+    let mut again = headers.clone();
+    for (name, text) in [
+        ("x-kxed-upload-field", &credentials.field),
+        ("x-kxed-upload-name", &credentials.name),
+        ("x-kxed-upload-type", &credentials.content_type),
+    ] {
+        let value =
+            HeaderValue::from_str(&encode(text)).expect("percent-encoded text is a header value");
+        again.insert(name, value);
+    }
+    let decoded = upload_credentials(&again).expect("re-encoded metadata parses");
+    assert_eq!(
+        (decoded.field, decoded.name, decoded.content_type),
+        (
+            credentials.field,
+            credentials.name,
+            credentials.content_type
+        )
+    );
+    true
+}
+
 /// 合法样本，`fuzz/tests/seeds.rs` 校验后写入初始语料。
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let viewer = kxed_livecell::Viewer::authenticated("alice")
@@ -93,11 +162,24 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             br#"{"session":"s","level":"info","message":"saved"}"#.to_vec(),
         ),
     ];
-    samples
+    let mut seeds: Vec<_> = samples
         .into_iter()
         .map(|(selector, mut bytes)| {
             bytes.insert(0, selector);
             ("livecell_forward_wire", bytes)
         })
-        .collect()
+        .collect();
+    let upload = [
+        "\u{0} 1024 ",
+        "\u{1}0123456789abcdef0123456789abcdef",
+        "\u{2}connection",
+        "\u{3}csrf",
+        "\u{4}7",
+        "\u{5}attachment",
+        "\u{6}Q3%20report%E4%B8%AD.pdf",
+        "\u{7}application%2Fpdf",
+    ]
+    .join("\n");
+    seeds.push(("livecell_upload_headers", upload.into_bytes()));
+    seeds
 }

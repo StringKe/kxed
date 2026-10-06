@@ -147,6 +147,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "livecell_locale"
+path = "fuzz_targets/livecell_locale.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "livecell_upload_headers"
+path = "fuzz_targets/livecell_upload_headers.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "presence_client_frame"
 path = "fuzz_targets/presence_client_frame.rs"
 test = false

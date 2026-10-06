@@ -29,6 +29,11 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "livecell_forward_wire",
         kxed_plugin_livecell::fuzz_entry::forward,
     ),
+    ("livecell_locale", text::livecell_locale),
+    (
+        "livecell_upload_headers",
+        kxed_plugin_livecell::fuzz_entry::upload_headers,
+    ),
     ("presence_client_frame", wire::presence_client_frame),
     ("resident_wire", wire::resident_wire),
     ("sdui_query_text", text::sdui_query_text),

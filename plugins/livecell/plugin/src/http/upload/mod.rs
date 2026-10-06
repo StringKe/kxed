@@ -2,7 +2,7 @@
 
 mod cleanup;
 mod handler;
-mod headers;
+pub(crate) mod headers;
 
 use super::super::forward::{
     Admission, LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,

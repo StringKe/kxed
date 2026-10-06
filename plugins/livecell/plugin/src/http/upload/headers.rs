@@ -4,14 +4,14 @@ use axum::http::header::CONTENT_LENGTH;
 use axum::http::HeaderMap;
 use kxed_livecell::UploadCredentials;
 
-pub(super) fn declared_length(headers: &HeaderMap) -> Option<usize> {
+pub(crate) fn declared_length(headers: &HeaderMap) -> Option<usize> {
     headers
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<usize>().ok())
 }
 
-pub(super) fn upload_credentials(headers: &HeaderMap) -> Result<UploadCredentials, ()> {
+pub(crate) fn upload_credentials(headers: &HeaderMap) -> Result<UploadCredentials, ()> {
     let text = |name: &'static str| {
         headers
             .get(name)

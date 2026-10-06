@@ -1,5 +1,5 @@
-//! 来自 URL 与路径参数的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
-//! Cron 表达式和审计 actor id。
+//! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
+//! Cron 表达式、审计 actor id，以及 Livecell 的 locale 协商输入。
 
 use kxed_core::audit::{ActorIdKind, ActorIdValue};
 use kxed_livecell_sdui::{
@@ -88,6 +88,37 @@ pub fn config_values(data: &[u8]) -> bool {
     accepted
 }
 
+/// `kxed_locale` cookie、Viewer 偏好与 `Accept-Language` 以 0 字节分隔。协商结果必须在可协商集合里；
+/// 能解析的标签按规范写法再解析得到同一个值。
+pub fn livecell_locale(data: &[u8]) -> bool {
+    use kxed_livecell::{Locale, LocaleInputs};
+    let mut parts = data
+        .split(|byte| *byte == 0)
+        .map(|part| std::str::from_utf8(part).ok());
+    let (cookie, viewer, accept_language) = (
+        parts.next().flatten(),
+        parts.next().flatten(),
+        parts.next().flatten(),
+    );
+    let supported = ["en", "zh-CN", "fr-CA"].map(|tag| Locale::parse(tag).expect("fixed tag"));
+    let default = supported[0].clone();
+    let inputs = LocaleInputs {
+        cookie,
+        viewer,
+        accept_language,
+    };
+    let chosen = kxed_livecell::i18n::negotiate(inputs, &supported, &default);
+    assert!(supported.contains(&chosen), "{chosen}");
+    let mut parsed = false;
+    for tag in [cookie, viewer].into_iter().flatten() {
+        if let Ok(locale) = Locale::parse(tag) {
+            assert_eq!(Locale::parse(locale.as_str()).ok(), Some(locale));
+            parsed = true;
+        }
+    }
+    parsed || chosen != default
+}
+
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let query = "users_search=ada&users_sort=age&users_dir=desc&users_f_status=archived&users_f_tags=%5B%22b%22%5D&users_page=3&users_per_page=50&users_cols=name%2Cemail";
     let mut page = vec![0u8];
@@ -104,6 +135,9 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "67e55044-10b1-426f-9247-bb680e5fe0c8",
     ] {
         seeds.push(("config_values", text.as_bytes().to_vec()));
+    }
+    for text in ["zh-cn\0\0", "\0fr-CA\0", "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1"] {
+        seeds.push(("livecell_locale", text.as_bytes().to_vec()));
     }
     seeds
 }
