@@ -283,7 +283,7 @@ cargo xtask verify-all
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
-| `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑 |
+| `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
 | `fuzz` | `cargo xtask fuzz run`，每个 target `--fuzz-seconds` 秒 |
 | `reliability` | `cargo xtask reliability` |
 

@@ -136,6 +136,18 @@ fn services_up_starts_the_search_engines_and_adds_tidb_only_when_chosen() {
 }
 
 #[test]
+fn rounds_stop_the_services_that_services_up_started() {
+    let options = parse(&["--sql", "pg"]).unwrap();
+    let (_, stop) = &phases::services_stop_commands(&options)[0];
+    let stop = stop.join(" ");
+    assert!(
+        stop.contains(" stop ") && stop.contains("opensearch") && stop.contains("pg"),
+        "{stop}"
+    );
+    assert!(!stop.contains("tidb") && !stop.contains("down"), "{stop}");
+}
+
+#[test]
 fn a_dirty_tree_is_refused_unless_allowed() {
     require_clean("", false).unwrap();
     let error = require_clean(" M Cargo.toml\n", false)

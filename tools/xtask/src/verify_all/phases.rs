@@ -21,7 +21,12 @@ pub(super) fn run(phase: Phase, options: &Options) -> Vec<StepRecord> {
         Phase::Gate => gate::run_recorded(false),
         Phase::Release => gate::run_recorded(true),
         Phase::ServicesUp => Ok(services_up(options)),
-        Phase::Rounds => services::run_recorded(&targets(options)),
+        Phase::Rounds => services::run_recorded(&targets(options)).map(|mut records| {
+            if options.phases.contains(&Phase::ServicesUp) {
+                records.extend(docker_steps(services_stop_commands(options)));
+            }
+            records
+        }),
         Phase::Fuzz => fuzz::run_recorded(options.fuzz_seconds),
         Phase::Reliability => Ok(reliability::run_recorded()),
     };
@@ -43,7 +48,11 @@ pub(super) fn targets(options: &Options) -> Vec<Target> {
 }
 
 pub(super) fn services_up(options: &Options) -> Vec<StepRecord> {
-    services_up_commands(options)
+    docker_steps(services_up_commands(options))
+}
+
+fn docker_steps(commands: Vec<(&'static str, Vec<String>)>) -> Vec<StepRecord> {
+    commands
         .into_iter()
         .map(|(name, args)| {
             let mut command = Command::new("docker");
@@ -59,14 +68,7 @@ pub(super) fn services_up(options: &Options) -> Vec<StepRecord> {
 /// 轮次用到的辅助镜像先构建，再启动所选后端与 search-engines 轮次的共享服务；一次性的建库与建桶容器随后运行。
 /// task-kv 与拓扑轮次自己重建专用容器，这里不启动。
 pub(super) fn services_up_commands(options: &Options) -> Vec<(&'static str, Vec<String>)> {
-    let mut profiles = vec!["--profile", "storage", "--profile", "search"];
-    let mut services = vec!["pg", "mysql", "redis", "rustfs"];
-    services.extend(SEARCH_ENGINES);
-    let tidb = options.sql.contains(&Sql::Tidb);
-    if tidb {
-        profiles.extend(["--profile", "tidb"]);
-        services.push("tidb");
-    }
+    let (profiles, services, tidb) = shared_services(options);
     let mut commands = vec![
         (
             "tool images",
@@ -96,6 +98,24 @@ pub(super) fn services_up_commands(options: &Options) -> Vec<(&'static str, Vec<
         ));
     }
     commands
+}
+
+/// 轮次结束后停掉 services-up 启动的共享服务（保留数据卷），检索引擎不在定时运行后一直占内存。
+pub(super) fn services_stop_commands(options: &Options) -> Vec<(&'static str, Vec<String>)> {
+    let (profiles, services, _) = shared_services(options);
+    vec![("services stop", compose(&profiles, &["stop"], &services))]
+}
+
+fn shared_services(options: &Options) -> (Vec<&'static str>, Vec<&'static str>, bool) {
+    let mut profiles = vec!["--profile", "storage", "--profile", "search"];
+    let mut services = vec!["pg", "mysql", "redis", "rustfs"];
+    services.extend(SEARCH_ENGINES);
+    let tidb = options.sql.contains(&Sql::Tidb);
+    if tidb {
+        profiles.extend(["--profile", "tidb"]);
+        services.push("tidb");
+    }
+    (profiles, services, tidb)
 }
 
 fn compose(profiles: &[&str], action: &[&str], services: &[&str]) -> Vec<String> {
