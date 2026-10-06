@@ -24,6 +24,20 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 `tell` 返回 `Ok` 表示消息已在信用窗口内进入发送侧 session queue，不表示远端业务 handler 已执行。`tell_acked` 等待远端 exact-route admission 和 Fabric inbound queue 接纳，不等待异步业务消费。`ask` 等待 handler reply、明确错误或 deadline。吞吐、接收增量和业务完成数不得互相替代。
 
+### 1.1 证据边界
+
+本文的阈值对任何 revision 都成立，某个 revision 是否达到阈值只看以该 revision 命名的验收记录。当前 HEAD 的证据范围：
+
+| 项目 | 状态 | 依据或缺少的条件 |
+|---|---|---|
+| R9、S23、L24 | 本机 PASS | 修复后在本机重跑，记录见 [验收记录](verification/README.md) |
+| S16 下限 | UNKNOWN | 需要 AWS 参考环境的分机运行 |
+| L14 与 S20 的 Linux RSS | UNKNOWN | 本机是 macOS，RSS 判定要在 Linux 主机或 AWS 参考环境上测；`65070a3a` 的 Linux 记录只证明那个 revision |
+| R10 多机网络分区 | UNKNOWN | docker 放置在本机可测；多机 ssh 放置需要 AWS 参考环境与 `KXED_BENCH_SSH_NETFILTER=1` |
+| SQL Task 多进程扩容（第 3.6 节） | UNKNOWN | 共享数据库的扩容数字只在 AWS 参考环境上有意义，本机回环的扩容上限见第 3.3 节 |
+
+分机 AWS 复测不在当前计划内。上表 UNKNOWN 项目解除的条件是在 AWS 参考环境跑 batch、surfaces、saturate 与 3 次 `kxed-resident-orchestrator`（带 `KXED_BENCH_SSH_NETFILTER=1`），并写一份以该 revision 命名的记录。本机能判定的性能回退由第 3.10 节的 perf-smoke 覆盖，它只比较同一轮里的比值，不代替上表的绝对数字。
+
 ## 2. 产品预算
 
 ### 2.1 有界资源
@@ -64,7 +78,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Resident 调用重试 | `residents.call_retry.attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
 | Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
-| Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config.rs`、`plugins/security/src/rate.rs` |
+| Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config/mod.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB | `plugins/session/src/config/mod.rs` |
 | Auth password | 最多 32 并发；组合 memory 最多 524288KiB；组合 work 最多 4194304KiB-passes | `plugins/auth/src/config.rs` |
 | Authorization | 全部 guard 合计 policy 和 grouping 各最多 8192 条，public 与 protected path 合计最多 128 条；启动时每个带 policy 的 guard 编译一份按 principal 与 object 建索引的表和按 domain 分组的 grouping 链接，规模与该 guard 的配置条数成正比；运行期不缓存裁决结果；name 最多 256 bytes，object 与 path 最多 512 bytes，action 最多 32 bytes | `plugins/authz/src/config.rs`、`plugins/authz/src/engine.rs` |
@@ -551,7 +565,22 @@ S21 是混合负载 soak，命令为 `kxed-surfaces soak`。`KXED_SOAK_HOSTS` �
 
 S22 测 browser runtime，命令为 `kxed-browser`。它启动 headless Chrome，经 DevTools 协议打开一个 Livecell 计数器页，同一 profile 连续加载 3 次，第一次是冷缓存。每次加载报告 `livecell:connected` 与 DOMContentLoaded 相对导航起点的时间，以及 Resource Timing 给出的 runtime.js 传输与解码字节。随后在页面里执行 50 次预热和 1000 次点击。每次点击前随机等待 0 至 17ms，使点击均匀落在帧内各相位。报告点击到计数文本在 DOM 中变为预期值的延迟，以及 `kxed:morph.updating` 到 `kxed:morph.updated` 的 morph 耗时。runtime 在下一个动画帧提交 morph，所以 DOM 延迟包含最多一帧的对齐等待；有 vsync 时浏览器只在帧边界绘制，立即写入 DOM 也要等到同一帧才可见。对照是同一页面对 axum WebSocket echo 的 64B 往返。每次点击都得到预期值、没有 `livecell:error` 且浏览器正常退出，判定 PASS；延迟与体积只报告。`KXED_BROWSER_CHROME` 指定浏览器可执行文件。
 
-S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `assets/runtime.js` 不超过 118,784 B（116 KiB），计数页 200 次点击的 morph p99 不超过 4ms。页面另加载 vendor 的 Alpine CSP 构建与 Morph，两者是上游发布物，不计入 runtime 预算。Alpine CSP 构建每次求值都重新解析表达式，morph 预算的余量以 `browser-regression` 的实测为准。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与不同机器的抖动，远低于一帧 16.7ms。
+S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/livecell/engine/e2e/interactions.test.mjs`）里有固定预算：未压缩 `plugins/livecell/engine/assets/runtime.js` 不超过 118,784 B（116 KiB），计数页 200 次点击的 morph p99 不超过 4ms。页面另加载 vendor 的 Alpine CSP 构建与 Morph，两者是上游发布物，不计入 runtime 预算。Alpine CSP 构建每次求值都重新解析表达式，morph 预算的余量以 `browser-regression` 的实测为准。体积是产物文件的字节数，可用 `wc -c plugins/livecell/engine/assets/runtime.js` 取得，与测试里 `readFileSync(...).length` 一致。实测字节数与 morph p99 属于运行结果，保存在验收记录（首次基线见[记录](verification/2026-09-29-browser-local.md)），本文不维护。体积预算是产物的回归线，逼近时先检查 runtime 的改动，有产品依据才调整预算；morph 预算覆盖 debug 构建与不同机器的抖动，远低于一帧 16.7ms。
+
+### 3.10 perf-smoke
+
+`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，运行 `kxed-gates --single-process` 与 N=1 下的 S1、S3、S5、S7、S10、S15（每面 2 s、3 次），全程约几分钟。
+
+判定只看同一轮里的比值，机器快慢同时作用于分子与分母：
+
+| 比值 | 定义 | 上限 |
+|---|---|---:|
+| B1、B2、B3、F1 | 同进程裸 tokio 往返速率（B0 `host_round_trip`）/ kxed 对应速率 | B1 0.0437、B2 1.990、B3 0.0972、F1 0.936 |
+| S1、S3、S5、S7、S10、S15 | 对照实现 / kxed 的 `ratio_vs_kxed` | S1 8.449、S3 1.636、S5 1.611、S7 1.659、S10 2.000、S15 4.127 |
+
+比值越大说明 kxed 越慢。上限取引入时 HEAD 在本机连续 3 次运行的中位数乘 1.5，定义在 `tools/xtask/src/perf_smoke/verdict.rs`。任一比值超过上限、任一项没有测到、`kxed-gates` 没有打印 `GATES PASS` 或 `kxed-surfaces` 没有打印 `SURFACES PASS` 时输出 `PERF_SMOKE FAIL` 并以非零退出，否则输出 `PERF_SMOKE PASS`。冒烟会清除 `KXED_BENCH_BASELINE`、`KXED_BENCH_RECORD` 与 `KXED_BENCH_BASELINE_TOLERANCE`，不读写历史记录。
+
+perf-smoke 只发现较大的回退，宽松上限放过 50% 以内的变化；绝对吞吐与多进程扩容仍以第 3.1 至 3.9 节的门禁与 AWS 参考环境为准。
 
 ## 4. 功能门禁
 
@@ -583,7 +612,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
-| Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |
+| Livecell browser runtime | `plugins/livecell/engine/browser/index.ts` 单入口产出的 `plugins/livecell/engine/assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"` |
 | Livecell 真实浏览器回归 | foundation example 全部页面在亮色、暗色与 375px 移动视口下无脚本错误、失败请求、横向溢出和 axe-core WCAG 2.1 AA 违规；morph、导航、表格搜索、Resource 保存、主题切换、移动侧栏与匿名 403；SDUI 交互组件在 CSP 下的真实操作；runtime 体积与 morph p99 预算 | `cargo xtask gate --only browser-regression` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
