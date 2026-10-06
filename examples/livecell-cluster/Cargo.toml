@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+object-store = ["kxed/livecell-object-store"]
+
 [dependencies]
 kxed = { path = "../../crates/kxed", features = ["livecell-sdui"] }
 serde_json = "1"
