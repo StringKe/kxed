@@ -20,8 +20,6 @@ edition = "2021"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
@@ -114,7 +112,7 @@ Every delivery and every shutdown wait is bounded in capacity or time. The exact
 
 ## Dependency patches
 
-The `chitchat` (Fabric gossip), `fred` (Redis client) and `sqlx-core` (SQL driver) crates that kxed depends on carry patches from the in-repository [`third_party/`](../../third_party/README.md):
+The `chitchat` (Fabric gossip), `fred` (Redis client) and `sqlx-core` (SQL driver) crates that kxed depends on carry patches from the in-repository [`third_party/`](../../third_party/README.md). The `chitchat` and `fred` copies are renamed to `kxed-chitchat` and `kxed-fred` and resolve as path dependencies together with kxed; `sqlx-core` is a transitive dependency of sea-orm and can only be replaced through `[patch.crates-io]`:
 
 | crate | What the patch fixes | Without the patch |
 |---|---|---|
@@ -122,9 +120,9 @@ The `chitchat` (Fabric gossip), `fred` (Redis client) and `sqlx-core` (SQL drive
 | `fred` 10.1.0 | Commands the caller has abandoned are no longer written after a reconnect; a full command channel no longer leaks the queued count; cluster `ASK` redirects go to the target node; array replies shaped like pubsub frames are no longer swallowed; `ExclusiveConnection::request_response` returns the IO error `Connection closed before reply.` on EOF instead of Null | A Task admission, cancellation or checkpoint already reported as failed can land late after Redis recovers; commands on a low-traffic connection wait until the command timeout; writing a new key during slot migration fails and stops the whole cluster client from reconnecting; after one swallowed reply every reply on the same connection is misaligned; a connection closed during the handshake by a port proxy or a restarting node is reported by `fail_fast` as `Protocol Error: Expected string.`, and without a password the PING handshake silently passes on a closed connection |
 | `sqlx-core` 0.9.0 | When a connection returns to a closed pool, exceeds its age, or fails the check, it is dropped directly, and no extra ping follows a passed check; flush and shutdown on a TLS connection no longer wait for the server to reply | While the database is black-holed, pool slots stay occupied until the kernel gives up TCP retransmission |
 
-Cargo reads `[patch.crates-io]` only from the root workspace, so an application depending on kxed does not get the patch table from the kxed repository and must copy the one from the [quick start](#quick-start) into its own root `Cargo.toml`. All three patched copies export the compile-time marker `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, and the kxed crates that use them reference it at compile time: forgetting the patch table fails the build instead of silently using the upstream release.
+Cargo reads `[patch.crates-io]` only from the root workspace, so an application depending on kxed does not get the patch table from the kxed repository and must copy the one from the [quick start](#quick-start) into its own root `Cargo.toml`. The `sqlx-core` copy exports the compile-time marker `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, and the kxed crates that use it reference it at compile time: forgetting the patch table fails the build instead of silently using the upstream release.
 
-`cargo xtask docs-check` verifies that the code blocks here and this table cover every patch in the root `Cargo.toml`, and `cargo xtask readme-consumer --without-patches` proves that the build fails without them. Applications that do not enable a Redis feature see Cargo print `patch fred ... was not used in the crate graph`, which can be ignored. The patches stay until an upstream release contains the same fixes; removal conditions are in [`third_party/README.md`](../../third_party/README.md).
+`cargo xtask docs-check` verifies that the code blocks here and this table cover every patch in the root `Cargo.toml`, and `cargo xtask readme-consumer --without-patches` proves that the build fails without them. The patches stay until an upstream release contains the same fixes; removal conditions are in [`third_party/README.md`](../../third_party/README.md).
 
 ## Platform support
 

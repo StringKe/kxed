@@ -8,12 +8,10 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-redis = { git = "https://github.com/StringKe/kxed.git", features = ["rustls-ring"] }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖。本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上上面的补丁表。补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，本 plugin 无条件引用它：漏掉 `fred` 一行时编译失败，不会静默拿到 crates.io 原版。三项补丁的原因见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖。本 plugin 依赖 kxed 仓库 [`third_party/`](../../third_party/README.md) 里打过补丁的 Fred 副本 `kxed-fred`：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。`kxed-fred` 是普通 path 依赖，随 git 依赖一起解析，不需要补丁表；上面的 `sqlx-core` 一行是全仓库共用的补丁表，原因见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
 
 可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-rustls` 或 `redis-rustls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
 

@@ -1,15 +1,15 @@
 # third_party
 
-根 `Cargo.toml` 的 `[patch.crates-io]` 引用这里的上游 crate 副本。副本保持上游发布包原样，只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
+这里是打过补丁的上游 crate 副本。chitchat 与 fred 改名为 `kxed-chitchat`、`kxed-fred`，由根 `Cargo.toml` 的 `[workspace.dependencies]` 作为 path 依赖引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core 是 sea-orm 的传递依赖，只能由根 `Cargo.toml` 的 `[patch.crates-io]` 替换。副本保持上游发布包原样，只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
 
-每份副本的 `src/lib.rs` 带两处 `kxed patch`：
+`src/lib.rs` 的 `kxed patch`：
 
 | 改动 | 作用 |
 |---|---|
 | `#![forbid(unsafe_code)]` | 副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
-| `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = <crate>::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
+| `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 只在 sqlx-core 副本中。上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
 
-引用编译期标记的 crate：chitchat 由 `kxed-fabric` 引用；fred 由 `kxed-plugin-redis` 与 `kxed-plugin-security` 引用；sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-livecell-fly` 的 SeaORM 数据服务引用。`cargo xtask readme-consumer --without-patches` 证明去掉补丁表时编译失败。
+引用编译期标记的 crate：sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-livecell-fly` 的 SeaORM 数据服务引用。`cargo xtask readme-consumer --without-patches` 证明去掉补丁表时编译失败。
 
 副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应出现在 `kxed patch` 标注处。
 

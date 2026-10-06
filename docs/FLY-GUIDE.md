@@ -42,8 +42,6 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly"] }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
@@ -590,8 +588,6 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 

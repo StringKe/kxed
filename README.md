@@ -20,8 +20,6 @@ edition = "2021"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 [patch.crates-io]
-chitchat = { git = "https://github.com/StringKe/kxed.git" }
-fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
@@ -114,7 +112,7 @@ Livecell 页面固定在 owner 进程，其他接入实例透明转发。owner �
 
 ## 依赖补丁
 
-kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有仓库内 [`third_party/`](third_party/README.md) 的补丁：
+kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `sqlx-core`（SQL 驱动）带有仓库内 [`third_party/`](third_party/README.md) 的补丁。`chitchat` 与 `fred` 的副本改名为 `kxed-chitchat`、`kxed-fred`，作为 path 依赖随 kxed 一起解析；`sqlx-core` 是 sea-orm 的传递依赖，只能经 `[patch.crates-io]` 替换：
 
 | crate | 补丁修复的问题 | 不打补丁时 |
 |---|---|---|
@@ -122,7 +120,7 @@ kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `s
 | `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
 | `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
-Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。三份补丁副本都导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，用到它们的 kxed crate 在编译期引用：漏抄补丁表时编译直接失败，不会静默拿到上游原版。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁，`cargo xtask readme-consumer --without-patches` 证明漏抄时编译失败。没开 Redis 相关 feature 的应用构建时 Cargo 会提示 `patch fred ... was not used in the crate graph`，可以忽略。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表，要在自己的根 `Cargo.toml` 写上[快速开始](#快速开始)里的补丁表。`sqlx-core` 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，用到它的 kxed crate 在编译期引用：漏抄补丁表时编译直接失败，不会静默拿到上游原版。`cargo xtask docs-check` 核对这里的代码块与本表覆盖根 `Cargo.toml` 的全部补丁，`cargo xtask readme-consumer --without-patches` 证明漏抄时编译失败。补丁保留到上游发版包含同样修复为止，删除条件见 [`third_party/README.md`](third_party/README.md)。
 
 ## 平台支持
 
