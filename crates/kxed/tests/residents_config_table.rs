@@ -69,7 +69,7 @@ fn expected() -> BTreeMap<&'static str, Value> {
     ])
 }
 
-/// 表格行 `| `residents.<key>` | `KXED__...` | 默认值说明 |`；说明里写了「默认 `x`」时取 x，否则取第一个反引号片段。
+/// 只读第二列是 `KXED__` 环境变量的表格行，推导默认值表里的同名键不算；说明里写了「默认 `x`」时取 x，否则取第一个反引号片段。
 fn table() -> BTreeMap<String, (String, String)> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/CONFIGURATION.md");
     let document = std::fs::read_to_string(path).expect("docs/CONFIGURATION.md is readable");
@@ -83,10 +83,14 @@ fn table() -> BTreeMap<String, (String, String)> {
         else {
             continue;
         };
-        let env = cells
+        let Some(env) = cells
             .get(2)
-            .map(|cell| cell.trim_matches('`').to_string())
-            .unwrap_or_default();
+            .map(|cell| cell.trim_matches('`'))
+            .filter(|cell| cell.starts_with("KXED__"))
+        else {
+            continue;
+        };
+        let env = env.to_string();
         let description = cells.get(3).copied().unwrap_or_default();
         let default = match description.split_once("默认 `") {
             Some((_, rest)) => rest.split('`').next(),
