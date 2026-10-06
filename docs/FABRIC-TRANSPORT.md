@@ -21,7 +21,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 8（crate 根导出 `kxed_fabric::HELLO_VERSION`），读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 9（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 8 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -85,18 +85,32 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 
 `Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；全部失败时返回按优先级聚合的原因（`Busy` 优先，其次 `TooLarge`、`Closed`、`PeerDead`、`NoRoute`），`Busy` 计入 `kxed_fabric_tell_busy_total{dest="topic"}`，`Closed`、`PeerDead`、`NoRoute` 与 `TooLarge` 计入对应的 `kxed_fabric_tell_reject_total{reason}`，对端全部断连不会被报成背压；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。
 
-`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；`tell` 的各候选同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。`tell_acked` 的 fallback 中非 owner 在 admission 回 `NoRoute`，只有 owner 能 ack 成功，因此任一候选 ack 成功即返回 `Ok`，全部失败时才按上面的优先级返回错误。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），换代触发 `presence.evict_generation`（只清空旧 generation 写入的 route，新一代在驱逐前已写入的 route 保留），在 Presence 全量对账完成之前，受影响 uid 的推送会从 1 帧放大成 N-1 帧。从未登录或已离线的 uid 永远没有 route，这个放大是稳态而不是短窗口，所以 fallback 有两道上限；route 一旦传播到本机，推送直接走 canonical owner，不再经过它们：
+`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次收敛扇出，先尝试本机 hook 再向全部候选发送，候选数受 32 节点上限约束。`tell`、`tell_acked` 与 `push_user` 共用同一套收敛规则：任一候选接纳即返回 `Ok`，全部失败才按 `Busy`、`TooLarge`、`Encode`、`Closed`、`PeerDead`、`NoRoute` 的优先级返回错误；非 owner 在 admission 回 `NoRoute`，所以全部候选都回 `NoRoute` 才是 `NoRoute`，有成员却没有可投递候选时是 `Busy`。成员离开会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），换代触发 `presence.evict_generation`（只清空旧 generation 写入的 route，新一代在驱逐前已写入的 route 保留），在 Presence 全量对账完成之前，受影响 uid 的推送会从 1 帧放大成 N-1 帧。从未登录或已离线的 uid 永远没有 route，这个放大是稳态而不是短窗口，所以 fallback 有两道上限；route 一旦传播到本机，推送直接走 canonical owner，不再经过它们：
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
-| route 为空，触发 convergence fallback | 先本机 hook，再向每个活远程进程各 enqueue 一次 | `kxed_fabric_user_convergence_fanout_total` |
-| 同一 uid 在 1 秒窗口内已扇出 4 次 | 不再向 peer 发帧，本机 hook 之外按 `NoRoute` 返回，窗口结束后恢复 | `kxed_fabric_user_convergence_suppressed_total` |
-| acked 版本同时在途的扇出已有 16 个（每个占 N-1 个 ack 槽） | 立即返回 `Overloaded`；这次不计入该 uid 的扇出窗口，重试不会被短路成 `NoRoute` | `kxed_fabric_user_convergence_acked_full_total` |
+| route 为空，触发收敛扇出 | 先本机 hook，再向全部候选发送 | `kxed_fabric_user_convergence_fanout_total` |
+| 同一 uid 在 1 秒窗口内已扇出 4 次（`FANOUT_BURST`） | 不再向 peer 发帧；该 uid 有否定确认记录时返回 `NoRoute`，没有时返回 `Busy`，窗口结束后恢复 | `kxed_fabric_user_convergence_suppressed_total` |
+| 一次 acked 扇出的候选非空且全部回 `NoRoute` | 按 uid 记下否定确认时间，表上限 4096 个 uid；本机 PresenceTable 收到该 uid 的 put 或快照合并时清除 | 无 |
+| acked 版本同时在途的扇出已有 16 个（`ACKED_IN_FLIGHT`，每个占 N-1 个 ack 槽） | 立即返回 `Busy`（`push_user` 为 `Rejected(Busy)`）；这次不计入该 uid 的扇出窗口 | `kxed_fabric_user_convergence_acked_full_total` |
 | 窗口跟踪表（4096 个 uid）已满且清不出过期项 | 对新 uid 放行不限流，宁可多扇出也不丢刚 bind 的用户的推送；清扫在全局锁内遍历全表，每 250ms 至多一次，间隔内的新 uid 直接放行 | 无 |
+
+`FabricHandle::push_user(uid, kind, tag, payload)` 是 facade `push` 的传输入口，返回 `Result<(), UserPushError>`：
+
+| 路径 | 结局 | `UserPushError` |
+|---|---|---|
+| 已知 owner | 只入队，不等 ack；`NoRoute`、`TooLarge` 原样返回，handle 已关闭为 `Closed`，其余（`Busy`、session 级关闭、`PeerDead`）归 `Busy` | `Rejected(Reject)` |
+| 收敛扇出，任一候选接纳 | 成功 | `Ok(())` |
+| 收敛扇出，全部 `NoRoute`，或单进程没有候选 | 确定不在线 | `Rejected(NoRoute)` |
+| 收敛扇出，`TooLarge` | 帧超限 | `Rejected(TooLarge)` |
+| 收敛扇出，有 `Busy`、`Overloaded`、`PeerDead`，或 session 级关闭，且没有成功 | 确定没送达 | `Rejected(Busy)`；handle 已关闭时 `Rejected(Closed)` |
+| 收敛扇出，等 ack 1 秒超时或断连，且没有成功 | 帧可能已经送达 owner | `Unconfirmed` |
+
+`Unconfirmed` 的调用方不能自动重发。facade 把它映射成 `PushError::Unconfirmed`，code `push_unconfirmed`。
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
 
-`#[dispatch]` 的应答在 handler 返回 `AppErr` 时按 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>)` 五元组编码，反序列化拒绝非法 status 与保留的 detail 键（`error`、`message`）。这个形状与只带 status 和 message 的旧形状不兼容，滚动升级须整批替换。
+`#[dispatch]` 的应答在 handler 返回 `AppErr` 时按 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>, fields Vec<(String, String)>)` 六元组编码，反序列化拒绝非法 status 与保留的 detail 键（`error`、`message`、`fields`）。这个形状与旧形状不兼容，滚动升级须整批替换。全部 dispatch 函数共用一个 kind（`DISPATCH_KIND = KIND_RESERVED + 1`），请求帧头带 8 字节 little-endian 的 64 位键区分函数。
 
 ### wire 形状表
 
@@ -112,7 +126,13 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 9 的指纹是 `2affdfff244e16eed449f5c6f6e0ceb020f3379fd978725775939fdc1423ac50`，gossip header 的版本字节同步为 `0x09`。
+
+### trace context
+
+帧的定长 header 是 42 字节：`flags u8`、`reserved u8`、`kind u16`、`id u128`、`corr u128`、`dest_ty u16`、`dest_len u16`、`metadata_len u16`。flags 的 bit 0-2 是帧类型，bit 3 是 `FLAG_WANT_ACK`，bit 4 是 `FLAG_HAS_TRACE`（值 16）。`FLAG_HAS_TRACE` 置位时，25 字节 trace（16 字节 trace id、8 字节 span id、1 字节 flags，`TRACE_LEN = 25`）紧跟定长 header，在 destination 之前，之后才是 metadata 与 payload。该 flag 只允许出现在 Tell 与 Ask 上，出现在其他类型上返回 `BadFlags`；trace 不足 25 字节返回 `Truncated`；`MAX_FRAME_REST` 相应多 25 字节。没有新增 kind，`KIND_RESERVED` 不变。
+
+`FabricHandle::traced(trace)` 返回 `Traced`，它的 `tell`、`tell_tagged`、`tell_segmented`、`tell_topic_with`、`tell_acked`、`ask`、`ask_segmented` 与 `push_user` 语义与 `FabricHandle` 上的同名方法相同，只是帧上带 trace；接收端从 `Envelope::trace: Option<[u8; 25]>` 读出。Fabric 不解释这 25 字节，W3C 与 OTel 类型的转换在 facade 的 `otel` 构建里完成。
 
 ### 能力校验
 
@@ -132,7 +152,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### 已保留、未启用
 
-下列 kind 已在 `types/mod.rs` 分配编号并进入 `kind_policy` 校验，产品代码没有生产者。保留接收 route 的例外在条目中注明，其余 kind 在 facade mailbox 中返回 `NoRoute`：
+下列 kind 已在 `crates/fabric/src/types/mod.rs` 分配编号并进入 `kind_policy` 校验，产品代码没有生产者。保留接收 route 的例外在条目中注明，其余 kind 在 facade mailbox 中返回 `NoRoute`：
 
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
@@ -212,7 +232,7 @@ fail-closed 用**当前**活节点数并带 30 秒 grace：`quorum <= 当前活�
 
 本机 mailbox、每条 session、inbound/outbound queue、ask/ack table、Reply lane、reader、consumer、writer 与重连 task 都由 `FabricKernel` 持有。正常退出、Plugin 启动失败 rollback 和 `Running` Drop 都遵守 `PluginManager -> FabricKernel` 的释放顺序。Plugin drain/shutdown 共用 12 秒 deadline，Fabric final shutdown 使用随后独立的 3 秒 deadline。Fabric final shutdown 开始时 plugin 已全部停止：入站关闭，新到的 ask 回 `Reject::Closed`；排在 session 执行额度后面、尚未开始的远端 ask 同样立即回 `Reject::Closed`，拒绝帧在 deadline 窗口内写出，对端按 never-delivered 结算并可改投；已取得 session 额度、还在等全局执行额度的远端 ask 取得额度后先复核 session 是否已拒收，已拒收就回 `Reject::Closed`；本机 mailbox 里尚未取得执行额度的 ask 在停机开始后回 `AskErr::Closed`，Fabric 关闭时仍排队的也一样，不在 plugin 停止后执行；只有已在执行的 handler 在 deadline 内等完，超出 deadline 被强制关闭时它们的调用方才得到 `Interrupted`。
 
-wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所有权，queue budget 按完整 wire bytes 计量，fan-out 不为每个 peer 深复制 payload。writer 在写出时把一个批次拷贝进该 session 的连续缓冲，逐条 record 加密后一次写出，这是加密带来的唯一一次拷贝。reader 只有在 length-prefix、完整 frame 和 codec 都通过后才交付 `Envelope`；EOF 半帧或非法 frame 会拆除 session，不把半条消息交给 handler。
+wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所有权，queue budget 按完整 wire bytes 计量，fan-out 不为每个 peer 深复制 payload。writer 在写出时把一个批次拷贝进该 session 的连续缓冲，逐条 record 加密后一次写出，这是写侧加密带来的唯一一次拷贝。读侧在明文缓冲为空时，把 record 从密文缓冲 `split_to` 切出后原地解密，直接作为明文使用，不再拷贝；明文缓冲里还有半帧时才追加拷贝一次。读缓冲每次至少预留 `LEN_PREFIX + MAX_RECORD_PLAIN + TAG_LEN`（65537 字节）。代价是零拷贝切出的小帧让整块分配一直存活到 handler 释放该帧，进程 RSS 由 bench-gate 观察。解密失败的 record 不推进 nonce。reader 只有在 length-prefix、完整 frame 和 codec 都通过后才交付 `Envelope`；EOF 半帧或非法 frame 会拆除 session，不把半条消息交给 handler。
 
 全部路径都有条数与 byte budget。credit、count slot 和 byte permit 在 admission 时一起保留，并由 queued 或 in-flight owner 持有到完成或 drop。成功接纳、mailbox Ack 和业务 handler 完成是三种不同证据；任何一个都不提供 crash durability。session 关闭时接收端取尽 inbound queue：对端先发 Departing 再断开时，排队的 Tell（包括已回 Ack 的）照常路由；其余关闭原因下的 Tell 与全部排队 Ask 不再执行，每帧计入 `kxed_fabric_inbound_drop_total{reason="session_closed"}`，不会无声消失。`ask` 与 `tell_acked` 的 `Interrupted` 表示帧已交给传输层但应答未到达，对端 handler 可能已经执行，调用方只能按业务幂等性决定是否重试。
 
@@ -290,6 +310,10 @@ Fabric 自有 task 的失败不可恢复：service 在停机前退出（membersh
 | Aeron | 高吞吐 transport | 运行和运维模型不符合普通 backend 单二进制部署 |
 
 因此 kxed 复用 tokio、bytes、flume、chitchat、blake3、snow、ring 和 curve25519-dalek，自持有 `Envelope`、`Dest`、frame codec、信用、AckBatch、ask table、session 调度、放置内核和生命周期。
+
+chitchat 0.13.0 用的是仓库内 [`third_party/chitchat`](../third_party/README.md) 的补丁副本：以多字节 UTF-8 字符开头的 gossip key 不再越界 panic。副本带 `#![forbid(unsafe_code)]`，并导出 `doc(hidden)` 常量 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-fabric` 在编译期引用它：应用根 `Cargo.toml` 的 `[patch.crates-io]` 漏掉 chitchat 时编译失败，不会静默用上游原版。
+
+hostname seed 由 Fabric 自己的 seed 循环解析。每个 hostname seed 至多一个在途系统 resolver 线程，单轮限时 5 秒，超时计入 `kxed_fabric_seed_resolve_failed_total`；超时的 lookup future 留到下一轮继续 poll，不新起线程，挂起的 resolver 因此不会按轮数累积线程。
 
 ## 安全与可观测性
 
