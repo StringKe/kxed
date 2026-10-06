@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.27@sha256:4edf897a3ffa55b89f906fc8cc78afdb3f1834cc9c7083565e611a8a7d5fe99e
 FROM rust:1.98.1-bookworm@sha256:93ce27a88655056a51dbdd8f5f2d7ddc071c7b0070fb288a37b5a285fc83971e AS builder
 
 # kxed_build_info 的 revision label 在编译期读取 KXED_BUILD_REVISION，未传时为 unknown。
@@ -5,7 +6,12 @@ ARG KXED_REVISION=unknown
 ENV KXED_BUILD_REVISION=${KXED_REVISION}
 WORKDIR /src
 COPY . .
-RUN cargo build --locked --release -p kxed-example-full-backend
+# target 与 Cargo 下载缓存留在 BuildKit cache mount 里，不进镜像层，产物在同一步复制到 /out。
+RUN --mount=type=cache,target=/src/target,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
+    cargo build --locked --release -p kxed-example-full-backend \
+    && install -D -m 0755 target/release/kxed-full-backend /out/kxed-full-backend
 
 FROM debian:bookworm-slim@sha256:3783cc01769c7b2b1b83a5c5ad96c815348e28ed7da68e2e3687004faa906251
 
@@ -26,7 +32,7 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/kxed \
     && find /var/lib/apt/lists -mindepth 1 -delete
 
-COPY --from=builder /src/target/release/kxed-full-backend /usr/local/bin/kxed-full-backend
+COPY --from=builder /out/kxed-full-backend /usr/local/bin/kxed-full-backend
 COPY examples/full-backend/config /etc/kxed
 
 WORKDIR /var/lib/kxed
@@ -39,8 +45,8 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED__SERVER__PUBLIC__ENABLED=true \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
     KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090 \
-    KXED__SERVER__TCP__BIND=0.0.0.0:9443 \
-    KXED__SERVER__UDP__BIND=0.0.0.0:9444 \
+    KXED__SERVER__TCP__LISTENERS__MAIN__BIND=0.0.0.0:9443 \
+    KXED__SERVER__UDP__LISTENERS__MAIN__BIND=0.0.0.0:9444 \
     KXED__TASKS__EXECUTION__ENABLED=true \
     KXED__TASKS__SCHEDULING__ENABLED=true
 

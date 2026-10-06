@@ -84,8 +84,8 @@ fn runtime_config() -> RuntimeConfig {
         for (key, value) in [
             ("tasks.storage.url", "sqlite::memory:"),
             ("server.http.bind", "127.0.0.1:0"),
-            ("server.tcp.bind", "127.0.0.1:0"),
-            ("server.udp.bind", "127.0.0.1:0"),
+            ("server.tcp.listeners.main.bind", "127.0.0.1:0"),
+            ("server.udp.listeners.main.bind", "127.0.0.1:0"),
             ("fabric.cluster.bind", "127.0.0.1:0"),
             ("fabric.gossip.bind", "127.0.0.1:0"),
         ] {
@@ -263,7 +263,7 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
 #[test]
 fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
     run(|running| async move {
-        let mut tcp = running.tcp("game").await.unwrap().into_stream();
+        let mut tcp = running.tcp("main").await.unwrap().into_stream();
         write_frame(&mut tcp, b"mallory").await;
         write_frame(&mut tcp, b"ready").await;
         assert_eq!(read_frame(&mut tcp).await, b"ready");

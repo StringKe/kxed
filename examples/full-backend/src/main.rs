@@ -95,8 +95,8 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
             TaskOptions::new(64)?,
         )
         .ws("/ws", websocket)
-        .tcp("game", TcpService::new(tcp))
-        .udp("game", UdpService::new(udp))
+        .tcp("main", TcpService::new(tcp))
+        .udp("main", UdpService::new(udp))
         .metrics_renderer(|| {
             format!(
                 "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n# TYPE full_backend_log_dropped_lines_total counter\nfull_backend_log_dropped_lines_total {}\n",
