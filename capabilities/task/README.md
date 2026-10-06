@@ -9,10 +9,10 @@
 facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 安装持久执行，SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。`TaskService::new` 和未安装存储的独立 TaskPlugin 提供显式内存执行。
 
 ```toml
-kxed-task = "0.1"
+kxed-task = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
 
 ## 声明与提交
 

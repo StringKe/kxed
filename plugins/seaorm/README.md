@@ -4,11 +4,11 @@
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["postgres"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", default-features = false, features = ["postgres"] }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。driver feature 在编译期引用 `sqlx-core` 补丁副本的标记，漏掉补丁表时编译失败；不带任何 driver feature 时同样编译失败。
 
 数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `with-rust_decimal` 或 `with-time`，facade 对应 `seaorm-rust_decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。
 

@@ -8,15 +8,16 @@
 | --- | --- | --- |
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
-| [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄：`new()` 是 Moka 有界本地 cache，`cache-redis` 下 `redis()` 经 Redis 全集群共享 |
-| [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查 |
+| [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
+| [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接，供各 plugin 的 `backend = "auto"` 判定 |
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
-| [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security-redis` 把限流计数放进 Redis 全集群共用 |
-| [kxed-plugin-session](session/README.md) | `session`、`session-redis` | Tower Sessions 与 cookie |
-| [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell` | 页面 HTTP/WebSocket、身份、mesh 和资产路由 |
+| [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
+| [kxed-plugin-session](session/README.md) | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | Tower Sessions 与 cookie；`session.backend` 选择进程内或 Redis，`SqlSessionStore` 存进应用数据库 |
+| [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端模板，`templates.dir` 目录加载 |
+| [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-object-store` | 页面 HTTP/WebSocket、身份、mesh、i18n 与资产路由；`livecell-object-store` 提供 S3 兼容的上传存储 |
 
-`authz` 隐含 `auth`，`session-redis`、`security-redis` 与 `cache-redis` 隐含 `redis`，`cache-redis` 另隐含 `cache`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
+`authz` 隐含 `auth`，`session-redis`、`security-redis` 与 `cache-redis` 隐含 `redis`，`cache-redis` 另隐含 `cache`，`auth-session` 与 `livecell-fly` 隐含 `session`。`cluster-backends` 一次编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
 
 部分 feature 会带进密码学后端，构建环境与供应链审计要按它准备：
 

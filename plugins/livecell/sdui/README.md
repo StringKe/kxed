@@ -6,10 +6,10 @@
 
 ```toml
 [dependencies]
-kxed-livecell-sdui = "0.1"
+kxed-livecell-sdui = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。
 
 在 kxed 应用中启用 `livecell-sdui`，从 `kxed::plugins::livecell::sdui` 导入相同类型。
 

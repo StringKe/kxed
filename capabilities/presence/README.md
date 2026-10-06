@@ -6,10 +6,10 @@ topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 a
 
 ```toml
 [dependencies]
-kxed-presence = "0.1"
+kxed-presence = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
 
 它直接依赖 `kxed-core` Plugin SPI 和 `kxed-fabric`，不要求 `kxed` facade。应用可以替换上层 transport，同时保留这套 presence 合同。
 

@@ -4,13 +4,35 @@
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-session = { git = "https://github.com/StringKe/kxed.git", features = ["storage-sqlite"] }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
 
-`memory-store` 是默认 feature，`SessionPlugin::new()` 使用带自动 record expiry 的 `MokaStore`。`SessionPlugin::with_backend(backend)` 接受任何 `SessionBackend`，不额外要求 `Clone`；plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。使用 Redis 时启用 `redis` feature，注册 `kxed-plugin-redis::RedisPlugin` 后使用 `SessionPlugin::redis()`，`RedisStore` 复用已建立的官方 Redis pool。
+后端有三种入口：
+
+| 入口 | 后端 | feature |
+|---|---|---|
+| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
+| `SessionPlugin::sql(store)` | `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
+| `SessionPlugin::with_backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
+
+`sql` 与 `with_backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+
+`SqlSessionStore` 由应用建表与构造：
+
+```rust
+use kxed_plugin_session::{SessionPlugin, SqlSessionStore};
+
+async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin, Box<dyn std::error::Error>> {
+    SqlSessionStore::migrate(&database).await?;
+    let store = SqlSessionStore::new(database).await?;
+    Ok(SessionPlugin::sql(store))
+}
+```
+
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真），集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
 
 `SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。
 
@@ -38,7 +60,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
-| `session.allow_process_local_in_cluster` | `false` | `true` 承认 N>1 下每进程一份 session：集群中启动不再失败，运行期加入也不 warn、不置 gauge |
+| `session.backend` | `auto` | `auto`、`memory` 或 `redis`，只对 `SessionPlugin::new()` 生效；`sql` 与 `with_backend` 要求保持 `auto` |
 
 时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 
@@ -62,7 +84,7 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 `Session::cycle_id` 在新 id 创建之前就删除旧 id，新 id 的 create 随后失败时 session 既没有可下发的新 id，旧 id 也已不存在。需要旧 id 撑到新 id 落盘的调用方改用 `cycle_id_keep_old(&session)`：它同样换新 id，但旧 id 不删除并作为返回值交回，调用方在 `save` 成功、依赖旧 id 的数据迁移完成后再调用 `SessionStoreHandle::delete(old)`。`save` 失败时旧 id 与其数据原样保留，handler 据此返回 5xx 时不下发 cookie，浏览器继续使用旧 cookie；handler 吞掉错误并返回成功时，Tower Sessions 会在响应阶段创建新 id，未迁移的数据随旧 id 失效。`kxed-plugin-auth` 的登录、`cycle_session` 与换租户都按这个顺序轮换。
 
-`RedisStore` 的 key 是 `kxed:session:<id>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
+`RedisStore` 的 key 是 `kxed:session:<id>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。create 只发一次 `SET NX`，不让 fred 在重连后重发：已写入但回复丢失的命令重发会得到 nil，调用方按 id 冲突换 id 重写，前一条就成了无人引用的记录。断连时 create 按后端不可用返回 503。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
 
 ## 已登录与匿名 record
 
@@ -70,7 +92,7 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
 
-`SessionPlugin::new()` 的 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
+进程内后端 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
 
 ## Metrics
 
@@ -78,22 +100,22 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 
 | 指标 | 计入条件 | 不计入与读取方式 |
 | --- | --- | --- |
-| `kxed_session_evicted_total` | `SessionPlugin::new()` 的 `MokaStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::evicted()` |
+| `kxed_session_evicted_total` | 进程内 `MokaStore` 已登录池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::evicted()` |
 | `kxed_session_anonymous_evicted_total` | 同一 `MokaStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::anonymous_evicted()` |
 | `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
 | `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
 
-Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。`SessionPlugin::with_backend()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这两个计数保持 0。
+Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。
 
-SessionPlugin 不探测 backend，也不改 readiness：`SessionPlugin::redis()` 的连接由 RedisPlugin 的 readiness 覆盖，`with_backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
+SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由 RedisPlugin 的 readiness 覆盖，SQL 与 `with_backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
 
 ## N>1 下的进程内 store
 
-Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_backend()` 是 `CallerDefined`，框架只判定 `ProcessLocal`。
+Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MokaStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`with_backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
 
-| 时机 | `ProcessLocal` 且 `session.allow_process_local_in_cluster = false` 时 |
+| 时机 | `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `session` 时 |
 | --- | --- |
-| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `SessionPlugin::redis()`、共享 `with_backend` 与该开关 |
+| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `redis.url` 与 `fabric.allow_process_local`；`sql` 传入内存 SQLite 时在 build 失败 |
 | start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_session_store_degraded` 变为 1 |
 
 运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
@@ -102,7 +124,7 @@ Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`Se
 
 ## Ownership 与 lifecycle
 
-Session plugin 不创建脱离 framework 的后台 task。成功 startup 后，HTTP pipeline 共同拥有 store；startup 失败会直接丢弃尚未发布的 transform 与 store。composition host 必须按 core lifecycle 合同先停止 HTTP admission 并释放 route graph，再关闭 PluginManager。Redis connection task 与 pool 的 health、drain 和 shutdown 由 `RedisPlugin` 负责，capability dependency 负责 hook 排序。
+Session plugin 不创建脱离 framework 的后台 task。成功 startup 后，HTTP pipeline 共同拥有 store；startup 失败会直接丢弃尚未发布的 transform 与 store。composition host 必须按 core lifecycle 合同先停止 HTTP admission 并释放 route graph，再关闭 PluginManager。Redis connection task 与 pool 的 health、drain 和 shutdown 由 `RedisPlugin` 负责，`after::<RedisPlugin>()` 负责 hook 排序。
 
 handler 直接使用 Tower Sessions extractor 与 API：
 
@@ -116,6 +138,6 @@ async fn handler(session: Session) -> Result<String, tower_sessions::session::Er
 }
 ```
 
-Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。
+Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。SQL store 的真实库用例读 `KXED_SESSION_TEST_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
 
 API 文档：https://docs.rs/kxed-plugin-session

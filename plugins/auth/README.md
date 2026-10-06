@@ -4,11 +4,11 @@
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-auth = { git = "https://github.com/StringKe/kxed.git", features = ["session", "storage-postgres"] }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。`storage-sqlite`、`storage-postgres` 与 `storage-mysql` 打开 `kxed-plugin-seaorm` 的同名 driver feature，并在编译期引用 `sqlx-core` 补丁副本的标记，漏掉补丁表时编译失败。
 
 `AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。`kxed::plugins::auth` 是同一 package 的 re-export。
 

@@ -4,20 +4,16 @@
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-plugin-redis = { version = "0.1", features = ["rustls-ring"] }
-```
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-redis = { git = "https://github.com/StringKe/kxed.git", features = ["rustls-ring"] }
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
-
-本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上同一行，否则拿到的是 crates.io 原版 Fred，上面三条保证不成立：
-
-```toml
 [patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
 fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-同时用到 SQL 存储或 SeaORM 的应用还要加 `sqlx-core` 一行，完整片段与原因见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖。本 plugin 依赖的 Fred 带有 kxed 仓库 [`third_party/`](../../third_party/README.md) 里的补丁：调用方已放弃的命令在断线重连后不再写出，command channel 满时不再泄漏排队计数，cluster 的 `ASK` 重定向把命令发往目标节点而不是退回源节点。Cargo 只读取根 workspace 的 `[patch.crates-io]`，下游应用要在自己的根 `Cargo.toml` 写上上面的补丁表。补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，本 plugin 无条件引用它：漏掉 `fred` 一行时编译失败，不会静默拿到 crates.io 原版。三项补丁的原因见[仓库 README 的依赖补丁](../../README.md#依赖补丁)。
 
 可选 features 包含 `rustls`、`rustls-ring`、`sentinel`、`replicas` 和 `unix-sockets`。`replicas` 同时解锁 Fred 的 `Pool::replicas()` 读入口与 `redis.replica.*` 读偏好配置。`rediss` 与 `valkeys` scheme 在没有编译 TLS feature 时配置校验失败，错误写出需要开启的 feature（facade `redis-rustls` 或 `redis-rustls-ring`），不能退化为明文连接；`redis+unix` 与 `valkey+unix` 缺 `unix-sockets` 时同样写出 facade feature `redis-unix-sockets`。应用可直接注册 `RedisPlugin`，`kxed::plugins::redis` 只是便利 re-export。
 
@@ -33,7 +29,7 @@ Task 的 Redis 存储只接受 standalone 实例，见 [Redis/Valkey Task 存储
 
 | key | default | contract |
 |---|---:|---|
-| `redis.url` | `""` | 启用 plugin 时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
+| `redis.url` | `""` | 空串表示不使用 Redis：start 与 ready 直接返回，不连接也不提供 `RedisPool`，Session、Cache 与限流的 `backend = "auto"` 据此落到进程内实现（`RedisConfig::is_configured()` 读这个判断）。非空时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
 | `redis.pool_size` | `8` | `1..=256` |
 | `redis.startup_timeout` | `10s` | `1ms`..=`5m`，覆盖 TLS 根证书加载、connect 与握手 |
 | `redis.connection_timeout` | `5s` | `1ms`..=`5m` |

@@ -4,12 +4,12 @@
 
 ```toml
 [dependencies]
-kxed-core = "0.1"
-kxed-plugin-seaorm = "0.1"
-kxed-plugin-search = "0.1"
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", features = ["postgres"] }
+kxed-plugin-search = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
 
 应用在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，也可以启用 `kxed` 的 `search` feature 后使用 `kxed::plugins::search`。plugin start 发布 `Search` state，handler 从 `AppState` 取得 `Arc<Search>`。
 
@@ -75,7 +75,7 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
-`MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。确实需要每个进程各有一份索引时设置 `search.allow_process_local_in_cluster = true`，start 不再失败，也不写告警。
+`MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。确实需要每个进程各有一份索引时在 `fabric.allow_process_local` 里列出 `search`（`KXED__FABRIC__ALLOW_PROCESS_LOCAL=search`），start 不再失败，也不写告警。
 
 ## 接入
 
@@ -120,7 +120,6 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 | key | default | contract |
 |---|---:|---|
 | `search.engine` | `database` | `database`、`memory`，或已编译的 `elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense` |
-| `search.allow_process_local_in_cluster` | `false` | 只对 `engine = memory` 生效；为 `true` 时 N>1 不拒绝启动，也不写降级告警 |
 | `search.default_limit` | `20` | `1..=max_limit` |
 | `search.max_limit` | `1000` | `1..=1000` |
 | `search.postgres_text_search_config` | `simple` | 1 到 63 字节的 `[a-z0-9_.]` |

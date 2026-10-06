@@ -5,10 +5,10 @@
 typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就丢弃对应投递；best-effort 指只尝试接纳，不重试、不落盘，不保证所有订阅者收到通知。subscriber queue 满时只丢弃并计数，`emit` 的 `Ok` 不证明本机或远端送达。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列；Event 历史与离线补收不做，取舍见 [SPEC 第 1.1 节](../../docs/SPEC.md#11-能力边界)。
 
 ```toml
-kxed-event = "0.1"
+kxed-event = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-这是发布到 crates.io 之后的写法；发布前改用 git 依赖，见[仓库 README 快速开始](../../README.md#快速开始)。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，并照抄[仓库 README 快速开始](../../README.md#快速开始)的 `[patch.crates-io]`。
 
 ## 独立组装
 
