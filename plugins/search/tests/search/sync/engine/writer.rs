@@ -2,6 +2,15 @@ use super::{lock, BatchFault, FaultEngine, KeyFault, Write};
 use kxed_plugin_search::{IndexOp, IndexSchema, IndexWriter, OpOutcome, SearchError};
 use serde_json::Value;
 
+/// 卡住的写入 future 被丢弃时计数。
+struct Abandoned<'a>(&'a FaultEngine);
+
+impl Drop for Abandoned<'_> {
+    fn drop(&mut self) {
+        lock(&self.0.inner.hangs).1 += 1;
+    }
+}
+
 impl IndexWriter for FaultEngine {
     async fn ensure_index(&self, schema: &IndexSchema) -> Result<(), SearchError> {
         self.hold(&self.inner.ensure_hold).await?;
@@ -40,7 +49,11 @@ impl IndexWriter for FaultEngine {
         let fault = lock(&self.inner.batch_faults).pop_front();
         match fault {
             Some(BatchFault::Unavailable) => return Err(SearchError::Unavailable),
-            Some(BatchFault::Hang) => std::future::pending::<()>().await,
+            Some(BatchFault::Hang) => {
+                lock(&self.inner.hangs).0 += 1;
+                let _abandoned = Abandoned(self);
+                std::future::pending::<()>().await
+            }
             Some(BatchFault::Pause | BatchFault::PauseUnavailable) => {
                 self.inner.entered.notify_one();
                 self.inner.resume.notified().await;

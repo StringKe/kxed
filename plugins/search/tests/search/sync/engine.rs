@@ -68,6 +68,8 @@ struct Inner {
     drop_hold: Mutex<Option<Hold>>,
     unversioned: Mutex<bool>,
     arrivals: Mutex<u64>,
+    /// 进入 `BatchFault::Hang` 的写入数与其中已被调用方丢弃的数。
+    hangs: Mutex<(usize, usize)>,
     entered: Notify,
     resume: Notify,
 }
@@ -187,6 +189,16 @@ impl FaultEngine {
 
     pub fn drops(&self) -> Vec<String> {
         lock(&self.inner.drops).clone()
+    }
+
+    /// 已经卡在引擎里的写入个数。
+    pub fn entered_hangs(&self) -> usize {
+        lock(&self.inner.hangs).0
+    }
+
+    /// 卡住的写入里已被调用方丢弃（本轮截止、停止或取消）的个数。
+    pub fn abandoned_hangs(&self) -> usize {
+        lock(&self.inner.hangs).1
     }
 
     pub fn batch_sizes(&self) -> Vec<usize> {

@@ -1,6 +1,7 @@
 //! Meilisearch 管理类 task 的失败分类：机器类错误整批 `Unavailable`，其余只带错误码，不带引擎回包原文。
 //! 用本地 stub 回包，不需要真实服务。
 
+use crate::support::until;
 use axum::extract::State;
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -123,22 +124,24 @@ async fn a_dropped_write_cancels_its_queued_task() {
         version: 1,
         document: json!({"title": "a"}),
     }];
-    let dropped = tokio::time::timeout(
-        Duration::from_millis(150),
-        engine.upsert_batch("docs", upsert),
+    let logged = |entry: &'static str| {
+        let log = log.clone();
+        move || {
+            log.lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.starts_with(entry))
+        }
+    };
+    tokio::select! {
+        _ = engine.upsert_batch("docs", upsert) => panic!("the task never finishes"),
+        () = until("the task to be queued", logged("POST /indexes/docs/documents?")) => {}
+    }
+    until(
+        "the queued task to be cancelled",
+        logged("POST /tasks/cancel?uids=7"),
     )
     .await;
-    assert!(dropped.is_err(), "the task never finishes");
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while !log
-        .lock()
-        .unwrap()
-        .iter()
-        .any(|line| line == "POST /tasks/cancel?uids=7")
-    {
-        assert!(Instant::now() < deadline, "{:?}", log.lock().unwrap());
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
     let log = log.lock().unwrap().clone();
     let posts = log
         .iter()
@@ -176,9 +179,6 @@ async fn a_cancel_dropped_in_flight_is_sent_again() {
     let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
         .unwrap()
         .with_task_timeout(Duration::from_millis(100));
-    let write = engine.upsert("docs", "1", 1, json!({"title": "a"}));
-    let dropped = tokio::time::timeout(Duration::from_millis(400), write).await;
-    assert!(dropped.is_err(), "the cancel request is still in flight");
     let cancels = || {
         log.lock()
             .unwrap()
@@ -186,12 +186,14 @@ async fn a_cancel_dropped_in_flight_is_sent_again() {
             .filter(|line| *line == "POST /tasks/cancel?uids=7")
             .count()
     };
-    assert_eq!(cancels(), 1);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    while cancels() < 2 {
-        assert!(Instant::now() < deadline, "{:?}", log.lock().unwrap());
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    // 取消请求到达 stub 时丢弃写入：stub 500ms 后才应答，此刻取消必然仍在途。
+    tokio::select! {
+        _ = engine.upsert("docs", "1", 1, json!({"title": "a"})) => {
+            panic!("the cancel request is still in flight")
+        }
+        () = until("the cancel request to arrive", || cancels() == 1) => {}
     }
+    until("the cancel to be sent again", || cancels() >= 2).await;
 }
 
 /// 新增 task 用掉大半期限后删除 task 卡住：两类 task 共用一个 `task_timeout`，整次写入不按 task 个数叠加期限。
