@@ -33,8 +33,7 @@ async fn start(engine: Engine) -> (FakeClockDatabase, DatabaseFixture, SqlTaskSt
 /// 跳变经存储时钟可见之后才断言，偏移文件的写入与服务器读取之间没有顺序保证。
 async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_seconds: i64) {
     let before = store.clock().await.unwrap();
-    server.jump_to(offset_seconds);
-    let moved = offset_seconds * 1_000 / 2;
+    let moved = server.jump_to(offset_seconds) * 1_000 / 2;
     until_async(async || {
         let now = store.clock().await.unwrap();
         if moved > 0 {

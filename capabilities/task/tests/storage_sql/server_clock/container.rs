@@ -1,4 +1,5 @@
 use std::process::Command;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 #[derive(Clone, Copy)]
@@ -49,6 +50,7 @@ impl Engine {
 pub struct FakeClockDatabase {
     name: String,
     pub url: String,
+    offset: AtomicI64,
 }
 
 impl FakeClockDatabase {
@@ -64,6 +66,7 @@ impl FakeClockDatabase {
         let mut server = Self {
             url: String::new(),
             name,
+            offset: AtomicI64::new(0),
         };
         let port = docker(&["port", &server.name, engine.port()]);
         let address = port.lines().next().expect("published port").trim();
@@ -91,10 +94,11 @@ impl FakeClockDatabase {
             .unwrap_or_else(|_| panic!("{} never accepted connections", self.name));
     }
 
-    /// 偏移只接受带符号的纯秒数，写成 `+400s` 时 libfaketime 报 invalid time offset。
-    pub fn jump_to(&self, offset_seconds: i64) {
+    /// 偏移是相对真实墙钟的绝对值，返回相对上一次偏移的跳变秒数；只接受带符号的纯秒数，写成 `+400s` 时 libfaketime 报 invalid time offset。
+    pub fn jump_to(&self, offset_seconds: i64) -> i64 {
         let line = format!("echo {offset_seconds:+} > /var/lib/faketime/offset");
         docker(&["exec", &self.name, "sh", "-c", &line]);
+        offset_seconds - self.offset.swap(offset_seconds, Ordering::AcqRel)
     }
 }
 
