@@ -39,6 +39,7 @@ fn audit(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Audited::IDENTITY,
+        explicit: false,
         source: Audited::IDENTITY,
         kind: Audited::KIND,
         version: Audited::VERSION,

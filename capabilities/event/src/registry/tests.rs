@@ -11,6 +11,7 @@ fn call(_bytes: Bytes, _ctx: &AppCtx) -> OnFut<'_> {
 fn codec(identity: &'static str, kind: &'static str, version: u32) -> EventCodecReg {
     EventCodecReg {
         identity,
+        explicit: true,
         source: identity,
         kind,
         version,

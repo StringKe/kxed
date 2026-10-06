@@ -12,7 +12,7 @@ mod tests;
 
 pub use addr_file::AddrFile;
 pub use builder::App;
-pub use config_check::{ConfigReport, CONFIG_CHECK_VARIABLE};
+pub use config_check::{ConfigReport, DeclaredIdentity, IdentityKind, CONFIG_CHECK_VARIABLE};
 pub(crate) use listeners::Listeners;
 pub use running::Running;
 pub use supervised::Supervised;

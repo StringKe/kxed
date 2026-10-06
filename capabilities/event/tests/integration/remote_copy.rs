@@ -32,6 +32,7 @@ fn remote_on(bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Remote::IDENTITY,
+        explicit: false,
         source: Remote::IDENTITY,
         kind: Remote::KIND,
         version: Remote::VERSION,

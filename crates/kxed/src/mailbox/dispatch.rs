@@ -31,6 +31,8 @@ pub const DISPATCH_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
 pub struct DispatchReg {
     pub key: u64,
     pub name: &'static str,
+    /// identity 由 `identity = ".."` 显式写出；为 false 时随 crate 名与函数名变化。
+    pub explicit: bool,
     /// 声明所在的 `module_path!()::function`，只用于冲突诊断。
     pub source: &'static str,
     pub version: u32,

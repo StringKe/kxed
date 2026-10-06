@@ -20,6 +20,8 @@ pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 #[doc(hidden)]
 pub struct EventCodecReg {
     pub identity: &'static str,
+    /// identity 由 `identity = ".."` 显式写出；为 false 时随 crate 名与类型名变化。
+    pub explicit: bool,
     /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
     pub source: &'static str,
     pub kind: &'static str,

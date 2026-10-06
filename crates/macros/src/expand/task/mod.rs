@@ -80,6 +80,7 @@ fn render(
     );
     let version = arguments.version.unwrap_or(1);
     let identity = default_identity(arguments.identity.as_ref(), name);
+    let explicit = arguments.identity.is_some();
     let source = declaration_source(name);
     let aliases = arguments.aliases.unwrap_or_default();
     let dead_letter = arguments.dead_letter.map(|()| {
@@ -163,6 +164,7 @@ fn render(
             #task::TaskDeclaration {
                 key: <#name as #task::TaskSpec>::KEY,
                 identity: <#name as #task::TaskSpec>::IDENTITY,
+                explicit: #explicit,
                 aliases: <#name as #task::TaskSpec>::ALIASES,
                 source: #source,
                 version: <#name as #task::TaskSpec>::VERSION,

@@ -64,10 +64,10 @@ fn on_only_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg { identity: Mixed::IDENTITY, source: Mixed::IDENTITY, kind: Mixed::KIND, version: Mixed::VERSION, codec: kxed_event::__event_codec(Mixed::IDENTITY), json: mixed_json }
+    EventCodecReg { identity: Mixed::IDENTITY, explicit: false, source: Mixed::IDENTITY, kind: Mixed::KIND, version: Mixed::VERSION, codec: kxed_event::__event_codec(Mixed::IDENTITY), json: mixed_json }
 }
 kxed_event::__inventory::submit! {
-    EventCodecReg { identity: OnlyOnce::IDENTITY, source: OnlyOnce::IDENTITY, kind: OnlyOnce::KIND, version: OnlyOnce::VERSION, codec: kxed_event::__event_codec(OnlyOnce::IDENTITY), json: only_once_json }
+    EventCodecReg { identity: OnlyOnce::IDENTITY, explicit: false, source: OnlyOnce::IDENTITY, kind: OnlyOnce::KIND, version: OnlyOnce::VERSION, codec: kxed_event::__event_codec(OnlyOnce::IDENTITY), json: only_once_json }
 }
 kxed_event::__inventory::submit! {
     EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_each", delivery: OnDelivery::EachProcess, call: on_each }

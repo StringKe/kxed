@@ -32,6 +32,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let name = &sig.ident;
     let version = args.version;
     let identity = default_identity(args.identity.as_ref(), name);
+    let explicit = args.identity.is_some();
     let source = declaration_source(name);
     let shape = fingerprint(
         "dispatch",
@@ -133,6 +134,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             #private::DispatchReg {
                 key: #key_const,
                 name: #identity_const,
+                explicit: #explicit,
                 source: #source,
                 version: #version_const,
                 call: #reg_fn,

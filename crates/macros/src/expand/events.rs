@@ -37,6 +37,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
     let name = &input.ident;
     let version = args.version.unwrap_or(FIRST_VERSION);
     let identity = default_identity(args.identity.as_ref(), name);
+    let explicit = args.identity.is_some();
     let source = declaration_source(name);
     let kind = match &args.name {
         Some(kind) => quote!(#kind),
@@ -65,6 +66,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
         #event::__inventory::submit! {
             #event::EventCodecReg {
                 identity: <#name as #event::Event>::IDENTITY,
+                explicit: #explicit,
                 source: #source,
                 kind: <#name as #event::Event>::KIND,
                 version: <#name as #event::Event>::VERSION,

@@ -110,6 +110,7 @@ kxed_task::__inventory::submit! {
     kxed_task::TaskDeclaration {
         key: <DurableEventDelivery as TaskSpec>::KEY,
         identity: DURABLE_EVENT_IDENTITY,
+        explicit: true,
         aliases: &[],
         source: "kxed::assembly::durable_event::DurableEventDelivery",
         version: <DurableEventDelivery as TaskSpec>::VERSION,

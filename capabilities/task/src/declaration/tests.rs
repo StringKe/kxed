@@ -8,6 +8,7 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclarat
     TaskDeclaration {
         key,
         identity,
+        explicit: true,
         aliases: &[],
         source: identity,
         version: 1,

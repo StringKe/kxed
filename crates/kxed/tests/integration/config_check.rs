@@ -1,7 +1,7 @@
 //! `App::check_config` 与 `KXED_CONFIG_CHECK`：不启动任何 plugin 就一次列出全部配置错误。
 
 use kxed::prelude::*;
-use kxed::{ConfigLoader, RuntimeConfig, CONFIG_CHECK_VARIABLE};
+use kxed::{ConfigLoader, IdentityKind, RuntimeConfig, CONFIG_CHECK_VARIABLE};
 
 fn runtime_config(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
     let mut loader = ConfigLoader::testing()
@@ -69,6 +69,89 @@ fn the_same_cluster_id_yields_the_same_fingerprint() {
     };
     assert_eq!(fingerprint("blue"), fingerprint("blue"));
     assert_ne!(fingerprint("blue"), fingerprint("green"));
+}
+
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+struct ConfigCheckDerived;
+
+impl NormalTask for ConfigCheckDerived {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "config_check::Explicit", version = 2)]
+struct ConfigCheckExplicit;
+
+impl NormalTask for ConfigCheckExplicit {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "config_check::Renamed", aliases = ["config_check::Old", "config_check::Older"])]
+struct ConfigCheckRenamed;
+
+impl NormalTask for ConfigCheckRenamed {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn the_report_lists_declared_identities_and_whether_they_are_derived() {
+    let report = App::new()
+        .runtime_config(runtime_config(&[]))
+        .check_config();
+    let derived = concat!(env!("CARGO_CRATE_NAME"), "::ConfigCheckDerived");
+    let find = |identity: &str| {
+        report
+            .identities
+            .iter()
+            .find(|declared| declared.kind == IdentityKind::Task && declared.identity == identity)
+            .unwrap_or_else(|| panic!("{identity} is listed: {report}"))
+    };
+    assert!(!find(derived).explicit);
+    let explicit = find("config_check::Explicit");
+    assert!(explicit.explicit);
+    assert_eq!(explicit.version, 2);
+    assert_eq!(
+        find("config_check::Renamed").aliases,
+        ["config_check::Old", "config_check::Older"]
+    );
+    let keys: Vec<_> = report
+        .identities
+        .iter()
+        .map(|declared| (declared.kind, declared.identity))
+        .collect();
+    assert!(keys.is_sorted(), "{keys:?}");
+    let text = report.to_string();
+    for line in [
+        format!("identity: task {derived} v1 derived\n"),
+        "identity: task config_check::Explicit v2 explicit\n".to_owned(),
+        "identity: task config_check::Renamed v1 explicit aliases=config_check::Old,config_check::Older\n".to_owned(),
+    ] {
+        assert!(text.contains(&line), "{line:?} missing from {text}");
+    }
+}
+
+/// 配置有错误时 identity 仍然列出，新旧 binary 的对比不依赖目标环境的配置正确。
+#[test]
+fn identities_are_listed_even_when_configuration_fails() {
+    let report = App::new()
+        .runtime_config(runtime_config(&[(
+            "presence.max_owner_routes",
+            serde_json::json!(0),
+        )]))
+        .check_config();
+    assert!(!report.is_ok());
+    assert!(
+        report
+            .identities
+            .iter()
+            .any(|declared| declared.identity == "config_check::Explicit"),
+        "{report}"
+    );
 }
 
 /// 环境变量触发的检查在子进程里跑：它打印报告后直接结束进程，退出码就是结论。

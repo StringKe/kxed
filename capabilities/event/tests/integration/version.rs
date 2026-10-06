@@ -48,6 +48,7 @@ fn probe_on(bytes: Bytes, app: &kxed_core::AppCtx) -> OnFut<'_> {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Probe::IDENTITY,
+        explicit: false,
         source: Probe::IDENTITY,
         kind: Probe::KIND,
         version: Probe::VERSION,

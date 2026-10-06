@@ -214,7 +214,10 @@ pub mod testing;
 mod topic;
 
 pub use api::{AppErr, Result};
-pub use app::{AddrFile, App, ConfigReport, Running, Supervised, CONFIG_CHECK_VARIABLE};
+pub use app::{
+    AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, Running, Supervised,
+    CONFIG_CHECK_VARIABLE,
+};
 pub use assembly::{AppCtxDurableEvents, EmitDurableError};
 pub(crate) use connection::ConnCtx;
 pub(crate) use connection::{

@@ -10,6 +10,8 @@ pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
 pub struct TaskDeclaration {
     pub key: u64,
     pub identity: &'static str,
+    /// identity 由 `identity = ".."` 显式写出；为 false 时随 crate 名与类型名变化。
+    pub explicit: bool,
     /// 改名前的 identity；每个别名派生的键都指向这条声明。
     pub aliases: &'static [&'static str],
     /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。

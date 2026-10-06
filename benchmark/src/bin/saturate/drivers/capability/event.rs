@@ -49,7 +49,7 @@ fn stalled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
 macro_rules! subscriber {
     ($identity:expr, $call:expr) => {
         __inventory::submit! {
-            EventCodecReg { identity: $identity, source: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
+            EventCodecReg { identity: $identity, explicit: true, source: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
         }
         __inventory::submit! {
             EventOn { identity: $identity, version: VERSION, handler: $identity, delivery: OnDelivery::EachProcess, call: $call }

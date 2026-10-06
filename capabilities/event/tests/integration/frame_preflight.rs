@@ -47,6 +47,7 @@ fn exact_json(_: &[u8]) -> Result<Bytes, EventJsonError> {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: UnencodableEnvelope::IDENTITY,
+        explicit: false,
         source: UnencodableEnvelope::IDENTITY,
         kind: UnencodableEnvelope::KIND,
         version: UnencodableEnvelope::VERSION,
@@ -58,6 +59,7 @@ kxed_event::__inventory::submit! {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: ExactEnvelope::IDENTITY,
+        explicit: false,
         source: ExactEnvelope::IDENTITY,
         kind: ExactEnvelope::KIND,
         version: ExactEnvelope::VERSION,
