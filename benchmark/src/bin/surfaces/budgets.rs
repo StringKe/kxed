@@ -43,7 +43,7 @@ const S24: &[Budget] = &[
 /// 测量窗口内进程 CPU 除以完成数；S16 的客户端在同一进程，这个值含客户端收发帧的 CPU。
 pub(crate) const CPU_PER_OP: &str = "cpu_us_per_op";
 
-const S16_CPU_CEILING: f64 = 97.0;
+const S16_CPU_CEILING: f64 = 75.0;
 const S16_BYTES_CEILING: f64 = 359.0;
 
 const S16: &[Budget] = &[
@@ -204,6 +204,24 @@ mod tests {
         );
         let Verdict::Checked(failures) = check("S16", &larger, &linux) else {
             panic!("oversized replies fail on every host");
+        };
+        assert_eq!(failures.len(), 1);
+    }
+
+    #[test]
+    fn s16_cpu_ceiling_separates_the_regression_from_the_fix() {
+        let run = |cpu: f64| {
+            BTreeMap::from([
+                (super::CPU_PER_OP.to_string(), cpu),
+                ("morph_bytes_per_event".to_string(), 327.0),
+            ])
+        };
+        assert_eq!(
+            check("S16", &[run(62.0)], &reference()),
+            Verdict::Checked(Vec::new())
+        );
+        let Verdict::Checked(failures) = check("S16", &[run(86.6)], &reference()) else {
+            panic!("the calibration host judges CPU per event");
         };
         assert_eq!(failures.len(), 1);
     }
