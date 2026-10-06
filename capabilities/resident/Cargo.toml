@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Placement-owned long-lived Resident capability for kxed"
-documentation = "https://docs.rs/kxed-resident"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [dependencies]

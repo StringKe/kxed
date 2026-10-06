@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Connection presence and fan-out runtime for kxed"
-documentation = "https://docs.rs/kxed-presence"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [dependencies]

@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Framework kernel for kxed configuration, plugins, lifecycle, health, process capabilities, handler context, and WebSocket transport contract"
-documentation = "https://docs.rs/kxed-core"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Bounded local and multi-process transport runtime for kxed"
-documentation = "https://docs.rs/kxed-fabric"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

@@ -38,7 +38,7 @@ kxed 不是以下产品：
 | 业务表迁移 | 可选 feature 再导出：facade feature `seaorm-migration` 提供 `kxed::plugins::seaorm::sea_orm_migration` | 启动时在事务里执行 `Migrator::up`，多进程串行化方式见 [Fly 教程](FLY-GUIDE.md#7-登录账户与租户) |
 | 服务端模板 | 可选 feature 内置：facade feature `templates`，`kxed::plugins::templates`（MiniJinja 2.24） | `TemplatesPlugin` 从 `templates.dir` 加载模板，handler 经 `AppCtxTemplates::render_template` 渲染；编译期模板（askama）不需要框架集成，见 [templates README](../plugins/templates/README.md) |
 | i18n | 内置：Livecell 按 cookie、Viewer 偏好与 `Accept-Language` 协商 locale，SDUI 与 Fly 内置文案有 `en` 与 `zh-CN` 两份目录 | 应用文案写 FTL 目录交给 `LivecellPlugin::catalog`。剩余限制：不经 Fly 的 SDUI 事件期校验文案默认 `en`（`EventContext` 没有 locale），`NotificationTheme` 的关闭按钮文案不随 locale 变化，见 [`SDUI.md`](SDUI.md) |
-| 对象存储 | Livecell 上传内置：facade feature `livecell-object-store` 提供 S3 兼容的 `ObjectStoreUploads` 与 `S3UploadSettings` | 业务数据的对象存储由应用自己接客户端，见 [`LIVECELL.md`](LIVECELL.md) |
+| 对象存储 | 可选 feature 内置：facade feature `object-store` 提供 `ObjectStorePlugin`，按 `object_store.s3.*` 连接 S3 兼容存储，handler 经 `AppCtxObjectStore::object_stores()` 读写（第 3.2 节）；`livecell-object-store` 让 Livecell 上传复用同一连接 | 注册 `ObjectStorePlugin::new()`；Livecell 上传再加 `LivecellPlugin::object_store_uploads()`，见 [`LIVECELL.md`](LIVECELL.md) |
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
 | Task 与业务事务同提交 | SQL 存储下提供：`TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节） | 见第 7.11 节 |
@@ -257,12 +257,13 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 
 | Facade feature | Plugin | Config namespace | 当前能力 |
 |---|---|---|---|
-| `security`、`security-redis` | `SecurityPlugin::new()` | `security` | tower-http body limit、CORS、WebSocket Origin 校验、无状态 CSRF、安全 header（CSP 与 Referrer-Policy 只在响应没有时补上）、敏感 header 标记和有界 rate limit（全局一档加按路径前缀分档）；限流计数后端由 `security.rate_limit.backend` 选择；可信转发 header 合计最多 2048 bytes |
+| `security`、`security-redis` | `SecurityPlugin::new()` | `security` | tower-http body limit、CORS、WebSocket Origin 校验、无状态 CSRF、安全 header（CSP 与 Referrer-Policy 只在响应没有时补上）、敏感 header 标记和有界 rate limit（全局一档加按路径前缀分档）；限流计数后端由 `security.rate_limit.backend` 选择；限流 key 缺省是来源 IP，`SecurityPlugin::new().rate_limit_key(f)` 的闭包返回 `Some(key)` 时按应用给出的 key 计数，返回 `None` 时回落来源 IP；可信转发 header 合计最多 2048 bytes |
 | `session`、`session-redis`、`session-sqlite/postgres/mysql` | `SessionPlugin::new()`、`SessionPlugin::sql(store)`、`SessionPlugin::with_backend(..)` | `session` | Tower Sessions 的 expiry、cookie flags 与 signed/private protection。`new()` 按 `session.backend` 选择：`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 `MokaStore`；`sql(store)` 用 `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表，由 `SqlSessionStore::migrate` 建表，共享数据库为 `Shared`、内存 SQLite 为 `ProcessLocal`；`sql` 与 `with_backend` 要求 `session.backend` 保持 `auto` |
 | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | `AuthPlugin` | `auth` | 服务端可撤销 token 与 session、可选 JWT、`RequestContext` identity、有界 Argon2；存储与撤销见 [认证合同](AUTH.md) |
 | `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，按 guard 索引的 domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |
 | `cache`、`cache-redis` | `CachePlugin::new()` | `cache` | 发布 `Cache` 句柄，方法返回 `Result<_, CacheError>`，key 上限 1024 字节。后端由 `cache.backend`（`auto`、`memory`、`redis`）选择：Moka 后端按 byte 与 entry 两维有界，TTL/TTI 与 shutdown cleanup；Redis 后端经 `RedisPlugin` 连接池全集群共享，要求 `time_to_live` 或 `time_to_idle` 至少一项，超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效。后端对照见 [扩容指南](SCALING.md#cache-后端对照) |
 | `redis*`、`cluster-backends` | `RedisPlugin` | `redis` | Fred URL parser、pool、startup/command/health timeout、bounded command buffer、reconnect 与可选 TLS/Sentinel/replica/unix socket。`redis.url` 为空串表示不使用 Redis：start 与 ready 直接返回，不提供 `RedisPool`。`cluster-backends` 编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端 |
+| `object-store`、`livecell-object-store` | `ObjectStorePlugin::new()`、`ObjectStorePlugin::with_stores(stores)` | `object_store.s3` | 提供 `ObjectStores` 与 capability `ObjectStoreCapability`：S3 兼容存储的 bucket、region、endpoint 与 `SecretString` 凭据（`bucket`、`region`、`endpoint` 集群内必须一致），单次请求上限 `timeout`（默认 10s，含客户端重试，超时按存储不可用处理）；ready 时做一次有界的根目录列举，失败则启动回滚；`with_stores` 使用调用方构造的存储，不读配置。handler 经 `AppCtxObjectStore::object_stores()` 取句柄，未注册时返回 500，见 [object-store README](../plugins/object-store/README.md) |
 | `templates`、`templates-autoreload` | `TemplatesPlugin` | `templates` | MiniJinja 模板目录 `templates.dir`（默认 `templates`，集群内必须一致）、`AppCtxTemplates::render_template`；`.html` 与 `.xml` 按 HTML 转义，模板错误返回 500，见 [templates README](../plugins/templates/README.md) |
 | `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close；`DatabaseConfig::connect()` 让应用在注册 plugin 前按同一配置建池；`seaorm-migration` 再导出 `sea_orm_migration` |
 | `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供 `Search` 句柄：必填 scope 的检索与回表、分组聚合与 UTC 时间分桶、只读原生 SQL、带版本的索引写入；外部引擎与分析库不可达不影响 readiness |
@@ -356,9 +357,9 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 | `Ws` | WebSocket handler 参数 | 实现 `AsRef<AppCtx>`，直接调用；`app()` 取 `&AppCtx` | `identity()` 来自 upgrade 请求 |
 | `Tcp`、`Udp` | 业务 TCP、UDP handler 参数 | 实现 `AsRef<AppCtx>`，直接调用 | 无，身份由业务协议建立 |
 | `ResidentCtx` | `activate`、`handle`、`tick` 的 `&ResidentCtx` | 实现 `AsRef<AppCtx>`，直接调用 | 无 |
-| `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数 | `ctx.app()` 取 `&AppCtx` 再调用 | 无，审计操作者随任务传递 |
+| `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数 | 实现 `AsRef<AppCtx>`，直接调用；`app()` 取 `&AppCtx`，读 `state` 与 `config` 用它 | 无，审计操作者随任务传递 |
 
-`MapCtx` 的固有方法 `emit(key, child)` 产出 child，发布 Event 写 `ctx.app().emit(..)`。没有升级请求的 `Ws::app()` 是空 state。入口、错误与 HTTP 状态码的汇总见 [上手教程第 9 节](GUIDE.md#跨能力调用一览)。
+`MapCtx` 的固有方法 `emit_child(key, child)` 与 `emit_children` 产出 child，`emit` 始终是发布 Event。没有升级请求的 `Ws::app()` 是空 state。入口、错误与 HTTP 状态码的汇总见 [上手教程第 9 节](GUIDE.md#跨能力调用一览)。
 
 `AppErr` 实现 `IntoResponse`、`Display` 与 `std::error::Error`，wire 上是 `(status, message, code, retry_after_secs, details, fields)` 六元组，`fields` 是字段级错误。公开面是构造 `new(status, message)`、`internal(detail)`（500，响应体固定为 `internal error`，`detail` 只写 `error` 级日志 `handler internal error`，按调用位置每 10 秒至多一条，字段 `suppressed` 是省略条数；`From<String>` 与 `From<&str>` 行为相同，`?` 的位置就是限频 key），builder `with_code(&'static str)`、`with_retry_after(Duration)`、`with_detail(&'static str, impl Into<String>)`、`with_field_error(field, message)`，以及 getter `status()`、`code()`、`retry_after()`、`detail(key)`、`field_errors()`；`kxed_core::StatusCode` 再导出 http 的状态码类型，第三方 plugin 不必另加 http 依赖。响应规则：
 
@@ -387,7 +388,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | `DispatchError` | 结局 | HTTP 状态 | code | `FailureClass` |
 |---|---|---|---|---|
 | `Unavailable` | Busy、Overloaded、Closed、PeerDead，或对端以 identity、version 不符拒绝且候选用尽；message 统一为 `dispatch unavailable` | 503 | `dispatch_unavailable` | `NotExecuted` |
-| `NoRoute` | 没有可达路由 | 404 | `dispatch_no_route` | `Settled` |
+| `NoExecutor` | 此刻没有接纳新工作的执行进程（执行进程尚未加入、全部离开或在 drain，或改投候选用尽仍是 NoRoute）；message 为 `no process accepts dispatch work`，执行进程加入后重发可成功 | 503 | `dispatch_no_executor` | `NotExecuted` |
 | `TooLarge` | 请求信封超出帧上限 | 413 | `dispatch_too_large` | `Settled` |
 | `Encode` | 参数无法用 postcard 编码 | 500 | `dispatch_encode` | `Settled` |
 | `Decode` | 执行侧解不开参数 | 500 | `dispatch_decode` | `Settled` |
@@ -1173,7 +1174,7 @@ HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<A
 
 ### 10.1 N=1
 
-零配置时 Fabric 在 loopback 启动 gossip 和节点 TCP listener，成员视图只有本进程，不建立 peer session，也不发送外部 gossip。HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、push 和 broadcast 仍使用完整同一套 API。本机 Task 仍在 admission 时执行一次 bounded encode，之后以同一 `Bytes` allocation 排队和执行；local adapter 只跳过 socket 与 Fabric frame。
+零配置时 Fabric 在 loopback 的内核分配端口上启动 gossip 和节点 TCP listener，实际端口写回 advertise，成员视图只有本进程，不建立 peer session，也不发送外部 gossip。HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、push 和 broadcast 仍使用完整同一套 API。本机 Task 仍在 admission 时执行一次 bounded encode，之后以同一 `Bytes` allocation 排队和执行；local adapter 只跳过 socket 与 Fabric frame。
 
 默认协议地址：
 
@@ -1183,8 +1184,8 @@ HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<A
 | `server.websocket.bind` | 空，使用 HTTP upgrade |
 | `server.tcp.bind` | `127.0.0.1:9443`，`server.tcp.listeners.<name>.bind` 的缺省 |
 | `server.udp.bind` | `127.0.0.1:9444`，`server.udp.listeners.<name>.bind` 的缺省 |
-| `fabric.cluster.bind` | `127.0.0.1:7900` |
-| `fabric.gossip.bind` | 空，取 cluster bind 的同一 IP、端口加 1，即 `127.0.0.1:7901` |
+| `fabric.cluster.bind` | 空：`fabric.seeds` 为空时取 `127.0.0.1:0`（内核分配端口，同机多个单进程应用互不冲突），`fabric.seeds` 非空时取 `127.0.0.1:7900` |
+| `fabric.gossip.bind` | 空，取 cluster bind 的同一 IP、端口加 1；cluster 端口为 0 时也取 0 |
 
 ### 10.2 N>1
 
@@ -1406,7 +1407,8 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 | 条件 | 级别 | 日志原文 |
 |---|---|---|
 | 就绪 | INFO | `kxed ready`，字段带 kxed 与应用版本、node 与全部监听地址 |
-| HTTP 或独立 WebSocket listener 绑定到 loopback 之外、没有注册 `SecurityPlugin` 而设了 `server.http.allow_without_security = true`（category `security`） | WARN | `HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CORS policy, security headers, rate limit or request body limit` |
+| HTTP 或独立 WebSocket listener 绑定到 loopback 之外、没有注册 `SecurityPlugin` 而设了 `server.http.allow_without_security = true`（category `security`） | WARN | `HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies` |
+| 进程开启公开连接（`PUBLIC_CONNECTIONS`）、没有注册 `SecurityPlugin`，HTTP 与独立 WebSocket listener 都绑在 loopback（category `security`） | INFO | `HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)` |
 | binary 以 `panic = "abort"` 构建 | WARN | 见第 4 节 |
 | Linux glibc 下没有设置 `MALLOC_ARENA_MAX` | INFO | `MALLOC_ARENA_MAX is not set; glibc creates up to 8 malloc arenas per core, set it (for example to 2) to bound resident memory` |
 

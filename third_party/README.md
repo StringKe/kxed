@@ -33,7 +33,7 @@
 
 **回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目（根与 `fuzz/Cargo.toml`）与 `exclude`，并把依赖升级到该版本。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本，再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
 
 ## fred 10.1.0
 
@@ -79,7 +79,7 @@
 
 **回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本，再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。各处修复分别核对，只修了一部分时保留副本与其余补丁。
 
 ## sqlx-core 0.9.0
 

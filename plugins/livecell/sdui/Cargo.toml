@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Schema layer for the kxed Server-Driven UI framework"
-documentation = "https://docs.rs/kxed-livecell-sdui"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [dependencies]

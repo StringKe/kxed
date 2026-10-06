@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "One-binary Rust backend framework for HTTP, WebSocket, TCP, UDP, Task, and events"
-documentation = "https://docs.rs/kxed"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

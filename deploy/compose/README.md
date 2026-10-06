@@ -105,7 +105,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 `full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。生成的 `redis.toml` 写出 `url`，session、cache 与限流的 `backend = "auto"` 因此都选中这个 Redis；生成的 `database.toml` 把业务数据库从 SQLite 换成 PostgreSQL。其他 topology 不配置 `redis.url`，落到进程内实现。Task 独立读取 `tasks.toml`。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `backend` 与 `redis` 两个字段反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
 
-`prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
+`prepare-secrets.sh` 用 `sh` 与 `openssl` 生成凭据，不依赖 Rust 工具链。它保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 
 ```bash
 deploy/compose/full-stack/prepare-secrets.sh

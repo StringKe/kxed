@@ -870,6 +870,8 @@ StatusView::make(self.state.clone()).content(Schema::new().component(orders_tabl
 
 `Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 注册渲染器。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。
 
+`Notification::push` 只到达本进程持有的会话，会话在其他进程时回 `SessionNotFound`。N>1 下跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，owner 对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达 owner。
+
 ## 浮层
 
 浮层内容全部由服务端预先渲染，开合与焦点由 runtime 注册的 Alpine CSP 组件管理：Popover、Popconfirm、浮层筛选与动作组用 `kxedDisclosure`，Menu 用 `kxedMenu` 与 `kxedSubmenu`，Drawer 用 `kxedDrawer`，HoverCard 与 Tooltip 用 `kxedHover`。样式由 `plugins/livecell/sdui/assets/overlay.css` 随 `Html` 上浮，Menu 另用 `plugins/livecell/sdui/assets/menu.css`。

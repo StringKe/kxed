@@ -6,7 +6,7 @@
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
 
-第 1 到第 11 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1` 的 `8080/tcp`、`7900/tcp` 与 `7901/udp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 12 节。
+第 1 到第 11 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 12 节。
 
 门禁的 `cargo xtask guide-check` 按本文重建工程，构建后照这些验证命令逐条运行，输出与本文写的预期输出逐行比对。代码块 info string 上的 `run`、`exec`、`input`、`output` 是给它读的标记，规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
@@ -60,7 +60,7 @@ async fn index() -> &'static str {
 
 `run()`、`run_blocking()` 与 `supervise()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
-零配置下 HTTP 监听 `127.0.0.1:8080`，内部 Fabric 监听 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定，本教程不用它们。改端口见第 7 节。
+零配置下 HTTP 监听 `127.0.0.1:8080`，内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定，本教程不用它们。改端口见第 7 节。
 
 第 4 节加入 Task 声明之后，`cargo run` 会在工作目录生成默认的 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，现在就把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有任何 Task 声明的应用不打开 Task 存储。
 
@@ -485,18 +485,18 @@ wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消�
 | `ctx.schedule_cron(task, schedule, options)` | 周期 | `Result<CronHandle<T>, CronScheduleError>` |
 | `ctx.submit_in(&conn, task, trigger, options)` | 在调用方的 sea-orm 连接或事务里接纳，只在 `storage-sql` feature 下存在 | 同 `submit` |
 
-`use kxed::prelude::*` 之后，`AppCtx`、`Ws`、`Tcp`、`Udp` 与 `ResidentCtx` 都能直接调用 `submit`、`submit_at`、`submit_after`、`schedule_cron`、`emit`、`resident`、`push` 与 `broadcast`。Task 的三种上下文 `TaskCtx`、`MapCtx` 与 `ReduceCtx` 按引用传给 handler，跨能力调用写 `ctx.app().emit(..)`，例如 Task 里发布一个 Event：
+`use kxed::prelude::*` 之后，`AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 与 Task 的三种上下文 `TaskCtx`、`MapCtx`、`ReduceCtx` 都能直接调用 `submit`、`submit_at`、`submit_after`、`schedule_cron`、`emit`、`resident`、`push` 与 `broadcast`。Task 上下文按引用传给 handler，例如 Task 里发布一个 Event：
 
 ```rust
 impl NormalTask for Heartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        ctx.app().emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
+        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
         Ok(())
     }
 }
 ```
 
-测试里用 `Running::app()` 取 `&AppCtx`，要所有权时再 `.clone()`。`MapCtx` 自带的 `emit(key, child)` 产出 child，与 Event 的 `emit` 不同。prelude 以匿名方式引入这几个扩展 trait，具名路径 `kxed::AppCtxTasks` 等仍可用。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
+测试里用 `Running::app()` 取 `&AppCtx`，要所有权时再 `.clone()`。`MapCtx` 产出 child 用 `emit_child(key, child)` 与 `emit_children`，`emit` 始终是发布 Event。prelude 以匿名方式引入这几个扩展 trait，具名路径 `kxed::AppCtxTasks` 等仍可用。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
 
 Task handler 通过 `ctx.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
 
@@ -1224,8 +1224,8 @@ ConfigLoader::with_default
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | 第 6 节的房间实体是否落在本进程 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | `ResidentRef::call` 的默认截止时间 |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | 声明省略 `idle` 时的空闲回收时间 |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` | 进程间 TCP |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | cluster bind 的同一 IP、端口加 1，即 `127.0.0.1:7901` | 进程间 gossip UDP |
+| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`，有 seeds 时取 `127.0.0.1:7900` | 进程间 TCP |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | cluster bind 的同一 IP、端口加 1；cluster 端口为 0 时也取 0 | 进程间 gossip UDP |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址 |
 | `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空 | 集群规模；`seeds` 非空时必填，Resident 放置的 quorum 取 `expected_nodes / 2 + 1` |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本教程第 2 节的 `ChatConfig` |
@@ -1491,12 +1491,12 @@ pub(crate) async fn check(
 
 `Review::reviewed_by` 记录执行进程的 pid，用来观察调用在哪个进程执行。
 
-`DispatchError` 转成 `AppErr` 时带 code，code 是 `dispatch_` 加变体名的 snake_case，例如 `NoRoute` 是 `dispatch_no_route`。`class()` 给出能否重发：
+`DispatchError` 转成 `AppErr` 时带 code，code 是 `dispatch_` 加变体名的 snake_case，例如 `NoExecutor` 是 `dispatch_no_executor`。`class()` 给出能否重发：
 
 | `DispatchError` | 状态码 | 分类 |
 |---|---|---|
-| `Unavailable` | 503 | `NotExecuted`，可以退避后重发 |
-| `NoRoute`、`TooLarge`、`Encode`、`Decode`、`NotRegistered` | 404、413、500、500、500 | `Settled`，重发得到同样结果 |
+| `Unavailable`、`NoExecutor` | 503、503 | `NotExecuted`，可以退避后重发；`NoExecutor` 表示此刻没有接纳新工作的执行进程，执行进程加入后重发可成功 |
+| `TooLarge`、`Encode`、`Decode`、`NotRegistered` | 413、500、500、500 | `Settled`，重发得到同样结果 |
 | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`ReplyUndecodable`、`ReplyEncode`、`Panic`、`Failed` | 504、502、502、502、500、500、500 | `Indeterminate`，函数可能已执行，只有幂等调用可以重发 |
 
 重发不用手写循环。`CallRetry` 按分类决定：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。构造函数是 `const fn`，可以写成常量：
@@ -2139,7 +2139,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 | 现象 | 先看什么 | 处理 |
 |---|---|---|
-| 启动失败，错误含 `cannot be bound` | 错误里写出了配置键与地址，例如 `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 找占用者，停掉它或按第 7 节改端口；Fabric 的 `7901` 是 UDP，用 `lsof -nP -iUDP:7901` |
+| 启动失败，错误含 `cannot be bound` | 错误里写出了配置键与地址，例如 `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 找占用者，停掉它或按第 7 节改端口；组网时 Fabric 缺省的 `7901` 是 UDP，用 `lsof -nP -iUDP:7901` |
 | 改了配置没生效 | 启动日志里 `target` 为 `kxed::config` 的 `configuration loaded` 一行：`environment`、`config_dir`、`files`、`dotenv` 是实际读到的来源，`dotenv_ignored` 是被忽略的键名 | 确认文件在列出的 `config_dir` 下、文件名就是 namespace、环境变量以 `KXED__` 开头并用双下划线分层 |
 | 启动失败，错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指向的环境目录与 `.env.<env>` 都不存在 | 改正环境名，或建出 `config/environments/<env>/` |
 | 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 要在 `App::start` 之前读一次，见第 7 节 |
@@ -2166,5 +2166,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../examples/resident-sql/README.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，自有应用的镜像见 [打包自有应用](../deploy/README.md#打包自有应用)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |
+| 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](SCALING.md) |
+| 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](UPGRADING.md) |
+| 查未修复缺陷与缺少验证证据的项目 | [已知问题](KNOWN-ISSUES.md) |
 
 可运行的参考实现在 [`examples/full-backend`](../examples/full-backend/README.md)：它在一个 binary 里覆盖本教程的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth 官方插件；WebSocket uid 取自 JWT subject，推送、广播与重型 Task 入口要求 operator JWT。

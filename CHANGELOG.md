@@ -17,6 +17,7 @@
 - 跨能力调用统一从上下文发起，Task 上下文改名 `TaskCtx`、`MapCtx`、`ReduceCtx` 并按引用传入，删除宏生成的 `submit`、`emit` 与 `JobCtx`、`ResidentCtxExt` 等入口，`Running::app_ctx()` 改为 `app()`。见 [context-calls](docs/UPGRADING.md#context-calls)。
 - `AppCtxPush::push` 改为 async 并返回 `PushError`，`Unconfirmed` 表示可能已送达；Fabric 未 ack 的 `tell(Dest::User)` 扇出被抑制时返回 `Busy`。见 [push](docs/UPGRADING.md#push)。
 - 错误分类由 `CallFailure` 推导 HTTP 状态；`AppErr::message` 改名 `internal` 且响应体固定为 `internal error`，`AppErr` 增加字段级 `fields`，`Reject` 响应改为 JSON，公开错误枚举一律 `#[non_exhaustive]`。见 [errors](docs/UPGRADING.md#errors)。
+- `DispatchError::NoRoute` 改名 `NoExecutor`，code 由 `dispatch_no_route` 改为 `dispatch_no_executor`，仍是 503 与 `NotExecuted`；`DispatchError` 加 `#[non_exhaustive]`。见 [dispatch-no-executor](docs/UPGRADING.md#dispatch-no-executor)。
 - 宏：`#[task]` 与 `#[resident]` 的 `error` 缺省为 `AppErr`，`kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`；缺省 identity 改为 `<crate 名>::名字`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
 - `Plugin` 收敛为 7 个方法与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文，`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
 - Task 与 Resident handler 改为 `async fn`，`MapReduceTask::reduce` 改为按值接收 `self`。见 [async-handlers](docs/UPGRADING.md#async-handlers)。
@@ -24,12 +25,14 @@
 - `RetryPolicy` 默认只重试确定未执行的 attempt，`TaskOptions` 的结果上限跟随声明。见 [task-retry](docs/UPGRADING.md#task-retry)。
 - `#[on(E, durable)]` 订阅者只经 `emit_durable` 执行，普通 `emit` 跳过它们。见 [events](docs/UPGRADING.md#events)。
 - Fabric `HELLO_VERSION` 升到 9，节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
+- 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
 - 时长配置统一为 humantime 文本，未认领的 namespace、缺失的环境与超过上限的请求体都让启动失败。见 [config-format](docs/UPGRADING.md#config-format)。
 - `run()` 默认安装日志，示例不再调用 `kxed::logging::init()`。见 [logging](docs/UPGRADING.md#logging)。
 - `Html::trusted` 改名 `Html::dangerously_from_raw`，`Html::as_str` 删除。见 [html](docs/UPGRADING.md#html)。
 - Livecell 组件错误改为 `LiveError`，`LC_VERSION` 升到 6，vendor 换成 Alpine CSP 构建，删除内联资产，入站 Relay 按成员与资产形状准入。见 [livecell](docs/UPGRADING.md#livecell)。
 - SDUI 与 Fly 的若干名字改名，内置文案改为 `sdui-*`、`fly-*` 目录 key，`ResourceContract::Record` 要求 `Serialize`。见 [sdui-fly](docs/UPGRADING.md#sdui-fly)。
 - Security 与 Auth：handler 期限改由 `server.http.handler_timeout` 约束，CSRF 与 WebSocket Origin 校验默认开启，公网绑定要求 SecurityPlugin 与 management 端口，`auth.default_policy` 默认 `required`，`with_store` 接收 validator。见 [security-auth](docs/UPGRADING.md#security-auth)。
+- `SecurityPlugin` 不再是 unit struct，也不再实现 `Copy`，用 `SecurityPlugin::new()` 构造。见 [security-plugin](docs/UPGRADING.md#security-plugin)。
 - `HttpDrainSignal` 在 Transport drain 开始时取消，流式 gRPC 按单条消息限长，request id 与 `kxed_build_info` 的格式变化。见 [http](docs/UPGRADING.md#http)。
 - 指标改名：`kxed_task_duration_seconds` 改为直方图，Livecell 的 `*_micros_total` 改为 `*_seconds_total`，`kxed_fabric_psk_configured` 删除。见 [metrics](docs/UPGRADING.md#metrics)。
 - 部署：运维端点只在 9090，示例删除 `resources.mode`，full-backend 监听名为 `main`，清单显式声明 `trusted_proxy.policy` 与 `fabric.allow_process_local`，k8s 新增 egress 策略。见 [deploy](docs/UPGRADING.md#deploy)。
@@ -46,12 +49,14 @@
 - 默认值推导：`tasks.control_timeout` 缺省取 min(1s, lease_duration/3)，`tasks.storage.poll_interval` 缺省取 min(100ms, lease_duration/3)，`residents.deactivate_timeout` 缺省取 min(2s, call_timeout, 停机窗口的 80% 减 call_timeout)。
 - `kxed::HttpDrainSignal` 作为框架 state 提供，长响应据此在 drain 时主动结束。
 - `kxed::testing::TestCluster`（Unix）用同一个 binary 起 N 个进程，全部绑定 `:0`，Task 存储共用一个 SQLite 文件，提供 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes`；`TestApp::tcp(name)`、`udp(name)` 返回 `TestTcp`、`TestUdp`。
-- facade feature：`session-sqlite`、`session-postgres`、`session-mysql`（`SqlSessionStore`）、`cluster-backends`（编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端）、`templates` 与 `templates-autoreload`、`livecell-object-store`。
+- facade feature：`session-sqlite`、`session-postgres`、`session-mysql`（`SqlSessionStore`）、`cluster-backends`（编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端）、`templates` 与 `templates-autoreload`、`object-store`、`livecell-object-store`。
 - Session：`SqlSessionStore` 与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表；共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理。
 - 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir` 加载模板，`with_env` 注册过滤器与函数，handler 经 `AppCtxTemplates::render_template(name, ctx)` 得到 `Html<String>`，`.html` 与 `.xml` 自动转义，错误返回 500；`templates.autoreload` 需要 feature `autoreload`，只用于开发态。
 - Livecell i18n：`Catalog`、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`；locale 按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 协商并随 page 保存，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`；配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`，`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
 - SDUI 与 Fly 内置文案目录（en、zh-CN）：`ClosureCtx::localized`、`t`、`text`，`Validator::run_localized`、`FormState::submit_localized`；Fly `Panel::locales`、`catalog(locale, ftl)`、`build_catalog`，`AccountError::message_key`。
-- Livecell 对象存储上传（feature `upload-object-store`，facade `livecell-object-store`）：`ObjectStoreUploads` 写入 S3 兼容存储，locality 为 `Shared`；`LivecellPlugin::s3_uploads()` 读取 `livecell.uploads.s3.*`，凭据以 `SecretString` 脱敏。
+- 新官方 plugin `kxed-plugin-object-store`（facade feature `object-store`）：`ObjectStorePlugin::new()` 按 `object_store.s3.*` 连接 S3 兼容存储，凭据以 `SecretString` 脱敏，ready 时做一次有界探测；`ObjectStorePlugin::with_stores` 使用调用方构造的存储；handler 经 `AppCtxObjectStore::object_stores()` 读写。
+- Livecell 对象存储上传（feature `upload-object-store`，facade `livecell-object-store`）：`LivecellPlugin::object_store_uploads()` 复用 `ObjectStorePlugin` 的连接建 `ObjectStoreUploads`，locality 为 `Shared`，`livecell.uploads.prefix` 与 `timeout` 控制对象 key 前缀与单次请求上限；没有注册 `ObjectStorePlugin` 时启动失败。
+- Security：`SecurityPlugin::rate_limit_key` 让限流按应用给出的 key 计数，闭包返回 `None` 时回落来源 IP；Redis 后端把 key 存成定长摘要。
 - Livecell：`LivecellRuntime::check_relayed`、`registered_file`、`registered_remote`、`mount_localized`、`remount_localized`；`ViewerProfileSource::locale`。
 - Task：`#[task(aliases = [..])]` 让新声明认领旧 identity 的记录；`TaskPlugin` 启动时做一次 identity 普查，没有认领的未结束记录逐组写 warn，条数写入 `kxed_task_unregistered_identity_records`。
 - Task 死信、优先级与队列：`#[task(dead_letter)]` 进入 `TaskStatus::Dead`，`TaskService::dead_letters`、`requeue_dead`、`purge_dead`；`TaskPriority` 与 `#[task(priority = "high")]`；`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`。
@@ -65,7 +70,7 @@
 - 可观测性：告警组 `kxed-delivery`（`KxedEventDurableSkipped`、`KxedTaskUnregisteredIdentityRecords`、`KxedSseEventsDropped`、`KxedGrpcStreamsCancelledAtDrain`）；k8s component `deploy/k8s/forwarded-headers`。
 - xtask：`doctor`、`config-check`、`manifest-check`、`perf-smoke`、`verify-all`、`bench-compare`、`reliability`、`readme-consumer --patch-guard`；`services rounds` 新增 `task-sql-clock`、`task-sql-blackhole`、`session-sql`、`upload-s3`、`cache` 与 `security-shared` 轮次；`KXED_SMOKE_PORT_BASE` 整体挪动 smoke 端口。
 - xtask：docs-check 核对 LAYOUT 目录树、Markdown 链接与锚点、README 补丁表、feature 名、`docs/en` 译文结构、仓库路径、full-backend curl 的认证头、告警条数与 promtool 用例、破坏性变化的升级链接、前置工具表、指标名与错误码；guide-check 编译每个自洽的中间工程，运行教程里的验证命令并逐行比对输出，要求教程依赖与 README 快速开始一致。
-- fuzz：`fuzz/` nightly 独立 workspace 与 23 个 target（含 `livecell_upload_headers` 与 `livecell_locale`），`cargo xtask fuzz list|lock|check|run|replay|cmin`。
+- fuzz：`fuzz/` nightly 独立 workspace，target 清单由 `cargo xtask fuzz list` 列出（含 `livecell_upload_headers`、`livecell_locale`、session 记录解码 `session_record`、Fly 账户表单 `fly_account_form` 与 relay morph 结构检查 `livecell_relay_markup`），`cargo xtask fuzz list|lock|check|run|replay|cmin`。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。
 
 ### 变更
@@ -75,7 +80,9 @@
 - Task 持久领取一次领满一批时把接纳提示接力给下一个进程；MySQL 的接纳、开始检查点与结算合进 group commit，每批一次提交与一次 redo fsync，PostgreSQL、TiDB 与应用传入的连接池不变。
 - Task SQL 自建连接池：回池探测通过后不再追加 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活，每次借用连接在语句之外只多 1 个往返；等连接超时返回 `Overloaded`（503 `task_storage_overloaded`）。
 - Fabric record 层用 Noise split 出的密钥原地加解密，读侧在明文缓冲为空时原地解密切出 record，免一次拷贝；writer 把批次拷贝进连续缓冲加密后一次写出。
-- Fabric `fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1。
+- Fabric `fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1，cluster 端口为 0 时也取 0。
+- 公开连接进程没有注册 SecurityPlugin、HTTP 与 WebSocket listener 都绑在回环时，启动写一条 `kxed::runtime` info（category `security`），提示同机反向代理对外服务时要注册 SecurityPlugin；承认键放行公网绑定的 warn 改为写明缺少 CSRF 检查，请求体只受 `server.http.max_body_bytes` 约束。
+- `cargo xtask verify-all` 的 rounds 阶段总是运行 `search-engines`、`redis-cluster` 与 `redis-sentinel`，services-up 阶段同时启动 `search` profile 的 meili、typesense、clickhouse、elasticsearch 与 opensearch。
 - 承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503，原因行为 `resident takeover pending`；`/readyz` 在 503 时正文首行为 `not ready`，之后每行一个 `reason:`。
 - 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`；HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条。
 - advisory 门禁对根锁、fuzz 锁与 third_party 合成锁的 `cargo audit` 都带 `--deny warnings`，不带任何 ignore。
@@ -100,6 +107,10 @@
 - Fabric：引入 `third_party/chitchat`（0.13.0 补丁），多字节字符开头的 gossip key 不再让 chitchat panic。
 - Task：持久记录过保留期后读成 410 而不是 404（见 [验收记录](docs/verification/2026-10-04-b645-task-storage.md)）；`max_attempts` 接近 `u32::MAX` 时解码为 `CorruptRecord`，不再溢出 panic。
 - Livecell：浏览器消息与跨节点转发载荷里的大指数浮点重编码后保持原值。
+- Livecell：入站 Relay 的 morph HTML 经结构检查，含 `script`、`iframe` 等元素、`on*` 属性、`javascript:` URL、改写 URL 或事件属性的 Alpine 绑定、`x-html`、注释或未闭合标签时整帧拒绝，失陷成员不能借 relay 注入脚本。
+- SDUI：跨进程投递的富通知保留 icon 与 actions，发送节点剥离本进程封印验不过的片段，owner 结构检查后用自己的封印重新封印；此前 owner 校验失败会静默丢掉它们。
+- Resident：`KIND_RESIDENT_RELEASE` 按 Fabric 会话认证的请求方判定，只有本机视图判定的接任者能停用活跃实体，其他持有组 PSK 的成员伪造的 release 回 `Retained`。
+- 宏诊断：`impl Handles<M>` 漏写 `#[kxed::handles]` 时报 E0277「is missing `#[kxed::handles]`」并指向该 impl，不再提示手写内部常量 `ADD_KXED_HANDLES_ATTRIBUTE`。
 - Redis：Fred 补丁把握手期间对端关闭连接报为 IO 错误并按重连策略重试。
 - 定时验证：kv 轮次构建 `valkey-faketime` 镜像，`services rounds` 开跑前核对所需本地镜像；缺环境变量的真实库用例直接失败，不再打印 UNKNOWN 后通过；fuzz 崩溃样本进入 `fuzz/regressions/` 并在每次运行前回放。
 - `kxed-saturate` 与 `kxed-surfaces` 的若干判定改为同轮中位数，macOS 上不再因整机网络内存耗尽而间歇 FAIL。

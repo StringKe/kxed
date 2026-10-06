@@ -243,7 +243,7 @@ async fn handler(ctx: AppCtx) -> Option<std::sync::Arc<kxed::TaskService>> {
 
 ## context-calls
 
-跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxDurableEvents`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。`AppCtx`、`Ws`、`Tcp`、`Udp` 与 `ResidentCtx` 直接调用；Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler，跨能力调用写 `ctx.app()`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`submit_at`、`submit_after`、`schedule_cron`，以及 `ResidentCtx::state` 与 `Ws::state`。`Running::app_ctx()` 改为 `app()`。
+跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxDurableEvents`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，读 `state` 与 `config` 写 `ctx.app()`。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`submit_at`、`submit_after`、`schedule_cron`，以及 `ResidentCtx::state` 与 `Ws::state`。`Running::app_ctx()` 改为 `app()`。
 
 ```bash
 rg -n 'TaskContext|MapContext|ReduceContext|JobCtx|ResidentCtxExt|::submit\(|\.emit\(\)|kxed::resident::<|app_ctx\(\)' -g '*.rs'
@@ -267,7 +267,7 @@ impl NormalTask for Notify {
 impl NormalTask for Notify {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let mailer = ctx.app().state::<Mailer>();
-        ctx.app().submit(Report, TaskOptions::default()).await?;
+        ctx.submit(Report, TaskOptions::default()).await?;
         Ok(())
     }
 }
@@ -323,6 +323,34 @@ return Err(AppErr::message(format!("upstream failed: {error}")));
 
 ```rust
 return Err(AppErr::internal(format!("upstream failed: {error}")));
+```
+
+## dispatch-no-executor
+
+`DispatchError::NoRoute` 改名为 `DispatchError::NoExecutor`，与 `Reject::NoRoute`（目标 uid、连接或 kind 不存在，404）分开。它表示此刻集群里没有接纳新工作的执行进程：执行进程尚未加入、全部离开或在 drain，或改投候选用尽。执行进程加入后重发可成功。
+
+| 改动 | 迁移 |
+|---|---|
+| Rust 变体 `DispatchError::NoRoute` 改名 `DispatchError::NoExecutor` | 按新名替换 |
+| HTTP 响应的 code 由 `dispatch_no_route` 改为 `dispatch_no_executor`，message 改为 `no process accepts dispatch work`；状态码 503 带 `Retry-After: 1`，分类 `NotExecuted` | 按 code 分支的客户端改匹配 `dispatch_no_executor`，按 503 退避重发 |
+| `DispatchError` 加 `#[non_exhaustive]` | 跨 crate 的 `match` 加通配臂，同 [errors](#errors) |
+
+postcard 按变体序号编码，改名不改 wire。
+
+```bash
+rg -n 'DispatchError::NoRoute|dispatch_no_route' -g '*.rs' -g '*.ts' -g '*.js'
+```
+
+改前：
+
+```rust
+Err(DispatchError::NoRoute) => retry_later(),
+```
+
+改后：
+
+```rust
+Err(DispatchError::NoExecutor) => retry_later(),
 ```
 
 ## macros
@@ -566,6 +594,32 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=3
 KXED__FABRIC__PSK=<至少 32 字节的随机值>
 ```
 
+## fabric-cluster-bind
+
+`fabric.cluster.bind` 的缺省值改为空：没有 `fabric.seeds` 时取 `127.0.0.1:0`，由内核分配端口，同机多个单进程应用不再争 7900/7901；有 seeds 时仍取 `127.0.0.1:7900`。`fabric.gossip.bind` 仍取 cluster bind 的同一 IP、端口加 1，cluster 端口为 0 时也取 0。显式配置的值照旧优先。
+
+受影响的是两类部署：自己没有配置 seeds、却要被其他进程以固定地址（例如 `127.0.0.1:7901`）当作 seed 加入的进程；按固定 7900/7901 做探活或防火墙规则的单进程部署。两者都要显式设置 cluster bind，需要时再设 gossip bind。配置了 seeds 的多进程部署不受影响。
+
+```bash
+rg -n 'FABRIC__SEEDS|FABRIC__CLUSTER__BIND|7900|7901' -g '*.env' -g '*.yaml' -g '*.toml' -g '*.sh'
+```
+
+改前（首个进程不配 seeds，依赖缺省 7900/7901 被其他进程加入）：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080 cargo run
+```
+
+改后：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
+  cargo run
+```
+
+加入它的进程照旧写 `KXED__FABRIC__SEEDS=127.0.0.1:7901`。
+
 ## config-format
 
 | 改动 | 迁移 |
@@ -752,6 +806,28 @@ AuthPlugin::new().with_store(store).with_validator(accounts)
 
 ```rust
 AuthPlugin::new().with_store(store, accounts)
+```
+
+## security-plugin
+
+`SecurityPlugin` 由 unit struct 改为带私有字段的 struct，不再实现 `Copy`，保留 `Clone`、`Default` 与 `Debug`。把类型名直接当值表达式写的代码编译失败；依赖 `Copy` 的代码改为 `.clone()`。`SecurityPlugin::new()` 仍是 `const fn`，`PluginId::of::<SecurityPlugin>()` 不受影响。
+
+新增的 `SecurityPlugin::new().rate_limit_key(f)` 让限流按应用给出的 key 计数：闭包收到请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时回落到 `security.trusted_proxy.policy` 给出的来源 IP。Security 在认证之前运行，key 要来自本层能确认的值，例如入口网关写入的主体或验过签名的 token；客户端可以随意填写的 header 每换一个值就得到一份新额度。细节见 [Security](../plugins/security/README.md)。
+
+```bash
+rg -n 'plugin\(SecurityPlugin\)|SecurityPlugin[,)]|SecurityPlugin;' -g '*.rs'
+```
+
+改前：
+
+```rust
+App::new().plugin(SecurityPlugin)
+```
+
+改后：
+
+```rust
+App::new().plugin(SecurityPlugin::new())
 ```
 
 ## http

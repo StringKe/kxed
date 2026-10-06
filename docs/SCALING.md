@@ -8,7 +8,7 @@
 
 | 项目 | 单进程 | 多进程 |
 |---|---|---|
-| Fabric 地址 | 缺省回环，不需要配置 | `fabric.cluster.bind`、`fabric.cluster.advertise` 写私网地址，`fabric.seeds` 写至少一个其他进程的地址 |
+| Fabric 地址 | 缺省回环加内核分配的临时端口，不需要配置 | `fabric.cluster.bind`、`fabric.cluster.advertise` 写私网地址，`fabric.seeds` 写至少一个其他进程的地址 |
 | Fabric 密钥 | 回环上不需要 | 端点离开回环时必须配置 `fabric.psk`（至少 32 字节），全集群同一份 |
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
 | Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
@@ -37,6 +37,8 @@
 |---|---|
 | 启动时已配置 `fabric.seeds` | 启动失败，错误指向对应的共享做法与 `fabric.allow_process_local` |
 | 启动时没有 seeds，运行期被其他进程加入集群 | 继续运行，readiness 不变；写一次 warn，对应 gauge（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等）置 1，触发 `deploy/observability` 里的 ProcessLocal 告警 |
+
+启动时没有 seeds、要被其他进程当作 seed 加入的进程，必须显式配置 `fabric.cluster.bind`（需要时再配 `fabric.gossip.bind`）。没有 seeds 时缺省端口由内核分配，其他进程无法把它写进 `fabric.seeds`。
 
 承认之后照常启动，运行期加入集群也不写 warn、不置 gauge。限流例外：`kxed_security_rate_limit_process_local_clustered` 在承认之后仍为 1，因为 N 倍额度是持续存在的后果。
 

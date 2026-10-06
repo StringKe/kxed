@@ -70,15 +70,15 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 
 ## 对象存储上传
 
-`object-store` feature（选入 facade 的 `livecell-object-store`）把上传换成 `LivecellPlugin::s3_uploads()`：文件写进 S3 兼容存储，不再读 `KXED_EXAMPLE_SHARED_DIR`。桶与凭据取自 `livecell.uploads.s3.*`，缺 bucket 时启动失败，键见 [配置参考](../../docs/CONFIGURATION.md)：
+`object-store` feature（选入 facade 的 `livecell-object-store`）注册 `ObjectStorePlugin` 并把上传换成 `LivecellPlugin::object_store_uploads()`：文件写进 S3 兼容存储，不再读 `KXED_EXAMPLE_SHARED_DIR`。桶与凭据取自 `object_store.s3.*`，缺 bucket 时启动失败，键见 [配置参考](../../docs/CONFIGURATION.md)：
 
 ```bash
 cargo build --locked -p kxed-example-livecell-cluster --features object-store
-KXED__LIVECELL__UPLOADS__S3__BUCKET=kxed-test \
-KXED__LIVECELL__UPLOADS__S3__ENDPOINT=http://127.0.0.1:25900 \
-KXED__LIVECELL__UPLOADS__S3__ALLOW_HTTP=true \
-KXED__LIVECELL__UPLOADS__S3__ACCESS_KEY_ID=kxed-test \
-KXED__LIVECELL__UPLOADS__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
+KXED__OBJECT_STORE__S3__BUCKET=kxed-test \
+KXED__OBJECT_STORE__S3__ENDPOINT=http://127.0.0.1:25900 \
+KXED__OBJECT_STORE__S3__ALLOW_HTTP=true \
+KXED__OBJECT_STORE__S3__ACCESS_KEY_ID=kxed-test \
+KXED__OBJECT_STORE__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
   target/debug/kxed-example-livecell-cluster
 ```

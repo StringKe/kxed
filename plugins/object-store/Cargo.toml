@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "S3-compatible object storage lifecycle plugin for kxed"
-documentation = "https://docs.rs/kxed-plugin-object-store"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [dependencies]

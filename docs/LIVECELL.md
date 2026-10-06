@@ -808,7 +808,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::s3_uploads()` 按 `livecell.uploads.s3.*` 建 S3 兼容客户端，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version`（`LC_VERSION`）当前为 6，接收方拒绝其他版本，不同版本的节点不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
 4. **页面 CSP**：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`。这个头只在响应还没有 CSP 时写入，handler 自己设的值优先；SecurityPlugin 的全站 `security.headers.content_security_policy`（默认 `default-src 'none'`）同样只补缺，不覆盖页面策略。build 期按 CSP3 回落链取生效值，下列任一成立时启动失败：
@@ -830,7 +830,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。connection 与 csrf 用 `subtle` 做常量时间比较，两项都比完再合并结果，耗时不随公共前缀长度变化。
 - navigate、remount、event、query 与上传按页面路径重新裁决授权，规则见第 4 节。
 - N>1 时 owner 对转发来的已认证 viewer 按本机 `AuthGuards` 复核 guard、subject、tenant 与认证记录 ID，首屏渲染、WebSocket 接入、命令、上传授权与上传提交在执行前检查，不符回 `Unauthorized`，认证存储故障回 `Busy`。只接受 JWT 的 guard 没有记录可查，这时依赖 Fabric 准入保证转发头来自经 PSK Noise 握手的 mesh 成员。
-- 入站 relay 帧按不可信输入准入：来源必须是存活的非本机成员；effect 只限 morph、event、custom、redirect、navigate，并按本机限额复核；携带的资产 descriptor 必须与本机注册的同 key 源逐字节一致。任一不符时整帧拒绝，计入 `kxed_livecell_relay_total{outcome="rejected"}`。持有集群 PSK 的成员因此不能借 relay 向别的进程的页面注入脚本资产或任意 effect。
+- 入站 relay 帧按不可信输入准入：来源必须是存活的非本机成员；effect 只限 morph、event、custom、redirect、navigate，并按本机限额复核；携带的资产 descriptor 必须与本机注册的同 key 源逐字节一致。morph 的 HTML 还要通过结构检查：含 `script`、`base`、`meta`、`link`、`iframe`、`object`、`embed` 元素，`on*` 内联事件属性，`srcdoc`，`href`、`src`、`action`、`formaction`、`xlink:href`、`data` 里的 `javascript:` 或 `vbscript:` URL，`attributeName` 指向 `href`、`xlink:href`、事件属性或含 `&` 的 `animate`/`set`，Alpine 的 `:href`、`x-bind:on*` 等绑定到脚本属性的写法、不带目标的 `x-bind` 与 `x-html`，以及注释、声明、未闭合标签和 raw text 元素内的 `<` 都会被拒绝，因此 N>1 下 relay 的 morph 不能带 iframe、object、embed、link 与 meta。任一不符时整帧拒绝，计入 `kxed_livecell_relay_total{target,outcome="rejected"}`。持有集群 PSK 的成员因此不能借 relay 向别的进程的页面注入脚本资产或任意 effect。
 - 页面 CSP 的 `script-src` 只需 `'self'`：Alpine 是 CSP 构建，不求值字符串，页面没有内联脚本，`Document::to_html` 不注入任何内联脚本。模板表达式限于 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义属性与文本。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。

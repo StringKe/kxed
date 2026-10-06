@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Revocable token, session, JWT and password authentication for kxed"
-documentation = "https://docs.rs/kxed-plugin-auth"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

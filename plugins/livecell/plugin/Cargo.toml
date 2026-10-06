@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Livecell Server-Driven UI plugin for kxed HTTP, WebSocket, and cross-process delivery"
-documentation = "https://docs.rs/kxed-plugin-livecell"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

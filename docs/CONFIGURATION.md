@@ -182,9 +182,9 @@ ConfigLoader::with_default
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1，不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` |
+| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`（内核分配端口），有 seeds 时取 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 从 bind 或 pod IP 推导 |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `null`，取 cluster bind 的同一 IP、端口加 1（默认组合是 `127.0.0.1:7900` 与 `127.0.0.1:7901`）；cluster 端口为 0 时推出 0；为 65535 时必须显式给出，否则报 `fabric.gossip.bind is required when fabric.cluster.bind uses port 65535` |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `null`，取 cluster bind 的同一 IP、端口加 1（有 seeds 的默认组合是 `127.0.0.1:7900` 与 `127.0.0.1:7901`）；cluster 端口为 0 时推出 0；为 65535 时必须显式给出，否则报 `fabric.gossip.bind is required when fabric.cluster.bind uses port 65535` |
 | `fabric.gossip.advertise` | `KXED__FABRIC__GOSSIP__ADVERTISE` | 从 bind 或 pod IP 推导 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空字符串或空 list 表示无 seed |
 | `fabric.pod_ip` | `KXED__FABRIC__POD_IP` | Kubernetes downward API 来源 |
@@ -255,13 +255,16 @@ ConfigLoader::with_default
 | `livecell.forward.connection_ttl` | `KXED__LIVECELL__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
 | `livecell.forward.max_pending_uploads` | `KXED__LIVECELL__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
 | `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；`inherit` 的解析同 `fly.accounts.trusted_proxy`，`forwarded_headers` 取不到来源时回落到 viewer 身份或连接对端；写 `disabled` 启动失败。设了 `security.trusted_proxy.policy` 的部署不必再写这个键 |
-| `livecell.uploads.s3.bucket` | `KXED__LIVECELL__UPLOADS__S3__BUCKET` | 必填；只在 `LivecellPlugin::s3_uploads()` 读取，需要 facade feature `livecell-object-store`。没编入 feature 却写了 `livecell.uploads.*` 时启动失败 |
-| `livecell.uploads.s3.region` | `KXED__LIVECELL__UPLOADS__S3__REGION` | `us-east-1` |
-| `livecell.uploads.s3.endpoint` | `KXED__LIVECELL__UPLOADS__S3__ENDPOINT` | 空串表示 AWS；S3 兼容存储写完整 URL |
-| `livecell.uploads.s3.access_key_id`、`secret_access_key` | `KXED__LIVECELL__UPLOADS__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | `SecretString`，Debug 与报错脱敏 |
-| `livecell.uploads.s3.prefix` | `KXED__LIVECELL__UPLOADS__S3__PREFIX` | `uploads`，不含 `.` 或 `..` 段；对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的文件名>` |
-| `livecell.uploads.s3.allow_http`、`virtual_hosted_style` | `KXED__LIVECELL__UPLOADS__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
-| `livecell.uploads.s3.timeout` | `KXED__LIVECELL__UPLOADS__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；超时与存储 5xx 让 host 回 503 加 `Retry-After` |
+| `livecell.uploads.prefix` | `KXED__LIVECELL__UPLOADS__PREFIX` | `uploads`，不含 `.` 或 `..` 段；对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的文件名>`；只在 `LivecellPlugin::object_store_uploads()` 读取，需要 facade feature `livecell-object-store` 并注册 `ObjectStorePlugin`；没编入 feature 却写了 `livecell.uploads.*` 时启动失败 |
+| `livecell.uploads.timeout` | `KXED__LIVECELL__UPLOADS__TIMEOUT` | `10s`，范围 `1s`..=`300s`；超时与存储 5xx 让 host 回 503 加 `Retry-After` |
+| `object_store.s3.bucket` | `KXED__OBJECT_STORE__S3__BUCKET` | 必填；注册 `ObjectStorePlugin::new()` 后缺失则启动失败，需要 facade feature `object-store`（`livecell-object-store` 隐含它）；集群内必须一致 |
+| `object_store.s3.region` | `KXED__OBJECT_STORE__S3__REGION` | `us-east-1`；集群内必须一致 |
+| `object_store.s3.endpoint` | `KXED__OBJECT_STORE__S3__ENDPOINT` | 空串表示 AWS；S3 兼容存储写完整 URL；集群内必须一致 |
+| `object_store.s3.access_key_id`、`secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | `SecretString`，Debug 与报错脱敏 |
+| `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
+| `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
+
+`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。
 
 ## 可选 feature 的配置
 
@@ -366,6 +369,7 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 | `security.cors.enforce_websocket_origin` | `true` | WebSocket upgrade 的 `Origin` 必须同源（`host[:port]` 等于 `Host`）或按字节等于 `allow_origins` 中的条目，缺 `Origin` 返回 403 | [Security](../plugins/security/README.md) |
 | `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，两者都缺而请求带 `Cookie` 头时同样 403，不需要 token；部署入口必须保留原始 `Host`。四条规则见 [SECURITY.md](../SECURITY.md) | [Security](../plugins/security/README.md) |
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上；进程内后端按进程计数，Redis 后端全集群共用 | [Security](../plugins/security/README.md) |
+| 限流 key 的来源 | 来源 IP | 应用可用 `SecurityPlugin::rate_limit_key` 把来源换成自己从请求 header 取出的 key，返回 `None` 时仍按来源 IP；闭包写在代码里，没有配置键 | [Security](../plugins/security/README.md#来源-key-与限流) |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`，Redis 限流后端每次判定等待 Redis 的上限，超时返回 503 | [Security](../plugins/security/README.md#集群共享限流) |
 | `security.trusted_proxy.policy` | `unset` | 取 `unset`、`peer`、`forwarded_headers`。`unset` 与 `peer` 按连接对端 IP 分限流 key，带转发头的请求计入 `kxed_security_forwarded_header_ignored_total`；`forwarded_headers` 按 `kxed_core::forwarded_client` 取 `X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，取不到时返回 503；只支持单层可信代理。注册了 SecurityPlugin 且业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败；写 `disabled` 启动失败 | [Security](../plugins/security/README.md) |
 | `security.headers.content_security_policy` | 见 README | 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先，与 `referrer_policy` 相同 | [Security](../plugins/security/README.md) |

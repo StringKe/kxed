@@ -9,6 +9,8 @@
 - [Kubernetes](k8s/README.md)：Kustomize、Ingress、Gateway API 与两阶段回滚。
 - [可观测性](observability/README.md)：Prometheus 规则、指标与处置说明。
 
+部署前后继续阅读：[扩容](../docs/SCALING.md) 说明 N>1 的容量与放置，[升级](../docs/UPGRADING.md) 说明破坏性变化的迁移步骤，[已知问题](../docs/KNOWN-ISSUES.md) 列出当前限制。
+
 `split` 拓扑用配置开关把公网连接与后台执行分到不同进程组，不引入第二套 API，也不公开执行类型选择器。
 
 跨越不兼容 wire 变更（如 Fabric Hello version，见 [Fabric 传输](../docs/FABRIC-TRANSPORT.md)）的升级不能滚动：新旧 binary 之间建不成 session，必须先停掉全部实例再启动新 binary。Kubernetes 的做法见 [Kubernetes](k8s/README.md) 的滚动策略一节。
@@ -144,6 +146,7 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/src/target \
     --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
     cargo build --locked --release --bin my-app \
     && install -D target/release/my-app /out/my-app
 
@@ -167,7 +170,7 @@ HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]
 ```
 
-- 应用根 `Cargo.toml` 带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)，并提交 `Cargo.lock`，`--locked` 才能构建。
+- 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
 - `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改在部署清单里用同一个变量跑一次预检。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。

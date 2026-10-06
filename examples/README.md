@@ -2,7 +2,7 @@
 
 这些应用使用框架公开 API，演示 facade 与直接 package 组合。单进程和多进程使用相同源码与 binary，具体配置和验证方法见各示例 README。
 
-| 示例 | 用途 | 运行命令 |
+| 示例 | 用途 | 运行或验证命令 |
 | --- | --- | --- |
 | [hello](hello/README.md) | 最小 HTTP 应用 | `cargo run --locked -p kxed-example-hello` |
 | [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident | `cargo run --locked -p kxed-example-full-backend` |
@@ -23,7 +23,7 @@
 
 `livecell-foundation` 的便签使用进程内集合，适合演示自定义 service，重启后不保留修改。真实 SQL CRUD、关联和租户条件由 [Fly SeaORM consumer](../tests/repo/fixtures/fly-seaorm-consumer) 验证。
 
-`livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录；用 `object-store` feature 构建时改写 S3 兼容存储，桶与凭据取自 `livecell.uploads.s3.*`。自动 smoke 负责创建和清理自己的 fixture。
+`livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录；用 `object-store` feature 构建时改写 S3 兼容存储，桶与凭据取自 `object_store.s3.*`。自动 smoke 负责创建和清理自己的 fixture。
 
 `fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取。
 

@@ -1047,7 +1047,7 @@ Session Hello 固化对端实际 capability mask。Task execute、result-dispatc
 
 ## 17. 配置和地址
 
-零 cluster 配置时在 `127.0.0.1:7900` 和 `127.0.0.1:7901` 实际监听。成员视图只有 self，不创建 peer session，也不向外部发送 gossip。本机地址从 listener 的 `local_addr` 确认，端口 0 因此能写回实际端口。只设置 `fabric.pod_ip` 不覆盖具体 loopback bind。
+零 cluster 配置时在 `127.0.0.1` 上监听内核分配的端口，同机多个单进程应用互不争用；配置了 `fabric.seeds` 才缺省取 `127.0.0.1:7900` 与 `127.0.0.1:7901`。成员视图只有 self，不创建 peer session，也不向外部发送 gossip。本机地址从 listener 的 `local_addr` 确认，端口 0 因此能写回实际端口。只设置 `fabric.pod_ip` 不覆盖具体 loopback bind。
 
 多进程部署显式设置 cluster/gossip bind、advertise 和 seeds。地址规则：
 

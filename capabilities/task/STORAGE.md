@@ -599,7 +599,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 `cargo test --locked -p kxed-task --all-features --test storage_sql` 默认对临时 SQLite 文件执行相同的公开协议测试。测试覆盖独立连接竞争、重连读取、幂等冲突、过期接管、旧租约拒绝、取消与完成竞争、保留回收、声明过滤、namespace 隔离和错误脱敏。
 
-设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。网络分区行为为 UNKNOWN，需在隔离网络故障环境中验证。
+设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库；本机测试库由仓库根 `compose.yaml` 提供，变量由 `cargo xtask services env --sql <pg|mysql>` 生成，见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。Fabric 网络分区由 `cargo xtask reliability` 的 `task-partition` 步验证：三个进程共享一个数据源，切断进程 2 与其余进程之间的 Fabric 后提交 Normal 与 MapReduce，docker 放置下各 512 个 Task 全部完成、结果校验一致、恢复后 Fabric 重新汇合，见 [2026-10-04 Linux 记录](../../docs/verification/2026-10-04-65070a3a-linux.md)。多机 ssh 放置下的分区没有运行记录，为 UNKNOWN，解除条件是在 ssh 放置下设 `KXED_BENCH_SSH_NETFILTER=1` 运行同一步。
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 

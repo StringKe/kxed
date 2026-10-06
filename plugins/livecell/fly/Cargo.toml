@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Application layer for the kxed Livecell Server-Driven UI framework"
-documentation = "https://docs.rs/kxed-livecell-fly"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [features]

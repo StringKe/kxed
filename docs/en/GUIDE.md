@@ -6,7 +6,7 @@ All code uses the convenience facade `kxed`. The application declares only the `
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
 
-Sections 1 to 11 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `8080/tcp`, `7900/tcp` and `7901/udp` on `127.0.0.1` are not taken by other programs. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 12.
+Sections 1 to 11 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 12.
 
 The gate step `cargo xtask guide-check` rebuilds the project from the Chinese guide, builds it, runs these verification commands one by one and compares the output line by line with the expected output written here. The `run`, `exec`, `input` and `output` markers on code block info strings are for that tool; the rules are in [CONTRIBUTING](../../CONTRIBUTING.md).
 
@@ -60,7 +60,7 @@ async fn index() -> &'static str {
 
 `run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
 
-With zero configuration HTTP listens on `127.0.0.1:8080`, and the internal Fabric on `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them; this guide does not use them. Changing ports is covered in section 7.
+With zero configuration HTTP listens on `127.0.0.1:8080`, and the internal Fabric listens on kernel-assigned ephemeral ports on the loopback address, so it holds no fixed port and several kxed applications can run on one host at the same time; only when `fabric.seeds` is configured for a cluster does Fabric default to `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them; this guide does not use them. Changing ports is covered in section 7.
 
 Once section 4 adds Task declarations, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore` now. An application without any Task declaration does not open Task storage.
 
@@ -491,18 +491,18 @@ Submissions can start from any context through the `AppCtxTasks` trait exported 
 | `ctx.schedule_cron(task, schedule, options)` | Periodic | `Result<CronHandle<T>, CronScheduleError>` |
 | `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; only exists with the `storage-sql` feature | Same as `submit` |
 
-After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp` and `ResidentCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. The three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` are passed to handlers by reference, and cross-capability calls are written `ctx.app().emit(..)`, for example publishing an Event from a Task:
+After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
 ```rust
 impl NormalTask for Heartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        ctx.app().emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
+        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
         Ok(())
     }
 }
 ```
 
-In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `emit(key, child)` on `MapCtx` produces a child and is unrelated to the Event `emit`. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
+In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `MapCtx` produces children with `emit_child(key, child)` and `emit_children`; `emit` always publishes an Event. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
 
 Task handlers read services provided by business plugins through `ctx.app().state::<YourService>()` and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler.
 
@@ -1234,8 +1234,8 @@ The configuration this project uses:
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | Whether the room entities of section 6 can live on this process |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | Default deadline of `ResidentRef::call` |
 | `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | Idle reclamation time when a declaration omits `idle` |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` | Inter-process TCP |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | Same IP as the cluster bind with the port plus 1, that is `127.0.0.1:7901` | Inter-process gossip UDP |
+| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | Empty: `127.0.0.1:0` without `fabric.seeds`, `127.0.0.1:7900` with seeds | Inter-process TCP |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | Same IP as the cluster bind with the port plus 1; also 0 when the cluster port is 0 | Inter-process gossip UDP |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | Empty | Comma-separated gossip addresses of other processes |
 | `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | Empty | Cluster size; required when `seeds` is non-empty, and the Resident placement quorum is `expected_nodes / 2 + 1` |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | `ChatConfig` from section 2 of this guide |
@@ -1507,12 +1507,12 @@ pub(crate) async fn check(
 
 `Review::reviewed_by` records the pid of the executing process, to observe which process ran the call.
 
-When `DispatchError` converts to `AppErr` it carries a code, `dispatch_` plus the snake_case variant name, for example `dispatch_no_route` for `NoRoute`. `class()` tells whether the call can be resent:
+When `DispatchError` converts to `AppErr` it carries a code, `dispatch_` plus the snake_case variant name, for example `dispatch_no_executor` for `NoExecutor`. `class()` tells whether the call can be resent:
 
 | `DispatchError` | Status | Class |
 |---|---|---|
-| `Unavailable` | 503 | `NotExecuted`; resend after backing off |
-| `NoRoute`, `TooLarge`, `Encode`, `Decode`, `NotRegistered` | 404, 413, 500, 500, 500 | `Settled`; a resend gives the same result |
+| `Unavailable`, `NoExecutor` | 503, 503 | `NotExecuted`; resend after backing off. `NoExecutor` means no process accepts new work right now, and a resend succeeds once an executing process joins |
+| `TooLarge`, `Encode`, `Decode`, `NotRegistered` | 413, 500, 500, 500 | `Settled`; a resend gives the same result |
 | `Timeout`, `Interrupted`, `ReplyUndeliverable`, `ReplyUndecodable`, `ReplyEncode`, `Panic`, `Failed` | 504, 502, 502, 502, 500, 500, 500 | `Indeterminate`; the function may have run, so only idempotent calls can be resent |
 
 Resending needs no hand-written loop. `CallRetry` decides by class: `NotExecuted` is always resent, `Indeterminate` only when declared idempotent, and `Settled` never; after the n-th failure it waits `backoff × n`. The constructor is a `const fn`, so it can be a constant:
@@ -2155,7 +2155,7 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 
 | Symptom | Look at first | Fix |
 |---|---|---|
-| Startup fails with `cannot be bound` | The error names the configuration key and address, for example `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | Find the holder with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, stop it or change the port as in section 7; Fabric's `7901` is UDP, so use `lsof -nP -iUDP:7901` |
+| Startup fails with `cannot be bound` | The error names the configuration key and address, for example `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | Find the holder with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, stop it or change the port as in section 7; in a cluster Fabric's default `7901` is UDP, so use `lsof -nP -iUDP:7901` |
 | A configuration change has no effect | The `configuration loaded` line with `target` `kxed::config` in the startup log: `environment`, `config_dir`, `files` and `dotenv` are the sources actually read, and `dotenv_ignored` lists ignored key names | Confirm the file is under the listed `config_dir`, the file name is the namespace, and environment variables start with `KXED__` and nest with double underscores |
 | Startup fails with `selected but` and `does not exist` | Neither the environment directory named by `KXED_ENV` nor `.env.<env>` exists | Correct the environment name, or create `config/environments/<env>/` |
 | Startup fails with `have no schema owner` | The error lists namespaces that no section claims | Fix the misspelled key; the application's own namespace must be read once before `App::start`, see section 7 |
@@ -2169,6 +2169,8 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 
 ## 13. What to read next
 
+Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have English versions; every other document linked below is written in Simplified Chinese, with API names, commands and terms kept in English.
+
 | What you want to do next | Read this |
 |---|---|
 | Add business state, a database pool, a long-running background service or your own HTTP middleware | [`PLUGIN.md`](../PLUGIN.md); Plugin is the only extension point, and section 1 gets one running in five minutes |
@@ -2180,7 +2182,10 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | Write CRUD and relation pages | [Fly tutorial](../FLY-GUIDE.md) and [Fly contract](../FLY.md) |
 | Use table, field, action and panel components | [SDUI contract](../SDUI.md); custom fields and themes are in the [extension guide](../LIVECELL-COMPONENT.md) |
 | Put Resident state in SQL and block late writes from a predecessor with fences | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
-| Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../deploy/README.md); images for your own application in [Packaging your own application](../../deploy/README.md#打包自有应用), and "Multiple processes and data" in [`README.md`](README.md#multiple-processes-and-data) |
+| Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../deploy/README.md); images for your own application in its [Packaging your own application](../../deploy/README.md#打包自有应用) section, and "Multiple processes and data" in the English [`README.md`](README.md#multiple-processes-and-data) |
 | Plan capacity and check performance thresholds and current evidence | [`BENCH.md`](../BENCH.md) |
+| Go from one process to several, replacing in-process data and checking configuration | [Scaling guide](../SCALING.md) |
+| Migrate breaking changes one by one after upgrading kxed | [Upgrading guide](../UPGRADING.md) |
+| Look up unfixed defects and items without verification evidence | [Known issues](../KNOWN-ISSUES.md) |
 
 A runnable reference implementation is [`examples/full-backend`](../../examples/full-backend/README.md): one binary covering every capability in this guide plus business TCP, business UDP, Map and MapReduce, placement-affine settlement Tasks, and the Security, Session, Cache, SeaORM and Auth official plugins; the WebSocket uid comes from the JWT subject, and push, broadcast and heavy Task entry points require an operator JWT.
