@@ -209,7 +209,14 @@ fn rustdoc_lint_and_license_checks_run_only_in_release() {
     let release: Vec<&str> = steps::release().iter().map(|step| step.name).collect();
     assert_eq!(
         release,
-        vec!["package", "license", "rustdoc", "compose", "deploy-static"]
+        vec![
+            "package",
+            "license",
+            "rustdoc",
+            "compose",
+            "deploy-static",
+            "perf-smoke"
+        ]
     );
     let rustdoc = steps::release()
         .into_iter()

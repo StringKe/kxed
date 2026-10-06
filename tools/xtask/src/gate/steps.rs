@@ -1,6 +1,6 @@
 use crate::{
     code_shape, default_smoke, docs_check, fuzz, guide_check, livecell_cluster_smoke,
-    manifest_check, package, task_cluster_smoke,
+    manifest_check, package, perf_smoke, task_cluster_smoke,
 };
 use anyhow::Result;
 
@@ -244,5 +244,6 @@ pub fn release() -> Vec<Step> {
             None,
             DEFAULT_FEATURES,
         ),
+        in_process("perf-smoke", perf_smoke::run),
     ]
 }
