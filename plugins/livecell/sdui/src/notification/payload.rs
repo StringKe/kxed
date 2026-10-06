@@ -11,8 +11,9 @@ use std::sync::OnceLock;
 const MARKER: &str = "kxed_notification";
 const VERSION: u64 = 1;
 
-/// 图标与动作按原样 HTML 输出，只有带本进程封印的载荷才保留它们：纯文本通道里的
-/// 用户输入可以伪造出标记键，却算不出随机密钥下的 SipHash 标签。
+/// 图标与动作按原样 HTML 输出，只有带本进程封印的载荷才保留它们：纯文本通道里的用户输入
+/// 可以伪造出标记键，却算不出随机密钥下的 SipHash 标签。跨进程时发送方先剥掉自己验不过的片段，
+/// 接收方对剩下且通过结构检查的片段重新封印，见 `strip_unsealed_html` 与 `reseal_peer_html`。
 const SEAL: &str = "seal";
 
 fn seal(icon: Option<&str>, actions: &[String]) -> String {
@@ -81,6 +82,34 @@ pub(super) fn decode(message: &str) -> NotificationPayload {
             .filter(|value| is_class_token(value))
             .collect(),
     }
+}
+
+/// 转发给 session 所在进程之前调用：本进程验不过封印的图标与动作就地剥掉，
+/// 接收方因此可以把剩下的片段当作发送方自产的内容。纯文本消息原样返回。
+pub fn strip_unsealed_html(message: &str) -> String {
+    if parse(message).is_none() {
+        return message.to_string();
+    }
+    encode(&decode(message))
+}
+
+/// 接收集群成员转发来的消息时调用：图标与动作逐片段过 `admit`，通过的用本进程密钥重新封印。
+/// 返回值的第二项是被 `admit` 拒掉的片段数。纯文本消息原样返回。
+pub fn reseal_peer_html(message: &str, admit: impl Fn(&str) -> bool) -> (String, usize) {
+    let Some(object) = parse(message) else {
+        return (message.to_string(), 0);
+    };
+    let icon = text(&object, "icon");
+    let actions = strings(&object, "actions");
+    let offered = usize::from(icon.is_some()) + actions.len();
+    let mut payload = decode(message);
+    payload.icon = icon.filter(|icon| admit(icon.as_str()));
+    payload.actions = actions
+        .into_iter()
+        .filter(|action| admit(action.as_str()))
+        .collect();
+    let kept = usize::from(payload.icon.is_some()) + payload.actions.len();
+    (encode(&payload), offered - kept)
 }
 
 /// class 只放行 ASCII 字母、数字、`-` 与 `_`。载荷由服务端自产，收紧字符集是为了让

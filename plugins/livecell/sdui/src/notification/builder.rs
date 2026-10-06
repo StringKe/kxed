@@ -154,8 +154,8 @@ impl Notification {
         context.notify(self.level.clone(), self.message());
     }
 
-    /// 在事件之外投递，例如 Task 完成后推给某个会话。图标与动作只认本进程编码的载荷，
-    /// 会话归属另一个进程时通知仍然送达，但只显示标题与正文。
+    /// 在事件之外投递到本进程持有的会话，例如 Task 完成后推给某个会话；会话不在本进程时回
+    /// `SessionNotFound`。跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`。
     pub fn push(
         &self,
         runtime: &LivecellRuntime,

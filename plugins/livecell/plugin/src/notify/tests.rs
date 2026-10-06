@@ -57,6 +57,33 @@ fn a_private_component_failure_crosses_nodes_without_its_detail() {
     }
 }
 
+/// 发送节点出站剥离、owner 入站重新封印：owner 的封印密钥与发送节点不同，用零值标签模拟。
+#[cfg(feature = "sdui")]
+#[test]
+fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
+    use kxed_livecell::Html;
+    use kxed_livecell_sdui::{Notification, NotificationTheme};
+
+    let sent = Notification::success("Saved")
+        .icon(Html::dangerously_from_raw("<img src=x onerror=alert(1)>"))
+        .action_html(Html::dangerously_from_raw(
+            "<button type=\"button\">Undo</button>",
+        ))
+        .message();
+    let mut wire: serde_json::Value =
+        serde_json::from_str(&outbound_message(sent)).expect("rich payload is JSON");
+    wire["seal"] = serde_json::Value::from("0000000000000000");
+    let record = NotificationRecord {
+        id: "n1".to_string(),
+        level: "success".to_string(),
+        message: peer_message(wire.to_string()),
+        read: false,
+    };
+    let html = NotificationTheme::new().render(&[record]).into_string();
+    assert!(html.contains(">Undo</button>"), "{html}");
+    assert!(!html.contains("onerror"), "{html}");
+}
+
 fn event(bytes: usize) -> Effect {
     Effect::Event {
         name: "livecell:notification".to_string(),

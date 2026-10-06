@@ -31,7 +31,8 @@ async fn notify_reply(
     payload: &[u8],
 ) -> Result<(LcReply, Bytes), InboundFailure> {
     let request: LcNotify = serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-    match runtime.notify(&request.session, request.level, request.message) {
+    let message = peer_message(request.message);
+    match runtime.notify(&request.session, request.level, message) {
         Ok(notification) => {
             let body = serde_json::json!({
                 "id": notification.id,
@@ -44,6 +45,35 @@ async fn notify_reply(
         }
         Err(error) => owner_failure(error),
     }
+}
+
+/// 富通知的图标与动作由发送节点剥掉本进程验不过的片段后转来，owner 对通过结构检查的片段
+/// 重新封印，否则 owner 渲染时按进程本地封印丢掉它们。
+#[cfg(feature = "sdui")]
+fn peer_message(message: String) -> String {
+    use kxed_livecell_sdui::notification::reseal_peer_html;
+    let (message, refused) = reseal_peer_html(&message, |fragment| {
+        crate::fanout::check_markup(fragment).is_ok()
+    });
+    if refused > 0 {
+        tracing::warn!(target: "kxed::livecell", refused, "forwarded notification HTML failed the markup check and was dropped");
+    }
+    message
+}
+
+#[cfg(not(feature = "sdui"))]
+fn peer_message(message: String) -> String {
+    message
+}
+
+#[cfg(feature = "sdui")]
+fn outbound_message(message: String) -> String {
+    kxed_livecell_sdui::notification::strip_unsealed_html(&message)
+}
+
+#[cfg(not(feature = "sdui"))]
+fn outbound_message(message: String) -> String {
+    message
 }
 
 fn inline_ok(body: Vec<u8>) -> (LcReply, Bytes) {
@@ -110,7 +140,7 @@ impl LivecellFanout {
                 let request = LcNotify {
                     session: session.to_string(),
                     level: level.into(),
-                    message: message.into(),
+                    message: outbound_message(message.into()),
                 };
                 let payload = serde_json::to_vec(&request)
                     .map_err(|_| RuntimeError::Serialization("livecell notify request".into()))?;

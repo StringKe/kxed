@@ -164,6 +164,64 @@ async fn a_file_key_that_disagrees_with_its_url_is_rejected() {
 }
 
 #[tokio::test]
+async fn a_forged_morph_carrying_script_is_rejected() {
+    let forward = forward();
+    let attacks = [
+        "<p>x</p><script>fetch('/steal')</script>",
+        "<img src=x onerror=alert(document.cookie)>",
+        "<a href=\"javascript:alert(1)\">open</a>",
+        "<svg><style><img src=x onerror=alert(1)></style></svg>",
+    ];
+    for (seq, html) in (1..).zip(attacks) {
+        deliver(&forward, PEER, frame(morph(html), Vec::new(), seq)).await;
+    }
+    assert_eq!(relay_count(&forward, "rejected"), 4);
+    assert_eq!(relay_count(&forward, "delivered"), 0);
+}
+
+#[tokio::test]
+async fn a_morph_with_alpine_directives_is_delivered() {
+    let forward = forward();
+    let html = "<div x-data=\"kxedNotification({ms: 5000})\" x-on:mouseenter=\"stop()\" @keydown.escape=\"close()\" :class=\"{open: open}\" data-livecell-click=\"$notifications.read\"><button type=\"button\" x-on:click.prevent=\"open = !open\">Open</button></div>";
+    let assets = Assets::livecell().descriptors();
+    deliver(&forward, PEER, frame(morph(html), assets, 1)).await;
+    assert_eq!(relay_count(&forward, "rejected"), 0);
+    assert_eq!(relay_count(&forward, "delivered"), 1);
+}
+
+#[cfg(feature = "sdui")]
+#[tokio::test]
+async fn the_rendered_notification_list_is_delivered() {
+    use kxed_livecell::elements::{HtmlButton, ToHtml};
+    use kxed_livecell::{Html, NotificationRecord};
+    use kxed_livecell_sdui::{Notification, NotificationTheme};
+
+    let icon = "<svg viewBox='0 0 24 24'><path d='M0 0h24v24H0z'/></svg>";
+    let undo = HtmlButton::new()
+        .r#type("button")
+        .child(Html::text("Undo"))
+        .to_html();
+    let message = Notification::success("Saved")
+        .body("Order 42")
+        .icon(Html::dangerously_from_raw(icon))
+        .action_html(undo)
+        .message();
+    let record = NotificationRecord {
+        id: "n1".to_string(),
+        level: "success".to_string(),
+        message,
+        read: false,
+    };
+    let html = NotificationTheme::new().render(&[record]).into_string();
+    assert!(html.contains("x-data") && html.contains("<svg"), "{html}");
+    let forward = forward();
+    let assets = Assets::livecell().descriptors();
+    deliver(&forward, PEER, frame(morph(&html), assets, 1)).await;
+    assert_eq!(relay_count(&forward, "rejected"), 0);
+    assert_eq!(relay_count(&forward, "delivered"), 1);
+}
+
+#[tokio::test]
 async fn a_well_formed_morph_from_a_live_peer_is_delivered() {
     let forward = forward();
     let assets = Assets::livecell().descriptors();

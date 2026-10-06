@@ -6,11 +6,16 @@ mod admit;
 mod admit_tests;
 mod guard;
 mod ingress;
+mod markup;
+#[cfg(test)]
+mod markup_tests;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use guard::spawn_cluster_guard;
 pub(crate) use ingress::spawn_relay_ingress;
+#[cfg(any(feature = "sdui", feature = "fuzz"))]
+pub(crate) use markup::check_markup;
 
 use super::forward::{
     LcHeader, LcOp, LcRelay, LcRelayBody, LcRelayDelivery, LcRelayTarget, LivecellForward,

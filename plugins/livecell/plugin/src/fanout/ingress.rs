@@ -1,7 +1,7 @@
 //! 入站 Relay 的受管泵：帧从 tell 入口进有界队列，泵在 TaskGroup 里以
 //! max_inflight 为并发上限消费，进程 shutdown 能把它一并收走。
 
-use super::admit::{admit_relay, admit_source};
+use super::admit::{admit_relay, admit_source, Refusal};
 use super::{seq_key, target_label, RELAY_INGRESS};
 use crate::forward::{
     assets_from_descriptors, LcRelay, LcRelayBody, LcRelayTarget, LcReply, LivecellForward,
@@ -80,8 +80,12 @@ pub(super) async fn deliver_relayed(
     };
     let label = target_label(&relay.target);
     let runtime = forward.runtime();
-    let Ok(effect) = admit_relay(forward.mesh(), &runtime, source, &mut relay) else {
-        return refuse(&forward, label, source, "relayed effect is not admissible");
+    let effect = match admit_relay(forward.mesh(), &runtime, source, &mut relay) {
+        Ok(effect) => effect,
+        Err(Refusal::Markup(reason)) => return refuse(&forward, label, source, reason),
+        Err(Refusal::Source | Refusal::Effect) => {
+            return refuse(&forward, label, source, "relayed effect is not admissible");
+        }
     };
     let Ok(assets) = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics) else {
         return refuse(
@@ -113,7 +117,7 @@ pub(super) async fn deliver_relayed(
                     target: selector,
                     html,
                 } => {
-                    // 已经过 admit：来源是存活成员，大小在本机限额内；HTML 正文按集群成员信任边界原样投递。
+                    // 已经过 admit：可执行标记已被结构检查拒绝，其余惰性 HTML 按集群成员信任原样投递。
                     let html = Html::dangerously_from_raw(html).with_assets(&assets);
                     runtime.realtime(&topic, selector, html).await
                 }

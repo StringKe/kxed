@@ -4,6 +4,8 @@
 mod builder;
 mod duration;
 mod payload;
+#[cfg(test)]
+mod payload_tests;
 mod render;
 mod style;
 #[cfg(test)]
@@ -11,4 +13,6 @@ mod tests;
 
 pub use builder::{Notification, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING};
 pub use duration::NotificationDuration;
+#[doc(hidden)]
+pub use payload::{reseal_peer_html, strip_unsealed_html};
 pub use render::{notification_renderer, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
