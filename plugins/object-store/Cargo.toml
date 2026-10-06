@@ -1,0 +1,35 @@
+[package]
+name = "kxed-plugin-object-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "S3-compatible object storage lifecycle plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-object-store"
+readme = "README.md"
+
+[dependencies]
+axum.workspace = true
+bytes = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+object_store = { workspace = true, features = ["aws"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["time"] }
+
+[dev-dependencies]
+axum = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

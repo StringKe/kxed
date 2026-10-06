@@ -1,0 +1,39 @@
+mod config;
+mod handler;
+mod lifecycle;
+
+use kxed_plugin_object_store::object_store::memory::InMemory;
+use kxed_plugin_object_store::object_store::throttle::{ThrottleConfig, ThrottledStore};
+use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores};
+use std::sync::Arc;
+use std::time::Duration;
+
+pub fn in_memory() -> ObjectStorePlugin {
+    ObjectStorePlugin::with_stores(ObjectStores::new(Arc::new(InMemory::new())))
+}
+
+/// 根目录列举远超 `timeout`：readiness 探测遇到挂起的端点。
+pub fn stalled_listing(timeout: Duration) -> ObjectStores {
+    throttled(
+        ThrottleConfig {
+            wait_list_with_delimiter_per_call: Duration::from_secs(30),
+            ..ThrottleConfig::default()
+        },
+        timeout,
+    )
+}
+
+/// 列举正常、读取远超 `timeout`：启动成功后存储才挂起。
+pub fn stalled_reads(timeout: Duration) -> ObjectStores {
+    throttled(
+        ThrottleConfig {
+            wait_get_per_call: Duration::from_secs(30),
+            ..ThrottleConfig::default()
+        },
+        timeout,
+    )
+}
+
+fn throttled(config: ThrottleConfig, timeout: Duration) -> ObjectStores {
+    ObjectStores::new(Arc::new(ThrottledStore::new(InMemory::new(), config))).with_timeout(timeout)
+}

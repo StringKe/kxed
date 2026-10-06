@@ -222,6 +222,10 @@ fn the_object_store_round_starts_rustfs_creates_the_bucket_and_runs_the_upload_c
     assert!(steps[2]
         .args
         .join(" ")
+        .contains("-p kxed-plugin-object-store --test s3"));
+    assert!(steps[3]
+        .args
+        .join(" ")
         .contains("--features upload-object-store --test upload_s3"));
     let secrets = Secrets::parse(&format!("{ENV}KXED_SERVICES_S3_SECRET_KEY=s3secret\n")).unwrap();
     let env: BTreeMap<_, _> = environment(Target::S3(S3::Rustfs), &secrets)

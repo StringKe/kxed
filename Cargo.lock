@@ -2550,6 +2550,7 @@ dependencies = [
  "kxed-plugin-authz",
  "kxed-plugin-cache",
  "kxed-plugin-livecell",
+ "kxed-plugin-object-store",
  "kxed-plugin-redis",
  "kxed-plugin-seaorm",
  "kxed-plugin-search",
@@ -2999,6 +3000,7 @@ dependencies = [
  "kxed-livecell-sdui",
  "kxed-plugin-auth",
  "kxed-plugin-authz",
+ "kxed-plugin-object-store",
  "kxed-plugin-security",
  "kxed-plugin-session",
  "object_store",
@@ -3012,6 +3014,24 @@ dependencies = [
  "tower-http 0.7.1",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "kxed-plugin-object-store"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "http-body-util",
+ "humantime-serde",
+ "kxed-core",
+ "object_store",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

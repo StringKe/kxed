@@ -1,0 +1,141 @@
+use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
+use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores, S3Settings};
+use std::time::Duration;
+
+const SECRET: &str = "wJalrXUtnFEMI-super-secret";
+
+fn section_error(overrides: &[(&str, serde_json::Value)]) -> String {
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in overrides {
+        loader = loader.with_override(path, value.clone()).unwrap();
+    }
+    loader
+        .load()
+        .unwrap()
+        .section::<S3Settings>()
+        .expect_err("the section must fail closed")
+        .to_string()
+}
+
+#[test]
+fn defaults_target_aws_with_a_ten_second_timeout_and_no_bucket() {
+    let error = section_error(&[]);
+    assert!(error.contains("bucket is required"), "{error}");
+    let config = ConfigLoader::testing()
+        .with_override("object_store.s3.bucket", "media")
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<S3Settings>()
+        .unwrap();
+    assert_eq!(config.region, "us-east-1");
+    assert_eq!(config.endpoint, "");
+    assert!(!config.allow_http);
+    assert!(!config.virtual_hosted_style);
+    assert_eq!(config.timeout, Duration::from_secs(10));
+}
+
+/// `.env` 的 `KXED__OBJECT_STORE__S3__BUCKET` 覆盖 `config/object_store.toml`，文件里的其他键保留。
+#[test]
+fn environment_values_override_the_file_and_defaults() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/object_store.toml"),
+        "[s3]\nbucket = \"from-file\"\nregion = \"eu-west-1\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__OBJECT_STORE__S3__BUCKET=from-env\n",
+    )
+    .unwrap();
+    let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
+    let file = loader().load().unwrap().section::<S3Settings>().unwrap();
+    assert_eq!(file.bucket, "from-file");
+    assert_eq!(file.region, "eu-west-1");
+    let env = loader()
+        .read_dotenv(true)
+        .load()
+        .unwrap()
+        .section::<S3Settings>()
+        .unwrap();
+    assert_eq!(env.bucket, "from-env");
+    assert_eq!(env.region, "eu-west-1");
+}
+
+#[test]
+fn credentials_never_reach_debug_output_or_errors() {
+    let missing = section_error(&[("object_store.s3.secret_access_key", SECRET.into())]);
+    assert!(!missing.contains(SECRET), "{missing}");
+    let config = ConfigLoader::testing()
+        .with_override("object_store.s3.bucket", "media")
+        .and_then(|loader| loader.with_override("object_store.s3.access_key_id", "AKIAEXAMPLE"))
+        .and_then(|loader| loader.with_override("object_store.s3.secret_access_key", SECRET))
+        .and_then(|loader| loader.load())
+        .and_then(|repository| repository.section::<S3Settings>())
+        .unwrap();
+    let debug = format!("{config:?}");
+    assert!(
+        !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
+        "{debug}"
+    );
+    let stores = ObjectStores::s3(&config).unwrap();
+    assert!(stores.signer().is_some());
+    let debug = format!("{stores:?}");
+    assert!(
+        !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
+        "{debug}"
+    );
+    let unvalidated = S3Settings {
+        bucket: String::new(),
+        region: "us-east-1".to_string(),
+        endpoint: String::new(),
+        access_key_id: "AKIAEXAMPLE".into(),
+        secret_access_key: SECRET.into(),
+        allow_http: false,
+        virtual_hosted_style: false,
+        timeout: Duration::from_secs(10),
+    };
+    let error = ObjectStores::s3(&unvalidated).unwrap_err();
+    assert!(
+        error.contains("bucket is required") && !error.contains(SECRET),
+        "{error}"
+    );
+}
+
+#[test]
+fn misspelled_keys_empty_values_and_out_of_range_timeouts_are_rejected() {
+    let bucket = ("object_store.s3.bucket", serde_json::json!("media"));
+    assert!(
+        section_error(&[bucket.clone(), ("object_store.s3.bukket", "x".into())]).contains("bukket")
+    );
+    assert!(
+        section_error(&[bucket.clone(), ("object_store.s3.region", " ".into())])
+            .contains("region is required")
+    );
+    for timeout in ["0s", "301s"] {
+        section_error(&[bucket.clone(), ("object_store.s3.timeout", timeout.into())]);
+    }
+}
+
+#[test]
+fn bucket_region_and_endpoint_must_match_across_the_cluster() {
+    let check = kxed_core::section_checks()
+        .into_iter()
+        .find(|check| check.namespace == "object_store.s3")
+        .expect("object_store.s3 is registered");
+    assert_eq!(check.cluster_consistent, ["bucket", "region", "endpoint"]);
+}
+
+#[tokio::test]
+async fn a_missing_bucket_fails_the_build_before_any_connection() {
+    let error = PluginHarness::new()
+        .plugin(ObjectStorePlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("a missing bucket fails closed");
+    assert!(error.to_string().contains("bucket is required"), "{error}");
+}

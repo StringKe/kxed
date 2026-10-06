@@ -20,10 +20,11 @@ fn app() -> kxed::Result<App> {
         .ok()
         .filter(|token| !token.is_empty());
 
-    let plugin = uploads(LivecellPlugin::new())?.page("/", ClusterPage::default)?;
+    let (app, plugin) = uploads(App::new(), LivecellPlugin::new())?;
+    let plugin = plugin.page("/", ClusterPage::default)?;
     let realtime = plugin.runtime();
 
-    Ok(App::new()
+    Ok(app
         .runtime_config(runtime_config)
         .routes(|router| {
             if let Some(token) = &broadcast_token {
@@ -33,17 +34,24 @@ fn app() -> kxed::Result<App> {
         .plugin(plugin))
 }
 
-/// 对象存储全集群可读，桶与凭据取自 `livecell.uploads.s3`，缺 bucket 时启动失败。
+/// 对象存储全集群可读，桶与凭据取自 `object_store.s3`，缺 bucket 时启动失败。
 #[cfg(feature = "object-store")]
-fn uploads(plugin: LivecellPlugin) -> kxed::Result<LivecellPlugin> {
-    Ok(plugin.s3_uploads())
+fn uploads(app: App, plugin: LivecellPlugin) -> kxed::Result<(App, LivecellPlugin)> {
+    use kxed::plugins::object_store::ObjectStorePlugin;
+    Ok((
+        app.plugin(ObjectStorePlugin::new()),
+        plugin.object_store_uploads(),
+    ))
 }
 
 /// 必须显式提供：相对路径在多进程下各写各的 CWD，两台机器的上传会各自落盘、互相读不到，
 /// 且会静默成功，不能给一个不安全的默认值。
 #[cfg(not(feature = "object-store"))]
-fn uploads(plugin: LivecellPlugin) -> kxed::Result<LivecellPlugin> {
+fn uploads(app: App, plugin: LivecellPlugin) -> kxed::Result<(App, LivecellPlugin)> {
     let shared_dir = std::env::var("KXED_EXAMPLE_SHARED_DIR")
         .map_err(|_| "set KXED_EXAMPLE_SHARED_DIR to a cluster-shared directory")?;
-    Ok(plugin.upload_handler(upload::handler(shared_dir.into())))
+    Ok((
+        app,
+        plugin.upload_handler(upload::handler(shared_dir.into())),
+    ))
 }

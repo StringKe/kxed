@@ -84,7 +84,16 @@ pub mod livecell {
     };
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
-    pub use kxed_plugin_livecell::{ObjectStoreUploads, S3UploadSettings};
+    pub use kxed_plugin_livecell::{ObjectStoreUploadSettings, ObjectStoreUploads};
+}
+
+#[cfg(feature = "object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+pub mod object_store {
+    pub use kxed_plugin_object_store::{
+        object_store, AppCtxObjectStore, ObjectStoreCapability, ObjectStoreError,
+        ObjectStorePlugin, ObjectStores, S3Settings,
+    };
 }
 
 #[cfg(feature = "redis")]

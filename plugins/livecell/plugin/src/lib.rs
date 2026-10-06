@@ -71,7 +71,7 @@ pub(crate) mod notify;
 mod object_upload;
 #[cfg(feature = "upload-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
-pub use object_upload::{ObjectStoreUploads, S3UploadSettings};
+pub use object_upload::{ObjectStoreUploadSettings, ObjectStoreUploads};
 mod placement;
 mod route_authz;
 mod session_cookie;
@@ -103,7 +103,7 @@ pub struct LivecellPlugin {
     layout: Layout,
     catalog: Option<Catalog>,
     #[cfg(feature = "upload-object-store")]
-    s3_uploads: bool,
+    object_store_uploads: bool,
 }
 
 impl Plugin for LivecellPlugin {
@@ -121,6 +121,10 @@ impl Plugin for LivecellPlugin {
         // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
         #[cfg(feature = "fly")]
         dependencies.after::<FlyAccountPlugin>();
+        #[cfg(feature = "upload-object-store")]
+        if self.object_store_uploads {
+            dependencies.require_capability::<kxed_plugin_object_store::ObjectStoreCapability>();
+        }
         let _ = dependencies;
     }
 
@@ -160,8 +164,8 @@ impl Plugin for LivecellPlugin {
             section.recovery().mode != SwitchMode::Off,
         )?;
         #[cfg(feature = "upload-object-store")]
-        if self.s3_uploads {
-            object_upload::install(ctx, &self.runtime)?;
+        if self.object_store_uploads {
+            object_upload::validate(ctx)?;
         }
         let runtime = ctx.provide(self.runtime.clone())?;
         // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此
@@ -198,6 +202,10 @@ impl Plugin for LivecellPlugin {
                 .actor_id_kind(),
         ))?;
         route_authz::install(&runtime, &ctx.app_state());
+        #[cfg(feature = "upload-object-store")]
+        if self.object_store_uploads {
+            object_upload::install(&ctx, &runtime)?;
+        }
         upload_scope::guard(&runtime, &ctx.app_state())?;
         let section = ctx.config::<LivecellSection>()?;
         // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，

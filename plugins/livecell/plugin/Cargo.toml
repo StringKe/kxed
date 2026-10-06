@@ -16,7 +16,7 @@ fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed
 auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
-upload-object-store = ["dep:object_store", "dep:uuid"]
+upload-object-store = ["dep:kxed-plugin-object-store", "dep:object_store", "dep:uuid"]
 
 [dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }
@@ -33,8 +33,9 @@ kxed-livecell-fly = { workspace = true, optional = true }
 kxed-plugin-session = { workspace = true, optional = true }
 kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-object-store = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }
-object_store = { version = "0.14.2", default-features = false, features = ["aws"], optional = true }
+object_store = { workspace = true, features = ["aws"], optional = true }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true, features = ["float_roundtrip", "raw_value"] }

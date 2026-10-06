@@ -37,7 +37,8 @@ livecell = ["dep:kxed-plugin-livecell"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
 livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly"]
 livecell-fly-seaorm = ["livecell-fly", "kxed-livecell-fly/seaorm"]
-livecell-object-store = ["livecell", "kxed-plugin-livecell/upload-object-store"]
+livecell-object-store = ["livecell", "object-store", "kxed-plugin-livecell/upload-object-store"]
+object-store = ["dep:kxed-plugin-object-store"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
@@ -86,6 +87,7 @@ kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }
 kxed-plugin-livecell = { workspace = true, optional = true }
 kxed-livecell-fly = { workspace = true, optional = true }
+kxed-plugin-object-store = { workspace = true, optional = true }
 kxed-plugin-redis = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }
 kxed-plugin-seaorm = { workspace = true, optional = true }

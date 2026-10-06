@@ -1,0 +1,116 @@
+use crate::{in_memory, stalled_reads};
+use axum::body::{Body, Bytes};
+use axum::extract::Path as Key;
+use axum::http::{Request, StatusCode};
+use axum::routing::get;
+use axum::Router;
+use http_body_util::BodyExt;
+use kxed_core::testing::PluginHarness;
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::object_store::path::Path;
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectStorePlugin, ObjectStores};
+use std::time::Duration;
+use tower::ServiceExt;
+
+async fn read(ctx: AppCtx, Key(key): Key<String>) -> Result<Bytes, AppErr> {
+    Ok(ctx.object_stores()?.get(&Path::from(key)).await?)
+}
+
+async fn write(ctx: AppCtx, Key(key): Key<String>, body: Bytes) -> Result<StatusCode, AppErr> {
+    ctx.object_stores()?.put(&Path::from(key), body).await?;
+    Ok(StatusCode::CREATED)
+}
+
+async fn remove(ctx: AppCtx, Key(key): Key<String>) -> Result<StatusCode, AppErr> {
+    ctx.object_stores()?.delete(&Path::from(key)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn router() -> Router {
+    Router::new().route("/objects/{key}", get(read).put(write).delete(remove))
+}
+
+async fn send(http: &Router, method: &str, body: &'static str) -> (StatusCode, String) {
+    let request = Request::builder()
+        .method(method)
+        .uri("/objects/report.txt")
+        .body(Body::from(body))
+        .unwrap();
+    let response = http.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[tokio::test]
+async fn handlers_put_get_and_delete_objects_through_the_app_context() {
+    let mut running = PluginHarness::new()
+        .plugin(in_memory())
+        .boot_http(router(), None)
+        .await
+        .unwrap();
+    let http = running.http().unwrap();
+    assert_eq!(send(&http, "GET", "").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(send(&http, "PUT", "quarterly").await.0, StatusCode::CREATED);
+    assert_eq!(
+        send(&http, "GET", "").await,
+        (StatusCode::OK, "quarterly".to_string())
+    );
+    assert_eq!(send(&http, "DELETE", "").await.0, StatusCode::NO_CONTENT);
+    assert_eq!(send(&http, "GET", "").await.0, StatusCode::NOT_FOUND);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_stalled_store_answers_503_once_the_timeout_expires() {
+    let plugin = ObjectStorePlugin::with_stores(stalled_reads(Duration::from_millis(100)));
+    let mut running = PluginHarness::new()
+        .plugin(plugin)
+        .boot_http(router(), None)
+        .await
+        .unwrap();
+    let http = running.http().unwrap();
+    assert_eq!(
+        send(&http, "GET", "").await,
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "object store is unavailable".to_string()
+        )
+    );
+    let error = running
+        .state::<ObjectStores>()
+        .unwrap()
+        .get(&Path::from("report.txt"))
+        .await
+        .unwrap_err();
+    assert!(error.is_unavailable() && !error.is_not_found(), "{error}");
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn handlers_without_the_plugin_get_a_plain_500() {
+    let mut running = PluginHarness::new()
+        .boot_http(router(), None)
+        .await
+        .unwrap();
+    let http = running.http().unwrap();
+    assert_eq!(
+        send(&http, "GET", "").await,
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal error".to_string()
+        )
+    );
+    running.shutdown().await.unwrap();
+}
+
+#[test]
+fn injected_stores_have_no_signer_and_keep_their_timeout() {
+    let stores = ObjectStores::new(std::sync::Arc::new(
+        kxed_plugin_object_store::object_store::memory::InMemory::new(),
+    ))
+    .with_timeout(Duration::from_secs(3));
+    assert!(stores.signer().is_none());
+    assert_eq!(stores.timeout(), Duration::from_secs(3));
+    let _ = ObjectStorePlugin::with_stores(stores);
+}

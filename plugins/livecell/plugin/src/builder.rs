@@ -23,7 +23,7 @@ impl LivecellPlugin {
             layout: Layout::new(),
             catalog: None,
             #[cfg(feature = "upload-object-store")]
-            s3_uploads: false,
+            object_store_uploads: false,
         }
     }
 
@@ -33,12 +33,12 @@ impl LivecellPlugin {
         self
     }
 
-    /// 按 `livecell.uploads.s3.*` 建 `ObjectStoreUploads` 作为 UploadHandler，并放进 AppState
-    /// 供业务读取与签名下载；配置缺 bucket 时 build 失败。
+    /// 用 `ObjectStorePlugin` 提供的存储建 `ObjectStoreUploads` 作为 UploadHandler，并放进 AppState
+    /// 供业务读取与签名下载；没有注册 `ObjectStorePlugin` 或 `livecell.uploads.prefix` 非法时启动失败。
     #[cfg(feature = "upload-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
-    pub fn s3_uploads(mut self) -> Self {
-        self.s3_uploads = true;
+    pub fn object_store_uploads(mut self) -> Self {
+        self.object_store_uploads = true;
         self
     }
 

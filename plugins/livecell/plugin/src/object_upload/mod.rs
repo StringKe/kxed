@@ -5,10 +5,10 @@ mod config;
 #[cfg(test)]
 mod tests;
 
-pub use config::S3UploadSettings;
+pub use config::ObjectStoreUploadSettings;
 
 use bytes::Bytes;
-use kxed_core::ExposeSecret;
+use kxed_core::plugin::{PluginBuild, PluginResult, PluginRun};
 use kxed_livecell::{
     LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadedFile, Viewer,
 };
@@ -41,12 +41,21 @@ impl std::fmt::Debug for ObjectStoreUploads {
     }
 }
 
-pub(crate) fn install(
-    ctx: &mut kxed_core::plugin::PluginBuild,
-    runtime: &kxed_livecell::LivecellRuntime,
-) -> kxed_core::plugin::PluginResult {
-    let settings = ctx.config::<S3UploadSettings>()?;
-    let uploads = ObjectStoreUploads::s3(&settings)?;
+/// build 期只校验前缀与超时，配置错误在任何连接建立前失败。
+pub(crate) fn validate(ctx: &PluginBuild) -> PluginResult {
+    ctx.config::<ObjectStoreUploadSettings>()?;
+    Ok(())
+}
+
+/// `ObjectStores` 由 `ObjectStorePlugin` 在 start 时提供，声明的 capability 依赖保证它先 start。
+pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
+    let settings = ctx.config::<ObjectStoreUploadSettings>()?;
+    let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStores>()?;
+    let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix)?
+        .with_timeout(settings.timeout);
+    if let Some(signer) = stores.signer() {
+        uploads = uploads.with_signer(signer.clone());
+    }
     runtime.upload_handler(uploads.handler());
     ctx.provide(uploads)?;
     Ok(())
@@ -71,36 +80,10 @@ impl ObjectStoreUploads {
         })
     }
 
-    pub fn s3(settings: &S3UploadSettings) -> Result<Self, String> {
-        kxed_core::ConfigSection::validate(settings).map_err(|error| error.to_string())?;
-        // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
-        let mut builder = object_store::aws::AmazonS3Builder::new()
-            .with_client_options(object_store::ClientOptions::new().with_timeout(settings.timeout))
-            .with_bucket_name(&settings.bucket)
-            .with_region(&settings.region)
-            .with_allow_http(settings.allow_http)
-            .with_virtual_hosted_style_request(settings.virtual_hosted_style);
-        if !settings.endpoint.is_empty() {
-            builder = builder.with_endpoint(&settings.endpoint);
-        }
-        let key_id = settings.access_key_id.expose_secret();
-        let secret = settings.secret_access_key.expose_secret();
-        if !key_id.is_empty() || !secret.is_empty() {
-            builder = builder
-                .with_access_key_id(key_id)
-                .with_secret_access_key(secret);
-        }
-        // 构建错误可能带上配置值，只报类别，不回显凭据。
-        let s3 = Arc::new(builder.build().map_err(|_| {
-            "livecell.uploads.s3 could not build an S3 client: check bucket, region and endpoint"
-                .to_string()
-        })?);
-        Ok(Self {
-            store: s3.clone(),
-            signer: Some(s3),
-            prefix: prefix_path(&settings.prefix)?,
-            timeout: settings.timeout,
-        })
+    /// 能签名的存储（S3 客户端本身就是 `Signer`）才支持 `signed_url`。
+    pub fn with_signer(mut self, signer: Arc<dyn Signer>) -> Self {
+        self.signer = Some(signer);
+        self
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {

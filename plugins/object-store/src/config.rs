@@ -1,0 +1,68 @@
+//! `object_store.s3.*`：S3 兼容存储的连接参数。凭据字段是 `SecretString`，
+//! Debug 与报错都不回显；注册 [`ObjectStorePlugin`](crate::ObjectStorePlugin) 后缺 bucket 让 build 失败。
+
+use kxed_core::{ConfigError, ConfigSection, SecretString};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct S3Settings {
+    pub bucket: String,
+    pub region: String,
+    /// 留空走 AWS 官方端点；MinIO、R2、RustFS 等兼容存储填它们的 URL。
+    pub endpoint: String,
+    pub access_key_id: SecretString,
+    pub secret_access_key: SecretString,
+    pub allow_http: bool,
+    pub virtual_hosted_style: bool,
+    /// 单次存储请求的上限，含客户端重试；超时按存储暂不可用处理。
+    #[serde(with = "humantime_serde")]
+    pub timeout: Duration,
+}
+
+kxed_core::config_section!(
+    S3Settings,
+    cluster_consistent = ["bucket", "region", "endpoint"]
+);
+
+impl ConfigSection for S3Settings {
+    const NAMESPACE: &'static str = "object_store.s3";
+
+    fn defaults() -> Value {
+        json!({
+            "bucket": "",
+            "region": "us-east-1",
+            "endpoint": "",
+            "access_key_id": "",
+            "secret_access_key": "",
+            "allow_http": false,
+            "virtual_hosted_style": false,
+            "timeout": "10s"
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.bucket.trim().is_empty() {
+            return Err(invalid("bucket is required"));
+        }
+        if self.region.trim().is_empty() {
+            return Err(invalid("region is required"));
+        }
+        ConfigError::ensure_duration_range(
+            Self::NAMESPACE,
+            "timeout",
+            self.timeout,
+            Duration::from_secs(1),
+            Duration::from_secs(300),
+        )
+    }
+}
+
+fn invalid(message: &str) -> ConfigError {
+    ConfigError::Section {
+        namespace: S3Settings::NAMESPACE,
+        message: message.to_string(),
+    }
+}

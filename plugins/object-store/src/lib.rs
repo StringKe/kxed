@@ -1,0 +1,26 @@
+//! 为 kxed 提供 S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 [`ObjectStores`] 放进 AppState，
+//! 每个请求都有超时上限。
+//!
+//! ```
+//! use kxed_core::{AppCtx, AppErr};
+//! use kxed_plugin_object_store::object_store::path::Path;
+//! use kxed_plugin_object_store::AppCtxObjectStore;
+//!
+//! async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
+//!     let bytes = ctx.object_stores()?.get(&Path::from("avatars/ada.png")).await?;
+//!     Ok(bytes.to_vec())
+//! }
+//! ```
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+mod config;
+mod ctx;
+mod plugin;
+mod store;
+
+pub use config::S3Settings;
+pub use ctx::AppCtxObjectStore;
+pub use object_store;
+pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
+pub use store::{ObjectStoreError, ObjectStores};

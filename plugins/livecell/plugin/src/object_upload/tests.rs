@@ -115,34 +115,68 @@ async fn timeouts_and_server_failures_are_unavailable_and_the_rest_is_final() {
     assert_eq!(unsigned.kind(), LiveErrorKind::Internal);
 }
 
+fn in_memory_stores() -> kxed_plugin_object_store::ObjectStorePlugin {
+    let stores = kxed_plugin_object_store::ObjectStores::new(Arc::new(InMemory::new()));
+    kxed_plugin_object_store::ObjectStorePlugin::with_stores(stores)
+}
+
 #[tokio::test]
-async fn the_plugin_switch_installs_a_shared_handler_or_fails_without_a_bucket() {
+async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugin() {
     use crate::LivecellPlugin;
     use kxed_core::testing::PluginHarness;
-    let missing = PluginHarness::new()
-        .plugin(LivecellPlugin::new().s3_uploads())
-        .boot()
-        .await;
-    assert!(missing.is_err(), "a missing bucket must fail the build");
-    let livecell = LivecellPlugin::new().s3_uploads();
+    let livecell = LivecellPlugin::new().object_store_uploads();
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
-        .config_override("livecell.uploads.s3.bucket", "media")
-        .config_override("livecell.uploads.s3.endpoint", "http://127.0.0.1:9")
-        .config_override("livecell.uploads.s3.allow_http", true)
+        .config_override("livecell.uploads.prefix", "media")
+        .config_override("livecell.uploads.timeout", "2s")
+        .plugin(in_memory_stores())
         .plugin(livecell)
         .boot()
         .await
         .unwrap();
     assert_eq!(runtime.upload_locality(), Some(UploadLocality::Shared));
-    assert!(running.state::<ObjectStoreUploads>().is_some());
+    let uploads = running.state::<ObjectStoreUploads>().unwrap();
+    let file = uploads.put(request("a.txt", b"a")).await.unwrap();
+    assert!(file.token.starts_with("media/"), "{}", file.token);
+    assert_eq!(uploads.timeout, Duration::from_secs(2));
     running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn object_store_uploads_fail_startup_without_the_object_store_plugin() {
+    use crate::LivecellPlugin;
+    use kxed_core::testing::PluginHarness;
+    let error = PluginHarness::new()
+        .plugin(LivecellPlugin::new().object_store_uploads())
+        .boot()
+        .await
+        .err()
+        .expect("the capability has no provider");
+    assert!(
+        error.to_string().contains("ObjectStoreCapability"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
+async fn an_invalid_prefix_fails_the_build() {
+    use crate::LivecellPlugin;
+    use kxed_core::testing::PluginHarness;
+    let error = PluginHarness::new()
+        .config_override("livecell.uploads.prefix", "../escape")
+        .plugin(in_memory_stores())
+        .plugin(LivecellPlugin::new().object_store_uploads())
+        .boot()
+        .await
+        .err()
+        .expect("an invalid prefix fails closed");
+    assert!(error.to_string().contains("prefix"), "{error}");
 }
 
 fn settings(
     defaults: &[(&str, serde_json::Value)],
     overrides: &[(&str, serde_json::Value)],
-) -> Result<Arc<S3UploadSettings>, ConfigError> {
+) -> Result<Arc<ObjectStoreUploadSettings>, ConfigError> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in defaults {
         loader = loader.with_default(path, value.clone()).unwrap();
@@ -150,58 +184,35 @@ fn settings(
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone()).unwrap();
     }
-    loader.load().unwrap().section::<S3UploadSettings>()
+    loader
+        .load()
+        .unwrap()
+        .section::<ObjectStoreUploadSettings>()
 }
 
 #[test]
-fn s3_settings_follow_source_precedence() {
+fn upload_settings_follow_source_precedence_and_fail_closed() {
+    let defaults = settings(&[], &[]).unwrap();
+    assert_eq!(defaults.prefix, "uploads");
+    assert_eq!(defaults.timeout, Duration::from_secs(10));
     let resolved = settings(
         &[
-            ("livecell.uploads.s3.bucket", json!("from-default")),
-            ("livecell.uploads.s3.region", json!("eu-west-1")),
+            ("livecell.uploads.prefix", json!("from-default")),
+            ("livecell.uploads.timeout", json!("3s")),
         ],
-        &[("livecell.uploads.s3.bucket", json!("from-override"))],
+        &[("livecell.uploads.prefix", json!("from-override"))],
     )
     .unwrap();
-    assert_eq!(resolved.bucket, "from-override");
-    assert_eq!(resolved.region, "eu-west-1");
-    assert_eq!(resolved.prefix, "uploads");
-    assert_eq!(resolved.timeout, Duration::from_secs(10));
-}
-
-#[test]
-fn s3_settings_redact_credentials_and_fail_closed_without_a_bucket() {
-    let secret = "wJalrXUtnFEMI-super-secret";
-    let missing = settings(
-        &[],
-        &[("livecell.uploads.s3.secret_access_key", json!(secret))],
-    )
-    .unwrap_err();
+    assert_eq!(resolved.prefix, "from-override");
+    assert_eq!(resolved.timeout, Duration::from_secs(3));
+    for prefix in ["", "../escape", "a/./b"] {
+        assert!(
+            settings(&[], &[("livecell.uploads.prefix", json!(prefix))]).is_err(),
+            "{prefix:?}"
+        );
+    }
     assert!(
-        missing.to_string().contains("bucket is required"),
-        "{missing}"
+        settings(&[], &[("livecell.uploads.s3", json!({"bucket": "media"}))]).is_err(),
+        "the connection keys moved to object_store.s3"
     );
-    assert!(!missing.to_string().contains(secret));
-    let resolved = settings(
-        &[],
-        &[
-            ("livecell.uploads.s3.bucket", json!("media")),
-            ("livecell.uploads.s3.access_key_id", json!("AKIAEXAMPLE")),
-            ("livecell.uploads.s3.secret_access_key", json!(secret)),
-        ],
-    )
-    .unwrap();
-    let debug = format!("{resolved:?}");
-    assert!(!debug.contains(secret), "{debug}");
-    assert!(!debug.contains("AKIAEXAMPLE"), "{debug}");
-    let invalid = settings(
-        &[],
-        &[
-            ("livecell.uploads.s3.bucket", json!("media")),
-            ("livecell.uploads.s3.prefix", json!("../escape")),
-        ],
-    );
-    assert!(invalid.is_err());
-    let client = ObjectStoreUploads::s3(&resolved).unwrap();
-    assert!(!format!("{client:?}").contains(secret));
 }
