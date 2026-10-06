@@ -6,7 +6,7 @@ use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
 use kxed_plugin_cache::{Cache, CacheError};
 use kxed_plugin_seaorm::DatabaseConnection;
-use kxed_plugin_session::Session;
+use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
 use std::sync::Arc;
 
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
@@ -15,7 +15,7 @@ const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 pub(crate) struct BackendInfo {
     name: String,
     environment: String,
-    resources: &'static str,
+    session_store: &'static str,
 }
 
 #[derive(Serialize)]
@@ -65,10 +65,17 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
     let repository = ctx
         .state::<ConfigRepository>()
         .ok_or_else(|| internal("configuration repository unavailable"))?;
+    let session_store = ctx
+        .state::<SessionStoreScope>()
+        .ok_or_else(|| internal("session store unavailable"))?;
     Ok(Json(BackendInfo {
         name: app.name.clone(),
         environment: repository.environment().to_owned(),
-        resources: app.resources.as_str(),
+        session_store: match session_store.locality() {
+            SessionStoreLocality::ProcessLocal => "process_local",
+            SessionStoreLocality::Shared => "shared",
+            SessionStoreLocality::CallerDefined => "caller_defined",
+        },
     }))
 }
 

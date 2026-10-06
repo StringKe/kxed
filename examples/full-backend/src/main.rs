@@ -63,7 +63,6 @@ async fn main() -> kxed::Result<()> {
 }
 
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
-    let resource_mode = resources::mode(runtime.repository())?;
     // 日志由 main 自己安装，丢行计数要进 /metrics。
     let app = App::new()
         .without_logging()
@@ -104,7 +103,7 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 logging::dropped_lines(),
             )
         });
-    Ok(access::install(resources::install(app, resource_mode)))
+    Ok(access::install(resources::install(app)))
 }
 
 async fn index() -> &'static str {

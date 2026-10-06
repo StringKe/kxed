@@ -6,10 +6,10 @@ use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
 use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
 use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
-use kxed_plugin_redis::RedisConfig;
+use kxed_plugin_redis::{RedisConfig, RedisPlugin, RedisPool};
 use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
 use kxed_plugin_security::SecurityPlugin;
-use kxed_plugin_session::{SessionConfig, SessionPlugin};
+use kxed_plugin_session::{SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope};
 use std::any::type_name;
 use std::sync::Arc;
 
@@ -43,6 +43,11 @@ async fn stack_behavior() {
     assert_ready::<AuthorizationPlugin>(&running);
     assert_ready::<CachePlugin>(&running);
     assert_ready::<SeaOrmPlugin>(&running);
+    assert_ready::<RedisPlugin>(&running);
+    assert!(running.state::<RedisPool>().is_none());
+    let session_store = running.state::<SessionStoreScope>().unwrap();
+    assert_eq!(session_store.locality(), SessionStoreLocality::ProcessLocal);
+    assert!(!session_store.is_degraded());
 
     let cache = running.state::<Cache>().unwrap();
     let key = "account:alice";
@@ -85,21 +90,17 @@ async fn stack_behavior() {
 }
 
 #[test]
-fn external_resource_config_is_typed_and_fails_closed_without_secrets() {
+fn external_config_fails_closed_without_secrets() {
     let repository = support::repository("external", false);
     let app = repository
         .section::<kxed_example_plugin_stack::AppConfig>()
         .unwrap();
-    assert_eq!(
-        app.resources,
-        kxed_example_plugin_stack::ResourceMode::External
-    );
     assert!(!app.demo_token_issuer);
     assert!(repository
         .section::<kxed_plugin_auth::AuthConfig>()
         .is_err());
     assert!(repository.section::<DatabaseConfig>().is_err());
-    assert!(repository.section::<RedisConfig>().is_err());
+    assert!(!repository.section::<RedisConfig>().unwrap().is_configured());
     assert!(repository.section::<SessionConfig>().is_err());
 }
 

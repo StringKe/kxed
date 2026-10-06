@@ -4,24 +4,7 @@ use kxed::{ConfigError, ConfigSection};
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
     pub name: String,
-    pub resources: ResourceMode,
     pub demo_token_issuer: bool,
-}
-
-#[derive(Clone, Copy, Debug, kxed::prelude::Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ResourceMode {
-    Local,
-    External,
-}
-
-impl ResourceMode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Local => "local",
-            Self::External => "external",
-        }
-    }
 }
 
 impl ConfigSection for AppConfig {
@@ -30,7 +13,6 @@ impl ConfigSection for AppConfig {
     fn defaults() -> kxed::serde_json::Value {
         kxed::serde_json::json!({
             "name": "kxed plugin stack",
-            "resources": "local",
             "demo_token_issuer": false
         })
     }

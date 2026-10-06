@@ -1,50 +1,20 @@
 use kxed::axum::http::StatusCode;
-use kxed::plugins::cache::{Cache, CachePlugin};
+use kxed::plugins::cache::{Cache, CacheLocality, CachePlugin, CacheScope};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::tower_sessions::{session, session_store};
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
-use kxed::ConfigRepository;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ResourcesConfig {
-    mode: ResourceMode,
-}
-
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum ResourceMode {
-    Local,
-    External,
-}
-
-impl ResourceMode {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Local => "local",
-            Self::External => "external",
-        }
-    }
-}
-
-impl ConfigSection for ResourcesConfig {
-    const NAMESPACE: &'static str = "resources";
-
-    fn defaults() -> kxed::serde_json::Value {
-        kxed::serde_json::json!({ "mode": "local" })
-    }
-}
-
 #[derive(Serialize)]
 struct ResourceStatus {
-    mode: &'static str,
     visits: u64,
+    /// Cache 实际落到的后端：`shared` 是 Redis，`process_local` 是本进程 Moka。
+    backend: &'static str,
     cache: &'static str,
     database: &'static str,
     redis: &'static str,
@@ -54,30 +24,19 @@ pub(super) fn load_runtime() -> kxed::Result<RuntimeConfig> {
     super::access::runtime(|| Ok(config_loader()))
 }
 
-pub(super) fn mode(repository: &ConfigRepository) -> Result<ResourceMode, kxed::ConfigError> {
-    Ok(repository.section::<ResourcesConfig>()?.mode)
-}
-
-pub(super) fn install(app: App, mode: ResourceMode) -> App {
-    let app = app
-        .routes(|router| {
-            router.route("/plugins", get(status));
-        })
-        .plugin(SeaOrmPlugin::new())
-        .plugin(SecurityPlugin::new())
-        .plugin(CachePlugin::new())
-        .plugin(SessionPlugin::new());
-    // external 模式注册 RedisPlugin，三个 plugin 的 backend = "auto" 据此选共享 Redis。
-    match mode {
-        ResourceMode::Local => app,
-        ResourceMode::External => app.plugin(RedisPlugin::new()),
-    }
+/// RedisPlugin 总是注册：`redis.url` 为空时不提供连接池，Cache、Session 与限流的 `backend = "auto"` 落到进程内实现。
+pub(super) fn install(app: App) -> App {
+    app.routes(|router| {
+        router.route("/plugins", get(status));
+    })
+    .plugin(RedisPlugin::new())
+    .plugin(SeaOrmPlugin::new())
+    .plugin(SecurityPlugin::new())
+    .plugin(CachePlugin::new())
+    .plugin(SessionPlugin::new())
 }
 
 async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
-    let resources = ctx
-        .config::<ResourcesConfig>()
-        .map_err(|error| logged("resource configuration unavailable", error))?;
     let visits = session
         .get::<u64>("visits")
         .await
@@ -112,13 +71,17 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
         return Err(internal("cache verification failed"));
     }
 
-    let redis = match resources.mode {
-        ResourceMode::Local => "not_configured",
-        ResourceMode::External => {
-            ctx.state::<RedisPool>()
-                .ok_or_else(|| internal("Redis pool unavailable"))?;
-            "ready"
-        }
+    let backend = match ctx
+        .state::<CacheScope>()
+        .ok_or_else(|| internal("cache scope unavailable"))?
+        .locality()
+    {
+        CacheLocality::ProcessLocal => "process_local",
+        CacheLocality::Shared => "shared",
+    };
+    let redis = match ctx.state::<RedisPool>() {
+        Some(_) => "ready",
+        None => "not_configured",
     };
     let database = ctx
         .state::<DatabaseConnection>()
@@ -129,8 +92,8 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
         .map_err(|error| unavailable("database ping failed", error))?;
 
     Ok(Json(ResourceStatus {
-        mode: resources.mode.as_str(),
         visits,
+        backend,
         cache: "ready",
         database: "ready",
         redis,
@@ -185,7 +148,7 @@ mod tests {
     #[test]
     fn local_configuration_is_self_contained_and_cookie_safe() {
         let repository = repository("local").load().unwrap();
-        assert!(mode(&repository).unwrap() == ResourceMode::Local);
+        assert!(!repository.section::<RedisConfig>().unwrap().is_configured());
         assert_eq!(
             repository.get::<String>("database.url").unwrap(),
             "sqlite::memory:"
@@ -201,9 +164,7 @@ mod tests {
     #[test]
     fn external_configuration_fails_closed_without_secrets() {
         let external = repository("external").load().unwrap();
-        assert!(mode(&external).unwrap() == ResourceMode::External);
         assert!(external.section::<DatabaseConfig>().is_err());
-        assert!(external.section::<RedisConfig>().is_err());
         assert!(external.section::<SessionConfig>().is_err());
     }
 

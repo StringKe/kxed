@@ -19,5 +19,5 @@ x_content_type_options = "nosniff"
 referrer_policy = "no-referrer"
 
 [trusted_proxy]
-policy = "disabled"
+policy = "peer"
 rate_key_buckets = 4096

@@ -11,7 +11,7 @@ use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_security::SecurityPlugin;
 use kxed_plugin_session::SessionPlugin;
 
-pub use settings::{AppConfig, ResourceMode};
+pub use settings::AppConfig;
 
 pub fn load_app() -> kxed::Result<App> {
     let repository = ConfigLoader::new()
@@ -20,9 +20,10 @@ pub fn load_app() -> kxed::Result<App> {
     build_app(RuntimeConfig::from_repository(repository)?)
 }
 
+/// RedisPlugin 总是注册：`redis.url` 为空时它不提供连接池，Cache 与 Session 的 `backend = "auto"` 落到进程内实现。
 pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
-    let resources = runtime.repository().section::<AppConfig>()?.resources;
-    let app = App::new()
+    runtime.repository().section::<AppConfig>()?;
+    Ok(App::new()
         .runtime_config(runtime)
         .routes(|router| {
             router
@@ -39,17 +40,14 @@ pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 .route("/private/notes/{id}", get(notes::show_note))
                 .route("/private/notes/{id}/touch", post(notes::touch_note));
         })
+        .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::new())
         .plugin(AuthPlugin::new())
         .plugin(AuthorizationPlugin::new())
         .plugin(CachePlugin::new())
         .plugin(SessionPlugin::new())
-        .plugin(SeaOrmPlugin::new());
-    let app = match resources {
-        ResourceMode::Local => app,
-        ResourceMode::External => app.plugin(RedisPlugin::new()),
-    };
-    Ok(app.plugin(notes::NotesPlugin))
+        .plugin(SeaOrmPlugin::new())
+        .plugin(notes::NotesPlugin))
 }
 
 /// 对外只给通用文本，底层错误写日志，否则运维区分不了连接、权限与约束错误。

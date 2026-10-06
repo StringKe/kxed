@@ -27,7 +27,7 @@ async fn http_behavior() {
     assert_eq!(response.status, 200);
     assert_eq!(response.json()["name"], "kxed plugin stack test");
     assert_eq!(response.json()["environment"], "test");
-    assert_eq!(response.json()["resources"], "local");
+    assert_eq!(response.json()["session_store"], "process_local");
 
     let first = request(address, "GET", "/session", "", &[]).await;
     assert_eq!(first.status, 200);
