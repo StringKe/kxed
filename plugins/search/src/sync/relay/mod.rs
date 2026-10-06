@@ -2,53 +2,31 @@
 
 mod apply;
 mod mirror;
+mod readiness;
+mod report;
 mod settle;
 mod stop;
+#[cfg(test)]
+mod tests;
+
+pub use report::RelayReport;
 
 use super::outbox::{self, Claimed};
 use super::progress;
 use super::sql::{millis, now_ms};
-use super::{status, SyncRegistry, SyncSettings};
-use crate::log_gate::LogGate;
-use crate::{IndexSchema, IndexWriter, Search, SearchBackend, SearchError};
+use super::{SyncRegistry, SyncSettings};
+use crate::{IndexWriter, Search, SearchBackend, SearchError};
 use apply::Round;
+use report::accumulate;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use stop::{RoundClaim, StopBudget};
 use tokio::sync::watch;
 
 static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
-/// 慢盘大积压时全表统计可能持续超时，独立的短期限让它不拖住下一轮领取。
-const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// 一轮 `run_once` 的计数。`claimed` 是领取的 outbox 行数，`keys` 是合并后的 key 数。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RelayReport {
-    pub claimed: u64,
-    pub keys: u64,
-    pub applied: u64,
-    pub ignored: u64,
-    pub retried: u64,
-    pub dead_lettered: u64,
-    /// 序号不高于导入版本、被换发新序号重新入队的 key。
-    pub reissued: u64,
-    /// 租约将尽或引擎写入超过本轮截止时间而放弃、留待租约过期后重领的 key。
-    pub abandoned: u64,
-    /// 引擎接受的批次，不含全部条目都回 `Unavailable` 的批次。
-    pub written: u64,
-    /// 按不可达退避、不计 attempts 的 key。
-    pub unavailable: u64,
-}
-
-impl RelayReport {
-    /// 没有任何批写成功且出现过不可达或放弃：托管循环与追平据此退避，不因批满而立即继续。
-    pub(in crate::sync) fn stalled(&self) -> bool {
-        self.written == 0 && (self.unavailable > 0 || self.abandoned > 0)
-    }
-}
 
 /// 同一 key 在一次领取里的全部行，合并后只写一次，版本取最大序号。
 pub(crate) struct Pending {
@@ -172,40 +150,6 @@ impl<E: IndexWriter> SyncRelay<E> {
         result
     }
 
-    /// 积压统计要扫描整个 outbox（GROUP BY），空闲轮询与批满连续领取都按 `status_interval` 节流；
-    /// 失败同样计入节流，否则统计持续超时时每个成功轮次都重跑全表扫描。失败只记录，不改变已结算的本轮结果。
-    async fn publish_status(&self) {
-        let last = *self
-            .published
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if last.is_some_and(|at| at.elapsed() < self.status_interval) {
-            return;
-        }
-        let budget = STATUS_TIMEOUT.min(self.settings().lease / 4);
-        let refresh = status::publish(&**self.search.database(), &self.registry);
-        let refreshed = tokio::time::timeout(budget, refresh)
-            .await
-            .unwrap_or(Err(SearchError::Unavailable));
-        *self
-            .published
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
-        match refreshed {
-            Ok(()) => {
-                metrics::gauge!("kxed_search_sync_status_last_success_timestamp_seconds")
-                    .set(now_ms() as f64 / 1_000.0);
-            }
-            Err(error) => {
-                static GATE: LogGate = LogGate::new();
-                if let Some(suppressed) = GATE.admit() {
-                    tracing::warn!(error = %error, suppressed, "search sync status refresh failed");
-                }
-                metrics::counter!("kxed_search_sync_status_failures_total").increment(1);
-            }
-        }
-    }
-
     async fn claim_and_apply(
         &self,
         token: &str,
@@ -250,52 +194,6 @@ impl<E: IndexWriter> SyncRelay<E> {
             }
         }
     }
-
-    pub(super) async fn prepare(&self, schema: &IndexSchema) -> Result<(), SearchError> {
-        let ready = self
-            .prepared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(schema.index());
-        if ready {
-            return Ok(());
-        }
-        self.search.engine().ensure_index(schema).await?;
-        self.prepared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(schema.index().to_owned());
-        Ok(())
-    }
-
-    /// 索引被外部删除或端点换了实例时写入表现为不可达，丢掉缓存让下一轮重新 ensure。
-    pub(super) fn unprepare(&self, index: &str) {
-        self.prepared
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(index);
-    }
-
-    /// 按索引计连续不可达次数：缺失的 collection 或表只让该索引不可达，健康索引的成功不能清零它的退避。
-    fn unavailable_backoff(&self, index: &str) -> Duration {
-        let failures = {
-            let mut counts = self
-                .unavailable
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
-            let count = counts.entry(index.to_owned()).or_default();
-            *count = count.saturating_add(1);
-            *count
-        };
-        self.settings().backoff(failures)
-    }
-
-    fn reachable(&self, index: &str) {
-        self.unavailable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(index);
-    }
 }
 
 fn group(rows: Vec<Claimed>) -> BTreeMap<String, BTreeMap<String, Pending>> {
@@ -315,36 +213,4 @@ fn group(rows: Vec<Claimed>) -> BTreeMap<String, BTreeMap<String, Pending>> {
         pending.attempts = pending.attempts.max(row.attempts);
     }
     groups
-}
-
-fn accumulate(total: &mut RelayReport, report: &RelayReport) {
-    total.claimed += report.claimed;
-    total.keys += report.keys;
-    total.applied += report.applied;
-    total.ignored += report.ignored;
-    total.retried += report.retried;
-    total.dead_lettered += report.dead_lettered;
-    total.reissued += report.reissued;
-    total.abandoned += report.abandoned;
-    total.written += report.written;
-    total.unavailable += report.unavailable;
-}
-
-#[cfg(test)]
-mod tests {
-    use super::RelayReport;
-
-    #[test]
-    fn a_round_that_only_abandoned_keys_is_stalled() {
-        let abandoned = RelayReport {
-            abandoned: 1,
-            ..RelayReport::default()
-        };
-        assert!(abandoned.stalled());
-        assert!(!RelayReport {
-            written: 1,
-            ..abandoned
-        }
-        .stalled());
-    }
 }

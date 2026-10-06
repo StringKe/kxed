@@ -1,25 +1,28 @@
 //! TiDB Cloud Lake HTTP 查询协议：`POST /v1/query` 提交，跟随 `next_uri` 取页，
 //! 取完后访问 `final_uri`，提前停止时访问 `kill_uri`，都在服务端释放查询资源。
 
+mod kill;
+mod wire;
+
+pub(crate) use wire::ResultSet;
+
 use super::dsn::Endpoint;
 use crate::http::{HttpClient, Reply};
 use crate::log_gate::LogGate;
 use crate::SearchError;
+use kill::KillGuard;
 use reqwest::header::HeaderValue;
 use reqwest::{Method, RequestBuilder, StatusCode};
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
+use wire::{page_path, ErrorBody, Pagination, QueryRequest, QueryResponse, Session};
 
 const ENGINE: &str = "lake";
-const PAGE_PREFIX: &str = "/v1/query/";
 const HEADER_WAREHOUSE: &str = "X-DATABEND-WAREHOUSE";
 const HEADER_TENANT: &str = "X-DATABEND-TENANT";
 const HEADER_STICKY_NODE: &str = "X-DATABEND-STICKY-NODE";
 /// 服务端单次长轮询的等待上限；总时长由调用方的 deadline 约束。
 const WAIT_TIME_SECS: u64 = 5;
-const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);
 /// 连接与单次请求的上限，实际请求再按剩余 deadline 收紧。
 const REQUEST_CEILING: Duration = Duration::from_secs(300);
 
@@ -29,70 +32,6 @@ pub(crate) struct LakeClient {
     warehouse: Option<String>,
     tenant: Option<String>,
     session: Session,
-}
-
-#[derive(Clone, Serialize)]
-struct Session {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    database: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    role: Option<String>,
-    settings: BTreeMap<&'static str, String>,
-}
-
-#[derive(Serialize)]
-struct QueryRequest<'a> {
-    sql: &'a str,
-    session: &'a Session,
-    pagination: Pagination,
-}
-
-#[derive(Serialize)]
-struct Pagination {
-    wait_time_secs: u64,
-}
-
-#[derive(Deserialize)]
-struct QueryResponse {
-    #[serde(default)]
-    node_id: Option<String>,
-    #[serde(default)]
-    schema: Vec<Column>,
-    #[serde(default)]
-    data: Vec<Vec<Option<String>>>,
-    #[serde(default)]
-    state: String,
-    #[serde(default)]
-    error: Option<LakeError>,
-    #[serde(default)]
-    next_uri: Option<String>,
-    #[serde(default)]
-    final_uri: Option<String>,
-    #[serde(default)]
-    kill_uri: Option<String>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-pub(crate) struct Column {
-    pub(crate) name: String,
-    #[serde(rename = "type")]
-    pub(crate) data_type: String,
-}
-
-/// 服务端错误消息可能带 SQL 片段，只取数字错误码。
-#[derive(Deserialize)]
-struct LakeError {
-    code: u32,
-}
-
-#[derive(Deserialize)]
-struct ErrorBody {
-    error: LakeError,
-}
-
-pub(crate) struct ResultSet {
-    pub(crate) columns: Vec<Column>,
-    pub(crate) rows: Vec<Vec<Option<String>>>,
 }
 
 impl LakeClient {
@@ -274,70 +213,6 @@ impl LakeClient {
                 })
             }
         }
-    }
-
-    /// 释放失败只记日志：服务端在 `http_handler_result_timeout_secs` 无轮询后自行回收。
-    async fn release(&self, uri: Option<&str>, node: Option<&str>) {
-        let Some(path) = uri.and_then(|uri| page_path(uri).ok()) else {
-            return;
-        };
-        let deadline = Instant::now() + CLEANUP_TIMEOUT;
-        let Ok(builder) = self.builder(Method::GET, path, node, deadline) else {
-            return;
-        };
-        if self
-            .http
-            .raw::<Value>(builder, "query release")
-            .await
-            .is_err()
-        {
-            tracing::debug!(engine = ENGINE, "lake query release failed");
-        }
-    }
-}
-
-/// 调用方在提交成功后丢弃查询 future 时，服务端查询仍在运行直到 `max_execute_time_in_seconds`；
-/// 未显式释放就被 drop 时在当前 runtime 上补发有期限的 kill。
-struct KillGuard<'a> {
-    client: &'a LakeClient,
-    kill: Option<String>,
-    node: Option<String>,
-}
-
-impl KillGuard<'_> {
-    async fn release(&mut self, uri: Option<&str>) {
-        self.client.release(uri, self.node.as_deref()).await;
-        self.kill = None;
-    }
-}
-
-impl Drop for KillGuard<'_> {
-    fn drop(&mut self) {
-        let Some(kill) = self.kill.take() else {
-            return;
-        };
-        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
-            return;
-        };
-        let client = self.client.clone();
-        let node = self.node.take();
-        runtime.spawn(async move { client.release(Some(&kill), node.as_deref()).await });
-    }
-}
-
-/// 只跟随本服务的查询路径，拒绝把请求连同认证头带到其他主机。
-fn page_path(uri: &str) -> Result<&str, SearchError> {
-    let valid = uri.starts_with(PAGE_PREFIX)
-        && !uri.contains("..")
-        && !uri.contains("//")
-        && !uri.contains('\\')
-        && uri.bytes().all(|byte| byte.is_ascii_graphic());
-    if valid {
-        Ok(uri)
-    } else {
-        Err(SearchError::Engine(
-            "lake returned an unexpected page URI".to_owned(),
-        ))
     }
 }
 

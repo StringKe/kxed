@@ -1,4 +1,4 @@
-use super::{Params, ARRAY_PARAM_BYTES};
+use super::params::{Params, ARRAY_PARAM_BYTES};
 
 /// 服务端在 URL 解码前逐字符比较单个参数值与 `http_max_field_value_size` 的默认值。
 const FIELD_VALUE_LIMIT: usize = 131_072;
