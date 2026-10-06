@@ -35,7 +35,7 @@ fn memory_session_is_constructible_through_the_facade() {
 fn redis_session_is_constructible_through_the_facade() {
     let _app = kxed::App::new()
         .plugin(kxed::plugins::redis::RedisPlugin::new())
-        .plugin(kxed::plugins::session::SessionPlugin::redis());
+        .plugin(kxed::plugins::session::SessionPlugin::new());
 }
 
 #[cfg(any(

@@ -42,13 +42,12 @@ pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
         .plugin(SecurityPlugin::new())
         .plugin(AuthPlugin::new())
         .plugin(AuthorizationPlugin::new())
-        .plugin(CachePlugin::new());
+        .plugin(CachePlugin::new())
+        .plugin(SessionPlugin::new())
+        .plugin(SeaOrmPlugin::new());
     let app = match resources {
-        ResourceMode::Local => app.plugin(SessionPlugin::new()).plugin(SeaOrmPlugin::new()),
-        ResourceMode::External => app
-            .plugin(RedisPlugin::new())
-            .plugin(SessionPlugin::redis())
-            .plugin(SeaOrmPlugin::new()),
+        ResourceMode::Local => app,
+        ResourceMode::External => app.plugin(RedisPlugin::new()),
     };
     Ok(app.plugin(notes::NotesPlugin))
 }
