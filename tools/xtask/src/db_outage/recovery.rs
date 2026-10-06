@@ -181,8 +181,14 @@ fn reread(client: &Client, port: u16, task: &Task, error: anyhow::Error) -> anyh
         |text| {
             text.lines()
                 .filter(|line| {
-                    line.starts_with("kxed_task_result_read_total")
-                        || line.starts_with("kxed_task_storage_")
+                    [
+                        "kxed_task_result_read_total",
+                        "kxed_task_storage_",
+                        "kxed_security_reject_total",
+                        "kxed_auth_unavailable_total",
+                    ]
+                    .iter()
+                    .any(|prefix| line.starts_with(prefix))
                 })
                 .collect::<Vec<_>>()
                 .join("\n    ")
