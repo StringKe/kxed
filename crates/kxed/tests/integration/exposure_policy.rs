@@ -95,12 +95,35 @@ async fn a_public_bind_without_management_fails_start_even_with_security() {
 }
 
 #[tokio::test]
+async fn a_public_bind_with_an_unset_trusted_proxy_policy_fails_start() {
+    let error = app(&[("server.management.bind", "127.0.0.1:0")])
+        .plugin(kxed::plugins::security::SecurityPlugin::new())
+        .start()
+        .await
+        .err()
+        .expect("start must fail")
+        .to_string();
+    for expected in [
+        "security.trusted_proxy.policy",
+        "\"peer\"",
+        "\"forwarded_headers\"",
+    ] {
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[tokio::test]
 async fn security_and_a_management_port_start_quietly() {
-    let app = app(&[("server.management.bind", "127.0.0.1:0")])
+    for policy in ["peer", "forwarded_headers"] {
+        let app = app(&[
+            ("server.management.bind", "127.0.0.1:0"),
+            ("security.trusted_proxy.policy", policy),
+        ])
         .plugin(kxed::plugins::security::SecurityPlugin::new());
-    let (running, warnings) = start_counting_warnings(app).await;
-    running.expect("start").shutdown().await.expect("shutdown");
-    assert_eq!(warnings, 0);
+        let (running, warnings) = start_counting_warnings(app).await;
+        running.expect("start").shutdown().await.expect("shutdown");
+        assert_eq!(warnings, 0, "{policy}");
+    }
 }
 
 #[tokio::test]

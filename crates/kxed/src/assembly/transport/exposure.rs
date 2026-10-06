@@ -26,14 +26,14 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
         )
         .into());
     }
+    if !policy.management_configured {
+        return Err("server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener".into());
+    }
     if policy.security_registered && policy.trusted_proxy_unset {
         return Err(format!(
             "server.http.bind {bind} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
         )
         .into());
-    }
-    if !policy.management_configured {
-        return Err("server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener".into());
     }
     Ok(())
 }
