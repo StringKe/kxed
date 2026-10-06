@@ -35,7 +35,7 @@ kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与
 ```rust
 use axum::routing::get;
 use axum::Router;
-use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginRun};
 use kxed_core::{AppCtx, AppErr};
 
 pub struct Greeting {
@@ -53,7 +53,7 @@ impl Plugin for GreetingPlugin {
         Ok(())
     }
 
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(Router::new().route("/greeting", get(greeting)))
         })
@@ -135,54 +135,51 @@ App::new().plugin(GreetingPlugin)
 name = "kxed-plugin-mail"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.98"
+rust-version = "1.98.1"
 license = "MIT"
 description = "Mail delivery plugin for kxed"
-documentation = "https://docs.rs/kxed-plugin-mail"
 readme = "README.md"
 
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 bytes = "1"
-kxed-core = "0.1"
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
-kxed-core = { version = "0.1", features = ["testing"] }
+kxed-core = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 ```
 
-`kxed-core` 的 `testing` feature 只在 dev-dependencies 里打开，`PluginHarness` 不会进入发布产物。
+`kxed-core` 的 `testing` feature 只在 dev-dependencies 里打开，`PluginHarness` 不会进入产物。
 
-这份 manifest 是 kxed 发布到 crates.io 之后的写法：`cargo publish` 不接受 git 依赖，Plugin 要等 `kxed-core` 上架后才能发布。发布前开发时按第 1 节换成 git 依赖。
+kxed 不发布到 crates.io，Plugin 同样以 git 仓库分发；`cargo publish` 不接受 git 依赖，因此 Plugin 也不发布到 crates.io。使用者在自己的根 `Cargo.toml` 写 Plugin 的 git 依赖，并照抄 [README 快速开始](../README.md#快速开始)的 `[patch.crates-io]`。
 
 ## 3. `Plugin` trait 的完整表面
 
 ```rust
 pub trait Plugin: Send + 'static {
-    fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
-    fn cleanup_barrier(&self) -> CleanupBarrier { CleanupBarrier::None }
+    fn declare(&self, _declaration: &mut PluginDeclaration) {}
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
-    fn start(&mut self, _ctx: PluginStart) -> impl Future<Output = PluginResult> + Send { .. }
-    fn ready(&mut self, _ctx: PluginReady) -> impl Future<Output = PluginResult> + Send { .. }
-    fn begin_drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send { .. }
-    fn drain(&mut self, _ctx: PluginDrain) -> impl Future<Output = PluginResult> + Send { .. }
-    fn shutdown(&mut self, _ctx: PluginShutdown) -> impl Future<Output = PluginResult> + Send { .. }
+    fn start(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
+    fn ready(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
+    fn begin_drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send { .. }
+    fn drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send { .. }
+    fn shutdown(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send { .. }
 }
 ```
 
-`PluginResult<T = ()>` 是 `Result<T, PluginError>`。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginStart) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
+7 个方法、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。`PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
 
 Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在一个 composition root 里只能注册一次，改 module 路径不改变身份。
 
 | 方法 | 同步性 | 调用时机 | 失败后果 |
 |---|---|---|---|
-| `dependencies` | 同步 | 注册时立刻调用一次 | panic 转成 `PluginError::Lifecycle{ phase: Register }` |
-| `cleanup_barrier` | 同步 | 注册时读取一次 | 声明 `Drain` 或 `Shutdown` 的那个 hook 是 completion barrier：manager 不再用外层超时丢弃它的 future，hook 必须自己按 `ctx.remaining()` 收尾；用于持有业务 future、需要 abort 并 join 完的 plugin |
+| `declare` | 同步 | 注册时立刻调用一次，写依赖、顺序、能力与 completion barrier（第 7 节） | panic 转成 `PluginError::Lifecycle{ phase: Register }` |
 | `build` | 同步 | 拓扑顺序，全部 plugin 依次执行 | 立即清空 app state 并进入 `LifecyclePhase::Failed`；不执行任何 drain/shutdown hook |
 | `start` | async，无单独超时 | 拓扑顺序 | 触发 rollback |
 | `ready` | async，无单独超时 | 拓扑顺序，之后才放行 admission | 触发 rollback |
@@ -192,11 +189,11 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 
 每个 hook 都被 `catch_unwind` 包住。panic 转成 `PluginError`，不会掀翻整个进程的退出流程。
 
-各阶段上下文能做的事互不相同：
+各上下文能做的事互不相同：
 
-| 能力 | `PluginBuild` | `PluginStart` | `PluginReady` | `PluginDrain` / `PluginShutdown` |
+| 能力 | `PluginBuild` | `PluginRun`（`start`） | `PluginRun`（`ready`） | `PluginStop` |
 |---|:---:|:---:|:---:|:---:|
-| `provide::<T>(value)` | 有 | 有 | 无 | 无 |
+| `provide::<T>(value)` | 有 | 有 | `WrongPhase` | 无 |
 | `require_state::<T>()` | 有 | 有 | 有 | 有 |
 | `app_state()` | 有 | 有 | 有 | 有 |
 | `config::<T>()`、`config_repository()` | 有 | 有 | 有 | 有 |
@@ -205,12 +202,12 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 | `stop_token()` | 无 | 有 | 有 | 有 |
 | `tasks()`、`spawn(name, future)` | 无 | 有 | 有 | 无 |
 | `http_transform(stage, transform)` | 无 | 有 | 有 | 无 |
-| `seal_http_pipeline()` | 无 | 无 | 有 | 无 |
-| `deadline()`、`remaining()`、`total_budget()`、`slice(fraction, floor)` | 无 | 无 | 无 | 有 |
+| `seal_http_pipeline()` | 无 | `WrongPhase` | 有 | 无 |
+| `deadline()`、`remaining()`、`total_budget()`、`slice(fraction, floor)`、`abandoned()` | 无 | 无 | 无 | 有 |
 
-`drain` 与 `shutdown` 拿到的 `stop_token()` 已被取消，与该 plugin 是否还有存活的 managed task 无关；`begin_drain` 时尚未取消。
+`PluginRun` 在不对的阶段调用 `provide` 或 `seal_http_pipeline` 返回 `PluginError::WrongPhase`，错误里写明方法名与当前阶段。`drain` 与 `shutdown` 拿到的 `stop_token()` 已被取消，与该 plugin 是否还有存活的 managed task 无关；`begin_drain` 时尚未取消。
 
-`PluginStart` 与 `PluginReady` 的上下文只在本次 hook 执行期间有效。把它们克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
+`PluginRun` 只在本次 hook 执行期间有效。把它克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
 
 state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::state::<T>()` 缺失时返回 `None`，两者名字不同以区分返回形状。Plugin 之间共享的是 `Arc<T>`，不是副本。
 
@@ -224,7 +221,7 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
 
 启动侧的精确顺序：
 
-1. 注册：`dependencies` 逐个执行，重复类型立即或在 build 时报 `DuplicatePlugin`。
+1. 注册：`declare` 逐个执行，重复类型立即或在 build 时报 `DuplicatePlugin`。
 2. 解析：检查 required plugin、capability provider 唯一性、capability 可满足性，再做拓扑排序；`required` 与 `after` 的目标不存在时分别是硬错和无操作。
 3. `build`：按拓扑顺序同步执行，只做校验与 `provide`。
 4. `start`：按拓扑顺序执行，获取资源、注册 managed task 与 HTTP transform。
@@ -242,14 +239,14 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
 
 `build` 失败不走 rollback：此时还没有任何 plugin 进入 `start`，manager 直接清空 state 并返回 `PluginError::Lifecycle { phase: Build, .. }`。已经 `build` 过的 plugin 只会被 `Drop`。所以需要显式释放的资源在 `start` 里获取，不在 `build` 里获取。
 
-超时的 hook future 在当前 await 点被直接丢弃，Plugin 收不到任何取消回调，未完成的清理不会重试，只会得到一条可归因的 `PluginError::LifecycleTimeout`。需要两段式收尾时从预算里切一份，不要写死常量：
+停止阶段的 hook 超时时，manager 先取消 `ctx.stop_token()`，再给一段宽限（本阶段预算的十分之一，至多 250ms）；hook 在宽限内响应取消就正常返回，仍不返回时 future 在当前 await 点被丢弃，得到一条可归因的 `PluginError::LifecycleTimeout` 与一条 warn。被丢弃的阶段记进之后 `shutdown` 拿到的 `ctx.abandoned()`，`shutdown` 总会运行，据此补做被打断的收尾。需要两段式收尾时从预算里切一份，不要写死常量：
 
 ```rust
-use kxed_core::plugin::{PluginDrain, PluginError, PluginResult};
+use kxed_core::plugin::{PluginError, PluginResult, PluginStop};
 use std::time::Duration;
 
 // self.flush() 返回 impl Future<Output = ()>。
-async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
+async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
     // 主体收尾占一成预算，下界 250ms，上界由 remaining() 夹住。
     let budget = ctx.slice(0.1, Duration::from_millis(250));
     tokio::time::timeout(budget, self.flush())
@@ -259,7 +256,7 @@ async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
 }
 ```
 
-外层期限丢弃 hook 不重试，调用方取消整个 shutdown 或丢弃 manager 则不同：manager 会再执行一次 cleanup（manager 被丢弃时在后台执行），同一实例的 `begin_drain`、`drain`、`shutdown` 可能被调用多次，重跑范围见 [SPEC 第 3.1 节](SPEC.md#31-plugin-系统)。hook 必须可以重复执行，例如用 `Option::take` 取出资源，取不到时直接返回成功。
+外层期限丢弃的 hook 不重跑，只经 `abandoned()` 通知 `shutdown`；调用方取消整个 shutdown 或丢弃 manager 则不同：manager 会再执行一次 cleanup（manager 被丢弃时在后台执行），同一实例的 `begin_drain`、`drain`、`shutdown` 可能被调用多次，重跑范围见 [SPEC 第 3.1 节](SPEC.md#31-plugin-系统)。hook 必须可以重复执行，例如用 `Option::take` 取出资源，取不到时直接返回成功。
 
 `Drop for Plugin` 是最后一道兜底。lifecycle 被取消或 manager 被丢弃时它仍会执行，因此持有外部句柄的 Plugin 应当同时实现 `Drop` 并在其中 abort，官方的 `RedisPlugin` 就是这么做的。
 
@@ -270,13 +267,13 @@ async fn drain(&mut self, ctx: PluginDrain) -> PluginResult {
 ```rust
 use axum::routing::{get, post};
 use axum::Router;
-use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginStart};
+use kxed_core::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
 use kxed_core::{AppCtx, AppErr};
 
 pub struct MailPlugin;
 
 impl Plugin for MailPlugin {
-    async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(
                 Router::new()
@@ -401,18 +398,18 @@ ctx.require_state::<WsRoutes>()?
 
 ## 7. 声明依赖
 
-`dependencies` 里有四个动作：
+`declare` 里有五个动作：
 
 ```rust
-use kxed_core::plugin::{Plugin, PluginCapability, PluginDependencies};
+use kxed_core::plugin::{Plugin, PluginCapability, PluginDeclaration};
 
 pub struct MailCapability;
 
 impl PluginCapability for MailCapability {}
 
 impl Plugin for MailPlugin {
-    fn dependencies(&self, dependencies: &mut PluginDependencies) {
-        dependencies
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        declaration
             .require::<kxed_plugin_redis::RedisPlugin>()
             .require_capability::<kxed_plugin_authz::AuthorizationCapability>()
             .provide_capability::<MailCapability>()
@@ -427,8 +424,9 @@ impl Plugin for MailPlugin {
 | `require_capability::<C>()` | 硬依赖某种能力，不关心由谁提供 | `PluginError::MissingCapability { plugin, capability }` |
 | `provide_capability::<C>()` | 声明自己提供某种能力 | 两个提供者时 `PluginError::DuplicateCapability { capability, first, second }` |
 | `after::<P>()` | 软顺序边，只在目标已注册时成边 | 无操作，不报错 |
+| `completion_barrier(barrier)` | 声明 `CleanupBarrier::Drain` 或 `Shutdown` 的那个 hook 是 completion barrier：manager 不再用外层超时丢弃它的 future，hook 必须自己按 `ctx.remaining()` 收尾；用于持有业务 future、需要 abort 并 join 完的 plugin | 不适用 |
 
-优先用 capability 表达依赖。它让使用者可以替换具体实现，而 `require::<P>()` 把调用方钉死在一个类型上。官方 `SessionPlugin::redis()` 就是用 `require_capability::<RedisCapability>()` 表达它需要一个 Redis 连接池。
+优先用 capability 表达依赖。它让使用者可以替换具体实现，而 `require::<P>()` 把调用方钉死在一个类型上。官方 Session、Cache 与 Security 在 `backend = "auto"` 下就是用 `after::<RedisPlugin>()` 排在 Redis 之后，再在 `start` 里读 `RedisPool` state 是否存在来选后端，不把 Redis 钉成硬依赖。
 
 重复注册同一 plugin 类型的错误是 `PluginError::DuplicatePlugin { plugin }`，文本为 `duplicate plugin {plugin}`。它的报出时机取决于入口：`PluginManager::register` 与 `PluginRegistry::try_register` 立即返回，`PluginRegistry::register`、`App::plugin` 与 `PluginHarness::plugin` 把错误留到 `build` 阶段再返回。留到 `build` 的错误只有一条时原样返回，多条时汇总成 `PluginError::Registration { errors }`，文本为 `plugin registration failed: ` 加各条错误以 `; ` 连接。
 
@@ -489,7 +487,7 @@ fn section_error(message: &str) -> ConfigError {
 在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
 
 ```rust
-async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+async fn start(&mut self, ctx: PluginRun) -> PluginResult {
     let config = ctx.config::<MailConfig>()?;
     let client = MailClient::connect(&config).await?;
     ctx.provide(client)?;
@@ -538,7 +536,7 @@ namespace 由第一个读取它的类型认领。另一个类型再用同一个 
 Plugin 自己 `tokio::spawn` 出去的 task 不属于任何人，退出时不会被等待。所有后台工作都要登记进 task scope。
 
 ```rust
-async fn start(&mut self, ctx: PluginStart) -> PluginResult {
+async fn start(&mut self, ctx: PluginRun) -> PluginResult {
     let stop = ctx.stop_token();
     ctx.spawn("mail-retry", async move {
         let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
@@ -558,11 +556,11 @@ async fn start(&mut self, ctx: PluginStart) -> PluginResult {
 
 | 入口 | 类别 | 语义 |
 |---|---|---|
-| `PluginStart::spawn` / `PluginReady::spawn` | service | 长期运行。启动期会等它跑到第一次 poll，首次 poll 就失败会让整个 boot 进入 rollback。在 drain 之前正常返回 `Ok(())` 被记为失败 `exited before plugin drain` |
+| `PluginRun::spawn`（`start` 与 `ready`） | service | 长期运行。启动期会等它跑到第一次 poll，首次 poll 就失败会让整个 boot 进入 rollback。在 drain 之前正常返回 `Ok(())` 被记为失败 `exited before plugin drain` |
 | `PluginTasks::spawn` | work | 一次性工作，正常完成不算失败。要求 admission 已激活且本 plugin 没有调用过 `fail`，否则返回 `plugin {name} work requires active admission`。`not_ready`、`not_ready_soft` 与 `begin_drain` 一轮都不拒绝 work；manager 在调用本 plugin 的 `drain` 之前关闭它的 managed task scope，此后登记返回 `plugin {name} is no longer accepting managed tasks` |
 | `PluginTasks::spawn_blocking` | 阻塞 work | 在进程级有界 worker 上跑短时阻塞操作，返回 `PluginBlockingTask<T>`，本身是 `Future`。准入条件与 `spawn` 相同。开始执行后无法抢占，操作必须自带硬上限。丢弃 `PluginBlockingTask` 不取消已提交的作业，需要随请求限流的调用方把 permit 移进 closure |
 
-`PluginTasks` 可以 clone、可以放进 state，供 HTTP handler 在运行期登记工作。这也是 `ctx.tasks()?` 存在的原因：`PluginStart` 本身在 hook 返回后就失效了。
+`PluginTasks` 可以 clone、可以放进 state，供 HTTP handler 在运行期登记工作。这也是 `ctx.tasks()?` 存在的原因：`PluginRun` 本身在 hook 返回后就失效了。
 
 约束：每个 plugin 同时最多 1024 个未完成 managed task，task 名字最多 256 字节，超出分别返回 `reached its 1024 managed task limit` 与 `managed task name exceeds 256 bytes`。
 
@@ -778,7 +776,7 @@ HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `Sealed
 
 ```rust
 use kxed_core::plugin::{
-    Plugin, PluginReady, PluginResult, PublicHttpGraphs, SealedHttpPipeline,
+    Plugin, PluginResult, PluginRun, PublicHttpGraphs, SealedHttpPipeline,
 };
 use std::sync::{Arc, Mutex};
 
@@ -787,7 +785,7 @@ struct HostPlugin {
 }
 
 impl Plugin for HostPlugin {
-    async fn ready(&mut self, ctx: PluginReady) -> PluginResult {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
         *self.pipeline.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
         Ok(())
     }
@@ -813,7 +811,7 @@ host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require:
 
 版本与依赖：
 
-- `kxed-core` 用 caret 约束（`"0.1"`），不写 `=0.1.0`，让应用能与 facade 统一到同一份；
+- `kxed-core` 写不带 `rev` 的 git 依赖，由应用的 `Cargo.lock` 固定 commit，让应用能与 facade 统一到同一份；
 - 不把 `kxed`、`kxed-fabric` 或依赖 `kxed-fabric` 的 capability crate 放进 `[dependencies]`；
 - `kxed-core/testing` 只出现在 `[dev-dependencies]`。
 
@@ -839,4 +837,4 @@ host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require:
 - 不吞掉 lifecycle 错误换取「启动成功」，也不用降级日志替代修复；
 - 不假设自己是进程里唯一的 plugin，也不假设注册顺序，顺序只由 `require`、`require_capability` 与 `after` 表达。
 
-发布前至少运行 `cargo test`、`cargo clippy --all-targets -- -D warnings` 与 `cargo package`，并用解包后的 archive 跑一次真实 consumer 编译，确认 `[dependencies]` 没有遗漏。
+推送前至少运行 `cargo test`、`cargo clippy --all-targets -- -D warnings`，并在仓库外按 README 的依赖写法建一个真实 consumer 编译运行一次，确认 `[dependencies]` 没有遗漏。

@@ -78,4 +78,4 @@ Fabric 只有一条加密 wire 路径。TCP 先交换明文 preamble（`KXEN` �
 
 调用 `FabricHandle::shutdown_by` 执行带 deadline 的有序退出，并返回是否在预算内完成。最后一个公开 `FabricHandle` 被释放而未显式退出时，runtime 会执行 emergency stop，取消并释放内部 owned task；内部 task 使用 detached handle，不会反向延长公开 owner 的生命周期。
 
-API 文档：https://docs.rs/kxed-fabric
+API 文档在本地用 `cargo doc --locked -p kxed-fabric --open` 生成。

@@ -90,4 +90,4 @@ payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多
 
 connection push 与 topic broadcast 不由本 crate 接管，由上层 assembly 在 Presence 的 uid route 之上实现。本 crate 只做进程内 fanout 与跨进程 `KIND_EVENT` 的收发。
 
-API 文档：https://docs.rs/kxed-event
+API 文档在本地用 `cargo doc --locked -p kxed-event --open` 生成。

@@ -225,4 +225,4 @@ TiDB 全文检索的语句路径用 MySQL 测试库验证：`cargo test --locked
 
 全部测试编进一个测试二进制 `search`（`tests/search/main.rs`），上表每一行是其中一个模块，按 features 条件编译。`clickhouse` 与 `external_contract` 复用 `tests/search/contract` 的检索场景与各引擎支持的分析场景。运行方式：`cargo test --locked -p kxed-plugin-search --features=<features> --test search <模块>:: -- --include-ignored`；过滤串按测试路径的子串匹配，`meilisearch::` 与 `typesense::` 也会选中 `external_contract` 下的同名场景。
 
-API 文档：https://docs.rs/kxed-plugin-search
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-search --open` 生成。

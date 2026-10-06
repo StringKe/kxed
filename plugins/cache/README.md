@@ -82,4 +82,4 @@ Plugin start 同时发布 `CacheScope`，`locality()` 为 `ProcessLocal`（进�
 
 运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_cache_degraded` 写进 `/metrics`。
 
-API 文档：https://docs.rs/kxed-plugin-cache
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-cache --open` 生成。

@@ -120,4 +120,4 @@ Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读�
 
 operations graph 不经过该 transform。TLS termination、OIDC 和按身份或 guard 分档的配额不属于这个 package。
 
-API 文档：https://docs.rs/kxed-plugin-security
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-security --open` 生成。

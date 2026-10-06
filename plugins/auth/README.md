@@ -143,4 +143,4 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 Argon2 在 `kxed-core` 的 process-scoped bounded blocking worker 上运行。drain 和 shutdown 会关闭新验证，但 Rust 无法抢占已经开始的同步 Argon2。caller 被取消后，plugin task group 仍持有该 work；manager deadline 可以停止等待并报告 lifecycle error，process worker 会继续到受上述 memory 与 work 硬上限约束的计算自行完成。应用不得把这些上限配置成超出自身 shutdown 与资源预算的值。
 
-API 文档：https://docs.rs/kxed-plugin-auth
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-auth --open` 生成。

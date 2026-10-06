@@ -140,4 +140,4 @@ async fn handler(session: Session) -> Result<String, tower_sessions::session::Er
 
 Redis store 的签发、读回与 record 门禁是 ignored 测试：把 `KXED_TEST_SESSION_REDIS_URL` 指向专用 Redis 或 Valkey（含带密码的实例，本机实例与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），运行 `cargo test --locked -p kxed-plugin-session --features redis -- --ignored`。SQL store 的真实库用例读 `KXED_SESSION_TEST_DATABASE_URL`，需要 `storage-postgres` 或 `storage-mysql`，由 `cargo xtask services rounds --only session-sql` 运行。
 
-API 文档：https://docs.rs/kxed-plugin-session
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-session --open` 生成。

@@ -142,4 +142,4 @@ postcard 不自描述，靠 `deserialize_any` 解码的动态值类型能编码�
 
 远端已执行、应答却解不开时返回 502 `dispatch reply undecodable`：handler 已经执行，调用方不应盲目重试。
 
-API 文档：https://docs.rs/kxed-macros
+API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

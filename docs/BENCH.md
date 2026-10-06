@@ -118,13 +118,13 @@ L5 与 L15 的内存随分配器回收周期起伏，周期超过 60s，这两�
 |---|---:|---|
 | Plugin drain 和 shutdown 总 deadline | 12s | async task 超时必须失败、abort 并 join；blocking 排队项取消，运行中 closure 停止观察 |
 | `begin_drain` 轮 | 进入该轮时剩余时间的 25%，按本轮 plugin 数均分成单体上限 | 整轮返回后才执行第一个 `drain`；卡死的 `begin_drain` 不得吃掉 drain 窗口 |
-| Resident 停用屏障 | `min(call_timeout + deactivate_timeout + PluginDrain::slice(0.1, 250ms), remaining())` | 预算耗尽写 warn 并放行，不挡住退出 |
+| Resident 停用屏障 | `min(call_timeout + deactivate_timeout + PluginStop::slice(0.1, 250ms), remaining())` | 预算耗尽写 warn 并放行，不挡住退出 |
 | Fabric final shutdown | PluginManager lifecycle cleanup 后独立 3s | 超时必须返回错误；drop 无 runtime 时 emergency stop |
 | Task graph drain | Plugin 12s 绝对 deadline 内 | 先关 external root/Cron gate，已接纳 graph 保留 internal child gate；deadline 到达后关 internal gate、cancel graph、跳过未开始 reduce、abort 并 join |
 | Presence drain 与 shutdown | 各取 `min(lifecycle 剩余预算, 1s)` | 持续 Busy 的对端不能吃掉 12 秒全局预算 |
 | 单连接正常 FIFO drain | 最多 1s，且不得越过更早的全局 deadline | deadline 后释放连接和 byte permit |
 
-下游子预算一律从 `PluginDrain`/`PluginShutdown` 的 `total_budget()` 与 `slice(fraction, floor)` 派生，不写死常量：`shutdown_timeout` 调小时子预算随之缩小，测试 harness 也能把整个退出压到几百毫秒。`tasks.control_timeout`（默认 1s）在停机路径上约束无参的 `TaskService::drain`/`shutdown` 与停机 release 的单次存储调用，不截断 lifecycle 给 Task graph 的 12 秒绝对窗口；运行期它还是每次后台存储调用的期限，见 [CONFIGURATION](CONFIGURATION.md)。部署示例的退出窗口是 20s，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 保留 5 秒余量。Fabric 必须在 PluginManager cleanup 后关闭；正常退出、plugin 启动失败回滚和 `Running` drop 都不能反转 manager ownership 顺序。已经开始的 `PluginTasks::spawn_blocking` closure 无法抢占，可以越过这 15 秒（Tokio 阻塞线程池的工作要在 `run()` 返回后用 `Runtime::shutdown_timeout` 收尾，见 [SPEC 第 13 节](SPEC.md#13-生命周期)）；operation 的输入、计算量和最长耗时必须有独立硬上限，且不能依赖 App、Fabric 或 plugin shutdown hook 才结束。
+下游子预算一律从 `PluginStop` 的 `total_budget()` 与 `slice(fraction, floor)` 派生，不写死常量：`shutdown_timeout` 调小时子预算随之缩小，测试 harness 也能把整个退出压到几百毫秒。`tasks.control_timeout`（默认 1s）在停机路径上约束无参的 `TaskService::drain`/`shutdown` 与停机 release 的单次存储调用，不截断 lifecycle 给 Task graph 的 12 秒绝对窗口；运行期它还是每次后台存储调用的期限，见 [CONFIGURATION](CONFIGURATION.md)。部署示例的退出窗口是 20s，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 保留 5 秒余量。Fabric 必须在 PluginManager cleanup 后关闭；正常退出、plugin 启动失败回滚和 `Running` drop 都不能反转 manager ownership 顺序。已经开始的 `PluginTasks::spawn_blocking` closure 无法抢占，可以越过这 15 秒（Tokio 阻塞线程池的工作要在 `run()` 返回后用 `Runtime::shutdown_timeout` 收尾，见 [SPEC 第 13 节](SPEC.md#13-生命周期)）；operation 的输入、计算量和最长耗时必须有独立硬上限，且不能依赖 App、Fabric 或 plugin shutdown hook 才结束。
 
 ## 3. Release 性能门禁
 
@@ -311,7 +311,7 @@ C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_
 1. 基线：首个进程签发 session cookie，随后带同一 cookie 逐个进程访问 `/plugins`，计数跨进程连续递增。
 2. 对故障主体依次注入 `docker stop -t 0`、`docker pause` 与黑洞。注入前提交 6 个持久 `SleepTask`，时长 0.5s 到 10s，短的在故障前结束，长的跨越故障。故障中发两轮探测，每轮里每个进程的 `/plugins` 与 Task 提交同时发出，上一轮全部结束后才发下一轮，随后等 `/readyz` 转为 503。
 3. `docker start`、`docker unpause` 或撤销黑洞规则，等容器内客户端经 TCP 探测成功后开始计时：全部进程 ready、`/plugins` 逐个成功、每个进程都能提交新 Task，再等全部 Task 终态。
-4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external 模式用 `SecurityPlugin::redis()` 共享限流，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
+4. SQL 格子另外对 Redis 执行 `docker stop -t 0`，按同样流程恢复。external overlay 配了 `redis.url`，`security.rate_limit.backend = "auto"` 因此在 Redis 里共享限流，Redis 故障时公开路由按 `rate_backend` 返回 503，所以故障中的 Task 提交与 `/plugins` 同样必须有界 503；故障前提交的 Task 存在 SQL 里，照常恰好成功一次。
 
 连接地址有两种。默认是宿主 127.0.0.1 上 harness 选定的发布端口。设置 `KXED_DB_OUTAGE_DOCKER_NETWORK=<docker 网络名>` 时，容器接入该网络并用 `--ip` 固定地址（从网段第 64 个主机地址起递增分配，不复用；`docker start` 会给未固定地址的容器换 IP），进程直接连容器地址与服务端口，不经端口代理与 DNAT。直连模式要求 harness 运行在能路由到该网络的 Linux network namespace 里，例如 Docker 主机或 VM 的 host 网络。
 

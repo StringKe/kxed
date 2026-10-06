@@ -41,4 +41,4 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 环境变量按 `KXED__TEMPLATES__DIR` 这样的双下划线分层。
 
-API 文档：https://docs.rs/kxed-plugin-templates
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-templates --open` 生成。

@@ -20,4 +20,4 @@ pub enum Relation {}
 
 宏为 `Model` 注入九个审计字段，生成 `Audited` 实现、启动检查登记和默认 `ActiveModelBehavior`。参数、写入规则与启动检查见 [`kxed-plugin-seaorm` README](../README.md#审计实体)。
 
-API 文档：https://docs.rs/kxed-plugin-seaorm-macros
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-seaorm-macros --open` 生成。

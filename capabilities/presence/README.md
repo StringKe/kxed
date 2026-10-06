@@ -58,4 +58,4 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
-API 文档：https://docs.rs/kxed-presence
+API 文档在本地用 `cargo doc --locked -p kxed-presence --open` 生成。

@@ -159,4 +159,4 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 
 执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 
-完整合同见仓库 `docs/SPEC.md` 的 Task 章节。API 文档：https://docs.rs/kxed-task
+完整合同见仓库 `docs/SPEC.md` 的 Task 章节。API 文档在本地用 `cargo doc --locked -p kxed-task --open` 生成。

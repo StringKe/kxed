@@ -75,4 +75,4 @@ start 同时发布 `AuthorizationMetrics`，按 guard 统计 HTTP authorization 
 
 policy 在 startup 编译后保持不可变。动态 policy storage、watcher、OIDC、租户数据隔离和业务对象加载不属于这个 package。
 
-API 文档：https://docs.rs/kxed-plugin-authz
+API 文档在本地用 `cargo doc --locked -p kxed-plugin-authz --open` 生成。
