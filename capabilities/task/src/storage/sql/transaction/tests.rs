@@ -279,34 +279,61 @@ async fn statements_outside_transactions_carry_session_wait_limits() {
     store.close().await.unwrap();
 }
 
+/// 绕过 sqlx 的 BEGIN 与回复前被取消的 BEGIN 一样不计深度：回池探测必须结束它（PostgreSQL 关闭连接，MySQL 与 TiDB 回滚），
+/// 否则唯一连接上随后的事务外写入落在永不提交的事务里，其他连接读不到。
 #[tokio::test]
-#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
 async fn released_connection_never_carries_an_uncounted_transaction() {
     let url = database_url();
-    assert!(
-        url.starts_with("postgres"),
-        "only PostgreSQL separates transaction start from statement start; services rounds runs this case only in the pg round"
-    );
+    let postgres = url.starts_with("postgres");
     let config = super::super::SqlTaskStoreConfig {
-        url: url.into(),
+        url: url.clone().into(),
         namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
         max_connections: 1,
         ..Default::default()
     };
     let store = SqlTaskStore::connect(&config).await.unwrap();
-    let backend = || async {
-        let pid = Statement::from_string(DbBackend::Postgres, "SELECT pg_backend_pid() AS pid");
-        let row = store.database.query_one_raw(pid).await.unwrap().unwrap();
-        row.try_get::<i32>("", "pid").unwrap()
+    let task = admission(b"original");
+    let id = task.id;
+    store.admit(task).await.unwrap();
+    let connection = || async {
+        let query = if postgres {
+            "SELECT CAST(pg_backend_pid() AS BIGINT) AS id"
+        } else {
+            "SELECT CAST(CONNECTION_ID() AS SIGNED) AS id"
+        };
+        let query = Statement::from_string(store.database.get_database_backend(), query);
+        let row = store.database.query_one_raw(query).await.unwrap().unwrap();
+        row.try_get::<i64>("", "id").unwrap()
     };
-    let clean = backend().await;
+    let clean = connection().await;
     assert_eq!(
-        backend().await,
+        connection().await,
         clean,
         "a clean connection must return to the pool"
     );
-    // 绕过 sqlx 的 BEGIN 与回复前被取消的 BEGIN 一样不计深度，唯一的连接回池时必须被关闭。
     store.database.execute_unprepared("BEGIN").await.unwrap();
-    assert_ne!(backend().await, clean);
+    if postgres {
+        assert_ne!(connection().await, clean);
+    }
+    let write = Query::update()
+        .table(super::super::TABLE)
+        .value("input", b"carried".to_vec())
+        .cond_where(store.by_id(id))
+        .to_owned();
+    store.database.execute(&write).await.unwrap();
+    let observer = Database::connect(ConnectOptions::new(url)).await.unwrap();
+    let read = Query::select()
+        .column("input")
+        .from(super::super::TABLE)
+        .cond_where(store.by_id(id))
+        .to_owned();
+    let row = observer.query_one(&read).await.unwrap().unwrap();
+    assert_eq!(
+        row.try_get::<Vec<u8>>("", "input").unwrap(),
+        b"carried".to_vec(),
+        "a write after the released BEGIN must be committed, not held in an uncounted transaction"
+    );
+    observer.close().await.unwrap();
     store.close().await.unwrap();
 }
