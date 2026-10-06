@@ -38,7 +38,7 @@ pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)
 }
 
-/// 标在 `impl Handles<Message> for Type { .. }` 上：登记消息键与处理函数，并检查消息与 reply 不是自描述类型。
+/// 标在 `impl Handles<Message> for Type { .. }` 上：登记消息键与处理函数，检查消息与 reply 不是自描述类型，并实现 `Handles` 要求的 `HandlesRegistered`。
 #[proc_macro_attribute]
 pub fn handles(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::handles(attr, item)

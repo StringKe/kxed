@@ -28,7 +28,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     if let Err(error) = syn::parse::Parser::parse(parser, attr) {
         return error.to_compile_error().into();
     }
-    let mut input = parse_macro_input!(item as ItemImpl);
+    let input = parse_macro_input!(item as ItemImpl);
     let parts = match inspect(&input) {
         Ok(parts) => parts,
         Err(error) => return error.to_compile_error().into(),
@@ -54,11 +54,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     );
     let path = &resident.tokens;
     let self_ty = (*input.self_ty).clone();
-    input.items.push(syn::parse_quote! {
-        const ADD_KXED_HANDLES_ATTRIBUTE: () = ();
-    });
     quote! {
         #input
+
+        impl #path::HandlesRegistered<#message> for #self_ty {}
 
         impl #path::ResidentMessage<#self_ty> for #message {
             type Reply = #reply;

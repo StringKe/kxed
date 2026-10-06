@@ -30,7 +30,8 @@ pub use message::Handles;
 #[doc(hidden)]
 pub use message::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentMessage, ResidentReply,
+    resident_wire_shape, HandlesRegistered, MessageHandlerReg, ResidentCall, ResidentMessage,
+    ResidentReply,
 };
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;

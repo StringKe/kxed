@@ -151,8 +151,8 @@ pub use kxed_macros::{event, on};
 #[doc(hidden)]
 pub use kxed_resident::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    erased_resident, resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentMessage,
-    ResidentReply,
+    erased_resident, resident_wire_shape, HandlesRegistered, MessageHandlerReg, ResidentCall,
+    ResidentMessage, ResidentReply,
 };
 pub use kxed_resident::{
     handles, resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken,
