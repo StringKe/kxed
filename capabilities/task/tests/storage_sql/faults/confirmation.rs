@@ -1,5 +1,5 @@
-use super::super::service_support::{options, settings, settled, until, Host, Probe};
-use super::super::support::DatabaseFixture;
+use super::super::service_support::{options, settings, settled, until, Host, Probe, EVENT_LIMIT};
+use super::super::support::{wake_driven, DatabaseFixture};
 use super::FaultStore;
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{InstanceTrigger, TaskControlError, TaskOutcome, TaskStatus, TaskSubmitError};
@@ -95,10 +95,7 @@ async fn a_timed_out_finish_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.block_finish.store(true, Ordering::Release);
-    let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Some(Duration::from_secs(5));
-    let host = Host::with_settings(store.clone(), 1, config).await;
+    let host = Host::with_settings(store.clone(), 1, wake_driven(settings())).await;
     let task = host
         .service
         .submit(
@@ -114,9 +111,9 @@ async fn a_timed_out_finish_retries_before_the_next_idle_poll() {
     until(|| store.finish_calls.load(Ordering::Acquire) > 0).await;
     store.block_finish.store(false, Ordering::Release);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), settled(&task))
+        tokio::time::timeout(EVENT_LIMIT, settled(&task))
             .await
-            .expect("finish 超时后必须短退避重试，不能等待 5 秒 idle poll")
+            .expect("finish 超时后必须短退避重试，不能等待 idle poll")
             .unwrap()
             .as_ref(),
         &TaskOutcome::Succeeded((1, 0))

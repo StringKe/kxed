@@ -1,4 +1,5 @@
-use super::super::service_support::{settings, Probe, ProbeState};
+use super::super::service_support::{settings, Probe, ProbeState, EVENT_LIMIT};
+use super::super::support::wake_driven;
 use super::support::{Host, Stages};
 use super::{options, until, DatabaseFixture, InstanceTrigger};
 use kxed_task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskSpec};
@@ -47,10 +48,7 @@ impl MapTask for WakeGraph {
 #[tokio::test]
 async fn admitted_graph_child_wakes_an_idle_local_executor_before_the_next_poll() {
     let fixture = DatabaseFixture::new().await;
-    let mut settings = settings();
-    settings.storage_poll_interval = Some(Duration::from_secs(5));
-    settings.storage_lease_duration = Duration::from_secs(30);
-    let host = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 1, wake_driven(settings())).await;
     host.service.register_map::<WakeGraph>().unwrap();
     let root = host
         .service
@@ -60,8 +58,10 @@ async fn admitted_graph_child_wakes_an_idle_local_executor_before_the_next_poll(
     until(|| host.stages.maps.load(Ordering::Acquire) == 1).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     host.children.gate.add_permits(1);
-    let completed = tokio::time::timeout(Duration::from_secs(2), async {
-        until(|| host.children.finished.load(Ordering::Acquire) == 1).await;
+    let completed = tokio::time::timeout(EVENT_LIMIT, async {
+        while host.children.finished.load(Ordering::Acquire) != 1 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     })
     .await;
     root.cancel().await.unwrap();

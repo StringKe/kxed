@@ -141,7 +141,6 @@ pub const STORAGE_SETTLE: Duration = Duration::from_secs(30);
 pub const UNTESTED_LEASE: Duration = Duration::from_secs(3600);
 /// 等待事件的守护上限，低于 nextest 单用例 60s 的上限。
 pub const EVENT_LIMIT: Duration = Duration::from_secs(55);
-
 pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(STORAGE_SETTLE, async {
         while !ready().await {

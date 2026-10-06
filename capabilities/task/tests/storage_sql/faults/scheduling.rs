@@ -1,20 +1,11 @@
 use super::{
     options, until, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome,
 };
-use crate::service_support::{settings, settled};
+use crate::service_support::{settings, settled, EVENT_LIMIT};
+use crate::support::wake_driven;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
-
-/// idle poll 长于用例寿命时只有接纳唤醒和短退避能推进领取；时限只防挂起，不用耗时预算区分唤醒与轮询。
-const NO_IDLE_POLL: Duration = Duration::from_secs(1_200);
-const HANG_GUARD: Duration = Duration::from_secs(60);
-
-fn wake_driven(mut config: kxed_task::TaskSettings) -> kxed_task::TaskSettings {
-    config.storage_lease_duration = NO_IDLE_POLL * 3;
-    config.storage_poll_interval = Some(NO_IDLE_POLL);
-    config
-}
 
 #[tokio::test]
 async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll() {
@@ -45,18 +36,27 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     config.running_concurrency = 4;
     config.graph_per_root_in_flight = 4;
     config.scheduling_enabled = false;
-    config.storage_lease_duration = Duration::from_secs(12);
-    config.storage_poll_interval = Some(Duration::from_secs(4));
+    // 第一批要等到期后的那次 poll；补满槽位只靠短退避，上限与下一次 poll 相差 5 倍。
+    config.storage_lease_duration = Duration::from_secs(60);
+    config.storage_poll_interval = Some(Duration::from_secs(20));
     let executor = Host::with_settings(store, 2, config).await;
-    until(|| !executor.state.attempts.lock().unwrap().is_empty()).await;
-    let filled = tokio::time::timeout(Duration::from_secs(2), async {
-        until(|| executor.state.attempts.lock().unwrap().len() == 4).await;
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while executor.state.attempts.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("到期后的 poll 领取第一批");
+    let filled = tokio::time::timeout(Duration::from_secs(4), async {
+        while executor.state.attempts.lock().unwrap().len() < 4 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     })
     .await;
     executor.state.gate.add_permits(4);
     for handle in handles {
         assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+            tokio::time::timeout(EVENT_LIMIT, settled(&handle))
                 .await
                 .unwrap()
                 .unwrap()
@@ -65,7 +65,7 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
         );
     }
     executor.service.shutdown().await.unwrap();
-    filled.expect("领取到部分任务后，空闲执行槽不能等待下一轮 4 秒 storage poll");
+    filled.expect("领取到部分任务后，空闲执行槽不能等待下一轮 storage poll");
 }
 
 #[tokio::test]
@@ -233,7 +233,7 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
         .await
         .unwrap();
     host.state.gate.add_permits(1);
-    tokio::time::timeout(HANG_GUARD, async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         assert_eq!(
             settled(&blocked).await.unwrap().as_ref(),
             &TaskOutcome::Succeeded((7, 0))
@@ -284,7 +284,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     })
     .await;
     let before = store.inspections.lock().unwrap()[&blocked.id()];
-    tokio::time::timeout(HANG_GUARD, async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         for _ in 0..16 {
             let task = host
                 .service
@@ -309,7 +309,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     assert_eq!(store.inspections.lock().unwrap()[&blocked.id()], before);
     host.state.gate.add_permits(1);
     assert_eq!(
-        tokio::time::timeout(HANG_GUARD, waiter)
+        tokio::time::timeout(EVENT_LIMIT, waiter)
             .await
             .unwrap()
             .unwrap()

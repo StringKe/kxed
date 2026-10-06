@@ -1,5 +1,6 @@
 use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
-use crate::service_support::{settings, settled};
+use crate::service_support::{settings, settled, EVENT_LIMIT};
+use crate::support::wake_driven;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{CancellationToken, InstanceTrigger, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
@@ -210,10 +211,7 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.block_cancel.store(true, Ordering::Release);
-    let mut config = settings();
-    config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Some(Duration::from_secs(5));
-    let host = Host::with_settings(store.clone(), 1, config).await;
+    let host = Host::with_settings(store.clone(), 1, wake_driven(settings())).await;
     let token = CancellationToken::new();
     let handle = host
         .service
@@ -231,9 +229,9 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
     until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
     store.block_cancel.store(false, Ordering::Release);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), settled(&handle))
+        tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
-            .expect("取消写入暂时失败后必须短退避重试，不能等待 5 秒 idle poll")
+            .expect("取消写入暂时失败后必须短退避重试，不能等待 idle poll")
             .unwrap()
             .as_ref(),
         &TaskOutcome::Cancelled

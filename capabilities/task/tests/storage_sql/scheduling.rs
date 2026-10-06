@@ -1,8 +1,7 @@
-use super::service_support::{options, settings, settled, until, Host, Probe};
-use super::support::DatabaseFixture;
+use super::service_support::{options, settings, settled, until, Host, Probe, EVENT_LIMIT};
+use super::support::{wake_driven, DatabaseFixture};
 use kxed_task::{InstanceTrigger, TaskOutcome};
 use std::sync::Arc;
-use std::time::Duration;
 
 #[tokio::test]
 async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle_poll() {
@@ -10,9 +9,7 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
     let mut config = settings();
     config.running_concurrency = 1;
     config.graph_per_root_in_flight = 1;
-    config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Some(Duration::from_secs(5));
-    let host = Host::with_settings(Arc::new(fixture.store.clone()), 7, config).await;
+    let host = Host::with_settings(Arc::new(fixture.store.clone()), 7, wake_driven(config)).await;
     let blocked = host
         .service
         .submit(
@@ -39,7 +36,7 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
         .await
         .unwrap();
     host.state.gate.add_permits(1);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         assert_eq!(
             settled(&blocked).await.unwrap().as_ref(),
             &TaskOutcome::Succeeded((7, 0))
@@ -50,6 +47,6 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
         );
     })
     .await
-    .expect("本机完成事件必须唤醒领取，不能等待 5 秒 idle poll");
+    .expect("本机完成事件必须唤醒领取，不能等待 idle poll");
     host.service.shutdown().await.unwrap();
 }

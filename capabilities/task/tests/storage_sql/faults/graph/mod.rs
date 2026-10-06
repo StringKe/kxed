@@ -132,18 +132,15 @@ async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeati
 #[tokio::test]
 async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() {
     use super::super::graph_service::support::{Fold, Host};
-    use super::super::service_support::{settings, settled};
-    use super::super::support::DatabaseFixture;
+    use super::super::service_support::{settings, settled, EVENT_LIMIT};
+    use super::super::support::{wake_driven, DatabaseFixture};
     use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store
         .lose_map_checkpoint_reply
         .store(true, Ordering::Release);
-    let mut settings = settings();
-    settings.storage_poll_interval = Some(Duration::from_secs(5));
-    settings.storage_lease_duration = Duration::from_secs(30);
-    let host = Host::new(store.clone(), 1, settings).await;
+    let host = Host::new(store.clone(), 1, wake_driven(settings())).await;
     let task = host
         .service
         .submit(
@@ -153,9 +150,9 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(2), settled(&task))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
         .await
-        .expect("图检查点确认丢失后必须短退避重试，不能等待 5 秒 idle poll")
+        .expect("图检查点确认丢失后必须短退避重试，不能等待 idle poll")
         .unwrap();
     assert!(
         matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
