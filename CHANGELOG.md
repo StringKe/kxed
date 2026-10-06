@@ -133,6 +133,11 @@
 - Task：`TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，`None` 取 1s、100ms 与 `storage_lease_duration / 3` 中较小者，读取改用同名方法 `control_deadline()`、`storage_poll_interval()`；显式值超过租期的三分之一仍以原字段名报错。迁移：`settings.control_deadline = d` 改为 `Some(d)`，读取处加 `()`。
 - Task：`TaskStore` 新增必须实现的 `identity_census()`，`storage::TaskAdmission` 新增 `trace: Option<TraceContext>`。迁移：自定义 store 与测试包装 store 补这个方法，结构体字面量补 `trace: None`。
 - Task：`RemoteExecuteRequest` 新增尾字段 `trace`，带租约的远端执行帧版本由 3 升到 4，接收端仍解码版本 1 至 3；`REQUEST_ENVELOPE_OVERHEAD` 增加 26 字节，声明的最大输入随之减少 26 字节。SQL 表 `kxed_task_records` 新增可空列 `trace_parent`，已有表在启动时补列。
+- 删除 `SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()`，后端改由配置键 `session.backend`、`cache.backend`、`security.rate_limit.backend` 选择（`auto`、`memory`、`redis`，默认 `auto`）：`auto` 在 `RedisPlugin` 提供连接池时选 Redis，否则选进程内实现；`redis` 缺连接池时启动失败，报 `<键> = "redis" requires redis.url`，未编入 Redis feature 时报出 facade feature 名。三个 plugin 对 `RedisPlugin` 只保留排序软边，不再要求 `RedisCapability`。迁移：`SessionPlugin::redis()` 改为 `SessionPlugin::new()`，另两个同理；集群部署确认 `redis.url` 非空，需要强制 Redis 时写 `backend = "redis"`。
+- `kxed-plugin-session` 删除 `memory-store` feature，进程内 `MokaStore` 总是编入；`SessionPlugin::new()` 不再要求 feature。迁移：Cargo.toml 去掉 `features = ["memory-store"]`。
+- `security.trusted_proxy.policy` 取值改为 `unset`、`peer`、`forwarded_headers`，默认 `unset`；原 `disabled` 改名 `peer`，写 `disabled` 启动失败并列出合法值。
+- `security.headers.content_security_policy` 不再覆盖路由自带的 `Content-Security-Policy`，与 `referrer_policy` 一样只在响应没有该头时补上。
+- `redis.url` 为空串时 `RedisPlugin` 不再启动失败：start 与 ready 直接返回，不提供 `RedisPool`。
 
 ### 新增
 
@@ -242,6 +247,8 @@
 - xtask：`cargo xtask readme-consumer` 在仓库外按 README 快速开始生成工程，用给定 commit 的 git 依赖构建并运行 hello。
 - advisory 门禁同时审计 `third_party/` 补丁包对应的上游版本。
 - `cargo xtask slow-disk` 接受无密码 sudo，不再要求以 root 运行。
+- Session：`SqlSessionStore`（features `storage-sqlite`、`storage-postgres`、`storage-mysql`）与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表与 `expires_at` 索引；create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理，集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
+- Security：counter `kxed_security_forwarded_header_ignored_total`，`trusted_proxy.policy` 为 `unset` 或 `peer` 时统计带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求，同时每进程每 60 秒至多记一条 warn；`SecurityMetrics::forwarded_headers_ignored()`。
 
 ### 变更
 
@@ -297,6 +304,10 @@
 
 ### 修复
 
+- Session Redis 后端的 create 只发一次 `SET NX`：已写入但回复丢失的命令被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；断连现在按后端不可用返回。
+- Auth SQL 存储的连接层复查与 SeaORM plugin 用同一 `ErrorCause` 判定，PostgreSQL `57P01` 等服务端断开的错误码也交探测连接复查；`kxed-plugin-auth` 的 SQL feature 改为依赖 `kxed-plugin-seaorm` 的同名 driver feature。
+- `kxed-plugin-seaorm` 不带 driver feature 时编译失败。
+- fred 副本的 `utils::static_str` 去掉 unsafe，副本加 `forbid(unsafe_code)`；fred 与 sqlx-core 副本带编译期补丁标记，`kxed-plugin-redis`、`kxed-plugin-security`（redis）、`kxed-plugin-seaorm` 与 `kxed-plugin-auth`（SQL driver）引用，漏配 `[patch.crates-io]` 时编译失败。
 - Task SQL 自建连接池：回池时池已关闭、连接超过 `max_lifetime` 与回池探测判定不复用三种情况改为直接丢弃连接，不再走无期限的优雅关闭；连接带着被放弃语句的写缓冲或未读回复时名额在探测期限内放出（`third_party/sqlx-core`）。
 - Task SQL 自建连接池：回池探测通过后不再追加 sqlx 的 ping，PostgreSQL 连接池只对空闲 1s 以上的连接在取出前探活，每次借用连接在语句之外的往返由 3 个降为 1 个；修复 PostgreSQL 持久 Task 相对 `cde83589` 的吞吐回退。
 
