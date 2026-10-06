@@ -33,6 +33,7 @@ Fly 在 SDUI 上组合后台应用，拥有 Panel、Resource、账户、租户�
 - [字段事件](../../../docs/SDUI.md#字段事件)：input、focus、blur、change、Enter、debounce 与 throttle。
 - [表格](../../../docs/SDUI.md#表格)：标准分页、双向游标、搜索、筛选、排序、分组和行选择。
 - [校验与提交面](../../../docs/SDUI.md#校验与提交面)：服务端规则、字段转换与敏感值。
+- [界面语言](../../../docs/SDUI.md#界面语言)：内置 en 与 zh-CN 文案，`kxed_livecell_sdui::i18n::catalog()` 预装它们，应用追加自己的 FTL。
 - [组件合同](../../../docs/SDUI.md)：动作、弹窗、详情、Widget、导航和账户表单。
 - [扩展指南](../../../docs/LIVECELL-COMPONENT.md)：自定义字段、列、Entry、Widget 和主题槽位。
 - [自定义字段示例](../../../examples/livecell-custom-field/README.md)：仓库外类型与内置组件组合。

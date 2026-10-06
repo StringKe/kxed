@@ -178,7 +178,7 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 `MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（含 TiDB Cloud），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
 
-数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
+数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::sql(SqlSessionStore::new(..))` 把 session 存进同一个共享数据库（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），见 [Session README](../plugins/session/README.md)。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
 `SqlAuthStore::migrate(&database, actor_id)` 幂等创建 `kxed_auth_subjects` 与 `kxed_auth_records`。`actor_id` 取 `AuditConfig::actor_id_kind()`，决定审计列的 id 类型。`SqlAuthStore::new(database, namespace).await` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SeaORM 对 TiDB 也报告 MySQL 后端，`migrate` 与 `new` 在 MySQL 协议连接上查询一次 `VERSION()` 区分二者：TiDB 的审计时刻列默认值用 `CURRENT_TIMESTAMP(6)`，写入按 SQLx 设定的 UTC 会话时区取值；查询失败时 `new` 返回 `AuthError::Unavailable`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 

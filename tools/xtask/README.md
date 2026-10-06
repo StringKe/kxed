@@ -11,12 +11,24 @@ cargo xtask help
 | 命令 | 作用 |
 |---|---|
 | `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行完整门禁，在失败处停止并支持续跑；`examples-and-guides` 与 `cluster-smokes` 两步并发运行各自的子步骤并汇总全部失败，`--list` 缩进列出子步骤，`--only <子步骤>` 单独运行它，`--from <子步骤>` 从所在的并发步开始 |
+| `release [--from <step> \| --only <step> \| --list]` | 发布前检查：package、license、rustdoc、compose、deploy-static、perf-smoke，不进日常 gate |
+| `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 收尾与定时运行入口：gate、release、测试服务、真实库轮次、fuzz 与 reliability 依次各跑一遍，不在首个失败处停止，结果按 revision 写进 `docs/verification/`，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行 |
+| `doctor [--for gate\|release\|fuzz\|services]...` | 检查前置工具与 smoke 端口，缺什么一次报全并给出安装命令；工具清单与贡献指南「前置工具」表一致，由 `docs-check` 核对 |
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
+| `manifest-check` | 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承 |
+| `docs-check` | 文档门禁：目录树、链接锚点、代码路径、补丁表、feature 名、指标与错误码、告警数、前置工具表、英文版代码块与 CHANGELOG 到 UPGRADING 的链接，规则见 [贡献指南](../../CONTRIBUTING.md#文档维护) |
+| `config-check <package> [--env <environment>]` | 构建目标 binary 后以 `KXED_CONFIG_CHECK=1` 运行它，只校验配置不启动，退出码 0 或 78 原样透传 |
+| `perf-smoke` | 本机 release 构建上的短时性能冒烟，按同一轮比值对照宽松上限，判据见 [BENCH 第 3.10 节](../../docs/BENCH.md#310-perf-smoke) |
+| `fuzz <list\|lock\|check\|run\|replay\|cmin>` | fuzz workspace 的锁派生、锁核对与运行，见 [贡献指南](../../CONTRIBUTING.md#fuzz) |
+| `reliability [--only <step>] [--list]` | 发布前在 Linux root 运行的多进程可靠性场景聚合，缺条件记 UNKNOWN 并非零退出 |
 | `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
 | `compose-secrets <split\|full-stack>` | 为指定本地 Compose 拓扑准备配置与 secret |
-| `services env [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--bench pg\|mysql\|redis\|valkey]` | 从根 `.env` 读口令，输出连接仓库根 `compose.yaml` 本地测试服务的 `export` 行，用法与轮次见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
+| `services env [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--bench pg\|mysql\|redis\|valkey]` | 从根 `.env` 读口令，输出连接仓库根 `compose.yaml` 本地测试服务的 `export` 行，只在手工调试单个用例时使用 |
+| `services rounds [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--only <round>] [--list]` | 真实库轮次的统一入口，每轮自己生成变量再运行，轮次表见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
+| `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 比较两份 benchmark 记录 |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
-| `guide-check` | 按固定句式从 `docs/GUIDE.md` 与 `docs/FLY-GUIDE.md` 重建独立工程到 `target/guide-check/<guide>`，`kxed` 改为本仓库 path 依赖后 `cargo check --offline`；句式与报错规则见 [贡献指南](../../CONTRIBUTING.md#本地门禁) |
+| `readme-consumer --rev <commit> --out <dir> [--without-patches]` | 按根 README「快速开始」在仓库外生成 git 依赖工程；`--without-patches` 去掉补丁表，证明漏抄时编译失败 |
+| `guide-check` | 按固定句式从 `docs/GUIDE.md` 与 `docs/FLY-GUIDE.md` 重建独立工程到 `target/guide-check/<guide>`，`kxed` 改为本仓库 path 依赖后构建，并运行带 `run`、`exec` 标记的验证命令比对预期输出；句式与报错规则见 [贡献指南](../../CONTRIBUTING.md#本地门禁) |
 | `protocol-smoke [options]` | 作为 client 连接已运行的 full-backend 端点（`--http-port`、`--tcp-port`、`--udp-port` 必填），执行 HTTP、WebSocket、业务 TCP、业务 UDP、Task、MapReduce、Cron 与 Event 的 round-trip；不启动被测进程 |
 | `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 签发 full-backend 示例使用的 JWT；不传 `--user` 时签发 operator token，不传 `--jwt-key-file` 时使用本地示例密钥 |
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |

@@ -9,6 +9,7 @@
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["task-redis"] }
 
 [patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
 fred = { git = "https://github.com/StringKe/kxed.git" }
 sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 ```
