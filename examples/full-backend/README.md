@@ -11,7 +11,8 @@
 - `#[event]` 和每进程 `#[on]`
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
-- `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和可选 Redis plugin
+- `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和 Redis plugin
+- 由 handler 注解生成的 `/openapi.json`
 - 应用指标追加到核心 `/metrics`
 
 这个普通示例只依赖便利 facade crate `kxed`；tokio、axum、serde、metrics 与 `TaskAffinity`、`IdempotencyKey`、`task_storage` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
@@ -22,7 +23,7 @@
 
 `access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__ACCESS__JWT_KEY_BASE64`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `access.toml`、`session.toml` 提供。
 
-资源后端由 `resources.mode` 选择。local 模式注册进程内的 `SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()`；external 模式注册 `RedisPlugin`，并改用 `SessionPlugin::redis()`、`CachePlugin::redis()` 与 `SecurityPlugin::redis()`，cache key 写进同一个 Redis，形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/security.toml` 设了 `rate_limit.per_process_in_cluster = true`：local 模式没有 Redis，集群中整体限流上限是配置值乘以进程数；external 模式的 `SecurityPlugin::redis()` 忽略这个键，全集群共用一个上限。`KXED__RESOURCES__MODE=external` 也能在不换环境的情况下切换。
+`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由 `redis.url` 决定：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 都取缺省的 `auto`，`redis.url` 为空时落到进程内实现，非空时三者都用同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`config/security.toml` 声明 `trusted_proxy.policy = "peer"`，示例按直连部署取连接对端作限流来源。
 
 `KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
@@ -45,11 +46,12 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 cargo run --locked -p kxed-example-full-backend
 ```
 
-`/plugins` 与运维路径不需要凭据。其余路由（包括首页 `/` 与以后新增的路由）要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
+`/plugins`、`/openapi.json` 与运维路径不需要凭据。其余路由（包括首页 `/` 与以后新增的路由）要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
 
 ```bash
 operator="$(cargo xtask full-backend-token)"
-curl --fail http://127.0.0.1:8080/
+curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/
+curl --fail http://127.0.0.1:8080/openapi.json
 curl --fail -c /tmp/kxed-full-backend.cookie http://127.0.0.1:8080/plugins
 curl --fail -b /tmp/kxed-full-backend.cookie http://127.0.0.1:8080/plugins
 curl --fail \
@@ -99,21 +101,21 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 
 每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `TaskService::schedule_cron` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
-`src/logging.rs` 在 main 开头调用 `kxed::logging::init()`：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `full_backend_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
+`src/logging.rs` 在 main 开头调用 `kxed::logging::init()`，App 上调 `without_logging()` 关掉 `run()` 的默认安装，因为示例要把丢弃行数接进自己的指标：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `full_backend_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 
-`/plugins` 读写 session 计数并 ping 数据库。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
+`/plugins` 读写 session 计数、做一次 cache 写读并 ping 数据库，返回 `{"visits":N,"backend":"process_local"|"shared","cache":"ready","database":"ready","redis":"ready"|"not_configured"}`：`backend` 是 cache 的实际后端，`redis` 表示是否配置了 `redis.url`。`/openapi.json` 是 `utoipa` 从 handler 注解生成的 OpenAPI 文档，经 `App::axum_router` 挂载；WebSocket、业务 TCP 与 UDP 不在其中。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
 
-业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>` 但不加入任何 topic，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
+业务 TCP 与 UDP 各注册一个名为 `main` 的监听（`App::tcp("main", ..)`、`App::udp("main", ..)`）。业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>` 但不加入任何 topic，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
 
 ## 安全边界
 
-`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
 
 | 入口 | 无凭据 | 普通用户 token | `role=operator` token |
 | --- | --- | --- | --- |
-| `/plugins`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
+| `/plugins`、`/openapi.json`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
 | `/` | 401 | 允许 | 允许 |
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |

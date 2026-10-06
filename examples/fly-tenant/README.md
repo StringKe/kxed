@@ -11,7 +11,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 `N=1` 与 `N>1` 使用同一份代码，只有配置不同。
 
-账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单都存放在一个 SQLite 文件中。账户部分由框架的 `SeaOrmAccountService` 实现，示例代码只有订单、session 存储与种子数据。所有进程打开同一个文件，登录态和数据就在全部进程之间共享。
+账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单都存放在一个 SQLite 文件中。账户部分由框架的 `SeaOrmAccountService` 实现，session 由框架的 `SqlSessionStore` 存储，示例代码只有订单与种子数据。所有进程打开同一个文件，登录态和数据就在全部进程之间共享。
 
 ## 种子数据
 
@@ -42,11 +42,11 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `DatabaseConfig::connect` 建连接池，在同一个 `IMMEDIATE` 事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator::up` 建订单与 session 表（`src/db/`）。几个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已经记录。
+- 启动时用 `DatabaseConfig::connect` 建连接池，在同一个 `IMMEDIATE` 事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator::up` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已经记录。
 - 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 
-cookie session 由 `src/sessions.rs` 的 `SessionBackend` 存进实体 `fly_sessions`，读取时只按长度判定超限 record，内容不出数据库。
+cookie session 由 `SessionPlugin::sql(SqlSessionStore::new(database))` 存进同一个数据库（`session-sqlite` feature），表结构与过期清理见 [Session](../../plugins/session/README.md)。
 
 TOTP 密钥来自 `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`），验证器 App 里显示的服务名是 `kxed-fly-tenant`。
 
@@ -80,17 +80,16 @@ KXED__FLY_TENANT__TOTP_KEY="$(openssl rand -hex 32)" \
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService` 与 `SqlAuthStore` 直接接 PostgreSQL 或 MySQL 连接，`src/db.rs` 与 `src/sessions.rs` 里的 SQLite 方言 SQL 要改写。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService`、`SqlAuthStore` 与 `SqlSessionStore` 直接接 PostgreSQL 或 MySQL 连接（feature 换成 `auth-postgres`、`session-postgres` 等），`src/db/mod.rs` 里 SQLite 专用的 `IMMEDIATE` 事务要改写。
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、Panel 注册与插件组装。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
-- `src/db.rs`：SQLite 连接、账户表与业务表的建表顺序。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 注册与插件组装。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
+- `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
-- `src/sessions.rs`：共享 SQLite 上的 `SessionBackend`。
 
 ## 验证
 
