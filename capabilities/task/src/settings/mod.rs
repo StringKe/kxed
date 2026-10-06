@@ -53,10 +53,12 @@ pub struct TaskSettings {
     pub graph_total_bytes: usize,
     pub graph_reorder_window: usize,
     pub admission_deadline: Duration,
-    pub control_deadline: Duration,
+    /// 单次控制操作的期限；`None` 取 1s 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::control_deadline`]。
+    pub control_deadline: Option<Duration>,
     pub remote_execute_deadline: Duration,
     pub storage_lease_duration: Duration,
-    pub storage_poll_interval: Duration,
+    /// 空闲时的领取间隔；`None` 取 100ms 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::storage_poll_interval`]。
+    pub storage_poll_interval: Option<Duration>,
     /// start 时存储健康检查的预算。SQL 检查读完 namespace 的全部记录，耗时随行数增长，
     /// 不能套用单次控制操作的 `control_deadline`。
     pub storage_startup_deadline: Duration,
@@ -97,19 +99,37 @@ impl Default for TaskSettings {
             graph_total_bytes: 256 * 1_024 * 1_024,
             graph_reorder_window: 64,
             admission_deadline: Duration::from_secs(1),
-            control_deadline: Duration::from_secs(1),
+            control_deadline: None,
             remote_execute_deadline: Duration::from_secs(5),
             storage_lease_duration: Duration::from_secs(30),
-            storage_poll_interval: Duration::from_millis(100),
+            storage_poll_interval: None,
             storage_startup_deadline: Duration::from_secs(10),
             queues: Vec::new(),
         }
     }
 }
 
+/// 未显式设置时的上限；租期调短时两者随 `storage_lease_duration / 3` 收窄，续租仍来得及。
+const DEFAULT_CONTROL_DEADLINE: Duration = Duration::from_secs(1);
+const DEFAULT_STORAGE_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
 impl TaskSettings {
+    pub fn control_deadline(&self) -> Duration {
+        self.control_deadline
+            .unwrap_or_else(|| DEFAULT_CONTROL_DEADLINE.min(self.lease_third()))
+    }
+
+    pub fn storage_poll_interval(&self) -> Duration {
+        self.storage_poll_interval
+            .unwrap_or_else(|| DEFAULT_STORAGE_POLL_INTERVAL.min(self.lease_third()))
+    }
+
+    fn lease_third(&self) -> Duration {
+        self.storage_lease_duration / 3
+    }
+
     /// 暂时性存储失败后的重试间隔。idle poll 可以配得很长，一次超时不能让领取或结算停摆整轮 poll。
     pub(crate) fn storage_retry_backoff(&self) -> Duration {
-        self.storage_poll_interval.min(self.control_deadline)
+        self.storage_poll_interval().min(self.control_deadline())
     }
 }

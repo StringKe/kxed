@@ -156,7 +156,7 @@ impl TaskService {
         id: CronScheduleId,
     ) -> Result<CronHandle<T>, CronLookupError> {
         let record = tokio::time::timeout(
-            self.inner.settings.control_deadline,
+            self.inner.settings.control_deadline(),
             durable.store.get_cron(id),
         )
         .await

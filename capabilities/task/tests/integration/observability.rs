@@ -15,7 +15,7 @@ fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.result_ttl = Duration::from_secs(5);
     settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Duration::from_secs(2);
+    settings.control_deadline = Some(Duration::from_secs(2));
     settings
 }
 

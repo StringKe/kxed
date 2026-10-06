@@ -54,7 +54,7 @@ impl Explorer {
         let mut settings = settings();
         settings.scheduling_enabled = false;
         settings.storage_lease_duration = Duration::from_secs(30);
-        settings.control_deadline = Duration::from_secs(10);
+        settings.control_deadline = Some(Duration::from_secs(10));
         settings.admission_deadline = Duration::from_secs(10);
         let hosts = [
             Host::with_settings(gate.clone(), 1, settings.clone()).await,

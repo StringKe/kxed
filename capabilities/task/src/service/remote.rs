@@ -9,6 +9,7 @@ use bytes::Bytes;
 use kxed_core::catch_handler_panic;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tracing::Instrument;
 
 /// ask future 被 drop（源端取消或 session 退休）时取消远端 handler 观测到的
 /// token：远端 handler 因此可以在 `ctx.cancellation()` 上协作退出，而不是被
@@ -94,6 +95,7 @@ impl TaskService {
         let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_deadline);
+        let span = crate::runtime::RunTrace::remote(request.trace).run_span();
         let execution = run_isolated(
             &shared,
             RemoteExecution {
@@ -104,6 +106,7 @@ impl TaskService {
                 admission,
                 budget,
                 lease,
+                span,
             },
         )?;
         let reply = execution.await;
@@ -120,6 +123,7 @@ struct RemoteExecution {
     admission: RemoteAdmission,
     budget: Duration,
     lease: Option<RemoteLease>,
+    span: tracing::Span,
 }
 
 /// 远端兜底时限取 coordinator 给出的 context deadline 与 attempt 期限中较早的一个，两者都没有才用
@@ -155,6 +159,7 @@ fn run_isolated(
         admission,
         budget,
         lease,
+        span,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
     let identity = runner.identity();
@@ -171,7 +176,9 @@ fn run_isolated(
                 None => Guarded::Completed(work.await),
             }
         };
-        crate::runtime::run_before_deadline(deadline, work).await
+        crate::runtime::run_before_deadline(deadline, work)
+            .instrument(span)
+            .await
     })?;
     Ok(async move {
         match handle.await {

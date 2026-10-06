@@ -58,13 +58,13 @@ mod tests {
     #[test]
     fn a_timed_out_drain_still_leaves_shutdown_the_task_reserve() {
         let mut settings = TaskSettings::default();
-        settings.control_deadline = Duration::from_secs(3);
+        settings.control_deadline = Some(Duration::from_secs(3));
         let window = Duration::from_secs(12);
         let residual = window / 4;
         let reserve = TaskService::shutdown_reserve_for(&settings, window);
         let after_drain = window - drain_budget(window, residual, reserve);
         let shutdown = shutdown_budget(after_drain, residual, reserve);
-        assert!(shutdown >= settings.control_deadline + settings.storage_poll_interval);
+        assert!(shutdown >= settings.control_deadline() + settings.storage_poll_interval());
         assert!(shutdown <= after_drain);
     }
 }

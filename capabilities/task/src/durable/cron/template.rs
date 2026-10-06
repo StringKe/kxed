@@ -174,6 +174,7 @@ impl Template {
             idempotency: None,
             actor: kxed_core::audit::Actor::cron(),
             priority,
+            trace: None,
         })
     }
 

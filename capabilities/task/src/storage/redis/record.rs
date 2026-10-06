@@ -61,6 +61,9 @@ pub(super) struct Record {
     /// `TaskPriority::code`，缺省 0 即 Normal；ready 集合按它分开。
     #[serde(default)]
     pub priority: i8,
+    /// 提交时 trace 上下文的十六进制，没有上下文时省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<String>,
 }
 
 impl Record {
@@ -94,6 +97,9 @@ impl Record {
             occurrence: None,
             cb: Some(audit::pair(&admission.actor, actor_id)?),
             priority: admission.priority.code(),
+            trace: admission
+                .trace
+                .map(|trace| const_hex::encode(trace.to_bytes())),
         })
     }
 
@@ -178,6 +184,10 @@ fn decode_parts(
         actor: audit::stored(record.cb.as_ref())?,
         priority: crate::TaskPriority::from_code(record.priority.into())
             .ok_or(TaskStoreError::CorruptRecord)?,
+        trace: match &record.trace {
+            Some(text) => Some(kxed_core::TraceContext::from_bytes(&hex(text)?)),
+            None => None,
+        },
     };
     admission.validate().map_err(corrupt)?;
     Ok(StoredTask {

@@ -150,6 +150,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
             .attempt_timeout
             .and_then(|timeout| SystemTime::now().checked_add(timeout))
             .and_then(unix_millis),
+        trace: kxed_core::trace::current().map(kxed_core::TraceContext::to_bytes),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
         return fallback(dispatch, affine, false);

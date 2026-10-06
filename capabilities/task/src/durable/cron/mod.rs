@@ -35,7 +35,7 @@ pub(super) async fn tick(
     if declarations.is_empty() {
         return Ok(());
     }
-    let timeout = shared.settings.control_deadline;
+    let timeout = shared.settings.control_deadline();
     let now = Instant::now();
     let excluded = {
         let mut held = skipped.held();
@@ -113,7 +113,7 @@ async fn occurrences(
     mut schedule: StoredCronSchedule,
     now_unix_millis: i64,
 ) -> Result<(), TaskStoreError> {
-    let timeout = shared.settings.control_deadline;
+    let timeout = shared.settings.control_deadline();
     let template = template::Template::decode(&schedule.admission.input)?;
     let declaration = &schedule.admission.task_type;
     let target = registry

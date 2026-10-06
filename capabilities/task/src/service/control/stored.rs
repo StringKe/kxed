@@ -26,7 +26,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
             inspect::<T>(
                 &*durable.store,
                 self.id,
-                self.owner.settings.control_deadline,
+                self.owner.settings.control_deadline(),
             )
             .await
             .map(|snapshot| snapshot.status)
@@ -46,7 +46,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
                 let snapshot = inspect::<T>(
                     &*durable.store,
                     self.id,
-                    self.owner.settings.control_deadline,
+                    self.owner.settings.control_deadline(),
                 )
                 .await
                 .map_err(|error| match error {
@@ -109,7 +109,7 @@ impl<T: TaskSpec> StoredControl<T> {
         let snapshot = inspect::<T>(
             &*durable.store,
             self.id,
-            self.owner.settings.control_deadline,
+            self.owner.settings.control_deadline(),
         )
         .await
         .map_err(|error| match error {
@@ -126,7 +126,7 @@ impl<T: TaskSpec> StoredControl<T> {
         };
         let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
             .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
-        let deadline = crate::runtime::deadline_after(self.owner.settings.control_deadline);
+        let deadline = crate::runtime::deadline_after(self.owner.settings.control_deadline());
         let status = durable
             .store
             .cancel_within(

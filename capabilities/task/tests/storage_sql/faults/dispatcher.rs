@@ -286,7 +286,7 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
         "task storage is unavailable"
     );
     store.slow_claim_millis.store(
-        config.control_deadline.as_millis() as u64 * 3,
+        config.control_deadline().as_millis() as u64 * 3,
         Ordering::Release,
     );
     host.service

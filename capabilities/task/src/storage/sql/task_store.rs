@@ -123,4 +123,10 @@ impl TaskStore for SqlTaskStore {
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         self.background(|store| async move { store.database_clock().await })
     }
+
+    fn identity_census(
+        &self,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::IdentityCount>, TaskStoreError>> {
+        self.background(|store| async move { store.census().await })
+    }
 }

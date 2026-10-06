@@ -33,7 +33,7 @@ impl TaskService {
     }
 
     pub fn shutdown_reserve_for(settings: &TaskSettings, remaining: Duration) -> Duration {
-        (settings.control_deadline + settings.storage_poll_interval).min(remaining / 2)
+        (settings.control_deadline() + settings.storage_poll_interval()).min(remaining / 2)
     }
 }
 
@@ -111,7 +111,7 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
                     changed.await;
                 }
             };
-            tokio::time::timeout(self.owner.settings.control_deadline, wait)
+            tokio::time::timeout(self.owner.settings.control_deadline(), wait)
                 .await
                 .map_err(|_| TaskControlError::Timeout)
                 .inspect(|outcome| {

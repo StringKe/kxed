@@ -130,6 +130,7 @@ impl Dispatcher {
             self.lanes[index].claiming = true;
         }
         drop(admission);
-        self.lanes[index].next_claim = Instant::now() + self.shared.settings.storage_poll_interval;
+        self.lanes[index].next_claim =
+            Instant::now() + self.shared.settings.storage_poll_interval();
     }
 }

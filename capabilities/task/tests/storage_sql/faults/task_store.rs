@@ -3,8 +3,8 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, DeadLetterScan, DeadLetterStore, Inspection, StoredDeadLetter, StoredTask,
-    TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore, TaskStoreError,
+    ClaimedTasks, DeadLetterScan, DeadLetterStore, IdentityCount, Inspection, StoredDeadLetter,
+    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore, TaskStoreError,
 };
 use kxed_task::{TaskFuture, TaskId, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -76,6 +76,10 @@ impl TaskStore for FaultStore {
             let records = records?;
             self.claimed.fetch_add(records.len(), Ordering::AcqRel);
             if !records.is_empty() {
+                self.claimed_at
+                    .lock()
+                    .unwrap()
+                    .push(tokio::time::Instant::now());
                 let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
@@ -215,6 +219,9 @@ impl TaskStore for FaultStore {
             let offset = self.clock_offset_millis.load(Ordering::Acquire);
             Ok(self.inner.clock().await? + offset)
         })
+    }
+    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
+        self.inner.identity_census()
     }
 }
 

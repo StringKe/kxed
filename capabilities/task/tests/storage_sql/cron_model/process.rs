@@ -136,6 +136,7 @@ impl Process {
                 fingerprint: [7; 32],
                 actor: Actor::cron(),
                 priority: kxed_task::TaskPriority::Normal,
+                trace: None,
             },
             retention: Duration::from_secs(60),
         }

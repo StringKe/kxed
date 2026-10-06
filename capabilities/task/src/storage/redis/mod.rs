@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 
 mod audit;
+mod census;
 mod claim;
 mod config;
 mod connection;

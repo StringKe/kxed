@@ -4,9 +4,11 @@ use super::{
 };
 use crate::storage::{StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::TaskId;
+use kxed_core::trace::TRACE_CONTEXT_LEN;
+use kxed_core::TraceContext;
 use sea_orm::QueryResult;
 
-pub(super) const COLUMNS: [&str; 19] = [
+pub(super) const COLUMNS: [&str; 20] = [
     "id",
     "incarnation",
     "format_version",
@@ -26,6 +28,7 @@ pub(super) const COLUMNS: [&str; 19] = [
     "expires",
     "namespace",
     "priority",
+    "trace_parent",
 ];
 
 /// `priority` 列取值，按领取先后升序。
@@ -94,6 +97,7 @@ fn decode_row(row: &QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreEr
         actor: audit.creator(row)?,
         priority: crate::TaskPriority::from_code(row.try_get("", "priority").map_err(corrupt)?)
             .ok_or(TaskStoreError::CorruptRecord)?,
+        trace: trace(row)?,
     };
     admission
         .validate()
@@ -163,6 +167,22 @@ fn snapshot_row(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
             generation,
         }),
     })
+}
+
+fn trace(row: &QueryResult) -> Result<Option<TraceContext>, TaskStoreError> {
+    let Some(bytes) = row
+        .try_get::<Option<Vec<u8>>>("", "trace_parent")
+        .map_err(|_| TaskStoreError::CorruptRecord)?
+    else {
+        return Ok(None);
+    };
+    let bytes = <[u8; TRACE_CONTEXT_LEN]>::try_from(bytes.as_slice())
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok(Some(TraceContext::from_bytes(&bytes)))
+}
+
+pub(super) fn trace_value(trace: Option<TraceContext>) -> Option<Vec<u8>> {
+    trace.map(|trace| trace.to_bytes().to_vec())
 }
 
 pub(super) fn task_id(row: &QueryResult) -> Result<TaskId, TaskStoreError> {

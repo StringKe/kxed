@@ -36,10 +36,10 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     settings.running_concurrency = 4;
     settings.graph_per_root_in_flight = 4;
     // 被测约束：单连接上所有调用排队，控制期限必须低于连接池的 acquire 上限，自锁才会表现为控制期限超时而不是取连接超时。
-    settings.control_deadline = config.connect_timeout * 3 / 5;
-    let lease = settings.control_deadline * 4;
+    settings.control_deadline = Some(config.connect_timeout * 3 / 5);
+    let lease = settings.control_deadline() * 4;
     settings.storage_lease_duration = lease;
-    settings.storage_poll_interval = Duration::from_millis(1);
+    settings.storage_poll_interval = Some(Duration::from_millis(1));
     let host = Host::new(Arc::new(store.clone()), 1, settings).await;
     let mut handles = Vec::new();
     for _ in 0..8 {

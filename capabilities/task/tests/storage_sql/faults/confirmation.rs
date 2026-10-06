@@ -97,7 +97,7 @@ async fn a_timed_out_finish_retries_before_the_next_idle_poll() {
     store.block_finish.store(true, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service

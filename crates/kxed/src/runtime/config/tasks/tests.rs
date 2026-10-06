@@ -145,13 +145,13 @@ fn control_timeout_and_poll_interval_default_to_a_third_of_the_lease() {
             .map(|config| config.into_parts().task)
     };
     let defaults = settings(&[]).unwrap();
-    assert_eq!(defaults.control_deadline, Duration::from_secs(1));
-    assert_eq!(defaults.storage_poll_interval, Duration::from_millis(100));
+    assert_eq!(defaults.control_deadline(), Duration::from_secs(1));
+    assert_eq!(defaults.storage_poll_interval(), Duration::from_millis(100));
     let short = settings(&[("tasks.storage.lease_duration", "240ms")]).unwrap();
-    assert_eq!(short.control_deadline, Duration::from_millis(80));
-    assert_eq!(short.storage_poll_interval, Duration::from_millis(80));
+    assert_eq!(short.control_deadline(), Duration::from_millis(80));
+    assert_eq!(short.storage_poll_interval(), Duration::from_millis(80));
     let explicit = settings(&[("tasks.control_timeout", "200ms")]).unwrap();
-    assert_eq!(explicit.control_deadline, Duration::from_millis(200));
+    assert_eq!(explicit.control_deadline(), Duration::from_millis(200));
     assert!(settings(&[
         ("tasks.storage.lease_duration", "3s"),
         ("tasks.control_timeout", "2s")

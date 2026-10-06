@@ -20,7 +20,7 @@ fn settings(schedules: usize) -> TaskSettings {
     settings.cron_occurrences = 8;
     settings.result_ttl = Duration::from_secs(1);
     settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Duration::from_millis(200);
+    settings.control_deadline = Some(Duration::from_millis(200));
     settings.cron_resume_fence = Duration::from_secs(600);
     settings
 }

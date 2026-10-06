@@ -141,7 +141,7 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
         .lose_map_checkpoint_reply
         .store(true, Ordering::Release);
     let mut settings = settings();
-    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_poll_interval = Some(Duration::from_secs(5));
     settings.storage_lease_duration = Duration::from_secs(30);
     let host = Host::new(store.clone(), 1, settings).await;
     let task = host
@@ -174,7 +174,7 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
-    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_poll_interval = Some(Duration::from_secs(5));
     settings.storage_lease_duration = Duration::from_secs(15);
     let host = Host::new(store.clone(), 1, settings).await;
     let mut task = Fold::new(3);

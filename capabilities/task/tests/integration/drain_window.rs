@@ -12,7 +12,7 @@ use support::{gate, options, settle, FlakyTask, GateTask};
 /// 不该二次截断 lifecycle 传进来的退出窗口。
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
-    settings.control_deadline = Duration::from_millis(50);
+    settings.control_deadline = Some(Duration::from_millis(50));
     settings.admission_deadline = Duration::from_millis(200);
     settings
 }

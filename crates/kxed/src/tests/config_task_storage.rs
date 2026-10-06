@@ -34,7 +34,7 @@ fn task_storage_defaults_and_source_precedence_reach_typed_settings() {
             std::time::Duration::from_secs(expected_lease)
         );
         assert_eq!(
-            settings.storage_poll_interval,
+            settings.storage_poll_interval(),
             std::time::Duration::from_millis(expected_poll)
         );
         assert_eq!(

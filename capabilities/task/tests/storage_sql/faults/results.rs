@@ -26,7 +26,7 @@ async fn result_waiters_on_one_instance_share_one_storage_poll() {
     until(|| executor.state.attempts.lock().unwrap().len() == 1).await;
     let store = FaultStore::new(fixture.reconnect().await);
     let mut config = settings();
-    config.storage_poll_interval = Duration::from_millis(50);
+    config.storage_poll_interval = Some(Duration::from_millis(50));
     let observer = Host::with_settings(store.clone(), 2, config).await;
     let mut waiters = Vec::new();
     for _ in 0..8 {

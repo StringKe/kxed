@@ -42,7 +42,7 @@ impl TaskControlAdapter for Link {
 
 fn host_settings(poll: Duration) -> TaskSettings {
     let mut settings = settings();
-    settings.storage_poll_interval = poll;
+    settings.storage_poll_interval = Some(poll);
     settings.storage_lease_duration = Duration::from_secs(30);
     settings.scheduling_enabled = false;
     settings

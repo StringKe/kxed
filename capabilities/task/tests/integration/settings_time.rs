@@ -12,7 +12,7 @@ async fn reject_unrepresentable_setting(field: &'static str) {
     let mut settings = TaskSettings::default();
     match field {
         "admission_deadline" => settings.admission_deadline = Duration::MAX,
-        "control_deadline" => settings.control_deadline = Duration::MAX,
+        "control_deadline" => settings.control_deadline = Some(Duration::MAX),
         _ => unreachable!(),
     }
     match TaskService::new(settings) {
@@ -111,7 +111,7 @@ async fn an_explicit_large_shutdown_window_still_cancels_owned_work() {
 async fn direct_task_settings_keep_large_representable_budgets_usable() {
     let mut settings = TaskSettings::default();
     settings.admission_deadline = Duration::from_secs(2 * 365 * 24 * 60 * 60);
-    settings.control_deadline = settings.admission_deadline;
+    settings.control_deadline = Some(settings.admission_deadline);
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
@@ -123,4 +123,38 @@ async fn direct_task_settings_keep_large_representable_budgets_usable() {
         &kxed_task::TaskOutcome::Succeeded(vec![1])
     );
     service.shutdown().await.unwrap();
+}
+
+/// 只调短租期时，未显式设置的控制期限与轮询间隔随租期的三分之一收窄，持久配置照常通过校验。
+#[test]
+fn unset_control_deadline_and_poll_interval_follow_a_third_of_the_lease() {
+    let mut settings = TaskSettings::default();
+    assert_eq!(settings.control_deadline(), Duration::from_secs(1));
+    assert_eq!(settings.storage_poll_interval(), Duration::from_millis(100));
+    settings.storage_lease_duration = Duration::from_millis(240);
+    assert_eq!(settings.control_deadline(), Duration::from_millis(80));
+    assert_eq!(settings.storage_poll_interval(), Duration::from_millis(80));
+    settings.validate_durable().unwrap();
+    settings.control_deadline = Some(Duration::from_millis(50));
+    assert_eq!(settings.control_deadline(), Duration::from_millis(50));
+    settings.validate_durable().unwrap();
+}
+
+/// 显式值越过租期的三分之一时仍以原字段名报错，不被推导值悄悄替换。
+#[test]
+fn explicit_values_above_a_third_of_the_lease_name_their_field() {
+    let mut settings = TaskSettings::default();
+    settings.storage_lease_duration = Duration::from_secs(3);
+    settings.control_deadline = Some(Duration::from_secs(2));
+    assert_eq!(
+        settings.validate_durable().unwrap_err().field,
+        "control_deadline"
+    );
+    let mut settings = TaskSettings::default();
+    settings.storage_lease_duration = Duration::from_secs(3);
+    settings.storage_poll_interval = Some(Duration::from_secs(2));
+    assert_eq!(
+        settings.validate().unwrap_err().field,
+        "storage_poll_interval"
+    );
 }

@@ -51,7 +51,7 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     store.block_cancel.store(true, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(3);
-    config.control_deadline = Duration::from_secs(1);
+    config.control_deadline = Some(Duration::from_secs(1));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let probe = || Probe {
         wait: false,

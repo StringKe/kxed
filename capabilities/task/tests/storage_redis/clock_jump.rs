@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, settled, Host, Probe};
+use super::service_support::{options, settings, settled, Host, Probe, EVENT_LIMIT};
 use super::support::Fixture;
 use kxed_core::AppErr;
 use kxed_task::storage::TaskStore;
@@ -123,10 +123,11 @@ async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_end
         )
     };
     let handle = submit().await.unwrap();
-    assert!(matches!(
-        settled(&handle).await.unwrap().as_ref(),
-        TaskOutcome::Succeeded(_)
-    ));
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&handle))
+        .await
+        .expect("the Task settles before the clock jumps")
+        .unwrap();
+    assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)));
     let before = fixture.store.clock().await.unwrap();
 
     server.jump_to(RESULT_TTL + Duration::from_secs(100));

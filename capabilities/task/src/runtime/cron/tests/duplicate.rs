@@ -33,6 +33,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         durable: None,
         attempt: 0,
         actor: kxed_core::audit::Actor::system(),
+        trace: Default::default(),
     };
     let entry = admit_encoded_root(
         &shared,

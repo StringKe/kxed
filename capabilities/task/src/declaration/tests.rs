@@ -80,6 +80,45 @@ fn an_alias_that_collides_with_another_identity_is_rejected() {
     ));
 }
 
+/// 两个声明认领同一个旧 identity：旧记录无法确定交给谁，启动前拒绝并指出两处声明。
+#[test]
+fn two_declarations_cannot_alias_the_same_old_identity() {
+    let first = leak(TaskDeclaration {
+        aliases: &["tests::Old"],
+        source: "app::first::A",
+        ..declaration(key_of("tests::A"), "tests::A", TaskMode::Normal)
+    });
+    let second = leak(TaskDeclaration {
+        aliases: &["tests::Old"],
+        source: "app::second::B",
+        ..declaration(key_of("tests::B"), "tests::B", TaskMode::Normal)
+    });
+    assert_eq!(
+        Tasks::build([first, second]).err(),
+        Some(TaskRegistryError::DuplicateIdentity {
+            identity: "tests::Old",
+            first_source: "app::first::A",
+            second_source: "app::second::B",
+        })
+    );
+}
+
+/// 别名写成声明自己的 identity 是同一名字登记两次，同样拒绝。
+#[test]
+fn an_alias_equal_to_its_own_identity_is_rejected() {
+    let renamed = leak(TaskDeclaration {
+        aliases: &["tests::Same"],
+        ..declaration(key_of("tests::Same"), "tests::Same", TaskMode::Normal)
+    });
+    assert!(matches!(
+        Tasks::build([renamed]),
+        Err(TaskRegistryError::DuplicateIdentity {
+            identity: "tests::Same",
+            ..
+        })
+    ));
+}
+
 #[test]
 fn duplicate_key_reports_both_identities() {
     let first = leak(declaration(5001, "tests::First", TaskMode::Normal));

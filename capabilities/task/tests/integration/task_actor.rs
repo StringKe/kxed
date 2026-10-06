@@ -199,6 +199,7 @@ async fn a_frame_without_an_actor_runs_as_system() {
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: None,
+        trace: None,
     };
     let mut legacy = postcard::to_allocvec(&request).unwrap();
     assert_eq!(legacy.pop(), Some(0));

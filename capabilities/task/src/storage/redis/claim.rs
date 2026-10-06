@@ -133,6 +133,7 @@ mod tests {
             fingerprint: *blake3::hash(&input).as_bytes(),
             actor: Actor::system(),
             priority: crate::TaskPriority::Normal,
+            trace: None,
         };
         let record = record::Record::new(&admission, ActorIdKind::BigInt).unwrap();
         let metadata = serde_json::to_string(&record).unwrap();

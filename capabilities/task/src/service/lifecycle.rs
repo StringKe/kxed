@@ -87,7 +87,7 @@ impl TaskService {
     }
 
     pub async fn drain(&self) -> Result<(), TaskControlError> {
-        self.drain_for(self.inner.settings.control_deadline).await
+        self.drain_for(self.inner.settings.control_deadline()).await
     }
 
     /// `timeout` 是 lifecycle 给这一段退出的绝对窗口，直接使用；
@@ -121,7 +121,7 @@ impl TaskService {
     }
 
     pub async fn shutdown(&self) -> Result<(), TaskControlError> {
-        self.shutdown_for(self.inner.settings.control_deadline)
+        self.shutdown_for(self.inner.settings.control_deadline())
             .await
     }
 
@@ -158,7 +158,7 @@ impl TaskService {
         self.stop_janitor(deadline).await;
         // abort 之后 handler future 只要一次 poll 就析构，零预算退出也必须完成这次
         // join；它与交还租约的等待一起越过调用方期限不超过一个 control_deadline。
-        let control = self.inner.settings.control_deadline;
+        let control = self.inner.settings.control_deadline();
         let overrun = deadline.checked_add(control).unwrap_or(deadline);
         let join_deadline = deadline.max(crate::runtime::deadline_after(control).min(overrun));
         if tokio::time::timeout_at(join_deadline, self.inner.runtime.remote_tasks.wait())

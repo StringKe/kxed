@@ -26,7 +26,7 @@ fn settings() -> TaskSettings {
     settings.idempotency_items = 32;
     settings.idempotency_key_bytes = 4_096;
     settings.admission_deadline = Duration::from_secs(1);
-    settings.control_deadline = Duration::from_secs(1);
+    settings.control_deadline = Some(Duration::from_secs(1));
     settings
 }
 

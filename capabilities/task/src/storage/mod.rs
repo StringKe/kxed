@@ -6,6 +6,9 @@ use std::time::Duration;
 mod error;
 pub use error::TaskStoreError;
 
+mod census;
+pub use census::IdentityCount;
+
 pub(crate) mod scope;
 pub use scope::{TaskStoreLocality, TaskStoreScope};
 
@@ -89,6 +92,8 @@ pub struct TaskAdmission {
     pub actor: Actor,
     /// 领取顺序：同一批声明里高优先级先于低优先级，同级按 `due_unix_millis` 与 id。
     pub priority: crate::TaskPriority,
+    /// 提交时的 trace 上下文；执行端以它为 `task.run` 的父节点，提交与执行在同一条 trace 里。
+    pub trace: Option<kxed_core::TraceContext>,
 }
 
 impl TaskAdmission {
@@ -312,4 +317,6 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>>;
     /// 存储时钟（unix 毫秒），只供时钟跳变观测；与 `CronStore::clock_unix_millis` 分开，观测不占 Cron 的调用与故障注入。
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
+    /// 本 namespace 内未结束记录按 (key, identity, version) 分组的条数，只含条数大于 0 的组。
+    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>>;
 }

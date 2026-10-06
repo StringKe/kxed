@@ -73,11 +73,11 @@ pub(super) async fn settle(
                     .lease
                     .store
                     .finish(owned.lease.token, status, wire.clone(), retention);
-            match tokio::time::timeout(settings.control_deadline, finish).await {
+            match tokio::time::timeout(settings.control_deadline(), finish).await {
                 Ok(Ok(won)) => {
                     let store = &*owned.lease.store;
                     let committed = (status, wire);
-                    let limit = settings.control_deadline;
+                    let limit = settings.control_deadline();
                     if finishes
                         .won(won, store, owned.entry.id, committed, limit)
                         .await
@@ -94,7 +94,7 @@ pub(super) async fn settle(
             }
         } else if std::mem::take(&mut inspect) {
             let snapshot = owned.lease.store.inspect(owned.entry.id);
-            match tokio::time::timeout(settings.control_deadline, snapshot).await {
+            match tokio::time::timeout(settings.control_deadline(), snapshot).await {
                 Ok(Ok(Inspection::Found(snapshot)))
                     if snapshot.lease == Some(owned.lease.token) => {}
                 Ok(Ok(_)) => break,
@@ -130,9 +130,9 @@ pub(super) async fn settle(
                 let store = &*owned.lease.store;
                 let (status, retention) = persisted(status, owned.dead_letter, settings);
                 let finish = store.finish(owned.lease.token, status, wire.clone(), retention);
-                match tokio::time::timeout(settings.control_deadline, finish).await {
+                match tokio::time::timeout(settings.control_deadline(), finish).await {
                     Ok(Ok(won)) => {
-                        let (id, limit) = (owned.entry.id, settings.control_deadline);
+                        let (id, limit) = (owned.entry.id, settings.control_deadline());
                         if finishes.won(won, store, id, (status, &wire), limit).await {
                             owned.shared.record_settled(&owned.entry, status);
                             return Ok(Ran::Settled);
@@ -173,7 +173,7 @@ async fn stopped(owned: &OwnedEntry) {
             changed.await;
         }
     };
-    let deadline = owned.shared.settings.control_deadline;
+    let deadline = owned.shared.settings.control_deadline();
     if tokio::time::timeout(deadline, terminal).await.is_err() {
         tracing::warn!(task_id = %owned.entry.id, ?deadline, "durable Task handler did not stop within the control deadline; its attempt may overlap the next owner");
     }

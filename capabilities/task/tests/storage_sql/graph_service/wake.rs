@@ -48,7 +48,7 @@ impl MapTask for WakeGraph {
 async fn admitted_graph_child_wakes_an_idle_local_executor_before_the_next_poll() {
     let fixture = DatabaseFixture::new().await;
     let mut settings = settings();
-    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_poll_interval = Some(Duration::from_secs(5));
     settings.storage_lease_duration = Duration::from_secs(30);
     let host = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
     host.service.register_map::<WakeGraph>().unwrap();

@@ -97,7 +97,7 @@ pub async fn run() -> Result<(), String> {
         send(&Reply::Ready {
             pid: std::process::id(),
             seed,
-            storage_poll_interval_millis: service.settings().storage_poll_interval.as_millis()
+            storage_poll_interval_millis: service.settings().storage_poll_interval().as_millis()
                 as u64,
             scheduling_enabled: service.settings().scheduling_enabled,
         })?;

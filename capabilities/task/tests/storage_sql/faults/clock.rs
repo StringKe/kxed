@@ -17,7 +17,7 @@ async fn watched(offset_millis: i64) -> (Host, std::sync::Arc<FaultStore>, Datab
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
     settings.storage_lease_duration = Duration::from_millis(300);
-    settings.control_deadline = Duration::from_millis(100);
+    settings.control_deadline = Some(Duration::from_millis(100));
     let host = Host::with_settings(store.clone(), 1, settings).await;
     // 先让 watch 取到未偏移的基准样本，再注入偏移模拟数据库主机的时钟被调整。
     tokio::time::sleep(Duration::from_millis(150)).await;

@@ -11,7 +11,7 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
     config.running_concurrency = 1;
     config.graph_per_root_in_flight = 1;
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 7, config).await;
     let blocked = host
         .service

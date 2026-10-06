@@ -227,7 +227,7 @@ async fn a_task_outliving_the_control_deadline_still_returns_its_outcome() {
         .await
         .unwrap();
     let mut settings = TaskSettings::default();
-    settings.control_deadline = Duration::from_millis(300);
+    settings.control_deadline = Some(Duration::from_millis(300));
     let follower = Follower::with_settings(settings, vec![peer(OWNER, &owner)]);
 
     let remote = follower.lookup::<DelayTask>(local.id()).await.unwrap();

@@ -30,6 +30,7 @@ mod queue_slots;
 mod queues;
 mod scheduler;
 mod shared_pools;
+mod trace;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
     admit_occurrence, announce_new_schedule, announce_owned_templates, deliver_handoff,
@@ -43,6 +44,7 @@ use janitor::Janitor;
 pub(crate) use queue_slots::{QueueSlot, QueueSlots};
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 pub(crate) use scheduler::run_scheduler;
+pub(crate) use trace::RunTrace;
 
 pub(crate) enum Execution {
     Success(Bytes),
@@ -290,7 +292,7 @@ impl RuntimeShared {
         };
         // 持久结果在提交确认前占用本机容量，数据库 retention 从提交时开始。
         let ttl = if entry.durable.is_some() {
-            self.settings.storage_lease_duration + self.settings.control_deadline
+            self.settings.storage_lease_duration + self.settings.control_deadline()
         } else {
             self.settings.result_ttl
         };

@@ -129,7 +129,7 @@ impl TaskService {
             let replies = announce_new_schedule(
                 &self.inner.runtime,
                 &request,
-                self.inner.settings.control_deadline,
+                self.inner.settings.control_deadline(),
             )
             .await;
             let cancelled = CronAdmitReply::max_cancelled(&replies);

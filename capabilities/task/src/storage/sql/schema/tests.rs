@@ -151,7 +151,10 @@ async fn a_table_without_the_later_columns_and_their_index_is_completed_at_start
     ] {
         legacy.database.execute_unprepared(&statement).await.unwrap();
     }
-    for column in catalog::RECORD_COLUMNS {
+    let later = catalog::RECORD_COLUMNS
+        .into_iter()
+        .chain([catalog::TRACE_COLUMN]);
+    for column in later.clone() {
         legacy
             .database
             .execute_unprepared(&format!("ALTER TABLE {TABLE} DROP COLUMN {column}"))
@@ -160,8 +163,7 @@ async fn a_table_without_the_later_columns_and_their_index_is_completed_at_start
     }
     let mut missing = legacy.missing().await;
     missing.sort_unstable();
-    let mut expected: Vec<_> = catalog::RECORD_COLUMNS
-        .into_iter()
+    let mut expected: Vec<_> = later
         .chain(["deleted_by_type"])
         .map(|column| (TABLE, column))
         .collect();

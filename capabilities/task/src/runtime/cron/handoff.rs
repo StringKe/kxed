@@ -87,7 +87,7 @@ pub(crate) async fn deliver_handoff(shared: &RuntimeShared, intent: HandoffInten
     };
     let outcome = match crate::codec::encode_bounded(&request, HANDOFF_PAYLOAD_LIMIT) {
         Ok(payload) => {
-            let deadline = shared.settings.control_deadline;
+            let deadline = shared.settings.control_deadline();
             let placement = shared.cron_placement.as_ref();
             let sent = if on_exit {
                 placement.send_seen_handoff_on_exit(schedule_id.as_bytes(), payload, deadline)

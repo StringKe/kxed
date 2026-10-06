@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 fuzz = []
-storage-sql = ["dep:sea-orm", "dep:humantime-serde", "dep:url"]
+storage-sql = ["dep:sea-orm", "dep:sqlx-core", "dep:humantime-serde", "dep:url"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
 storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
 storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
@@ -35,6 +35,8 @@ serde_json = { version = "1", optional = true }
 sea-orm = { version = "2.0.2", optional = true, default-features = false, features = ["runtime-tokio-rustls", "with-uuid"] }
 # fred 的 tcp-user-timeouts 在 Linux 上调用 socket2 的 set_tcp_user_timeout，它只在 socket2 的 all feature 下存在。
 socket2 = { version = "0.5", optional = true, features = ["all"] }
+# 只为引用补丁副本的标记常量：根 Cargo.toml 的 [patch.crates-io] 漏掉 sqlx-core 时在编译期失败。
+sqlx-core = { version = "0.9.0", optional = true, default-features = false }
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }

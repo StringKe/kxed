@@ -205,7 +205,10 @@ local function delete_task(record)
     end
 end
 
+-- 记录过的声明，identity 普查据此找到每个 ready 集合；所有 Task 记录都经 insert_task 写入。
 local function insert_task(record, input)
+    redis.call('HSETNX', base .. ':types', record.type_hash,
+        cjson.encode({kind = record.kind, identity = record.identity, version = record.version}))
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input, 'a', created(record.cb))
     if record.idempotency ~= '' then
         redis.call('HSET', base .. ':idempotency', record.idempotency, record.id)

@@ -2,10 +2,10 @@ use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
     DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch,
-    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore, Inspection,
-    StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph, StoredGraphChild,
-    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore,
-    TaskStoreError,
+    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore,
+    IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter,
+    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
+    TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use crate::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
@@ -62,6 +62,9 @@ impl TaskStore for MeteredStore {
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
+    }
+    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
+        self.inner.identity_census()
     }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Inspection);

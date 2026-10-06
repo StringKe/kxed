@@ -36,7 +36,7 @@ impl<T: TaskSpec> RemoteControl<T> {
         &self,
         op: TaskControlOp,
     ) -> Result<R, TaskControlUnreachable> {
-        let deadline = self.local.settings.control_deadline;
+        let deadline = self.local.settings.control_deadline();
         let Some(request) = encode_request::<T>(self.id, deadline) else {
             return Err(TaskControlUnreachable::NotDelivered);
         };
@@ -72,7 +72,7 @@ impl<T: TaskSpec> TaskControl<T> for RemoteControl<T> {
             if let Some(outcome) = self.settled.get() {
                 return Ok(outcome.clone());
             }
-            let floor = self.local.settings.control_deadline;
+            let floor = self.local.settings.control_deadline();
             loop {
                 let started = tokio::time::Instant::now();
                 let reply: TaskResultReply = self
@@ -147,7 +147,7 @@ impl TaskService {
         &self,
         id: TaskId,
     ) -> Result<TaskHandle<T>, TaskLookupError> {
-        let deadline = self.inner.settings.control_deadline;
+        let deadline = self.inner.settings.control_deadline();
         let Some(request) = encode_request::<T>(id, deadline) else {
             return Err(TaskLookupError::OwnerUnavailable);
         };

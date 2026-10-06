@@ -53,13 +53,16 @@ impl TaskStoreScope {
 
     /// 显式内存模式经 Fabric 路由与 owner 查询跨进程可见，不算降级；只有配置成存储却分裂到每个进程的才算。
     pub fn is_degraded(&self) -> bool {
-        self.clustered() && splits(self.locality, &self.topology)
+        splits(self.locality, &self.topology)
     }
 
     /// 启动时已在集群中的分裂存储由 `startup_error` 拒绝；这里只覆盖运行期才加入集群的进程，
     /// 正在服务的进程不能因成员变化退出，所以只 warn 并置 `kxed_task_storage_degraded`。
+    /// 钩子在 latch 翻转前注册，只能按是否承认判定，不能等集群形成后再问 `allows_process_local`。
     pub fn evaluate(locality: TaskStoreLocality, topology: &ProcessTopology) -> Self {
-        if splits(locality, topology) {
+        if per_process(locality)
+            && !topology.acknowledges_process_local(ProcessLocalSurface::TaskStorage)
+        {
             topology.when_clustered(warn_degraded);
         }
         Self {
@@ -69,12 +72,15 @@ impl TaskStoreScope {
     }
 }
 
+fn per_process(locality: TaskStoreLocality) -> bool {
+    matches!(
+        locality,
+        TaskStoreLocality::SqliteInMemory | TaskStoreLocality::SqliteRelativePath
+    )
+}
+
 fn splits(locality: TaskStoreLocality, topology: &ProcessTopology) -> bool {
-    !topology.acknowledges_process_local(ProcessLocalSurface::TaskStorage)
-        && matches!(
-            locality,
-            TaskStoreLocality::SqliteInMemory | TaskStoreLocality::SqliteRelativePath
-        )
+    per_process(locality) && !topology.allows_process_local(ProcessLocalSurface::TaskStorage)
 }
 
 const SPLIT: &str = "tasks.storage.url points at a relative-path or in-memory SQLite database; every process keeps its own Task queue and results, so a Task submitted on one process is invisible to the others. Either point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server, or set fabric.allow_process_local = [\"task_storage\"] to record that per-process Tasks are intended";
@@ -84,7 +90,7 @@ pub(crate) fn startup_error(
     locality: TaskStoreLocality,
     topology: &ProcessTopology,
 ) -> Option<String> {
-    (topology.is_clustered() && splits(locality, topology))
+    splits(locality, topology)
         .then(|| format!("tasks: this process starts in a cluster but {SPLIT}."))
 }
 

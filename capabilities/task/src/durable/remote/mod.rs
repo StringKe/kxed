@@ -10,7 +10,7 @@ use crate::{RemoteExecuteRequest, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 
-const FENCED_FRAME_VERSION: u8 = 3;
+const FENCED_FRAME_VERSION: u8 = 4;
 
 pub(crate) fn encode(
     request: &RemoteExecuteRequest,
@@ -42,7 +42,11 @@ pub(crate) fn decode(
     }
     let (request, lease) = match wire.get(1).copied() {
         Some(FENCED_FRAME_VERSION) => fenced::<RemoteExecuteRequest>(wire)?,
-        // 滚动升级期旧 coordinator 的帧：版本 2 没有 attempt 期限，版本 1 也没有操作者，接收端按 `system` 执行。
+        // 滚动升级期旧 coordinator 的帧：版本 3 没有 trace，版本 2 也没有 attempt 期限，版本 1 也没有操作者，接收端按 `system` 执行。
+        Some(3) => {
+            let (request, lease) = fenced::<RequestV3>(wire)?;
+            (request.into(), lease)
+        }
         Some(2) => {
             let (request, lease) = fenced::<RequestV2>(wire)?;
             (request.into(), lease)
@@ -119,7 +123,25 @@ impl From<RequestV1> for RequestV2 {
     }
 }
 
-impl From<RequestV2> for RemoteExecuteRequest {
+#[derive(serde::Deserialize)]
+struct RequestV3 {
+    kind: u64,
+    identity: String,
+    version: u32,
+    task_id: TaskId,
+    attempt: u32,
+    origin: TaskOrigin,
+    context_deadline_unix_millis: Option<u64>,
+    idempotency_key: Option<IdempotencyKey>,
+    result_limit: u32,
+    payload: Bytes,
+    affinity: Option<TaskAffinity>,
+    #[serde(with = "kxed_core::audit::actor_wire")]
+    actor: Option<kxed_core::audit::Actor>,
+    attempt_deadline_unix_millis: Option<u64>,
+}
+
+impl From<RequestV2> for RequestV3 {
     fn from(request: RequestV2) -> Self {
         Self {
             kind: request.kind,
@@ -135,6 +157,33 @@ impl From<RequestV2> for RemoteExecuteRequest {
             affinity: request.affinity,
             actor: request.actor,
             attempt_deadline_unix_millis: None,
+        }
+    }
+}
+
+impl From<RequestV2> for RemoteExecuteRequest {
+    fn from(request: RequestV2) -> Self {
+        RequestV3::from(request).into()
+    }
+}
+
+impl From<RequestV3> for RemoteExecuteRequest {
+    fn from(request: RequestV3) -> Self {
+        Self {
+            kind: request.kind,
+            identity: request.identity,
+            version: request.version,
+            task_id: request.task_id,
+            attempt: request.attempt,
+            origin: request.origin,
+            context_deadline_unix_millis: request.context_deadline_unix_millis,
+            idempotency_key: request.idempotency_key,
+            result_limit: request.result_limit,
+            payload: request.payload,
+            affinity: request.affinity,
+            actor: request.actor,
+            attempt_deadline_unix_millis: request.attempt_deadline_unix_millis,
+            trace: None,
         }
     }
 }

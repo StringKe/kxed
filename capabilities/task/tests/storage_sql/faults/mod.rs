@@ -82,6 +82,8 @@ pub(crate) struct FaultStore {
     fail_finishes: AtomicUsize,
     lose_finish_replies: AtomicUsize,
     claimed: AtomicUsize,
+    /// 每次领到记录的时刻，准入拒绝用例据此量相邻领取的间隔。
+    claimed_at: std::sync::Mutex<Vec<tokio::time::Instant>>,
     fail_prunes: AtomicUsize,
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
@@ -144,6 +146,7 @@ impl FaultStore {
             fail_finishes: AtomicUsize::new(0),
             lose_finish_replies: AtomicUsize::new(0),
             claimed: AtomicUsize::new(0),
+            claimed_at: std::sync::Mutex::new(Vec::new()),
             fail_prunes: AtomicUsize::new(0),
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),

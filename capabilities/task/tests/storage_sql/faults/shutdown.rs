@@ -60,7 +60,7 @@ async fn shutdown_commits_a_result_that_is_already_in_hand() {
     store.fail_finishes.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -99,7 +99,7 @@ async fn shutdown_commits_a_graph_result_that_is_already_in_hand() {
     store.fail_finishes.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = GraphHost::new(store.clone(), 1, config).await;
     let task = host
         .service
@@ -131,7 +131,7 @@ async fn shutdown_keeps_a_started_attempt_when_the_result_in_hand_is_not_committ
     store.fail_finishes.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -171,7 +171,7 @@ async fn shutdown_keeps_a_started_reducer_when_the_graph_result_in_hand_is_not_c
     store.fail_finishes.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = GraphHost::new(store.clone(), 1, config).await;
     let task = host
         .service
@@ -208,7 +208,7 @@ async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;
     let mut settings = settings();
-    settings.control_deadline = Duration::from_secs(3);
+    settings.control_deadline = Some(Duration::from_secs(3));
     settings.storage_lease_duration = Duration::from_secs(30);
     let mut manager = PluginManager::new();
     manager.provide(ProbeState::new(1)).unwrap();

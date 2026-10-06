@@ -30,6 +30,16 @@ pub(super) const RECORD_COLUMNS: [&str; 6] = [
     "priority",
 ];
 
+/// 晚于建表加入 `kxed_task_records` 的可空列：提交时的 trace 上下文，定长 25 字节。
+pub(super) const TRACE_COLUMN: &str = "trace_parent";
+
+pub(super) fn trace_type(dialect: SqlDialect) -> &'static str {
+    match dialect {
+        SqlDialect::Postgres => "BYTEA",
+        _ => "BINARY(25)",
+    }
+}
+
 pub(super) struct Catalog {
     pub(super) objects: bool,
     /// 表与其余索引齐全的 `kxed_task_records` 上仍缺的后加索引。
@@ -116,7 +126,7 @@ async fn missing_columns(
     let probed: Vec<&str> = AUDIT_COLUMNS
         .into_iter()
         .chain(RECORD_COLUMNS)
-        .chain(["namespace"])
+        .chain([TRACE_COLUMN, "namespace"])
         .collect();
     let statement = Statement::from_string(
         database.get_database_backend(),
@@ -146,7 +156,7 @@ async fn missing_columns(
         }
         // 只看是否存在：TiDB 把 BIGINT 报告成 bigint(20)，比对类型只会误判。
         if table == "kxed_task_records" {
-            for column in RECORD_COLUMNS {
+            for column in RECORD_COLUMNS.into_iter().chain([TRACE_COLUMN]) {
                 if !found.contains_key(&key(column)) {
                     missing.push((table, column));
                 }

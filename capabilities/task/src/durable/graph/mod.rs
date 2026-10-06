@@ -109,7 +109,7 @@ impl GraphExecution {
             let deadline = self
                 .lease
                 .valid_until()
-                .min(Instant::now() + self.shared.settings.control_deadline);
+                .min(Instant::now() + self.shared.settings.control_deadline());
             let result = tokio::time::timeout_at(deadline, request())
                 .await
                 .unwrap_or(Err(TaskStoreError::Unavailable));

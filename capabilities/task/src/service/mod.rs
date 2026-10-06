@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tokio::task::JoinHandle;
 
 mod admission;
+mod census;
 mod control;
 mod cron;
 mod dead;
@@ -48,6 +49,8 @@ pub(super) struct ServiceInner {
     #[cfg(feature = "storage-sql")]
     sql: OnceLock<crate::storage::SqlTaskStore>,
     store_scope: OnceLock<crate::storage::TaskStoreScope>,
+    /// 启动普查时没有声明或别名认领的未结束记录条数。
+    unregistered_identities: std::sync::atomic::AtomicU64,
 }
 
 impl TaskService {
@@ -146,6 +149,7 @@ impl TaskService {
                 #[cfg(feature = "storage-sql")]
                 sql: OnceLock::new(),
                 store_scope: OnceLock::new(),
+                unregistered_identities: Default::default(),
             }),
         };
         crate::validate_registry()?.install(&service)?;
@@ -185,12 +189,14 @@ impl TaskService {
             .is_some_and(crate::storage::TaskStoreScope::is_degraded);
         let mut output = self.inner.runtime.render_metrics();
         crate::storage::scope::render_degraded(&mut output, degraded);
+        census::render_unregistered(&mut output, self.unregistered_identities());
         output
     }
 
     pub fn idle_metrics() -> String {
         let mut output = crate::metrics::TaskMetrics::render_idle();
         crate::storage::scope::render_degraded(&mut output, false);
+        census::render_unregistered(&mut output, 0);
         output
     }
 

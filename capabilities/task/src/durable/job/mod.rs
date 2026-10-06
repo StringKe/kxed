@@ -14,6 +14,7 @@ use crate::{TaskFuture, TaskMode, TaskStatus, TaskSubmitError};
 use settle::{settle, OwnedEntry};
 use std::sync::Arc;
 use tokio::time::Instant;
+use tracing::Instrument;
 
 mod settle;
 mod unexplained;
@@ -117,6 +118,7 @@ impl Job {
         let admission = record.admission;
         let declaration = admission.task_type;
         let actor = admission.actor;
+        let trace = crate::runtime::RunTrace::claimed(admission.trace, &token);
         let Interpreted {
             target,
             mut envelope,
@@ -137,7 +139,7 @@ impl Job {
             token,
             envelope.clone(),
             claimed_at + shared.settings.storage_lease_duration,
-            shared.settings.control_deadline,
+            shared.settings.control_deadline(),
             shared.settings.storage_retry_backoff(),
             shared.metrics.clone(),
             shared.lease_stop.child_token(),
@@ -161,7 +163,7 @@ impl Job {
                 persisted(TaskStatus::Lost, target.dead_letter, &shared.settings);
             let finish = store.finish(token, status, wire, retention);
             lease.revoke();
-            let result = tokio::time::timeout(shared.settings.control_deadline, finish).await;
+            let result = tokio::time::timeout(shared.settings.control_deadline(), finish).await;
             return match result {
                 Ok(Ok(true)) => {
                     let mode = envelope.mode;
@@ -181,6 +183,7 @@ impl Job {
             };
         }
         if envelope.mode != TaskMode::Normal {
+            let span = trace.run_span();
             return super::graph::run(
                 shared,
                 target,
@@ -190,6 +193,7 @@ impl Job {
                 memory.ok_or(TaskStoreError::CorruptRecord)?,
                 actor,
             )
+            .instrument(span)
             .await;
         }
         let attempt = envelope.attempt;
@@ -211,6 +215,7 @@ impl Job {
             durable: Some(lease.clone()),
             attempt,
             actor,
+            trace,
         };
         let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
         let admitted = match admit_encoded_root(&shared, root, limit).await {

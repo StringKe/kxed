@@ -200,6 +200,9 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             Some(ctx.activation()),
         )
         .map_err(|error| error.to_string())?;
+        service
+            .census_identities(self.settings.storage_startup_deadline)
+            .await;
         #[cfg(feature = "storage-sql")]
         if let Some(store) = &self.owned_store {
             service.attach_sql_store(store.clone());

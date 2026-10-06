@@ -112,8 +112,8 @@ impl Host {
 pub fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_millis(1500);
-    settings.storage_poll_interval = Duration::from_millis(20);
-    settings.control_deadline = Duration::from_millis(400);
+    settings.storage_poll_interval = Some(Duration::from_millis(20));
+    settings.control_deadline = Some(Duration::from_millis(400));
     settings
 }
 
@@ -139,6 +139,8 @@ pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
 pub const STORAGE_SETTLE: Duration = Duration::from_secs(30);
 /// 被测范围之外的租约取大常量，慢库上的提交延迟不会让它到期。
 pub const UNTESTED_LEASE: Duration = Duration::from_secs(3600);
+/// 等待事件的守护上限，低于 nextest 单用例 60s 的上限。
+pub const EVENT_LIMIT: Duration = Duration::from_secs(55);
 
 pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(STORAGE_SETTLE, async {

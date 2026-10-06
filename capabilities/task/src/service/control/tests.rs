@@ -54,10 +54,10 @@ impl TaskControlAdapter for StuckThenFound {
 #[tokio::test(start_paused = true)]
 async fn lookup_returns_on_the_first_found_without_waiting_for_a_stuck_member() {
     let settings = TaskSettings {
-        control_deadline: Duration::from_secs(3),
+        control_deadline: Some(Duration::from_secs(3)),
         ..TaskSettings::default()
     };
-    let deadline = settings.control_deadline;
+    let deadline = settings.control_deadline();
     let stuck_dropped = Arc::new(AtomicBool::new(false));
     let adapter = StuckThenFound {
         stuck_dropped: stuck_dropped.clone(),

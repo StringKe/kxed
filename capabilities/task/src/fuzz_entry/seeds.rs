@@ -36,6 +36,7 @@ fn request() -> RemoteExecuteRequest {
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: Some(1_700_000_005_000),
+        trace: Some([3; kxed_core::trace::TRACE_CONTEXT_LEN]),
     }
 }
 

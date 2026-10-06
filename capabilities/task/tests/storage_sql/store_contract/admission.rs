@@ -1,7 +1,79 @@
-use super::{admission, claim, Store};
+use super::{admission, claim, declaration, Store};
+use bytes::Bytes;
+use kxed_core::audit::Actor;
+use kxed_core::TraceContext;
+use kxed_task::storage::{IdentityCount, StoredTaskType, TaskAdmission};
 use kxed_task::TaskStatus;
+use std::time::Duration;
 
 const SKEW_MILLIS: i64 = 600_000;
+
+/// 提交时的 trace 上下文随记录落库，另一条连接读回与领取时原样带出；没有上下文的记录读回 `None`。
+pub async fn the_trace_context_survives_admission_and_claim(store: Store, other: Store) {
+    let traced = TaskAdmission {
+        trace: Some(TraceContext {
+            trace_id: [7; 16],
+            span_id: [9; 8],
+            flags: 1,
+        }),
+        ..admission()
+    };
+    let plain = admission();
+    store.admit(traced.clone()).await.unwrap();
+    store.admit(plain.clone()).await.unwrap();
+    let read = other.get(traced.id).await.unwrap().unwrap();
+    assert_eq!(read.admission.trace, traced.trace);
+    let claimed = other.claim(claim(2)).await.unwrap();
+    assert_eq!(claimed.len(), 2);
+    for task in claimed {
+        let expected = if task.admission.id == traced.id {
+            traced.trace
+        } else {
+            plain.trace
+        };
+        assert_eq!(task.admission.trace, expected);
+    }
+}
+
+/// 普查按 (key, identity, version) 只数未结束的记录；已取消的终态记录不计入。
+pub async fn identity_census_counts_unfinished_records_per_declaration(store: Store, other: Store) {
+    let renamed = StoredTaskType {
+        kind: 401,
+        identity: "store_contract::Renamed".into(),
+        version: 2,
+    };
+    for _ in 0..2 {
+        store.admit(admission()).await.unwrap();
+    }
+    store
+        .admit(TaskAdmission {
+            task_type: renamed.clone(),
+            ..admission()
+        })
+        .await
+        .unwrap();
+    let cancelled = admission();
+    store.admit(cancelled.clone()).await.unwrap();
+    let retention = Duration::from_secs(60);
+    store
+        .cancel(
+            cancelled.id,
+            Bytes::from_static(b"x"),
+            retention,
+            Actor::system(),
+        )
+        .await
+        .unwrap();
+    let mut counts = other.identity_census().await.unwrap();
+    counts.sort_by_key(|count| count.key);
+    let expected = [(declaration(), 2), (renamed, 1)].map(|(declared, pending)| IdentityCount {
+        key: declared.kind,
+        identity: declared.identity,
+        version: declared.version,
+        pending,
+    });
+    assert_eq!(counts, expected);
+}
 
 /// 以 due 相对存储时钟的偏移模拟两台机器的时钟差：接纳方本机时钟领先时，立即任务在唤醒的那次领取中就可领取。
 pub async fn immediate_admission_is_claimable_under_a_lagging_store_clock(

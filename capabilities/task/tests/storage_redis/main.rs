@@ -9,6 +9,7 @@ mod cron;
 mod cron_upgrade;
 mod graph;
 mod graph_service;
+mod identity_census;
 mod integrity;
 mod late_writes;
 mod lifecycle;
@@ -23,6 +24,8 @@ mod support;
 
 #[path = "../storage_sql/cron_model/mod.rs"]
 mod cron_model;
+#[path = "../storage_sql/identity/mod.rs"]
+mod identity;
 #[path = "../storage_sql/pause_scenario.rs"]
 mod pause_scenario;
 #[path = "../storage_sql/service_support.rs"]

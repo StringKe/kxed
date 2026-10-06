@@ -127,6 +127,7 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
         idempotency: None,
         actor: kxed_core::audit::Actor::system(),
         priority: crate::TaskPriority::Normal,
+        trace: None,
     };
     let id = store.admit(admission).await.unwrap();
     let gate = store.control_gate.clone().unwrap();

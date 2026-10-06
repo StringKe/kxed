@@ -38,6 +38,7 @@ fn request() -> RemoteExecuteRequest {
             .unwrap(),
         ),
         attempt_deadline_unix_millis: Some(u64::MAX),
+        trace: Some([255; kxed_core::trace::TRACE_CONTEXT_LEN]),
     }
 }
 
@@ -67,6 +68,7 @@ fn maximum_request_and_lease_fit_the_same_frame_as_the_declared_input() {
         decoded.attempt_deadline_unix_millis,
         request.attempt_deadline_unix_millis
     );
+    assert_eq!(decoded.trace, request.trace);
 }
 
 /// fuzz 发现：kind 0 用冗长 varint 写成首字节非 0 的无租约帧，重编码后首字节变 0，被当成 fenced 帧拒收。
@@ -129,21 +131,40 @@ fn a_version_one_stored_frame_decodes_without_an_actor() {
     assert!(decode(&trailing).is_err());
 }
 
+/// 截掉帧尾的 `removed` 字节后换成旧版本号，模拟旧 coordinator 的 fenced 帧。
+fn older_frame(request: &RemoteExecuteRequest, version: u8, removed: usize) -> Vec<u8> {
+    let token = lease(request.task_id);
+    let mut wire = encode(request, Some(token)).unwrap().to_vec();
+    wire[1] = version;
+    let lease_bytes = postcard::to_stdvec(&token).unwrap();
+    wire.truncate(wire.len() - removed - lease_bytes.len());
+    wire.extend_from_slice(&lease_bytes);
+    wire
+}
+
 #[test]
 fn a_version_two_stored_frame_decodes_without_an_attempt_deadline() {
     let mut request = request();
     request.payload = Bytes::from_static(b"payload");
-    let token = lease(request.task_id);
-    let mut wire = encode(&request, Some(token)).unwrap().to_vec();
-    wire[1] = 2;
-    let lease_bytes = postcard::to_stdvec(&token).unwrap();
-    let tail = 11 + lease_bytes.len();
-    wire.truncate(wire.len() - tail);
-    wire.extend_from_slice(&lease_bytes);
-    let (decoded, received) = decode(&wire).unwrap();
-    assert_eq!(received, Some(token));
+    request.trace = None;
+    let (decoded, received) = decode(&older_frame(&request, 2, 11 + 1)).unwrap();
+    assert_eq!(received, Some(lease(request.task_id)));
     assert_eq!(decoded.actor, request.actor);
     assert_eq!(decoded.attempt_deadline_unix_millis, None);
+}
+
+#[test]
+fn a_version_three_stored_frame_decodes_without_a_trace() {
+    let mut request = request();
+    request.payload = Bytes::from_static(b"payload");
+    let removed = 1 + kxed_core::trace::TRACE_CONTEXT_LEN;
+    let (decoded, received) = decode(&older_frame(&request, 3, removed)).unwrap();
+    assert_eq!(received, Some(lease(request.task_id)));
+    assert_eq!(
+        decoded.attempt_deadline_unix_millis,
+        request.attempt_deadline_unix_millis
+    );
+    assert_eq!(decoded.trace, None);
 }
 
 #[test]
@@ -151,6 +172,7 @@ fn the_actor_tail_keeps_its_wire_bytes() {
     let mut request = request();
     request.payload = Bytes::new();
     request.attempt_deadline_unix_millis = None;
+    request.trace = None;
     let cases: [(Option<Actor>, &[u8]); 3] = [
         (
             Some(Actor::new("user", "7").unwrap()),
@@ -165,7 +187,7 @@ fn the_actor_tail_keeps_its_wire_bytes() {
     for (actor, tail) in cases {
         request.actor = actor.clone();
         let wire = encode(&request, None).unwrap();
-        assert!(wire[..wire.len() - 1].ends_with(tail), "{actor:?}");
+        assert!(wire[..wire.len() - 2].ends_with(tail), "{actor:?}");
         assert_eq!(decode(&wire).unwrap().0.actor, actor);
     }
 }
@@ -176,8 +198,9 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     request.payload = Bytes::new();
     request.actor = None;
     request.attempt_deadline_unix_millis = None;
+    request.trace = None;
     let wire = encode(&request, None).unwrap();
-    let without_actor = &wire[..wire.len() - 2];
+    let without_actor = &wire[..wire.len() - 3];
     assert_eq!(decode(without_actor).unwrap().0.actor, None);
     let tails: [&[u8]; 3] = [
         &[1],
@@ -224,6 +247,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             ("[a-z]{1,8}", "[a-z0-9]{1,16}").prop_map(|(kind, id)| Actor::new(kind, id).unwrap()),
         ),
         proptest::option::of(any::<u64>()),
+        proptest::option::of(any::<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>()),
     );
     (identity, options).prop_map(
         |(
@@ -236,6 +260,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
                 affinity,
                 actor,
                 attempt_deadline_unix_millis,
+                trace,
             ),
         )| RemoteExecuteRequest {
             kind,
@@ -251,6 +276,7 @@ fn arbitrary_request() -> impl proptest::strategy::Strategy<Value = RemoteExecut
             affinity,
             actor,
             attempt_deadline_unix_millis,
+            trace,
         },
     )
 }
@@ -272,7 +298,7 @@ proptest::proptest! {
 
     #[test]
     fn arbitrary_frames_never_panic(
-        prefix in proptest::sample::select(vec![&[][..], &[0, 1][..], &[0, 2][..], &[0, FENCED_FRAME_VERSION][..]]),
+        prefix in proptest::sample::select(vec![&[][..], &[0, 1][..], &[0, 2][..], &[0, 3][..], &[0, FENCED_FRAME_VERSION][..]]),
         body in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..4096),
     ) {
         let mut wire = prefix.to_vec();

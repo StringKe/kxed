@@ -235,6 +235,7 @@ impl SqlTaskStore {
             0_i64.into(),
             self.namespace.clone().into(),
             i64::from(task.priority.code()).into(),
+            record::trace_value(task.trace).into(),
         ]
     }
 }

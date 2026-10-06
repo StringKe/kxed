@@ -152,8 +152,8 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     settings.running_concurrency = 4 * roots;
     settings.graph_per_root_in_flight = 4;
     settings.storage_lease_duration = Duration::from_secs(6);
-    settings.storage_poll_interval = Duration::from_millis(1);
-    settings.control_deadline = deadline;
+    settings.storage_poll_interval = Some(Duration::from_millis(1));
+    settings.control_deadline = Some(deadline);
     let host = GraphHost::new(Arc::new(store.clone()), 1, settings).await;
     let mut handles = Vec::new();
     for _ in 0..roots {

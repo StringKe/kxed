@@ -230,6 +230,7 @@ fn a_remote_request_round_trips_its_affinity() {
         affinity: Some(room_affinity()),
         actor: None,
         attempt_deadline_unix_millis: None,
+        trace: None,
     };
 
     let wire = postcard::to_allocvec(&request).unwrap();

@@ -42,6 +42,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         idempotency: None,
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
+        trace: None,
     }
 }
 

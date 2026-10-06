@@ -137,7 +137,7 @@ impl Dispatcher {
             self.cron_running = true;
         }
         drop(admission);
-        self.next_cron = Instant::now() + self.shared.settings.storage_poll_interval;
+        self.next_cron = Instant::now() + self.shared.settings.storage_poll_interval();
     }
 
     fn start_prune(&mut self) {
@@ -150,7 +150,7 @@ impl Dispatcher {
             return;
         }
         let store = self.store.clone();
-        let timeout = shared.settings.control_deadline;
+        let timeout = shared.settings.control_deadline();
         let grace = shared.settings.result_ttl;
         self.pending.push(Box::pin(async move {
             Completed::Pruned(
@@ -171,7 +171,7 @@ impl Dispatcher {
             .chain((!self.cron_running).then_some(self.next_cron))
             .filter(|at| *at > now)
             .fold(
-                now + self.shared.settings.storage_poll_interval,
+                now + self.shared.settings.storage_poll_interval(),
                 Instant::min,
             )
     }
@@ -245,7 +245,7 @@ impl Dispatcher {
     fn cron_finished(&mut self, result: Result<(), TaskStoreError>) {
         self.cron_running = false;
         let settings = &self.shared.settings;
-        self.next_cron = Instant::now() + settings.storage_poll_interval;
+        self.next_cron = Instant::now() + settings.storage_poll_interval();
         let Err(error) = result else {
             return;
         };

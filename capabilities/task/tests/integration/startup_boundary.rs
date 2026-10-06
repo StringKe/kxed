@@ -35,6 +35,7 @@ fn remote_request() -> Bytes {
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
+            trace: None,
         })
         .unwrap(),
     )

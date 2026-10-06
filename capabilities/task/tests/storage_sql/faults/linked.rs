@@ -212,7 +212,7 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
     store.block_cancel.store(true, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(5);
+    config.storage_poll_interval = Some(Duration::from_secs(5));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
     let handle = host
@@ -249,9 +249,9 @@ async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
     let store = FaultStore::new(fixture.store.clone());
     store.block_cancel.store(true, Ordering::Release);
     let mut config = settings();
-    config.storage_poll_interval = Duration::from_millis(300);
+    config.storage_poll_interval = Some(Duration::from_millis(300));
     config.storage_lease_duration = Duration::from_secs(3);
-    config.control_deadline = Duration::from_secs(1);
+    config.control_deadline = Some(Duration::from_secs(1));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
     let handle = host

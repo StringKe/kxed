@@ -96,8 +96,8 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
     store.fail_renewals.store(usize::MAX, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_millis(1000);
-    config.storage_poll_interval = Duration::from_millis(300);
-    config.control_deadline = Duration::from_millis(300);
+    config.storage_poll_interval = Some(Duration::from_millis(300));
+    config.control_deadline = Some(Duration::from_millis(300));
     let host = Host::with_settings(store.clone(), 1, config).await;
     host.service
         .submit(
@@ -128,7 +128,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(9);
-    config.storage_poll_interval = Duration::from_secs(3);
+    config.storage_poll_interval = Some(Duration::from_secs(3));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service

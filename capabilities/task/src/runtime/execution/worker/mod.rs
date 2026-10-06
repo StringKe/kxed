@@ -8,6 +8,7 @@ use kxed_core::{catch_handler_panic, CaughtPanic};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
+use tracing::Instrument;
 
 mod retry;
 use retry::{finish_attempt_timeout, finish_business, finish_retryable};
@@ -80,6 +81,7 @@ pub(in crate::runtime) fn run_worker(
         );
         let observer = metrics.clone();
         let durable = lease.is_some();
+        let span = work.trace.run_span();
         let invocation = async move {
             match super::dispatch::run(Dispatch {
                 adapter,
@@ -104,7 +106,8 @@ pub(in crate::runtime) fn run_worker(
                 Dispatched::Interrupted | Dispatched::Indeterminate => WorkerResult::Indeterminate,
                 Dispatched::NoExecutor => WorkerResult::NoExecutor,
             }
-        };
+        }
+        .instrument(span);
         let boundary = catch_handler_panic("task", invocation);
         let attempt = attempt_timeout.and_then(|timeout| now.checked_add(timeout));
         let timeout = effective_timeout(work.deadline, attempt);

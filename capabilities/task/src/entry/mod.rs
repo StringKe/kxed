@@ -36,6 +36,7 @@ pub(crate) struct WorkItem {
     pub retry_due: Option<Instant>,
     pub payload_lease: CapacityLease,
     pub actor: kxed_core::audit::Actor,
+    pub trace: crate::runtime::RunTrace,
 }
 
 pub(crate) struct Entry {

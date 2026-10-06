@@ -21,7 +21,7 @@ impl<T> StoredCronControl<T> {
     /// 旧记录被认领时原地换代，没有已取消的中间状态；落空的取消若仍看到生效的其他代次，不能报告为已停止。
     async fn superseded(&self, durable: &DurableRuntime) -> Result<bool, CronControlError> {
         let current = tokio::time::timeout(
-            self.owner.settings.control_deadline,
+            self.owner.settings.control_deadline(),
             durable.store.get_cron(self.id),
         )
         .await
@@ -42,7 +42,7 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
                 self.owner.settings.result_ttl,
                 kxed_core::audit::current_actor(),
             );
-            let cancelled = tokio::time::timeout(self.owner.settings.control_deadline, request)
+            let cancelled = tokio::time::timeout(self.owner.settings.control_deadline(), request)
                 .await
                 .map_err(|_| CronControlError::Storage(TaskStoreError::CronCommitUnknown(self.id)))?
                 .map_err(CronControlError::Storage)?;
@@ -82,7 +82,7 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
                 limit,
             };
             let occurrences = tokio::time::timeout(
-                self.owner.settings.control_deadline,
+                self.owner.settings.control_deadline(),
                 durable.store.cron_occurrences(request),
             )
             .await

@@ -142,6 +142,7 @@ async fn migrate(
     let binary = dialect.binary;
     let options = dialect.table_options;
     let audit = audit_column_definitions(dialect.audit, kind);
+    let trace = catalog::trace_type(dialect.audit);
     // 部分索引让无幂等键的接纳不写幂等与保留索引；同步提交每多改一棵 B-tree 就多写一页。
     // 主键以 id 开头：以 namespace 开头时，新 namespace 统计过期下主键与 due 索引估价相同，领取会扫整个 namespace。
     let indexes: Vec<Index> = [
@@ -195,6 +196,7 @@ async fn migrate(
             unexplained BIGINT NOT NULL DEFAULT 0,
             dead_unix_millis BIGINT NOT NULL DEFAULT 0,
             priority BIGINT NOT NULL DEFAULT 0,
+            trace_parent {trace} NULL,
             {audit},
             PRIMARY KEY (id, namespace){indexes}
         ){options}"

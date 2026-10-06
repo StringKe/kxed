@@ -40,9 +40,9 @@ pub(crate) fn decode_optional_tail<T: DeserializeOwned>(
     Err(first)
 }
 
-/// 当前 wire 类型最多一次性追加三个零字节可还原的尾字段（`RemoteExecuteRequest` 的 `affinity`、`actor` 与
-/// `attempt_deadline_unix_millis`，`CronAdmitRequest` 的 `incarnation` 与 `probe`，持久 `Envelope` 的 `handoffs`）。再多就必须换 wire kind，而不是继续加补零。
-const MAX_ZERO_TAIL_PADDING: usize = 3;
+/// 当前 wire 类型最多一次性追加四个零字节可还原的尾字段（`RemoteExecuteRequest` 的 `affinity`、`actor`、
+/// `attempt_deadline_unix_millis` 与 `trace`，`CronAdmitRequest` 的 `incarnation` 与 `probe`，持久 `Envelope` 的 `handoffs`）。再多就必须换 wire kind，而不是继续加补零。
+const MAX_ZERO_TAIL_PADDING: usize = 4;
 
 struct CappedBytes {
     bytes: BytesMut,

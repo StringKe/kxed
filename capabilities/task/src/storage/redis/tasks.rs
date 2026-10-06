@@ -240,6 +240,12 @@ impl TaskStore for RedisTaskStore {
                 .map_err(record::corrupt)
         })
     }
+
+    fn identity_census(
+        &self,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::IdentityCount>, TaskStoreError>> {
+        Box::pin(self.census())
+    }
 }
 
 impl RedisTaskStore {

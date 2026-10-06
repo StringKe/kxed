@@ -14,7 +14,8 @@ pub(super) fn record_error<T>(
 }
 
 pub(super) async fn release(shared: &RuntimeShared, store: &dyn TaskStore, token: TaskLease) {
-    let result = tokio::time::timeout(shared.settings.control_deadline, store.release(token)).await;
+    let result =
+        tokio::time::timeout(shared.settings.control_deadline(), store.release(token)).await;
     if matches!(result, Ok(Ok(_))) {
         return;
     }

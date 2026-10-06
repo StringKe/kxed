@@ -131,6 +131,7 @@ fn execute_request(
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis,
+        trace: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
 }

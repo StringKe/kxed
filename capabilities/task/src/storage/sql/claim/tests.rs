@@ -77,6 +77,7 @@ fn admission() -> TaskAdmission {
         fingerprint: *blake3::hash(b"input").as_bytes(),
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
+        trace: None,
     }
 }
 

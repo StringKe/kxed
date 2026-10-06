@@ -73,7 +73,7 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_secs(3);
+    config.storage_poll_interval = Some(Duration::from_secs(3));
     let host = Host::with_settings(store.clone(), 1, config).await;
     let schedule = host
         .service

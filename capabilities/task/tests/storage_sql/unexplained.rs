@@ -23,7 +23,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
     let mut config = settings();
     // 结算写入超过 control_deadline 时结局未知、不计 settled；共享库上并发轮次的写入可能超过 200ms。
     config.storage_lease_duration = Duration::from_millis(1_500);
-    config.control_deadline = Duration::from_millis(500);
+    config.control_deadline = Some(Duration::from_millis(500));
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let input = Bytes::from_static(b"\x07not-an-envelope");
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
@@ -43,6 +43,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
             idempotency: None,
             actor: Actor::system(),
             priority: kxed_task::TaskPriority::Normal,
+            trace: None,
         })
         .await
         .unwrap();

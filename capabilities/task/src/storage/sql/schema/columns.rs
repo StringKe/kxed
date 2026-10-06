@@ -21,6 +21,8 @@ pub(super) async fn add(
         let mut definition = format!("{column} {}", declared_type(dialect, kind, column));
         if catalog::RECORD_COLUMNS.contains(&column) {
             definition = format!("{column} BIGINT NOT NULL DEFAULT 0");
+        } else if column == catalog::TRACE_COLUMN {
+            definition = format!("{column} {} NULL", catalog::trace_type(dialect));
         } else if column.starts_with("deleted_") {
             definition.push_str(" NULL");
         } else if column.ends_with("_at") {

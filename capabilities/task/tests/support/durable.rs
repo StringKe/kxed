@@ -18,8 +18,8 @@ pub struct Durable {
 pub fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.storage_lease_duration = Duration::from_millis(1_500);
-    settings.storage_poll_interval = Duration::from_millis(20);
-    settings.control_deadline = Duration::from_millis(400);
+    settings.storage_poll_interval = Some(Duration::from_millis(20));
+    settings.control_deadline = Some(Duration::from_millis(400));
     settings
 }
 

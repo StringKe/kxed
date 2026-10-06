@@ -1,4 +1,6 @@
-use super::super::service_support::{options, settings, settled, until, Probe, ProbeState};
+use super::super::service_support::{
+    options, settings, settled, until, Probe, ProbeState, EVENT_LIMIT,
+};
 use super::super::support::{submit_idempotently, DatabaseFixture};
 use super::FaultStore;
 use bytes::Bytes;
@@ -12,6 +14,9 @@ use kxed_task::{
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// 用来量间隔的被拒领取次数；按 500ms 一轮约 2.5s 收齐。
+const REJECTED_CLAIMS: usize = 5;
 
 /// 只记录带完成 TaskId 的提示；接纳提示另走 `notify_admission`，不计入。
 #[derive(Default)]
@@ -59,6 +64,7 @@ fn blocking_remote_request() -> Bytes {
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
+            trace: None,
         })
         .unwrap(),
     )
@@ -147,7 +153,7 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
     config.graph_per_root_in_flight = 1;
     config.admission_deadline = Duration::from_millis(100);
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Duration::from_millis(500);
+    config.storage_poll_interval = Some(Duration::from_millis(500));
     config.remote_execute_deadline = Duration::from_secs(30);
     let plugin = TaskPlugin::new(config)
         .with_storage(store.clone())
@@ -174,31 +180,43 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
     };
     let key = IdempotencyKey::new("rejected-claim").unwrap();
     let task = submit_idempotently(&service, probe, options().with_idempotency_key(key)).await;
-    until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
-    let first = store.claimed.load(Ordering::Acquire);
-    let window = tokio::time::Instant::now() + Duration::from_millis(1500);
-    while keep_submitting && tokio::time::Instant::now() < window {
-        let probe = Probe {
-            wait: false,
-            failures: 0,
-        };
-        // 提交写入同样受 100ms 准入时限约束，数据库忙时得到 CommitUnknown 属合同内结果；这里只需要接纳提示。
-        match service.submit(probe, InstanceTrigger::Now, options()).await {
-            Ok(_) | Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
-            Err(error) => panic!("{error:?}"),
+    let observed = async {
+        while store.claimed_at.lock().unwrap().len() < REJECTED_CLAIMS {
+            if keep_submitting {
+                let probe = Probe {
+                    wait: false,
+                    failures: 0,
+                };
+                // 提交写入同样受 100ms 准入时限约束，数据库忙时得到 CommitUnknown 属合同内结果；这里只需要接纳提示。
+                match service.submit(probe, InstanceTrigger::Now, options()).await {
+                    Ok(_) | Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
+                    Err(error) => panic!("{error:?}"),
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    tokio::time::sleep_until(window).await;
-    let rounds = store.claimed.load(Ordering::Acquire) - first;
-    // 存储退避 400ms（poll 500ms 与 control 400ms 取小）加准入时限 100ms：1.5s 内约 3 轮；立即重领时每轮只隔准入时限，约 15 轮。
-    // 每 50ms 一次的接纳提示若清掉退避，被拒后下一次提示即重领，约 10 轮。
-    assert!((1..=5).contains(&rounds), "claim rounds in 1.5s: {rounds}");
+    };
+    tokio::time::timeout(EVENT_LIMIT, observed)
+        .await
+        .expect("rejected claims keep being retried");
+    let claimed_at = store.claimed_at.lock().unwrap().clone();
+    let mut intervals: Vec<Duration> = claimed_at
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .collect();
+    intervals.sort_unstable();
+    let median = intervals[intervals.len() / 2];
+    // 存储退避 400ms（poll 500ms 与 control 400ms 取小）加准入时限 100ms，相邻被拒领取约隔 500ms；
+    // 立即重领只隔准入时限约 100ms，接纳提示清掉退避时只隔提交间隔约 50ms，200ms 把两类分开。
+    assert!(
+        median >= Duration::from_millis(200),
+        "median interval between rejected claims: {median:?} ({intervals:?})"
+    );
     assert!(hints.0.lock().unwrap().is_empty());
     assert_eq!(*state.attempts.lock().unwrap(), vec![0]);
     state.gate.add_permits(1);
     remote.await.unwrap().unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

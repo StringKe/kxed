@@ -252,6 +252,11 @@ impl TaskStore for GateStore {
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         self.inner.clock()
     }
+    fn identity_census(
+        &self,
+    ) -> TaskFuture<'_, Result<Vec<kxed_task::storage::IdentityCount>, TaskStoreError>> {
+        self.inner.identity_census()
+    }
 }
 
 impl DeadLetterStore for GateStore {

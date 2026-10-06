@@ -50,7 +50,7 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
         .unwrap();
     transaction.rollback().await.unwrap();
     assert!(fixture.store.get(handle.id()).await.unwrap().is_none());
-    tokio::time::sleep(3 * settings().storage_poll_interval).await;
+    tokio::time::sleep(3 * settings().storage_poll_interval()).await;
     assert!(host.state.attempts.lock().unwrap().is_empty());
     host.service.shutdown().await.unwrap();
 }

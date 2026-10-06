@@ -70,11 +70,11 @@ impl TaskSettings {
             ("scheduled_horizon", self.scheduled_horizon),
             ("result_ttl", self.result_ttl),
             ("admission_deadline", self.admission_deadline),
-            ("control_deadline", self.control_deadline),
+            ("control_deadline", self.control_deadline()),
             ("cron_resume_fence", self.cron_resume_fence),
             ("remote_execute_deadline", self.remote_execute_deadline),
             ("storage_lease_duration", self.storage_lease_duration),
-            ("storage_poll_interval", self.storage_poll_interval),
+            ("storage_poll_interval", self.storage_poll_interval()),
             ("storage_startup_deadline", self.storage_startup_deadline),
         ] {
             if value.is_zero() || now.checked_add(value).is_none() {
@@ -133,7 +133,8 @@ impl TaskSettings {
                 "must be at least 1ms",
             ));
         }
-        if self.storage_poll_interval > self.storage_lease_duration / 3 {
+        // 未显式设置时按租期推导，不会越界；只有显式值会在这里以原键名报错。
+        if self.storage_poll_interval() > self.storage_lease_duration / 3 {
             return Err(TaskSettingsError::related(
                 "storage_poll_interval",
                 TaskSettingRule::NotAboveThirdOf("storage_lease_duration"),
@@ -197,7 +198,7 @@ impl TaskSettings {
     /// 带持久存储启动的宿主应在读取配置时一并调用，把错误留在配置阶段。
     pub fn validate_durable(&self) -> Result<(), TaskSettingsError> {
         self.validate()?;
-        if self.control_deadline > self.storage_lease_duration / 3 {
+        if self.control_deadline() > self.storage_lease_duration / 3 {
             return Err(TaskSettingsError::related(
                 "control_deadline",
                 TaskSettingRule::NotAboveThirdOf("storage_lease_duration"),

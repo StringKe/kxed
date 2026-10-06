@@ -12,7 +12,7 @@ const HANG_GUARD: Duration = Duration::from_secs(60);
 
 fn wake_driven(mut config: kxed_task::TaskSettings) -> kxed_task::TaskSettings {
     config.storage_lease_duration = NO_IDLE_POLL * 3;
-    config.storage_poll_interval = NO_IDLE_POLL;
+    config.storage_poll_interval = Some(NO_IDLE_POLL);
     config
 }
 
@@ -46,7 +46,7 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     config.graph_per_root_in_flight = 4;
     config.scheduling_enabled = false;
     config.storage_lease_duration = Duration::from_secs(12);
-    config.storage_poll_interval = Duration::from_secs(4);
+    config.storage_poll_interval = Some(Duration::from_secs(4));
     let executor = Host::with_settings(store, 2, config).await;
     until(|| !executor.state.attempts.lock().unwrap().is_empty()).await;
     let filled = tokio::time::timeout(Duration::from_secs(2), async {
@@ -75,7 +75,7 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
     store.delay_claim_reply_millis.store(
-        config.control_deadline.as_millis() as u64 * 2,
+        config.control_deadline().as_millis() as u64 * 2,
         Ordering::Release,
     );
     let host = Host::with_settings(store.clone(), 1, config).await;
@@ -108,7 +108,7 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let config = settings();
-    let deadline = config.control_deadline;
+    let deadline = config.control_deadline();
     store
         .slow_claim_millis
         .store(deadline.as_millis() as u64 * 3, Ordering::Release);
@@ -181,7 +181,7 @@ async fn a_hung_claim_does_not_outlast_a_drain_window_shorter_than_the_lease() {
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
-    let window = config.control_deadline * 5;
+    let window = config.control_deadline() * 5;
     store.slow_claim_millis.store(3_600_000, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, config).await;
     until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;

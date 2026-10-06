@@ -168,6 +168,7 @@ fn wire<T: TaskSpec>(task: &T, id: u8) -> Bytes {
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: None,
+        trace: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
 }

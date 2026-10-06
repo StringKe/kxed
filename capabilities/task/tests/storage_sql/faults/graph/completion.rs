@@ -62,7 +62,7 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
-    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_poll_interval = Some(Duration::from_secs(5));
     settings.storage_lease_duration = Duration::from_secs(30);
     let host = Host::new(store.clone(), 1, settings).await;
     host.service.register_map_reduce::<GatedGraph>().unwrap();

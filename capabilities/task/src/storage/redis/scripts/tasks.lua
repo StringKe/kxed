@@ -62,6 +62,19 @@ if op == 'cancel' then
     return {8, woken_corrupt}
 end
 
+if op == 'census' then
+    local counts = {}
+    local types = redis.call('HGETALL', base .. ':types')
+    for index = 1, #types, 2 do
+        local pending = 0
+        for _, priority in ipairs({-1, 0, 1}) do
+            pending = pending + redis.call('ZCARD', base .. ':ready:' .. types[index] .. ':' .. priority)
+        end
+        if pending > 0 then table.insert(counts, {types[index + 1], pending}) end
+    end
+    return counts
+end
+
 local record = leased(request.lease)
 if not record then return false end
 

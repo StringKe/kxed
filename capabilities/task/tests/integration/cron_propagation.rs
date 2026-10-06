@@ -21,7 +21,7 @@ fn settings(schedules: usize) -> TaskSettings {
     settings.cron_schedules = schedules;
     settings.cron_occurrences = 8;
     settings.admission_deadline = Duration::from_millis(200);
-    settings.control_deadline = Duration::from_millis(200);
+    settings.control_deadline = Some(Duration::from_millis(200));
     settings
 }
 
@@ -125,7 +125,7 @@ async fn a_schedule_no_process_can_own_fails_closed() {
 async fn a_retry_after_an_abandoned_publish_still_fails_closed() {
     let mut disabled = settings(2);
     disabled.scheduling_enabled = false;
-    disabled.control_deadline = Duration::from_secs(5);
+    disabled.control_deadline = Some(Duration::from_secs(5));
     let placement = StallFirstAnnounce::new();
     let source = service_with(disabled, placement.clone());
     source.register_normal::<EchoTask>().unwrap();

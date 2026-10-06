@@ -63,7 +63,7 @@ async fn claim_rounds(
         )
         .await;
     });
-    match tokio::time::timeout(shared.settings.control_deadline, &mut outcome).await {
+    match tokio::time::timeout(shared.settings.control_deadline(), &mut outcome).await {
         Ok(Ok(claimed)) => claimed,
         Ok(Err(_)) => abandoned(shared, task).await,
         Err(_) => {
@@ -71,7 +71,7 @@ async fn claim_rounds(
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
                 Err(_) => {
-                    tracing::warn!(deadline = ?shared.settings.control_deadline, "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
+                    tracing::warn!(deadline = ?shared.settings.control_deadline(), "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable");
                     abandoned(shared, task).await
                 }
             }

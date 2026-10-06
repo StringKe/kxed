@@ -56,7 +56,7 @@ impl DurableRuntime {
             store.clone(),
             shared.metrics.clone(),
             shared.settings.storage_lease_duration / 3,
-            shared.settings.control_deadline,
+            shared.settings.control_deadline(),
             stop.clone(),
         ));
         let (signals, notifications) = signals::Signals::new();
@@ -64,16 +64,16 @@ impl DurableRuntime {
         let results = results::ResultPoll::new(
             signals.clone(),
             store.clone(),
-            shared.settings.storage_poll_interval,
-            shared.settings.control_deadline,
+            shared.settings.storage_poll_interval(),
+            shared.settings.control_deadline(),
         );
         let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
         let failed = Arc::new(AtomicBool::new(false));
         let releases = TaskTracker::new();
         let settings = &shared.settings;
-        let control_deadline = settings.control_deadline;
-        let release_limit = control_deadline + settings.storage_poll_interval;
-        let linger = settings.control_deadline + settings.storage_retry_backoff();
+        let control_deadline = settings.control_deadline();
+        let release_limit = control_deadline + settings.storage_poll_interval();
+        let linger = settings.control_deadline() + settings.storage_retry_backoff();
         let dispatcher = dispatch::run(
             store.clone(),
             shared.clone(),

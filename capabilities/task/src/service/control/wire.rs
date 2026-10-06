@@ -127,7 +127,7 @@ impl TaskService {
     /// owner 的 handler 钉在这里超过本机 `control_deadline`。
     fn owner_budget(&self, request: &TaskControlRequest) -> Duration {
         let asked = Duration::from_millis(u64::from(request.wait_millis));
-        asked.min(self.inner.settings.control_deadline)
+        asked.min(self.inner.settings.control_deadline())
     }
 
     fn resolve_control_target(&self, request: &TaskControlRequest) -> Target {

@@ -38,7 +38,7 @@ fn settings() -> TaskSettings {
     settings.graph_total_bytes = 32_768;
     settings.graph_reorder_window = 4;
     settings.admission_deadline = Duration::from_secs(2);
-    settings.control_deadline = Duration::from_secs(2);
+    settings.control_deadline = Some(Duration::from_secs(2));
     settings
 }
 

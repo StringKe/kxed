@@ -17,13 +17,10 @@ pub(super) struct StorageSection {
     poll_interval: Option<Duration>,
 }
 
-const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(100);
-
 impl StorageSection {
-    /// 未配置时取 100ms 与租期三分之一中较小者。
-    pub(super) fn poll_interval(&self, lease_third: Duration) -> Duration {
+    /// 未配置时由 `TaskSettings::storage_poll_interval` 按租期推导。
+    pub(super) fn poll_interval(&self) -> Option<Duration> {
         self.poll_interval
-            .unwrap_or(DEFAULT_POLL_INTERVAL.min(lease_third))
     }
 
     pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {

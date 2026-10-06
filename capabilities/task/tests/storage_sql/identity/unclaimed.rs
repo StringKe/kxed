@@ -1,0 +1,80 @@
+use bytes::Bytes;
+use kxed_core::audit::Actor;
+use kxed_task::storage::{
+    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch,
+    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore,
+    IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter,
+    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
+    TaskLeaseSnapshot, TaskStore, TaskStoreError,
+};
+use kxed_task::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// 只接纳不领取的存储：旧声明的进程借它写下记录后退出，记录留给换了声明的进程。
+pub struct Unclaimed(pub Arc<dyn TaskStore>);
+
+macro_rules! forward {
+    ($method:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+        fn $method(&self, $($arg: $ty),*) -> TaskFuture<'_, Result<$output, TaskStoreError>> {
+            self.0.$method($($arg),*)
+        }
+    };
+}
+
+impl TaskStore for Unclaimed {
+    fn claim(&self, _: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn claim_rounds(&self, _: TaskClaim) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
+        Box::pin(async {
+            Ok(ClaimedTasks {
+                tasks: Vec::new(),
+                interrupted: None,
+            })
+        })
+    }
+    forward!(admit(task: TaskAdmission) -> TaskId);
+    forward!(get(id: TaskId) -> Option<StoredTask>);
+    forward!(inspect(id: TaskId) -> Inspection);
+    forward!(observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
+    forward!(renew(lease: TaskLease, duration: Duration) -> bool);
+    forward!(checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
+    forward!(finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
+    forward!(cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
+    forward!(release(lease: TaskLease) -> bool);
+    forward!(prune(limit: usize, grace: Duration) -> u64);
+    forward!(health() -> ());
+    forward!(hold_unexplained(lease: TaskLease) -> Option<u32>);
+    forward!(clock() -> i64);
+    forward!(identity_census() -> Vec<IdentityCount>);
+}
+
+impl CronStore for Unclaimed {
+    forward!(clock_unix_millis() -> i64);
+    forward!(register_cron(schedule: CronAdmission) -> StoredCronSchedule);
+    forward!(get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
+    forward!(scan_cron(request: CronScan) -> CronDue);
+    forward!(advance_cron(advance: CronAdvance) -> bool);
+    forward!(cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
+    forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
+    forward!(cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
+}
+
+impl DeadLetterStore for Unclaimed {
+    forward!(list_dead(scan: DeadLetterScan) -> Vec<StoredDeadLetter>);
+    forward!(requeue_dead(id: TaskId, replacement: TaskAdmission) -> bool);
+    forward!(purge_dead(ids: Vec<TaskId>, actor: Actor) -> u64);
+}
+
+impl GraphStore for Unclaimed {
+    forward!(open_graph(root: TaskLease, definition: GraphDefinition) -> Option<StoredGraph>);
+    forward!(append_graph_child(child: GraphChildAdmission) -> GraphAppendOutcome);
+    forward!(append_graph_children(batch: GraphChildBatch) -> GraphAppendOutcome);
+    forward!(seal_graph(root: TaskLease, emitted: u32) -> bool);
+    forward!(checkpoint_graph_map(checkpoint: GraphMapCheckpoint) -> bool);
+    forward!(begin_graph_reduce(root: TaskLease) -> bool);
+    forward!(graph_progress(root: TaskLease) -> Option<GraphProgress>);
+    forward!(graph_children(query: GraphChildrenQuery) -> Option<Vec<StoredGraphChild>>);
+}

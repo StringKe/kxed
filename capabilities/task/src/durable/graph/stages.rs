@@ -36,7 +36,7 @@ impl GraphExecution {
             Reservation::Held => {}
             Reservation::Busy => {
                 // 放回后 dispatcher 会立即重领，隔一个轮询间隔再放，本机容纳不下的图才不会与领取形成忙循环。
-                self.hold_unless_draining(self.shared.settings.storage_poll_interval)
+                self.hold_unless_draining(self.shared.settings.storage_poll_interval())
                     .await;
                 return Err(TaskStoreError::Unavailable);
             }
@@ -86,7 +86,7 @@ impl GraphExecution {
                 break;
             }
             // drain 后本机不再领取 child，继续等只会等到退出窗口超时：放回 root，由恢复后的本机或其他进程接着等。
-            let interval = self.shared.settings.storage_poll_interval;
+            let interval = self.shared.settings.storage_poll_interval();
             let wait = async {
                 match &mut hints {
                     Some(hints) => hints.wait(remaining, interval).await,

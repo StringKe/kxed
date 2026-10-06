@@ -41,8 +41,6 @@ pub(crate) struct TasksSection {
     remote_execute_timeout: Duration,
 }
 
-const DEFAULT_CONTROL_TIMEOUT: Duration = Duration::from_secs(1);
-
 #[derive(serde::Deserialize)]
 struct ItemByteSection {
     items: usize,
@@ -139,13 +137,10 @@ impl TasksSection {
         settings.graph_reorder_window = self.map.reorder_window;
         settings.scheduling_enabled = self.scheduling.enabled;
         settings.admission_deadline = self.admission_timeout;
-        let lease_third = self.storage.lease_duration / 3;
-        settings.control_deadline = self
-            .control_timeout
-            .unwrap_or(DEFAULT_CONTROL_TIMEOUT.min(lease_third));
+        settings.control_deadline = self.control_timeout;
         settings.remote_execute_deadline = self.remote_execute_timeout;
         settings.storage_lease_duration = self.storage.lease_duration;
-        settings.storage_poll_interval = self.storage.poll_interval(lease_third);
+        settings.storage_poll_interval = self.storage.poll_interval();
         settings.storage_startup_deadline = self.storage.startup_timeout;
         settings.queues = queues::settings(&self.queues);
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。

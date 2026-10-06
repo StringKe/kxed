@@ -36,6 +36,8 @@ macro_rules! contract_cases {
         $crate::store_contract::contract_cases!(@each [$(#[$attr])*] $run;
             admission::immediate_admission_is_claimable_under_a_lagging_store_clock,
             admission::immediate_admission_keeps_its_due_under_a_leading_store_clock,
+            admission::the_trace_context_survives_admission_and_claim,
+            admission::identity_census_counts_unfinished_records_per_declaration,
             checkpoint::a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease,
             checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
             checkpoint::unexplained_claims_count_only_under_a_live_lease,
@@ -86,6 +88,7 @@ pub fn admission() -> TaskAdmission {
         fingerprint: *blake3::hash(b"contract-input").as_bytes(),
         actor: Actor::system(),
         priority: kxed_task::TaskPriority::Normal,
+        trace: None,
     }
 }
 

@@ -167,7 +167,7 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
                 .cron
                 .cancel_round(
                     shared.cron_placement.as_ref(),
-                    self.owner.settings.control_deadline,
+                    self.owner.settings.control_deadline(),
                     self.record.id,
                     incarnation,
                 )

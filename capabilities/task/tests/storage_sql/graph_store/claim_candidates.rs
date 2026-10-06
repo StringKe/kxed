@@ -34,7 +34,7 @@ async fn a_ready_graph_batch_is_claimed_within_the_default_control_deadline() {
     let mut request = child_claim(2);
     request.limit = 8;
     let records = tokio::time::timeout(
-        kxed_task::TaskSettings::default().control_deadline,
+        kxed_task::TaskSettings::default().control_deadline(),
         fixture.store.claim(request),
     )
     .await
@@ -90,7 +90,7 @@ async fn a_saturated_graph_does_not_delay_claims_of_later_ready_tasks() {
         .push(super::super::support::declaration());
     request.limit = 1;
     let records = tokio::time::timeout(
-        kxed_task::TaskSettings::default().control_deadline,
+        kxed_task::TaskSettings::default().control_deadline(),
         fixture.store.claim(request),
     )
     .await

@@ -33,6 +33,7 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
         fingerprint: *blake3::hash(input).as_bytes(),
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
+        trace: None,
     }
 }
 
@@ -199,6 +200,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
             fingerprint: *blake3::hash(b"original").as_bytes(),
             actor: Actor::system(),
             priority: crate::TaskPriority::Normal,
+            trace: None,
         })
         .await
         .unwrap();

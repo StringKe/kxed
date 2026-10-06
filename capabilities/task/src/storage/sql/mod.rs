@@ -12,6 +12,7 @@ use std::time::Duration;
 mod acquire;
 mod admission;
 mod audit;
+mod census;
 mod checkpoint;
 mod claim;
 mod condition;
@@ -34,6 +35,9 @@ mod upkeep;
 
 pub use connection::SqlTaskStoreConfig;
 pub(super) use driver::read_only::observe as observe_read_only;
+
+// 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
+const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;
 
 const TABLE: &str = "kxed_task_records";
 const FORMAT: i64 = 1;
