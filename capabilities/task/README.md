@@ -149,7 +149,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | 文件 | 内容 |
 | --- | --- |
 | `mod.rs` | 构造、注册、`lookup`、指标渲染 |
-| `admission/mod.rs` | `submit`、`submit_at`、`submit_after` 与共用的提交前校验 |
+| `admission/` | `submit`、`submit_at`、`submit_after` 与共用的提交前校验 |
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage`、`submit_in` |
 | `control/` | handle 的 `status`、`result`、`cancel` 与远端控制 |

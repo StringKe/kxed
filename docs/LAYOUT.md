@@ -346,7 +346,7 @@ crates/kxed/src/
   lib.rs                   facade public surface
 ```
 
-HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。
+HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`crates/kxed/src/protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 
@@ -360,15 +360,16 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 | 目录 | facade feature | facade module | 主要实现 |
 |---|---|---|---|
-| `plugins/security` | `security` | `kxed::plugins::security` | tower-http、tower-governor |
-| `plugins/session` | `session`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
-| `plugins/auth` | `auth` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
+| `plugins/security` | `security`、`security-redis` | `kxed::plugins::security` | tower-http、tower-governor；Redis 共享限流 |
+| `plugins/session` | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | `kxed::plugins::session` | Tower Sessions；`SqlSessionStore` |
+| `plugins/auth` | `auth`、`auth-session`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
-| `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
+| `plugins/templates` | `templates`、`templates-autoreload` | `kxed::plugins::templates` | MiniJinja 服务端模板 |
+| `plugins/livecell/plugin` | `livecell`、`livecell-object-store` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、语言协商、`mesh` 跨进程 SPI 与重挂；可选 `ObjectStoreUploads` |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析与编译期资产表（`src/asset/compiled.rs`）、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
@@ -377,11 +378,11 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
-`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
+`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 
-`plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`backend.rs` 的 `SearchBackend` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
+`plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`plugins/search/src/analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`backend.rs` 的 `SearchBackend` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
 
 `plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。`plugins/auth/src/fuzz_entry.rs`、`plugins/security/src/fuzz_entry.rs` 与 `plugins/livecell/plugin/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，分别把 bearer token 解析、同源与名单判断、Livecell 转发帧解码转给 `fuzz/` 的 target，签名都是 `fn(&[u8]) -> bool` 或对已有函数的直接转调。
 

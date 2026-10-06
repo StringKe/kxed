@@ -45,16 +45,11 @@ facade feature `session-memory` 改名为 `session`；`kxed-plugin-session` 删�
 rg -n 'session-memory|memory-store' -g '*.toml'
 ```
 
-改前：
+改前与改后：
 
-```toml
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session-memory"] }
-```
-
-改后：
-
-```toml
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session"] }
+```diff
+-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session-memory"] }
++kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session"] }
 ```
 
 ## plugin-backends
@@ -789,12 +784,18 @@ let drain = ctx.state::<kxed::HttpDrainSignal>();
 
 ## metrics
 
-| 改名或删除 | 新名 |
-|---|---|
-| `kxed_task_duration_seconds_total` | 直方图 `kxed_task_duration_seconds` |
-| `kxed_livecell_forward_micros_total`、`kxed_livecell_forward_owner_micros_total`、`kxed_livecell_upload_handler_micros_total` | 同名的 `*_seconds_total`，单位为秒 |
-| `kxed_fabric_psk_configured` 与告警 `KxedFabricPskMissing` | 删除，PSK 必填 |
-| `kxed_dispatch_schema_mismatch_total` | 新增 label `reason` |
+改名与删除的 series 按「旧名 -> 新名」列出：
+
+```text
+kxed_task_duration_seconds_total           -> kxed_task_duration_seconds（直方图）
+kxed_livecell_forward_micros_total         -> kxed_livecell_forward_seconds_total
+kxed_livecell_forward_owner_micros_total   -> kxed_livecell_forward_owner_seconds_total
+kxed_livecell_upload_handler_micros_total  -> kxed_livecell_upload_handler_seconds_total
+kxed_fabric_psk_configured                 -> 删除，PSK 必填
+告警 KxedFabricPskMissing                  -> 删除
+```
+
+`kxed_dispatch_schema_mismatch_total` 新增 label `reason`。
 
 ```bash
 rg -n 'kxed_task_duration_seconds_total|_micros_total|kxed_fabric_psk_configured|KxedFabricPskMissing' -g '*.yaml' -g '*.json'
