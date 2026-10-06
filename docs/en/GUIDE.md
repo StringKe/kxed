@@ -1,0 +1,2187 @@
+# kxed getting-started guide
+
+This guide builds a chat backend, `chat-backend`, from an empty directory: one binary that serves HTTP routes, WebSocket, background tasks, periodic Cron tasks and stateful room entities. Each section adds one capability to the same project, and by the end you hold a process that runs.
+
+All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md).
+
+This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
+
+Sections 1 to 11 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `8080/tcp`, `7900/tcp` and `7901/udp` on `127.0.0.1` are not taken by other programs. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 12.
+
+The gate step `cargo xtask guide-check` rebuilds the project from the Chinese guide, builds it, runs these verification commands one by one and compares the output line by line with the expected output written here. The `run`, `exec`, `input` and `output` markers on code block info strings are for that tool; the rules are in [CONTRIBUTING](../../CONTRIBUTING.md).
+
+## 1. Starting point
+
+kxed is pinned to Rust `1.98.1`.
+
+```bash
+cargo new chat-backend
+cd chat-backend
+```
+
+`Cargo.toml` has a single dependency. Its full content is:
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git" }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Cargo reads `[patch.crates-io]` only from the root workspace, so the patch table must be copied too; without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`, for the reasons in [Dependency patches](README.md#dependency-patches). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`, and the patch table stays the same. This guide needs the `seaorm-sqlite` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
+
+Do not set `panic = "abort"` in any `[profile.*]`. kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding; under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup.
+
+`src/main.rs`:
+
+```rust
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router.route("/", get(index));
+        })
+        .run()
+        .await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+`App::new()` is the composition root. It assembles Presence, Event, Task, Resident, the runtime view, Mailbox and Transport automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path. `App::new().version(env!("CARGO_PKG_VERSION"))` writes the application version into the readiness log `kxed ready` and the metric `kxed_build_info{app_version}`, so a rolling release can confirm which version each replica runs.
+
+`run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
+
+With zero configuration HTTP listens on `127.0.0.1:8080`, and the internal Fabric on `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them; this guide does not use them. Changing ports is covered in section 7.
+
+Once section 4 adds Task declarations, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore` now. An application without any Task declaration does not open Task storage.
+
+`/healthz`, `/readyz` and `/metrics` are reserved by the framework, and registering any of these paths makes startup fail.
+
+`kxed::Result<T>` is `Result<T, Box<dyn std::error::Error + Send + Sync>>` and is meant only for `main`; it is deliberately kept out of the prelude, so `Result` inside handlers is still the standard library one.
+
+### Verification
+
+```bash run
+cargo run
+```
+
+In another terminal:
+
+```bash exec
+curl --fail http://127.0.0.1:8080/
+curl --fail --silent http://127.0.0.1:8080/healthz; echo
+curl --fail --silent http://127.0.0.1:8080/readyz; echo
+```
+
+Expected output:
+
+```text output
+chat backend
+ok
+ready
+```
+
+## 2. HTTP routes
+
+The HTTP surface is plain axum: `Router::route` takes axum's `MethodRouter`, handlers use axum extractors and return anything that implements `IntoResponse`. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code.
+
+`AppCtx` is a `FromRequestParts` extractor and can appear anywhere in the parameter list; only `Json`, which consumes the body, must come last.
+
+All handlers (HTTP, WebSocket, business TCP, business UDP, Task, Event, Resident) and `metrics_renderer` run on the same Tokio workers, and so does Fabric I/O. A future must not do blocking I/O, synchronous database queries, long lock holds or heavy CPU work within one poll; hand such work to `PluginTasks::spawn_blocking`, `tokio::task::spawn_blocking` (which `tokio::fs` also uses) or an async driver. A timeout can only cancel a future at an `.await`; it cannot preempt a poll that never yields, and a blocking handler slows down heartbeats, probes and other connections on the same worker.
+
+The two kinds of `spawn_blocking` behave differently at shutdown. `PluginTasks::spawn_blocking` runs on the framework's own bounded workers; once the shutdown budget expires the framework stops waiting for it and the process exits normally. `tokio::task::spawn_blocking` and `tokio::fs` run on Tokio's blocking pool: when stuck on a slow disk or a hung network volume, dropping the runtime of `#[kxed::tokio::main]` after `App::run()` returns keeps waiting for them, and another SIGTERM or SIGINT will not make it exit. Applications using them call `App::run_blocking()` from a synchronous `fn main()`: it runs `run()` on a multi-threaded runtime built by the facade, and after shutdown completes the runtime waits at most 10 more seconds before returning, so a stuck blocking task cannot hang the process. Applications that run business steps after startup and need `App::supervise()` build the runtime themselves with `kxed::tokio::runtime::Builder::new_multi_thread().enable_all().build()` and call `runtime.shutdown_timeout(..)` after `block_on` finishes; see [SPEC section 13](../SPEC.md#13-生命周期).
+
+| `AppCtx` method | Returns | Use |
+|---|---|---|
+| `state::<T>()` | `Option<Arc<T>>` | Typed state put into `AppState` by `App::provide` or by a Plugin through `PluginRun::provide` in `start`. The framework provides `kxed::ConfigRepository`, `kxed::TaskService` and `kxed::HttpDrainSignal` |
+| `config::<T>()` | `Result<Arc<T>, ConfigError>` | Parses a `ConfigSection`; defaults come from `T::defaults()`, and the result is cached by type |
+| `identity()` | `Option<Arc<Identity>>` | Identity for the primary guard of the current route; always `None` without an authentication plugin |
+| `identity_for(guard)` | `Option<Arc<Identity>>` | Identity for a given guard; one request can carry identities for several guards |
+| `request_context()` | `Option<&RequestContext>` | Request id, cancellation and request-scoped state |
+
+Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.state::<T>()`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
+
+| `AppErr` constructor | HTTP status |
+|---|---|
+| `AppErr::internal(detail)` | 500 with the fixed body `internal error`; `detail` only goes to the `error`-level log `handler internal error` (fields `error`, `at` for the call site, and `suppressed`), at most once per call site every 10 seconds |
+| `AppErr::from(String)`, `AppErr::from(&str)` | Same as `internal`; the location of `?` is the rate-limited call site |
+| `AppErr::new(status, m)` | Given by `status`; to send a 500 message to the client write `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
+| `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` give 503, `NoRoute` 404, `TooLarge` 413, `Encode` 500; the codes are `busy`, `closed`, `peer_dead`, `no_route`, `too_large`, `encode` |
+| `AppErr::from(io_error)` | 500 with the fixed body `internal error`; the original text only goes to an `error`-level log, at most once per `ErrorKind` per process every 10 seconds, with `suppressed` counting the lines left out in that window |
+| `AppErr::from(config_error)` | 500, same as above, rate-limited per `ConfigError` variant; configuration diagnostics include the source file path, and `ctx.config::<T>()?` in a handler takes this path |
+| `AppErr::from(task_error)` | Errors from Task submission, status, results and Cron, see section 4 |
+| `AppErr::from(resident_error)` | Resident call errors, see section 6 |
+
+| `AppErr` method | Effect |
+|---|---|
+| `with_code(code)` | Machine-readable error code using only `[a-z0-9_]`, written to the `error` field of the JSON response |
+| `with_retry_after(duration)` | Writes a `Retry-After` header, rounded up to seconds and at least 1 second, for any status code |
+| `with_detail(key, value)` | Extra field in the JSON response, flat alongside `error` and `message`; setting the same key again overwrites it; `error` and `message` are reserved |
+| `status()`, `code()`, `retry_after()`, `detail(key)` | Read the values above back |
+
+The response body takes one of two forms depending on whether a code or detail is present:
+
+| Condition | Response |
+|---|---|
+| No code and no detail | `text/plain` with the message as the body |
+| A code or a detail | A flat `application/json` object, for example `{"error":"busy","message":"delivery capacity is exhausted"}` |
+| Status 503 without `with_retry_after` | Adds `Retry-After: 1` |
+
+The `m` of `AppErr::new` is sent to the client verbatim as the body, and the caller is responsible for keeping paths, addresses and internal error text out of it; the text of `AppErr::internal` and of `String` conversions never reaches the body. When a `String` used as the business error of a Resident or dispatch is converted to `AppErr` through `?`, the client likewise sees only `internal error`; business errors meant for clients use an `AppErr` with a status code or a custom error enum.
+
+Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
+
+Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`, and the per-field errors are in the `fields` of the response. The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature.
+
+Create `src/web.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+
+/// The application's own typed configuration: `NAMESPACE` claims the `chat` section, `defaults`
+/// gives every default value, and `validate` checks the range when the section is read.
+#[derive(Deserialize)]
+pub(crate) struct ChatConfig {
+    pub(crate) max_text_bytes: usize,
+}
+
+impl ConfigSection for ChatConfig {
+    const NAMESPACE: &'static str = "chat";
+
+    fn defaults() -> kxed::serde_json::Value {
+        kxed::serde_json::json!({ "max_text_bytes": 256 })
+    }
+
+    fn validate(&self) -> Result<(), kxed::ConfigError> {
+        if (1..=4096).contains(&self.max_text_bytes) {
+            Ok(())
+        } else {
+            Err(kxed::ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "max_text_bytes must be in 1..=4096".to_owned(),
+            })
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct ConfigView {
+    environment: String,
+    max_text_bytes: usize,
+}
+
+pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
+    let repository = ctx
+        .state::<kxed::ConfigRepository>()
+        .ok_or_else(|| AppErr::internal("config repository is unavailable"))?;
+    let chat = ctx.config::<ChatConfig>()?;
+    Ok(Json(ConfigView {
+        environment: repository.environment().to_owned(),
+        max_text_bytes: chat.max_text_bytes,
+    }))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct EchoRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct EchoResponse {
+    text: String,
+    bytes: usize,
+}
+
+pub(crate) async fn echo(
+    ctx: AppCtx,
+    Json(request): Json<EchoRequest>,
+) -> Result<Json<EchoResponse>, AppErr> {
+    let chat = ctx.config::<ChatConfig>()?;
+    if request.text.len() > chat.max_text_bytes {
+        return Err(AppErr::new(
+            StatusCode::BAD_REQUEST,
+            format!("text exceeds {} bytes", chat.max_text_bytes),
+        ));
+    }
+    Ok(Json(EchoResponse {
+        bytes: request.text.len(),
+        text: request.text,
+    }))
+}
+```
+
+`Deserialize` and `Serialize` come from the prelude. The application does not depend on serde directly; the code generated by the prelude derives finds serde through the facade, and other `#[serde(..)]` attributes work as usual.
+
+Add the module declaration at the top of `src/main.rs` and mount the two routes:
+
+```rust
+mod web;
+```
+
+```rust
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo));
+        })
+```
+
+### Verification
+
+```bash exec
+curl --fail http://127.0.0.1:8080/config; echo
+curl --fail -H 'content-type: application/json' -d '{"text":"one two"}' http://127.0.0.1:8080/echo; echo
+TEXT=$(head -c 300 /dev/zero | tr '\0' x)
+curl --silent --output /dev/null --write-out '%{http_code}\n' \
+  -H 'content-type: application/json' -d "{\"text\":\"$TEXT\"}" http://127.0.0.1:8080/echo
+```
+
+Expected output:
+
+```text output
+{"environment":"local","max_text_bytes":256}
+{"text":"one two","bytes":7}
+400
+```
+
+### Automated tests
+
+The curl commands above are manual checks. Automated tests use the facade's `testing` feature: write `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }` under `[dev-dependencies]` and start the whole `App` on a temporary loopback port with `kxed::testing::TestApp`.
+
+```rust
+#[kxed::tokio::test]
+async fn echo_counts_bytes() {
+    let app = App::new().routes(|router| {
+        router.route("/echo", post(web::echo));
+    });
+    let running = kxed::testing::TestApp::start(app).await.unwrap();
+    let response = running
+        .post("/echo")
+        .json(&kxed::serde_json::json!({ "text": "one two" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    running.shutdown().await.unwrap();
+}
+```
+
+| `TestApp` method | Effect |
+|---|---|
+| `start(app)` | Uses `RuntimeConfig::ephemeral()` when `runtime_config` was not called: every listener binds `127.0.0.1:0` and Task storage is an in-memory SQLite |
+| `url(path)` | The full URL |
+| `get(path)`, `post(path)`, `request(method, path)` | Return a `reqwest::RequestBuilder`; `kxed::testing::reqwest` re-exports the same crate |
+| `ws(path)`, `ws_with(path, headers)` | WebSocket handshake returning `TestWs` with `send_text`, `send_binary`, `recv_text`, `recv_binary` and `close`; receives wait 5 seconds; a rejected handshake returns `TestWsError::Rejected`, whose `.status()` reads the status code |
+| `tcp(name)`, `udp(name)` | Connect to the business TCP or UDP listener named `name`, returning `TestTcp` and `TestUdp` that frame with the defaults |
+| `shutdown()` | Walks the full shutdown path |
+
+The HTTP client sends no `Origin` and ignores proxy environment variables; WebSocket sends a same-origin `Origin` by default, and an `Origin` in the `headers` of `ws_with` overrides it. In an application with SecurityPlugin, write requests carrying a cookie must add `.header(ORIGIN, running.url(""))` explicitly, or the CSRF check returns 403. One test process runs only one `App` at a time, and parallel tests queue up.
+
+To test multi-process behaviour use `kxed::testing::TestCluster` (Unix only): `TestCluster::builder(binary).nodes(3).start()` starts 3 processes from the same binary, every listener binds `127.0.0.1:0`, Task storage shares one SQLite file, and `expected_nodes` equals the process count. `node(i)` returns the address file written by that process, and `kill`, `stop`, `resume`, `restart` and `wait_live_nodes` inject faults and wait for membership to converge.
+
+## 3. WebSocket
+
+`App::ws(path, handler)` registers a WebSocket route on the HTTP listener. The handler signature is:
+
+```text
+Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
+```
+
+`Ws` is the read and write handle of this connection. To write to it from another task, clone `sink()` and take it along. The connection stays on the accepting process and is never forwarded between processes.
+
+A non-upgrade GET on the same path returns `426 Upgrade Required`. Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is configured, all registered WebSocket routes move to that dedicated listener and the HTTP port no longer accepts upgrades.
+
+| `Ws` method | Notes |
+|---|---|
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` means the peer has left, including a close frame, a disconnect without a close frame, RST, a liveness timeout (`TimedOut`) or an unreachable route; the handler is then cancelled at its next suspension point and can only do synchronous cleanup; at process shutdown the handler is stopped directly without a guarantee of seeing `None` first; Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings; a client that loses power or network without sending FIN is disconnected by the liveness limits listed after the table, after which `recv` ends; oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`, which the framework logs only at DEBUG when the handler passes it out with `?`, while 5xx is logged at ERROR (the level table is in `docs/SPEC.md` section 14) |
+| `WsFrame::json::<T>() -> Result<T, AppErr>` | Text and binary frames are both decoded as JSON; failure is 400 |
+| `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
+| `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
+| `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
+| `bind(Uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it |
+| `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)` |
+| `close()` | Requests that the connection close |
+| `WsExt::send::<E: Event>(event)` | Sends one typed Event to this connection only |
+| `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
+| `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` from section 4 directly |
+| `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
+
+The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`:
+
+| Protocol | Condition | Behaviour | Configuration and metrics |
+|---|---|---|---|
+| WebSocket | No inbound frame for `server.websocket.read_idle_timeout` (default 60 seconds); Pong counts as inbound | Closes the connection; `recv` ends | The server sends a Ping every `min(15s, read_idle_timeout / 4)`, even with outbound traffic; counted in `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
+| Business TCP | The handler waits in `Tcp::recv` for the first frame longer than `server.tcp.first_frame_timeout` (default 10 seconds) | Closes the connection; `recv` returns `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
+| Business TCP | The handler waits in `Tcp::recv` for further data longer than `server.tcp.read_idle_timeout` (default 5 minutes) | Closes the connection; `recv` returns `None` | `reason="read_idle"`; timed only while the handler waits in `recv` |
+
+Besides the read-idle deadlines, the connection liveness limits below hold whether or not the handler is in `recv`:
+
+- A business TCP peer that silently disappears with no unacknowledged outbound data is disconnected by TCP keepalive within about 60 seconds on every platform.
+- A WebSocket peer that silently disappears sends no Pong, so the read-idle deadline disconnects it, 60 seconds by default on every platform. The read pump only counts time while waiting on the socket; when a handler stops calling `recv` after a data frame, the pump stops on that frame, and the outbound check below detects the departure instead.
+- When the handler only pushes and no longer calls `recv`, the outbound writer detects the departure: the periodic WebSocket Ping fails to write once the peer has closed or the close handshake has completed, disconnecting within about 30 seconds; the business TCP writer reads any pending socket error (RST or keepalive timeout) after 15 idle seconds and disconnects within 15 seconds of the error appearing.
+- Half-close only exists for push-only handlers that never call `recv`. `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped, so a protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first. A push-only business TCP connection still holds its connection slot after the client closes normally (FIN): if the handler keeps pushing, the closed client socket answers with RST and the next write or idle check ends the connection; if it never pushes, the next keepalive probe gets an RST only after the client's FIN_WAIT_2 socket is reclaimed (Linux `tcp_fin_timeout` defaults to 60 seconds), followed by at most 15 seconds of idle check, about 75 to 90 seconds in total for Linux clients. A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
+- When the framework cannot write to the socket within 60 seconds (the peer is gone or no longer reads), every platform closes the connection; a client that is online but never reads is disconnected as well.
+- When data is already in the kernel send buffer but the peer stops acknowledging, Linux and Android disconnect within 60 seconds through `TCP_USER_TIMEOUT`; other platforms (including macOS) wait for the next write to trigger the previous item or for the kernel retransmission timeout, usually several minutes.
+
+`ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../PLUGIN.md) section 6.
+
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. `broadcast` returns `Result<(), Reject>` immediately. `push` must be awaited: with multiple processes it waits for the process holding the uid to confirm, and returns `Result<(), PushError>`, where `PushError::Unconfirmed` means the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice:
+
+```rust
+ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
+```
+
+Business TCP and business UDP are registered as named listeners: the handler of `App::tcp("game", TcpService::new(handler))` receives the `Tcp` of one connection, and the handler of `App::udp("game", UdpService::new(handler))` receives the `Udp` of one datagram. Both provide `app()` and implement `AsRef<AppCtx>`; business TCP has no authentication layer, and identity is established by the business protocol itself. `reply` and `reply_bytes` on `Udp` answer only the source of this datagram, and `bind(uid)` binds only this source. UDP source addresses can be spoofed, so until the source is bound, replies to it are limited to 3 times the inbound datagram bytes in total; beyond that they return `Reject::TooLarge` and count in `kxed_udp_reply_reject_total{reason="amplification"}`. A business protocol authenticates before calling `bind`, after which this budget no longer applies. Framing, listener configuration and the UDP contract are in [`SPEC.md`](../SPEC.md) section 6.
+
+Create `src/ws.rs`:
+
+```rust
+use kxed::prelude::*;
+
+#[derive(Deserialize)]
+struct Join {
+    room: String,
+    user: String,
+}
+
+#[derive(Deserialize)]
+struct Incoming {
+    text: String,
+}
+
+/// `#[event]` generates the `Event` implementation and codec registration; changing the field shape
+/// requires raising the version with `#[event(version = N)]`, or old and new processes reject this Event during a rolling upgrade.
+#[event]
+pub(crate) struct ChatPosted {
+    room: String,
+    user: String,
+    text: String,
+}
+
+/// The first frame is a join; every later frame is one message.
+pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
+    let Some(first) = socket.recv().await? else {
+        return Ok(());
+    };
+    let join: Join = first.json()?;
+    let topic = format!("room:{}", join.room);
+    socket.bind(Uid(Bytes::from(join.user.clone())))?;
+    socket.join(&topic)?;
+    socket.send_text(format!("joined {}", join.room))?;
+
+    while let Some(frame) = socket.recv().await? {
+        let incoming: Incoming = frame.json()?;
+        socket.broadcast(
+            &topic,
+            ChatPosted {
+                room: join.room.clone(),
+                user: join.user.clone(),
+                text: incoming.text,
+            },
+        )?;
+    }
+    Ok(())
+}
+```
+
+Add the module declaration to `src/main.rs`:
+
+```rust
+mod ws;
+```
+
+Insert one step into the `App` builder chain after `.routes(...)` and before `.run()`. Every `App` builder method returns `Self`, so any position in the chain is equivalent:
+
+```rust
+        .ws("/ws", ws::chat)
+```
+
+`ChatPosted` needs no registration on `App`. `#[event]` and `#[on]` are recorded through inventory, and `EventPlugin` validates every declaration in the binary at startup, so codec conflicts, duplicate declarations and version mismatches fail before startup.
+
+An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the name written in `#[event(name = "chat.posted")]`, or the type name when none is given, `ChatPosted` here. Two Events with the same `kind` in one binary make startup fail, and the error names both declarations; giving one of them a `name` fixes it. A broadcast is delivered to every connection on the topic, including the one that sent the message.
+
+### Verification
+
+The part that needs no extra tool:
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/ws
+```
+
+Expected output:
+
+```text output
+426
+```
+
+The full round trip needs a WebSocket client such as `websocat`:
+
+```bash exec
+websocat ws://127.0.0.1:8080/ws
+```
+
+Once connected, type the two lines below one at a time, pressing Enter after each to send one frame:
+
+```text input
+{"room":"lobby","user":"alice"}
+{"text":"hello"}
+```
+
+Two lines are expected back:
+
+```text output
+joined lobby
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
+```
+
+## 4. Background tasks
+
+Task is the only background work model in kxed: immediate, scheduled, delayed, periodic and distributed computation all go through it. It is declared with `#[task]` on a non-generic struct.
+
+**Declaring is registering.** `#[task]` generates a `TaskSpec` implementation and submits a `TaskDeclaration` into inventory; at startup `TaskPlugin` registers every declaration from inventory into `TaskService`. `App` has no Task registration call and needs none.
+
+Every parameter can be omitted. The shortest form is `#[task] struct SendEmail { .. }`, a normal Task whose output is `()` and whose error is `AppErr`.
+
+| Parameter | Values | When omitted |
+|---|---|---|
+| `mode` | `"normal"`, `"map"`, `"map_reduce"` | `normal` without `child`; `map` with only `child`; `map_reduce` with both `child` and `output` |
+| `error` | Error type, `Serialize + DeserializeOwned + Send + Sync` | `AppErr` |
+| `output` | Output type; forbidden in `map` mode, which is fixed to `MapReport` | `()` for `normal`; required for `map_reduce` |
+| `child` | Child Task type, used by `map` and `map_reduce` | None |
+| `max_input`, `max_result` | usize byte limits of the encoded input and result | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` and `kxed::limits::DEFAULT_TASK_RESULT_BYTES`, both 16 KiB |
+| `identity` | 1..=256 bytes of visible ASCII without whitespace | `<crate name>::TypeName` |
+| `aliases` | List of old identities, for example `aliases = ["chat_backend::Digest"]` | None |
+| `version` | u32 | `1`; raise it explicitly when the payload shape changes |
+| `dead_letter` | Valueless flag, normal mode only, requires durable storage | No dead letter |
+| `priority` | `"high"`, `"normal"`, `"low"` | `"normal"` |
+| `queue` | 1..=64 bytes of ASCII letters, digits, `-`, `_` or `.`, normal mode only, must be configured in `tasks.queues` | `default` |
+
+Omitting a parameter and writing its default explicitly give the same shape fingerprint. `dead_letter`, `priority` and `queue` are not part of the shape fingerprint. `#[task]` adds the serde derives automatically, so `#[derive(Serialize, Deserialize)]` is not needed.
+
+`identity` is how durable records find their Task. The default is the crate name (`CARGO_CRATE_NAME`) plus the type name, so moving the type to another module of the same crate keeps it; renaming the crate or the type changes it, and records already in storage no longer find a handler. The lib, bin and integration tests of one package have different crate names, so durable Tasks in production should still write an explicit `identity`. Two declarations with the same name in different modules of one crate make startup fail, and the error names both locations; giving one of them an explicit `identity` fixes it. The macro also computes a fingerprint from the field shape, and Tasks whose shapes differ between processes are never dispatched to each other.
+
+When renaming the type or crate, put the old identity into `aliases`: unfinished records under the old identity are claimed and run by the new declaration, and an alias must have the same `version` as the new declaration. Two declarations claiming the same alias, or an alias equal to the declaration's own identity, fail before startup. At startup `TaskPlugin` surveys storage once, writes a warning per group of unfinished records that no declaration or alias claims, and puts the count into the gauge `kxed_task_unregistered_identity_records`, without refusing to start.
+
+On the wire, Tasks, dispatches and Resident messages are told apart by a 64-bit key derived from the identity, and the macros no longer accept `kind`. Two declarations with the same key make startup fail with both locations in the error; giving one of them an explicit `identity` fixes it.
+
+Submissions can start from any context through the `AppCtxTasks` trait exported by the prelude:
+
+| Method | Trigger | Returns |
+|---|---|---|
+| `ctx.submit(task, options)` | Immediate | `Result<TaskHandle<T>, TaskSubmitError>` |
+| `ctx.submit_at(task, when, options)` | Absolute time `SystemTime` | Same as above |
+| `ctx.submit_after(task, delay, options)` | Relative delay `Duration`; `Duration::ZERO` is an error | Same as above |
+| `ctx.schedule_cron(task, schedule, options)` | Periodic | `Result<CronHandle<T>, CronScheduleError>` |
+| `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; only exists with the `storage-sql` feature | Same as `submit` |
+
+After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp` and `ResidentCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. The three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` are passed to handlers by reference, and cross-capability calls are written `ctx.app().emit(..)`, for example publishing an Event from a Task:
+
+```rust
+impl NormalTask for Heartbeat {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        ctx.app().emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
+        Ok(())
+    }
+}
+```
+
+In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `emit(key, child)` on `MapCtx` produces a child and is unrelated to the Event `emit`. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
+
+Task handlers read services provided by business plugins through `ctx.app().state::<YourService>()` and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler. The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`. In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
+
+The result limit of `TaskOptions::default()` follows the declared `max_result` of the Task. `TaskOptions::new(max_encoded_result_bytes)` only tightens the limit; the argument must be at least `64` and at most the declared `max_result`. Optional settings are chained: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
+
+`TaskHandle<T>` has four methods: `id()` returns the opaque `TaskId`, `status().await` returns a `TaskStatus`, `result().await` waits for the final state and returns `Arc<TaskOutcome<T::Output, T::Error>>`, and `cancel().await` requests cancellation. Dropping a handle does not cancel the Task.
+
+| `TaskStatus` | Meaning |
+|---|---|
+| `Scheduled`, `Queued`, `Running`, `Mapping`, `WaitingChildren`, `Reducing` | Not final |
+| `Succeeded`, `Failed`, `Cancelled`, `DeadlineExceeded`, `Lost`, `Dead` | Final; `is_terminal()` is true |
+
+The variants of `TaskOutcome` match the final states: `Succeeded(O)`, `Failed(TaskFailure<E>)`, `Cancelled`, `DeadlineExceeded`, `Lost`. `Dead` is the failure final state of a `dead_letter` declaration; `TaskHandle::status()` reads `Dead` while the result is still `TaskOutcome::Failed`. `TaskFailure::Business(E)` is the `Err` returned by the handler itself; the other variants are timeout, panic, codec, oversized result, retries exhausted, certainly not executed (`NotExecuted`), unknown result (`Indeterminate`), unreadable record (`Unreadable`) and no available executor. `TaskFailure::business_error()` extracts the business error from `Business`, `Map`, `Reduce` and `RetryExhausted`.
+
+### Retries and error classes
+
+There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and `RetryPolicy::exponential(max_attempts, initial)` by default retry only attempts that certainly never ran the handler; classes that may already have produced side effects must be opted in with `with_retryable_failures(&[..])`, and the set passed in replaces the default set entirely. `exponential` waits `initial × 2^(n-1)` before the n-th retry, capped at 1 hour; both policies add up to 25% jitter.
+
+| `RetryableFailure` | Meaning | Default for `fixed` and `exponential` |
+|---|---|---|
+| `NotExecuted` | The affinity target refused, shut down, or the request was never delivered; the handler certainly did not run | Retried |
+| `Indeterminate` | The request reached the remote side but the result is unknown; the handler may have run | Not retried |
+| `AttemptTimeout` | The local attempt deadline expired; the handler may have produced side effects | Not retried |
+| `Business` | The handler returned `Err(E)` | Not retried |
+| `Panic` | The handler panicked | Not retried |
+| `Codec` | Encoding or decoding the input or result failed | Not retried |
+
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. `NormalTask::is_retryable(&error)` returns `true` by default; returning `false` for a business error marks it as permanent, so it is not retried even when `Business` is opted in, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`.
+
+### Errors from submitting and reading results
+
+The errors of submission (`submit` and friends), `status()`, `result()`, `cancel()` and `TaskService::lookup` all convert to `AppErr`, so handlers can use `?` directly. Status codes are split by whether a retry could run the work twice; the rules are shared with other capabilities and summarized in "Cross-capability calls at a glance" at the end of section 9:
+
+| Status | code | Meaning |
+|---|---|---|
+| 503 with `Retry-After: 1` | `task_closed`, `task_no_executor`, `task_admission_timeout`, `task_results_full`, `task_storage_unavailable`, `task_storage_overloaded`, `task_owner_unavailable` | Certainly not written or not executed; the client can back off and retry |
+| 504 | `commit_unknown`, with an extra `task_id` in the response (`schedule_id` for Cron) | The storage commit outcome is unknown and the Task may have been admitted. The client queries by `task_id` instead of resubmitting directly |
+| 504 | `task_timeout` | A control operation timed out and may have taken effect |
+| 413 | `task_too_large` | The input or the declared result exceeds the configured limit |
+| 400 | `task_invalid_trigger`, `task_invalid_page` | Invalid trigger time or paging parameters |
+| 409 | `task_idempotency_conflict`, `task_cancelled` | The idempotency key is taken by a submission with different content, or the submission was cancelled beforehand |
+| 404 | `task_not_found` | The id never existed, the record was reclaimed, or the type or version does not match the declaration |
+| 410 | `task_result_expired` | The final result is past `tasks.results.ttl` while the record is still within its grace period |
+| 500 | `task_internal` | Internal errors such as storage corruption or codec failures; the body is fixed to `internal error` and the original text only goes to the log |
+
+To let clients retry submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `with_idempotency_key`; repeated submissions with the same key get back the same `TaskId`.
+
+`status()` does not block and returns a snapshot of the current state; `result()` waits until the final state. Calling `status()` right after submission usually gives `Queued` or `Running`; use `TaskStatus::is_terminal()` to check whether it has finished. To let the HTTP request return immediately and the caller come back later, give the caller `handle.id()` and later call `lookup::<T>(id)` on `TaskService` to get a typed handle again.
+
+### Dead letters, priorities and queues
+
+A Task whose failures need manual handling declares `dead_letter`. Exhausted retries, non-retryable business errors, panics, attempt timeouts, codec failures and loss after exhausted takeovers all put it into `Dead`, kept for `tasks.dead_letter_retention` (default `7d`); `Cancelled` and `DeadlineExceeded` do not become dead letters. The operations entry points are on `TaskService`:
+
+```rust
+#[task(dead_letter)]
+pub(crate) struct ChargeCard {
+    order: u64,
+}
+
+async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
+    let service = ctx.state::<kxed::TaskService>().ok_or_else(|| AppErr::internal("task service is unavailable"))?;
+    let page = service.dead_letters(kxed::DeadLetterQuery::default()).await?;
+    for letter in page.letters {
+        service.requeue_dead(letter.id).await?;
+    }
+    Ok(())
+}
+```
+
+`dead_letters` pages by the time of dead-lettering; `identity` filters one kind of declaration, `limit` takes 1..=256 (default 64), and `next` is the cursor of the next page. `requeue_dead(id)` atomically deletes the dead letter and admits a new `TaskId` with the same declaration, input, idempotency key and priority, with attempts starting from 0 and without the original deadline; the old id reads as not found afterwards. `purge_dead(ids)` expires up to 256 dead letters immediately, and terminal-record reclamation deletes them. In-memory mode has no dead letters, and a `dead_letter` declaration fails to register in in-memory mode.
+
+Priority is declared with `#[task(priority = "high")]` and overridden per submission with `TaskOptions::default().with_priority(kxed::TaskPriority::Low)`; the override is not part of the idempotency fingerprint. Within one queue, higher priority is claimed and run first, and equal priorities go by due time; sustained high-priority traffic keeps low priority waiting, so use queues when isolation is needed. Cron occurrences use the declared priority, and `schedule_cron` returns `TaskOptionsError::CronPriority` when its options give a different priority.
+
+A queue isolates the concurrency of one kind of Task from other Tasks, for example so that report exports cannot take every execution slot:
+
+```toml
+[queues.reports]
+concurrency = 2
+```
+
+This goes into `config/tasks.toml`, and the declaration writes `#[task(queue = "reports")]`. Tasks in the same queue run at most `concurrency` at a time on each process (including inbound remote executions), and other queues keep running when its slots are used up. A process with `consume = false` does not claim this queue from storage, while local submissions are still bound by its concurrency. The environment variable form is `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`, with the queue name in lower case. Declaring a queue that is not configured makes `TaskPlugin` refuse to start during registration.
+
+The `/digest` route below uses the most direct form: submit, wait for the result, and write it into the response. Create `src/jobs.rs`:
+
+```rust
+use kxed::prelude::*;
+
+#[task(output = u32, max_input = 4096, max_result = 256)]
+pub(crate) struct WordCount {
+    text: String,
+}
+
+impl NormalTask for WordCount {
+    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
+        u32::try_from(self.text.split_whitespace().count())
+            .map_err(|_| AppErr::internal("text has too many words"))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DigestRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DigestResponse {
+    words: u32,
+}
+
+pub(crate) async fn digest(
+    ctx: AppCtx,
+    Json(request): Json<DigestRequest>,
+) -> Result<Json<DigestResponse>, AppErr> {
+    let handle = ctx
+        .submit(WordCount { text: request.text }, TaskOptions::default())
+        .await?;
+    let outcome = handle.result().await?;
+    match outcome.as_ref() {
+        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
+        other => Err(AppErr::internal(format!(
+            "word count did not succeed: {:?}",
+            other.status()
+        ))),
+    }
+}
+```
+
+Add the module declaration to `src/main.rs`:
+
+```rust
+mod jobs;
+```
+
+Add one route to the routes closure:
+
+```rust
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest));
+        })
+```
+
+This example uses the default durable assembly: a successful submission means the database has confirmed admission, not that the handler has finished. `tasks.storage.url` and `tasks.storage.namespace` name the data source, and instances sharing a work queue use the same values; the default is a SQLite file in the process working directory, and the backend never changes with the number of processes. Normal, Map, MapReduce, delayed and Cron tasks use the same API, and a restart recovers unfinished tasks, graph state and schedule cursors, see the [Task storage protocol](../../capabilities/task/STORAGE.md). Business side effects still need stable business keys for idempotency.
+
+### Verification
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
+```
+
+Expected output:
+
+```text output
+{"words":3}
+```
+
+## 5. Cron
+
+Cron is the fourth Task trigger, not a separate mechanism: every due occurrence creates a new Task instance that follows exactly the same execution, retry and result path as `submit`.
+
+`CronSchedule::parse` accepts 5, 6 or 7 fields. Five fields are `minute hour day month weekday`; six fields add seconds at the front; seven fields add the year at the end. `"0/5 * * * * *"` runs every 5 seconds.
+
+Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields use the native numbering of the `cron` crate: 1 is Sunday and 7 is Saturday, and both restrictions combine with "and". Names such as `MON-FRI` mean the same in all three forms.
+
+`App::cron(task, schedule, options)` registers a schedule at assembly time. It is scheduled after every plugin is ready and before startup completes; on failure startup rolls back and `run()` returns an error naming the Task identity.
+
+Two switches decide whether this process schedules and whether it executes:
+
+| Config key | Environment variable | Default | When turned off |
+|---|---|---|---|
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | This process stops scanning durable Cron and claiming Map/MapReduce roots. Now, At, After and Cron can still be submitted; admitted records wait for a process with the matching capability |
+| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | This process stops claiming Normal tasks and Map children. Other execution instances claim them from the same storage; with no executor for the moment, records stay in the database |
+
+The two switches are independent. At and After for durable Normal tasks are claimed by execution instances by their due time in the database and do not depend on scheduling. Running this guide's Cron at N=1 needs both switches on, one to create occurrences and one to execute Tasks. A standalone TaskPlugin without storage uses in-memory scheduling; its capability and failure semantics are in the [Task contract](../SPEC.md).
+
+Append a heartbeat Task and metrics rendering to the end of `src/jobs.rs`:
+
+```rust
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static HEARTBEATS: AtomicU64 = AtomicU64::new(0);
+
+#[task]
+pub(crate) struct Heartbeat;
+
+impl NormalTask for Heartbeat {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        HEARTBEATS.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+}
+
+/// Custom metrics are appended after the framework `/metrics` output, still in Prometheus text format.
+pub(crate) fn render_metrics() -> String {
+    format!(
+        "# TYPE chat_heartbeats_total counter\nchat_heartbeats_total {}\n",
+        HEARTBEATS.load(Ordering::Relaxed)
+    )
+}
+```
+
+The `metrics_renderer` closure is called synchronously on an async worker for every scrape, and no timeout can preempt it: it should only read counters in memory, with no blocking I/O, database queries or long lock holds; otherwise a scrape occupies a worker that Fabric and other business handlers share, and everything slows down together.
+
+The framework does not compensate for failed occurrences automatically; a business that needs compensation decides it itself, using the occurrence as the idempotency key.
+
+### Changing or cancelling a schedule
+
+The schedule id (`CronScheduleId`) is derived from the Task's `identity` and `version`, the normalized expression, the payload and the options. Calling `schedule_cron` again with the same content gives the same schedule and no duplicate triggers, so scheduling on every startup is safe. Conversely, changing the expression, payload or options makes a different schedule: in durable mode the old schedule is still in the database and fires alongside the new one.
+
+Cancel the old schedule before changing it. `App::cron` returns no handle; when a `CronHandle` is needed, call `ctx.schedule_cron(task, schedule, options)` through `Running::app()` or the `AppCtx` in a handler. `CronHandle` has `id()` and `cancel()`; after a restart, when the old handle is gone, call `TaskService::lookup_schedule::<T>(id)` with the saved id to get the handle back and then `cancel()`.
+
+At this point the full content of `src/main.rs` is:
+
+```rust
+mod jobs;
+mod web;
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before startup, so invalid values fail before any listener binds.
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(jobs::render_metrics);
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### Verification
+
+```bash exec
+sleep 7
+curl --silent http://127.0.0.1:8080/metrics | grep '^chat_heartbeats_total'
+```
+
+Expected output (`<n>` is a count that grows with uptime and is at least `1`):
+
+```text output
+chat_heartbeats_total <n>
+```
+
+## 6. Resident: stateful rooms
+
+A chat room needs an object like "the current message count of this room": calls must be serialized, state must be rebuildable from storage, and only one instance in the whole cluster may change it at any moment. That is a Resident.
+
+`#[resident(...)]` goes on the `impl Resident for Type { .. }` block written by the business, which contains only `activate`, `tick` and `deactivate`; the macro fills in the associated types, constants and message dispatch. Each message is a separate type with an `impl Handles<Message> for Type` marked `#[handles]`, which declares the `Reply` of that message and implements `handle`. `#[handles]` registers the message on this Resident, and an impl without it fails to compile.
+
+| Parameter | Required | Notes |
+|---|---|---|
+| `max_call`, `max_reply` | Yes | Encoded byte limits, at most `65024` (64 KiB minus 512 bytes reserved for the frame header) |
+| `error` | No | Business error type shared by every message, `Serialize + DeserializeOwned + Clone`; `AppErr` when omitted |
+| `namespace` | No | Defaults to the type name. It is the only identity of the entity kind and the source of the wire key; changing it means a different kind of entity |
+| `tick` | No | humantime string such as `tick = "5s"`; omitted means no periodic callback |
+| `idle` | No | humantime string; `"0s"` keeps the entity resident until it migrates or the process exits; when omitted the process-level `residents.idle_timeout` (default `5m`) applies |
+| `version` | No | Defaults to `1`; when the owner's version differs the caller gets `NotRegistered`. Raise it when changing the `error` type |
+
+On the wire each message is identified by the last segment of its type name, and `#[handles(message = "Say")]` can pin it explicitly. Renaming a message type means a different message, and during a rolling upgrade old owners answer the new name with `NotRegistered`. The shapes of the message and the reply each count toward the fingerprint, so changing fields also requires a new message name or a higher `version`.
+
+`activate` is the only rebuild entry point. The framework never moves memory between processes: when ownership moves to another process, the old owner deactivates with `Relocated` and the new owner runs `activate` again, where the business reads state back from its own storage. `deactivate` decides whether to persist, and `ctx.fence()` is a monotonically increasing 64-bit token that lets the storage layer use `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` as an optimistic lock against split brain; the fence does not change within one activation, so equal values must pass, and only a larger fence in storage means another owner has taken over. With real storage, `activate` must first run a conditional update that only writes the fence and then read the state back (for example a single `UPDATE` with `RETURNING`); otherwise a late write from the predecessor still succeeds, or lands between the read and the fence bump, and is overwritten on the new owner's next save. The full SQL is in [`examples/resident-sql`](../../examples/resident-sql/README.md).
+
+`tick` and every `handle` share one actor loop, so they own `&mut self` exclusively, never run concurrently with calls, and fire only on the current owner. The first tick waits a full interval, ticks missed while the process was stalled are not replayed, and a tick does not reset the idle timer.
+
+Create `src/rooms.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+/// This guide uses an in-process table instead of real storage. It is not shared across processes; a real
+/// business uses a database or other cluster-readable storage here, so `activate` can rebuild state on a new owner.
+static STORE: LazyLock<Mutex<HashMap<String, RoomState>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Default)]
+struct RoomState {
+    posts: u64,
+    last: String,
+}
+
+fn load(room: &str) -> RoomState {
+    STORE
+        .lock()
+        .expect("room store lock")
+        .get(room)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn save(room: &str, state: &RoomState) {
+    STORE
+        .lock()
+        .expect("room store lock")
+        .insert(room.to_owned(), state.clone());
+}
+
+pub(crate) struct ChatRoom {
+    room: String,
+    state: RoomState,
+    unsaved: u64,
+}
+
+/// Writes one message; the reply is the message count after the write.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Say(String);
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Snapshot;
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct RoomSnapshot {
+    posts: u64,
+    last: String,
+    unsaved: u64,
+}
+
+#[resident(
+    namespace = "chat.room",
+    max_call = 1024,
+    max_reply = 1024,
+    idle = "10m",
+    tick = "5s",
+)]
+impl Resident for ChatRoom {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
+        let room = ctx.id().as_str().to_owned();
+        let state = load(&room);
+        Ok(ChatRoom {
+            room,
+            state,
+            unsaved: 0,
+        })
+    }
+
+    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+        if self.unsaved > 0 {
+            save(&self.room, &self.state);
+            self.unsaved = 0;
+        }
+        Ok(())
+    }
+
+    async fn deactivate(&mut self, _reason: kxed::DeactivateReason) {
+        save(&self.room, &self.state);
+        self.unsaved = 0;
+    }
+}
+
+#[handles]
+impl Handles<Say> for ChatRoom {
+    type Reply = u64;
+
+    async fn handle(&mut self, Say(text): Say, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
+        self.state.posts += 1;
+        self.state.last = text;
+        self.unsaved += 1;
+        Ok(self.state.posts)
+    }
+}
+
+#[handles]
+impl Handles<Snapshot> for ChatRoom {
+    type Reply = RoomSnapshot;
+
+    async fn handle(&mut self, _: Snapshot, _ctx: &ResidentCtx) -> Result<RoomSnapshot, AppErr> {
+        Ok(RoomSnapshot {
+            posts: self.state.posts,
+            last: self.state.last.clone(),
+            unsaved: self.unsaved,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SayRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SayResponse {
+    posts: u64,
+}
+
+pub(crate) async fn say(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+    Json(request): Json<SayRequest>,
+) -> Result<Json<SayResponse>, AppErr> {
+    let posts = append(&ctx, &room, request.text).await?;
+    Ok(Json(SayResponse { posts }))
+}
+
+/// The write entry shared by HTTP and WebSocket; returns the message count after the write.
+pub(crate) async fn append(ctx: &AppCtx, room: &str, text: String) -> Result<u64, AppErr> {
+    Ok(room_ref(ctx, room)?.call(Say(text)).await?)
+}
+
+pub(crate) async fn snapshot(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Json<RoomSnapshot>, AppErr> {
+    Ok(Json(room_ref(&ctx, &room)?.call(Snapshot).await?))
+}
+
+fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
+    let id = ResidentId::new(room)
+        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    Ok(ctx.resident::<ChatRoom>(id)?)
+}
+```
+
+Add `mod rooms;` to `src/main.rs` and two room routes to the routes closure. At this point the full content of `src/main.rs` is:
+
+```rust
+mod jobs;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before startup, so invalid values fail before any listener binds.
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(jobs::render_metrics);
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+`ctx.resident::<R>(id)` comes from the `AppCtxResidents` trait exported by the prelude and returns `ResidentError::Closed` when the process has no Resident service or the service has drained or closed. `ResidentRef` has no lifetime and can be cloned and held across awaits. `call(message)` returns the reply declared for that message type, so `call(Say(..))` yields a `u64` directly with no other reply variants to match; `call` uses `residents.call_timeout` (default `5s`) as its deadline, `call_until(message, deadline)` sets one explicitly, and `notify(message)` delivers without waiting for a reply.
+
+Callers write no retry loops. `Unavailable` and `Busy` during membership changes are absorbed by `residents.call_retry` (default 3 attempts) within the same call deadline; retries never extend the call past its deadline.
+
+At `N=1` the candidate set is always the local process: a room activates locally on its first call and ticks in this process. At `N>1` the same code applies unchanged: the owner of each `(namespace, id)` is chosen by HRW over the placement view, and only the owner activates it and fires its ticks. Placement is valid only when the participating processes see the same membership view: when the number of members agreeing with the local view fingerprint is below quorum (derived from `fabric.placement.expected_nodes`, see section 8), activations and calls all return `ResidentCallError::Unavailable`, and the framework never creates a second owner for the sake of availability.
+
+`ResidentCallError` and `ResidentError` both convert to `AppErr`, so handlers can use `?` directly. Business errors pass through their own conversion to `AppErr`: in this example the error type is the default `AppErr`, so the status and code returned from `handle` reach the HTTP client unchanged, while `AppErr::internal` still gives the client only `internal error`. Framework errors convert as in the table below, with a code in the response:
+
+| `ResidentCallError` | Status | code | Meaning |
+|---|---|---|---|
+| `Unavailable`, `Busy`, `Superseded`, `Closed` | 503 with `Retry-After: 1` | `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed` | The handler certainly did not run; back off and retry |
+| `Timeout` | 504 | `resident_timeout` | The owner may have executed; the result is unknown |
+| `Interrupted`, `ReplyUndeliverable` | 502 | `resident_interrupted`, `resident_reply_undeliverable` | The owner may have executed; the result is unknown |
+| `TooLarge` | 413 | `resident_too_large` | The call or reply exceeds the declared byte limit |
+| `Codec`, `NotRegistered`, `Panic` | 500 | `resident_codec`, `resident_not_registered`, `resident_panic` | Codec failure, the type is not registered on the owner, or the handler panicked |
+
+The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` gives 500.
+
+The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded` and `Closed` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`. `is_retryable()` and `may_have_executed()` follow from the class and are never both true. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
+
+The full file tree of the project at this point:
+
+```text
+chat-backend/Cargo.toml
+chat-backend/src/main.rs     App 组装、退出信号、GET /
+chat-backend/src/web.rs      ChatConfig、GET /config、POST /echo
+chat-backend/src/ws.rs       ChatPosted event、WS /ws
+chat-backend/src/jobs.rs     WordCount 与 Heartbeat Task、POST /digest、Cron 排程、自定义指标
+chat-backend/src/rooms.rs    ChatRoom Resident、GET /rooms/{room}、POST /rooms/{room}/say
+```
+
+In the tree above, `main.rs` holds App assembly, the exit signal and `GET /`; `web.rs` holds `ChatConfig`, `GET /config` and `POST /echo`; `ws.rs` holds the `ChatPosted` event and `WS /ws`; `jobs.rs` holds the WordCount and Heartbeat Tasks, `POST /digest`, Cron scheduling and custom metrics; `rooms.rs` holds the ChatRoom Resident, `GET /rooms/{room}` and `POST /rooms/{room}/say`.
+
+### Verification
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
+sleep 6
+curl --fail http://127.0.0.1:8080/rooms/lobby; echo
+curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed'
+```
+
+Expected output (`<n>` is the `tick` count, which grows with uptime and is at least `1`):
+
+```text output
+{"posts":1}
+{"posts":1,"last":"hello","unsaved":0}
+kxed_resident_tick_total <n>
+kxed_placement_primed 1
+```
+
+`unsaved` is greater than `0` before a `tick` persists the room and returns to zero afterwards, so the commands above `sleep 6` past one tick interval before reading the snapshot.
+
+### Event subscriptions
+
+The WebSocket in section 3 broadcasts messages directly, and the room never learns about them. Now connect the two: every WebSocket message is first written into the room Resident, the message count after the write becomes the sequence number `seq`, and then `ChatPosted` is published as an Event. Broadcasting and counting are left to two subscribers:
+
+| Subscription | Where it runs | Use in this example |
+|---|---|---|
+| `#[on(ChatPosted)]` | Once on every process | Per-process counting, the equivalent of each process's own cache |
+| `#[on(ChatPosted, once)]` | Once, on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
+| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see [SPEC section 7.9](../SPEC.md#79-event) |
+
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`.
+
+`ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
+
+The full content of `src/ws.rs` is:
+
+```rust
+use crate::rooms;
+use kxed::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static FANNED_OUT: AtomicU64 = AtomicU64::new(0);
+static SEEN: AtomicU64 = AtomicU64::new(0);
+
+#[derive(Deserialize)]
+struct Join {
+    room: String,
+    user: String,
+}
+
+#[derive(Deserialize)]
+struct Incoming {
+    text: String,
+}
+
+#[event(version = 2)]
+pub(crate) struct ChatPosted {
+    room: String,
+    user: String,
+    text: String,
+    seq: u64,
+}
+
+/// The first frame is a join; every later frame is one message.
+pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
+    let Some(first) = socket.recv().await? else {
+        return Ok(());
+    };
+    let join: Join = first.json()?;
+    socket.bind(Uid(Bytes::from(join.user.clone())))?;
+    socket.join(&format!("room:{}", join.room))?;
+    socket.send_text(format!("joined {}", join.room))?;
+
+    while let Some(frame) = socket.recv().await? {
+        let incoming: Incoming = frame.json()?;
+        let seq = rooms::append(socket.app(), &join.room, incoming.text.clone()).await?;
+        socket.emit(ChatPosted {
+            room: join.room.clone(),
+            user: join.user.clone(),
+            text: incoming.text,
+            seq,
+        })?;
+    }
+    Ok(())
+}
+
+#[on(ChatPosted, once)]
+async fn fan_out(ctx: &AppCtx, event: ChatPosted) -> Result<(), Reject> {
+    FANNED_OUT.fetch_add(1, Ordering::Relaxed);
+    let topic = format!("room:{}", event.room);
+    ctx.broadcast(&topic, event)
+}
+
+#[on(ChatPosted)]
+async fn count(_event: ChatPosted) {
+    SEEN.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(crate) fn render_metrics() -> String {
+    format!(
+        "# TYPE chat_posts_fanned_out_total counter\nchat_posts_fanned_out_total {}\n# TYPE chat_posts_seen_total counter\nchat_posts_seen_total {}\n",
+        FANNED_OUT.load(Ordering::Relaxed),
+        SEEN.load(Ordering::Relaxed)
+    )
+}
+```
+
+`metrics_renderer` can be registered only once, so the two sets of counters are concatenated. The full content of `src/main.rs` is:
+
+```rust
+mod jobs;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before startup, so invalid values fail before any listener binds.
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(|| format!("{}{}", jobs::render_metrics(), ws::render_metrics()));
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+Continuing from the verification above, send one WebSocket message to the same room:
+
+```bash exec
+websocat ws://127.0.0.1:8080/ws
+```
+
+```text input
+{"room":"lobby","user":"alice"}
+{"text":"hello again"}
+```
+
+Two lines are expected back; HTTP already wrote one message, so the sequence number is 2:
+
+```text output
+joined lobby
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello again","seq":2}}
+```
+
+```bash exec
+sleep 1
+curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts'
+```
+
+Expected output; with a single process each subscriber runs once:
+
+```text output
+chat_posts_fanned_out_total 1
+chat_posts_seen_total 1
+```
+
+## 7. Configuration
+
+`ConfigLoader` assembles configuration into an immutable `ConfigRepository`. `ConfigSection` gives the framework, official plugins and business code a typed namespace, defaults and startup validation.
+
+The override order from lowest to highest is fixed (the second-to-last line is the `KXED__*` variables of the process environment):
+
+```text
+ConfigLoader::with_default
+-> config/**/*.toml
+-> config/environments/<KXED_ENV>/**/*.toml
+-> .env
+-> .env.<KXED_ENV>
+-> 进程环境里的 KXED__* 变量
+-> ConfigLoader::with_override
+```
+
+The default environment is `local`; `KXED_ENV` selects the environment directory name and `KXED_CONFIG_DIR` selects the configuration directory (default `config` under the working directory). Both variables can be set in the process environment or in `.env` in the working directory, and the process environment wins. When `config/` exists but neither the `config/environments/<env>` directory nor the `.env.<env>` file named by `KXED_ENV` exists, startup fails, so a misspelled environment name never silently falls back to the default configuration.
+
+The file path is the namespace: `config/server.toml` is `server`, and `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. Lists are comma-separated text in environment variables, for example `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`; lists of objects use zero-based indexes, for example `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`.
+
+Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The application's own namespace counts as claimed only once it has been read before `App::start`; this guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
+
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+
+The configuration this project uses:
+
+| Config key | Environment variable | Default | Read by |
+|---|---|---|---|
+| `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP and WebSocket upgrades; also serves `/healthz`, `/readyz` and `/metrics` when management is not configured |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | Empty | Separate listener for the operations endpoints; required when HTTP or WebSocket binds a non-loopback address |
+| `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`, that is `127.0.0.1:9443` | Business TCP listener registered by `App::tcp(name, ..)`; a configured name without a registration fails startup |
+| `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | `server.udp.bind`, that is `127.0.0.1:9444` | Business UDP listener registered by `App::udp(name, ..)` |
+| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | When off, only the three operations endpoints remain |
+| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | The Task handlers of section 4 |
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | The Cron timer of section 5 |
+| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | Whether the room entities of section 6 can live on this process |
+| `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | Default deadline of `ResidentRef::call` |
+| `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | Idle reclamation time when a declaration omits `idle` |
+| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` | Inter-process TCP |
+| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | Same IP as the cluster bind with the port plus 1, that is `127.0.0.1:7901` | Inter-process gossip UDP |
+| `fabric.seeds` | `KXED__FABRIC__SEEDS` | Empty | Comma-separated gossip addresses of other processes |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | Empty | Cluster size; required when `seeds` is non-empty, and the Resident placement quorum is `expected_nodes / 2 + 1` |
+| `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | `ChatConfig` from section 2 of this guide |
+| `database.url` | `KXED__DATABASE__URL` | Empty | `SeaOrmPlugin` in section 10 |
+| `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | The Search outbox and relay in section 10 |
+
+A process with `#[resident]` declarations requires both `residents.hosting.enabled` and `tasks.execution.enabled` to be `true`, and startup fails when they contradict each other. To make a process only a caller of rooms, set `residents.hosting.enabled` to `false` explicitly.
+
+There are two equivalent ways to change the port. Write `config/server.toml`:
+
+```toml
+[http]
+bind = "127.0.0.1:9000"
+```
+
+Or set the environment variable, which takes precedence over the file:
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
+```
+
+The verification below and section 8 use the default port, so do not leave this `config/server.toml` behind.
+
+### Verification
+
+```bash exec
+mkdir -p config
+printf 'max_text_bytes = 64\n' > config/chat.toml
+```
+
+Restart the process:
+
+```bash run
+cargo run
+```
+
+```bash exec
+curl --fail http://127.0.0.1:8080/config; echo
+```
+
+Expected output:
+
+```text output
+{"environment":"local","max_text_bytes":64}
+```
+
+Now override the same key with an environment variable and restart the process:
+
+```bash run
+KXED__CHAT__MAX_TEXT_BYTES=32 cargo run
+```
+
+```bash exec
+curl --fail http://127.0.0.1:8080/config; echo
+```
+
+Expected output:
+
+```text output
+{"environment":"local","max_text_bytes":32}
+```
+
+## 8. Running several processes
+
+Starting two processes from the same binary takes only configuration, not code changes. Each process needs its own HTTP and Fabric cluster listener addresses (an application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind`), learns the other's gossip address through `fabric.seeds`, and declares the cluster size with `fabric.placement.expected_nodes`. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed.
+
+Run `cargo build` once first, then open two terminals, so the two `cargo run` commands do not fight over the same target lock. Keep both terminals in the project directory, because configuration files are resolved from the working directory.
+
+Both processes must explicitly use the same Task data source and namespace. On one machine this guide has both processes open the same SQLite file: the commands below give an absolute path with `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` and the namespace with `KXED__TASKS__STORAGE__NAMESPACE=chat`. The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite; when one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment. This one key acknowledges every in-process implementation; the allowed names are `session`, `cache`, `rate_limit`, `task_storage` and `search`, separated by commas. Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. Persistence and runtime requirements for Redis/Valkey are in [Task Redis storage](../../capabilities/task/REDIS.md). The number of processes never chooses a data source for the application, and SQLite WAL files cannot live on a network file system.
+
+Process A:
+
+```bash run
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
+KXED__FABRIC__SEEDS=127.0.0.1:7911 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
+KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
+KXED__TASKS__STORAGE__NAMESPACE=chat \
+  cargo run
+```
+
+Process B:
+
+```bash run
+KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
+KXED__FABRIC__SEEDS=127.0.0.1:7901 \
+KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
+KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
+KXED__TASKS__STORAGE__NAMESPACE=chat \
+  cargo run
+```
+
+The Resident placement quorum is derived from `expected_nodes` as `expected_nodes / 2 + 1`: 2 for 2 processes, 2 for 3, 3 for 4 and 3 for 5. Non-empty `seeds` without `expected_nodes` fails startup with `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`. A two-process deployment has quorum 2 and no placement fault tolerance: with only one process running, or either process unreachable, the placement view is degraded and room calls return `Unavailable`. Scaling changes only two things, the number of processes and `expected_nodes`. Durable Cron is coordinated through the shared database and does not depend on this quorum.
+
+Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes: a missing PSK fails startup as soon as any bind or advertise address leaves loopback. When the cluster bind is a specific IP, the announced address is the bind address and advertise can be omitted; set `KXED__FABRIC__CLUSTER__ADVERTISE` and `KXED__FABRIC__GOSSIP__ADVERTISE` only when the bind is `0.0.0.0` or behind NAT. In this local guide every Fabric endpoint is on loopback, so the PSK can be omitted and the framework encrypts with the loopback default key. Fabric traffic is encrypted after a Noise handshake, and cluster ports should still be restricted to a private network; the boundaries are in [`SECURITY.md`](../../SECURITY.md).
+
+What stays the same:
+
+- Handlers, business types and application structure are identical; the code has no node identity and no leader election.
+- HTTP, WebSocket, business TCP and business UDP still run where they are received and are never forwarded between processes. `/echo` on 8080 runs on A, and on 8081 runs on B.
+- A WebSocket connection stays on the accepting process, and the framework fans the `ChatPosted` broadcast out to connections on other processes that joined the same topic.
+- `#[on(ChatPosted)]` runs once on every process, and `#[on(ChatPosted, once)]` only on the process that emitted, so the topic broadcast is sent once.
+
+What changes:
+
+- Tasks submitted to the shared database are claimed automatically by processes with the execution capability according to available capacity; tasks with an affinity key are routed by the framework to the matching execution surface.
+- Admission of Cron occurrences and the advance of the cursor commit in the same database transaction. Concurrent scheduling never creates duplicate occurrences, and their handlers may run on different processes; failover still requires idempotent business side effects.
+- The owner of each room `(chat.room, id)` is chosen by HRW, and only the owner activates it and fires its ticks. Room requests sent to 8081 are routed transparently to the owner, and the business never sees a `NodeId`.
+- When the placement view is degraded or quorum does not hold, room calls return `Unavailable`. Ordinary durable Tasks and Cron keep working while the shared database is reachable.
+- In-process things are not shared. `STORE` in this guide's `src/rooms.rs` is an in-process `HashMap`: after room ownership moves, the new owner's `activate` reads the empty table of its own process. A real business must replace it with a database and write conditionally with `ctx.fence()`; see [`examples/resident-sql`](../../examples/resident-sql/README.md). Likewise, `CachePlugin` and `SessionPlugin` fall back to in-process implementations without Redis, keeping one copy per process at N>1: a process configured with `fabric.seeds` fails to start that way. After registering `RedisPlugin` and setting `redis.url`, the default `auto` of `cache.backend` and `session.backend` selects Redis; when splitting per process is really intended, list `cache` and `session` in `fabric.allow_process_local`. A process that started alone and was joined to a cluster later only writes one warning and sets `kxed_cache_degraded` and `kxed_session_store_degraded` to 1.
+
+Stateful Livecell pages are the exception, but the exception takes the form of Pinned addressing plus a transparent proxy, not sticky sessions; see [`LIVECELL.md`](../LIVECELL.md) section 8.
+
+### Verification
+
+A process hosting Residents returns 503 from `/readyz` with the reason line `reason: resident takeover pending` until the takeover gate opens for the first time. The gate waits a full takeover span (7.5 seconds by default) before allowing new cold activations, so that an old owner that left before startup cannot still hold a room; once open it stays latched, and later lease recovery never sends `/readyz` back to 503. So once both processes return 200 from `/readyz`, call the room directly:
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
+sleep 6
+curl --fail http://127.0.0.1:8080/rooms/lobby; echo
+curl --fail http://127.0.0.1:8081/rooms/lobby; echo
+```
+
+Expected output; both ports read the same state from the same owner:
+
+```text output
+{"posts":1}
+{"posts":1,"last":"hello","unsaved":0}
+{"posts":1,"last":"hello","unsaved":0}
+```
+
+Now send one message over the WebSocket of process A and compare how often the two subscribers ran on the two processes:
+
+```bash exec
+websocat ws://127.0.0.1:8080/ws
+```
+
+```text input
+{"room":"lobby","user":"alice"}
+{"text":"hello again"}
+```
+
+Two lines are expected back:
+
+```text output
+joined lobby
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello again","seq":2}}
+```
+
+```bash exec
+sleep 1
+curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts'
+curl --silent http://127.0.0.1:8081/metrics | grep '^chat_posts'
+```
+
+Expected output: the first two lines are process A and the last two process B. The default subscription runs once on each process, and the `once` subscription only on A, where the event was emitted:
+
+```text output
+chat_posts_fanned_out_total 1
+chat_posts_seen_total 1
+chat_posts_fanned_out_total 0
+chat_posts_seen_total 1
+```
+
+Stop process B with Ctrl-C in its terminal, wait for the placement view to converge (the window is set by `fabric.detector.*`), and call process A again:
+
+<!-- guide-check: stop 127.0.0.1:8081 -->
+
+```bash exec
+sleep 10
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/rooms/lobby
+```
+
+Expected output: the members agreeing with the local view fingerprint drop to 1, below `quorum = 2`, and the room call fails closed:
+
+```text output
+503
+```
+
+## 9. Result dispatch: waiting for one function result
+
+Some computations need a result on the spot but should not occupy the accepting process, for example message moderation, quoting and risk scoring. Such calls use Result dispatch:
+
+| Need | Choice |
+|---|---|
+| Wait for one function result and know why it failed | Result dispatch |
+| Run in the background with query, cancel, retry and persistence | Task (section 4) |
+| Notify without waiting for a result | Event (section 3) |
+| Modify the state of one entity in only one process | Resident (section 6) |
+
+`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; a type alias is fine), and the call has the same signature as the declaration: `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`. A missing first parameter, one passed by value, or one that is not `AppCtx` fails compilation with `#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx`. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
+
+The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`. Errors have two sources:
+
+- A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
+- A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`. `E = AppErr` also works, keeping the status code and code.
+
+This section adds moderation to chat messages: a message containing a blocked word returns the business error `text_blocked`.
+
+Create `src/review.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+
+const BLOCKED: [&str; 2] = ["spam", "scam"];
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Review {
+    words: usize,
+    reviewed_by: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) enum ReviewError {
+    Blocked { word: String },
+    Dispatch(DispatchError),
+}
+
+impl From<DispatchError> for ReviewError {
+    fn from(error: DispatchError) -> Self {
+        Self::Dispatch(error)
+    }
+}
+
+/// A read-only check: running it again has no side effects, so callers may resend it after a timeout.
+#[dispatch]
+pub(crate) async fn review(_ctx: &AppCtx, text: String) -> Result<Review, ReviewError> {
+    if let Some(word) = text.split_whitespace().find(|word| BLOCKED.contains(word)) {
+        return Err(ReviewError::Blocked {
+            word: word.to_owned(),
+        });
+    }
+    Ok(Review {
+        words: text.split_whitespace().count(),
+        reviewed_by: std::process::id(),
+    })
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ReviewRequest {
+    text: String,
+}
+
+pub(crate) async fn check(
+    ctx: AppCtx,
+    Json(request): Json<ReviewRequest>,
+) -> Result<Json<Review>, AppErr> {
+    match review(&ctx, request.text).await {
+        Ok(review) => Ok(Json(review)),
+        Err(ReviewError::Blocked { word }) => Err(AppErr::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("text contains {word}"),
+        )
+        .with_code("text_blocked")),
+        Err(ReviewError::Dispatch(error)) => Err(error.into()),
+    }
+}
+```
+
+`Review::reviewed_by` records the pid of the executing process, to observe which process ran the call.
+
+When `DispatchError` converts to `AppErr` it carries a code, `dispatch_` plus the snake_case variant name, for example `dispatch_no_route` for `NoRoute`. `class()` tells whether the call can be resent:
+
+| `DispatchError` | Status | Class |
+|---|---|---|
+| `Unavailable` | 503 | `NotExecuted`; resend after backing off |
+| `NoRoute`, `TooLarge`, `Encode`, `Decode`, `NotRegistered` | 404, 413, 500, 500, 500 | `Settled`; a resend gives the same result |
+| `Timeout`, `Interrupted`, `ReplyUndeliverable`, `ReplyUndecodable`, `ReplyEncode`, `Panic`, `Failed` | 504, 502, 502, 502, 500, 500, 500 | `Indeterminate`; the function may have run, so only idempotent calls can be resent |
+
+Resending needs no hand-written loop. `CallRetry` decides by class: `NotExecuted` is always resent, `Indeterminate` only when declared idempotent, and `Settled` never; after the n-th failure it waits `backoff × n`. The constructor is a `const fn`, so it can be a constant:
+
+```rust
+const REVIEW_RETRY: kxed::CallRetry = kxed::CallRetry::new(3)
+    .backoff(std::time::Duration::from_millis(100))
+    .idempotent(true);
+
+let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
+```
+
+`run` returns `Result<Retried<T>, Retried<E>>`, where `Retried` carries the `value` and the number of calls made in `attempts`. The complete version is `QUOTE_RETRY` in the [result-dispatch example](../../examples/result-dispatch/README.md).
+
+Add the module declaration to `src/main.rs`:
+
+```rust
+mod review;
+```
+
+Add one route to the routes closure:
+
+```rust
+                .route("/review", post(review::check))
+```
+
+The full content of `src/main.rs` is given at the end of section 10.
+
+### Verification
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"see you at noon"}' http://127.0.0.1:8080/review; echo
+curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}' http://127.0.0.1:8080/review; echo
+```
+
+Expected output (`<n>` is the pid of the executing process, which is this process when there is only one):
+
+```text output
+{"words":4,"reviewed_by":<n>}
+{"error":"text_blocked","message":"text contains spam"}
+```
+
+With two processes started as in section 8, a review sent to 8080 may run on process B, and `reviewed_by` is then B's pid; the business error of the second request is still the same `text_blocked` across processes. Deployments where a gateway only makes calls and workers do the executing, and the complete code that resends by code, are in the [result-dispatch example](../../examples/result-dispatch/README.md).
+
+### Cross-capability calls at a glance
+
+Every outbound call starts from a context; `AppCtx` and every context listed in section 4 can call these directly. The prelude anonymously imports the extension traits in the table below and the failure classification trait `CallFailure`; the classification enum and the resend tool are at the root paths `kxed::FailureClass` and `kxed::CallRetry`:
+
+| Entry | Methods | Error types |
+|---|---|---|
+| `AppCtxTasks` | `submit`, `submit_at`, `submit_after`, `schedule_cron`, `submit_in` (`storage-sql`) | `TaskSubmitError`, `CronScheduleError` |
+| `AppCtxEvents` | `emit(event)` | `Reject` |
+| `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_in(&txn, event).await` | `EmitDurableError` |
+| `AppCtxResidents` | `resident::<R>(id)`, then `ResidentRef::call`, `call_until`, `notify` | `ResidentError`, `ResidentCallError<E>` |
+| `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `Reject` |
+| `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
+| `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
+
+`CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true. Conversion to `AppErr` derives the status code from the class:
+
+| Class | HTTP status | Examples |
+|---|---|---|
+| `NotExecuted` | 503, with `Retry-After: 1` added by the response layer | `Reject::Busy`, `Closed`, `PeerDead`; `task_closed`, `task_no_executor`, `task_owner_unavailable`, `task_storage_unavailable`, `task_storage_overloaded`; `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`; `dispatch_unavailable` |
+| `Indeterminate` | 504, 502 or 500, never 503 | `commit_unknown` (504), `task_timeout` (504), `resident_timeout` (504), `resident_interrupted` (502), `resident_panic` (500), `dispatch_timeout` (504), `dispatch_interrupted` (502), `push_unconfirmed` (504) |
+| `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger` (400), `encode` and `task_internal` (500) |
+
+The codes of `ResidentCallError::Business` and `Activate` are `resident_business` and `resident_activate`; `Business` belongs to `Settled`, and the HTTP response still passes through the business error's own conversion to `AppErr`. During shutdown each entry returns a closed error: Task returns `TaskSubmitError::Closed` before the startup barrier and after drain; Event returns `Reject::Closed` before the startup barrier and after `EventPlugin` drains, while `emit` still works between `begin_shutdown` and drain; after the Resident service drains or closes, `ctx.resident` returns `ResidentError::Closed`.
+
+## 10. Search: full-text search
+
+`LIKE '%rust%'` on a business table has no relevance ranking and is slow on large data. The Search plugin hands searching to an engine while the authoritative data stays in the business table:
+
+- At query time the engine returns ordered primary keys, and the rows are read back from the business table. Stale or deleted copies in the engine never reach users.
+- Business code depends only on the `Search` handle; changing engines is a configuration change.
+- On writes, the business row and a change record (outbox) commit in the same transaction. A background relay writes changes into the engine, and changes are not lost while the engine is temporarily unreachable.
+
+This section stores chat messages in a SQLite archive table and searches them by keyword and room. The engine is the default `database`: it queries the business table directly, writes are searchable immediately, and on SQLite it does case-insensitive substring matching.
+
+Add the SeaORM SQLite driver and Search features to `Cargo.toml`. Its full content is:
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search"] }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+`SeaOrmPlugin` connects to the business database at `database.url`.
+
+Create `config/database.toml`:
+
+```toml
+url = "sqlite://chat.sqlite?mode=rwc"
+```
+
+`search.sync.enabled` is off by default. Once on, the plugin creates the outbox table and runs the relay in the background. With the database engine the relay writes nothing, but after switching to an external engine the same code is already recording changes.
+
+Create `config/search.toml`:
+
+```toml
+[sync]
+enabled = true
+```
+
+Add `chat.sqlite` and its `-wal` and `-shm` files to `.gitignore` as well.
+
+The archive module has four parts:
+
+- `entity` is the SeaORM entity `messages`.
+- `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
+- `ArchivePlugin` depends on `SearchPlugin`, creates the table at startup and calls `prepare` to create the index. A failure to create the table fails startup.
+- `archive` inserts a message and calls `record` to write the outbox in one transaction; `find` builds a `SearchRequest` and reads the rows back.
+
+Create `src/archive.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+use kxed::plugins::search::{
+    Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
+};
+use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
+use kxed::plugins::seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
+    Select, TransactionTrait,
+};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::sync::Arc;
+
+pub(crate) mod entity {
+    use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "messages")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub room: String,
+        pub author: String,
+        pub text: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+}
+
+pub(crate) use entity::Entity as Message;
+
+impl Searchable for Message {
+    const INDEX: &'static str = "messages";
+    type Doc = Value;
+
+    fn key(model: &entity::Model) -> String {
+        model.id.to_string()
+    }
+
+    fn document(model: &entity::Model) -> Option<Value> {
+        Some(json!({
+            "id": model.id,
+            "room": model.room,
+            "author": model.author,
+            "text": model.text,
+        }))
+    }
+
+    fn schema() -> IndexSchema {
+        IndexSchema::of::<Message>(Self::INDEX)
+            .searchable(["text"])
+            .filterable(["room"])
+    }
+
+    fn visible() -> Select<Message> {
+        Message::find()
+    }
+}
+
+pub(crate) struct ArchivePlugin;
+
+impl Plugin for ArchivePlugin {
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        declaration.require::<SearchPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        create_table(&*db).await.map_err(|error| {
+            PluginError::message(format!("messages table setup failed: {error}"))
+        })?;
+        let search = ctx.require_state::<Search>()?;
+        search.prepare::<Message>().await.map_err(|error| {
+            PluginError::message(format!("messages index setup failed: {error}"))
+        })
+    }
+}
+
+async fn create_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
+    let statement = Table::create()
+        .table("messages")
+        .if_not_exists()
+        .col(
+            ColumnDef::new("id")
+                .big_integer()
+                .not_null()
+                .auto_increment()
+                .primary_key(),
+        )
+        .col(ColumnDef::new("room").string_len(64).not_null())
+        .col(ColumnDef::new("author").string_len(64).not_null())
+        .col(ColumnDef::new("text").text().not_null())
+        .to_owned();
+    db.execute(&statement).await.map(|_| ())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct NewMessage {
+    room: String,
+    author: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Archived {
+    id: i64,
+}
+
+/// The business row and the outbox row commit in one transaction, so a rollback also rolls back the change record.
+pub(crate) async fn archive(
+    ctx: AppCtx,
+    Json(input): Json<NewMessage>,
+) -> Result<(StatusCode, Json<Archived>), AppErr> {
+    let (db, search) = handles(&ctx)?;
+    let txn = db.begin().await.map_err(database)?;
+    let model = entity::ActiveModel {
+        room: Set(input.room),
+        author: Set(input.author),
+        text: Set(input.text),
+        ..Default::default()
+    }
+    .insert(&txn)
+    .await
+    .map_err(database)?;
+    search
+        .record::<Message, _>(&txn, &model)
+        .await
+        .map_err(search_failure)?;
+    txn.commit().await.map_err(database)?;
+    Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SearchQuery {
+    q: String,
+    room: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Hit {
+    id: i64,
+    room: String,
+    author: String,
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Hits {
+    total: Option<u64>,
+    items: Vec<Hit>,
+}
+
+/// Messages have no tenant, so this uses `Scope::global()`; tenant data uses `Scope::tenant`, which adds the tenant condition when reading rows back.
+pub(crate) async fn find(
+    ctx: AppCtx,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<Hits>, AppErr> {
+    let (_, search) = handles(&ctx)?;
+    let mut request = SearchRequest::new(Scope::global()).text(query.q);
+    if let Some(room) = query.room {
+        request = request.filter(Filter::eq("room", room));
+    }
+    let page = search
+        .search::<Message>(request)
+        .await
+        .map_err(search_failure)?;
+    let total = match page.total {
+        Total::Exact(count) => Some(count),
+        Total::AtLeast(_) | Total::Unknown => None,
+    };
+    let items = page
+        .models
+        .into_iter()
+        .map(|model| Hit {
+            id: model.id,
+            room: model.room,
+            author: model.author,
+            text: model.text,
+        })
+        .collect();
+    Ok(Json(Hits { total, items }))
+}
+
+fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
+    let db = ctx
+        .state::<DatabaseConnection>()
+        .ok_or_else(|| AppErr::internal("database unavailable"))?;
+    let search = ctx
+        .state::<Search>()
+        .ok_or_else(|| AppErr::internal("search unavailable"))?;
+    Ok((db, search))
+}
+
+/// Database error text may contain table names and connection details, so `internal` only writes it to the log.
+fn database(error: DbErr) -> AppErr {
+    AppErr::internal(error).with_code("database_error")
+}
+
+fn search_failure(error: SearchError) -> AppErr {
+    match error {
+        SearchError::Unavailable => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "search unavailable")
+                .with_code("search_unavailable")
+        }
+        SearchError::InvalidRequest(message) => {
+            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
+        }
+        other => AppErr::internal(other).with_code("search_failed"),
+    }
+}
+```
+
+`App` registers three Plugins in order. `SearchPlugin` builds the engine named by `search.engine` and publishes the `Search` state, and `with_sync` tells the relay which entity the index name `messages` belongs to.
+
+At this point the full content of `src/main.rs` is:
+
+```rust
+mod archive;
+mod jobs;
+mod review;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before startup, so invalid values fail before any listener binds.
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(|| format!("{}{}", jobs::render_metrics(), ws::render_metrics()));
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### Verification
+
+Starting from a fresh `chat.sqlite`, write three messages:
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"alice","text":"Rust async runtime"}' http://127.0.0.1:8080/archive; echo
+curl --fail -H 'content-type: application/json' -d '{"room":"dev","author":"bob","text":"rust error handling"}' http://127.0.0.1:8080/archive; echo
+curl --fail -H 'content-type: application/json' -d '{"room":"lobby","author":"carol","text":"lunch at noon"}' http://127.0.0.1:8080/archive; echo
+```
+
+Expected output:
+
+```text output
+{"id":1}
+{"id":2}
+{"id":3}
+```
+
+Search by keyword, then add a room filter:
+
+```bash exec
+curl --fail 'http://127.0.0.1:8080/archive/search?q=rust'; echo
+curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
+```
+
+Expected output; the database engine on SQLite orders by primary key:
+
+```text output
+{"total":2,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"},{"id":2,"room":"dev","author":"bob","text":"rust error handling"}]}
+{"total":1,"items":[{"id":1,"room":"lobby","author":"alice","text":"Rust async runtime"}]}
+```
+
+With several processes the database engine only requires every process to connect to the same database: the two processes of section 8 open the same `chat.sqlite` in the same directory, and across hosts it becomes PostgreSQL or MySQL, where PostgreSQL ranks relevance with `to_tsvector`. The memory engine keeps one copy per process, and `SearchPlugin` refuses to start at `N>1`. To switch to an external engine such as Elasticsearch or OpenSearch, enable the matching feature, change `search.engine`, and import existing data once with `Search::import`; the steps are in the [search example](../../examples/search/README.md), and each engine's configuration keys in the [Search README](../../plugins/search/README.md).
+
+## 11. Authentication: login and protected routes
+
+So far every route is public. This section adds a login entry: after the username and password check out, it issues a revocable token; `/me` only accepts requests carrying that token, and `/me/logout` revokes it.
+
+`AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions` for issuing and revoking tokens. The account table and password hashes belong to the application: the plugin only provides `PasswordVerifier` to check Argon2id hashes, and calls the application's `AuthSessionValidator` on every authentication to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
+
+Add `auth` to the `features` in `Cargo.toml`. Its full content is:
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search", "auth"] }
+
+[patch.crates-io]
+chitchat = { git = "https://github.com/StringKe/kxed.git" }
+fred = { git = "https://github.com/StringKe/kxed.git" }
+sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+`auth.default_policy` defaults to `required`: every path not listed in `auth.anonymous_paths` needs an identity. The earlier routes of this guide should stay public, so switch the default to anonymous and list only paths starting with `/me` as requiring login.
+
+Create `config/auth.toml`:
+
+```toml
+default_policy = "anonymous"
+required_paths = ["/me"]
+```
+
+Create `src/auth.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugins::auth::{
+    AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    PasswordVerifier, PasswordVerifyError, StoredAuthSession,
+};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+struct Account {
+    id: &'static str,
+    name: &'static str,
+    password_hash: &'static str,
+}
+
+/// Demo account table; the password is `correct horse battery`. A real application keeps accounts and Argon2id hashes in a database.
+const ACCOUNTS: [Account; 1] = [Account {
+    id: "1",
+    name: "alice",
+    password_hash: "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw",
+}];
+
+/// Asked on every token authentication: once an account is deleted, the tokens it was issued stop working.
+pub(crate) struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(ACCOUNTS
+                .iter()
+                .any(|account| account.id == session.principal.subject))
+        })
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    name: String,
+    password: String,
+}
+
+pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
+    let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
+        return Err(rejected());
+    };
+    let verifier = ctx
+        .state::<PasswordVerifier>()
+        .ok_or_else(|| AppErr::internal("password verifier is unavailable"))?;
+    let matched = verifier
+        .verify(
+            kxed::SecretString::from(login.password),
+            account.password_hash.to_owned(),
+        )
+        .await
+        .map_err(|error| match error {
+            PasswordVerifyError::Busy | PasswordVerifyError::Unavailable => {
+                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "try again later")
+            }
+            other => AppErr::internal(other),
+        })?;
+    if !matched {
+        return Err(rejected());
+    }
+    let issued = sessions(&ctx)?
+        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
+        .await
+        .map_err(AppErr::internal)?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+
+pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    Ok(format!("{}\n", identity.subject()))
+}
+
+pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    sessions(&ctx)?
+        .revoke_current(&identity)
+        .await
+        .map_err(AppErr::internal)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
+    ctx.state::<AuthSessions>()
+        .ok_or_else(|| AppErr::internal("auth sessions are unavailable"))
+}
+
+/// An unknown username and a wrong password get the same answer, so the response never reveals which usernames exist.
+fn rejected() -> AppErr {
+    AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials")
+}
+```
+
+The account id is numeric text such as `"1"`: the subject of the token is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`. `MemoryAuthStore` keeps token records in process memory, which suits a single process; at N>1 each process keeps its own copy, so a token issued on A is not recognized on B, and it must be replaced by `SqlAuthStore` (feature `auth-sqlite`, `auth-postgres` or `auth-mysql`) on a shared database. Browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract are in [`AUTH.md`](../AUTH.md).
+
+At this point the full content of `src/main.rs` is:
+
+```rust
+mod archive;
+mod auth;
+mod jobs;
+mod review;
+mod rooms;
+mod web;
+mod ws;
+
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before startup, so invalid values fail before any listener binds.
+    let runtime = RuntimeConfig::load()?;
+    runtime.repository().section::<web::ChatConfig>()?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(1024)?),
+            Arc::new(auth::Accounts),
+        ))
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find))
+                .route("/login", post(auth::login))
+                .route("/me", get(auth::me))
+                .route("/me/logout", post(auth::logout));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(|| format!("{}{}", jobs::render_metrics(), ws::render_metrics()));
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### Verification
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"name":"alice","password":"wrong"}' http://127.0.0.1:8080/login
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+```
+
+Expected output, in order: not logged in, wrong password, the subject read after login, successful revocation, and the same token after revocation:
+
+```text output
+401
+401
+1
+204
+401
+```
+
+## 12. Troubleshooting
+
+Start with the process's own output: errors returned by `main` go to stderr, while warn, error and configuration-source logs go to stdout. `run()` installs this logging by default, and applications that called `.without_logging()` install their own subscriber. On a successful start the last line is `kxed ready`, with the version and every address actually listened on.
+
+| Symptom | Look at first | Fix |
+|---|---|---|
+| Startup fails with `cannot be bound` | The error names the configuration key and address, for example `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | Find the holder with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, stop it or change the port as in section 7; Fabric's `7901` is UDP, so use `lsof -nP -iUDP:7901` |
+| A configuration change has no effect | The `configuration loaded` line with `target` `kxed::config` in the startup log: `environment`, `config_dir`, `files` and `dotenv` are the sources actually read, and `dotenv_ignored` lists ignored key names | Confirm the file is under the listed `config_dir`, the file name is the namespace, and environment variables start with `KXED__` and nest with double underscores |
+| Startup fails with `selected but` and `does not exist` | Neither the environment directory named by `KXED_ENV` nor `.env.<env>` exists | Correct the environment name, or create `config/environments/<env>/` |
+| Startup fails with `have no schema owner` | The error lists namespaces that no section claims | Fix the misspelled key; the application's own namespace must be read once before `App::start`, see section 7 |
+| No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
+| `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
+| Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
+| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting or search | In-process storage keeps one copy per process in a cluster | Use a shared data source, or register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
+| Startup fails with `security.trusted_proxy.policy` | SecurityPlugin is registered and the business port binds beyond loopback | Set `peer` when clients connect directly, or `forwarded_headers` when an ingress proxy overwrites `X-Forwarded-For`, see [`SECURITY.md`](../../SECURITY.md) |
+| You want to confirm configuration before a release | The report of `KXED_CONFIG_CHECK=1 cargo run` | Exit code 0 is a pass and 78 means errors; the `error:` lines list every problem, see section 7 |
+| A verification command's output differs from the expectation | The matching `kxed_*` metrics in `curl -s http://127.0.0.1:8080/metrics`, and warn and error lines in the process log at the same time | Restart the process after every code change; when an HTTP error response carries a JSON `error` field, look the code up in the tables of sections 2, 4, 6 and 9 |
+
+## 13. What to read next
+
+| What you want to do next | Read this |
+|---|---|
+| Add business state, a database pool, a long-running background service or your own HTTP middleware | [`PLUGIN.md`](../PLUGIN.md); Plugin is the only extension point, and section 1 gets one running in five minutes |
+| Put entities such as rooms and accounts on real storage, and understand the takeover gate, fences and fault-tolerance boundaries | [`RESIDENT.md`](../RESIDENT.md) |
+| Browser cookie login, JWT, revocable tokens and session boundaries, and shared authentication storage across processes | [`AUTH.md`](../AUTH.md) |
+| Deploy gateways and workers separately and resend dispatch calls by error code | [result-dispatch example](../../examples/result-dispatch/README.md) |
+| Switch to an external search engine, sync the index after deletes, and import everything | [search example](../../examples/search/README.md); engines and configuration in [Search](../../plugins/search/README.md) |
+| Understand what the framework provides, where its boundaries are, and how Task and Event lifecycles differ | [`MODEL.md`](MODEL.md) is the mental model, and [`SPEC.md`](../SPEC.md) the product behaviour item by item |
+| Write CRUD and relation pages | [Fly tutorial](../FLY-GUIDE.md) and [Fly contract](../FLY.md) |
+| Use table, field, action and panel components | [SDUI contract](../SDUI.md); custom fields and themes are in the [extension guide](../LIVECELL-COMPONENT.md) |
+| Put Resident state in SQL and block late writes from a predecessor with fences | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
+| Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../deploy/README.md); images for your own application in [Packaging your own application](../../deploy/README.md#打包自有应用), and "Multiple processes and data" in [`README.md`](README.md#multiple-processes-and-data) |
+| Plan capacity and check performance thresholds and current evidence | [`BENCH.md`](../BENCH.md) |
+
+A runnable reference implementation is [`examples/full-backend`](../../examples/full-backend/README.md): one binary covering every capability in this guide plus business TCP, business UDP, Map and MapReduce, placement-affine settlement Tasks, and the Security, Session, Cache, SeaORM and Auth official plugins; the WebSocket uid comes from the JWT subject, and push, broadcast and heavy Task entry points require an operator JWT.
