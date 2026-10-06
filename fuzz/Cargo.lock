@@ -1813,7 +1813,6 @@ dependencies = [
  "postcard",
  "sea-orm",
  "serde",
- "sqlx-core",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
