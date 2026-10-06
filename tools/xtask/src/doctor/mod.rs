@@ -1,10 +1,10 @@
 //! 本地前置条件检查：gate、release、fuzz 与真实库轮次各自要的工具，以及 smoke 的固定端口。
 //! gate 与 release 在第一步之前用同一个检查，只核对计划内步骤要用的工具，缺什么一次报全。
 
-use crate::support::{self, smoke_ports::SmokePorts};
-use crate::{default_smoke, livecell_cluster_smoke, task_cluster_smoke};
+mod ports;
+
 use anyhow::{bail, Result};
-use std::net::{TcpListener, UdpSocket};
+use ports::busy_smoke_ports;
 use std::process::{Command, Stdio};
 
 pub const USAGE: &str = "doctor [--for gate|release|fuzz|services]...";
@@ -246,62 +246,6 @@ pub(crate) fn probe(candidates: &[&[&str]]) -> Option<String> {
             text.lines().next().unwrap_or_default().trim().to_owned()
         })
     })
-}
-
-fn smoke_ports() -> Result<Vec<SmokePorts>> {
-    let mut ports = vec![default_smoke::ports()?];
-    ports.extend(livecell_cluster_smoke::ports()?);
-    ports.extend(task_cluster_smoke::spawn::ports()?);
-    Ok(ports)
-}
-
-/// 被占用的端口连同占用进程一起报出，不必再手工 lsof。
-fn busy_smoke_ports() -> Result<Vec<String>> {
-    let mut busy = Vec::new();
-    for ports in smoke_ports()? {
-        for port in [ports.http, ports.tcp, ports.cluster] {
-            if TcpListener::bind(("127.0.0.1", port)).is_err() {
-                busy.push(format!(
-                    "TCP 127.0.0.1:{port} is in use{}; free it or set {}",
-                    holder("TCP", port),
-                    support::smoke_ports::BASE_VARIABLE
-                ));
-            }
-        }
-        for port in [ports.udp, ports.gossip] {
-            if UdpSocket::bind(("127.0.0.1", port)).is_err() {
-                busy.push(format!(
-                    "UDP 127.0.0.1:{port} is in use{}; free it or set {}",
-                    holder("UDP", port),
-                    support::smoke_ports::BASE_VARIABLE
-                ));
-            }
-        }
-    }
-    Ok(busy)
-}
-
-fn holder(protocol: &str, port: u16) -> String {
-    let mut command = Command::new("lsof");
-    command.args(["-nP", &format!("-i{protocol}:{port}")]);
-    if protocol == "TCP" {
-        command.arg("-sTCP:LISTEN");
-    }
-    let Ok(output) = command.stderr(Stdio::null()).output() else {
-        return String::new();
-    };
-    let processes: Vec<String> = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut fields = line.split_whitespace();
-            Some(format!("{} pid {}", fields.next()?, fields.next()?))
-        })
-        .collect();
-    match processes.as_slice() {
-        [] => String::new(),
-        _ => format!(" by {}", processes.join(", ")),
-    }
 }
 
 #[cfg(test)]
