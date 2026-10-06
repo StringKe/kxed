@@ -41,6 +41,7 @@ members = [
     "examples/result-dispatch",
     "examples/search",
     "tools/xtask",
+    "plugins/templates",
 ]
 
 default-members = [

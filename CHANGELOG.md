@@ -133,6 +133,7 @@
 
 ### 新增
 
+- 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir`（默认 `templates`，集群内必须一致）加载模板，目录不存在时 start 失败；`with_env` 注册过滤器、函数与全局变量；handler 经 `AppCtxTemplates::render_template(name, ctx)` 或 `Templates::render` 得到 `Html<String>`，`.html` 与 `.xml` 自动转义，模板缺失、语法或渲染错误返回 500 且响应体固定为 `internal error`，模板名不能跳出 `dir`。`templates.autoreload = true` 在文件变化后重建 `Environment`，需要 crate feature `autoreload`，渲染串行，只用于开发态。
 - Fabric `FabricHandle::push_user(uid, kind, tag, payload)` 返回 `Result<(), UserPushError>`（`Rejected(Reject)`、`Unconfirmed`）：已知 owner 时只入队；没有 route 时收敛扇出等 ack 1 秒，任一候选收下即 `Ok`，全部 NoRoute 为 `Rejected(NoRoute)`，候选 Busy、Closed、PeerDead 或 acked 在途额度满为 `Rejected(Busy)`，超时或断连且无成功为 `Unconfirmed`。一次 acked 扇出全部回 NoRoute 时按 uid 记录否定确认，窗口内被抑制的推送据此报 `NoRoute`，没有确认报 `Busy`，Presence Put 到达即清除。
 - Fabric `FabricHandle::traced(trace)` 返回 `Traced`，其 `tell`、`tell_tagged`、`tell_segmented`、`tell_topic_with`、`tell_acked`、`ask`、`ask_segmented`、`push_user` 在帧上携带 25 字节 trace context，接收端从 `Envelope::trace` 读出。
 - Fabric `FabricHandle::cluster_bound` 与 `gossip_bound`（doc hidden）返回实际绑定的 cluster 与 gossip 地址，端口 0 启动时用于写地址文件。
