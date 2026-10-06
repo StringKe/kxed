@@ -45,6 +45,7 @@ use std::sync::Arc;
 
 mod assembly;
 mod assets;
+mod builder;
 mod capability;
 mod cluster;
 mod commands;
@@ -66,6 +67,11 @@ mod locale;
 pub mod mesh;
 mod metrics;
 pub(crate) mod notify;
+#[cfg(feature = "upload-object-store")]
+mod object_upload;
+#[cfg(feature = "upload-object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
+pub use object_upload::{ObjectStoreUploads, S3UploadSettings};
 mod placement;
 mod route_authz;
 mod session_cookie;
@@ -91,83 +97,13 @@ use assembly::{guard_mesh_topology, installed_mesh, validate_cross_limits, valid
 pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
-const DEFAULT_ENDPOINT: &str = "/_livecell";
-
 pub struct LivecellPlugin {
     endpoint: String,
     runtime: LivecellRuntime,
     layout: Layout,
     catalog: Option<Catalog>,
-}
-
-impl LivecellPlugin {
-    pub fn new() -> Self {
-        Self::with_runtime(LivecellRuntime::default())
-    }
-
-    pub fn with_config(config: LivecellLimits) -> Result<Self, String> {
-        Ok(Self::with_runtime(LivecellRuntime::try_new(config)?))
-    }
-
-    fn with_runtime(runtime: LivecellRuntime) -> Self {
-        Self {
-            endpoint: DEFAULT_ENDPOINT.to_string(),
-            runtime,
-            layout: Layout::new(),
-            catalog: None,
-        }
-    }
-
-    /// 文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
-    pub fn catalog(mut self, catalog: Catalog) -> Self {
-        self.catalog = Some(catalog);
-        self
-    }
-
-    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
-        self.endpoint = endpoint.into();
-        self.layout = self.layout.endpoint(self.endpoint.clone());
-        self
-    }
-
-    pub fn layout(mut self, layout: Layout) -> Self {
-        self.layout = layout.endpoint(self.endpoint.clone());
-        self
-    }
-
-    pub fn notification_renderer(self, renderer: NotificationRenderer) -> Self {
-        self.runtime.notification_renderer(renderer);
-        self
-    }
-
-    pub fn topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
-        self.runtime.topic_authorizer(authorizer);
-        self
-    }
-
-    pub fn upload_handler(self, handler: UploadHandler) -> Self {
-        self.runtime.upload_handler(handler);
-        self
-    }
-
-    pub fn page<C, F>(self, path: impl Into<String>, factory: F) -> Result<Self, MountError>
-    where
-        C: LiveComponent,
-        F: Fn() -> C + Send + Sync + 'static,
-    {
-        self.runtime.page(path, factory)?;
-        Ok(self)
-    }
-
-    pub fn runtime(&self) -> LivecellRuntime {
-        self.runtime.clone()
-    }
-}
-
-impl Default for LivecellPlugin {
-    fn default() -> Self {
-        Self::new()
-    }
+    #[cfg(feature = "upload-object-store")]
+    s3_uploads: bool,
 }
 
 impl Plugin for LivecellPlugin {
@@ -223,6 +159,10 @@ impl Plugin for LivecellPlugin {
             forward != SwitchMode::Off,
             section.recovery().mode != SwitchMode::Off,
         )?;
+        #[cfg(feature = "upload-object-store")]
+        if self.s3_uploads {
+            object_upload::install(ctx, &self.runtime)?;
+        }
         let runtime = ctx.provide(self.runtime.clone())?;
         // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此
         // 占位，forward 激活时填充。槽位为空时走纯本地路径。

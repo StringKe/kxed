@@ -1,0 +1,89 @@
+//! `LivecellPlugin` 的构造与链式配置；lifecycle 实现在 crate 根。
+
+use crate::{
+    Catalog, Layout, LiveComponent, LivecellLimits, LivecellPlugin, LivecellRuntime, MountError,
+    NotificationRenderer, TopicAuthorizer, UploadHandler,
+};
+
+const DEFAULT_ENDPOINT: &str = "/_livecell";
+
+impl LivecellPlugin {
+    pub fn new() -> Self {
+        Self::with_runtime(LivecellRuntime::default())
+    }
+
+    pub fn with_config(config: LivecellLimits) -> Result<Self, String> {
+        Ok(Self::with_runtime(LivecellRuntime::try_new(config)?))
+    }
+
+    fn with_runtime(runtime: LivecellRuntime) -> Self {
+        Self {
+            endpoint: DEFAULT_ENDPOINT.to_string(),
+            runtime,
+            layout: Layout::new(),
+            catalog: None,
+            #[cfg(feature = "upload-object-store")]
+            s3_uploads: false,
+        }
+    }
+
+    /// 文案目录。build 期与 `livecell.i18n.*` 一起装入 runtime，`supported` 的每一项都要在目录里。
+    pub fn catalog(mut self, catalog: Catalog) -> Self {
+        self.catalog = Some(catalog);
+        self
+    }
+
+    /// 按 `livecell.uploads.s3.*` 建 `ObjectStoreUploads` 作为 UploadHandler，并放进 AppState
+    /// 供业务读取与签名下载；配置缺 bucket 时 build 失败。
+    #[cfg(feature = "upload-object-store")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "upload-object-store")))]
+    pub fn s3_uploads(mut self) -> Self {
+        self.s3_uploads = true;
+        self
+    }
+
+    pub fn endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = endpoint.into();
+        self.layout = self.layout.endpoint(self.endpoint.clone());
+        self
+    }
+
+    pub fn layout(mut self, layout: Layout) -> Self {
+        self.layout = layout.endpoint(self.endpoint.clone());
+        self
+    }
+
+    pub fn notification_renderer(self, renderer: NotificationRenderer) -> Self {
+        self.runtime.notification_renderer(renderer);
+        self
+    }
+
+    pub fn topic_authorizer(self, authorizer: TopicAuthorizer) -> Self {
+        self.runtime.topic_authorizer(authorizer);
+        self
+    }
+
+    pub fn upload_handler(self, handler: UploadHandler) -> Self {
+        self.runtime.upload_handler(handler);
+        self
+    }
+
+    pub fn page<C, F>(self, path: impl Into<String>, factory: F) -> Result<Self, MountError>
+    where
+        C: LiveComponent,
+        F: Fn() -> C + Send + Sync + 'static,
+    {
+        self.runtime.page(path, factory)?;
+        Ok(self)
+    }
+
+    pub fn runtime(&self) -> LivecellRuntime {
+        self.runtime.clone()
+    }
+}
+
+impl Default for LivecellPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}

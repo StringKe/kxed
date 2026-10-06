@@ -116,6 +116,11 @@ pub struct LivecellSection {
     /// Livecell 路由（页面、端点与 Fly 账户页）自带的 CSP；全站 CSP 不覆盖它。
     #[serde(default = "required_csp")]
     content_security_policy: String,
+    /// `livecell.uploads.s3` 归 `S3UploadSettings` 校验，这里只接住整棵子树；
+    /// 未编译 `upload-object-store` 时没有这个字段，写了这组键就启动失败。
+    #[cfg(feature = "upload-object-store")]
+    #[serde(default, rename = "uploads")]
+    _uploads: serde_json::Value,
 }
 
 fn required_csp() -> String {
@@ -131,6 +136,8 @@ impl Default for LivecellSection {
             session_cookie: SessionCookieSettings::default(),
             i18n: I18nSettings::default(),
             content_security_policy: required_csp(),
+            #[cfg(feature = "upload-object-store")]
+            _uploads: serde_json::Value::Null,
         }
     }
 }
