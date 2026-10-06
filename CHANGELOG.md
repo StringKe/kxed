@@ -250,6 +250,15 @@
 - benchmark：S24 Fly Resource 表格事件面，测排序、翻页、筛选的服务端每事件耗时与回执字节。
 - xtask：`cargo xtask bench-compare <基线.json> <本次.json> [--tolerance <x>]` 离线比较两份基线记录，逐项输出比值与判定，有回退时非零退出；判定由 `kxed-bench-compare` 与 `kxed_bench::baseline::compare_files` 完成，与运行时的 `KXED_BENCH_BASELINE` 比较相同。
 - xtask：gate 第一步 `msrv` 核对 `rust-version`、`rust-toolchain.toml` 与 PATH 上 rustc 的版本一致。
+- xtask：启动时把子进程的工具链固定到 `rust-toolchain.toml` 的 channel（设置 `RUSTUP_TOOLCHAIN`、把 `$CARGO_HOME/bin` 的 rustup proxy 前置到 PATH、清掉 `RUSTC` 与 `RUSTDOC`），`cargo xtask` alias 带 `--ignore-rust-version`，mise 等工具换了 rustc 的 shell 里 `gate --only msrv` 也通过。
+- xtask：`cargo xtask verify-all` 依次运行 gate、release、测试服务启动、真实库轮次、fuzz 与可靠性场景，不在首个失败处停止，结果写进 `docs/verification/<日期>-<rev8>-verify-all.md` 并登记到索引；有 FAIL 或 UNKNOWN 时非零退出，工作区不干净时拒跑（`--allow-dirty` 放行），用 `target/verify-all.lock` 防止并发。
+- xtask：`cargo xtask perf-smoke` 用 release 构建跑 `kxed-gates --single-process` 与 S1、S3、S5、S7、S10、S15（N=1，2s，3 次），按同轮「对照实现 / kxed」比值对照上限，输出 `PERF_SMOKE PASS|FAIL`；release 末尾新增 `perf-smoke` 步。
+- xtask：`cargo xtask doctor [--for gate|release|fuzz|services]` 核对前置工具与 smoke 端口，被占用的端口报出占用进程；gate 与 release 开跑前按计划内步骤做同一检查。
+- xtask：`cargo xtask config-check <package> [--env <environment>]` 构建后以 `KXED_CONFIG_CHECK=1` 运行目标 binary，退出码原样透传。
+- xtask：`KXED_SMOKE_PORT_BASE` 把三个 smoke 的端口整体挪到 base 起的连续区段（每个进程 HTTP=base、TCP=+1、UDP=+2、cluster=+3、gossip=+4）。
+- xtask：gate 在 `code-shape` 之后新增 `manifest-check`：根 `[workspace.dependencies]` 登记的依赖与内部 path 依赖，成员必须写 `workspace = true`。
+- xtask：`cargo xtask readme-consumer --without-patches` 生成不含 `[patch.crates-io]` 的工程并要求 `cargo check` 以 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 失败。
+- xtask：`services rounds` 新增 `task-sql-clock`、`task-sql-blackhole`（PostgreSQL、MySQL）、`session-sql`（三种 SQL 后端）与 `upload-s3`（`--s3 rustfs`）；根 compose 新增 `postgres-faketime`、`mysql-faketime` 辅助镜像（在 `compose.tools.yaml`）与 `storage` profile 的 RustFS，`services env` 输出 `KXED_TEST_PG_FAKETIME_IMAGE`、`KXED_TEST_MYSQL_FAKETIME_IMAGE`、`KXED_SESSION_TEST_DATABASE_URL` 与 `--s3 rustfs` 时的 `KXED_TEST_S3_*`。
 - 示例：`examples/resident-sql` 把 Resident 状态存在 SQL 里，用激活 fence 做条件写。
 - 示例：`examples/result-dispatch` 与 `examples/search`。
 - workspace lints：`unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，各 crate 继承。
@@ -282,6 +291,9 @@
 
 ### 变更
 
+- advisory 门禁对根锁、fuzz 锁与 third_party 合成锁的 `cargo audit` 都带 `--deny warnings`，unmaintained、unsound 与 yanked 也判 FAIL。
+- xtask：`compose-secrets` 转调 `deploy/compose/prepare-secrets.sh`；compose、k8s 与 EC2 部署合同改为校验具名监听键、`trusted_proxy.policy` 与 `fabric.allow_process_local`，拒绝退役的 `KXED__RESOURCES__MODE`；task-cluster-smoke 与 rooms 驱动承认 `cache,session,rate_limit`。
+- nextest 的 trybuild 用例上限由 10 个 60s 周期改为 3 个。
 - full-backend 镜像的 Dockerfile 以固定 digest 的 `# syntax=docker/dockerfile:1.27` 开头，target、Cargo registry 与 git 用 `sharing=locked` 的 BuildKit cache mount，产物经 `/out` 复制进运行层。
 - fly-tenant 示例删除自写的 `SessionBackend`，改用 `SqlSessionStore` 与 `SessionPlugin::sql`；迁移去掉 `fly_sessions` 表，名称改为 `m20261005_000001_orders`。
 - 没有 Redis 的 compose split 与 ec2 background 在 `fabric.allow_process_local` 中承认 `rate_limit`；会话、cache 与限流的进程内告警改为指引设置 `redis.url`。
