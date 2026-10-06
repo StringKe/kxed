@@ -2,7 +2,8 @@
 
 use super::{counters, Access};
 use crate::panel::Panel;
-use crate::resource::tests::support::Notes;
+use crate::resource::tests::{call, message, support::Notes};
+use crate::ACTION_SAVE;
 use kxed_livecell_sdui::{I18nError, LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -70,6 +71,27 @@ async fn resource_pages_render_built_in_texts_in_the_negotiated_locale() {
     let html = english.html.__rendered();
     assert!(html.contains(">Create<"), "{html}");
     assert!(html.contains(">Cancel<"), "{html}");
+}
+
+#[tokio::test]
+async fn validation_errors_follow_the_locale_negotiated_at_mount() {
+    let (runtime, viewer) = localized_notes();
+    for (locale, expected) in [(zh(), "不能为空"), (Locale::en(), "is required")] {
+        let create = runtime
+            .mount_localized("/admin/notes/create", None, viewer.clone(), None, locale)
+            .await
+            .unwrap();
+        let save = vec![call(ACTION_SAVE, Vec::new())];
+        let rejected = runtime
+            .handle(
+                message(&create, "save", create.revision, vec![], save),
+                &viewer,
+            )
+            .await
+            .unwrap();
+        let effects = serde_json::to_string(&rejected.effects).unwrap();
+        assert!(effects.contains(expected), "{effects}");
+    }
 }
 
 #[tokio::test]

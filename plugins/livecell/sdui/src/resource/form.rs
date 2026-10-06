@@ -5,7 +5,7 @@
 use crate::actions::{Button, Link};
 use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
 use crate::{
-    ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, RenderContext,
+    ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, Locale, RenderContext,
     RenderOperation, SchemaRender, ToHtml,
 };
 use kxed_livecell::store::FieldView;
@@ -92,8 +92,20 @@ impl FormState {
         dehydrator: &Dehydrator,
         context: &mut EventContext<'_>,
     ) -> Option<Value> {
+        self.submit_localized(validator, dehydrator, context, &Locale::en())
+    }
+
+    /// 同 `submit`，校验失败文案按 mount 时协商出的 `locale` 取内置文案。
+    pub fn submit_localized(
+        &self,
+        validator: &Validator,
+        dehydrator: &Dehydrator,
+        context: &mut EventContext<'_>,
+        locale: &Locale,
+    ) -> Option<Value> {
         let state = self.current(context.fields());
-        let errors = validator.run_as(&state, context.viewer(), RenderOperation::Event);
+        let errors =
+            validator.run_localized(&state, context.viewer(), RenderOperation::Event, locale);
         let valid = errors.is_empty();
         for (field, messages) in errors {
             let path = self

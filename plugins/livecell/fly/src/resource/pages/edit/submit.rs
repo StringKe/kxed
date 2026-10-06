@@ -12,7 +12,12 @@ impl<R: ResourceContract> EditPage<R> {
         let Some(id) = self.id.clone() else {
             return;
         };
-        let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
+        let validator = R::validator();
+        let dehydrator = R::dehydrator();
+        let submitted = self
+            .form
+            .submit_localized(&validator, &dehydrator, context, &self.locale);
+        let Some(data) = submitted else {
             return;
         };
         let outcome = self.resource.update(context.viewer(), &id, &data).await;

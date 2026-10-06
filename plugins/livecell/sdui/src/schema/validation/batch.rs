@@ -4,7 +4,7 @@
 use crate::schema::derived::{covers, FieldSet};
 use crate::schema::field::AsField;
 use crate::schema::{ClosureCtx, Field, IntoSchema};
-use crate::{EventContext, RenderOperation, Viewer};
+use crate::{EventContext, Locale, RenderContext, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -65,8 +65,20 @@ impl Validator {
         viewer: &Viewer,
         operation: RenderOperation,
     ) -> BTreeMap<String, Vec<String>> {
+        self.run_localized(state, viewer, operation, &Locale::en())
+    }
+
+    /// 失败文案按 `locale` 取内置文案。事件上下文不带语言，组件在 mount 时记下 locale 再传进来。
+    pub fn run_localized(
+        &self,
+        state: &Value,
+        viewer: &Viewer,
+        operation: RenderOperation,
+        locale: &Locale,
+    ) -> BTreeMap<String, Vec<String>> {
         let empty = BTreeMap::new();
-        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false);
+        let ctx = ClosureCtx::for_render(&empty, state, viewer, operation, false)
+            .localized(RenderContext::new("", 0).with_locale(locale, None));
         self.collect(&ctx)
     }
 

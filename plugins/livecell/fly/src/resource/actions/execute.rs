@@ -73,7 +73,8 @@ impl ActionState {
         };
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
-        let Some(data) = form.submit(&validator, &dehydrator, context) else {
+        let Some(data) = form.submit_localized(&validator, &dehydrator, context, &self.locale)
+        else {
             return Ok(false);
         };
         if let Err(error) = resource

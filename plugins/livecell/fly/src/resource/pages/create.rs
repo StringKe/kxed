@@ -115,7 +115,12 @@ impl<R: ResourceContract> CreatePage<R> {
     }
 
     async fn save(&mut self, context: &mut EventContext<'_>) {
-        let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
+        let validator = R::validator();
+        let dehydrator = R::dehydrator();
+        let submitted = self
+            .form
+            .submit_localized(&validator, &dehydrator, context, &self.locale);
+        let Some(data) = submitted else {
             return;
         };
         let outcome = self.resource.create(context.viewer(), &data).await;
