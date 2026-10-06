@@ -164,20 +164,21 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 与 `target/all-features` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。
+下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 与 `target/all-features` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的约 0.5 秒取自下文对它的说明，`manifest-check` 只读一次 `cargo metadata`，与之同一量级。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
-| `msrv` | 1s 以内 | `examples-and-guides` | 102s（`examples` 25s，`guide-check` 102s） |
-| `fmt` | 2s | `browser-check` | 1s |
-| `xtask-test` | 6s | `browser-test` | 1s |
-| `code-shape` | 1s 以内 | `browser-bundle` | 1s 以内 |
+| `msrv` | 1s 以内 | `doctest` | 9s |
+| `fmt` | 2s | `examples-and-guides` | 102s（`examples` 25s，`guide-check` 102s） |
+| `xtask-test` | 6s | `browser-check` | 1s |
+| `code-shape` | 1s 以内 | `browser-test` | 1s |
+| `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
 | `docs-check` | 1s 以内 | `browser-assets-clean` | 1s 以内 |
 | `advisory` | 5s | `smoke-build` | 62s |
-| `clippy` | 20s | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
-| `test-build` | 44s | `browser-regression` | 14s |
-| `test` | 56-64s | 合计 | 约 6 分钟 |
-| `doctest` | 9s | | |
+| `fuzz-check` | 约 0.5s | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
+| `clippy` | 20s | `browser-regression` | 14s |
+| `test-build` | 44s | 合计 | 约 6 分钟 |
+| `test` | 56-64s | | |
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
 
@@ -195,7 +196,7 @@ cargo audit --deny warnings --file <target>/advisory/third-party.lock
 
 ### Fuzz
 
-`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），当前有 21 个 target，不进日常 gate：
+`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），全部 target 由 `cargo xtask fuzz list` 列出，不进日常 gate：
 
 ```bash
 cargo xtask fuzz list
@@ -281,8 +282,8 @@ cargo xtask verify-all
 |---|---|
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke |
-| `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs`（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
-| `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑 |
+| `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
+| `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑 |
 | `fuzz` | `cargo xtask fuzz run`，每个 target `--fuzz-seconds` 秒 |
 | `reliability` | `cargo xtask reliability` |
 
@@ -353,7 +354,7 @@ cargo xtask services rounds --list
 
 先 `docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime`。`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`，`db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检，缺失时一次列出全部缺失项和构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
 
-`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 只能用 `--only` 选择。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
+`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
 
 | 轮次 | 后端 | 命令 |
 |---|---|---|
@@ -374,9 +375,9 @@ cargo xtask services rounds --list
 | `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
 | `upload-s3` | rustfs | 先启动 `storage` profile 的 `rustfs` 并运行 `rustfs-init`，再 `cargo test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored`；需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY` |
 | `cache` | redis、valkey | 在 `task-kv` 的专用实例上运行 `cargo test --locked -p kxed-plugin-cache --features redis --test redis -- --include-ignored --test-threads=1`，变量 `KXED_TEST_CACHE_REDIS_URL`；每个用例用自己的 `cache.redis.prefix` |
-| `redis-cluster` | 只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
-| `redis-sentinel` | 只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
-| `search-engines` | 只能 `--only` 选择，需要 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
+| `redis-cluster` | 手工只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
+| `redis-sentinel` | 手工只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
+| `search-engines` | 手工只能 `--only` 选择，需要先启动 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
 | benchmark 本机诊断 | `services env --bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
 
 `task-sql` 的基础筛选另外排除 `server_clock::` 与 `faults::blackhole_release::` 两组，它们只在各自的轮次运行。`task-sql` 用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction` 四组用例；行锁、会话上限、连接池、并发建索引等用例标为 ignored，只在这一轮由 `--run-ignored all` 运行，gate 里计为 ignored。变量缺失时这些用例直接失败，不打印 SKIP 后通过。

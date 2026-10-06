@@ -5,6 +5,15 @@ use crate::{fuzz, gate, reliability};
 use std::process::Command;
 use std::time::Instant;
 
+/// `compose.yaml` 的 `search` profile，search-engines 轮次连接全部五个引擎。
+const SEARCH_ENGINES: [&str; 5] = [
+    "meili",
+    "typesense",
+    "clickhouse",
+    "elasticsearch",
+    "opensearch",
+];
+
 /// 阶段内部失败不打断后续阶段；阶段整体没能开始时记一条 FAIL，说明原因与复现命令。
 pub(super) fn run(phase: Phase, options: &Options) -> Vec<StepRecord> {
     let started = Instant::now();
@@ -33,11 +42,26 @@ pub(super) fn targets(options: &Options) -> Vec<Target> {
     targets
 }
 
-/// 轮次用到的辅助镜像先构建，再启动所选后端的共享服务；一次性的建库与建桶容器随后运行。
-/// task-kv 与拓扑轮次自己重建专用容器，这里不启动。
 pub(super) fn services_up(options: &Options) -> Vec<StepRecord> {
-    let mut profiles = vec!["--profile", "storage"];
+    services_up_commands(options)
+        .into_iter()
+        .map(|(name, args)| {
+            let mut command = Command::new("docker");
+            command.current_dir(support::workspace_root()).args(&args);
+            let replay = support::command_display(&command);
+            let started = Instant::now();
+            let outcome = support::run(&mut command).map(|()| Evidence::Pass);
+            StepRecord::from_outcome(name, replay, started.elapsed().as_secs_f64(), &outcome)
+        })
+        .collect()
+}
+
+/// 轮次用到的辅助镜像先构建，再启动所选后端与 search-engines 轮次的共享服务；一次性的建库与建桶容器随后运行。
+/// task-kv 与拓扑轮次自己重建专用容器，这里不启动。
+pub(super) fn services_up_commands(options: &Options) -> Vec<(&'static str, Vec<String>)> {
+    let mut profiles = vec!["--profile", "storage", "--profile", "search"];
     let mut services = vec!["pg", "mysql", "redis", "rustfs"];
+    services.extend(SEARCH_ENGINES);
     let tidb = options.sql.contains(&Sql::Tidb);
     if tidb {
         profiles.extend(["--profile", "tidb"]);
@@ -72,16 +96,6 @@ pub(super) fn services_up(options: &Options) -> Vec<StepRecord> {
         ));
     }
     commands
-        .into_iter()
-        .map(|(name, args)| {
-            let mut command = Command::new("docker");
-            command.current_dir(support::workspace_root()).args(&args);
-            let replay = support::command_display(&command);
-            let started = Instant::now();
-            let outcome = support::run(&mut command).map(|()| Evidence::Pass);
-            StepRecord::from_outcome(name, replay, started.elapsed().as_secs_f64(), &outcome)
-        })
-        .collect()
 }
 
 fn compose(profiles: &[&str], action: &[&str], services: &[&str]) -> Vec<String> {

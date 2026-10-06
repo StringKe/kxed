@@ -39,7 +39,7 @@ impl Target {
     }
 }
 
-/// `by_flag` 为 false 的轮次需要额外的 compose profile，只能用 `--only` 显式选择。
+/// `by_flag` 为 false 的轮次需要额外的 compose profile，手工只能用 `--only` 选择；verify-all 的轮次阶段总是跑它们。
 pub(super) struct Spec {
     pub(super) name: &'static str,
     targets: &'static [Target],
@@ -207,7 +207,7 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// verify-all 的轮次阶段：给定的每个后端都跑一遍它参与的轮次，逐轮记录而不在首个失败处停止。
+/// verify-all 的轮次阶段：给定的每个后端都跑一遍它参与的轮次，另跑拓扑与检索引擎轮次，逐轮记录而不在首个失败处停止。
 /// `.env` 没有对象存储密钥时 S3 轮次记为 UNKNOWN，其余轮次照常运行。
 pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<StepRecord>> {
     let mut flagged = targets.to_vec();
@@ -227,14 +227,26 @@ pub(crate) fn run_recorded(targets: &[Target]) -> Result<Vec<StepRecord>> {
         }
         flagged.retain(|target| !matches!(target, Target::S3(_)));
     }
+    let mut records = execute(&recorded_plan(flagged)?)?;
+    records.extend(missing);
+    Ok(records)
+}
+
+/// 按后端选中的轮次之后，追加只能 `--only` 选择的轮次；它们不读 SQL 变量，各在第一个后端上跑一次。
+pub(super) fn recorded_plan(flagged: Vec<Target>) -> Result<Vec<(&'static Spec, Target)>> {
     let selection = Selection {
         flagged,
         only: None,
         list: false,
     };
-    let mut records = execute(&selection.plan()?)?;
-    records.extend(missing);
-    Ok(records)
+    let mut plan = selection.plan()?;
+    plan.extend(
+        ROUNDS
+            .iter()
+            .filter(|spec| !spec.by_flag)
+            .map(|spec| (spec, spec.targets[0])),
+    );
+    Ok(plan)
 }
 
 fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {

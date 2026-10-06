@@ -116,6 +116,26 @@ fn backends_and_fuzz_time_default_to_the_full_matrix_and_accept_comma_lists() {
 }
 
 #[test]
+fn services_up_starts_the_search_engines_and_adds_tidb_only_when_chosen() {
+    let up = |args: &[&str]| {
+        phases::services_up_commands(&parse(args).unwrap())
+            .into_iter()
+            .find(|(name, _)| *name == "services")
+            .unwrap()
+            .1
+            .join(" ")
+    };
+    let full = up(&[]);
+    assert!(full.contains("--profile search"), "{full}");
+    for service in ["opensearch", "meili", "tidb"] {
+        assert!(full.contains(service), "{full}");
+    }
+    let narrowed = up(&["--sql", "pg"]);
+    assert!(narrowed.contains("elasticsearch"), "{narrowed}");
+    assert!(!narrowed.contains("tidb"), "{narrowed}");
+}
+
+#[test]
 fn a_dirty_tree_is_refused_unless_allowed() {
     require_clean("", false).unwrap();
     let error = require_clean(" M Cargo.toml\n", false)
