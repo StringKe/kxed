@@ -30,6 +30,9 @@ resolver = "2"
 [package.metadata.kxed] # kxed patch
 upstream = "chitchat"
 
+# kxed patch: 作为 path 依赖时自成 workspace 根，不被检出目录上层的 Cargo.toml 认领。
+[workspace]
+
 [features]
 testsuite = ["tracing-subscriber"]
 

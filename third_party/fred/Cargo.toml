@@ -48,6 +48,9 @@ repository = "https://github.com/aembke/fred.rs"
 [package.metadata.kxed] # kxed patch
 upstream = "fred"
 
+# kxed patch: 作为 path 依赖时自成 workspace 根，不被检出目录上层的 Cargo.toml 认领。
+[workspace]
+
 [package.metadata.docs.rs]
 features = [
     "i-all",
