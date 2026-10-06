@@ -27,6 +27,42 @@ toolchain_channel="$(rg --no-filename --only-matching --replace '$1' '^channel =
 require_match "^FROM rust:${toolchain_channel//./\\.}-bookworm@sha256:" examples/full-backend/Dockerfile
 echo "PASS: the image carries OCI labels and builds with the pinned Rust toolchain $toolchain_channel"
 
+dockerfile=examples/full-backend/Dockerfile
+if ! IFS= read -r first_line <"$dockerfile" || [[ "$first_line" != "# syntax=docker/dockerfile:"*@sha256:* ]]; then
+  echo "FAIL: $dockerfile must start with a digest-pinned # syntax=docker/dockerfile directive" >&2
+  exit 1
+fi
+for cache in /src/target /usr/local/cargo/registry /usr/local/cargo/git; do
+  require_match "--mount=type=cache,target=${cache},sharing=locked" "$dockerfile"
+done
+if rg -n '^COPY --from=' "$dockerfile" | rg -v -- '--from=builder /out/'; then
+  echo "FAIL: the runtime stage must copy build outputs only from /out, the cache-mounted target is not in the builder image" >&2
+  exit 1
+fi
+echo "PASS: the image build uses BuildKit cache mounts and copies only installed outputs"
+
+# 公网绑定且 trusted_proxy 未声明时进程拒绝启动；每个 kxed 容器都写明按对端还是按转发头计限流 key。
+policy_key=KXED__SECURITY__TRUSTED_PROXY__POLICY
+while IFS= read -r manifest; do
+  services="$(rg -c 'image: \$\{KXED_IMAGE' "$manifest" || true)"
+  policies="$(rg -c "^\s+$policy_key: (peer|forwarded_headers)$" "$manifest" || true)"
+  if [[ "${services:-0}" != "${policies:-0}" ]]; then
+    echo "FAIL: $manifest must set $policy_key on each of its ${services:-0} kxed services" >&2
+    exit 1
+  fi
+done < <(rg --files deploy/compose -g 'compose.yaml')
+while IFS= read -r manifest; do
+  if ! rg -U -q "name: $policy_key\n\s+value: (peer|forwarded_headers)\n" "$manifest"; then
+    echo "FAIL: $manifest must set $policy_key explicitly" >&2
+    exit 1
+  fi
+done < <(rg --files deploy/k8s -g '*deployment.yaml')
+if rg -n 'SERVER__(TCP|UDP)__BIND|RESOURCES__MODE|resources\.toml|ALLOW_PROCESS_LOCAL_IN_CLUSTER|PER_PROCESS_IN_CLUSTER' deploy tests/deploy -g '!*.md' -g '!static-manifests.sh'; then
+  echo "FAIL: deployment assets use retired keys; use server.<tcp|udp>.listeners.main.bind and fabric.allow_process_local" >&2
+  exit 1
+fi
+echo "PASS: every kxed workload declares its trusted proxy policy and no retired configuration key remains"
+
 require_match '^secure = true$' examples/full-backend/config/environments/production/session.toml
 echo "PASS: the production config marks the session cookie Secure"
 

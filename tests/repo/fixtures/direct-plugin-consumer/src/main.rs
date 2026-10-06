@@ -1,5 +1,5 @@
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginResult, PluginDeclaration,  PluginManager, PluginRun,
+    LifecyclePhase, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun,
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
@@ -56,7 +56,6 @@ impl Plugin for ConsumerPlugin {
         ctx.provide(ConsumerState { cache })?;
         Ok(())
     }
-    
 }
 
 #[tokio::main]
@@ -69,7 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;
     // 没有 Fabric 的 assembly 就是 N=1，官方 plugin 的进程内 store 据此判定自己不是降级语义。
-    manager.provide(ProcessTopology::default())?;
+    manager.provide(ProcessTopology::single_process())?;
     manager.register(CachePlugin::new())?;
     manager.register(ConsumerPlugin)?;
     manager.boot().await?;
