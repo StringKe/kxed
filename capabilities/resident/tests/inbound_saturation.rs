@@ -96,7 +96,7 @@ impl MailboxHandler for Routes {
                     Ok(dispatch_call(service, envelope.payload).await)
                 }
                 (KIND_RESIDENT_RELEASE, Some(service)) => {
-                    Ok(dispatch_release(service, envelope.payload).await)
+                    Ok(dispatch_release(service, envelope.source, envelope.payload).await)
                 }
                 _ => Err(AskHandlerError::Handler(Bytes::new())),
             }

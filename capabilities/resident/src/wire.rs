@@ -58,8 +58,8 @@ pub enum ResidentCallReply {
     ReplyUndeliverable,
 }
 
-/// `KIND_RESIDENT_RELEASE`（ask）的请求帧；不携带请求方身份——接收侧的判
-/// 定只依赖自己的视图与停机状态，见 `service/inbound/release.rs::accept_release`。
+/// `KIND_RESIDENT_RELEASE`（ask）的请求帧；请求方身份取 Fabric 会话认证的 NodeId，
+/// 不进帧，见 `service/inbound/release.rs::accept_release`。
 #[doc(hidden)]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentReleaseFrame {

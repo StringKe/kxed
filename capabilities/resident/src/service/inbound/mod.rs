@@ -13,6 +13,7 @@ use crate::wire::{
 };
 use crate::{Resident, ResidentFuture, ResidentId};
 use bytes::Bytes;
+use kxed_fabric::NodeId;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,6 +50,7 @@ pub trait ErasedResident: Send + Sync {
         &self,
         service: Arc<ResidentService>,
         id: ResidentId,
+        source: Option<NodeId>,
     ) -> ResidentFuture<'static, Bytes>;
 }
 
@@ -76,8 +78,9 @@ impl<R: Resident> ErasedResident for TypedResident<R> {
         &self,
         service: Arc<ResidentService>,
         id: ResidentId,
+        source: Option<NodeId>,
     ) -> ResidentFuture<'static, Bytes> {
-        Box::pin(async move { encode_release(&accept_release::<R>(&service, id).await) })
+        Box::pin(async move { encode_release(&accept_release::<R>(&service, id, source).await) })
     }
 }
 
@@ -108,17 +111,21 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
     }
 }
 
-/// `KIND_RESIDENT_RELEASE` 的 owner 侧入口。请求解不开时不知道对方问的是哪个实体，
-/// 证明不了本机没有它的 slot，回 `Busy` 让接管方按未清除重试，而不是放行冷激活。
+/// `KIND_RESIDENT_RELEASE` 的 owner 侧入口，`source` 是 Fabric 会话认证的请求方。请求解不开时不知道
+/// 对方问的是哪个实体，证明不了本机没有它的 slot，回 `Busy` 让接管方按未清除重试，而不是放行冷激活。
 #[doc(hidden)]
-pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> Bytes {
+pub async fn dispatch_release(
+    service: Arc<ResidentService>,
+    source: Option<NodeId>,
+    payload: Bytes,
+) -> Bytes {
     let fence = service.fence().high_water();
     let Ok(frame) = wire::decode_bounded::<ResidentReleaseFrame>(&payload) else {
         let undecided = ResidentReleaseReply::new(ResidentReleaseOutcome::Busy, fence);
         return encode_release(&undecided);
     };
     match crate::declaration::lookup(frame.kind) {
-        Some(entry) => entry.erased.release(service, frame.id).await,
+        Some(entry) => entry.erased.release(service, frame.id, source).await,
         None => encode_release(&absent(fence)),
     }
 }

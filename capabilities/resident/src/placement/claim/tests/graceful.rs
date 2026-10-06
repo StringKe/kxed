@@ -70,7 +70,7 @@ impl MailboxHandler for Routes {
         Box::pin(async move {
             match (envelope.kind, service) {
                 (KIND_RESIDENT_RELEASE, Some(service)) => {
-                    Ok(dispatch_release(service, envelope.payload).await)
+                    Ok(dispatch_release(service, envelope.source, envelope.payload).await)
                 }
                 (KIND_RESIDENT_CALL, Some(service)) => {
                     Ok(dispatch_call(service, envelope.payload).await)

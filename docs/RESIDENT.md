@@ -343,14 +343,15 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 4. 全部前任清除后，再等到与步骤 1 相同的 `ready_at()` 锚点之后满一个接管跨度，即 max(进程就绪时刻, 最近一次开始持有租约的时刻) 起算，租约失效后重新续约会重置起点（覆盖启动前就已离开、本进程从未见过的前任）；且 `(视图 epoch, 租约代次)` 未变，才把该 key 标记为该代次下的 `Cleared`。任一维度变化则本轮结果作废（`stale`），超过一个接管跨度未完成则放弃（`timeout`）；下一次调用重新发起。等待期间每次醒来都重算锚点，因此中途发生的租约失效会立刻把等待延长而不是提前放行。
 5. `Cleared` 只对同一 `(epoch, 租约代次)` 有效且只放行一次。
 
-前任收到 release 请求时只依赖自己的视图，没有 slot 不等于不是 owner：
+前任收到 release 请求时按自己的视图判定，请求方取 Fabric 会话认证的 `NodeId`；没有 slot 不等于不是 owner：
 
 | 前任状态 | 应答 |
 |---|---|
 | 运行中，没有 slot，复核视图后仍判定自己是 `Local` owner | `Retained`（未冷激活但仍应持有归属） |
 | 运行中，没有 slot，视图已不认为自己是 owner（`Foreign`、`Degraded`、`LeaseExpired`、`Bootstrapping`），复核之后再查一次仍没有 slot | `Absent`。首次查表与复核之间按旧视图插入的 slot 由第二次查表发现，复核之后的插入必须通过对同一份或更新视图的归属校验 |
 | 运行中，有 slot，复核视图后仍是 owner | `Retained` |
-| 运行中，有 slot，已不是 owner | 触发 `Relocated` 停用，`release_timeout` 内完成回 `Released`，未完成回 `Busy` |
+| 运行中，有 slot，视图判定的 owner（`Foreign(owner)`）正是请求方 | 触发 `Relocated` 停用，`release_timeout` 内完成回 `Released`，未完成回 `Busy` |
+| 运行中，有 slot，视图判定的 owner 是其他节点，或视图处于 `Degraded`、`LeaseExpired`、`Bootstrapping`，或缺少请求方身份 | `Retained`。持有组 PSK 的非接任者不能停用实体；视图滞后时接任者按退避重试，前任租约到期后 teardown 离表，之后改回 `Absent` |
 | `begin_drain` 之后、`drain` 之前，有 slot | 已激活实体仍在服务，照常按视图回 `Retained` |
 | `begin_drain` 之后，没有 slot | 直接回 `Absent`，不再看视图：watch loop 已停、视图冻结在「自己是 owner」，而 `route()` 在分片写锁内复核的准入标志只会由真变假，本机不会再冷激活 |
 | `drain` 之后，slot 正在以 `Shutdown` 停用 | 等它在 `release_timeout` 内离表后回 `Released`，未完成回 `Busy` |

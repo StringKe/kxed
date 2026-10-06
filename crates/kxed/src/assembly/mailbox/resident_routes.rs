@@ -66,8 +66,9 @@ fn register_release(
     let service = service.clone();
     router.register_ask(KIND_RESIDENT_RELEASE, owner, move |envelope| {
         let service = service.clone();
-        Box::pin(
-            async move { Ok(kxed_resident::dispatch_release(service, envelope.payload).await) },
-        )
+        Box::pin(async move {
+            let reply = kxed_resident::dispatch_release(service, envelope.source, envelope.payload);
+            Ok(reply.await)
+        })
     })
 }

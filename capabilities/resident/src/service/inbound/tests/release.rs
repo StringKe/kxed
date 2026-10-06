@@ -1,8 +1,38 @@
 //! `accept_release` 的四种结局（docs/RESIDENT.md 第 6 节）：没有 slot 且本机视图也不再判自己
-//! 是 owner 才是 `Absent`，仍自认 owner 一律 `Retained`。
+//! 是 owner 才是 `Absent`，仍自认 owner 或请求方不是视图判定的接任者一律 `Retained`。
 
 use super::*;
 use crate::table::ResidentKey;
+
+/// 用例里视图让出时的接任者，与 `publish_single(local, NodeId(2))` 一致。
+const TAKER: Option<NodeId> = Some(NodeId(2));
+
+/// 持有组 PSK 的任意成员都能发 release；只有本机视图判定的接任者能停掉活跃实体。
+#[tokio::test]
+async fn a_release_from_a_node_other_than_the_taker_keeps_the_entity_active() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(200)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    placement.publish_single(local, NodeId(2));
+
+    for forged in [Some(NodeId(3)), Some(local), None] {
+        let reply = accept_release::<Fast>(&service, id.clone(), forged).await;
+        assert_eq!(reply.outcome, ResidentReleaseOutcome::Retained);
+        assert_eq!(service.active(), 1);
+    }
+    assert_eq!(service.metrics_snapshot().release_retained, 3);
+
+    let reply = accept_release::<Fast>(&service, id, TAKER).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
+    assert_eq!(service.active(), 0);
+}
 
 #[tokio::test]
 async fn accept_release_reports_absent_without_a_local_slot() {
@@ -14,7 +44,7 @@ async fn accept_release_reports_absent_without_a_local_slot() {
     let service = Arc::new(service);
     let id = ResidentId::new("room-1").unwrap();
     assert_eq!(
-        accept_release::<Fast>(&service, id).await.outcome,
+        accept_release::<Fast>(&service, id, TAKER).await.outcome,
         ResidentReleaseOutcome::Absent
     );
 }
@@ -33,7 +63,7 @@ async fn accept_release_retains_when_the_local_view_still_says_owner() {
     service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
 
     assert_eq!(
-        accept_release::<Fast>(&service, id).await.outcome,
+        accept_release::<Fast>(&service, id, TAKER).await.outcome,
         ResidentReleaseOutcome::Retained
     );
 }
@@ -55,7 +85,7 @@ async fn accept_release_reports_released_once_deactivation_completes_in_time() {
     // 视图切换：本机不再是 owner。
     placement.publish_single(local, other);
     assert_eq!(
-        accept_release::<Fast>(&service, id).await.outcome,
+        accept_release::<Fast>(&service, id, TAKER).await.outcome,
         ResidentReleaseOutcome::Released
     );
 }
@@ -80,7 +110,9 @@ async fn accept_release_reports_busy_when_deactivation_does_not_finish_in_time()
 
     placement.publish_single(local, other);
     assert_eq!(
-        accept_release::<SlowDeactivate>(&service, id).await.outcome,
+        accept_release::<SlowDeactivate>(&service, id, TAKER)
+            .await
+            .outcome,
         ResidentReleaseOutcome::Busy
     );
 }
@@ -101,7 +133,7 @@ async fn release_replies_carry_the_local_fence_high_water() {
     assert!(issued > 0);
 
     placement.publish_single(local, NodeId(2));
-    let reply = accept_release::<Fast>(&service, id).await;
+    let reply = accept_release::<Fast>(&service, id, TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
     assert_eq!(reply.fence, issued);
 }
@@ -119,7 +151,8 @@ async fn accept_release_refuses_when_the_local_view_still_owns_a_cold_key() {
     let service = Arc::new(service);
     placement.publish_single(local, local);
 
-    let reply = accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap()).await;
+    let reply =
+        accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap(), TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Retained);
     // 复核是纯查询：它绝不能顺手把这个 key 冷激活起来。
     assert_eq!(service.active(), 0);
@@ -150,7 +183,7 @@ async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_old
         placement.publish_single(local, NodeId(2));
     });
 
-    let reply = accept_release::<Fast>(&service, id.clone()).await;
+    let reply = accept_release::<Fast>(&service, id.clone(), TAKER).await;
     let key = ResidentKey {
         kind: Fast::KEY,
         id: id.clone(),
@@ -181,7 +214,7 @@ async fn an_undecodable_release_request_is_not_reported_as_cleared() {
         .unwrap();
     placement.publish_single(local, NodeId(2));
 
-    let bytes = dispatch_release(service.clone(), Bytes::new()).await;
+    let bytes = dispatch_release(service.clone(), TAKER, Bytes::new()).await;
     let reply: ResidentReleaseReply = wire::decode_bounded(&bytes).unwrap();
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Busy);
     assert_eq!(reply.fence, service.fence().high_water());
@@ -198,7 +231,8 @@ async fn accept_release_still_reports_absent_when_the_key_belongs_elsewhere() {
     let service = Arc::new(service);
     placement.publish_single(local, NodeId(2));
 
-    let reply = accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap()).await;
+    let reply =
+        accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap(), TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
     assert_eq!(service.metrics_snapshot().release_absent, 1);
 }
@@ -218,7 +252,7 @@ async fn a_draining_owner_reports_absent_for_a_cold_key_its_view_still_owns() {
     service.begin_drain();
 
     let id = ResidentId::new("room-cold").unwrap();
-    let reply = accept_release::<Fast>(&service, id.clone()).await;
+    let reply = accept_release::<Fast>(&service, id.clone(), TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
     assert_eq!(reply.fence, service.fence().high_water());
     assert!(service.route::<Fast>(&id, 0).is_err());
@@ -240,7 +274,7 @@ async fn an_owner_between_begin_drain_and_drain_still_retains_an_active_slot() {
     service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
     service.begin_drain();
 
-    let reply = accept_release::<Fast>(&service, id).await;
+    let reply = accept_release::<Fast>(&service, id, TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Retained);
     assert_eq!(service.active(), 1);
 }
@@ -262,7 +296,7 @@ async fn a_closed_owner_releases_its_slot_despite_a_frozen_view() {
     let issued = service.fence().high_water();
     service.drain();
 
-    let reply = accept_release::<Fast>(&service, id).await;
+    let reply = accept_release::<Fast>(&service, id, TAKER).await;
     assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
     assert_eq!(reply.fence, issued);
     assert_eq!(service.active(), 0);
