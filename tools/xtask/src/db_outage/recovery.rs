@@ -1,10 +1,12 @@
-use super::client::{task_id, Client};
+use super::client::{task_id, Client, Probe};
 use super::outage::PROBE_MS;
 use super::run::{Run, Task, POLL};
 use anyhow::{anyhow, bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 const READS_AFTER_RECOVERY: usize = 20;
+/// 共享限流与存储的 503 带 `Retry-After: 1`；负载下连续几次 503 仍属暂时不可用。
+const TRANSIENT: Duration = Duration::from_secs(5);
 const REREADS: usize = 10;
 const REREAD_INTERVAL: Duration = Duration::from_millis(50);
 
@@ -133,9 +135,12 @@ impl Run<'_> {
 }
 
 fn verify(client: &Client, port: u16, task: &Task) -> Result<()> {
-    let body = client
-        .result(port, &task.id)
-        .map_err(|error| reread(client, port, task, error))?;
+    let probe = read_result(client, port, &task.id);
+    if probe.status != Some(200) {
+        let error = anyhow!("result of {} on {port}: {}", task.id, probe.describe());
+        return Err(reread(client, port, task, error));
+    }
+    let body = probe.body;
     ensure!(
         body["outcome"] == "succeeded" && body["value"].as_u64() == Some(task.millis),
         "task {} ({}ms) on {port}: {body}",
@@ -145,12 +150,24 @@ fn verify(client: &Client, port: u16, task: &Task) -> Result<()> {
     Ok(())
 }
 
+/// 503 是 Task 存储或共享限流暂时不可用的合同应答（带 Retry-After），客户端按它重试；读不到记录或结果不符才是丢失。
+fn read_result(client: &Client, port: u16, id: &str) -> Probe {
+    let started = Instant::now();
+    loop {
+        let probe = client.result(port, id);
+        if probe.status != Some(503) || started.elapsed() >= TRANSIENT {
+            return probe;
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
 /// 读失败本身仍判失败；同端口连续重读区分瞬时与持续丢失，并附上该进程的结果读取与存储指标。
 fn reread(client: &Client, port: u16, task: &Task, error: anyhow::Error) -> anyhow::Error {
     let status = client.status(port, &task.id);
     let recovered = (1..=REREADS).find(|_| {
         std::thread::sleep(REREAD_INTERVAL);
-        client.result(port, &task.id).is_ok()
+        client.result(port, &task.id).status == Some(200)
     });
     let rereads = match recovered {
         Some(attempt) => format!("readable again on re-read {attempt} after the first failure"),

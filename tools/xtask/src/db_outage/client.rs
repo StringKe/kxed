@@ -167,14 +167,8 @@ impl Client {
         probe.body["status"].as_str().map(str::to_owned)
     }
 
-    pub fn result(&self, port: u16, id: &str) -> Result<Value> {
-        let probe = self.probe(port, "GET", &format!("/tasks/{id}/result")).0;
-        ensure!(
-            probe.status == Some(200),
-            "result of {id} on {port}: {}",
-            probe.describe()
-        );
-        Ok(probe.body)
+    pub fn result(&self, port: u16, id: &str) -> Probe {
+        self.probe(port, "GET", &format!("/tasks/{id}/result")).0
     }
 
     pub fn started(&self, port: u16) -> Result<f64> {
