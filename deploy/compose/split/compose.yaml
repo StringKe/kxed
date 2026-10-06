@@ -26,8 +26,10 @@ services:
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
-      KXED__SERVER__TCP__BIND: 0.0.0.0:9443
-      KXED__SERVER__UDP__BIND: 0.0.0.0:9444
+      # 客户端直连本进程，限流按连接对端计 key，客户端自带的转发头不可信。
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
+      KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:9443
+      KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "false"
       KXED__TASKS__SCHEDULING__ENABLED: "false"
       # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个 preset 把
@@ -47,9 +49,9 @@ services:
       KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
       # 被替换 session 的 drain 上界只约束运行期，不参与关停。
       KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
-      # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-      # 这个 preset 只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
-      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session
+      # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 没有 Redis，只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
     secrets:
       - source: fabric_config
@@ -109,6 +111,7 @@ services:
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "false"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
@@ -128,9 +131,9 @@ services:
       KXED__FABRIC__SESSION__RETIRE_DEADLINE: 3s
       # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
       KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY: "4"
-      # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-      # 这个 preset 只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
-      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session
+      # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 没有 Redis，只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
     secrets:
       - source: fabric_config

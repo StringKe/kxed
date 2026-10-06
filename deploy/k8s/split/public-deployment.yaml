@@ -135,7 +135,7 @@ spec:
             - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE
               value: 3s
             # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-            # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须切到 resources.mode=external 的 Redis session。
+            # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须在 kxed-resources 里配置 redis.url。
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
               value: cache
             # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
@@ -148,9 +148,12 @@ spec:
             # Ingress、Gateway 与 LoadBalancer 的 SNAT 让大量客户端共用少数来源地址，按来源计的连接上限放到与总上限相同。
             - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
               value: "4096"
-            - name: KXED__SERVER__TCP__BIND
+            # 基础层只经 ClusterIP 直连，限流按连接对端计 key；ingress 与 gateway-api overlay 改为 forwarded_headers。
+            - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+              value: peer
+            - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
               value: 0.0.0.0:9443
-            - name: KXED__SERVER__UDP__BIND
+            - name: KXED__SERVER__UDP__LISTENERS__MAIN__BIND
               value: 0.0.0.0:9444
           ports:
             - name: http

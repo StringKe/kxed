@@ -29,8 +29,8 @@ services:
       KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
       # 全部 WS 与业务 TCP 连接都从 NGINX 容器的同一个地址进来，按来源计的连接上限放到与总上限相同。
       KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE: "4096"
-      KXED__SERVER__TCP__BIND: 0.0.0.0:19443
-      KXED__SERVER__UDP__BIND: 0.0.0.0:19444
+      KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:19443
+      KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:19444
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
@@ -38,8 +38,6 @@ services:
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
     secrets:
-      - source: resources_config
-        target: /etc/kxed/environments/production/resources.toml
       - source: database_config
         target: /etc/kxed/environments/production/database.toml
       - source: tasks_config
@@ -200,8 +198,6 @@ secrets:
     file: ./secrets/session.toml
   access_config:
     file: ./secrets/access.toml
-  resources_config:
-    file: ./secrets/resources.toml
 
 volumes:
   postgres:

@@ -1,0 +1,21 @@
+# 公网 HTTP 只经 Ingress 或 Gateway 进入时，限流 key 取代理追加在 X-Forwarded-For 最右侧的客户端地址；
+# 按连接对端计 key 会把全部客户端算成代理 Pod 的少数地址。不对外服务 HTTP 的 background 不受影响。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component in (app,public)
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: selected-by-target
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+                    value: forwarded_headers

@@ -196,8 +196,9 @@ runtime_check_config_layer() {
   if [[ "$runtime_split" -ne 0 ]]; then
     deployment=kxed-public
   fi
+  # ingress 与 gateway-api overlay 按转发头取限流 key，绕过代理的 Pod 内请求要自带来源地址。
   headers="$(runtime_kube -n kxed exec "deployment/$deployment" -- \
-    curl --fail --silent --output /dev/null --dump-header - "http://127.0.0.1:8080/plugins")"
+    curl --fail --silent --header 'X-Forwarded-For: 127.0.0.1' --output /dev/null --dump-header - "http://127.0.0.1:8080/plugins")"
   if ! grep -qi '^set-cookie: kxed_full_backend=' <<<"$headers"; then
     echo "FAIL: Deployment/$deployment did not load the image config base layer session cookie name" >&2
     printf '%s\n' "$headers" | grep -i '^set-cookie:' | sed 's/=.*/=<redacted>/' >&2 || true

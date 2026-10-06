@@ -184,7 +184,6 @@ start_split_public() {
     --env KXED__FABRIC__GOSSIP__ADVERTISE=127.0.0.1:7901 \
     --env KXED__FABRIC__SEEDS= \
     --env KXED__FABRIC__PLACEMENT__EXPECTED_NODES=1 \
-    --env KXED__RESOURCES__MODE=local \
     --read-only \
     --volume /var/lib/kxed \
     --volume "$config_dir:/etc/kxed/config:ro" \

@@ -4,6 +4,8 @@ namespace: kxed
 resources:
   - ../../split
   - ../resources
+components:
+  - ../../forwarded-headers
 patches:
   - target:
       kind: Service

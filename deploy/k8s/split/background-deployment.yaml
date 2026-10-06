@@ -145,6 +145,8 @@ spec:
             # 公开连接关闭后 8080 只剩运维 endpoint，与 9090 共用运维并发槽；只绑 loopback，运维面只经受限的 9090 进入。
             - name: KXED__SERVER__HTTP__BIND
               value: 127.0.0.1:8080
+            - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+              value: peer
             - name: KXED__TASKS__CONCURRENCY
               value: "256"
           ports:

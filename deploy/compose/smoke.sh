@@ -57,25 +57,25 @@ if ! compose "${up_args[@]}"; then
 fi
 
 app_service=app
-resource_mode=local
+cache_backend=process_local
 redis_status=not_configured
 if [[ "$topology" == "split" ]]; then
   app_service=public
 elif [[ "$topology" == "full-stack" ]]; then
-  resource_mode=external
+  cache_backend=shared
   redis_status=ready
 fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/resources.toml /etc/kxed/environments/production/access.toml; do
+    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/access.toml; do
       test -r "$file"
     done
 SCRIPT
 fi
 
 compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
-  "$resource_mode" "$redis_status" <<'SCRIPT'
+  "$cache_backend" "$redis_status" <<'SCRIPT'
     cookie=/tmp/kxed-plugin-cookie
     # 代理拓扑的限流只按转发头取 key，绕过代理的直连请求要自带来源地址。
     first="$(curl --fail --silent --header 'X-Forwarded-For: 127.0.0.1' --cookie-jar "$cookie" http://127.0.0.1:8080/plugins)"
@@ -84,7 +84,7 @@ compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
     grep -Fq "kxed_full_backend" "$cookie"
     printf "%s\n" "$first" | grep -Fq "\"visits\":1"
     printf "%s\n" "$second" | grep -Fq "\"visits\":2"
-    printf "%s\n" "$second" | grep -Fq "\"mode\":\"$1\""
+    printf "%s\n" "$second" | grep -Fq "\"backend\":\"$1\""
     printf "%s\n" "$second" | grep -Fq "\"cache\":\"ready\""
     printf "%s\n" "$second" | grep -Fq "\"database\":\"ready\""
     printf "%s\n" "$second" | grep -Fq "\"redis\":\"$2\""

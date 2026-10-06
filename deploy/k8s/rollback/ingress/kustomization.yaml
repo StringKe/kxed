@@ -4,6 +4,8 @@ namespace: kxed
 resources:
   - ../app
   - ../../ingress/resources
+components:
+  - ../../forwarded-headers
 patches:
   - target:
       kind: Service
