@@ -24,10 +24,16 @@ fn redis_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::redis::RedisPlugin::new());
 }
 
-#[cfg(feature = "session-memory")]
+#[cfg(feature = "session")]
 #[test]
 fn memory_session_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::session::SessionPlugin::new());
+}
+
+#[cfg(feature = "templates")]
+#[test]
+fn templates_are_constructible_through_the_facade() {
+    let _app = kxed::App::new().plugin(kxed::plugins::templates::TemplatesPlugin::new());
 }
 
 #[cfg(feature = "session-redis")]

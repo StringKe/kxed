@@ -25,17 +25,19 @@ task-mysql = ["kxed-task/storage-mysql"]
 task-redis = ["kxed-task/storage-redis"]
 task-redis-rustls = ["task-redis", "kxed-task/storage-redis-rustls"]
 auth = ["dep:kxed-plugin-auth", "kxed-plugin-livecell?/auth"]
-auth-session = ["auth", "dep:kxed-plugin-session", "kxed-plugin-auth/session"]
+auth-session = ["auth", "session", "kxed-plugin-auth/session"]
 auth-sqlite = ["auth", "kxed-plugin-auth/storage-sqlite"]
 auth-postgres = ["auth", "kxed-plugin-auth/storage-postgres"]
 auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
 authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
 cache-redis = ["cache", "redis", "kxed-plugin-cache/redis"]
+cluster-backends = ["redis", "task-redis", "kxed-plugin-session?/redis", "kxed-plugin-cache?/redis", "kxed-plugin-security?/redis"]
 livecell = ["dep:kxed-plugin-livecell"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
-livecell-fly = ["livecell-sdui", "auth-session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly"]
+livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly"]
 livecell-fly-seaorm = ["livecell-fly", "kxed-livecell-fly/seaorm"]
+livecell-object-store = ["livecell", "kxed-plugin-livecell/upload-object-store"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
@@ -44,8 +46,11 @@ redis-replicas = ["redis", "kxed-plugin-redis/replicas"]
 redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
 security = ["dep:kxed-plugin-security", "kxed-plugin-livecell?/security"]
 security-redis = ["security", "redis", "kxed-plugin-security/redis"]
-session-memory = ["dep:kxed-plugin-session"]
-session-redis = ["redis", "dep:kxed-plugin-session", "kxed-plugin-session/redis"]
+session = ["dep:kxed-plugin-session"]
+session-redis = ["session", "redis", "kxed-plugin-session/redis"]
+session-sqlite = ["session", "kxed-plugin-session/storage-sqlite"]
+session-postgres = ["session", "kxed-plugin-session/storage-postgres"]
+session-mysql = ["session", "kxed-plugin-session/storage-mysql"]
 seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres"]
 seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql"]
 seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
@@ -59,6 +64,8 @@ search-clickhouse = ["search", "kxed-plugin-search/clickhouse"]
 search-lake = ["search", "kxed-plugin-search/lake"]
 search-meilisearch = ["search", "kxed-plugin-search/meilisearch"]
 search-typesense = ["search", "kxed-plugin-search/typesense"]
+templates = ["dep:kxed-plugin-templates"]
+templates-autoreload = ["templates", "kxed-plugin-templates/autoreload"]
 
 [dependencies]
 arc-swap = "1"
@@ -84,6 +91,7 @@ kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", opt
 kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }
 kxed-plugin-search = { version = "0.1.0", path = "../../plugins/search", optional = true }
 kxed-plugin-session = { version = "0.1.0", path = "../../plugins/session", optional = true, default-features = false }
+kxed-plugin-templates = { version = "0.1.0", path = "../../plugins/templates", optional = true }
 futures-util = "0.3"
 http-body = "1"
 humantime-serde = "1"

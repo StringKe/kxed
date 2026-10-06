@@ -42,8 +42,8 @@ pub mod authz {
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache {
     pub use kxed_plugin_cache::{
-        Cache, CacheCapability, CacheConfig, CacheError, CacheKey, CacheLocality, CachePlugin,
-        CacheRedisConfig, CacheScope, CacheUsage, CacheValue, MAX_KEY_BYTES,
+        Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey, CacheLocality,
+        CachePlugin, CacheRedisConfig, CacheScope, CacheUsage, CacheValue, MAX_KEY_BYTES,
     };
 }
 
@@ -60,20 +60,21 @@ pub mod livecell {
         elements, html, idle_metrics, install_viewer_profile_source, mesh, runtime_metrics, script,
         store, style, AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError,
         AssetOverrideReport, AssetPublishReport, AssetSettings, AssetSource, Assets,
-        AuthorizeReason, ClientKind, ClientMessage, CommandError, ComponentCall, ComponentEvent,
-        ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage,
-        Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings, HeadTag, Html,
-        InboxFuture, Layout, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt,
-        LivecellFanout, LivecellForward, LivecellInbound, LivecellLimits, LivecellPlugin,
-        LivecellRuntime, LivecellSection, LivecellStats, LocalAddressing, MountContext, MountError,
-        MountReason, MountedPage, NotificationRecord, NotificationRenderer, PageAddressing,
-        PageChrome, QueryContext, RecoverySettings, RenderContext, RenderOperation, RuntimeError,
-        Script, ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style, SwitchMode,
+        AuthorizeReason, Catalog, ClientKind, ClientMessage, CommandError, ComponentCall,
+        ComponentEvent, ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome,
+        ConnectedPage, Dispatch, Document, DocumentError, Effect, EventContext, ForwardSettings,
+        HeadTag, Html, I18nError, I18nSettings, InboxFuture, Layout, LiveComponent, LiveError,
+        LiveErrorKind, LiveResult, LiveResultExt, LivecellFanout, LivecellForward, LivecellInbound,
+        LivecellLimits, LivecellPlugin, LivecellRuntime, LivecellSection, LivecellStats,
+        LocalAddressing, Locale, LocaleInputs, MessageArg, MountContext, MountError, MountReason,
+        MountedPage, NotificationRecord, NotificationRenderer, PageAddressing, PageChrome,
+        QueryContext, RecoverySettings, RenderContext, RenderOperation, RuntimeError, Script,
+        ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style, SwitchMode, Text,
         TopicAuthorizer, TrustedProxyMode, UploadCredentials, UploadHandler, UploadLocality,
         UploadRequest, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
         ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
         FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
-        FIELD_TOGGLE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
+        FIELD_TOGGLE, LOCALE_COOKIE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
         THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
@@ -81,6 +82,9 @@ pub mod livecell {
     pub use kxed_plugin_livecell::{
         FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
     };
+    #[cfg(feature = "livecell-object-store")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
+    pub use kxed_plugin_livecell::{ObjectStoreUploads, S3UploadSettings};
 }
 
 #[cfg(feature = "redis")]
@@ -141,39 +145,48 @@ pub mod search {
 #[cfg_attr(docsrs, doc(cfg(feature = "security")))]
 pub mod security {
     pub use kxed_plugin_security::{
-        CorsConfig, CsrfConfig, RateLimitConfig, RouteRateLimitConfig, SecurityCapability,
-        SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin, SecurityReject,
-        TrustedProxyConfig, TrustedProxyPolicy,
+        CorsConfig, CsrfConfig, RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig,
+        SecurityCapability, SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin,
+        SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
     };
 }
 
-#[cfg(any(
-    feature = "session-memory",
-    feature = "session-redis",
-    feature = "auth-session"
-))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(any(
-        feature = "session-memory",
-        feature = "session-redis",
-        feature = "auth-session"
-    )))
-)]
+#[cfg(feature = "session")]
+#[cfg_attr(docsrs, doc(cfg(feature = "session")))]
 pub mod session {
-    #[cfg(feature = "session-memory")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "session-memory")))]
-    pub use kxed_plugin_session::MokaStore;
     #[cfg(feature = "session-redis")]
     #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
     pub use kxed_plugin_session::RedisStore;
+    #[cfg(any(
+        feature = "session-sqlite",
+        feature = "session-postgres",
+        feature = "session-mysql"
+    ))]
+    #[cfg_attr(
+        docsrs,
+        doc(cfg(any(
+            feature = "session-sqlite",
+            feature = "session-postgres",
+            feature = "session-mysql"
+        )))
+    )]
+    pub use kxed_plugin_session::SqlSessionStore;
     pub use kxed_plugin_session::{
         async_trait, clear_authenticated, cycle_id_keep_old, is_authenticated, mark_authenticated,
-        tower_sessions, CookieProtection, Expiry, LoadedRecord, SameSiteConfig, Session,
-        SessionAnonymousConfig, SessionBackend, SessionCapability, SessionClass, SessionConfig,
-        SessionCookieConfig, SessionExpiry, SessionMemoryConfig, SessionMetrics, SessionPlugin,
-        SessionRecords, SessionStore, SessionStoreHandle, SessionStoreLocality, SessionStoreScope,
-        StoredRecord, AUTHENTICATED_KEY,
+        tower_sessions, CookieProtection, Expiry, LoadedRecord, MokaStore, SameSiteConfig, Session,
+        SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
+        SessionClass, SessionConfig, SessionCookieConfig, SessionExpiry, SessionMemoryConfig,
+        SessionMetrics, SessionPlugin, SessionRecords, SessionStore, SessionStoreHandle,
+        SessionStoreLocality, SessionStoreScope, StoredRecord, AUTHENTICATED_KEY,
+    };
+}
+
+#[cfg(feature = "templates")]
+#[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
+pub mod templates {
+    pub use kxed_plugin_templates::{
+        minijinja, AppCtxTemplates, Templates, TemplatesCapability, TemplatesConfig,
+        TemplatesPlugin,
     };
 }
 

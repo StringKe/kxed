@@ -57,7 +57,7 @@ path = "src/bin/compare/main.rs"
 bytes = "1"
 futures-util = "0.3"
 fred = { version = "10.1.0", default-features = false, features = ["i-scripts"] }
-kxed = { path = "../crates/kxed", features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session-memory", "task-postgres", "task-mysql", "task-redis"] }
+kxed = { path = "../crates/kxed", features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
 kxed-fabric = { path = "../crates/fabric", features = ["testing"] }
 kxed-presence = { path = "../capabilities/presence" }
 moka = { version = "0.12.16", features = ["future"] }

@@ -59,18 +59,10 @@ impl Runtime {
         );
     }
 
-    #[cfg(not(any(
-        feature = "session-memory",
-        feature = "session-redis",
-        feature = "auth-session"
-    )))]
+    #[cfg(not(feature = "session"))]
     fn render_session_metrics(&self, _output: &mut String) {}
 
-    #[cfg(any(
-        feature = "session-memory",
-        feature = "session-redis",
-        feature = "auth-session"
-    ))]
+    #[cfg(feature = "session")]
     fn render_session_metrics(&self, output: &mut String) {
         use crate::plugins::session::{SessionMetrics, SessionStoreScope};
         output.push_str(

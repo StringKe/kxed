@@ -2583,6 +2583,7 @@ dependencies = [
  "kxed-plugin-search",
  "kxed-plugin-security",
  "kxed-plugin-session",
+ "kxed-plugin-templates",
  "kxed-presence",
  "kxed-resident",
  "kxed-task",

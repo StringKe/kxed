@@ -5,7 +5,7 @@ mod app_slot;
 #[cfg(all(
     feature = "authz",
     feature = "auth-session",
-    feature = "session-memory",
+    feature = "session",
     feature = "testing"
 ))]
 mod auth_outage;
@@ -26,7 +26,7 @@ mod event_lifecycle_boundary;
 mod event_payload_boundary;
 #[cfg(all(feature = "security", feature = "testing"))]
 mod exposure_policy;
-#[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
+#[cfg(all(feature = "livecell-fly", feature = "session"))]
 mod fly_accounts;
 mod handler_setup_panic;
 #[cfg(all(feature = "http2", feature = "tls"))]
@@ -57,11 +57,7 @@ mod livecell_fanout;
 mod livecell_forward;
 #[cfg(feature = "livecell")]
 mod livecell_forward_ws;
-#[cfg(all(
-    feature = "livecell",
-    feature = "auth-session",
-    feature = "session-memory"
-))]
+#[cfg(all(feature = "livecell", feature = "auth-session", feature = "session"))]
 mod livecell_guards;
 #[cfg(feature = "livecell")]
 mod livecell_large_response;
@@ -87,17 +83,17 @@ mod official_plugins;
 mod operations_isolation;
 #[cfg(feature = "otel")]
 mod otel_export;
-#[cfg(all(feature = "authz", feature = "security", feature = "session-memory"))]
+#[cfg(all(feature = "authz", feature = "security", feature = "session"))]
 mod plugin_metrics;
 mod plugin_registry;
 mod presence_plugin;
-#[cfg(all(feature = "cache", feature = "session-memory"))]
+#[cfg(all(feature = "cache", feature = "session"))]
 mod process_topology;
 mod protocol_error_levels;
 mod protocol_plugin_state;
 mod readiness_reasons;
 mod runtime_surface;
-#[cfg(all(feature = "auth-session", feature = "session-memory"))]
+#[cfg(all(feature = "auth-session", feature = "session"))]
 mod session_handler_deadline;
 #[cfg(feature = "static-files")]
 mod static_files_mounts;
