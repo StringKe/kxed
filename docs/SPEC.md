@@ -237,7 +237,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | Facade feature | Plugin | Config namespace | 当前能力 |
 |---|---|---|---|
 | `security` | `SecurityPlugin` | `security` | tower-http body limit、CORS、WebSocket Origin 校验、无状态 CSRF、安全 header、敏感 header 标记和 tower-governor 有界 rate limit（全局一档加按路径前缀分档）；可信转发 header 合计最多 2048 bytes |
-| `session-memory` | `SessionPlugin::new()` | `session` | Tower Sessions memory store、expiry、cookie flags、signed/private protection |
+| `session` | `SessionPlugin::new()` | `session` | Tower Sessions memory store、expiry、cookie flags、signed/private protection |
 | `session-redis` | `SessionPlugin::redis()` | `session` | 依赖 `RedisCapability`，复用 Fred pool 作为 Tower Sessions Redis store |
 | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | `AuthPlugin` | `auth` | 服务端可撤销 token 与 session、可选 JWT、`RequestContext` identity、有界 Argon2；存储与撤销见 [认证合同](AUTH.md) |
 | `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，按 guard 索引的 domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |

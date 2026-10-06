@@ -13,7 +13,7 @@
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security-redis` 把限流计数放进 Redis 全集群共用 |
-| [kxed-plugin-session](session/README.md) | `session-memory`、`session-redis` | Tower Sessions 与 cookie |
+| [kxed-plugin-session](session/README.md) | `session`、`session-redis` | Tower Sessions 与 cookie |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell` | 页面 HTTP/WebSocket、身份、mesh 和资产路由 |
 
 `authz` 隐含 `auth`，`session-redis`、`security-redis` 与 `cache-redis` 隐含 `redis`，`cache-redis` 另隐含 `cache`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。

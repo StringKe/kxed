@@ -361,7 +361,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | 目录 | facade feature | facade module | 主要实现 |
 |---|---|---|---|
 | `plugins/security` | `security` | `kxed::plugins::security` | tower-http、tower-governor |
-| `plugins/session` | `session-memory`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
+| `plugins/session` | `session`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
 | `plugins/auth` | `auth` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |

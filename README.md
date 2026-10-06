@@ -81,7 +81,7 @@ cargo run --locked -p kxed-example-hello
 
 ```toml
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "auth", "authz", "session-memory", "livecell-fly"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "auth", "authz", "session", "livecell-fly"] }
 ```
 
 ## 多进程与数据
