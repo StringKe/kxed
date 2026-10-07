@@ -36,7 +36,7 @@ pub(super) fn probe_hosts(
     targets: &[Arc<Target>],
     binary_dir: &Path,
     shared_dir: Option<&Path>,
-) -> Result<HostProfile, String> {
+) -> Result<Vec<(String, HostProfile)>, String> {
     let mut check = format!("test -d {}", quote(&text(binary_dir)?));
     if let Some(shared) = shared_dir {
         check.push_str(&format!(" && test -d {}", quote(&text(shared)?)));
@@ -57,7 +57,17 @@ pub(super) fn probe_hosts(
             .map_err(|error| format!("{}: {error}", target.destination))?;
         profiles.push((target.destination.clone(), profile));
     }
-    require_uniform(&profiles)
+    Ok(profiles)
+}
+
+/// 前 `measured` 个实例位承载被测进程，必须同画像；之后的 late 实例位（如 `kxed-orchestrator` 的 O4/O4b 进程）
+/// 不参与倍率与绝对吞吐，画像单独返回供运行配置报告。`None` 表示全部主机都是被测实例位。
+pub(super) fn split_profiles(
+    mut profiles: Vec<(String, HostProfile)>,
+    measured: Option<usize>,
+) -> Result<(HostProfile, Vec<(String, HostProfile)>), String> {
+    let late = profiles.split_off(measured.unwrap_or(profiles.len()).min(profiles.len()));
+    Ok((require_uniform(&profiles)?, late))
 }
 
 impl SshConfig {
@@ -188,7 +198,7 @@ pub(super) fn compare_digest(
 
 #[cfg(test)]
 mod tests {
-    use super::{compare_digest, local_digest, parse_profile, require_uniform};
+    use super::{compare_digest, local_digest, parse_profile, require_uniform, split_profiles};
 
     #[test]
     fn a_profile_needs_cpus_arch_and_product() {
@@ -220,6 +230,28 @@ mod tests {
         ];
         let error = require_uniform(&mixed).unwrap_err();
         assert!(error.contains("10.0.0.2 cpus=2"), "{error}");
+    }
+
+    #[test]
+    fn only_measured_slots_must_share_a_profile_and_late_slots_are_reported() {
+        let reference = parse_profile("1\naarch64\nc7gd.medium\n").unwrap();
+        let controller = parse_profile("8\naarch64\nc7gd.2xlarge\n").unwrap();
+        let hosts = |late: &crate::baseline::HostProfile| {
+            vec![
+                ("10.0.0.1".to_string(), reference.clone()),
+                ("10.0.0.2".to_string(), reference.clone()),
+                ("10.0.0.10".to_string(), late.clone()),
+            ]
+        };
+        let (measured, late) = split_profiles(hosts(&controller), Some(2)).unwrap();
+        assert_eq!(measured, reference);
+        assert_eq!(late, vec![("10.0.0.10".to_string(), controller.clone())]);
+        let (_, none_late) = split_profiles(hosts(&reference), Some(3)).unwrap();
+        assert!(none_late.is_empty());
+        let error = split_profiles(hosts(&controller), None).unwrap_err();
+        assert!(error.contains("10.0.0.10 cpus=8"), "{error}");
+        let error = split_profiles(hosts(&controller), Some(3)).unwrap_err();
+        assert!(error.contains("10.0.0.10 cpus=8"), "{error}");
     }
 
     #[test]

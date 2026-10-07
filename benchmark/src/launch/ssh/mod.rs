@@ -42,6 +42,7 @@ pub(super) struct SshConfig {
     shared_dir: Option<PathBuf>,
     netfilter: bool,
     profile: HostProfile,
+    late_profiles: Vec<(String, HostProfile)>,
     /// 已核对过构建摘要的（实例序号, binary 名）。
     verified: Mutex<HashSet<(usize, OsString)>>,
 }
@@ -52,7 +53,7 @@ pub(super) struct Target {
 }
 
 impl SshConfig {
-    pub(super) fn from_env() -> Result<Self, String> {
+    pub(super) fn from_env(measured: Option<usize>) -> Result<Self, String> {
         let user = optional("KXED_BENCH_SSH_USER")?;
         let targets = parse_hosts(&required("KXED_BENCH_SSH_HOSTS")?, user.as_deref())?;
         let binary_dir = absolute(
@@ -72,7 +73,8 @@ impl SshConfig {
             }
         };
         preflight::check_controller(&targets, &binary_dir)?;
-        let profile = preflight::probe_hosts(&targets, &binary_dir, shared_dir.as_deref())?;
+        let profiles = preflight::probe_hosts(&targets, &binary_dir, shared_dir.as_deref())?;
+        let (profile, late_profiles) = preflight::split_profiles(profiles, measured)?;
         Ok(Self {
             targets,
             user,
@@ -80,6 +82,7 @@ impl SshConfig {
             shared_dir,
             netfilter,
             profile,
+            late_profiles,
             verified: Mutex::default(),
         })
     }
@@ -148,6 +151,7 @@ impl SshConfig {
             "hosts": hosts, "user": self.user, "binary_dir": self.binary_dir,
             "shared_dir": self.shared_dir, "pid_namespace": "per host", "netfilter": self.netfilter,
             "hosts_profile": self.profile,
+            "late_hosts_profile": self.late_profiles.iter().map(|(host, profile)| json!({"host": host, "profile": profile})).collect::<Vec<_>>(),
         })
     }
 

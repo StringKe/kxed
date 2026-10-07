@@ -44,7 +44,7 @@ HTTP、网络与通道对照单独运行，不与其他性能命令并行：
 ./target/release/kxed-dispatch-orchestrator
 ```
 
-多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。ssh launcher 启动前逐台核对目录存在且硬件画像（`nproc`、`uname -m`、机型）一致，首次在某台机器上启动某个 binary 时核对其 SHA-256 与控制进程本地文件一致，不一致拒绝启动。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
+多机运行把同一构建的 binary 复制到每台机器的同一目录，控制进程从另一目录启动，并在每次运行前为各机器设置不重叠的 PID 起点。ssh launcher 启动前逐台核对目录存在且承载被测进程的实例位硬件画像（`nproc`、`uname -m`、机型）一致；`kxed-orchestrator` 的第 N+1 个实例位只放 late process，它的画像可以不同，单独写进 `ORCH_CONFIG` 的 `late_hosts_profile`。首次在某台机器上启动某个 binary 时，launcher 还核对其 SHA-256 与控制进程本地文件一致，不一致拒绝启动。变量与前提见 [实例放置](../docs/BENCH.md#38-实例放置与单实例基线)：
 
 ```bash
 export KXED_BENCH_LAUNCHER=ssh

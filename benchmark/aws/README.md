@@ -92,7 +92,7 @@
 | `run.sh single all <label>` | 每台测试机同时运行 `kxed-gates --single-process` | 3.1、3.2 的单实例指标，按 3.8 取 10 台均值、最小值与最大值 |
 | `run.sh single one <label> [args]` | 第 1 台测试机运行 `kxed-gates`，默认 `--single-process` | 同机 A/B 对照；`--channel-control` 等只需一台机器的对照 |
 | `run.sh multi <label> gates [args]` | `kxed-gates`，可加 `--http-control`、`--network-control` | 3.1 至 3.3 |
-| `run.sh multi <label> orch` | `kxed-orchestrator`，主机列表追加控制机 | 3.3、3.4 |
+| `run.sh multi <label> orch` | `kxed-orchestrator`，主机列表追加控制机作 late process 的实例位；画像预检只要求前 `KXED_N` 台同画像，控制机画像写进 `ORCH_CONFIG` 的 `late_hosts_profile` | 3.3、3.4 |
 | `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 与 R11 需要 `KXED_BENCH_SSH_NETFILTER=1`；launcher 对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，全部主机都装 `iptables-nft`，或运行时设 `KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13` 只列实际用到的三台） |
 | `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 诊断入口，不替代门禁 |

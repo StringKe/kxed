@@ -56,7 +56,17 @@ pub struct Launcher {
 }
 
 impl Launcher {
+    /// ssh 放置要求列出的全部主机同画像。
     pub fn from_env() -> Result<Self, String> {
+        Self::configure(None)
+    }
+
+    /// 只有实例位 `0..measured` 承载被测进程；ssh 放置下之后的 late 实例位可以是不同画像，画像单独写进 `settings()`。
+    pub fn from_env_measuring(measured: usize) -> Result<Self, String> {
+        Self::configure(Some(measured))
+    }
+
+    fn configure(measured: Option<usize>) -> Result<Self, String> {
         let mode = match std::env::var("KXED_BENCH_LAUNCHER").as_deref() {
             Err(std::env::VarError::NotPresent) | Ok("local") => {
                 if let Some(name) = docker::VARIABLES
@@ -82,7 +92,7 @@ impl Launcher {
                 Mode::Docker(Box::new(config), Arc::default())
             }
             Ok("ssh") => {
-                let config = SshConfig::from_env()?;
+                let config = SshConfig::from_env(measured)?;
                 let cleaned = config.remove_leftovers()?;
                 if cleaned > 0 {
                     eprintln!("LAUNCHER killed leftover benchmark processes on {cleaned} hosts");

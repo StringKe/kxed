@@ -208,7 +208,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 ### 3.4 多进程 Fabric 门禁
 
-`kxed-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。O4 的 late process 被 SIGKILL 并回收后，O4b 的新进程复用它的实例位，因此隔离放置需要 N+1 个实例位。
+`kxed-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。O4 的 late process 被 SIGKILL 并回收后，O4b 的新进程复用它的实例位，因此隔离放置需要 N+1 个实例位。ssh 放置的画像预检只要求实例位 0 至 N-1 同画像，late process 的实例位可以是不同机型（AWS 参考环境上是控制机），它的画像单独写进 `ORCH_CONFIG` 的 `late_hosts_profile`。
 
 | ID | 行为 | PASS 条件 |
 |---|---|---|

@@ -38,7 +38,7 @@ async fn run() -> Result<(), String> {
         return Err("KXED_N must be in 10..=31 so the late node remains within 32".into());
     }
     let node_bin = node_bin()?;
-    let launcher = Launcher::from_env()?;
+    let launcher = Launcher::from_env_measuring(count)?;
     let allowance = launcher.startup_allowance();
     let startup_limit = Duration::from_millis(2000) + allowance;
     let startup_limit_ms = startup_limit.as_millis();
