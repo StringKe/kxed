@@ -26,6 +26,7 @@ pub struct Stats {
     ok: AtomicU64,
     unavailable: AtomicU64,
     offline: AtomicU64,
+    unconfirmed: AtomicU64,
     slowest_ms: AtomicU64,
     unexpected: Mutex<Vec<String>>,
 }
@@ -35,6 +36,7 @@ pub struct Counts {
     pub ok: u64,
     pub unavailable: u64,
     pub offline: u64,
+    pub unconfirmed: u64,
     pub slowest_ms: u64,
 }
 
@@ -44,6 +46,7 @@ impl Stats {
             ok: self.ok.load(Ordering::Relaxed),
             unavailable: self.unavailable.load(Ordering::Relaxed),
             offline: self.offline.load(Ordering::Relaxed),
+            unconfirmed: self.unconfirmed.load(Ordering::Relaxed),
             slowest_ms: self.slowest_ms.swap(0, Ordering::Relaxed),
         }
     }
@@ -53,7 +56,8 @@ impl Stats {
     }
 
     /// 200 计成功；503、连接失败与提交确认未知的 504 是故障窗口内允许的「暂不可用」；push 到
-    /// 当前没有连接的 uid 按合同返回 404 `no_route`，计为离线；其余状态都是缺陷线索。
+    /// 当前没有连接的 uid 按合同返回 404 `no_route` 计为离线，候选被冻结时 504 `push_unconfirmed`
+    /// 计为确认未知（SPEC 的 `PushError::Unconfirmed`）；其余状态都是缺陷线索。
     fn record(
         &self,
         label: &str,
@@ -78,6 +82,10 @@ impl Stats {
             }
             Ok((404, body)) if label == "push" && is_no_route(&body) => {
                 self.offline.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+            Ok((504, body)) if label == "push" && has_code(&body, "push_unconfirmed") => {
+                self.unconfirmed.fetch_add(1, Ordering::Relaxed);
                 None
             }
             Ok((status, body)) => {
@@ -272,13 +280,31 @@ fn candidate(body: &[u8]) -> Option<String> {
 }
 
 pub(super) fn is_no_route(body: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(body)
-        .is_ok_and(|value| value["error"] == "no_route")
+    has_code(body, "no_route")
+}
+
+fn has_code(body: &[u8], code: &str) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|value| value["error"] == code)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::is_no_route;
+    use super::{is_no_route, Stats};
+    use std::time::Instant;
+
+    #[test]
+    fn an_unconfirmed_push_is_counted_apart_from_unexpected_responses() {
+        let stats = Stats::default();
+        let body = br#"{"error":"push_unconfirmed","message":"push was not confirmed and may have been delivered"}"#;
+        stats.record("push", 1, Instant::now(), Ok((504, body.to_vec())));
+        stats.record("audit", 1, Instant::now(), Ok((504, body.to_vec())));
+        assert_eq!(stats.counts().unconfirmed, 1);
+        assert_eq!(
+            stats.unexpected().len(),
+            1,
+            "only push may report push_unconfirmed"
+        );
+    }
 
     #[test]
     fn only_the_no_route_code_counts_as_offline() {

@@ -370,7 +370,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 基线与每次故障恢复后检查以下各项：
 
-- 负载只出现 200、503、连接失败与 Task 提交的 504 `commit_unknown`。push 目标当时没有连接时，按合同返回 404 `NoRoute`，计为离线。
+- 负载只出现 200、503、连接失败与 Task 提交的 504 `commit_unknown`。push 目标当时没有连接时，按合同返回 404 `NoRoute`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
 - Task 提交带唯一 `Idempotency-Key`，收到 504 的提交在收敛后按 C4 的同键对账判据处理，重提接纳的 Task 与其他接纳的 Task 一起检查。
 - 每个进程上新建 WebSocket，经另一进程 push 到它的 uid，30s 内送达。
 - 每个进程 TCP 与 UDP 回显正确。
@@ -641,7 +641,7 @@ perf-smoke 只发现较大的回退，宽松上限放过 30% 至 50% 以内的�
 | Fabric task 终局失败的进程退出 | 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 后注入一次 Fabric 自有 task 失败：进程不等信号自行停机，以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>` | `cargo xtask fabric-failure-smoke`、`cargo xtask gate --only test` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
-| 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504 与离线 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
+| 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask disk-full` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |

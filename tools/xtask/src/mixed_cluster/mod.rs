@@ -222,8 +222,8 @@ impl Run<'_> {
         );
         let (tasks, audit, push) = (load.tasks.counts(), load.audit.counts(), load.push.counts());
         println!(
-            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
-            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.slowest_ms, std::mem::take(&mut self.unknown),
+            "C6 N={count} {phase}: tasks ok={} unavailable={} slowest={}ms succeeded={} {tally}; audit ok={} unavailable={} slowest={}ms; push ok={} unavailable={} offline={} unconfirmed={} slowest={}ms; cron 6s={ticks}; rooms settled unknown={}",
+            tasks.ok, tasks.unavailable, tasks.slowest_ms, accepted.len(), audit.ok, audit.unavailable, audit.slowest_ms, push.ok, push.unavailable, push.offline, push.unconfirmed, push.slowest_ms, std::mem::take(&mut self.unknown),
         );
         Ok(())
     }
