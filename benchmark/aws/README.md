@@ -20,7 +20,7 @@
 | `KXED_BENCH_SSH_HOSTS` | `10.50.0.11` 至 `10.50.0.20` | 测试机内网 IP，逗号分隔；主机数同时决定 `orch` 的 `KXED_N`、PID 起点、ENA 采集与 NFS 挂载范围 |
 | `KXED_BENCH_SSH_USER` | `ec2-user` | |
 | `KXED_BENCH_SSH_BINARY_DIR` | `/data/kxed-bin` | 每台测试机与控制机上的实例 binary 目录 |
-| `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 在测试机上用 `iptables-restore` 注入分区（C7b），测试机需安装 `iptables-nft` 并允许免密 `sudo`，结束后卸载 |
+| `KXED_BENCH_SSH_NETFILTER` | 未设置 | 设为 `1` 时 Resident 的 R10 在测试机上用 `iptables-restore` 注入分区（C7b），测试机需安装 `iptables-nft` 并允许免密 `sudo`，结束后卸载。launcher 在启动前与释放时对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，带分区注入的运行要么全部主机都装 `iptables-nft`，要么把主机列表限定为实际用到的三台 |
 | `KXED_BENCH_SHARED_DIR` | `/data/kxed-shared` | 控制机导出、测试机以同一路径挂载的 NFS 目录 |
 | `KXED_N` | 主机数 | 只影响 `multi ... orch` |
 
@@ -93,7 +93,7 @@
 | `run.sh single one <label> [args]` | 第 1 台测试机运行 `kxed-gates`，默认 `--single-process` | 同机 A/B 对照；`--channel-control` 等只需一台机器的对照 |
 | `run.sh multi <label> gates [args]` | `kxed-gates`，可加 `--http-control`、`--network-control` | 3.1 至 3.3 |
 | `run.sh multi <label> orch` | `kxed-orchestrator`，主机列表追加控制机 | 3.3、3.4 |
-| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 需要 `KXED_BENCH_SSH_NETFILTER=1`） |
+| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`，`KXED_RESIDENT_READYZ=1` | 3.5（R10 与 R11 需要 `KXED_BENCH_SSH_NETFILTER=1`；launcher 对 `KXED_BENCH_SSH_HOSTS` 的全部主机执行 `sudo -n iptables-restore`，全部主机都装 `iptables-nft`，或运行时设 `KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13` 只列实际用到的三台） |
 | `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 诊断入口，不替代门禁 |
 | `run.sh multi <label> surfaces [args]` | `kxed-surfaces`，S12、S18 等所需连接串按 [benchmark README](../README.md) 另行设置；`all` 含只接受本机放置的 S20，ssh 放置下按编号列出 S20 以外的面 | 3.9 |
