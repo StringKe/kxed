@@ -277,11 +277,11 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 - B1 到 `dbc1ffc7` 为止都在 2.37M 以上，`6833a6ea` 及之后的 4 个版本为 2.30M 至 2.35M。下降约 2% 至 4%，发生在 `dbc1ffc7` 之后、`6833a6ea` 及之前的 80 个提交里，具体提交为 UNKNOWN。`6833a6ea` 之后各版本的差异在 3 次测量的范围内。
 - 这 80 个提交里，B1 热路径（`tell(Dest::Local)` 的接纳、flume 入队、local worker 出队与 route）只有 `64cbf37e` 一处代码变化：local worker 的每次 route 改经 `route_tell_contained`，多一层 `catch_unwind`。无 panic 时它只多一次参数搬运，不含原子操作、锁、分配或时间调用。同一区间的 metrics 新字段、ask/ack 表、seed 刷新与 session 关闭原因都不在 B1 路径上，依赖锁文件没有变化。
 - B1 对不相关代码的变化也敏感：`6833a6ea` 到 `ef4629c9` 只改了 livecell，B1 仍从 2.347M 变为 2.296M；去掉 `1d3c0249` 这个 Task 提交后，`0bcf2b0d` 从 2.309M 变为 2.345M。约 2% 的差异可以只来自 binary 布局，B1 的回退有多少来自 `64cbf37e` 为 UNKNOWN。
-- local worker 每处理一条消息都要经过一次 `tokio::select!`，并新建一个 `close_notify` 的 `Notified`；被轮询到时它要对 Notify 的状态字做 CAS，并加锁登记、注销 waiter。现在 worker 被唤醒一次后用 `try_iter` 连续处理最多 64 条，`Notified` 在循环外只登记一次。Tell 仍由同一个 consumer 按 FIFO 执行，byte budget 与 inbound lease 仍在每条消息 route 时释放，队列容量与 Busy 语义不变。该改动对 B1 的效果需要 release 实测，当前为 UNKNOWN。
+- local worker 每处理一条消息都要经过一次 `tokio::select!`，并新建一个 `close_notify` 的 `Notified`；被轮询到时它要对 Notify 的状态字做 CAS，并加锁登记、注销 waiter。现在 worker 被唤醒一次后用 `try_iter` 连续处理最多 64 条，`Notified` 在循环外只登记一次。Tell 仍由同一个 consumer 按 FIFO 执行，byte budget 与 inbound lease 仍在每条消息 route 时释放，队列容量与 Busy 语义不变。该改动（`1ac493d1`）在本机 macOS 18 核上做了配对实测（2026-10-07）：`1ac493d1^` 与 `1ac493d1` 的 release `kxed-gates --single-process` 交替各跑 3 次，B1 分别为 3.467M、3.553M、3.408M 与 4.499M、4.836M、4.726M tell/s，中位数 3.467M 对 4.726M，升 36%，三对的比值为 1.30 至 1.39。
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
 
-本节相对 `272b04a` 的 B1 约 2% 至 4%、F1d 约 7%、F3 同机 A/B 是已接受的回退，只记录、不再二分，归因里的 UNKNOWN 不登记进 BENCH 第 1.1 节。perf-smoke 的比值上限以之后的状态为基线，只拦在此之上的较大回退。`1ac493d1` 的 `try_iter` 批处理是改进而非回退，它对 B1 的效果另在 BENCH 第 1.1 节登记为 UNKNOWN。
+本节相对 `272b04a` 的 B1 约 2% 至 4%、F1d 约 7%、F3 同机 A/B 是已接受的回退，只记录、不再二分，归因里的 UNKNOWN 不登记进 BENCH 第 1.1 节。perf-smoke 的比值上限以之后的状态为基线，只拦在此之上的较大回退。`1ac493d1` 的 `try_iter` 批处理是改进而非回退，本机配对实测见上文。
 
 ## S16 Livecell 事件往返的回退
 

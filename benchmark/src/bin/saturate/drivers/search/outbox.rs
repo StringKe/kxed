@@ -1,12 +1,12 @@
 use super::engine::Capped;
 use super::model::{add_oversized, create_table, item, Item};
-use super::{accepted, database, rejected};
+use super::{accepted, busy, database, rejected};
 use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, TransactionTrait,
 };
 use kxed::plugins::search::sync::{self, SyncRegistry, SyncRelay, SyncSettings, MAX_KEY_BYTES};
-use kxed::plugins::search::{Search, Searchable};
+use kxed::plugins::search::{Search, SearchError, Searchable};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -60,12 +60,15 @@ impl Mix {
             ),
             6 if self.paced_oversized() => {
                 let id = OVERSIZED_BASE + (turn % u64::from(OVERSIZED_ROWS)) as i64 + 1;
-                self.relay
+                let recorded = self
+                    .relay
                     .search()
                     .record_change(&*self.db, Item::INDEX, &id.to_string())
-                    .await
-                    .map_err(|error| format!("oversized change: {error}"))?;
-                self.round().await
+                    .await;
+                match accepted(recorded, "an oversized change")? {
+                    Outcome::Accepted => self.round().await,
+                    Outcome::Rejected => Ok(Outcome::Rejected),
+                }
             }
             _ => self.write(turn).await,
         }
@@ -74,36 +77,40 @@ impl Mix {
     /// 业务行与 outbox 行同一事务提交。
     async fn write(&self, turn: u64) -> Result<Outcome, String> {
         let id = (turn % u64::from(NORMAL_ROWS)) as i64 + 1;
-        let transaction = self
-            .db
-            .begin()
-            .await
-            .map_err(|error| format!("begin: {error}"))?;
-        item::ActiveModel {
+        let transaction = match self.db.begin().await {
+            Ok(transaction) => transaction,
+            Err(error) => return busy(&error, "begin"),
+        };
+        let updated = item::ActiveModel {
             id: Set(id),
             title: Set(format!("item {id} rev {turn}")),
             views: Set(turn as i64),
         }
         .update(&transaction)
-        .await
-        .map_err(|error| format!("update: {error}"))?;
-        self.relay
+        .await;
+        if let Err(error) = updated {
+            return busy(&error, "update");
+        }
+        let recorded = self
+            .relay
             .search()
             .record_change(&transaction, Item::INDEX, &id.to_string())
-            .await
-            .map_err(|error| format!("record_change: {error}"))?;
-        transaction
-            .commit()
-            .await
-            .map_err(|error| format!("commit: {error}"))?;
-        Ok(Outcome::Accepted)
+            .await;
+        if matches!(accepted(recorded, "record_change")?, Outcome::Rejected) {
+            return Ok(Outcome::Rejected);
+        }
+        match transaction.commit().await {
+            Ok(()) => Ok(Outcome::Accepted),
+            Err(error) => busy(&error, "commit"),
+        }
     }
 
-    /// 本轮有文档因超过引擎单批字节上限进入 dead letter 时计为拒绝。
+    /// 本轮有文档因超过引擎单批字节上限进入 dead letter 时计为拒绝；`Unavailable` 的轮次已交还租约，同样计为拒绝。
     async fn round(&self) -> Result<Outcome, String> {
         match self.relay.run_once().await {
             Ok(report) if report.dead_lettered > 0 => Ok(Outcome::Rejected),
             Ok(_) => Ok(Outcome::Accepted),
+            Err(SearchError::Unavailable) => Ok(Outcome::Rejected),
             Err(error) => Err(format!("relay round: {error}")),
         }
     }

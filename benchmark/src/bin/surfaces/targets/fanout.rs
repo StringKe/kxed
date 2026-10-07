@@ -6,7 +6,7 @@ use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::extract::State;
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
-use kxed::{event, App, AppCtxPush, AppErr, Reject, Ws, WsFrame};
+use kxed::{event, App, AppCtxPush, AppErr, BroadcastError, Reject, Ws, WsFrame};
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -116,7 +116,10 @@ async fn publish_kxed(mut ws: Ws) -> Result<(), AppErr> {
         };
         let status = match ws.broadcast(&topic(group), event) {
             Ok(()) => 0_u8,
-            Err(Reject::Busy) => 1_u8,
+            Err(
+                BroadcastError::Rejected(Reject::Busy)
+                | BroadcastError::PartiallyDelivered(Reject::Busy),
+            ) => 1_u8,
             Err(other) => return Err(other.into()),
         };
         if ws.send_bytes(ack(status, sequence)).is_err() {
