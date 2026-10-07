@@ -29,11 +29,13 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "fly_account_form",
         kxed_plugin_livecell::fuzz_entry::account_form,
     ),
+    ("fly_record_key", text::fly_record_key),
     (
         "fly_table_cursor",
         kxed_livecell_fly::seaorm::fuzz_entry::table_cursor,
     ),
     ("forwarded_headers", edge::forwarded_headers),
+    ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),
     ("livecell_client_message", wire::livecell_client_message),
     (

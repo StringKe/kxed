@@ -330,7 +330,7 @@ Fabric TCP 与 chitchat UDP 都用预共享密钥 `fabric.psk`（`KXED__FABRIC__
 | gossip 组密钥 | `derive_key("kxed-fabric-gossip-key-v8", root ‖ 0 ‖ cluster_id)` |
 | key_id | `derive_key("kxed-fabric-key-id-v8", root)` 的前 8 字节 |
 
-未配置 PSK 时把常量 `kxed-fabric-loopback-only`（25 字节）当作 psk 走同一套派生。它短于 32 字节下限，不可能与任何合法 PSK 相同，因此回环默认 key 与任何配置的 PSK 都不互通。
+未配置 PSK 时把常量 `kxed-fabric-loopback-only`（25 字节）当作 psk 走同一套派生。它短于 32 字节下限，不可能与任何合法 PSK 相同，因此回环默认 key 与任何配置的 PSK 都不互通。这个常量是公开的，回环默认 key 不认证同机进程：没有 seeds 的单进程同样在回环上监听 Fabric TCP 与 gossip，以便被别的进程当作 seed 接入，所以同机任一能访问回环的进程都能用它入网。信任边界与必须配置 PSK 的环境见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)；未配 PSK 的进程第一次观察到远端成员时写一条 warn。
 
 TCP 握手：
 

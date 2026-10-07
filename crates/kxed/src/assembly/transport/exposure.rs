@@ -74,14 +74,14 @@ pub(super) fn log_exposure(policy: &ExposurePolicy) {
             category = "security",
             key,
             %bind,
-            "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
+            "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
         ),
         Some(ExposureNotice::Loopback(Listener { key, addr: bind })) => tracing::info!(
             target: "kxed::runtime",
             category = "security",
             key,
             %bind,
-            "HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)"
+            "HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)"
         ),
         Some(ExposureNotice::TrustedProxyUnset(Listener { key, addr: bind })) => tracing::warn!(
             target: "kxed::runtime",

@@ -9,7 +9,7 @@ pub(super) use csp::validate_policy;
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::HeaderValue;
 use kxed_core::plugin::{AppState, PluginResult};
-use kxed_core::{ConfigRepository, HttpBodyLimit};
+use kxed_core::HttpBodyLimit;
 use kxed_livecell::LivecellLimits;
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -42,12 +42,8 @@ const CORE_BODY_LIMIT_ERROR: &str = "server.http.max_body_bytes is below the Liv
 /// 全站 CSP 不覆盖路由自带的值，Livecell 路由下发 `livecell.content_security_policy`，
 /// 因此这里只剩 SecurityPlugin 的 body 上限需要与上传限额交叉校验。
 #[cfg(feature = "security")]
-pub(super) fn validate_http_hardening(
-    state: &AppState,
-    repository: &ConfigRepository,
-    limits: &LivecellLimits,
-) -> PluginResult {
-    let Some(config) = security_policy(state, repository)? else {
+pub(super) fn validate_http_hardening(state: &AppState, limits: &LivecellLimits) -> PluginResult {
+    let Some(config) = security_policy(state) else {
         return Ok(());
     };
     if config.body_limit_bytes < limits.max_upload_bytes {
@@ -56,32 +52,18 @@ pub(super) fn validate_http_hardening(
     Ok(())
 }
 
-/// 生效策略的两个来源：SecurityPlugin 发布到 AppState 的解析结果优先，
-/// 其次是运维显式写下的 `security` 段。两者都没有即本进程没有装载加固策略。
+/// 只认 SecurityPlugin 在 start 时发布到 AppState 的策略：配置里残留的 `security` 段
+/// 不等于装载了 Security，不能据此采信转发头。调用方必须 `after::<SecurityPlugin>()`。
 #[cfg(feature = "security")]
 pub(crate) fn security_policy(
     state: &AppState,
-    repository: &ConfigRepository,
-) -> PluginResult<Option<std::sync::Arc<kxed_plugin_security::SecurityConfig>>> {
-    if let Some(config) = state.get::<kxed_plugin_security::SecurityConfig>() {
-        return Ok(Some(config));
-    }
-    if !repository.contains("security").unwrap_or(false) {
-        return Ok(None);
-    }
-    repository
-        .section::<kxed_plugin_security::SecurityConfig>()
-        .map(Some)
-        .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))
+) -> Option<std::sync::Arc<kxed_plugin_security::SecurityConfig>> {
+    state.get::<kxed_plugin_security::SecurityConfig>()
 }
 
 /// SecurityPlugin 未编译进本 binary 时没有可校验的加固策略。
 #[cfg(not(feature = "security"))]
-pub(super) fn validate_http_hardening(
-    _state: &AppState,
-    _repository: &ConfigRepository,
-    _limits: &LivecellLimits,
-) -> PluginResult {
+pub(super) fn validate_http_hardening(_state: &AppState, _limits: &LivecellLimits) -> PluginResult {
     Ok(())
 }
 

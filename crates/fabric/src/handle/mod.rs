@@ -251,7 +251,7 @@ use lifecycle::shutdown::session_departure_hook;
 use lifecycle::tasks::{
     drain_tasks, local_hello, register_task, retire_session, session_failure_hook,
 };
-use lifecycle::warnings::warn_passive_join;
+use lifecycle::warnings::warn_first_peer;
 use lifecycle::{boot_inner, boot_inner_with_shapes};
 use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
 use mesh::accept::accept_loop;

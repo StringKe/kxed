@@ -31,7 +31,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 转发来源头只支持单层可信代理，三处共用 `kxed_core::forwarded_client` 一份解析：取 `X-Forwarded-For` 最右一项，那是唯一一层可信代理亲自追加的对端地址，左侧各项都可能由客户端伪造；没有 `X-Forwarded-For` 时依次取 `X-Real-IP` 与 `Forwarded` 最后一个元素的 `for=`；三个 header 合计超过 2048 bytes（`kxed_core::MAX_FORWARDED_HEADER_BYTES`）或解析不出 IP 时取不到来源。三处是 Security 的限流 key（`security.trusted_proxy.policy = "forwarded_headers"`）、Livecell 的转发准入（`livecell.forward.trusted_proxy`）与 Fly 的登录限流来源（`fly.accounts.trusted_proxy`），取不到来源时 Security 返回 503，Livecell 回落到 viewer 身份或连接对端，Fly 回落到连接对端。
 
-Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随 Security 的取值，本进程没有装载 Security 时只认连接对端，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。四处写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
+Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随已注册的 `SecurityPlugin` 发布的取值；本进程没有注册 `SecurityPlugin` 时只认连接对端，配置里残留的 `security` 段不参与判定，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。四处写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 
@@ -47,7 +47,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 `<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。
 
-公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
+公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、WebSocket Origin 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
 
 `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 用同一判定执行上表三项检查；预检按 `App::plugin` 与 `App::plugins` 注册的 plugin 判断 `SecurityPlugin` 是否在场。
 
@@ -130,6 +130,8 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时启动失败，错误不回显密钥）是全集群共享的对称预共享密钥。任一 Fabric bind 或 advertise 不是回环地址时必须配置，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。只有四个端点都在回环的单机部署可以不配，此时用回环默认 key，与任何配置的 PSK 都不互通。
 
+回环默认 key 由源码里的公开常量派生，不是秘密：它只防止回环进程误连持 PSK 的集群，不认证同机进程。未配 PSK 的进程（包括没有 seeds 的单进程，它同样在回环上打开 Fabric TCP 与 gossip 端口，以便被别的进程当作 seed 接入）信任本机上所有能访问回环的进程：同机任一进程都能用这把 key 加入 mesh，之后与真实成员一样收发 Task、Resident、dispatch 与 Livecell relay 帧。多用户主机、与 sidecar 共享网络命名空间的多容器 Pod，以及同机运行不受信任代码的环境都必须配置 `fabric.psk`。未配 PSK 的进程第一次观察到远端成员时写一条 warn（target `kxed_fabric::handle::lifecycle::warnings`），单进程不会触发。
+
 PSK 经 `blake3::derive_key` 派生出 Noise PSK、gossip 组密钥与 key_id，派生表见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#fabricpsk-提供什么)。它提供：
 
 - Fabric TCP 的 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手与 AES-256-GCM record 层：机密性、完整性，以及每条 session 用 ephemeral X25519 得到的前向保密。重放、重排、丢失、截断与篡改都让 session 以 `protocol` 原因关闭。持不同密钥的对端在 responder 解不开第一条握手消息时被断开，累加 `kxed_fabric_auth_reject_total`。
@@ -169,7 +171,7 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 ## 依赖与 advisory 门禁
 
-Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。运行时密码学实现按用途分属以下 crate，供应链审计与合规评估要逐项跟踪：
+Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i jsonwebtoken` 为准），关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。运行时密码学实现按用途分属以下 crate，供应链审计与合规评估要逐项跟踪：
 
 | 用途 | 实现 |
 |---|---|

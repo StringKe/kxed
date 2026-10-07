@@ -1,12 +1,12 @@
 //! 登录来源：默认跟随 Security 的代理策略，未装载时取连接对端；声明可信代理才读转发头，取不到时退回对端。
 
 use super::service::Directory;
-use super::support::Browser;
+use super::support::Reply;
 use crate::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use axum::{
     body::Body,
     extract::ConnectInfo,
-    http::{header, Request},
+    http::{header, Request, StatusCode},
     Router,
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
@@ -22,12 +22,13 @@ const FORWARDED: &str = "203.0.113.9, 198.51.100.4";
 async fn boot(
     trusted_proxy: Option<&str>,
 ) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
-    boot_with(trusted_proxy, None).await
+    boot_with(trusted_proxy, None, false).await
 }
 
 async fn boot_with(
     trusted_proxy: Option<&str>,
     security_policy: Option<&str>,
+    register_security: bool,
 ) -> Result<(RunningPluginHarness, Arc<Directory>), String> {
     let directory = Arc::new(Directory::default());
     let accounts =
@@ -43,6 +44,15 @@ async fn boot_with(
             .config_override("security.trusted_proxy.policy", policy)
             .config_override("security.body_limit_bytes", 4 * 1024 * 1024);
     }
+    #[cfg(feature = "security")]
+    if register_security {
+        harness = harness.plugin(kxed_plugin_security::SecurityPlugin::new());
+    }
+    #[cfg(not(feature = "security"))]
+    assert!(
+        !register_security,
+        "SecurityPlugin needs the security feature"
+    );
     let running = harness
         .plugin(SessionPlugin::new())
         .plugin(
@@ -71,11 +81,39 @@ async fn login_source_with(
     directory: &Directory,
     forwarded: &[(&str, &str)],
 ) -> Option<IpAddr> {
-    let mut browser = Browser {
-        router: running.http().unwrap(),
-        cookie: None,
-    };
-    let csrf = browser.get("/account/login").await.csrf();
+    let peer: SocketAddr = PEER.parse().unwrap();
+    // SecurityPlugin 的限流对每个请求都要来源：取登录页的 GET 与登录 POST 带同一组对端地址与转发头。
+    let router = running
+        .http()
+        .unwrap()
+        .layer(axum::Extension(ConnectInfo(peer)));
+    let mut page = Request::builder().uri("/account/login");
+    for (name, value) in forwarded {
+        page = page.header(*name, *value);
+    }
+    let page = router
+        .clone()
+        .oneshot(page.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(page.status(), StatusCode::OK);
+    let cookie = page.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    let html = axum::body::to_bytes(page.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    let csrf = Reply {
+        status: StatusCode::OK,
+        html: String::from_utf8(html.to_vec()).unwrap(),
+        location: None,
+        retry_after: None,
+    }
+    .csrf();
     let body = format!(
         "csrf={}&username=alice&password=correct-password",
         percent_encoding::utf8_percent_encode(&csrf, percent_encoding::NON_ALPHANUMERIC)
@@ -84,14 +122,13 @@ async fn login_source_with(
         .method("POST")
         .uri("/account/login")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header(header::COOKIE, browser.cookie.clone().unwrap());
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, cookie);
     for (name, value) in forwarded {
         request = request.header(*name, *value);
     }
-    let mut request = request.body(Body::from(body)).unwrap();
-    let peer: SocketAddr = PEER.parse().unwrap();
-    request.extensions_mut().insert(ConnectInfo(peer));
-    let response = browser.router.clone().oneshot(request).await.unwrap();
+    let request = request.body(Body::from(body)).unwrap();
+    let response = router.oneshot(request).await.unwrap();
     assert!(response.status().is_redirection(), "{}", response.status());
     directory.last_source()
 }
@@ -143,15 +180,8 @@ async fn an_unknown_trusted_proxy_mode_fails_the_boot() {
 }
 
 #[tokio::test]
-async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {
-    let (mut running, directory) = boot_with(None, Some("forwarded_headers")).await.unwrap();
-    assert_eq!(
-        login_source(&running, &directory).await,
-        Some("198.51.100.4".parse().unwrap()),
-        "inherit follows security.trusted_proxy.policy"
-    );
-    running.shutdown().await.unwrap();
-    let (mut running, directory) = boot_with(Some("peer"), Some("forwarded_headers"))
+async fn a_security_section_without_the_security_plugin_leaves_the_peer() {
+    let (mut running, directory) = boot_with(None, Some("forwarded_headers"), false)
         .await
         .unwrap();
     assert_eq!(
@@ -159,7 +189,31 @@ async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {
         Some("10.0.0.7".parse().unwrap())
     );
     running.shutdown().await.unwrap();
-    let (mut running, directory) = boot_with(Some("inherit"), Some("peer")).await.unwrap();
+}
+
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {
+    let (mut running, directory) = boot_with(None, Some("forwarded_headers"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        login_source(&running, &directory).await,
+        Some("198.51.100.4".parse().unwrap()),
+        "inherit follows security.trusted_proxy.policy"
+    );
+    running.shutdown().await.unwrap();
+    let (mut running, directory) = boot_with(Some("peer"), Some("forwarded_headers"), true)
+        .await
+        .unwrap();
+    assert_eq!(
+        login_source(&running, &directory).await,
+        Some("10.0.0.7".parse().unwrap())
+    );
+    running.shutdown().await.unwrap();
+    let (mut running, directory) = boot_with(Some("inherit"), Some("peer"), true)
+        .await
+        .unwrap();
     assert_eq!(
         login_source(&running, &directory).await,
         Some("10.0.0.7".parse().unwrap())

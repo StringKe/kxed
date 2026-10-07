@@ -1,5 +1,5 @@
 use crate::handle::{
-    allowed_peers, retire_session, warn_passive_join, FabricHandle, Inner, MembershipProjection,
+    allowed_peers, retire_session, warn_first_peer, FabricHandle, Inner, MembershipProjection,
 };
 use crate::membership::{LivePeer, LivePeerSnapshot};
 use crate::types::{NodeId, MAX_NODES};
@@ -31,7 +31,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .keys
         .store_gossip_accepted(observed.gossip_accepted);
     if !next.peers.is_empty() && !handle.inner.observed_peers.swap(true, Ordering::AcqRel) {
-        warn_passive_join(&handle.inner);
+        warn_first_peer(&handle.inner);
     }
     let observed_nodes = observed.observed_nodes;
     record_quorum_fit(

@@ -19,3 +19,8 @@ pub fn request_id(headers: &HeaderMap) -> Option<Arc<str>> {
 pub fn trace_parent(headers: &HeaderMap) -> Option<([u8; 16], [u8; 8])> {
     crate::protocol::http::trace_parent(headers).map(|trace| (trace.trace_id, trace.parent_id))
 }
+
+/// 流式 gRPC 请求方向的单条消息上限：按 chunks 依次喂入，返回整条流是否放行。
+pub fn grpc_message_limit<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a [u8]>) -> bool {
+    crate::protocol::http::grpc_stream::admits_chunks(limit, chunks)
+}

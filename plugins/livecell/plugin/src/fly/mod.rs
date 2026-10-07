@@ -30,6 +30,8 @@ impl Plugin for FlyAccountPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
+        #[cfg(feature = "security")]
+        dependencies.after::<kxed_plugin_security::SecurityPlugin>();
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
@@ -49,10 +51,7 @@ impl Plugin for FlyAccountPlugin {
             )
             .into());
         };
-        let repository = context.config_repository()?;
-        let trusts_forwarded = config
-            .trusted_proxy
-            .resolve(&context.app_state(), repository.as_ref())?;
+        let trusts_forwarded = config.trusted_proxy.resolve(&context.app_state());
         let livecell = context.config::<crate::LivecellSection>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
         self.accounts

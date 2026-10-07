@@ -1,4 +1,4 @@
-//! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，HTTP 请求头里的 request id、
+//! 进程边界上的入站解析：业务 TCP 的长度前缀切帧，流式 gRPC 请求的单条消息上限，HTTP 请求头里的 request id、
 //! traceparent、Bearer 凭据与 Origin，请求路径规范化，以及可信代理写入的来源地址。
 
 use bytes::{Bytes, BytesMut};
@@ -22,16 +22,10 @@ fn frames<'a>(chunks: impl IntoIterator<Item = &'a [u8]>) -> (Vec<Bytes>, bool) 
     (frames, false)
 }
 
-/// 首字节是分段数 n，随后 n 个 u16 LE 分段长度，其余是字节流。同一字节流不论怎么分段到达，
-/// 切出的帧与结局都相同；每帧不超过上限，重编码得到原字节。
-pub fn tcp_length_prefix(data: &[u8]) -> bool {
-    let Some((count, rest)) = data.split_first() else {
-        return false;
-    };
-    let Some((cuts, bytes)) = rest.split_at_checked(usize::from(*count) * 2) else {
-        return false;
-    };
-    let whole = frames([bytes]);
+/// 首字节是分段数 n，随后 n 个 u16 LE 分段长度，其余是字节流；返回各分段与完整字节流。
+fn segmented(data: &[u8]) -> Option<(Vec<&[u8]>, &[u8])> {
+    let (count, rest) = data.split_first()?;
+    let (cuts, bytes) = rest.split_at_checked(usize::from(*count) * 2)?;
     let mut remaining = bytes;
     let mut chunks = Vec::new();
     for cut in cuts.chunks_exact(2) {
@@ -41,6 +35,15 @@ pub fn tcp_length_prefix(data: &[u8]) -> bool {
         remaining = tail;
     }
     chunks.push(remaining);
+    Some((chunks, bytes))
+}
+
+/// 输入格式同 `segmented`。同一字节流不论怎么分段到达，切出的帧与结局都相同；每帧不超过上限，重编码得到原字节。
+pub fn tcp_length_prefix(data: &[u8]) -> bool {
+    let Some((chunks, bytes)) = segmented(data) else {
+        return false;
+    };
+    let whole = frames([bytes]);
     assert_eq!(
         frames(chunks),
         whole,
@@ -55,6 +58,44 @@ pub fn tcp_length_prefix(data: &[u8]) -> bool {
     }
     assert!(bytes.starts_with(&encoded));
     !whole.0.is_empty()
+}
+
+const GRPC_HEADER: usize = 5;
+
+/// 参照模型：逐条读 `compressed(1) + length(4, big-endian)` 帧头，任一声明长度超过上限即拒绝；末尾不完整的帧头或消息体放行。
+fn grpc_reference(limit: u64, bytes: &[u8]) -> bool {
+    let mut offset = 0usize;
+    while let Some(header) = bytes.get(offset..offset.saturating_add(GRPC_HEADER)) {
+        let declared = u32::from_be_bytes([header[1], header[2], header[3], header[4]]);
+        if u64::from(declared) > limit {
+            return false;
+        }
+        offset = offset.saturating_add(GRPC_HEADER + declared as usize);
+    }
+    true
+}
+
+/// 前两个字节是 u16 LE 单条消息上限，其余格式同 `segmented`。流式 gRPC 请求体不论怎么分段到达，
+/// 放行与否都与参照模型一致：放行的流里每条声明长度都不超过上限。
+pub fn grpc_message_limit(data: &[u8]) -> bool {
+    let Some((limit, rest)) = data.split_first_chunk::<2>() else {
+        return false;
+    };
+    let limit = usize::from(u16::from_le_bytes(*limit));
+    let Some((chunks, bytes)) = segmented(rest) else {
+        return false;
+    };
+    let expected = grpc_reference(limit as u64, bytes);
+    assert_eq!(
+        kxed::fuzz_entry::grpc_message_limit(limit, [bytes]),
+        expected
+    );
+    assert_eq!(
+        kxed::fuzz_entry::grpc_message_limit(limit, chunks),
+        expected,
+        "segmentation changed the admission"
+    );
+    expected && bytes.len() >= GRPC_HEADER
 }
 
 const HEADERS: [&str; 6] = [
@@ -224,8 +265,18 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         forwarded.extend_from_slice(value.as_bytes());
         forwarded.push(b'\n');
     }
+    let mut grpc = vec![16u8, 0, 2, 2, 0, 4, 0];
+    for payload in [&b"abc"[..], &[9u8; 16][..]] {
+        grpc.push(0);
+        grpc.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        grpc.extend_from_slice(payload);
+    }
+    let mut oversized = vec![16u8, 0, 0, 1];
+    oversized.extend_from_slice(&17u32.to_be_bytes());
     vec![
         ("tcp_length_prefix", stream),
+        ("grpc_message_limit", grpc),
+        ("grpc_message_limit", oversized),
         ("http_headers", http),
         ("canonical_path", b"/a/b%20c".to_vec()),
         ("canonical_path", b"/static/app.js".to_vec()),

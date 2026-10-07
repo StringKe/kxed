@@ -1,7 +1,8 @@
 //! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
-//! Cron 表达式、审计 actor id，以及 Livecell 的 locale 协商输入。
+//! Cron 表达式、审计 actor id，Livecell 的 locale 协商输入，以及 Fly 记录路由的主键段。
 
 use kxed_core::audit::{ActorIdKind, ActorIdValue};
+use kxed_livecell_fly::seaorm::RecordKey;
 use kxed_livecell_sdui::{
     DateRange, SortDirection, TableCapabilities, TableQuery, TableSort, TableUrl,
 };
@@ -119,6 +120,35 @@ pub fn livecell_locale(data: &[u8]) -> bool {
     parsed || chosen != default
 }
 
+/// 首字节对 3 取余选主键类型（整数、文本、复合），其余是 Fly 记录路由的路径段。
+/// 接受的段按规范写法显示后与原文相同，再解析得到同一个键。
+pub fn fly_record_key(data: &[u8]) -> bool {
+    let Some((kind, rest)) = data.split_first() else {
+        return false;
+    };
+    let Ok(raw) = std::str::from_utf8(rest) else {
+        return false;
+    };
+    match kind % 3 {
+        0 => record_key::<i64>(raw),
+        1 => record_key::<String>(raw),
+        _ => record_key::<(i64, String)>(raw),
+    }
+}
+
+fn record_key<T>(raw: &str) -> bool
+where
+    T: serde::de::DeserializeOwned + serde::Serialize + PartialEq + std::fmt::Debug,
+{
+    let Ok(key) = raw.parse::<RecordKey<T>>() else {
+        return false;
+    };
+    let shown = key.to_string();
+    assert_eq!(shown, raw);
+    assert_eq!(shown.parse::<RecordKey<T>>().ok().as_ref(), Some(&key));
+    true
+}
+
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let query = "users_search=ada&users_sort=age&users_dir=desc&users_f_status=archived&users_f_tags=%5B%22b%22%5D&users_page=3&users_per_page=50&users_cols=name%2Cemail";
     let mut page = vec![0u8];
@@ -139,6 +169,11 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     }
     for text in ["zh-cn\0\0", "\0fr-CA\0", "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1"] {
         seeds.push(("livecell_locale", text.as_bytes().to_vec()));
+    }
+    for (kind, text) in [(0u8, "42"), (1, "order 7/a"), (2, "[7,\"a b\"]")] {
+        let mut seed = vec![kind];
+        seed.extend_from_slice(text.as_bytes());
+        seeds.push(("fly_record_key", seed));
     }
     seeds
 }

@@ -119,6 +119,11 @@ impl FabricKeyring {
         self.accept.is_some()
     }
 
+    /// 回环默认 key 由公开常量派生，同机任何能访问回环的进程都能用它入网。
+    pub fn is_loopback_default(&self) -> bool {
+        self.accept.is_none() && self.primary.key_id() == FabricKey::loopback().key_id()
+    }
+
     pub fn candidates(&self) -> impl Iterator<Item = (KeySlot, &FabricKey)> {
         std::iter::once((KeySlot::Primary, &self.primary))
             .chain(self.accept.iter().map(|key| (KeySlot::Accept, key)))
@@ -197,5 +202,13 @@ mod tests {
         let loopback = FabricKeyring::for_config(None);
         assert!(!loopback.has_accept());
         assert_eq!(loopback.primary().key_id(), FabricKey::loopback().key_id());
+    }
+
+    #[test]
+    fn only_the_unconfigured_keyring_reports_the_public_loopback_key() {
+        assert!(FabricKeyring::for_config(None).is_loopback_default());
+        let configured =
+            crate::FabricPsk::new(SecretString::from("loopback-check-0123456789abcdefgh"));
+        assert!(!FabricKeyring::for_config(Some(&configured)).is_loopback_default());
     }
 }

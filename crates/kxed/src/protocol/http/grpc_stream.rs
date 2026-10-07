@@ -211,6 +211,13 @@ impl MessageLimit {
     }
 }
 
+/// fuzz 入口：用生产状态机按 `chunks` 依次检查，第一次拒绝即停，与 `poll_frame` 的错误时机一致。
+#[cfg(feature = "fuzz")]
+pub(crate) fn admits_chunks<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a [u8]>) -> bool {
+    let mut state = MessageLimit::new(Body::empty(), limit, Arc::default());
+    chunks.into_iter().all(|chunk| state.admits(chunk))
+}
+
 impl HttpBody for MessageLimit {
     type Data = Bytes;
     type Error = axum::Error;

@@ -1,13 +1,12 @@
 //! `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的来源判定。默认跟随
 //! `security.trusted_proxy.policy`，三处对同一个入口代理只需配置一次。
 
-use kxed_core::plugin::{AppState, PluginResult};
-use kxed_core::ConfigRepository;
+use kxed_core::plugin::AppState;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustedProxyMode {
-    /// 跟随 SecurityPlugin 的策略；本进程没有装载 Security 时只认连接对端。
+    /// 跟随 SecurityPlugin 的策略；本进程没有注册 Security 时只认连接对端，残留的 `security` 段不算。
     #[default]
     Inherit,
     Peer,
@@ -26,35 +25,35 @@ impl TrustedProxyMode {
         }
     }
 
-    /// start 期解析一次：先读 SecurityPlugin 发布的策略，再读显式写下的 `security` 段，
-    /// 与 plugin 的启动顺序无关。
-    pub(crate) fn resolve(
-        self,
-        state: &AppState,
-        repository: &ConfigRepository,
-    ) -> PluginResult<bool> {
-        if self != Self::Inherit {
-            return Ok(self.trusts_forwarded(None));
-        }
-        Ok(self.trusts_forwarded(security_trusts_forwarded(state, repository)?))
+    /// start 期解析一次，只读 SecurityPlugin 发布到 AppState 的策略；调用方 plugin
+    /// 必须声明 `after::<SecurityPlugin>()`，否则 Security 后启动时会被当成未注册。
+    pub(crate) fn resolve(self, state: &AppState) -> bool {
+        self.trusts_forwarded(security_trusts_forwarded(state))
     }
 }
 
 #[cfg(feature = "security")]
-fn security_trusts_forwarded(
-    state: &AppState,
-    repository: &ConfigRepository,
-) -> PluginResult<Option<bool>> {
-    let policy = crate::hardening::security_policy(state, repository)?;
-    Ok(policy.map(|config| {
+fn security_trusts_forwarded(state: &AppState) -> Option<bool> {
+    crate::hardening::security_policy(state).map(|config| {
         config.trusted_proxy.policy == kxed_plugin_security::TrustedProxyPolicy::ForwardedHeaders
-    }))
+    })
 }
 
 #[cfg(not(feature = "security"))]
-fn security_trusts_forwarded(
-    _state: &AppState,
-    _repository: &ConfigRepository,
-) -> PluginResult<Option<bool>> {
-    Ok(None)
+fn security_trusts_forwarded(_state: &AppState) -> Option<bool> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TrustedProxyMode;
+    use kxed_core::plugin::AppState;
+
+    #[test]
+    fn inherit_trusts_only_the_peer_without_a_registered_security_plugin() {
+        let state = AppState::default();
+        assert!(!TrustedProxyMode::Inherit.resolve(&state));
+        assert!(!TrustedProxyMode::Peer.resolve(&state));
+        assert!(TrustedProxyMode::ForwardedHeaders.resolve(&state));
+    }
 }
