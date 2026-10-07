@@ -1,4 +1,4 @@
-//! release 末尾的短时性能冒烟：本机 release 构建跑 `kxed-gates --single-process` 与七个 N=1 性能面，
+//! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与八个 N=1 性能面，
 //! 用同轮比值对照 `verdict::CEILINGS`，S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
 
 #[cfg(test)]
@@ -11,7 +11,9 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-const SURFACES: [&str; 7] = ["S1", "S3", "S5", "S7", "S10", "S15", "S16"];
+const SURFACES: [&str; 8] = ["S1", "S2", "S3", "S5", "S7", "S10", "S15", "S16"];
+/// B 系列是单次测量，单轮波动达 30% 以上；取 3 次中位数与上限的定法一致。
+const GATE_RUNS: usize = 3;
 /// 没有对照实现、按每事件预算判定的面。
 const BUDGETED: [&str; 1] = ["S16"];
 /// 基线比较只在显式设置时启用；冒烟只按同轮比值判定，不读写历史记录。
@@ -36,11 +38,27 @@ pub fn run() -> Result<()> {
     ]))?;
     let release = support::target_directory(&root)?.join("release");
     let mut failures = Vec::new();
-    let mut gates = bench(&release, "kxed-gates");
-    gates.arg("--single-process");
-    let (gates_ok, gates_out) = capture(&mut gates)?;
-    if !gates_ok || !gates_out.lines().any(|line| line == "GATES PASS") {
-        failures.push("kxed-gates --single-process did not print GATES PASS".to_owned());
+    let mut gate_ratios = Vec::new();
+    for _ in 0..GATE_RUNS {
+        let mut gates = bench(&release, "kxed-gates");
+        gates.arg("--single-process");
+        let (gates_ok, gates_out) = capture(&mut gates)?;
+        if !gates_ok || !gates_out.lines().any(|line| line == "GATES PASS") {
+            failures.push("kxed-gates --single-process did not print GATES PASS".to_owned());
+        }
+        gate_ratios.extend(verdict::gates(&gates_out));
+    }
+    let mut channel = bench(&release, "kxed-gates");
+    channel
+        .args([
+            "--channel-control".to_owned(),
+            verdict::CHANNEL_PAYLOAD.to_string(),
+            verdict::CHANNEL_WINDOW.to_string(),
+        ])
+        .env_remove("KXED_CHANNEL_DURATION_MS");
+    let (channel_ok, channel_out) = capture(&mut channel)?;
+    if !channel_ok {
+        failures.push("kxed-gates --channel-control did not finish".to_owned());
     }
     let mut surfaces = bench(&release, "kxed-surfaces");
     surfaces
@@ -54,7 +72,8 @@ pub fn run() -> Result<()> {
         failures.push("kxed-surfaces did not print SURFACES PASS".to_owned());
     }
     failures.extend(verdict::budgets(&surfaces_out, &BUDGETED));
-    let mut ratios = verdict::gates(&gates_out);
+    let mut ratios = verdict::medians(gate_ratios);
+    ratios.extend(verdict::channel(&channel_out));
     ratios.extend(verdict::surfaces(&surfaces_out));
     let (within, lines) = verdict::judge(&ratios, verdict::CEILINGS);
     println!("--- perf-smoke ---");

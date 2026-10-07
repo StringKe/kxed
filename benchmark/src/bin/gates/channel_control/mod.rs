@@ -22,18 +22,24 @@ pub(super) fn main() {
 
 async fn run() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(2).collect();
-    let selected = match args.as_slice() {
-        [] => None,
-        [mode, payload, window] if ["tcp", "fabric"].contains(&mode.as_str()) => Some((
-            mode.as_str(),
+    let (only, sizes) = match args.as_slice() {
+        [] => (None, None),
+        [mode, payload, window] if ["tcp", "fabric"].contains(&mode.as_str()) => {
+            (Some(mode.as_str()), Some((payload, window)))
+        }
+        [payload, window] => (None, Some((payload, window))),
+        _ => {
+            return Err(
+                "usage: kxed-gates --channel-control [[tcp|fabric] 64|1024|16384 1|32|256]".into(),
+            )
+        }
+    };
+    let selected = match sizes {
+        Some((payload, window)) => Some((
             payload.parse::<usize>().map_err(|_| "invalid payload")?,
             window.parse::<usize>().map_err(|_| "invalid window")?,
         )),
-        _ => {
-            return Err(
-                "usage: kxed-gates --channel-control [tcp|fabric 64|1024|16384 1|32|256]".into(),
-            )
-        }
+        None => None,
     };
     let duration_ms = std::env::var("KXED_CHANNEL_DURATION_MS")
         .unwrap_or_else(|_| "500".into())
@@ -42,7 +48,7 @@ async fn run() -> Result<(), String> {
     if !(100..=60_000).contains(&duration_ms) {
         return Err("channel duration must be 100..=60000ms".into());
     }
-    if selected.is_some_and(|(_, payload, window)| {
+    if selected.is_some_and(|(payload, window)| {
         ![64, 1024, 16384].contains(&payload) || ![1, 32, 256].contains(&window)
     }) {
         return Err("unsupported channel payload or window".into());
@@ -57,7 +63,9 @@ async fn run() -> Result<(), String> {
                     ["tcp", "fabric"]
                 };
                 for mode in modes {
-                    if selected.is_some_and(|selection| selection != (mode, payload, window)) {
+                    if only.is_some_and(|only| only != mode)
+                        || selected.is_some_and(|selection| selection != (payload, window))
+                    {
                         continue;
                     }
                     let before = resources::capture()?;

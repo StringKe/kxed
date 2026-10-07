@@ -3,13 +3,16 @@
 
 use serde_json::Value;
 
-/// 上限取 HEAD 在本机连续 3 次运行的中位数乘 1.5，原始值见引入它们的 commit。
+/// 上限取 HEAD 在本机连续 3 次运行的中位数乘 1.5；S2 单轮波动达 1.65 倍，取 3 次最大值乘 1.5。
+/// 原始值与取值依据见 `docs/BENCH.md` 第 3.10 节。
 pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("B1", 0.0437),
     ("B2", 1.990),
     ("B3", 0.0972),
     ("F1", 0.936),
+    ("S2-16K", 2.343),
     ("S1", 8.449),
+    ("S2", 1.615),
     ("S3", 1.636),
     ("S5", 1.611),
     ("S7", 1.659),
@@ -59,6 +62,70 @@ pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
 
 fn rate(value: Option<&str>) -> Option<f64> {
     value?.trim_end_matches("/s").parse().ok()
+}
+
+/// 多次运行的同名比值取中位数，名称按首次出现的顺序保留。
+pub(crate) fn medians(ratios: Vec<Ratio>) -> Vec<Ratio> {
+    let mut grouped: Vec<(Ratio, Vec<f64>)> = Vec::new();
+    for ratio in ratios {
+        match grouped
+            .iter_mut()
+            .find(|(first, _)| first.name == ratio.name)
+        {
+            Some((_, values)) => values.push(ratio.value),
+            None => {
+                let value = ratio.value;
+                grouped.push((ratio, vec![value]));
+            }
+        }
+    }
+    grouped
+        .into_iter()
+        .filter_map(|(ratio, values)| {
+            Some(Ratio {
+                value: median(values)?,
+                ..ratio
+            })
+        })
+        .collect()
+}
+
+fn median(mut values: Vec<f64>) -> Option<f64> {
+    values.sort_by(f64::total_cmp);
+    values.get(values.len() / 2).copied()
+}
+
+pub(crate) const CHANNEL_PAYLOAD: u64 = 16_384;
+pub(crate) const CHANNEL_WINDOW: u64 = 32;
+
+/// 同一进程里交替运行的裸 TCP echo 与 Fabric session ask，各取 3 轮往返速率的中位数，比值为 TCP / Fabric。
+pub(crate) fn channel(stdout: &str) -> Vec<Ratio> {
+    let (mut tcp, mut fabric) = (Vec::new(), Vec::new());
+    let samples = stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("CHANNEL_SAMPLE "))
+        .filter_map(|json| serde_json::from_str::<Value>(json).ok())
+        .filter(|sample| {
+            sample["payload_bytes"] == CHANNEL_PAYLOAD && sample["window"] == CHANNEL_WINDOW
+        });
+    for sample in samples {
+        let Some(rate) = sample["round_trips_per_second"].as_f64() else {
+            continue;
+        };
+        match sample["mode"].as_str() {
+            Some("tcp") => tcp.push(rate),
+            Some("fabric") => fabric.push(rate),
+            _ => {}
+        }
+    }
+    match (median(tcp), median(fabric)) {
+        (Some(tcp), Some(fabric)) => vec![Ratio {
+            name: "S2-16K".to_owned(),
+            value: tcp / fabric,
+            basis: format!("TCP / Fabric {CHANNEL_PAYLOAD}B window {CHANNEL_WINDOW}"),
+        }],
+        _ => Vec::new(),
+    }
 }
 
 /// 取 N=1 下对照 mode 的 `ratio_vs_kxed`；每个面只有一个对照实现。

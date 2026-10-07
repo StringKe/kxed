@@ -441,7 +441,7 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 
 - `1d3c0249` 在 MySQL 上引入的领取存储错误与 N=1 回退没有复现，MapReduce N=1 为 `0bcf2b0d` 的约 3.1 倍，prepare、map、reduce 阶段回到 PostgreSQL 同一 N 的水平。
 - `0bcf2b0d` 的 App 在 MapReduce N=1 只用 23% CPU，slow log 显示结算与状态写入在等待行锁；`4ce8a5ab` 的 App CPU 升到 81% 以上。本次没有开启 slow log，聚合语句如何缩短这些行锁等待没有直接测量，为 UNKNOWN。
-- MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。N≥4 的扩容问题仍未修复，锁与语句的分项为 UNKNOWN。
+- MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。N≥4 的扩容问题在 `4ce8a5ab` 上仍存在，锁与语句的分项为 UNKNOWN；根因与修复见下文图配额锁移到图记录行的改动，修复后的吞吐为 UNKNOWN。
 
 对 `4ce8a5ab` 的 MySQL 领取、结算与图进度 SQL 逐条核对，本地 MySQL 8.4 上的 EXPLAIN 没有发现错误计划：候选加锁走主键范围，root 加锁走主键常量，统计聚合走 child 主键范围加任务主键等值，窗口分段分别走 `kxed_task_due` 与 `kxed_task_lease`。领取事务是 READ COMMITTED，不取间隙锁。与 PostgreSQL 的差别集中在两处：
 
@@ -461,7 +461,7 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 | N=10 children 阶段，ms | | | 1,290.1 至 1,769.8 | 737.7 |
 | 稳态 MapReduce N=10 的 App CPU，% | | | 231.5 至 273.0 | |
 
-- N=4 比 `4ce8a5ab` 高 22% 至 44%，N=10 持平，N=8 到 N=10 只增长 -1% 至 11%。N=4 与 N=10 仍只有较早 binary 的 0.59 至 0.66 与 0.63 至 0.78 倍，扩容问题仍未修复。
+- N=4 比 `4ce8a5ab` 高 22% 至 44%，N=10 持平，N=8 到 N=10 只增长 -1% 至 11%。N=4 与 N=10 仍只有较早 binary 的 0.59 至 0.66 与 0.63 至 0.78 倍，扩容问题在 `cb9cede9` 上仍存在，修复见本节末尾。
 - map 阶段已接近 PostgreSQL，差距转到 children 阶段，为 PostgreSQL 的 1.7 至 2.4 倍。10 个 App 合计只用 2.3 至 2.7 核，大部分时间在等数据库。
 - 每次矩阵约 410 个采样里有 49 至 56 个出现行锁等待，合计 140 至 148 行，全部是 `kxed_task_records` 主键的 `X,REC_NOT_GAP` 记录锁。被阻塞的语句约三分之二是 root 记录的检查点 `UPDATE ... SET input`（`checkpoint.rs`），其余主要是 `UPDATE ... SET state` 的结算与状态写入。64% 至 84% 的等待行里持锁事务处于两条语句之间，其余持锁方是领取窗口、候选加锁与图 child 统计这三条领取语句。
 - slow log 每次 2 至 14 条，都是按主键的单行写入，`Lock_time` 0.20 至 0.27s 几乎等于 `Query_time`；领取语句本身没有超过 0.2s。
