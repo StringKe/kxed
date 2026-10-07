@@ -34,15 +34,17 @@ fn free_port() -> SocketAddr {
         .expect("reserve a local port")
 }
 
+/// HTTP 绑 `:0` 再从地址文件读回端口，避免与并行用例抢同一个预选端口；gossip 互为 seed，只能预先保留。
 fn spawn(dir: &Path, name: &str, gossip: SocketAddr, seed: SocketAddr, executes: bool) -> Node {
-    let http = free_port();
     let log = dir.join(format!("{name}.log"));
+    let addr_file = dir.join(format!("{name}.addr.json"));
     let stdout = std::fs::File::create(&log).expect("create process log");
     let stderr = stdout.try_clone().expect("share process log");
     let child = Command::new(env!("CARGO_BIN_EXE_kxed-result-dispatch"))
         .env_clear()
         .current_dir(dir)
-        .env("KXED__SERVER__HTTP__BIND", http.to_string())
+        .env("KXED__SERVER__HTTP__BIND", "127.0.0.1:0")
+        .env("KXED__SERVER__ADDR_FILE", &addr_file)
         .env("KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:0")
         .env("KXED__FABRIC__GOSSIP__BIND", gossip.to_string())
         .env("KXED__FABRIC__SEEDS", seed.to_string())
@@ -52,7 +54,25 @@ fn spawn(dir: &Path, name: &str, gossip: SocketAddr, seed: SocketAddr, executes:
         .stderr(Stdio::from(stderr))
         .spawn()
         .expect("spawn kxed-result-dispatch");
-    let mut node = Node { child, http, log };
+    let mut node = Node {
+        child,
+        http: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        log,
+    };
+    let started = Instant::now();
+    node.http = loop {
+        if let Ok(addrs) = kxed::AddrFile::read(&addr_file) {
+            break addrs.http;
+        }
+        if let Some(status) = node.child.try_wait().expect("poll process") {
+            panic!("{} exited with {status}", node.log.display());
+        }
+        assert!(
+            started.elapsed() < WAIT,
+            "{name} wrote no address file within {WAIT:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
     wait_until(&mut node, "/healthz", |status, _| status == 200);
     node
 }
