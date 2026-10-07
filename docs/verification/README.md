@@ -6,6 +6,9 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-07 本机 a7edde7c perf-smoke 校准](2026-10-07-a7edde7c-perf-smoke-calibration.md) | `a7edde7c`，对照 `ba54b834` 与 `20c8bb35`、`1d758050` 的引入值 | perf-smoke 各比值上限的原始值，F1d 比值上限首次校准（80.3），`267268a6` 多数通过与 S16 复跑口径所依据的 F2 与 S16 样本；已知回退 binary 在新规则下仍判 FAIL 的反例 UNKNOWN |
+| [2026-10-07 本机 a7edde7c verify-all](2026-10-07-a7edde7c-verify-all-release.md) | `a7edde7c` | verify-all 局部运行（只含 release，其余阶段 SKIP，不是完整 verify-all）：PASS 6，FAIL 0，UNKNOWN 0，SKIP 6 |
+| [2026-10-07 本机 a7edde7c verify-all](2026-10-07-a7edde7c-verify-all-deploy.md) | `a7edde7c` | verify-all 局部运行（只含 deploy，其余阶段 SKIP，不是完整 verify-all）：PASS 8，FAIL 0，UNKNOWN 0，SKIP 6 |
 | [2026-10-07 本机 ba54b834 verify-all](2026-10-07-ba54b834-verify-all-gate-release-deploy-services-up-rounds-fuzz.md) | `ba54b834` | verify-all 局部运行（只含 gate、release、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 98，FAIL 2，UNKNOWN 7，SKIP 1；未通过：release perf-smoke、deploy image、deploy compose-n1、deploy compose-nginx、deploy compose-caddy、deploy compose-split、deploy compose-full-stack、deploy container、deploy ec2-proxy |
 | [2026-10-06 本机 cc4cbfa9 S16 回退二分](2026-10-06-cc4cbfa9-local.md) | `bcbec996` 至 `4a0a9df6` 的 15 个 revision 与 `cc4cbfa9` | S16 N=1 每操作指令数从 294k 升到 351k，`cc4cbfa9` 降到 323k；高负载下吞吐比值为 UNKNOWN；macOS `sample` 对照锁让出与 memmove |
 | [2026-10-06 本机 29290e3b 真实服务轮次与故障注入](2026-10-06-29290e3b-local.md) | `79f30677` 与只改测试的 `29290e3b`，另列 binary 摘要 | verify-all rounds 阶段的 3 个 FAIL 的原因与复跑（墙钟用例缺陷已修复，`task-sql pg` 高负载超时），perf-smoke、gates、N=10 orchestrator、MySQL 持久 Task N=1、4、10 首次 PASS，docker 放置 Resident R0-R11 PASS；db-outage 35 格 PASS，TiDB N=1 Redis stop 一次读到 404，复跑 PASS，根因 UNKNOWN |
