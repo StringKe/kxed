@@ -53,7 +53,12 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
         .await
         .expect("bind probe listener");
     let addr = listener.local_addr().expect("probe listener address");
-    let router = track_http_requests(router, runtime.clone(), Default::default());
+    let router = track_http_requests(
+        router,
+        runtime.clone(),
+        Default::default(),
+        crate::HttpListener::Operations,
+    );
     runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
         listener,
         router,

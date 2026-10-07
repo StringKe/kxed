@@ -5,8 +5,8 @@ use super::handler_deadline::{HandlerClock, HandlerDeadline};
 use super::trace::{http_span, inbound_request_id, trace_parent};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
 use crate::{
-    AppErr, AxumRouter, ConnectionProtocol, ConnectionReject, HttpRequestGuard, HttpRequestLabels,
-    HttpTimeouts, Runtime,
+    AppErr, AxumRouter, ConnectionProtocol, ConnectionReject, HttpListener, HttpRequestGuard,
+    HttpRequestLabels, HttpTimeouts, Runtime,
 };
 use axum::body::{Body, HttpBody};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
@@ -27,6 +27,7 @@ pub(crate) fn track_http_requests(
     router: AxumRouter,
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
+    listener: HttpListener,
 ) -> AxumRouter {
     // 准入层按请求类型逐个截断字节数，extractor 层的上限取两类请求的较大者，gRPC 消息才不被它先挡住。
     let max_body = runtime
@@ -35,13 +36,18 @@ pub(crate) fn track_http_requests(
         .max(runtime.limits.grpc.max_message_bytes);
     router
         .layer(DefaultBodyLimit::max(max_body))
-        .layer(HttpAdmissionLayer { runtime, grpc })
+        .layer(HttpAdmissionLayer {
+            runtime,
+            grpc,
+            isolate_operations: matches!(listener, HttpListener::Business),
+        })
 }
 
 #[derive(Clone)]
 struct HttpAdmissionLayer {
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
+    isolate_operations: bool,
 }
 
 impl<S> Layer<S> for HttpAdmissionLayer {
@@ -52,6 +58,7 @@ impl<S> Layer<S> for HttpAdmissionLayer {
             inner,
             runtime: self.runtime.clone(),
             grpc: self.grpc.clone(),
+            isolate_operations: self.isolate_operations,
         }
     }
 }
@@ -61,6 +68,9 @@ struct HttpAdmission<S> {
     inner: S,
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
+    /// 只承载业务路由的端口在准入之前对 operations 路径回 404：慢读的 GET /metrics 不能耗尽与
+    /// management 端口共享的 operations 信号量，让那边的 /readyz 直接 503。
+    isolate_operations: bool,
 }
 
 impl<S> Service<Request> for HttpAdmission<S>
@@ -78,6 +88,9 @@ where
     fn call(&mut self, mut request: Request) -> Self::Future {
         let path = request.uri().path();
         let operations = is_operations_path(path);
+        if operations && self.isolate_operations {
+            return AdmittedResponse::finished(StatusCode::NOT_FOUND.into_response());
+        }
         let admission = if path == "/metrics" {
             self.runtime.try_admit_metrics_scrape()
         } else if operations {
