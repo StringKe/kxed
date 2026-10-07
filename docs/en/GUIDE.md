@@ -417,6 +417,8 @@ Insert one step into the `App` builder chain after `.routes(...)` and before `.r
 
 An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the name written in `#[event(name = "chat.posted")]`, or the type name when none is given, `ChatPosted` here. Two Events with the same `kind` in one binary make startup fail, and the error names both declarations; giving one of them a `name` fixes it. A broadcast is delivered to every connection on the topic, including the one that sent the message.
 
+This section only broadcasts the Event straight to connections. Publishing an Event with `emit` and subscribing to it with `#[on]` builds on the room from section 6, see [Event subscriptions](#event-subscriptions) in section 6.
+
 ### Verification
 
 The part that needs no extra tool:
@@ -1218,7 +1220,7 @@ The file path is the namespace: `config/server.toml` is `server`, and `config/pl
 
 Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The application's own namespace counts as claimed only once it has been read before `App::start`; this guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same exposure rule as startup (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and the unclaimed-namespace rule under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; the `App` in that branch must carry the same `SecurityPlugin` and bind overrides as the real `App`, or the exposure rule judges a different application than startup does. Register the application's own configuration sections with `kxed::config_section!` so the check validates and claims them. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
 
 The configuration this project uses:
 
@@ -1306,7 +1308,7 @@ Run `cargo build` once first, then open two terminals, so the two `cargo run` co
 
 Both processes must explicitly use the same Task data source and namespace. On one machine this guide has both processes open the same SQLite file: the commands below give an absolute path with `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` and the namespace with `KXED__TASKS__STORAGE__NAMESPACE=chat`.
 
-The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite; when one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment. This one key acknowledges every in-process implementation; the allowed names are `session`, `cache`, `rate_limit`, `task_storage` and `search`, separated by commas.
+The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite; when one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment. This one key acknowledges every in-process implementation; the allowed names are `session`, `cache`, `rate_limit`, `task_storage`, `search` and `auth`, separated by commas.
 
 Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. Persistence and runtime requirements for Redis/Valkey are in [Task Redis storage](../../capabilities/task/REDIS.md). The number of processes never chooses a data source for the application, and SQLite WAL files cannot live on a network file system.
 
@@ -1432,12 +1434,12 @@ Some computations need a result on the spot but should not occupy the accepting 
 |---|---|
 | Wait for one function result and know why it failed | Result dispatch |
 | Run in the background with query, cancel, retry and persistence | Task (section 4) |
-| Notify without waiting for a result | Event (section 3) |
+| Notify without waiting for a result | Event (published in section 3, subscribed in section 6 [Event subscriptions](#event-subscriptions)) |
 | Modify the state of one entity in only one process | Resident (section 6) |
 
-`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; a type alias is fine), and the call has the same signature as the declaration: `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`. A missing first parameter, one passed by value, or one that is not `AppCtx` fails compilation with `#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx`. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
+`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected), and the call has the same signature as the declaration: `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`. A missing first parameter, one passed by value, a `&mut`, or one whose last segment is not `AppCtx` fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
 
-The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`. Errors have two sources:
+The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure` (together with the `Debug`, `Display` and `std::error::Error` it requires). Errors have two sources:
 
 - A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
 - A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`. `E = AppErr` also works, keeping the status code and code.
@@ -1458,7 +1460,7 @@ pub(crate) struct Review {
     reviewed_by: u32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum ReviewError {
     Blocked { word: String },
     Dispatch(DispatchError),
@@ -1467,6 +1469,41 @@ pub(crate) enum ReviewError {
 impl From<DispatchError> for ReviewError {
     fn from(error: DispatchError) -> Self {
         Self::Dispatch(error)
+    }
+}
+
+impl std::fmt::Display for ReviewError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Blocked { word } => write!(f, "text contains {word}"),
+            Self::Dispatch(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for ReviewError {}
+
+/// A business error is a settled outcome of an executed function, so a resend gives the same result; framework errors keep the `DispatchError` classification.
+impl kxed::CallFailure for ReviewError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Blocked { .. } => "text_blocked",
+            Self::Dispatch(error) => error.code(),
+        }
+    }
+
+    fn class(&self) -> kxed::FailureClass {
+        match self {
+            Self::Blocked { .. } => kxed::FailureClass::Settled,
+            Self::Dispatch(error) => error.class(),
+        }
+    }
+
+    fn may_have_executed(&self) -> bool {
+        match self {
+            Self::Blocked { .. } => true,
+            Self::Dispatch(error) => error.may_have_executed(),
+        }
     }
 }
 
@@ -1966,6 +2003,8 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
+The password hash in the code below was generated in advance. To generate your own, use `kxed::plugins::auth::argon2`, re-exported by the facade: import `Argon2` and `PasswordHasher`, then call `Argon2::default().hash_password(password.as_bytes())?.to_string()`. The default parameters are the `m=19456,t=2,p=1` in the hash, and the salt is random on every call.
+
 Create `src/auth.rs`:
 
 ```rust
@@ -2063,7 +2102,7 @@ fn rejected() -> AppErr {
 }
 ```
 
-The account id is numeric text such as `"1"`: the subject of the token is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`. `MemoryAuthStore` keeps token records in process memory, which suits a single process; at N>1 each process keeps its own copy, so a token issued on A is not recognized on B, and it must be replaced by `SqlAuthStore` (feature `auth-sqlite`, `auth-postgres` or `auth-mysql`) on a shared database. Browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract are in [`AUTH.md`](../AUTH.md).
+The account id is numeric text such as `"1"`: the subject of the token is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`. `MemoryAuthStore` keeps token records in process memory, which suits a single process; at N>1 each process keeps its own copy, so a token issued on A is not recognized on B, and it must be replaced by `SqlAuthStore` (feature `auth-sqlite`, `auth-postgres` or `auth-mysql`) on a shared database. A process started with `fabric.seeds` refuses to start `AuthPlugin` unless `fabric.allow_process_local` lists `auth`. Browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract are in [`AUTH.md`](../AUTH.md).
 
 At this point the full content of `src/main.rs` is:
 
@@ -2162,7 +2201,7 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
 | Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
-| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting or search | In-process storage keeps one copy per process in a cluster | Use a shared data source, or register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
+| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting, search or authentication storage | In-process storage keeps one copy per process in a cluster | Use a shared data source, or register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
 | Startup fails with `security.trusted_proxy.policy` | SecurityPlugin is registered and the business port binds beyond loopback | Set `peer` when clients connect directly, or `forwarded_headers` when an ingress proxy overwrites `X-Forwarded-For`, see [`SECURITY.md`](../../SECURITY.md) |
 | You want to confirm configuration before a release | The report of `KXED_CONFIG_CHECK=1 cargo run` | Exit code 0 is a pass and 78 means errors; the `error:` lines list every problem, see section 7 |
 | A verification command's output differs from the expectation | The matching `kxed_*` metrics in `curl -s http://127.0.0.1:8080/metrics`, and warn and error lines in the process log at the same time | Restart the process after every code change; when an HTTP error response carries a JSON `error` field, look the code up in the tables of sections 2, 4, 6 and 9 |

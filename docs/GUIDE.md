@@ -411,6 +411,8 @@ mod ws;
 
 Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 取 `#[event(name = "chat.posted")]` 写的名字，没写时取类型名，本例是 `ChatPosted`。整个 binary 里两个 Event 的 `kind` 相同会让启动失败，错误给出两条声明，给其中一条写 `name` 即可。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
 
+本节只把 Event 直接广播给连接。用 `emit` 发布 Event、用 `#[on]` 订阅它的写法要用到第 6 节的房间，见第 6 节的 [Event 订阅](#event-订阅)。
+
 ### 验证
 
 不需要额外工具的部分：
@@ -1208,7 +1210,7 @@ ConfigLoader::with_default
 
 非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。应用自己的 namespace 必须在 `App::start` 之前读过一次才算认领，本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已登记 plugin 的 section、具名监听名与 `fabric.allow_process_local`，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已登记 plugin 的 section、具名监听名与 `fabric.allow_process_local`，并用启动时的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支的 `App` 要带上与正式 `App` 相同的 `SecurityPlugin` 与 bind 覆盖，公网暴露判定才与启动一致。应用自己的配置 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
 
 这个工程用到的配置：
 
@@ -1294,7 +1296,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 先 `cargo build` 一次，再开两个终端，避免两条 `cargo run` 争同一把 target 锁。两个终端都停在项目目录里，配置文件按工作目录解析。
 
-两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。框架只看配置判断存储是否共享：配置了 `fabric.seeds` 的进程，`tasks.storage.url` 是相对路径或内存 SQLite 时，`TaskPlugin` 在 build 阶段拒绝启动；确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，环境变量写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage`。这一个键承认全部进程内实现，可选名字是 `session`、`cache`、`rate_limit`、`task_storage` 与 `search`，写多个时用逗号分隔。跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
+两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。框架只看配置判断存储是否共享：配置了 `fabric.seeds` 的进程，`tasks.storage.url` 是相对路径或内存 SQLite 时，`TaskPlugin` 在 build 阶段拒绝启动；确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，环境变量写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage`。这一个键承认全部进程内实现，可选名字是 `session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth`，写多个时用逗号分隔。跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
 
 进程 A：
 
@@ -1416,12 +1418,12 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 |---|---|
 | 等一次函数结果，失败要知道原因 | Result dispatch |
 | 后台执行，要能查询、取消、重试和持久化 | Task（第 4 节） |
-| 只通知，不等结果 | Event（第 3 节） |
+| 只通知，不等结果 | Event（第 3 节发布，第 6 节 [Event 订阅](#event-订阅)） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型可以用别名），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。首参缺失、按值传递或不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx`。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。首参缺失、按值传递、`&mut` 或末段不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
-其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`。错误有两个来源：
+其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
 
 - 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
 - 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。`E = AppErr` 也可以，状态码与 code 不变。
@@ -1442,7 +1444,7 @@ pub(crate) struct Review {
     reviewed_by: u32,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum ReviewError {
     Blocked { word: String },
     Dispatch(DispatchError),
@@ -1451,6 +1453,41 @@ pub(crate) enum ReviewError {
 impl From<DispatchError> for ReviewError {
     fn from(error: DispatchError) -> Self {
         Self::Dispatch(error)
+    }
+}
+
+impl std::fmt::Display for ReviewError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Blocked { word } => write!(f, "text contains {word}"),
+            Self::Dispatch(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for ReviewError {}
+
+/// 业务错误是函数执行后的确定结局，重发得到同一结果；框架错误按 `DispatchError` 自己的分类。
+impl kxed::CallFailure for ReviewError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Blocked { .. } => "text_blocked",
+            Self::Dispatch(error) => error.code(),
+        }
+    }
+
+    fn class(&self) -> kxed::FailureClass {
+        match self {
+            Self::Blocked { .. } => kxed::FailureClass::Settled,
+            Self::Dispatch(error) => error.class(),
+        }
+    }
+
+    fn may_have_executed(&self) -> bool {
+        match self {
+            Self::Blocked { .. } => true,
+            Self::Dispatch(error) => error.may_have_executed(),
+        }
     }
 }
 
@@ -1950,6 +1987,8 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
+下面代码里的密码哈希是事先生成的。生成自己的哈希用 facade 再导出的 `kxed::plugins::auth::argon2`：引入 `Argon2` 与 `PasswordHasher`，调用 `Argon2::default().hash_password(password.as_bytes())?.to_string()`，默认参数就是哈希里的 `m=19456,t=2,p=1`，盐每次随机生成。
+
 新建 `src/auth.rs`：
 
 ```rust
@@ -2047,7 +2086,7 @@ fn rejected() -> AppErr {
 }
 ```
 
-账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要换成 `SqlAuthStore`（feature `auth-sqlite`、`auth-postgres` 或 `auth-mysql`）指向共享数据库。浏览器用 cookie 登录、JWT 与有状态 token 的边界、撤销合同见 [`AUTH.md`](AUTH.md)。
+账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要换成 `SqlAuthStore`（feature `auth-sqlite`、`auth-postgres` 或 `auth-mysql`）指向共享数据库。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。浏览器用 cookie 登录、JWT 与有状态 token 的边界、撤销合同见 [`AUTH.md`](AUTH.md)。
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -2146,7 +2185,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
 | 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |
-| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流或 search | 进程内的存储在集群里每个进程一份 | 换共享数据源，或注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出对应名字，见 [配置参考](CONFIGURATION.md) |
+| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search 或认证存储 | 进程内的存储在集群里每个进程一份 | 换共享数据源，或注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出对应名字，见 [配置参考](CONFIGURATION.md) |
 | 启动失败，错误含 `security.trusted_proxy.policy` | 注册了 SecurityPlugin 且业务端口绑在回环之外 | 客户端直连时设 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时设 `forwarded_headers`，见 [`SECURITY.md`](../SECURITY.md) |
 | 发布前想确认配置 | `KXED_CONFIG_CHECK=1 cargo run` 的报告 | 退出码 0 是通过，78 是有错误，`error:` 行列出全部问题，见第 7 节 |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |

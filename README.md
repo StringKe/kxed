@@ -146,7 +146,7 @@ sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 - [已知问题](docs/KNOWN-ISSUES.md)：未修复缺陷与缺少验证证据的项目。
 - [贡献指南](CONTRIBUTING.md)：代码规范、测试和提交要求。
 - [变更记录](CHANGELOG.md)：用户可见的行为变化，发布前记在 Unreleased。
-- [发布流程](docs/RELEASING.md)：版本号、crate 发布顺序与发布后核对。
+- [发布流程](docs/RELEASING.md)：推送前的发布检查；决定发布到 crates.io 时的版本号、crate 发布顺序与发布后核对。
 
 ## 验证
 

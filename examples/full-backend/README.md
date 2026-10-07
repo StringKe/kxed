@@ -197,7 +197,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

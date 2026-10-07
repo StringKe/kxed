@@ -10,6 +10,7 @@
 - facade feature `session-memory` 改名 `session`，`kxed-plugin-session` 删除 `memory-store` feature。见 [feature-names](docs/UPGRADING.md#feature-names)。
 - 删除 `SessionPlugin::redis()`、`CachePlugin::redis()`、`SecurityPlugin::redis()`，后端改由 `session.backend`、`cache.backend`、`security.rate_limit.backend`（`auto`、`memory`、`redis`）选择；`CachePlugin` 发布 `Cache` 句柄，操作返回 `Result`。见 [plugin-backends](docs/UPGRADING.md#plugin-backends)。
 - 各 plugin 的 `allow_process_local_in_cluster` 与 `security.rate_limit.per_process_in_cluster` 删除，统一为 `fabric.allow_process_local`；集群里未承认的进程内实现启动失败。见 [process-local](docs/UPGRADING.md#process-local)。
+- `MemoryAuthStore` 与内存 SQLite 的 `SqlAuthStore` 进入进程内数据门：带 `fabric.seeds` 启动且 `fabric.allow_process_local` 未列出 `auth` 时 `AuthPlugin` start 失败；`ProcessLocalSurface` 新增 `Auth`，`ALL` 变为 6 项。见 [auth-process-local](docs/UPGRADING.md#auth-process-local)。
 - `security.trusted_proxy.policy` 取值改为 `unset`、`peer`、`forwarded_headers`，`disabled` 改名 `peer`，公网绑定未声明时启动失败；Livecell 与 Fly 的同名键改为 `inherit`、`peer`、`forwarded_headers`。见 [trusted-proxy](docs/UPGRADING.md#trusted-proxy)。
 - 全站 CSP 不再覆盖路由自带的值，Livecell 页面改由 `livecell.content_security_policy` 下发，封死 Livecell 或过宽时启动失败。见 [csp](docs/UPGRADING.md#csp)。
 - 业务 TCP、UDP 改为具名监听 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)`，删除 `ConnCtx`、`UdpCtx`、`TcpFramer` 与 `on_tcp`、`on_udp`、`tcp_framer`、`tcp_bind`、`udp_bind`，配置键改为 `server.{tcp,udp}.listeners.<name>.bind`；WebSocket handler 改为 `Fn(Ws)`；单值 setter 重复调用时启动失败。见 [listeners](docs/UPGRADING.md#listeners)。
@@ -27,6 +28,7 @@
 - Fabric `HELLO_VERSION` 升到 9，节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
 - 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
 - 时长配置统一为 humantime 文本，未认领的 namespace、缺失的环境与超过上限的请求体都让启动失败。见 [config-format](docs/UPGRADING.md#config-format)。
+- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出。见 [config-check](docs/UPGRADING.md#config-check)。
 - `run()` 默认安装日志，示例不再调用 `kxed::logging::init()`。见 [logging](docs/UPGRADING.md#logging)。
 - `Html::trusted` 改名 `Html::dangerously_from_raw`，`Html::as_str` 删除。见 [html](docs/UPGRADING.md#html)。
 - Livecell 组件错误改为 `LiveError`，`LC_VERSION` 升到 6，vendor 换成 Alpine CSP 构建，删除内联资产，入站 Relay 按成员与资产形状准入。见 [livecell](docs/UPGRADING.md#livecell)。
@@ -62,9 +64,12 @@
 - Task 死信、优先级与队列：`#[task(dead_letter)]` 进入 `TaskStatus::Dead`，`TaskService::dead_letters`、`requeue_dead`、`purge_dead`；`TaskPriority` 与 `#[task(priority = "high")]`；`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`。
 - Task：PostgreSQL 与 MySQL 的服务器时钟跳变用例（`server_clock::`）覆盖前跳越过租约、后跳与前跳越过 `result_ttl`。
 - Fabric：`FabricHandle::push_user` 与 `UserPushError`，没有 route 时收敛扇出等 ack 1 秒，并按 uid 记录否定确认；`FabricHandle::traced(trace)` 让同名发送方法携带 trace context；`fabric.psk_accept` 支持滚动轮换 PSK，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。
-- 补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-security`、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-livecell-fly` 按 feature 引用，漏配补丁表时编译失败。
+- 补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-plugin-session` 按 feature 引用，漏配补丁表时编译失败。
 - Security：counter `kxed_security_forwarded_header_ignored_total` 统计 `unset` 或 `peer` 下被忽略的转发头，每进程每 60 秒至多一条 warn；`RateLimitBackendKind`；gauge `kxed_security_rate_limit_process_local_clustered`。
 - 进程内 TLS（facade feature `tls`、`tls-ring`）、HTTP/2（`http2`）、响应压缩（`compression`）、静态文件（`static-files`）与 multipart（`multipart`），配置见 [配置参考](docs/CONFIGURATION.md)。
+- `AppErr` 实现 `CallFailure`，按状态码分类（503 为 `NotExecuted`，502 与 504 为 `Indeterminate`，其余为 `Settled`），没设 code 或从 wire 解码时 `code()` 为 `app_error`；`EmitDurableError` 实现 `CallFailure`，`DurableStorageRequired` 与 `TransactionUnsupported` 转为带 code `event_durable_storage_required`、`event_transaction_unsupported` 的 500。
+- `From<TaskOptionsError> for AppErr`：handler 里对 `TaskOptions::new`、`TaskAffinity::new`、`IdempotencyKey::new` 与 `RetryPolicy` 直接用 `?`，结果为 500 `task_internal`，原文只进日志。
+- `kxed::config_check_requested()` 判断预检模式，供 `run()` 之前连库、迁移的应用跳过这些步骤；facade 导出 `kxed::config_section!`。`AuthStore::is_process_local()`（默认 `false`）声明认证存储是否按进程各存一份。
 - `kxed::CallRetry` 与 `Retried` 按 `FailureClass` 重发；`kxed::codec` 再导出 tokio-util 编解码器；`kxed::tracing` 再导出 tracing；`App::cron`、`App::provide`、`App::version`、`App::run_blocking`、`App::logging`、`App::without_logging`。
 - full-backend 示例用 utoipa 6 为全部 HTTP 路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载；livecell-cluster 示例新增 `object-store` feature；`examples/resident-sql`、`examples/result-dispatch` 与 `examples/search`。
 - 可观测性：告警组 `kxed-delivery`（`KxedEventDurableSkipped`、`KxedTaskUnregisteredIdentityRecords`、`KxedSseEventsDropped`、`KxedGrpcStreamsCancelledAtDrain`）；k8s component `deploy/k8s/forwarded-headers`。
@@ -81,7 +86,9 @@
 - Task SQL 自建连接池：回池探测通过后不再追加 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活，每次借用连接在语句之外只多 1 个往返；等连接超时返回 `Overloaded`（503 `task_storage_overloaded`）。
 - Fabric record 层用 Noise split 出的密钥原地加解密，读侧在明文缓冲为空时原地解密切出 record，免一次拷贝；writer 把批次拷贝进连续缓冲加密后一次写出。
 - Fabric `fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1，cluster 端口为 0 时也取 0。
-- 公开连接进程没有注册 SecurityPlugin、HTTP 与 WebSocket listener 都绑在回环时，启动写一条 `kxed::runtime` info（category `security`），提示同机反向代理对外服务时要注册 SecurityPlugin；承认键放行公网绑定的 warn 改为写明缺少 CSRF 检查，请求体只受 `server.http.max_body_bytes` 约束。
+- 公开连接进程没有注册 SecurityPlugin、HTTP 与 WebSocket listener 都绑在回环时，启动写一条 `kxed::runtime` info（category `security`），提示同机反向代理对外服务时要注册 SecurityPlugin；承认键放行公网绑定的 warn 改为写明缺少 CSRF 检查，请求体只受 `server.http.max_body_bytes` 约束。回环 bind、注册了 SecurityPlugin 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 `kxed::runtime` warn：同机反向代理下全部客户端共用代理 IP 的一个限流桶。
+- `cargo xtask verify-all` 每个阶段结束后即更新验收记录与索引行，中断时未结束的阶段记 UNKNOWN 并在结论栏标注未完成；`--only`/`--skip` 局部运行时记录文件名带阶段后缀，结论与索引写明局部运行，不再打印整体 PASS。
+- `manifest-check` 核对 crate 依赖方向（[LAYOUT 第 1 节](docs/LAYOUT.md#1-分层和依赖方向)），违反时打印 `crate -> dep`；`docs-check` 核对 `third_party/README.md` 的编译期标记使用方清单与生产代码一致，并把 `AppErr` 与 `EmitDurableError` 的 code 纳入错误码文档检查。
 - `cargo xtask verify-all` 的 rounds 阶段总是运行 `search-engines`、`redis-cluster` 与 `redis-sentinel`，services-up 阶段同时启动 `search` profile 的 meili、typesense、clickhouse、elasticsearch 与 opensearch。
 - 承载 Resident 的进程在接管门控第一次放行前 `/readyz` 返回 503，原因行为 `resident takeover pending`；`/readyz` 在 503 时正文首行为 `not ready`，之后每行一个 `reason:`。
 - 框架手写的 `kxed_*` 指标 family 全部带 `# HELP`；HTTP 5xx 的 warn 日志改为每个路由模板每 10 秒一条。

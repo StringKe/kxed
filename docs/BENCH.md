@@ -36,6 +36,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | R10 多机网络分区 | UNKNOWN | docker 放置在本机可测；多机 ssh 放置需要 AWS 参考环境与 `KXED_BENCH_SSH_NETFILTER=1` |
 | SQL Task 多进程扩容（第 3.6 节） | UNKNOWN | 共享数据库的扩容数字只在 AWS 参考环境上有意义，本机回环的扩容上限见第 3.3 节 |
 
+已知的性能回退与负载下的放宽用例见 [已知问题](KNOWN-ISSUES.md)：Fabric 加密后的大载荷成本、MySQL group commit 的 N=1 吞吐，以及本机满载时真实时钟用例的放宽期限；AWS 记录 `cb9cede9` 早于 Fabric 加密，不含这些变化。
+
 分机 AWS 复测不在当前计划内。上表 UNKNOWN 项目解除的条件是在 AWS 参考环境跑 batch、surfaces、saturate 与 3 次 `kxed-resident-orchestrator`（带 `KXED_BENCH_SSH_NETFILTER=1`），并写一份以该 revision 命名的记录。本机能判定的性能回退由第 3.10 节的 perf-smoke 覆盖，它只比较同一轮里的比值，不代替上表的绝对数字。
 
 ## 2. 产品预算

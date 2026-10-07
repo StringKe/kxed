@@ -86,7 +86,7 @@ App::new()
 
 ## process-local
 
-进程内实现的集群承认键合并为一个 `fabric.allow_process_local`，取值是名字列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage` 与 `search`，未知名字启动失败。删除的键现在按未知字段拒绝：
+进程内实现的集群承认键合并为一个 `fabric.allow_process_local`，取值是名字列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth`，未知名字启动失败。删除的键现在按未知字段拒绝：
 
 | 删除的键 | 改为在 `fabric.allow_process_local` 里列出 |
 |---|---|
@@ -115,6 +115,30 @@ KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache,session,rate_limit
 ```
 
 配置了 `fabric.seeds` 的进程使用未承认的进程内实现时启动失败；单进程启动后才被加入集群的进程只写 warn，并把对应的 degraded gauge 置 1。
+
+## auth-process-local
+
+认证存储进入同一道进程内数据门。`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 按进程各存一份记录：进程启动时已在集群中（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群时只写一次 warn，没有 gauge。`kxed_core::ProcessLocalSurface` 新增变体 `Auth`（配置值 `auth`），`ProcessLocalSurface::ALL` 从 `[Self; 5]` 变为 `[Self; 6]`。`AuthStore` 新增带默认实现的 `is_process_local()`（默认 `false`），自定义 store 不受影响。直接用 `PluginManager` 自建 host、又挂进程内认证存储时，要用 `provide_framework_state` 注入 `ProcessTopology`，否则 start 因缺 state 失败。
+
+```bash
+rg -n 'MemoryAuthStore|ProcessLocalSurface|ALLOW_PROCESS_LOCAL|allow_process_local' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前，三进程部署各自用 `MemoryAuthStore`：
+
+```rust
+AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), validator)
+```
+
+改后，换成共享数据库上的 `SqlAuthStore`：
+
+```rust
+SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
+let store = SqlAuthStore::new(database.clone(), "app").await?;
+AuthPlugin::new().with_store(Arc::new(store), validator)
+```
+
+确实要按进程分裂时写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=auth`：在 A 上签发的 token 到 B 上认不出来，行为不变。对 `ProcessLocalSurface` 做穷尽 `match` 的代码补上 `Auth` 分支。
 
 ## trusted-proxy
 
@@ -653,9 +677,45 @@ backend_timeout = "500ms"
 
 上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：它只加载并校验配置，通过退出 0，否则退出 78，一次列出全部错误，见 [配置参考](CONFIGURATION.md)。
 
+## config-check
+
+`KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面两类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
+
+| 预检新增的错误 | 处理 |
+|---|---|
+| 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin` 或 `App::plugins` 都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
+| `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `kxed::config_section!` 登记 |
+
+在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支的 `App` 要带上与正式 `App` 相同的、不连外部服务的部分：`SecurityPlugin` 与 `http_bind`、`ws_bind`、`management_bind` 等覆盖，否则公网暴露判定看不到它们，预检会与 start 结论不同。
+
+```bash
+rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for' -g '*.rs'
+```
+
+改前：
+
+```rust
+let runtime = RuntimeConfig::load()?;
+let database = db::open(&*runtime.repository().section::<DatabaseConfig>()?).await?;
+```
+
+改后：
+
+```rust
+kxed::config_section!(AppConfig);
+
+let runtime = RuntimeConfig::load()?;
+let database_config = runtime.repository().section::<DatabaseConfig>()?;
+if kxed::config_check_requested() {
+    // 与正式 App 相同的 SecurityPlugin 与 bind 覆盖
+    return App::new().runtime_config(runtime).plugin(SecurityPlugin::new()).run().await;
+}
+let database = db::open(&database_config).await?;
+```
+
 ## logging
 
-`run()`、`run_blocking()` 与 `supervise()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，进程已有全局 subscriber 时沿用；`start()` 不安装。`App::logging(Logging)` 替换默认设置，遇到已有 subscriber 时启动失败；`App::without_logging()` 不安装。示例与教程不再调用 `kxed::logging::init()`。
+`run()`、`run_blocking()` 与 `supervise()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，进程已有全局 subscriber 时沿用；`start()` 不安装。`App::logging(Logging)` 替换默认设置，遇到已有 subscriber 时启动失败；`App::without_logging()` 不安装。除 `examples/full-backend` 外，示例与教程不再调用 `kxed::logging::init()`；full-backend 要读取 `LogGuard` 的丢弃行数，自己调用 `init()` 并以 `.without_logging()` 关掉 `run()` 的默认安装。
 
 ```bash
 rg -n 'logging::init' -g '*.rs'

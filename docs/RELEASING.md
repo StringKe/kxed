@@ -28,7 +28,7 @@ workspace 里没有 `publish = false` 的 23 个 crate 一起发版，共用根 
 | 顺序 | crate |
 |---|---|
 | 1 | `kxed-core`、`kxed-macros`、`kxed-plugin-seaorm-macros`、`kxed-livecell` |
-| 2 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-plugin-seaorm`、`kxed-livecell-sdui` |
+| 2 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-templates`、`kxed-livecell-sdui` |
 | 3 | `kxed-event`、`kxed-presence`、`kxed-resident`、`kxed-plugin-session`、`kxed-plugin-search`、`kxed-livecell-fly` |
 | 4 | `kxed-plugin-auth` |
 | 5 | `kxed-plugin-authz` |

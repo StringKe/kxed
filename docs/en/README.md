@@ -148,7 +148,7 @@ The `sqlx-core` copy exports the compile-time marker `REQUIRES_KXED_PATCH_CRATES
 - [Known issues](../KNOWN-ISSUES.md): unfixed defects and items without verification evidence.
 - [Contributing](../../CONTRIBUTING.md): code conventions, tests and commit requirements.
 - [Changelog](../../CHANGELOG.md): user-visible behaviour changes, recorded under Unreleased before a release.
-- [Release process](../RELEASING.md): version numbers, crate release order and post-release checks.
+- [Release process](../RELEASING.md): pre-push release checks; version numbers, crate release order and post-release checks for when publishing to crates.io is decided.
 
 ## Verification
 
