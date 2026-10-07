@@ -4,7 +4,7 @@ use crate::{Resident, ResidentCtx};
 use kxed_core::{catch_handler_panic, CaughtPanic};
 use serde::Serialize;
 use std::time::Duration;
-use tokio::time::timeout;
+use tokio::time::timeout_at;
 
 enum Interrupted {
     Timeout,
@@ -92,9 +92,11 @@ async fn invoke<R: Resident>(
     metrics: &ResidentMetrics,
     source: HandleSource,
 ) -> Result<Result<R::Reply, R::Error>, Interrupted> {
-    let _timer = metrics.start_handle(source);
-    match timeout(
-        deadline,
+    // 与 `tokio::time::timeout` 一样把装不进 `Instant` 的期限夹到 30 年。
+    const FAR_FUTURE: Duration = Duration::from_secs(30 * 365 * 24 * 60 * 60);
+    let timer = metrics.start_handle(source);
+    match timeout_at(
+        timer.started() + deadline.min(FAR_FUTURE),
         catch_handler_panic("resident", async { R::handle(resident, call, ctx).await }),
     )
     .await

@@ -31,22 +31,39 @@ impl<R: Resident> AttemptError<R> {
 }
 
 /// 一次 `call` 或 `notify` 的退避进度，次数与 deadline 任一耗尽就不再重试。
-pub(super) struct Schedule {
+pub(super) struct Schedule<'a> {
     settings: ResidentCallRetry,
-    entropy: u64,
+    entropy: Entropy<'a>,
     deadline: Instant,
     attempt: u32,
 }
 
-impl Schedule {
+/// 第一次退避时才取熵：绝大多数调用一次成功，不必为每次调用多算一遍 key digest。
+enum Entropy<'a> {
+    Deferred(&'a ResidentId, fn(&ResidentId) -> u64),
+    Drawn(u64),
+}
+
+impl Entropy<'_> {
+    fn get(&mut self) -> u64 {
+        let value = match *self {
+            Self::Deferred(id, draw) => draw(id),
+            Self::Drawn(value) => value,
+        };
+        *self = Self::Drawn(value);
+        value
+    }
+}
+
+impl<'a> Schedule<'a> {
     pub(super) fn new<R: Resident>(
         settings: ResidentCallRetry,
-        id: &ResidentId,
+        id: &'a ResidentId,
         deadline: Instant,
     ) -> Self {
         Self {
             settings,
-            entropy: entropy::<R>(id),
+            entropy: Entropy::Deferred(id, entropy::<R>),
             deadline,
             attempt: 1,
         }
@@ -57,7 +74,7 @@ impl Schedule {
         if self.attempt >= self.settings.attempts {
             return None;
         }
-        let backoff = backoff(&self.settings, self.attempt, self.entropy);
+        let backoff = backoff(&self.settings, self.attempt, self.entropy.get());
         if Instant::now() + backoff >= self.deadline {
             return None;
         }
@@ -159,7 +176,7 @@ mod tests {
         for entropy in [0, 7, u64::MAX] {
             let mut schedule = Schedule {
                 settings,
-                entropy,
+                entropy: Entropy::Drawn(entropy),
                 deadline: Instant::now() + Duration::from_secs(24 * 60 * 60),
                 attempt: 1,
             };

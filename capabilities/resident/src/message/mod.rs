@@ -111,11 +111,17 @@ where
 /// `#[kxed::handles]` 生成的 `ResidentMessage::into_call` 实现体。
 #[doc(hidden)]
 pub fn encode_message<M: Serialize>(key: u64, message: &M) -> Option<ResidentCall> {
-    let body = postcard::to_allocvec(message).ok()?;
     Some(ResidentCall {
         key,
-        body: Bytes::from(body),
+        body: encode_exact(message)?,
     })
+}
+
+/// 按编码长度一次分配：容量等于长度的 `Vec` 转成 `Bytes` 时不再另配共享头，本机调用每次少一对 malloc/free。
+fn encode_exact<T: Serialize + ?Sized>(value: &T) -> Option<Bytes> {
+    let size = postcard::experimental::serialized_size(value).ok()?;
+    let body = postcard::to_extend(value, Vec::with_capacity(size)).ok()?;
+    Some(Bytes::from(body))
 }
 
 /// `#[kxed::handles]` 生成的 `ResidentMessage::from_reply` 实现体。

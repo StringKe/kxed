@@ -36,16 +36,22 @@ pub struct MessageHandlerReg {
 
 inventory::collect!(MessageHandlerReg);
 
-static HANDLERS: LazyLock<HashMap<(TypeId, u64), &'static MessageHandlerReg>> =
-    LazyLock::new(|| {
-        inventory::iter::<MessageHandlerReg>
-            .into_iter()
-            .map(|reg| (((reg.resident)(), reg.key), reg))
-            .collect()
-    });
+/// 每次调用都要查一次：有序表上二分只比较定长键，比按 SipHash 散列 `(TypeId, u64)` 便宜。
+static HANDLERS: LazyLock<Vec<((TypeId, u64), &'static MessageHandlerReg)>> = LazyLock::new(|| {
+    let mut handlers: Vec<_> = inventory::iter::<MessageHandlerReg>
+        .into_iter()
+        .map(|reg| (((reg.resident)(), reg.key), reg))
+        .collect();
+    handlers.sort_unstable_by_key(|(key, _)| *key);
+    handlers
+});
 
 fn handler<R: Resident>(key: u64) -> Option<&'static MessageHandlerReg> {
-    HANDLERS.get(&(TypeId::of::<R>(), key)).copied()
+    let wanted = (TypeId::of::<R>(), key);
+    HANDLERS
+        .binary_search_by_key(&wanted, |(key, _)| *key)
+        .ok()
+        .map(|index| HANDLERS[index].1)
 }
 
 /// 同一 Resident 的两种消息派生出同一个键（同名类型）时启动失败，而不是让后登记的那个静默覆盖。
@@ -112,9 +118,7 @@ where
             )
         });
         match <R as Handles<M>>::handle(resident, message, ctx).await {
-            Ok(reply) => postcard::to_allocvec(&reply)
-                .map(Bytes::from)
-                .map_err(|_| HandleFailure::ReplyEncode),
+            Ok(reply) => super::encode_exact(&reply).ok_or(HandleFailure::ReplyEncode),
             Err(error) => Err(HandleFailure::Business(Box::new(error))),
         }
     })

@@ -39,6 +39,13 @@ impl PhaseClock {
     }
 }
 
+impl PhaseTimer<'_> {
+    /// 回调期限从同一时刻起算，热路径上少读一次时钟。
+    pub(crate) fn started(&self) -> Instant {
+        self.started
+    }
+}
+
 impl Drop for PhaseTimer<'_> {
     fn drop(&mut self) {
         let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);

@@ -217,7 +217,7 @@ impl<R: Resident> ResidentRef<R> {
             }
             match target {
                 RouteTarget::Local(handle, budget) => {
-                    return self.call_local(handle, budget, call, remaining).await
+                    return self.call_local(handle, budget, call, call_deadline).await
                 }
                 RouteTarget::Foreign(node) => {
                     let Some(fabric) = self.service.fabric() else {
@@ -258,7 +258,7 @@ impl<R: Resident> ResidentRef<R> {
         handle: ResidentHandle,
         budget: MailboxPermit,
         call: R::Call,
-        deadline: Duration,
+        deadline: Instant,
     ) -> Result<R::Reply, AttemptError<R>> {
         let (reply_tx, reply_rx) = oneshot::channel();
         let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
@@ -267,7 +267,7 @@ impl<R: Resident> ResidentRef<R> {
         self.enqueue(&handle, envelope)?;
         // 调用已经进了 owner 的邮箱：只有 actor 交回的调用证明 handler 没见过它，
         // 其余结局都可能已经执行，不能再重试。
-        match tokio::time::timeout(deadline, reply_rx).await {
+        match tokio::time::timeout_at(deadline, reply_rx).await {
             Err(_elapsed) => Err(AttemptError::Final(ResidentCallError::Timeout)),
             Ok(Err(_reply_dropped)) => Err(AttemptError::Final(ResidentCallError::Interrupted)),
             Ok(Ok(CallReply::Done(result))) => result.map_err(AttemptError::Final),
