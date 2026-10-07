@@ -43,19 +43,59 @@ pub(super) struct Run {
     pub command: String,
     pub tools: Vec<(String, String)>,
     pub images: Vec<(String, String)>,
+    pub scope: Vec<Phase>,
+    pub pending: Vec<Phase>,
     pub results: Vec<(Phase, Vec<StepRecord>)>,
 }
 
 impl Run {
+    /// 局部运行的文件名带上阶段名，不覆盖同一 revision 的完整记录。
     pub(super) fn file_name(&self) -> String {
-        format!("{}-{}-verify-all.md", self.date, self.short())
+        match self.partial() {
+            true => format!(
+                "{}-{}-verify-all-{}.md",
+                self.date,
+                self.short(),
+                names(&self.scope, "-")
+            ),
+            false => format!("{}-{}-verify-all.md", self.date, self.short()),
+        }
     }
 
     fn short(&self) -> &str {
         &self.revision[..self.revision.len().min(8)]
     }
 
-    fn count(&self, verdict: Verdict) -> usize {
+    pub(super) fn partial(&self) -> bool {
+        self.scope.len() < Phase::ALL.len()
+    }
+
+    pub(super) fn scope_names(&self) -> String {
+        names(&self.scope, "、")
+    }
+
+    /// 结论前缀：未完成与局部运行都写在 tally 之前，引用时不会被当成整体通过。
+    fn summary(&self) -> String {
+        let mut summary = String::new();
+        if !self.pending.is_empty() {
+            let _ = write!(
+                summary,
+                "未完成（{} 尚未结束，记为 UNKNOWN）；",
+                names(&self.pending, "、")
+            );
+        }
+        if self.partial() {
+            let _ = write!(
+                summary,
+                "局部运行（只含 {}，其余阶段 SKIP，不是完整 verify-all）：",
+                self.scope_names()
+            );
+        }
+        summary.push_str(&self.tally());
+        summary
+    }
+
+    pub(super) fn count(&self, verdict: Verdict) -> usize {
         self.results
             .iter()
             .flat_map(|(_, records)| records)
@@ -72,6 +112,11 @@ impl Run {
             self.count(Verdict::Skip)
         )
     }
+}
+
+fn names(phases: &[Phase], separator: &str) -> String {
+    let names: Vec<&str> = phases.iter().map(|phase| phase.name()).collect();
+    names.join(separator)
 }
 
 pub(super) fn tool_versions() -> Vec<(String, String)> {
@@ -143,7 +188,7 @@ pub(super) fn render(run: &Run) -> String {
         "| 项 | 值 |\n| --- | --- |\n| 代码身份 | {identity} |\n| 命令 | `{}` |\n| 总耗时 | {:.0}s |\n| 结论 | {} |\n\n",
         run.command,
         run.seconds,
-        run.tally()
+        run.summary()
     );
     out.push_str("## 工具版本\n\n| 工具 | 版本 |\n| --- | --- |\n");
     for (name, version) in &run.tools {
@@ -174,12 +219,9 @@ pub(super) fn render(run: &Run) -> String {
     out
 }
 
-/// 只在索引表头分隔行之后插入一行；同一份记录重复运行时不重复登记。
+/// 只在索引表头分隔行之后插入一行；同一份记录再次写入时原地更新那一行，不重复登记。
 pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
     let file = run.file_name();
-    if readme.contains(&format!("]({file})")) {
-        return Ok(readme.to_owned());
-    }
     let failed: Vec<String> = run
         .results
         .iter()
@@ -187,7 +229,12 @@ pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
         .filter(|(_, record)| matches!(record.verdict, Verdict::Fail | Verdict::Unknown))
         .map(|(phase, record)| format!("{} {}", phase.name(), record.name))
         .collect();
-    let mut summary = format!("verify-all 六阶段：{}", run.tally());
+    let lead = if run.partial() {
+        "verify-all "
+    } else {
+        "verify-all 六阶段："
+    };
+    let mut summary = format!("{lead}{}", run.summary());
     if !failed.is_empty() {
         let _ = write!(summary, "；未通过：{}", failed.join("、"));
     }
@@ -198,11 +245,16 @@ pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
         run.short(),
         cell(&summary)
     );
-    let Some(separator) = readme.lines().position(|line| line.starts_with("| --- |")) else {
-        bail!("docs/verification/README.md has no index table");
-    };
     let mut lines: Vec<&str> = readme.lines().collect();
-    lines.insert(separator + 1, &row);
+    let link = format!("]({file})");
+    if let Some(existing) = lines.iter().position(|line| line.contains(&link)) {
+        lines[existing] = &row;
+    } else {
+        let Some(separator) = lines.iter().position(|line| line.starts_with("| --- |")) else {
+            bail!("docs/verification/README.md has no index table");
+        };
+        lines.insert(separator + 1, &row);
+    }
     let mut updated = lines.join("\n");
     if readme.ends_with('\n') {
         updated.push('\n');

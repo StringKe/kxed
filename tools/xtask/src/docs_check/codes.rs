@@ -11,6 +11,8 @@ pub const CODE_SOURCES: &[&str] = &[
     "capabilities/resident/src/error/app_err.rs",
     "crates/kxed/src/mailbox/dispatch_error.rs",
     "crates/core/src/push_error.rs",
+    "crates/core/src/handler/error/mod.rs",
+    "crates/kxed/src/assembly/durable_event/emit.rs",
     "plugins/livecell/engine/src/live/error.rs",
 ];
 pub const DOCUMENTS: &[&str] = &["docs/SPEC.md", "docs/RESIDENT.md", "docs/LIVECELL.md"];

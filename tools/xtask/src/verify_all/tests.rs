@@ -1,5 +1,5 @@
 use super::record::{insert_index, render, Run};
-use super::{outcome, phases, require_clean, Options, Phase};
+use super::{initial_results, outcome, phases, require_clean, Options, Phase};
 use crate::services::{Kv, Sql, Target, S3};
 use crate::support::evidence::{StepRecord, Verdict};
 
@@ -35,6 +35,8 @@ fn run(results: Vec<(Phase, Vec<StepRecord>)>) -> Run {
         command: "cargo xtask verify-all --only gate".into(),
         tools: vec![("rustc".into(), "rustc 1.98.1".into())],
         images: vec![("kxed-test-netfilter:local".into(), "sha256:abc".into())],
+        scope: Phase::ALL.to_vec(),
+        pending: Vec::new(),
         results,
     }
 }
@@ -166,13 +168,13 @@ fn any_fail_or_unknown_makes_the_exit_non_zero_while_skip_does_not() {
         (Phase::Gate, vec![record("fmt", Verdict::Pass)]),
         (Phase::Fuzz, vec![record("fuzz", Verdict::Skip)]),
     ];
-    outcome(&pass).unwrap();
+    outcome(&run(pass)).unwrap();
     for verdict in [Verdict::Fail, Verdict::Unknown] {
         let results = vec![(
             Phase::Gate,
             vec![record("fmt", Verdict::Pass), record("test", verdict)],
         )];
-        let error = outcome(&results).unwrap_err().to_string();
+        let error = outcome(&run(results)).unwrap_err().to_string();
         assert!(
             error.contains("FAIL") && error.contains("UNKNOWN"),
             "{error}"
@@ -238,4 +240,54 @@ fn the_index_gets_one_row_after_the_table_header_and_nothing_else_changes() {
         "a rerun does not add a second row"
     );
     assert!(insert_index("# no table\n", &run).is_err());
+}
+
+#[test]
+fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
+    let mut results = initial_results(&[Phase::Gate]);
+    results[0].1 = vec![record("fmt", Verdict::Pass)];
+    let mut partial = run(results);
+    partial.scope = vec![Phase::Gate];
+    assert_eq!(
+        partial.file_name(),
+        "2026-10-06-01234567-verify-all-gate.md"
+    );
+    let rendered = render(&partial);
+    assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 5 |"), "{rendered}");
+    outcome(&partial).unwrap();
+    let readme = "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
+    let row = insert_index(readme, &partial).unwrap();
+    assert!(row.contains("verify-all 局部运行（只含 gate"), "{row}");
+    assert!(!row.contains("六阶段"), "{row}");
+    assert_eq!(
+        run(Vec::new()).file_name(),
+        "2026-10-06-01234567-verify-all.md"
+    );
+}
+
+#[test]
+fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_they_finish() {
+    let mut results = initial_results(&Phase::ALL);
+    results[0].1 = vec![record("fmt", Verdict::Pass)];
+    let mut interrupted = run(results);
+    interrupted.pending = Phase::ALL[1..].to_vec();
+    let rendered = render(&interrupted);
+    assert!(rendered.contains("| 结论 | 未完成（release、services-up、rounds、fuzz、reliability 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 5，SKIP 0 |"), "{rendered}");
+    assert!(rendered.contains("| PASS | fmt | 1s |"), "{rendered}");
+    assert!(rendered.contains("| UNKNOWN | rounds | 0s | not finished: the phase had not completed when this record was written | `cargo xtask verify-all --only rounds` |"), "{rendered}");
+    assert!(outcome(&interrupted).is_err());
+    let readme =
+        "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
+    let first = insert_index(readme, &interrupted).unwrap();
+    assert!(first.contains("未完成（release"), "{first}");
+    let finished = run(Phase::ALL
+        .map(|phase| (phase, vec![record(phase.name(), Verdict::Pass)]))
+        .to_vec());
+    let updated = insert_index(&first, &finished).unwrap();
+    assert_eq!(updated.lines().count(), first.lines().count(), "{updated}");
+    assert!(
+        updated.contains("verify-all 六阶段：PASS 6，FAIL 0，UNKNOWN 0，SKIP 0 |"),
+        "{updated}"
+    );
+    assert!(!updated.contains("未完成"), "{updated}");
 }

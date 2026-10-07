@@ -1,5 +1,6 @@
 //! 发布前与定时运行的收尾入口：gate、release、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
-//! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引；有 FAIL 或 UNKNOWN 时以非零退出。
+//! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引，每个阶段结束后即更新，
+//! 中断时已完成阶段的结论留在记录里；有 FAIL 或 UNKNOWN 时以非零退出。
 
 mod phases;
 mod record;
@@ -141,31 +142,59 @@ pub fn run(args: Vec<String>) -> Result<()> {
     require_clean(&status, options.allow_dirty)?;
     let revision = git(&["rev-parse", "HEAD"])?.trim().to_owned();
     let started = Instant::now();
-    let mut results: Vec<(Phase, Vec<StepRecord>)> = Vec::new();
-    for phase in Phase::ALL {
-        let records = if options.phases.contains(&phase) {
-            println!("##### verify-all {} #####", phase.name());
-            phases::run(phase, &options)
-        } else {
-            vec![skipped(phase)]
-        };
-        results.push((phase, records));
-    }
-    let run = record::Run {
+    let mut run = record::Run {
         date: today()?,
         revision,
         dirty: !status.trim().is_empty(),
-        seconds: started.elapsed().as_secs_f64(),
+        seconds: 0.0,
         command: format!("cargo xtask verify-all {}", options.args.join(" "))
             .trim_end()
             .to_owned(),
         tools: record::tool_versions(),
         images: record::image_digests(),
-        results,
+        scope: options.phases.clone(),
+        pending: options.phases.clone(),
+        results: initial_results(&options.phases),
     };
     let path = record::write(&root, &run)?;
     println!("verify-all record: {}", path.display());
-    outcome(&run.results)
+    for (index, phase) in Phase::ALL.into_iter().enumerate() {
+        if !run.pending.contains(&phase) {
+            continue;
+        }
+        println!("##### verify-all {} #####", phase.name());
+        run.results[index].1 = phases::run(phase, &options);
+        run.pending.retain(|pending| *pending != phase);
+        run.seconds = started.elapsed().as_secs_f64();
+        run.images = record::image_digests();
+        record::write(&root, &run)?;
+    }
+    println!("verify-all record: {}", path.display());
+    outcome(&run)
+}
+
+/// 选中的阶段先记为 UNKNOWN 写进记录，中断时已完成阶段的结论保留，未结束的阶段不会被读成通过。
+fn initial_results(scope: &[Phase]) -> Vec<(Phase, Vec<StepRecord>)> {
+    Phase::ALL
+        .into_iter()
+        .map(|phase| {
+            let record = match scope.contains(&phase) {
+                true => unfinished(phase),
+                false => skipped(phase),
+            };
+            (phase, vec![record])
+        })
+        .collect()
+}
+
+fn unfinished(phase: Phase) -> StepRecord {
+    StepRecord {
+        name: phase.name().to_owned(),
+        verdict: Verdict::Unknown,
+        seconds: 0.0,
+        detail: "not finished: the phase had not completed when this record was written".to_owned(),
+        command: format!("cargo xtask verify-all --only {}", phase.name()),
+    }
 }
 
 fn skipped(phase: Phase) -> StepRecord {
@@ -186,19 +215,19 @@ pub(crate) fn require_clean(status: &str, allow_dirty: bool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn outcome(results: &[(Phase, Vec<StepRecord>)]) -> Result<()> {
-    let count = |verdict| {
-        results
-            .iter()
-            .flat_map(|(_, records)| records)
-            .filter(|record| record.verdict == verdict)
-            .count()
-    };
-    let (failed, unknown) = (count(Verdict::Fail), count(Verdict::Unknown));
+fn outcome(run: &record::Run) -> Result<()> {
+    let (failed, unknown) = (run.count(Verdict::Fail), run.count(Verdict::Unknown));
     if failed + unknown > 0 {
         bail!("verify-all: {failed} FAIL and {unknown} UNKNOWN");
     }
-    println!("verify-all: PASS");
+    if run.partial() {
+        println!(
+            "verify-all: PASS for the selected phases only ({}); the excluded phases are SKIP, so this is not a full verify-all PASS",
+            run.scope_names()
+        );
+    } else {
+        println!("verify-all: PASS");
+    }
     Ok(())
 }
 

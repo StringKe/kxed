@@ -13,7 +13,7 @@ const PATCH_SECTION: &str = "依赖补丁";
 const REPOSITORY: &str = "git = \"https://github.com/StringKe/kxed.git\"";
 const PATCH_TABLE: &str = "[patch.crates-io]";
 /// 补丁副本导出、上游没有的常量；漏抄补丁表时 kxed 引用它的地方编译失败。
-const PATCH_MARKER: &str = "REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML";
+pub(crate) const PATCH_MARKER: &str = "REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML";
 /// 启用后会编译 sqlx-core 网络驱动、因而需要 README「依赖补丁」表的 facade feature；默认组合与 SQLite 不需要补丁。
 pub(crate) const NETWORK_SQL_FEATURES: &[&str] = &[
     "task-postgres",

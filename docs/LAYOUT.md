@@ -43,6 +43,8 @@ kxed-core + kxed-livecell <- kxed-plugin-livecell
 official plugins <- optional kxed facade features
 ```
 
+这张表由 `cargo xtask manifest-check` 按 normal 与 build 依赖机检，违反时逐条打印 `crate -> dep`。
+
 约束如下：
 
 - `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同，不依赖 facade、transport 实现、Fabric 或 integration plugin；

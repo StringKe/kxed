@@ -8,6 +8,9 @@ mod layout;
 mod links;
 mod markdown;
 mod metrics;
+mod patch_markers;
+#[cfg(test)]
+mod patch_markers_tests;
 mod patches;
 #[cfg(test)]
 mod references_tests;
@@ -39,7 +42,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the prerequisite table, metric names and error codes match the code"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the prerequisite table, metric names and error codes match the code"
         );
         return Ok(());
     }
@@ -60,6 +63,9 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &read(root, patches::MANIFEST)?,
             &read(root, patches::README)?,
         ));
+    }
+    if tracked.is_file(patch_markers::README) {
+        failures.extend(patch_markers::run(root, tracked)?);
     }
     failures.extend(documents(root, tracked, known)?);
     failures.extend(translations::check(root, tracked)?);

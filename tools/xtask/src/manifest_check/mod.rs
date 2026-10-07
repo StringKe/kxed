@@ -1,5 +1,10 @@
 //! 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承，内部 path 依赖同样如此；
 //! 否则同一个包在各 manifest 里各写一份版本与 feature，升级时漏改一处就分叉。根上没有条目的依赖不作要求。
+//! 同一份 `cargo metadata` 还核对 crate 之间的依赖方向，见 `direction`。
+
+mod direction;
+#[cfg(test)]
+mod tests;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -35,17 +40,19 @@ pub fn run() -> Result<()> {
         members.push((label, text));
     }
     let violations = violations(&shared, &members)?;
-    if !violations.is_empty() {
-        for violation in &violations {
-            eprintln!("FAIL {violation}");
-        }
+    let directions = direction::violations(&direction::packages(&metadata, &root)?);
+    for violation in violations.iter().chain(&directions) {
+        eprintln!("FAIL {violation}");
+    }
+    if !violations.is_empty() || !directions.is_empty() {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry",
-            violations.len()
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md",
+            violations.len(),
+            directions.len()
         );
     }
     println!(
-        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries)",
+        "PASS: {} member manifests inherit every dependency the root declares ({} shared entries) and follow the crate dependency direction",
         members.len(),
         shared.len()
     );
@@ -98,40 +105,4 @@ pub(crate) fn violations(
         }
     }
     Ok(found)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{shared_dependencies, violations};
-
-    const ROOT: &str = "[workspace]\nmembers = [\"a\"]\n\n[workspace.dependencies]\nserde = \"1\"\nkxed-core = { path = \"crates/core\" }\n";
-
-    fn member(text: &str) -> Vec<(String, String)> {
-        vec![("a/Cargo.toml".to_owned(), text.to_owned())]
-    }
-
-    #[test]
-    fn members_that_inherit_or_use_unlisted_dependencies_pass() {
-        let shared = shared_dependencies(ROOT).unwrap();
-        let text = "[package]\nname = \"a\"\n\n[dependencies]\nserde = { workspace = true, features = [\"derive\"] }\nkxed-core.workspace = true\ntokio = \"1\"\n";
-        assert!(violations(&shared, &member(text)).unwrap().is_empty());
-        let none = shared_dependencies("[workspace]\nmembers = []\n").unwrap();
-        let local = "[dependencies]\nserde = \"1\"\nkxed-core = { path = \"../core\" }\n";
-        assert!(violations(&none, &member(local)).unwrap().is_empty());
-    }
-
-    #[test]
-    fn a_restated_version_or_internal_path_fails_in_every_dependency_table() {
-        let shared = shared_dependencies(ROOT).unwrap();
-        let text = "[dependencies]\nserde = \"1\"\n\n[dev-dependencies]\nkxed-core = { path = \"../crates/core\", features = [\"testing\"] }\n\n[target.'cfg(unix)'.build-dependencies]\nserde = { version = \"1\", workspace = false }\n";
-        let found = violations(&shared, &member(text)).unwrap();
-        assert_eq!(
-            found,
-            [
-                "a/Cargo.toml: [dependencies] serde must use `workspace = true`",
-                "a/Cargo.toml: [dev-dependencies] kxed-core must use `workspace = true`",
-                "a/Cargo.toml: [target.cfg(unix).build-dependencies] serde must use `workspace = true`",
-            ]
-        );
-    }
 }

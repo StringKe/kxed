@@ -38,7 +38,7 @@
 |---|---|
 | 链接与布局 | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
 | 代码路径 | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查 |
-| 补丁与 feature | 根 README 的补丁表覆盖根 `[patch.crates-io]`；文档引用的 feature 名真实存在 |
+| 补丁与 feature | 根 README 的补丁表覆盖根 `[patch.crates-io]`；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
 | 指标与错误码 | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；错误码在 SPEC、RESIDENT 或 LIVECELL 有定义 |
 | 告警与工具 | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
@@ -113,7 +113,7 @@ cargo build --locked -p kxed-example-livecell-foundation && KXED_EXAMPLE_HTTP_BI
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`RUSTUP_TOOLCHAIN` 或 mise 等工具把 rustc 换成其他版本时，这一步失败并写出实际版本。
 
-gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-core`、`kxed-macros`、`kxed-livecell` 不依赖其他成员，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
@@ -294,7 +294,7 @@ cargo xtask verify-all
 | `--fuzz-seconds <n>` | 每个 fuzz target 的运行秒数 |
 | `--allow-dirty` | 工作区有未提交改动时仍运行，记录里注明工作区不干净；不给时直接拒绝，结论不会归到错误的 revision |
 
-结束时把结果写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引，每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`，附工具版本与镜像 digest；有 FAIL 或 UNKNOWN 时以非零退出。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
+开跑时先把记录写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引，选中的阶段先记 `UNKNOWN`，每个阶段结束后用该阶段的结果更新记录与索引行；运行中断时，已完成阶段的结论留在记录里，结论栏写明哪些阶段未完成。每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`，附工具版本与镜像 ID；有 FAIL 或 UNKNOWN 时以非零退出。用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），不覆盖同一 revision 的完整记录，结论栏与索引行写明「局部运行」与所含阶段，退出时打印的也不是整体 PASS。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
 
 定时运行用本机调度器。Linux 的 crontab，每天凌晨 3 点：
 

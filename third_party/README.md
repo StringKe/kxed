@@ -9,7 +9,7 @@
 | `#![forbid(unsafe_code)]` | 副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 | `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 只在 sqlx-core 副本中。上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
 
-引用编译期标记的 crate：sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-livecell-fly` 的 SeaORM 数据服务引用。这些引用只在 PostgreSQL 与 MySQL 驱动下编译，默认组合与 SQLite 不需要补丁表。`cargo xtask readme-consumer --patch-guard` 证明开 `task-postgres` 而漏抄补丁表时编译失败、加上补丁表后编译通过。
+引用编译期标记的 crate：sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-plugin-session` 引用。这些引用只在 PostgreSQL 与 MySQL 驱动下编译，默认组合与 SQLite 不需要补丁表。`cargo xtask readme-consumer --patch-guard` 证明开 `task-postgres` 而漏抄补丁表时编译失败、加上补丁表后编译通过。
 
 副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应出现在 `kxed patch` 标注处。
 
@@ -109,4 +109,4 @@
 
 **回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS，记录见 [2026-10-06 本机 d841b260](../docs/verification/2026-10-06-d841b260-perf-local.md)。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
