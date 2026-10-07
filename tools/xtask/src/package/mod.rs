@@ -26,11 +26,16 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
+/// 不发布到 crates.io，没有 docs.rs 页面；文档入口是仓库的 docs 索引。
+const DOCUMENTATION: &str = "https://github.com/StringKE/kxed/blob/main/docs/README.md";
+
 fn check_package_metadata(packages: &[Package]) -> Result<()> {
     for package in packages {
-        let documentation = format!("https://docs.rs/{}", package.name);
-        if package.documentation.as_deref() != Some(documentation.as_str()) {
-            bail!("{} must declare its docs.rs URL", package.name);
+        if package.documentation.as_deref() != Some(DOCUMENTATION) {
+            bail!(
+                "{} must set documentation = {DOCUMENTATION:?}",
+                package.name
+            );
         }
         let Some(readme) = &package.readme else {
             bail!("{} must declare a README", package.name);
