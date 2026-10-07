@@ -5,7 +5,6 @@ use kxed_livecell_sdui::{
     TableGroup, TableQuery, TableSort,
 };
 use serde_json::json;
-use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
 const TAGS: &[&str] = &[
