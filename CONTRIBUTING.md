@@ -284,7 +284,7 @@ cargo xtask verify-all
 |---|---|
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke；perf-smoke 的每个比值、上限、S16 预算与每次 `kxed-gates` 的结局写进记录的「perf-smoke 明细」 |
-| `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 1.1 节](docs/BENCH.md#11-证据边界)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_N=10 kxed-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS，判定行写进记录的「bench 明细」。不需要测试服务 |
+| `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 1.1 节](docs/BENCH.md#11-证据边界)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_N=10 kxed-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS；`kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN`（本机放置不判 N=1 下限）时另记 `kxed-surfaces N=1 floors` 一行 UNKNOWN，本机的 verify-all 因此以非零退出。判定行写进记录的「bench 明细」。不需要测试服务 |
 | `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`；Docker 不可用时每步记 UNKNOWN，image 步失败时其余各步记 UNKNOWN |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
@@ -362,10 +362,10 @@ cargo xtask services rounds --list
 
 | 轮次 | 后端 | 命令 |
 |---|---|---|
-| `task-sql` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))`，排除项见下表 |
+| `task-sql` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))`，排除项见下表 |
 | `task-sql-pause` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
 | `task-sql-clock` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E 'binary(storage_sql) & test(/^server_clock::<postgres\|mysql>::/)'`；用例按引擎自起 faketime 库容器，在运行中跳变服务器墙钟，不读轮次的共享库；TiDB 没有 faketime 镜像，不在此轮 |
-| `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃 |
+| `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃，以及空闲连接回收与关池的优雅关闭不等服务端回包；后两条在 MySQL 上断言连接走 TLS，是 sqlx-core TLS 补丁的回归用例（见 [third_party](third_party/README.md#sqlx-core-090)） |
 | `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例与 FencedTable 的 claim、commit 计数用例 |
 | `auth` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | `fly` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
@@ -378,7 +378,7 @@ cargo xtask services rounds --list
 | `plugin-stack` | 跟随 `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
 | `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1` |
 | `upload-s3` | rustfs | 先启动 `storage` profile 的 `rustfs` 并运行 `rustfs-init`，再 `cargo test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored`；需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY` |
-| `cache` | redis、valkey | 在 `task-kv` 的专用实例上运行 `cargo test --locked -p kxed-plugin-cache --features redis --test redis -- --include-ignored --test-threads=1`，变量 `KXED_TEST_CACHE_REDIS_URL`；每个用例用自己的 `cache.redis.prefix` |
+| `cache` | redis、valkey | 在 `task-kv` 的专用实例上运行 `cargo test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1`，变量 `KXED_TEST_CACHE_REDIS_URL`；`--lib` 带上 lib 里已有 Redis pool 时自动选共享后端的用例；integration 用例各用自己的 `cache.redis.prefix` |
 | `redis-cluster` | 手工只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
 | `redis-sentinel` | 手工只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
 | `search-engines` | 手工只能 `--only` 选择，需要先启动 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
@@ -391,10 +391,10 @@ cargo xtask services rounds --list
 | 后端 | 排除的用例 |
 |---|---|
 | pg | 名称含 `::sqlite_` 的 SQLite 专属用例；`connection::mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup`（MySQL 协议专属） |
-| mysql | SQLite 专属用例；PostgreSQL 专属的 `concurrent_index::*`、`storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction`、`activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline` |
-| tidb | mysql 的排除项，另加 `storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits`（TiDB 用自己的会话变量限制等待） |
+| mysql | SQLite 专属用例；PostgreSQL 专属用例（`concurrent_index::*`、`storage::sql::transaction::tests::released_connection_never_carries_an_uncounted_transaction`、`activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline`）；逐项提交专属的 `storage::sql::transaction::admission_tests::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit` 与 `storage::sql::transaction::settlement_tests::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe`（MySQL 的接纳与结算走 group commit，不经接纳许可与放弃续跑） |
+| tidb | SQLite 专属用例；上面三个 PostgreSQL 专属用例；`storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits`（TiDB 用自己的会话变量限制等待）。TiDB 逐项提交，运行 mysql 排除的两个逐项提交用例 |
 
-SQLite 专属用例在 gate 的 SQLite 运行里覆盖。新增只适用于部分后端的用例时，SQLite 专属用例以 `sqlite_` 开头，其他的加进 `tools/xtask/src/services/rounds.rs` 对应的排除项。其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
+SQLite 专属用例在 gate 的 SQLite 运行里覆盖。新增只适用于部分后端的用例时，SQLite 专属用例以 `sqlite_` 开头，其他的加进 `tools/xtask/src/services/commands.rs` 的排除常量，由同文件的 `task_sql_filter` 按后端组合；`rounds.rs` 只维护轮次清单与后端。其余 lib 用例不读这个变量，结果与 gate 的 SQLite 运行相同，不再重复。nextest 每个用例一个进程，`storage_sql` 进程内的 `DATABASE_SLOTS` 不再跨用例生效，同库并发由 `.config/nextest.toml` 中 `sql` profile 的 `task-sql` 测试组限制，gate 的 SQLite 运行不受此限。各进程同时首次建表是安全的：PostgreSQL 在迁移事务里取 advisory lock，MySQL 与 TiDB 用 `CREATE TABLE IF NOT EXISTS` 内联索引并在补列、补索引失败后复查目录，SQLite 每个用例用自己的临时文件。
 
 `cargo xtask db-outage` 自己创建并删除 `kxed-c4-*` 容器，`k8s-rolling` 自建 kind 集群，都不使用这里的服务。Lake 测试默认用本地 stub，真实 Lake 指向云服务。
 

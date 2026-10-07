@@ -46,6 +46,7 @@
 | dispatch `Interrupted`、`ReplyUndeliverable` | `dispatch_interrupted`、`dispatch_reply_undeliverable`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开，或应答超出帧上限 | 只在函数幂等时重发 |
 | Resident `Interrupted`、`ReplyUndeliverable` | `resident_interrupted`、`resident_reply_undeliverable`，502 | `Indeterminate` | 跨进程调用期间 session 断开或应答超限；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
+| Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
 | Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
 | 显式内存 Cron 的放置 `Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence | 放置恢复后自动继续 |
 | `CronControlError::Unavailable` | `task_owner_unavailable`，503（带 `Retry-After`） | `NotExecuted` | 取消时有成员没回话：本进程已停止触发、集群未确认 | 取消幂等，原样重试；后台每 30 秒也会重跑 |
@@ -111,8 +112,8 @@
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `#[on(E)]` 订阅者的副作用，以及调用方对跨进程结局的处理。
-6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
-7. 启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
+6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
+7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益
 

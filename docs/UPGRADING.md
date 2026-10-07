@@ -806,6 +806,34 @@ impl Resident for Room {
 }
 ```
 
+## resident-not-registered
+
+引入提交：Unreleased
+
+`ResidentCallError::NotRegistered` 表示 owner 不认识这个类型、版本或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500。
+
+按状态码 500 或 `!is_retryable()` 把 `resident_not_registered` 当永久失败的调用方，改为按 503 退避重发。
+
+```bash
+rg -n 'resident_not_registered|ResidentCallError::NotRegistered|is_retryable\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+match error {
+    ResidentCallError::NotRegistered => return Err(AppErr::internal(error)),
+    other => return Err(other.into()),
+}
+```
+
+改后：
+
+```rust
+// NotRegistered 与 Unavailable 同为 NotExecuted，按 503 退避重发
+return Err(error.into());
+```
+
 ## fabric-wire
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）
@@ -921,7 +949,7 @@ backend_timeout = "500ms"
 
 `start` 的 section 认领随之改为同一规则：只认领框架加载期读取的、应用在 `run()` 之前读过的，以及没有 owner 或 owner 已注册的已登记 section，并在任何 plugin 启动之前检查未认领。配了 `security`、`session` 等 section 却没注册 `SecurityPlugin`、`SessionPlugin` 时，即使别的 plugin 启动时顺带读过这段配置，`config.strict` 下启动也失败；用 `kxed::config_section!` 登记的应用 section 即使 `main` 没读也会在启动时校验并认领。第三方 plugin 的 section 要用 `config_section!(T, plugins = [MyPlugin])` 登记，只在 start 里读取已不算认领；有进程内实现的第三方 plugin 实现 `Plugin::process_local_surfaces`，start 里用 `ProcessTopology::check_process_local` 判定。
 
-在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 等覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，正式启动再 `plugin` 注册实例。声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，它的进程内实现面由 `start` 判定。
+在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 等覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，正式启动再 `plugin` 注册实例。声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时打印 `config check: FAIL` 报告并以 78 退出，直接用 `?` 时以 1 退出且没有报告。
 
 `ConfigError::UnclaimedNamespaces` 多了 `unregistered_owners` 字段，列出有登记 schema、只是 owner plugin 没注册的 namespace；不带 `..` 解构这个变体的代码要补上 `..`。
 
@@ -948,8 +976,8 @@ fn app(runtime: RuntimeConfig) -> App {
         .declare_plugin::<SessionPlugin>()
 }
 
-let runtime = RuntimeConfig::load()?;
-let database_config = runtime.repository().section::<DatabaseConfig>()?;
+let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+let database_config = App::exit_on_config_error(runtime.repository().section::<DatabaseConfig>())?;
 if kxed::config_check_requested() {
     return app(runtime).run().await;
 }

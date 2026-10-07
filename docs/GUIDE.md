@@ -174,6 +174,21 @@ App::new().routes(|router| {
 
 框架自己产生的错误一律带 code，业务的 `AppErr` 可以不带 code，也可以自带，客户端据此区分两者。`AppErr` 实现 `From<Reject>`，所以 handler 里对返回 `Result<_, Reject>` 的框架调用可以直接写 `?`。`kxed::axum::http::StatusCode` 与 `kxed_core::StatusCode` 是同一个类型。
 
+官方 plugin 的错误同样实现 `CallFailure` 与到 `AppErr` 的转换，handler 直接 `?`：`CacheError`、`SearchError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`ObjectStoreError`。SeaORM 的 `DbErr` 与 tower-sessions 的 `session::Error` 是第三方类型，孤儿规则不允许直接实现到 `AppErr` 的转换，handler 写 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?`（`kxed::plugins::seaorm::DbError`、`kxed::plugins::session::SessionError`）。两者的响应文本固定，`DbErr` 与 session 错误原文可能带连接串、SQL 或会话内容，不进响应：
+
+| 错误 | HTTP 状态与 code |
+|---|---|
+| 取不到连接、建连失败，或服务端以连接类错误拒绝（关停、空闲断开、只读节点） | 503 `database_unavailable` |
+| 锁等待超时、死锁、序列化冲突、语句超时、资源耗尽、SQLite `BUSY`/`LOCKED` | 503 `database_busy` |
+| 执行中断连（`io`、`tls`、`protocol`、`worker_crashed`），语句可能已生效 | 504 `database_connection_lost` |
+| 唯一约束冲突、外键约束冲突 | 409 `database_duplicate`、`database_foreign_key` |
+| `DbErr::RecordNotFound`、`DbErr::RecordNotUpdated` | 404 `database_not_found` |
+| 其余 `DbErr` | 500 `database_error`，响应体 `internal error`，日志只写 `ErrorCause` 的 `kind` 与数据库错误码 |
+| session 存储故障或超时 | 503 `session_unavailable` |
+| session 记录编解码失败、值与读取类型不符 | 500 `session_invalid`，响应体 `internal error` |
+
+503 的语句确定没有生效：事务里的 handler 返回错误时事务随之回滚。一个 handler 先提交了写入、再在后续语句上得到 503 时，原样重发会重复前一次写入，这种 handler 要自己改成非 503。`DbError::cause()` 返回同一份 `ErrorCause`，handler 需要按数据库错误码细分时用它。
+
 请求体的结构校验交给 facade feature `validate`：handler 参数写 `kxed::extract::Valid<Json<T>>`（`Form`、`Query` 同理），`T` 上用 `kxed::garde` 的 derive 声明规则。校验失败返回 422，code 是 `validation_failed`，逐字段的错误在响应的 `fields` 里。garde 的 derive 展开引用 `::garde`，用它的应用要在 `Cargo.toml` 里直接依赖同版本的 `garde`（当前 0.23）。本教程手写校验，不打开这个 feature。
 
 新建 `src/web.rs`：
@@ -757,8 +772,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -821,7 +836,6 @@ chat_heartbeats_total <n>
 新建 `src/rooms.rs`：
 
 ```rust
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -962,9 +976,7 @@ pub(crate) async fn snapshot(
 }
 
 fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
-    let id = ResidentId::new(room)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    Ok(ctx.resident::<ChatRoom>(id)?)
+    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?)
 }
 ```
 
@@ -981,8 +993,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -1020,15 +1032,15 @@ async fn index() -> &'static str {
 
 | `ResidentCallError` | 状态码 | code | 含义 |
 |---|---|---|---|
-| `Unavailable`、`Busy`、`Superseded`、`Closed` | 503，带 `Retry-After: 1` | `resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed` | handler 确定没执行，可以退避重试 |
+| `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` | 503，带 `Retry-After: 1` | `resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`、`resident_not_registered` | handler 确定没执行，可以退避重试；`NotRegistered` 出现在滚动升级期，owner 还不认识这个类型、版本或消息名 |
 | `Timeout` | 504 | `resident_timeout` | owner 可能已经执行，结果未知 |
 | `Interrupted`、`ReplyUndeliverable` | 502 | `resident_interrupted`、`resident_reply_undeliverable` | owner 可能已经执行，结果未知 |
 | `TooLarge` | 413 | `resident_too_large` | 调用或应答超过声明的字节上限 |
-| `Codec`、`NotRegistered`、`Panic` | 500 | `resident_codec`、`resident_not_registered`、`resident_panic` | 编解码失败、owner 侧未注册该类型、handler panic |
+| `Codec`、`Panic` | 500 | `resident_codec`、`resident_panic` | 编解码失败、handler panic |
 
-`ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered` 为 500。
+`ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered`（本机未声明该类型，装配错误）为 500。
 
-框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`。`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
+框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`。`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
 到这一步工程的完整文件树：
 
@@ -1161,8 +1173,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -1242,7 +1254,7 @@ ConfigLoader::with_default
 
 非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里顺带读到的 section 不算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定，预检不覆盖。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
 
 这个工程用到的配置：
 
@@ -1701,6 +1713,7 @@ use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
+use kxed::plugins::seaorm::DbError;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -1827,7 +1840,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.map_err(database)?;
+    let txn = db.begin().await.map_err(DbError::from)?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),
@@ -1836,9 +1849,9 @@ pub(crate) async fn archive(
     }
     .insert(&txn)
     .await
-    .map_err(database)?;
+    .map_err(DbError::from)?;
     search.record::<Message, _>(&txn, &model).await?;
-    txn.commit().await.map_err(database)?;
+    txn.commit().await.map_err(DbError::from)?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
 
@@ -1889,11 +1902,6 @@ pub(crate) async fn find(
         .collect();
     Ok(Json(Hits { total, items }))
 }
-
-/// 数据库错误文本可能含表名与连接信息，`internal` 只把它写进日志。
-fn database(error: DbErr) -> AppErr {
-    AppErr::internal(error).with_code("database_error")
-}
 ```
 
 `App` 依次注册三个 Plugin。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state，`with_sync` 告诉 relay 索引名 `messages` 对应哪个实体。
@@ -1916,8 +1924,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -2021,7 +2029,7 @@ required_paths = ["/me"]
 use kxed::axum::http::StatusCode;
 use kxed::plugins::auth::{
     AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
-    PasswordVerifier, PasswordVerifyError, StoredAuthSession,
+    PasswordVerifier, StoredAuthSession,
 };
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -2068,20 +2076,13 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
             kxed::SecretString::from(login.password),
             account.password_hash.to_owned(),
         )
-        .await
-        .map_err(|error| match error {
-            PasswordVerifyError::Busy | PasswordVerifyError::Unavailable => {
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "try again later")
-            }
-            other => AppErr::internal(other),
-        })?;
+        .await?;
     if !matched {
         return Err(rejected());
     }
     let issued = sessions(&ctx)?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
-        .await
-        .map_err(AppErr::internal)?;
+        .await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 
@@ -2092,10 +2093,7 @@ pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(rejected)?;
-    sessions(&ctx)?
-        .revoke_current(&identity)
-        .await
-        .map_err(AppErr::internal)?;
+    sessions(&ctx)?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2132,8 +2130,8 @@ use std::sync::Arc;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)

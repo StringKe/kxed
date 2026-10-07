@@ -176,6 +176,21 @@ The `m` of `AppErr::new` is sent to the client verbatim as the body, and the cal
 
 Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
 
+Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError`. SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
+
+| Error | HTTP status and code |
+|---|---|
+| No connection could be acquired or opened, or the server refused with a connection-class error (shutdown, idle disconnect, read-only node) | 503 `database_unavailable` |
+| Lock wait timeout, deadlock, serialization conflict, statement timeout, resource exhaustion, SQLite `BUSY`/`LOCKED` | 503 `database_busy` |
+| Connection lost during execution (`io`, `tls`, `protocol`, `worker_crashed`); the statement may have taken effect | 504 `database_connection_lost` |
+| Unique constraint violation, foreign key violation | 409 `database_duplicate`, `database_foreign_key` |
+| `DbErr::RecordNotFound`, `DbErr::RecordNotUpdated` | 404 `database_not_found` |
+| Any other `DbErr` | 500 `database_error` with body `internal error`; the log records only the `ErrorCause` `kind` and the database error code |
+| Session store failure or timeout | 503 `session_unavailable` |
+| Session record encode or decode failure, value not matching the requested type | 500 `session_invalid` with body `internal error` |
+
+A 503 statement definitely did not take effect: when a handler inside a transaction returns the error, the transaction rolls back with it. A handler that has already committed a write and then gets a 503 on a later statement would repeat that write on a verbatim retry, so such a handler must change the status to something other than 503 itself. `DbError::cause()` returns the same `ErrorCause` for handlers that need to branch on the database error code.
+
 Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`, and the per-field errors are in the `fields` of the response. The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature.
 
 Create `src/web.rs`:
@@ -765,8 +780,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -829,7 +844,6 @@ On the wire each message is identified by the last segment of its type name, and
 Create `src/rooms.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -970,9 +984,7 @@ pub(crate) async fn snapshot(
 }
 
 fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
-    let id = ResidentId::new(room)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    Ok(ctx.resident::<ChatRoom>(id)?)
+    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?)
 }
 ```
 
@@ -989,8 +1001,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -1028,15 +1040,15 @@ At `N=1` the candidate set is always the local process: a room activates locally
 
 | `ResidentCallError` | Status | code | Meaning |
 |---|---|---|---|
-| `Unavailable`, `Busy`, `Superseded`, `Closed` | 503 with `Retry-After: 1` | `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed` | The handler certainly did not run; back off and retry |
+| `Unavailable`, `Busy`, `Superseded`, `Closed`, `NotRegistered` | 503 with `Retry-After: 1` | `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`, `resident_not_registered` | The handler certainly did not run; back off and retry. `NotRegistered` appears during a rolling upgrade, when the owner does not yet know the type, version or message name |
 | `Timeout` | 504 | `resident_timeout` | The owner may have executed; the result is unknown |
 | `Interrupted`, `ReplyUndeliverable` | 502 | `resident_interrupted`, `resident_reply_undeliverable` | The owner may have executed; the result is unknown |
 | `TooLarge` | 413 | `resident_too_large` | The call or reply exceeds the declared byte limit |
-| `Codec`, `NotRegistered`, `Panic` | 500 | `resident_codec`, `resident_not_registered`, `resident_panic` | Codec failure, the type is not registered on the owner, or the handler panicked |
+| `Codec`, `Panic` | 500 | `resident_codec`, `resident_panic` | Codec failure or the handler panicked |
 
-The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` gives 500.
+The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` (the type is not declared locally, an assembly error) gives 500.
 
-The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded` and `Closed` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`. `is_retryable()` and `may_have_executed()` follow from the class and are never both true. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
+The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`. `is_retryable()` and `may_have_executed()` follow from the class and are never both true. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
 
 The full file tree of the project at this point:
 
@@ -1171,8 +1183,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -1252,7 +1264,7 @@ The file path is the namespace: `config/server.toml` is `server`, and `config/pl
 
 Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways: sections the framework reads while loading, sections the application reads itself before `run()`, and sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared. This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin happens to read in `build` or `start` does not count. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). A plugin that is only declared has no instance, so its `Plugin::check_config` and process-local surfaces are judged by `start`, not by the check. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
 
 The configuration this project uses:
 
@@ -1717,6 +1729,7 @@ use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
+use kxed::plugins::seaorm::DbError;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -1843,7 +1856,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.map_err(database)?;
+    let txn = db.begin().await.map_err(DbError::from)?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),
@@ -1852,9 +1865,9 @@ pub(crate) async fn archive(
     }
     .insert(&txn)
     .await
-    .map_err(database)?;
+    .map_err(DbError::from)?;
     search.record::<Message, _>(&txn, &model).await?;
-    txn.commit().await.map_err(database)?;
+    txn.commit().await.map_err(DbError::from)?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
 
@@ -1905,11 +1918,6 @@ pub(crate) async fn find(
         .collect();
     Ok(Json(Hits { total, items }))
 }
-
-/// Database error text may contain table names and connection details, so `internal` only writes it to the log.
-fn database(error: DbErr) -> AppErr {
-    AppErr::internal(error).with_code("database_error")
-}
 ```
 
 `App` registers three Plugins in order. `SearchPlugin` builds the engine named by `search.engine` and publishes the `Search` state, and `with_sync` tells the relay which entity the index name `messages` belongs to.
@@ -1932,8 +1940,8 @@ use kxed::prelude::*;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)
@@ -2037,7 +2045,7 @@ Create `src/auth.rs`:
 use kxed::axum::http::StatusCode;
 use kxed::plugins::auth::{
     AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
-    PasswordVerifier, PasswordVerifyError, StoredAuthSession,
+    PasswordVerifier, StoredAuthSession,
 };
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -2084,20 +2092,13 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
             kxed::SecretString::from(login.password),
             account.password_hash.to_owned(),
         )
-        .await
-        .map_err(|error| match error {
-            PasswordVerifyError::Busy | PasswordVerifyError::Unavailable => {
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "try again later")
-            }
-            other => AppErr::internal(other),
-        })?;
+        .await?;
     if !matched {
         return Err(rejected());
     }
     let issued = sessions(&ctx)?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
-        .await
-        .map_err(AppErr::internal)?;
+        .await?;
     Ok(issued.token.expose_secret().to_owned())
 }
 
@@ -2108,10 +2109,7 @@ pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(rejected)?;
-    sessions(&ctx)?
-        .revoke_current(&identity)
-        .await
-        .map_err(AppErr::internal)?;
+    sessions(&ctx)?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -2148,8 +2146,8 @@ use std::sync::Arc;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = RuntimeConfig::load()?;
-    runtime.repository().section::<web::ChatConfig>()?;
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
 
     let app = App::new()
         .runtime_config(runtime)

@@ -46,6 +46,7 @@
 - 指标改名：`kxed_task_duration_seconds` 改为直方图，Livecell 的 `*_micros_total` 改为 `*_seconds_total`，`kxed_fabric_psk_configured` 删除。见 [metrics](docs/UPGRADING.md#metrics)。
 - 部署：运维端点只在 9090，示例删除 `resources.mode`，full-backend 监听名为 `main`，清单显式声明 `trusted_proxy.policy` 与 `fabric.allow_process_local`，k8s 新增 egress 策略。见 [deploy](docs/UPGRADING.md#deploy)。
 - 其余改名：`FrameJsonError`、`WsRoutes`、`Udp::bind`、`ResidentSettingsError` 等，smoke 的 `/pid` 路由删除。见 [renames](docs/UPGRADING.md#renames)。
+- `ResidentCallError::NotRegistered` 改为 `NotExecuted`，`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`；本进程的 `ResidentError::NotRegistered` 仍为 500。见 [resident-not-registered](docs/UPGRADING.md#resident-not-registered)。
 
 ### 新增
 
@@ -99,6 +100,12 @@
 - `examples/task-queues`：Task 优先级、队列隔离与受 token 保护的死信列出、重放、清理路由。
 - fuzz：新增 `sdui_rich_text` target，覆盖 `sanitize_html` 的标签与链接白名单。
 - xtask：`verify-all` 在 release 与 deploy 之间新增 bench 阶段（完整 `kxed-gates`、N=10 `kxed-orchestrator`、N=1 的 10 个性能面、3 次 `kxed-saturate L17 L49-search`），判定写进记录的「bench 明细」；`perf-smoke` 新增 F1 / F1d 比值（上限 80.3），每个比值、预算与 gates 结局写进记录的「perf-smoke 明细」；`docs-check` 新增 Rust 示例接线与 `third_party` 副本许可证正文两条检查；`default-process-smoke` 对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检。
+- `Plugin::check_config(&self, &ProcessLocalProbe)`（默认 `Ok`）报出只凭配置与构造参数就能判定的错误；`KXED_CONFIG_CHECK` 预检对每个注册实例调用它，plugin 在自己的 build 或 start 开头调用同一函数。Session 内存预算与 backend 取值、Auth 的 session cookie 与 AuthStore、Redis Cache 的期限、`search.sync.enabled` 缺 `with_sync`、Task 设置与 Livecell 的 endpoint、CSP、i18n 与转发限额由此在预检报出。
+- `App::exit_on_config_error(result)`：`run()` 之前读配置的结果交给它，预检模式下出错时打印 `config check: FAIL` 报告并以 78 退出；`default-process-smoke` 断言 fly-tenant 缺 TOTP 密钥时预检以 78 退出。
+- `kxed-plugin-seaorm` 的 `DbError` 与 `kxed-plugin-session` 的 `SessionError`（facade `kxed::plugins::seaorm::DbError`、`kxed::plugins::session::SessionError`）实现 `CallFailure` 与到 `AppErr` 的转换，handler 写 `.map_err(DbError::from)?`；连接与锁类错误 503，执行期断连 504，唯一与外键冲突 409，记录缺失 404，其余 500 且响应体固定，对照表见 [上手教程第 2 节](docs/GUIDE.md#2-http-路由)。
+- `ResidentIdError` 实现 `CallFailure` 与到 `AppErr` 的转换，返回 400、code `resident_invalid_id`，handler 可直接写 `ctx.resident::<R>(ResidentId::new(id)?)?`。
+- `kxed::task`（及根路径）再导出 `CancellationToken`、`TaskKeyError`、`TriggerError`、`MapChildOutcome`、`ParseTaskIdError`、`TaskResult`、`AfterTrigger`、`AtTrigger`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`、`TaskSettingRule`、`TaskSettingsError`、`TaskPlugin`；`kxed::limits` 补 `MAX_TASK_KEY_BYTES`、`MAX_IDEMPOTENCY_KEY_BYTES` 与 `MAX_RESIDENT_MAILBOX_BYTES`。
+- fuzz：新增 `grpc_message_limit`（流式 gRPC 帧头上限）与 `fly_record_key`（Fly 记录主键路径段）两个 target。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。
 
 ### 变更
@@ -123,10 +130,14 @@
 - `KXED_CONFIG_CHECK=1` 与 `App::check_config()` 还按 `start` 的同一判定报告 App 登记错误（单值 setter 重复调用、`App::version` 长度、Event 校验、kind 冲突）、路由冲突、具名监听重名或名称非法，以及公开连接进程上 `TcpService::max_frame_len` 越界，这些配置原本就会启动失败，现在预检也以 78 退出。
 - release 的 `deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺的校验工具改在固定 digest 的容器里运行，不再输出 SKIP；`docs-check` 的错误码来源改为自动发现，Session README 纳入错误码文档，UPGRADING 每个小节要求「引入提交」行（未提交时写 `Unreleased`）。
 - Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 116 KiB；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
+- 缺 SecurityPlugin 时的两条 `kxed::runtime` 安全日志在缺项清单里加上 WebSocket Origin check。
+- 没有配 `fabric.psk` 的进程第一次观察到远端成员时写一条 warn，单进程不触发；[SECURITY.md](SECURITY.md#fabricpsk-的安全属性) 写明回环默认 key 由公开常量派生，同机进程都能用它入网，多用户主机与多容器 Pod 必须配 PSK。
+- `cargo xtask verify-all` 的 bench 阶段在本机放置下把 `kxed-surfaces` 的 N=1 吞吐下限单列为 `kxed-surfaces N=1 floors` 一行 UNKNOWN，原步骤的 PASS 只覆盖正确性、过载恢复与预算，本机 verify-all 因此以非零退出；`services rounds` 的 cache 轮次同时运行 lib 内的 ignored 用例。
 - Livecell：`livecell.forward.enabled` 为 `auto` 时，不接公开连接的进程照常启动且不建转发器，原来在集群里启动失败；显式 `true` 加不接公开连接仍启动失败，`KXED_CONFIG_CHECK` 预检按同一判定报错。
 
 ### 修复
 
+- Livecell 与 Fly 的 `trusted_proxy = inherit` 只跟随已注册的 `SecurityPlugin`：没有注册时，配置里残留的 `security.trusted_proxy.policy` 不再让 Livecell 转发准入与 Fly 登录来源采信转发头，按连接对端计；`FlyAccountPlugin` 排在 `SecurityPlugin` 之后启动。
 - Fly SeaORM 写事务的 COMMIT 遇数据库明确回滚（SQLSTATE `40001`、`40P01`，MySQL 1213，TiDB 9007、8022）时返回 `ResourceErrorKind::Conflict`，新建页保留表单。
 - Session Redis 后端的 create 只发一次 `SET NX`，断连按后端不可用返回，回复丢失不再留下无人引用的记录。
 - Auth SQL 存储的连接层复查与 SeaORM plugin 用同一 `ErrorCause` 判定，PostgreSQL `57P01` 等服务端断开的错误码也触发复查。

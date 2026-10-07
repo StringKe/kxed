@@ -52,6 +52,7 @@ kxed 不是以下产品：
 | 限流 | 可选 feature 内置：`security` 的全局加按路径前缀分档限流，`SecurityPlugin::rate_limit_key` 自定义 key，`security.rate_limit.backend` 选 `auto`、`memory` 或 `redis`（`security-redis`） | 多进程部署用 Redis 后端或在 `fabric.allow_process_local` 列出 `rate_limit`，见 [`SECURITY.md`](../SECURITY.md) |
 | 检索与分析 | 可选 feature 内置：`search` 提供 `SearchPlugin`，数据库检索与回表、分组聚合、只读原生 SQL；外部引擎 feature `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，业务表到引擎的同步见 [Search README](../plugins/search/README.md) |
 | 多租户与后台 | 可选 feature 内置：`livecell-fly` 的 Panel、Resource、CRUD 与账户页，`tenant_parameter` 把路径里的租户与可信 `Viewer::tenant()` 比较 | 租户数据隔离不由框架做：service 在每条查询、总数与写入里带租户条件，见 [Fly 合同](FLY.md) 与 [Fly 教程](FLY-GUIDE.md) |
+| 应用管理命令（迁移、seed、死信重放、手动提交 Task） | 由应用接入 | 在 main 里按 `std::env::args` 分支；迁移与 seed 在 `run()` 之前执行，`config_check_requested()` 为真时跳过；需要 `TaskService` 等运行期 state 时用 `App::start` 取 `Running::app()`，它同样会绑定端口并加入 Fabric，一次性命令用回环 bind、不带 `fabric.seeds` 运行，执行完调用 `Running::shutdown()` |
 | 邮件与 OIDC 登录 | 不做。认证范围是用户名加密码加可选 TOTP：不发邮件，没有密码重置、邮箱验证、更换邮箱与邮件 MFA；不支持 OIDC 的 redirect、callback、PKCE、state 与 JWKS discovery | 由独立 Plugin 在固定 request pipeline 中实现 |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
@@ -168,7 +169,7 @@ async fn main() -> kxed::Result<()> {
 
 单值 setter（`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）每个 App 只能调用一次，重复调用时 `start` 返回 `App::<method> was called more than once; each App takes a single <method>`；`metrics_text` 与 `metrics_renderer` 共用一个槽位，方法名显示为 `metrics_text/metrics_renderer`。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。`tcp` 与 `udp` 的名字只能用 `[a-z0-9_]`，长度 1..=64；同名注册两次在绑定任何端口之前失败，错误给出两处调用位置。
 
-`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它；plugin 的 section 用 `plugins = [..]` 登记 owner，预检与 start 只认领 owner 已注册的；`App::declare_plugin::<P>()` 声明的类型在预检里按已注册认领，`start` 要求每个声明都有 `App::plugin` 注册的实例，规则见 [配置参考](CONFIGURATION.md)。
+`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它；plugin 的 section 用 `plugins = [..]` 登记 owner，预检与 start 只认领 owner 已注册的；`App::declare_plugin::<P>()` 声明的类型在预检里按已注册认领，`start` 要求每个声明都有 `App::plugin` 注册的实例，规则见 [配置参考](CONFIGURATION.md)。注册实例的 `Plugin::check_config` 由预检判定，只声明的类型由 `start` 判定。`run()` 之前读配置的结果要交给 `App::exit_on_config_error`，预检出错时才以 78 退出并打印报告，直接用 `?` 时以 1 退出。
 
 类型声明只用宏，进程接线只用 builder：
 
@@ -201,12 +202,14 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 不使用默认 facade assembly 时，应用可以直接依赖 `kxed-core`。`PluginRegistry::extend` 组合多个 collection；`PluginManager::provide` 在 build 前以同一 `Arc` 注入 host state；`register_all`、`build`、`start`、`ready`、`boot`、`app_state` 和 `shutdown` 管理完整 graph。自定义 HTTP host 使用公开的 `PublicHttpGraphs::new/into_parts`、`PluginRun::seal_http_pipeline`（只在 ready 阶段可用）和 `SealedHttpPipeline::apply` 一次构建 HTTP/WebSocket Router。WebSocket handler 从 framework state 的 `WsRoutes` 注册，签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`；plugin 只能在 `build` 或 `start` 注册，host 在全部 `start` 之后、第一个 `ready` 之前 `seal` 一次路由表，并为每条连接提供 `ConnectionSink` 实现。这些是正式 public SPI，不是隐藏测试入口，也不要求依赖 `kxed`。
 
-`Plugin` 有 7 个方法，共用 3 种上下文，异步 hook 写 `async fn`：
+`Plugin` 有 7 个 lifecycle hook，共用 3 种上下文，异步 hook 写 `async fn`；另有两个只读配置的判定方法：
 
 | 方法 | 上下文 | 允许的工作 |
 |---|---|---|
 | `declare` | `&mut PluginDeclaration` | 注册期一次性声明：`require::<P>()` 声明 concrete 依赖，`require_capability::<C>()` 和 `provide_capability::<C>()` 声明 typed capability，`after::<P>()` 声明可选顺序，`completion_barrier(..)` 声明 cleanup completion barrier |
 | `build` | `&mut PluginBuild` | 同步校验配置并提供同步 typed state，不 bind、不 spawn |
+| `process_local_surfaces` | `&ProcessLocalProbe` | 按配置与注册清单报出会选用的进程内实现，不连外部服务，结果交给 `ProcessTopology::check_process_local`（第 3.2 节） |
+| `check_config` | `&ProcessLocalProbe` | 报出只凭配置与构造参数就能确定的错误，不连外部服务；预检对每个注册实例调用，plugin 在自己的 `build` 或 `start` 开头调用同一函数 |
 | `start` | `PluginRun` | 按拓扑正序获取异步资源、`provide` typed state、注册 managed task 与 HTTP transform |
 | `ready` | `PluginRun` | 完成真实 readiness 检查，不接受尚未完成初始化的流量；`seal_http_pipeline` 只在这里可用 |
 | `begin_drain` | `PluginStop` | 按逆拓扑停止接纳新工作，保持已接纳工作可用 |
@@ -274,7 +277,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close；`DatabaseConfig::connect()` 让应用在注册 plugin 前按同一配置建池；`seaorm-migration` 再导出 `sea_orm_migration` |
 | `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供 `Search` 句柄：必填 scope 的检索与回表、分组聚合与 UTC 时间分桶、只读原生 SQL、带版本的索引写入；外部引擎与分析库不可达不影响 readiness |
 
-handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `AppErr` 的转换，规则与第 12 节一致：可重试的一律 503（`NotExecuted`，`CallRetry` 会重发），确定结论用固定状态码（`Settled`）。`ObjectStoreError` 只有到 `AppErr` 的转换（不可用 503、对象不存在 404、其余 500，响应体固定），`CsrfError` 见上表 session 行。
+handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `AppErr` 的转换，规则与第 12 节一致：可重试的一律 503（`NotExecuted`，`CallRetry` 会重发），确定结论用固定状态码（`Settled`）。`ObjectStoreError` 只有到 `AppErr` 的转换（不可用 503、对象不存在 404、其余 500，响应体固定），`CsrfError` 见上表 session 行。SeaORM 的 `DbErr` 与 tower-sessions 的 `session::Error` 是第三方类型，孤儿规则不允许直接实现到 `AppErr` 的转换，handler 经 `kxed::plugins::seaorm::DbError` 与 `kxed::plugins::session::SessionError` 转换（`.map_err(DbError::from)?`）。`DbError`：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`（两者 `NotExecuted`），执行期断连 504 `database_connection_lost`（`Indeterminate`），唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，记录缺失 404 `database_not_found`，其余 500 `database_error`；`SessionError`：backend 故障 503 `session_unavailable`，编解码失败 500 `session_invalid`。响应文本固定，原文不进响应，对照表见 [教程第 2 节](GUIDE.md#2-http-路由)。
 
 | 错误 | 变体 | HTTP 状态 | code |
 |---|---|---|---|
@@ -1200,7 +1203,7 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAMESPACE, Reside
 
 `ResidentRef::call` 与 `call_until` 在框架内部做有界重试。只有 `Unavailable` 与 `Busy` 会被重试，这两类都确定没有进过任何 owner 的 handler；`Timeout`、`Interrupted` 与 `ReplyUndeliverable`（handler 已执行但 reply 或业务错误无法交付）的 owner 可能已经执行，框架绝不重试，业务错误与其余终局错误也不重试。重试预算是 `residents.call_retry.*`：`attempts` 含首次尝试，退避从 `initial_backoff` 指数增长到 `max_backoff` 并带确定性半程抖动。全程受同一个调用 deadline 约束，次数没用完不代表还等得起，deadline 先到就立刻把上一次的错误返回给调用方。每次真正发生的重试让 `kxed_resident_call_retried_total` 加一，因此「本来就没事」与「靠重试才稳定」在指标上分得开。`ResidentCallError::Unavailable` 表示暂时没有可用的托管进程，框架已经替调用方重试过。
 
-调用方用 `class()` 判断能否重发：`Unavailable`、`Busy`、`Superseded`、`Closed` 是 `NotExecuted`，与转成 503 的集合一致，比框架自动重试的集合多出 `Superseded`（要由业务决定是否先重读状态）与 `Closed`（本进程在停机）；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是 `Settled`，`may_have_executed()` 对它为真。`is_retryable()` 与 `may_have_executed()` 不会同时为真。`ResidentError::is_retryable()` 对 `Closed`、`Unavailable`、`Busy` 为真。
+调用方用 `class()` 判断能否重发：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `NotExecuted`，与转成 503 的集合一致，比框架自动重试的集合多出 `Superseded`（要由业务决定是否先重读状态）、`Closed`（本进程在停机）与 `NotRegistered`（滚动升级期 owner 还不认识这个类型、版本或消息名，与 dispatch 的版本不符同为 503）；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是 `Settled`，`may_have_executed()` 对它为真。`is_retryable()` 与 `may_have_executed()` 不会同时为真。`ResidentError::is_retryable()` 对 `Closed`、`Unavailable`、`Busy` 为真。`ResidentId::new` 的 `ResidentIdError` 转成 400、code `resident_invalid_id`（`Settled`），handler 里写 `ctx.resident::<R>(ResidentId::new(id)?)?`。
 
 HTTP handler 里对调用结果直接用 `?`：`From<ResidentCallError<E: Into<AppErr>>>` 与 `From<ResidentError>` 把框架结局转成带 `resident_*` code 的 `AppErr`（503、504、502、413 或 500），业务错误按 `E` 自己的转换透传，完整对照表见 [`RESIDENT.md`](RESIDENT.md) 第 4 节。`Business` 与 `Activate` 的 code 是 `resident_business` 与 `resident_activate`。调用方用 `ctx.resident::<R>(id)`（`AppCtxResidents`）取 `ResidentRef`，service 不在、已 drain 或关闭时返回 `ResidentError::Closed`；同一进程可以有多个 `ResidentService`。实体代码经 `ResidentCtx::app()` 取得不带请求身份的 `AppCtx`，用它读 state 与发起出站调用。
 
@@ -1451,8 +1454,8 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 | 条件 | 级别 | 日志原文 |
 |---|---|---|
 | 就绪 | INFO | `kxed ready`，字段带 kxed 与应用版本、node 与全部监听地址 |
-| HTTP 或独立 WebSocket listener 绑定到 loopback 之外、没有注册 `SecurityPlugin` 而设了 `server.http.allow_without_security = true`（category `security`） | WARN | `HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies` |
-| 进程开启公开连接（`PUBLIC_CONNECTIONS`）、没有注册 `SecurityPlugin`，HTTP 与独立 WebSocket listener 都绑在 loopback（category `security`） | INFO | `HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)` |
+| HTTP 或独立 WebSocket listener 绑定到 loopback 之外、没有注册 `SecurityPlugin` 而设了 `server.http.allow_without_security = true`（category `security`） | WARN | `HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies` |
+| 进程开启公开连接（`PUBLIC_CONNECTIONS`）、没有注册 `SecurityPlugin`，HTTP 与独立 WebSocket listener 都绑在 loopback（category `security`） | INFO | `HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)` |
 | binary 以 `panic = "abort"` 构建 | WARN | 见第 4 节 |
 | Linux glibc 下没有设置 `MALLOC_ARENA_MAX` | INFO | `MALLOC_ARENA_MAX is not set; glibc creates up to 8 malloc arenas per core, set it (for example to 2) to bound resident memory` |
 
