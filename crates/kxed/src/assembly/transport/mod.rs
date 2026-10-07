@@ -102,12 +102,14 @@ impl TransportPlugin {
     }
 
     /// `App::check_config` 的公网暴露预检：输入按 `start` 的取法组装，判定与 `build` 是同一个函数。
+    /// `registered` 与预检认领 section 用同一份，含 `declare_plugin` 声明的类型。
     pub(crate) fn check_configured_exposure(
         app: &App,
         config: &RuntimeConfigParts,
+        registered: &[PluginId],
     ) -> PluginResult {
         let server = &config.server;
-        let security_registered = security_registered(&app.plugins.ids());
+        let security_registered = security_registered(registered);
         // section 本身的错误已由 check_sections 列出，这里只看取值。
         let trusted_proxy_unset =
             security_registered && trusted_proxy_unset(&config.repository).unwrap_or(false);
@@ -150,6 +152,10 @@ fn check_registrations(
 ) -> PluginResult {
     if let Some(error) = router.and_then(|router| router.startup_errors.first()) {
         return Err(error.clone().into());
+    }
+    // `axum_router` 与 `map_axum` 交来的 graph 不经路径登记，保留路径只能在整张 graph 上判定。
+    if router.is_some_and(|router| kxed_core::claims_reserved_http_path(&router.inner)) {
+        return Err("route conflict: /healthz, /readyz, and /metrics are reserved by kxed".into());
     }
     tcp.check("tcp")?;
     udp.check("udp")?;

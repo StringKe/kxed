@@ -26,7 +26,10 @@ async fn main() -> Result<(), String> {
     for (path, value) in DEFAULTS {
         loader = loader.with_default(path, value).map_err(text)?;
     }
-    app(loader)?.run().await.map_err(text)
+    App::exit_on_config_error(app(loader))?
+        .run()
+        .await
+        .map_err(text)
 }
 
 pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {

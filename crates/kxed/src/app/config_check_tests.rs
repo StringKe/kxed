@@ -14,7 +14,8 @@ pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeCo
     RuntimeConfig::from_repository(loader.load().expect("repository")).expect("runtime config")
 }
 
-/// 预检与 start 对同一份配置给出同一结论：公网绑定缺 SecurityPlugin、strict 下的未认领 namespace 都失败。
+/// 预检与 start 对同一份配置给出同一结论：公网绑定缺 SecurityPlugin、strict 下的未认领 namespace 都失败；
+/// 未认领的处理建议是改键名或登记 section，不是关 strict。
 #[tokio::test]
 async fn the_config_check_rejects_what_start_rejects() {
     let public = vec![("server.http.bind", serde_json::json!("0.0.0.0:0"))];
@@ -22,7 +23,8 @@ async fn the_config_check_rejects_what_start_rejects() {
         ("server.http.bind", serde_json::json!("127.0.0.1:0")),
         ("servr.http.bind", serde_json::json!("127.0.0.1:1")),
     ];
-    for (overrides, expected) in [(public, "without SecurityPlugin"), (unclaimed, "servr")] {
+    let remedy = "servr; fix the key, or register the application's own section with kxed::config_section! (or read it before run())";
+    for (overrides, expected) in [(public, "without SecurityPlugin"), (unclaimed, remedy)] {
         let report = App::new()
             .runtime_config(runtime_with(&overrides))
             .check_config();
@@ -40,7 +42,11 @@ async fn the_config_check_rejects_what_start_rejects() {
 #[tokio::test]
 async fn the_config_check_rejects_the_registration_errors_start_rejects() {
     type Build = fn() -> App;
-    let cases: [(&str, Build); 6] = [
+    let cases: [(&str, Build); 7] = [
+        ("/metrics are reserved by kxed", || {
+            let metrics = axum::routing::get(|| async { "user metrics" });
+            App::new().axum_router(crate::AxumRouter::new().route("/metrics", metrics))
+        }),
         ("concurrency must be in 1..=", || {
             App::new().task_concurrency(0)
         }),
@@ -269,6 +275,18 @@ fn the_config_check_requires_a_trusted_proxy_policy_for_a_public_security_bind()
         .runtime_config(runtime_with(&declared))
         .plugins(registry)
         .check_config();
+    assert!(report.is_ok(), "{report}");
+    // 只声明的 SecurityPlugin 与认领 section 一样按已注册判定：同样要求 trusted_proxy，声明后通过。
+    let declared_only = |overrides: &[(&str, serde_json::Value)]| {
+        App::new()
+            .runtime_config(runtime_with(overrides))
+            .declare_plugin::<SecurityPlugin>()
+            .check_config()
+    };
+    let report = declared_only(&public[..]);
+    let policy = |error: &String| error.contains("security.trusted_proxy.policy");
+    assert!(report.errors.iter().any(policy), "{report}");
+    let report = declared_only(&declared[..]);
     assert!(report.is_ok(), "{report}");
 }
 

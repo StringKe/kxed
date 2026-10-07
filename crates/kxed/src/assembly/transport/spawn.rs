@@ -228,11 +228,6 @@ fn merge_public_routes(
     public_enabled: bool,
     compression: Option<&CompressionSettings>,
 ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
-    if claims_reserved_http_path(&router.inner) {
-        return Err(PluginError::message(
-            "route conflict: /healthz, /readyz, and /metrics are reserved by kxed",
-        ));
-    }
     let graph_panicked = |panic: String| {
         PluginError::message(format!(
             "public HTTP route graph construction panicked: {panic}"

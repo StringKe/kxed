@@ -15,6 +15,7 @@ EnvironmentFile=/etc/kxed/kxed.env
 ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256
 ExecStartPre=/usr/bin/test -r ${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml
 ExecStartPre=/usr/bin/test -r ${KXED_CONFIG_DIR}/environments/${KXED_ENV}/access.toml
+ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 /opt/kxed/bin/kxed-full-backend
 ExecStart=/opt/kxed/bin/kxed-full-backend
 Restart=on-failure
 RestartSec=2s

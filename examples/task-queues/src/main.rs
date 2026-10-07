@@ -13,9 +13,13 @@ const ADMIN_TOKEN_ENV: &str = "TASK_QUEUES_ADMIN_TOKEN";
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let token = std::env::var(ADMIN_TOKEN_ENV)
-        .map_err(|_| format!("{ADMIN_TOKEN_ENV} must be set to protect /admin/tasks"))?;
-    app(ConfigLoader::new(), token)?.run().await
+    let token = App::exit_on_config_error(
+        std::env::var(ADMIN_TOKEN_ENV)
+            .map_err(|_| format!("{ADMIN_TOKEN_ENV} must be set to protect /admin/tasks")),
+    )?;
+    App::exit_on_config_error(app(ConfigLoader::new(), token))?
+        .run()
+        .await
 }
 
 /// 队列写在代码默认值里，`tasks` 段的 `[queues.reports]` 或 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY` 可以覆盖。

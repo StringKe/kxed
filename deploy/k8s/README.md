@@ -48,7 +48,7 @@ kubectl -n kxed create secret generic kxed-task-storage \
   --from-file=url="$KXED_TASK_URL_FILE"
 ```
 
-Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL、MySQL、Redis 与 Valkey Task 驱动，自行组合 facade 的应用按数据源启用 `task-postgres`、`task-mysql` 或 `task-redis` feature；框架不按 Pod 数量选择驱动或数据源。
+Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 image 的 `ENTRYPOINT` 先跑的预检打印 `config check: FAIL` 报告并以 78 退出，不绑定端口；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL、MySQL、Redis 与 Valkey Task 驱动，自行组合 facade 的应用按数据源启用 `task-postgres`、`task-mysql` 或 `task-redis` feature；框架不按 Pod 数量选择驱动或数据源。
 
 应用还把 `kxed-resources` Secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下它是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖写出的 key，其余取值与 compose `n1` 相同。
 

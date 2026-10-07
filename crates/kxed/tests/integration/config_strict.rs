@@ -128,7 +128,8 @@ async fn rejection(runtime: RuntimeConfig) -> String {
 async fn a_misspelled_namespace_rejects_startup_by_default() {
     let message = rejection(runtime(&[("servr.http.bind", "0.0.0.0:1")])).await;
     assert!(message.contains("servr"), "{message}");
-    assert!(message.contains("config.strict = false"), "{message}");
+    assert!(message.contains("kxed::config_section!"), "{message}");
+    assert!(!message.contains("config.strict"), "{message}");
 
     let runtime = runtime(&[
         ("plugins.mail.host", "smtp.internal"),

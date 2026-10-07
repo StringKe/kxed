@@ -183,7 +183,7 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 - `WORKDIR` 是运行用户可写的目录：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，生产部署仍应把 `tasks.storage.url` 指向共享数据库。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
-- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改在部署清单里用同一个变量跑一次预检。
+- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改为每次启动前用部署注入后的同一份环境跑一次预检。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告并以 78 退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
 - 复用 `deploy/k8s` 时改 overlay 的 `images`、容器端口与 env；复用 `deploy/ec2` 时改 unit 的 `ExecStart` 与 env preset。门禁按 full-backend 的取值检查，改动后同样运行上文的验证命令。
 

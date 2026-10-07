@@ -154,7 +154,8 @@ if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingr
 fi
 require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
 require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
-require_match '^ENTRYPOINT \["/usr/local/bin/kxed-full-backend"\]$' examples/full-backend/Dockerfile
+require_match '^ENTRYPOINT \["/bin/sh", "-c", "KXED_CONFIG_CHECK=1 /usr/local/bin/kxed-full-backend && exec /usr/local/bin/kxed-full-backend ' examples/full-backend/Dockerfile
+require_match '^ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 /opt/kxed/bin/kxed-full-backend$' deploy/ec2/kxed.service
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
 stages=()
 while IFS= read -r line; do

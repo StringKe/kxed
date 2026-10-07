@@ -15,7 +15,7 @@ const HTTP_BIND: &str = "127.0.0.1:18081";
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral()?)
+        .runtime_config(App::exit_on_config_error(RuntimeConfig::ephemeral())?)
         .http_bind(HTTP_BIND.parse()?)
         .plugin(LivecellPlugin::new().page("/", page::Feedback::default)?)
         .run()

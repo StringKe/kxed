@@ -18,7 +18,10 @@ async fn main() -> Result<(), String> {
     let loader = ConfigLoader::new()
         .with_default("database.url", DEFAULT_DATABASE)
         .map_err(text)?;
-    app(loader)?.run().await.map_err(text)
+    App::exit_on_config_error(app(loader))?
+        .run()
+        .await
+        .map_err(text)
 }
 
 pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {

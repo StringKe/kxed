@@ -10,7 +10,7 @@ use page::ClusterPage;
 
 /// 共享卷挂起时卡在 spawn_blocking 里的写入既不返回也不能取消，`run_blocking` 停机后只再等有限时间就放弃这些线程。
 fn main() -> kxed::Result<()> {
-    app()?.run_blocking()
+    App::exit_on_config_error(app())?.run_blocking()
 }
 
 fn app() -> kxed::Result<App> {

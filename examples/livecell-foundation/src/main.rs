@@ -36,9 +36,10 @@ async fn main() -> kxed::Result<()> {
     let clock = clock::ClockPlugin::new(plugin.runtime());
     let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
         .unwrap_or_else(|_| "127.0.0.1:18080".to_string())
-        .parse()?;
+        .parse::<std::net::SocketAddr>();
+    let http_bind = App::exit_on_config_error(http_bind)?;
     App::new()
-        .runtime_config(runtime_config()?)
+        .runtime_config(App::exit_on_config_error(runtime_config())?)
         .http_bind(http_bind)
         .routes(|router| {
             router.route(

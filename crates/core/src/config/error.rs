@@ -105,7 +105,7 @@ impl ConfigError {
     }
 }
 
-/// 拼错的键改键名或关 strict；owner 没注册的 section 关 strict 只会让它静默失效，所以只建议注册或删掉。
+/// 两类都不建议关 strict：那会让这段配置与之后拼错的键一起被静默忽略。
 fn unclaimed_message(namespaces: &[String], unregistered_owners: &[String]) -> String {
     let owned = |namespace: &String| {
         unregistered_owners.iter().any(|entry| {
@@ -122,7 +122,7 @@ fn unclaimed_message(namespaces: &[String], unregistered_owners: &[String]) -> S
     let mut parts = Vec::new();
     if !unknown.is_empty() {
         parts.push(format!(
-            "config namespaces have no schema owner: {}; fix the key or set config.strict = false",
+            "config namespaces have no schema owner: {}; fix the key, or register the application's own section with kxed::config_section! (or read it before run())",
             unknown.join(", ")
         ));
     }

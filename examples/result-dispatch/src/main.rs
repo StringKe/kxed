@@ -18,7 +18,10 @@ pub(crate) const QUOTE_RETRY: CallRetry = CallRetry::new(3)
 
 #[kxed::tokio::main]
 async fn main() -> Result<(), String> {
-    app(ConfigLoader::new())?.run().await.map_err(text)
+    App::exit_on_config_error(app(ConfigLoader::new()))?
+        .run()
+        .await
+        .map_err(text)
 }
 
 pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
