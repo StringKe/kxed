@@ -95,6 +95,21 @@ impl Router {
         H: Fn(Ws) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
+        self.ws_with_protocols(path, &[], handler)
+    }
+
+    /// 与 `ws` 相同，并在握手时回显客户端请求的、出现在 `protocols` 里的第一个子协议，
+    /// handler 经 `Ws::protocol` 读到它；graphql-ws 等要求回显子协议的客户端用这个入口。
+    pub fn ws_with_protocols<H, Fut>(
+        &mut self,
+        path: &str,
+        protocols: &[&'static str],
+        handler: H,
+    ) -> &mut Self
+    where
+        H: Fn(Ws) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
+    {
         if is_reserved_http_path(path) {
             self.startup_errors
                 .push(format!("{path} is reserved by kxed"));
@@ -110,6 +125,7 @@ impl Router {
             path: path.to_string(),
             handler: Arc::new(move |socket| Box::pin(handler(socket))),
             get: None,
+            protocols: protocols.to_vec(),
         });
         self
     }

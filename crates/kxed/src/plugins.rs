@@ -154,9 +154,10 @@ pub mod search {
 #[cfg_attr(docsrs, doc(cfg(feature = "security")))]
 pub mod security {
     pub use kxed_plugin_security::{
-        CorsConfig, CsrfConfig, RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig,
-        SecurityCapability, SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin,
-        SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
+        CorsConfig, CsrfConfig, InvalidRateQuota, RateLimitBackendKind, RateLimitConfig,
+        RateLimitError, RateLimiter, RateQuota, RouteRateLimitConfig, SecurityCapability,
+        SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin, SecurityReject,
+        TrustedProxyConfig, TrustedProxyPolicy,
     };
 }
 

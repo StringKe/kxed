@@ -137,6 +137,11 @@ impl Plugin for SecurityPlugin {
         // 分不清「运维显式关闭」与「本 binary 根本没装 SecurityPlugin」。
         ctx.provide(config.as_ref().clone())?;
         ctx.provide(metrics.clone())?;
+        ctx.provide(crate::rate_limiter::RateLimiter::for_stage(
+            &ctx,
+            &rate,
+            config.as_ref(),
+        )?)?;
         let transform = build_transform(config.as_ref(), rate, metrics)?;
         ctx.http_transform(HttpStage::Security, transform)
     }

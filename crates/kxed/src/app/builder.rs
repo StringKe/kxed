@@ -154,6 +154,21 @@ impl App {
         self
     }
 
+    /// 与 `ws` 相同，并按 `protocols` 协商 `Sec-WebSocket-Protocol`，协商结果由 `Ws::protocol` 给出。
+    pub fn ws_with_protocols<H, Fut>(
+        mut self,
+        path: &str,
+        protocols: &[&'static str],
+        handler: H,
+    ) -> Self
+    where
+        H: Fn(Ws) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
+    {
+        self.router.ws_with_protocols(path, protocols, handler);
+        self
+    }
+
     /// 具名业务 TCP 监听，地址取 `server.tcp.listeners.<name>.bind`，未配置时取 `server.tcp.bind`。
     /// handler 与其他协议 handler 共用 Tokio worker，每次 poll 必须有界，不得阻塞。
     /// 同名注册两次时 `start` 在绑定端口之前失败，错误给出两处调用位置。

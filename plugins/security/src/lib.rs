@@ -14,6 +14,7 @@ mod origin;
 mod plugin;
 mod preflight;
 mod rate;
+mod rate_limiter;
 mod reject;
 mod route_rate;
 mod same_origin;
@@ -25,6 +26,7 @@ pub use config::{
     SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
 };
 pub use plugin::{SecurityCapability, SecurityPlugin};
+pub use rate_limiter::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
 pub use reject::{SecurityMetrics, SecurityReject};
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use crate::types::SHUTDOWN_LIMIT;
 use crate::PresenceRuntime;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed_core::ProcessTopology;
-use kxed_fabric::FabricHandle;
+use kxed_fabric::{FabricHandle, Uid};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -15,6 +15,22 @@ pub struct PresenceService {
 impl PresenceService {
     pub fn runtime(&self) -> &Arc<PresenceRuntime> {
         &self.runtime
+    }
+
+    pub fn is_online(&self, uid: &Uid) -> bool {
+        self.runtime.is_online(uid)
+    }
+
+    pub fn is_online_local(&self, uid: &Uid) -> bool {
+        self.runtime.is_online_local(uid)
+    }
+
+    pub fn online_count(&self) -> usize {
+        self.runtime.online_count()
+    }
+
+    pub fn local_online_count(&self) -> usize {
+        self.runtime.local_online_count()
     }
 }
 

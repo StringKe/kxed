@@ -1,6 +1,6 @@
 # kxed-plugin-security
 
-`kxed-plugin-security` 使用 Tower HTTP 组件提供 body limit、有界 rate limit 与按路径分档的限流、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
+`kxed-plugin-security` 使用 Tower HTTP 组件提供 body limit、有界 rate limit 与按路径分档的限流、handler 内按主体限流的 `RateLimiter`、CORS、WebSocket Origin 校验、CSRF 拒绝、sensitive header 与 security response header，并同时覆盖 HTTP 和独立 WebSocket graph。
 
 ```toml
 [dependencies]
@@ -74,6 +74,22 @@ let security = SecurityPlugin::new().rate_limit_key(|headers| {
 
 Redis 后端不作这项判定，gauge 保持 0。
 
+## handler 内按主体限流
+
+Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `ctx.require_state::<RateLimiter>()?` 取得，构造 `RateQuota::new(name, requests_per_second, burst)`，再调用 `limiter.check(&quota, key).await?`。
+
+| 项目 | 行为 |
+|---|---|
+| 计数器 | `name`、`requests_per_second` 与 `burst` 三者共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
+| 校验 | `name` 1..=128 bytes、不含空白与控制字符，两个数值为 `1..=1000000`，否则 `RateQuota::new` 返回 `InvalidRateQuota` |
+| 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<速率>:<burst>`，`op:` 段与 HTTP 层的档位分开；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
+| 算法 | GCRA，与 HTTP 层同一个 Lua 脚本或 governor |
+| 进程内容量 | key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key，满时先回收已回满的 key，仍满时返回 `Unavailable`；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
+| 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
+| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`；拒绝而不是放行，与 HTTP 层同一原则 |
+
+`RateLimiter::check` 只计数，不记 `kxed_security_reject_total`：这组 metric 统计的是 Security 层拒绝的请求，handler 的结局由 handler 自己的响应与业务 metric 表达。没有注册 `SecurityPlugin` 的自建 host 可以用 `RateLimiter::process_local()` 得到一个进程内计数器。
+
 ## 集群共享限流
 
 Redis 后端把全局与分档的计数放进 `RedisPlugin` 的 Redis，集群内所有进程扣同一个计数，配置值就是整个部署的上限。
@@ -131,6 +147,6 @@ CSRF 对非安全方法按顺序判定：
 
 Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`process_local_clustered()` 读 gauge，`forwarded_headers_ignored()` 读转发头计数，`render_metrics()` 输出带 `# HELP` 的全部 reason 与 gauge，零值也输出。`SecurityReject` 标为 `#[non_exhaustive]`，以后增加 reason 不破坏下游 match。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 
-operations graph 不经过该 transform。TLS termination、OIDC 和按身份或 guard 分档的配额不属于这个 package。
+operations graph 不经过该 transform。TLS termination 与 OIDC 不属于这个 package；按身份限流在 handler 内用 `RateLimiter`，见「handler 内按主体限流」。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-security --open` 生成。

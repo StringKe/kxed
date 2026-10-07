@@ -70,6 +70,7 @@ async fn receive_through_pump(
         app: app_of(sink.as_ref()),
         sink: sink.clone(),
         shutdown,
+        protocol: None,
     };
     let handler = async {
         let mut seen = Vec::new();

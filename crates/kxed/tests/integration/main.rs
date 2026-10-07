@@ -95,6 +95,7 @@ mod otel_export;
 mod plugin_metrics;
 mod plugin_registry;
 mod presence_plugin;
+mod presence_queries;
 #[cfg(all(feature = "cache", feature = "session"))]
 mod process_topology;
 mod protocol_error_levels;

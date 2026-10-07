@@ -246,6 +246,24 @@ impl ConnMap {
         uids
     }
 
+    /// 只计至少有一条未关闭连接的 uid，termination 窗口里的连接不算在线。
+    pub(crate) fn live_uid_count(&self) -> usize {
+        self.shards
+            .iter()
+            .map(|shard| {
+                shard
+                    .lock()
+                    .values()
+                    .filter(|connections| {
+                        connections
+                            .iter()
+                            .any(|connection| !connection.sink.is_closed())
+                    })
+                    .count()
+            })
+            .sum()
+    }
+
     pub fn uid_count(&self) -> usize {
         self.shards.iter().map(|shard| shard.lock().len()).sum()
     }

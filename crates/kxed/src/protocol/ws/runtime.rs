@@ -30,6 +30,7 @@ pub(crate) fn mount_ws_routes(
     for route in routes {
         let handler = route.handler.clone();
         let get = route.get.clone();
+        let protocols = route.protocols.clone();
         let runtime = runtime.clone();
         router = router.route(
             &route.path,
@@ -43,6 +44,7 @@ pub(crate) fn mount_ws_routes(
                       headers: axum::http::HeaderMap| {
                     let handler = handler.clone();
                     let get = get.clone();
+                    let protocols = protocols.clone();
                     let runtime = runtime.clone();
                     async move {
                         if !is_websocket_upgrade(&headers) {
@@ -55,9 +57,13 @@ pub(crate) fn mount_ws_routes(
                             };
                         }
                         let upgrade = match upgrade {
-                            Ok(upgrade) => upgrade,
+                            Ok(upgrade) => upgrade.protocols(protocols),
                             Err(rejection) => return rejection.into_response(),
                         };
+                        let protocol = upgrade
+                            .selected_protocol()
+                            .and_then(|value| value.to_str().ok())
+                            .map(Arc::<str>::from);
                         let source = peer.map(|Extension(ConnectInfo(peer))| peer.ip());
                         let admission = match runtime
                             .try_admit_connection(ConnectionProtocol::WebSocket, source)
@@ -100,6 +106,7 @@ pub(crate) fn mount_ws_routes(
                                         shutdown,
                                         Some(read_idle),
                                     );
+                                    let ws = ws.with_protocol(protocol);
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
                                     let invocation = async move { handler(ws).await };
                                     let invocation = kxed_core::within_handler_future(

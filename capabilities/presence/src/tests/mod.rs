@@ -8,6 +8,7 @@ mod orphans;
 mod preemption;
 mod preemptor_departure;
 mod publication;
+mod queries;
 mod reconcile;
 mod recovery;
 mod sink_close;

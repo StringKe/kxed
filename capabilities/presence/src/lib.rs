@@ -1,5 +1,6 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod broadcast;
 mod config;
 mod connections;
 mod frame;
@@ -8,6 +9,7 @@ mod plugin;
 mod runtime;
 mod types;
 
+pub use broadcast::BroadcastError;
 pub use config::PresenceConfig;
 pub use connections::ConnMap;
 pub use frame::{

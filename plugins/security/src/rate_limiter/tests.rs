@@ -1,0 +1,160 @@
+use super::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
+use crate::SecurityPlugin;
+use kxed_core::testing::PluginHarness;
+use kxed_core::{AppErr, CallFailure, StatusCode};
+use std::time::Duration;
+
+fn quota(name: &'static str, burst: u32) -> RateQuota {
+    RateQuota::new(name, 1, burst).unwrap()
+}
+
+async fn spend(limiter: &RateLimiter, quota: &RateQuota, key: &str, times: u32) {
+    for attempt in 0..times {
+        assert_eq!(
+            limiter.check(quota, key).await,
+            Ok(()),
+            "attempt {attempt} for {key}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn burst_is_admitted_and_the_next_call_waits() {
+    let limiter = RateLimiter::process_local();
+    let export = quota("export", 3);
+    spend(&limiter, &export, "account-1", 3).await;
+    match limiter.check(&export, "account-1").await {
+        Err(RateLimitError::Limited { retry_after }) => {
+            assert!(retry_after > Duration::ZERO);
+            assert!(retry_after <= Duration::from_secs(1));
+        }
+        other => panic!("the call after the burst must be limited: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn keys_and_quotas_count_separately() {
+    let limiter = RateLimiter::process_local();
+    let export = quota("export", 1);
+    let sms = quota("sms", 1);
+    spend(&limiter, &export, "account-1", 1).await;
+    assert!(limiter.check(&export, "account-1").await.is_err());
+    spend(&limiter, &export, "account-2", 1).await;
+    spend(&limiter, &sms, "account-1", 1).await;
+    let wider = RateQuota::new("export", 1, 2).unwrap();
+    spend(&limiter, &wider, "account-1", 2).await;
+}
+
+/// quota 名混入请求数据时计数器个数会无界增长，上限之外按不可用拒绝而不是继续分配。
+#[tokio::test]
+async fn distinct_quotas_are_bounded() {
+    let limiter = RateLimiter::process_local();
+    for index in 0..64 {
+        let quota = RateQuota::new(format!("operation-{index}"), 1, 1).unwrap();
+        spend(&limiter, &quota, "account-1", 1).await;
+    }
+    let overflow = RateQuota::new("operation-64", 1, 1).unwrap();
+    assert_eq!(
+        limiter.check(&overflow, "account-1").await,
+        Err(RateLimitError::Unavailable)
+    );
+}
+
+#[test]
+fn invalid_quotas_are_rejected() {
+    for (name, rate, burst) in [
+        ("", 1, 1),
+        ("has space", 1, 1),
+        ("ok", 0, 1),
+        ("ok", 1, 0),
+        ("ok", 1_000_001, 1),
+    ] {
+        assert_eq!(
+            RateQuota::new(name, rate, burst),
+            Err(InvalidRateQuota),
+            "{name} {rate} {burst}"
+        );
+    }
+    let long = "x".repeat(129);
+    assert_eq!(RateQuota::new(long, 1, 1), Err(InvalidRateQuota));
+    let widest = RateQuota::new("x".repeat(128), 1_000_000, 1_000_000);
+    assert!(widest.is_ok());
+}
+
+#[test]
+fn limited_maps_to_429_with_retry_after_and_unavailable_to_503() {
+    let limited = RateLimitError::Limited {
+        retry_after: Duration::from_millis(1_500),
+    };
+    assert!(!limited.is_retryable() && !limited.may_have_executed());
+    let error = AppErr::from(limited);
+    assert_eq!(error.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(error.code(), Some("rate_limited"));
+    assert_eq!(error.retry_after(), Some(Duration::from_secs(2)));
+
+    let unavailable = RateLimitError::Unavailable;
+    assert!(unavailable.is_retryable());
+    let error = AppErr::from(unavailable);
+    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(error.code(), Some("rate_limit_unavailable"));
+}
+
+/// plugin 发布的限流器与 HTTP 层同一后端；没有 Redis 时在进程内计数。
+#[tokio::test]
+async fn the_plugin_publishes_a_limiter_for_handlers() {
+    let mut running = PluginHarness::new()
+        .plugin(SecurityPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let limiter = running.require_state::<RateLimiter>().unwrap();
+    assert_eq!(
+        format!("{limiter:?}"),
+        "RateLimiter { backend: \"process\" }"
+    );
+    let export = quota("export", 1);
+    spend(&limiter, &export, "account-1", 1).await;
+    assert!(limiter.check(&export, "account-1").await.is_err());
+    running.shutdown().await.unwrap();
+}
+
+#[cfg(feature = "redis")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn processes_share_one_handler_counter_in_redis() {
+    use kxed_plugin_redis::RedisPlugin;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let url = std::env::var("KXED_TEST_REDIS_URL")
+        .expect("set KXED_TEST_REDIS_URL to a dedicated Redis or Valkey");
+    let boot = || {
+        PluginHarness::new()
+            .config_override("redis.url", url.as_str())
+            .config_override("security.rate_limit.redis_timeout", "2s")
+            .plugin(RedisPlugin::new())
+            .plugin(SecurityPlugin::new())
+            .boot()
+    };
+    let mut first = boot().await.unwrap();
+    let mut second = boot().await.unwrap();
+    let first_limiter = first.require_state::<RateLimiter>().unwrap();
+    let second_limiter = second.require_state::<RateLimiter>().unwrap();
+    assert_eq!(
+        format!("{first_limiter:?}"),
+        "RateLimiter { backend: \"redis\" }"
+    );
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let account = format!("account-{nanos}");
+
+    let export = quota("export", 2);
+    spend(&first_limiter, &export, &account, 2).await;
+    assert!(matches!(
+        second_limiter.check(&export, &account).await,
+        Err(RateLimitError::Limited { retry_after }) if retry_after > Duration::ZERO
+    ));
+    spend(&second_limiter, &quota("sms", 1), &account, 1).await;
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}

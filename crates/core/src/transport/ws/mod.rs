@@ -25,6 +25,7 @@ pub struct Ws {
     sink: Arc<dyn ConnectionSink>,
     shutdown: watch::Receiver<bool>,
     app: AppCtx,
+    protocol: Option<Arc<str>>,
 }
 
 /// 没有 request scope 的 sink 只会出现在 host 自建的测试连接里，空 state 让依赖查找如实返回 `None`。
@@ -53,6 +54,7 @@ impl Ws {
             app: app_of(sink.as_ref()),
             sink,
             shutdown,
+            protocol: None,
         }
     }
 
@@ -71,8 +73,20 @@ impl Ws {
             app: app_of(sink.as_ref()),
             sink,
             shutdown,
+            protocol: None,
         };
         (ws, pump.run())
+    }
+
+    /// host 记下握手时回显给客户端的 `Sec-WebSocket-Protocol`。
+    pub fn with_protocol(mut self, protocol: Option<Arc<str>>) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
+    /// 握手协商出的子协议；路由没有声明子协议或客户端没有请求其中任何一个时为 `None`。
+    pub fn protocol(&self) -> Option<&str> {
+        self.protocol.as_deref()
     }
 
     pub fn sink(&self) -> &Arc<dyn ConnectionSink> {

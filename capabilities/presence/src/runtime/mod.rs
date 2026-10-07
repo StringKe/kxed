@@ -5,6 +5,7 @@ mod lifecycle;
 mod owner_version;
 mod preempt;
 mod publication;
+mod query;
 mod reconcile;
 mod shutdown;
 mod snapshot;

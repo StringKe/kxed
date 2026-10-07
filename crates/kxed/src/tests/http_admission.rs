@@ -115,3 +115,89 @@ async fn a_websocket_upgrade_without_a_free_connection_slot_skips_the_user_pipel
     drop(permits);
     runtime.shutdown().await.expect("shutdown");
 }
+
+const UPGRADE: &str = "Connection: upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_route_with_protocols_echoes_the_negotiated_subprotocol_to_client_and_handler() {
+    let runtime = http_shutdown_runtime().await;
+    let (seen, mut negotiated) = tokio::sync::mpsc::unbounded_channel();
+    let mut routes = Router::new();
+    routes.ws_with_protocols("/ws", &["graphql-transport-ws"], move |ws| {
+        let _ = seen.send(ws.protocol().map(str::to_string));
+        async { Ok::<(), AppErr>(()) }
+    });
+    let addr = serve_probe_http(
+        &runtime,
+        mount_ws_routes(AxumRouter::new(), &routes.ws, runtime.clone()),
+    )
+    .await;
+
+    let response = send_ws_route_get(
+        addr,
+        &format!("{UPGRADE}Sec-WebSocket-Protocol: graphql-ws, graphql-transport-ws\r\n"),
+    )
+    .await;
+    assert!(response.starts_with("HTTP/1.1 101"), "{response}");
+    assert!(
+        response
+            .to_ascii_lowercase()
+            .contains("sec-websocket-protocol: graphql-transport-ws"),
+        "{response}"
+    );
+    let handler_saw = tokio::time::timeout(Duration::from_secs(10), negotiated.recv())
+        .await
+        .expect("handler runs");
+    assert_eq!(
+        handler_saw.flatten().as_deref(),
+        Some("graphql-transport-ws")
+    );
+
+    let unmatched =
+        send_ws_route_get(addr, &format!("{UPGRADE}Sec-WebSocket-Protocol: mqtt\r\n")).await;
+    assert!(unmatched.starts_with("HTTP/1.1 101"), "{unmatched}");
+    assert!(
+        !unmatched
+            .to_ascii_lowercase()
+            .contains("sec-websocket-protocol"),
+        "{unmatched}"
+    );
+    let handler_saw = tokio::time::timeout(Duration::from_secs(10), negotiated.recv())
+        .await
+        .expect("handler runs");
+    assert_eq!(handler_saw.flatten(), None);
+    runtime.shutdown().await.expect("shutdown");
+}
+
+/// 经 `axum_router` 自带 `WebSocketUpgrade` 的路由不走框架 upgrade：升级后的连接不占连接槽，
+/// 只有槽位全满时请求入口的预判仍按 503 拒绝它。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_native_axum_upgrade_holds_no_connection_slot() {
+    let runtime = http_shutdown_runtime().await;
+    let native = AxumRouter::new().route(
+        "/ws",
+        axum::routing::get(|upgrade: axum::extract::WebSocketUpgrade| async move {
+            upgrade.on_upgrade(|mut socket| async move { while socket.recv().await.is_some() {} })
+        }),
+    );
+    let addr = serve_probe_http(&runtime, native).await;
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    let request = format!("GET /ws HTTP/1.1\r\nHost: {addr}\r\n{UPGRADE}\r\n");
+    tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
+        .await
+        .expect("request");
+    let response = read_until(&mut client, "\r\n\r\n").await;
+    assert!(response.starts_with("HTTP/1.1 101"), "{response}");
+    assert!(runtime.render_metrics().contains("kxed_connections_open 0"));
+
+    let permits = runtime
+        .connection_slots
+        .clone()
+        .try_acquire_many_owned(runtime.connection_capacity as u32)
+        .expect("the open native upgrade left every slot free");
+    let refused = send_ws_route_get(addr, UPGRADE).await;
+    assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+    drop(permits);
+    drop(client);
+    runtime.shutdown().await.expect("shutdown");
+}

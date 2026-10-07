@@ -54,6 +54,23 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 一个进程最多持有 `presence.max_owner_routes` 条 canonical route（默认 8192，范围 1..=262144），接收端用同一个值校验单 owner 快照的 count，所以集群内全部进程必须配置相同的值。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
 
+## 在线查询
+
+`PresenceRuntime` 与 `PresenceService` 提供四个只读查询，不发网络请求，也不取 bind 与 unbind 用的锁：
+
+| 方法 | 回答的问题 | 数据来源 |
+|---|---|---|
+| `is_online(uid)` | 该 uid 在集群内是否有在线连接 | 本进程有未关闭的连接即为 true；否则看本进程 Fabric presence 表里的 canonical route，owner 是另一个 membership 仍在的进程时为 true |
+| `is_online_local(uid)` | 本进程是否持有该 uid 的未关闭连接 | 本进程连接表 |
+| `online_count()` | 集群内在线 uid 数 | 本进程表副本中 owner 仍是 live 成员的 canonical route 条数；按 route 计，termination 窗口里尚未 unbind 的 uid 仍计入，`is_online` 对它已返回 false |
+| `local_online_count()` | 本进程在线 uid 数 | 本进程连接表中至少有一条未关闭连接的 uid 数 |
+
+本进程视图是强一致的：`bind_user` 返回后立即可见，`unbind_user` 返回后立即消失，连接进入 termination 窗口（sink 已关闭、尚未 unbind）时按离线计，与此时推送返回 `Closed` 一致。集群视图是最终一致的：远端 bind 与 unbind 经 Put、Evict 增量广播到达，漏投的对端靠周期全量快照（`FULL_SYNC_INTERVAL`，5 秒）补齐；进程崩溃或被 membership 移出后，它名下的 route 立即不再计入，随后由清扫删除。因此远端变化在本进程可见之前有一个通常为毫秒级、最长约一个全量快照周期的窗口，集群分区期间各侧只看到自己能同步到的成员。查询结果只用于展示与路由决策（显示在线列表、离线时改走其他通知渠道），不能替代推送的结局：判断在线后推送仍可能返回 `NoRoute`。runtime 关闭后四个查询都按无人在线返回。
+
+topic 成员不在本 crate：topic membership 由上层 assembly 维护，见第一段。
+
+## Metrics
+
 `PresenceRuntime::render_metrics()` 输出快照同步的失败次数（按 reason）、完成次数、当前同步失败的对端数、全量对账请求次数、sequence 领先本机墙钟超过 24 小时而被拒的远端帧数、增量广播漏投的对端次数（`kxed_presence_missed_delivery_total`）与本机 sequence 越过墙钟允许领先量后重新编号的次数（`kxed_presence_clock_rebase_total`），合同见 [SPEC](../../docs/SPEC.md) 第 8 节，facade 把它并入 `/metrics`，独立组装的 host 需要自己暴露。某个对端的同步转入失败时记一条 warn，恢复时记一条 info，持续失败期间不重复告警。
 
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。

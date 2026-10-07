@@ -29,6 +29,8 @@ pub(crate) struct WsRoute {
     pub(crate) path: String,
     pub(crate) handler: WsHandlerFn,
     pub(crate) get: Option<WsGetFn>,
+    /// 按服务端偏好排列的子协议；握手回显客户端请求中第一个出现在这里的项。
+    pub(crate) protocols: Vec<&'static str>,
 }
 
 impl From<kxed_core::WsRoute> for WsRoute {
@@ -37,6 +39,7 @@ impl From<kxed_core::WsRoute> for WsRoute {
             path: route.path,
             handler: route.handler,
             get: route.get,
+            protocols: Vec::new(),
         }
     }
 }

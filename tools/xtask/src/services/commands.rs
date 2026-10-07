@@ -99,7 +99,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("cache", _) => vec![cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1", None)],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored", None)],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored", all)],
-        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib shared -- --ignored", None)],
+        ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis", None)],
         ("plugin-stack", _) => vec![cargo("test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored", None)],
         // 故障转移用例会 kill 节点，每轮重建拿到干净的拓扑；cluster 的 nodes.conf 在匿名卷里，必须随之丢弃。
         ("redis-cluster", _) => vec![

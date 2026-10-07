@@ -4,18 +4,23 @@ use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology, Uid};
 use kxed_fabric::{CountingHandler, FabricHandle, Reject};
 use kxed_presence::{PresenceConfig, PresencePlugin, PresenceService};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync::mpsc;
 
 struct ConfigRoot(PathBuf);
 
 impl ConfigRoot {
     fn new(file: &str, dotenv: &str) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let root =
-            std::env::temp_dir().join(format!("kxed-presence-{}-{nanos}", std::process::id()));
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "kxed-presence-{}-{nanos}-{next}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(root.join("config")).unwrap();
         std::fs::write(root.join("config/presence.toml"), file).unwrap();
         std::fs::write(root.join(".env"), dotenv).unwrap();
