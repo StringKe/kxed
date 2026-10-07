@@ -11,7 +11,7 @@ use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
     TransactionTrait,
 };
-use kxed_plugin_seaorm::{SeaOrmPlugin, SqlDialect};
+use kxed_plugin_seaorm::{DbError, SeaOrmPlugin, SqlDialect};
 use touch::TouchNote;
 
 /// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
@@ -99,13 +99,7 @@ pub(crate) async fn create_note(
     }
     .insert(&*db)
     .await
-    .map_err(|error| {
-        logged(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "note creation failed",
-            error,
-        )
-    })?;
+    .map_err(DbError::from)?;
     Ok((StatusCode::CREATED, Json(note.into())))
 }
 
@@ -156,12 +150,6 @@ pub(crate) async fn touch_note(
 async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppErr> {
     entity::visible(db, id)
         .await
-        .map_err(|error| {
-            logged(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "note lookup failed",
-                error,
-            )
-        })?
+        .map_err(DbError::from)?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "note not found"))
 }

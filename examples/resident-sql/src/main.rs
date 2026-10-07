@@ -33,28 +33,21 @@ pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
 }
 
 async fn increment(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let value = counter(&ctx, &id)?
-        .call(Increment)
-        .await
-        .map_err(call_failed)?;
+    let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
+    let value = counter.call(Increment).await.map_err(call_failed)?;
     Ok(format!("{value}\n"))
 }
 
 async fn read(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let value = counter(&ctx, &id)?.call(Get).await.map_err(call_failed)?;
+    let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
+    let value = counter.call(Get).await.map_err(call_failed)?;
     Ok(format!("{value}\n"))
-}
-
-fn counter(ctx: &AppCtx, id: &str) -> Result<ResidentRef<Counter>, AppErr> {
-    let id = ResidentId::new(id)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    Ok(ctx.resident::<Counter>(id)?)
 }
 
 fn call_failed(error: ResidentCallError<AppErr>) -> AppErr {
     match error {
-        // 激活失败时 handler 没有运行、没有写入，调用方退避重试即由新激活从库里重读；
-        // 框架把它当业务错误给 500，这里改成可重试的 503。
+        // 激活失败时 handler 没有运行、没有写入，退避重试即由新激活从库里重读；框架透传
+        // activate 的错误（让出时 409、库错误按 DbError 分类），这里统一改成可重试的 503。
         ResidentCallError::Activate(_) => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
         }

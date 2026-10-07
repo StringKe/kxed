@@ -3,7 +3,7 @@
 
 use super::store;
 use kxed::axum::http::StatusCode;
-use kxed::plugins::seaorm::DatabaseConnection;
+use kxed::plugins::seaorm::{DatabaseConnection, DbError};
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -29,10 +29,10 @@ impl Resident for Counter {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let db = ctx.app().require_state::<DatabaseConnection>()?;
         let id = ctx.id().as_str().to_owned();
-        store::ensure_table(&db).await.map_err(AppErr::internal)?;
+        store::ensure_table(&db).await.map_err(DbError::from)?;
         match store::claim(&db, &id, ctx.fence())
             .await
-            .map_err(AppErr::internal)?
+            .map_err(DbError::from)?
         {
             Some(value) => Ok(Counter { id, value, db }),
             None => {
@@ -70,7 +70,7 @@ impl Handles<Increment> for Counter {
             }
             Err(error) => {
                 ctx.supersede();
-                Err(AppErr::internal(error))
+                Err(DbError::from(error).into())
             }
         }
     }

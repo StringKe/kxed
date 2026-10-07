@@ -5,8 +5,8 @@ use kxed::ConfigRepository;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
 use kxed_plugin_cache::Cache;
-use kxed_plugin_seaorm::DatabaseConnection;
-use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
+use kxed_plugin_seaorm::{DatabaseConnection, DbError};
+use kxed_plugin_session::{Session, SessionError, SessionStoreLocality, SessionStoreScope};
 
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
@@ -131,13 +131,13 @@ pub(crate) async fn session_visits(session: Session) -> Result<Json<VisitCount>,
     let visits = session
         .get::<u64>("visits")
         .await
-        .map_err(|error| logged(INTERNAL, "session read failed", error))?
+        .map_err(SessionError::from)?
         .unwrap_or_default()
         .saturating_add(1);
     session
         .insert("visits", visits)
         .await
-        .map_err(|error| logged(INTERNAL, "session write failed", error))?;
+        .map_err(SessionError::from)?;
     Ok(Json(VisitCount { visits }))
 }
 
@@ -171,10 +171,7 @@ pub(crate) async fn cache_get(
 
 pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
     let connection = ctx.require_state::<DatabaseConnection>()?;
-    connection
-        .ping()
-        .await
-        .map_err(|error| logged(INTERNAL, "database health check failed", error))?;
+    connection.ping().await.map_err(DbError::from)?;
     Ok("database ready\n")
 }
 

@@ -78,7 +78,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，`ensure_table` 因此先在事务内取 `pg_advisory_xact_lock` 再建表，多副本同时首次启动时只有一个会话真正建表。handler 对外只返回通用错误文本，底层 `DbErr`、session、Task 错误写入 `tracing` 日志。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，`ensure_table` 因此先在事务内取 `pg_advisory_xact_lock` 再建表，多副本同时首次启动时只有一个会话真正建表。handler 用 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
 
 | 路由 | 行为 |
 |---|---|

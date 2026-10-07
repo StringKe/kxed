@@ -59,6 +59,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.backend_timeout` | `5s` | 每次 backend 调用（create、save、load、delete）的期限，范围 `1ms`..=`5m`，内置与 custom backend 一律适用 |
 | `session.memory.max_capacity` | `12288` | Moka memory store 已登录池的 record 数为 `1..=1000000` |
 | `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
+| 内存预算 | `(12288 + 4096) × 16384` | `(max_capacity + anonymous_max_capacity) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
 | `session.backend` | `auto` | `auto`、`memory` 或 `redis`，只对 `SessionPlugin::new()` 生效；`sql` 与 `with_backend` 要求保持 `auto` |
@@ -159,14 +160,22 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 
 Session plugin 不创建脱离 framework 的后台 task。成功 startup 后，HTTP pipeline 共同拥有 store；startup 失败会直接丢弃尚未发布的 transform 与 store。composition host 必须按 core lifecycle 合同先停止 HTTP admission 并释放 route graph，再关闭 PluginManager。Redis connection task 与 pool 的 health、drain 和 shutdown 由 `RedisPlugin` 负责，`after::<RedisPlugin>()` 负责 hook 排序。
 
-handler 直接使用 Tower Sessions extractor 与 API：
+handler 直接使用 Tower Sessions extractor 与 API，store 错误经 `SessionError` 转成 `AppErr`：backend 故障为 503 `session_unavailable`，编解码失败为 500 `session_invalid`，原文不进响应：
 
 ```rust
-use kxed_plugin_session::{tower_sessions, Session};
+use kxed_core::AppErr;
+use kxed_plugin_session::{Session, SessionError};
 
-async fn handler(session: Session) -> Result<String, tower_sessions::session::Error> {
-    let count = session.get::<u64>("count").await?.unwrap_or(0);
-    session.insert("count", count + 1).await?;
+async fn handler(session: Session) -> Result<String, AppErr> {
+    let count = session
+        .get::<u64>("count")
+        .await
+        .map_err(SessionError::from)?
+        .unwrap_or(0);
+    session
+        .insert("count", count + 1)
+        .await
+        .map_err(SessionError::from)?;
     Ok(count.to_string())
 }
 ```

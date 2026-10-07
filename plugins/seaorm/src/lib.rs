@@ -11,6 +11,7 @@ mod cause;
 mod config;
 mod connect;
 mod dialect;
+mod error;
 pub mod fence;
 mod health;
 mod memory;
@@ -20,6 +21,7 @@ mod release;
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, SqliteJournalMode};
 pub use dialect::dialect;
+pub use error::DbError;
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
@@ -39,6 +41,8 @@ mod backend_tests;
 mod cause_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
 mod config_tests;
+#[cfg(all(test, feature = "sqlite"))]
+mod error_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod fence_tests;
 #[cfg(all(test, feature = "sqlite"))]

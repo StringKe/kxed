@@ -9,6 +9,7 @@ mod backend;
 mod class;
 mod config;
 mod csrf;
+mod error;
 mod failure;
 mod layer;
 mod memory;
@@ -33,6 +34,7 @@ pub use config::{
 pub use csrf::{
     csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
 };
+pub use error::SessionError;
 pub use memory::MokaStore;
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};

@@ -4,6 +4,7 @@ use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, EntityTrait, ModelTrait,
     TransactionTrait,
 };
+use kxed::plugins::seaorm::DbError;
 use kxed::plugins::search::{Filter, Scope, Search, SearchRequest, Searchable, Total};
 use kxed::prelude::*;
 
@@ -47,16 +48,16 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<Created>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.map_err(database)?;
+    let txn = db.begin().await.map_err(DbError::from)?;
     let row = entity::ActiveModel {
         title: Set(input.title),
         body: Set(input.body),
         category: Set(input.category),
         ..Default::default()
     };
-    let model = row.insert(&txn).await.map_err(database)?;
+    let model = row.insert(&txn).await.map_err(DbError::from)?;
     search.record::<Article, _>(&txn, &model).await?;
-    txn.commit().await.map_err(database)?;
+    txn.commit().await.map_err(DbError::from)?;
     Ok((StatusCode::CREATED, Json(Created { id: model.id })))
 }
 
@@ -64,17 +65,18 @@ pub(crate) async fn create(
 pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.map_err(database)?;
-    let Some(model) = Article::find_by_id(id).one(&txn).await.map_err(database)? else {
+    let txn = db.begin().await.map_err(DbError::from)?;
+    let found = Article::find_by_id(id).one(&txn).await;
+    let Some(model) = found.map_err(DbError::from)? else {
         return Err(
             AppErr::new(StatusCode::NOT_FOUND, "article not found").with_code("article_not_found")
         );
     };
-    model.delete(&txn).await.map_err(database)?;
+    model.delete(&txn).await.map_err(DbError::from)?;
     search
         .record_change(&txn, Article::INDEX, &id.to_string())
         .await?;
-    txn.commit().await.map_err(database)?;
+    txn.commit().await.map_err(DbError::from)?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -110,9 +112,4 @@ pub(crate) async fn query(
         items,
         stale: page.stale,
     }))
-}
-
-/// 数据库错误文本可能含表名与连接信息，不写进响应。
-fn database(_: kxed::plugins::seaorm::sea_orm::DbErr) -> AppErr {
-    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "database error").with_code("database_error")
 }

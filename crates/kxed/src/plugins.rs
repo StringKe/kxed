@@ -185,10 +185,10 @@ pub mod session {
         mark_authenticated, tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken,
         Expiry, LoadedRecord, MokaStore, RequireCsrfHeader, SameSiteConfig, Session,
         SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
-        SessionClass, SessionConfig, SessionCookieConfig, SessionExpiry, SessionMemoryConfig,
-        SessionMetrics, SessionPlugin, SessionRecords, SessionStore, SessionStoreHandle,
-        SessionStoreLocality, SessionStoreScope, StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER,
-        CSRF_SESSION_KEY,
+        SessionClass, SessionConfig, SessionCookieConfig, SessionError, SessionExpiry,
+        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionRecords, SessionStore,
+        SessionStoreHandle, SessionStoreLocality, SessionStoreScope, StoredRecord,
+        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
     };
 }
 
@@ -220,7 +220,7 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::sea_orm_migration;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, DatabaseCapability,
-        DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, SeaOrmPlugin, SqlDialect,
-        SqliteJournalMode,
+        DatabaseConfig, DatabaseConnection, DatabasePool, DbError, ErrorCause, SeaOrmPlugin,
+        SqlDialect, SqliteJournalMode,
     };
 }

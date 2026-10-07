@@ -75,8 +75,7 @@ async fn login(ctx: AppCtx, session: Session) -> Result<&'static str, AppErr> {
         AuthPrincipal::new(authz::SUBJECT),
         LoginOptions::default(),
     )
-    .await
-    .map_err(AppErr::internal)?;
+    .await?;
     Ok("ok")
 }
 
