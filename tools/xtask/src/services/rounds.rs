@@ -1,4 +1,4 @@
-use super::commands::{required_images, steps};
+use super::commands::{required_images, steps, teardown};
 use super::{load_secrets, variables, Kv, Round, Secrets, Sql, S3};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{bail, Result};
@@ -280,6 +280,16 @@ fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
             outcome = support::run(&mut command);
             if outcome.is_err() {
                 break;
+            }
+        }
+        for step in teardown(spec.name) {
+            let stopped = support::run(
+                Command::new(step.program)
+                    .current_dir(&root)
+                    .args(&step.args),
+            );
+            if outcome.is_ok() {
+                outcome = stopped;
             }
         }
         let name = format!("{} {}", spec.name, target.label());

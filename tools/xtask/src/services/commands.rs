@@ -115,6 +115,23 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
     }
 }
 
+/// 轮次自己拉起的拓扑容器在轮次结束后停掉，无论成败；共享服务由 verify-all 统一停。
+pub(super) fn teardown(name: &str) -> Vec<Step> {
+    match name {
+        "redis-cluster" => vec![step(
+            "docker",
+            &format!("compose --profile redis-cluster stop {REDIS_CLUSTER_NODES}"),
+            None,
+        )],
+        "redis-sentinel" => vec![step(
+            "docker",
+            &format!("compose --profile redis-sentinel stop {REDIS_SENTINEL_NODES}"),
+            None,
+        )],
+        _ => Vec::new(),
+    }
+}
+
 /// 轮次用例按本地构建的镜像启动辅助容器；镜像缺失时用例会在中途失败，所以开跑前先核对。
 pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static str] {
     match (name, target) {

@@ -308,36 +308,3 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
         }
     }
 }
-
-#[test]
-fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
-    for (name, profile, filter, init) in [
-        ("redis-cluster", "redis-cluster", "cluster::", true),
-        ("redis-sentinel", "redis-sentinel", "sentinel::", false),
-    ] {
-        assert_eq!(planned(&["--only", name]).unwrap(), [(name, "pg")]);
-        let steps = steps(name, Target::Sql(Sql::Pg));
-        let up = &steps[0];
-        assert_eq!(up.program, "docker");
-        for arg in [
-            "--profile",
-            profile,
-            "--force-recreate",
-            "--renew-anon-volumes",
-        ] {
-            assert!(
-                up.args.iter().any(|value| value == arg),
-                "{name}: {:?}",
-                up.args
-            );
-        }
-        let has_init = steps
-            .iter()
-            .any(|step| step.args.iter().any(|arg| arg == "redis-cluster-init"));
-        assert_eq!(has_init, init, "{name}");
-        let test = steps.last().unwrap();
-        assert_eq!(test.program, "cargo");
-        assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");
-        assert_eq!(test.target_dir, Some("target/all-features"), "{name}");
-    }
-}
