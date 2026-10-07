@@ -808,7 +808,7 @@ impl Resident for Room {
 
 ## resident-not-registered
 
-引入提交：Unreleased
+引入提交：`7ca1bd4c`（2026-10-07）
 
 `ResidentCallError::NotRegistered` 表示 owner 不认识这个类型、版本或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500。
 
