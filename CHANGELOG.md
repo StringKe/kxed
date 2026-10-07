@@ -148,6 +148,7 @@
 - 示例在 `run()` 之前读配置都经 `App::exit_on_config_error` 返回；full-backend image 的 ENTRYPOINT 先以 `KXED_CONFIG_CHECK=1` 预检再 exec 正式启动，配置错误时容器以 78 退出，EC2 unit 新增预检 `ExecStartPre`。
 - 源进程的 `kxed_topic_partial_busy_total` 只在 `broadcast` 返回 `PartiallyDelivered` 时加一；本机连接与远程进程都没有接纳（返回 `Rejected`）时不再计入，例如单进程下本机唯一订阅连接队列满。目标进程 AppMailbox 的计数不变。
 - `cargo xtask docs-check` 的 Rust 示例检查覆盖 `docs/` 下全部直接子 Markdown（GUIDE、FLY-GUIDE、UPGRADING 除外）与 crate 目录 Markdown，并按 workspace 依赖核对 `docs/RELEASING.md` 的发布顺序表；guide-check 新增 `docs/LIVECELL-COMPONENT.md` 第 1 节工程。
+- 已知问题：MySQL 默认落盘设置下持久 Task 的 N≥4 扩容倍率由 [AWS `e3868034` 记录](docs/verification/2026-10-07-aws-e386.md#共享数据源的-task) 补齐证据（`innodb_flush_log_at_trx_commit=1`、`sync_binlog=1`，D3 PASS），从「缺少验证证据」移除；MapReduce N=4 与 N=10 的下降登记在 `task-mysql-group-commit-throughput`。
 
 ### 修复
 

@@ -31,21 +31,24 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 项目 | 状态 | 依据或缺少的条件 |
 |---|---|---|
 | R9、S23、L24 | 本机记录 PASS | 修复后在本机重跑，revision 与原始输出见 [验收记录](verification/README.md) |
-| 第 3.1 至 3.9 节的 ssh 放置门槛（N=1 下限与 N=10 倍率） | UNKNOWN | 多机数字截至 [2026-10-02 `cb9cede9`](verification/2026-10-02-aws-cb9c.md)，此后不随版本维护：Fabric 加密、S16 修复与 MySQL group commit 都在它之后，之后的 revision 没有任何多机复测。第 3.3、3.4、3.9 节与 [ANALYSIS](../benchmark/ANALYSIS.md) 里的倍率和 N=1 实测只代表所标 revision，不能当作当前 HEAD 的容量用于规划；本机回环测不出扩容倍率（第 3.3 节） |
-| S16 下限 | UNKNOWN | 需要 AWS 参考环境的分机运行；`cc4cbfa9` 吞吐不低于 `bcbec996` 的 0.95 倍也只能在低负载或分机上确认，见 [ANALYSIS](../benchmark/ANALYSIS.md#s16-livecell-事件往返的回退) |
-| 本机 dispatch 在 1 vCPU 上相对 Tokio 的倍数 | UNKNOWN | 本机多核上为 0.78 至 0.82 倍，1 vCPU 测试机没有复测，见 [ANALYSIS](../benchmark/ANALYSIS.md) |
-| Fabric 加密后 1 vCPU 上 Fabric / 裸 TCP 的往返比例 | UNKNOWN | [ANALYSIS](../benchmark/ANALYSIS.md#通道对照) 的 1 vCPU 数据测于加密前的 `ef4629c9`；加密后只有本机多核数据（16KiB 窗口 32 为 0.62 至 0.64），见 [2026-10-06 `d841b260`](verification/2026-10-06-d841b260-perf-local.md)。解除条件：在 1 vCPU 测试机上运行 `kxed-gates --channel-control`，写进以该 revision 命名的记录 |
+| 第 3.1 至 3.9 节的 ssh 放置门槛（N=1 下限与 N=10 倍率） | `e3868034` 记录 FAIL | 多机数字截至 [2026-10-07 `e3868034`](verification/2026-10-07-aws-e386.md)，它包含 Fabric 加密、S16 修复与 MySQL group commit，之后的 revision 没有多机复测。第 3.3 节容量倍率与第 3.9 节各面 N=10 倍率全部高于下限；S4、S13、S16 的 N=1 低于下限（见 [已知问题](KNOWN-ISSUES.md) 的 `aws-n1-floor-regression` 与下面 S16 一行），S12 见下面一行。第 3.4 节 O1-O6 在 `e3868034` 上 UNKNOWN：该 revision 的画像预检要求全部主机同画像，拒绝了以控制机作 late 实例位的 `orch`；第 3.4 节的预检只要求实例位 0 至 N-1 同画像，解除条件是在 AWS 参考环境运行 `run.sh multi <label> orch`。第 3.3、3.4、3.9 节与 [ANALYSIS](../benchmark/ANALYSIS.md) 里的倍率和 N=1 实测只代表所标 revision，不能当作当前 HEAD 的容量用于规划；本机回环测不出扩容倍率（第 3.3 节） |
+| S12 MySQL N=10 的存储错误 | UNKNOWN | `e3868034` 的 S12 在 MySQL N=10 基线阶段出现一次 `submit 22: task storage is unavailable`，按判据记 FAIL；MySQL 日志没有 ERROR 行，worker 没有日志落盘，触发 `Unavailable` 的驱动错误（连接获取超时、死锁或语句超时）不明，见 [记录](verification/2026-10-07-aws-e386.md#s12-mysql-n10-的存储错误)。解除条件：带 `RUST_LOG=warn` 并把 worker 日志落盘，在 AWS 参考环境重跑 `kxed-surfaces S12`，从 `Task storage backend call failed` 行读出驱动原文；不再出现则 S12 记 PASS，出现则按驱动错误定位 |
+| S16 下限 | `e3868034` 记录 FAIL | AWS 参考环境 3 次 N=1 为 17,665 至 18,565/s，中位数 18,308/s，下限 21,000/s，与修复前 `cb9cede9` 的 18,448/s 持平：S16 修复后多机下限仍未达到，见 [记录](verification/2026-10-07-aws-e386.md#s16-n1-低于下限)。本机每操作成本见 [已知问题](KNOWN-ISSUES.md) 的 `livecell-s16-residual-cost` |
+| dispatch 在 1 vCPU 上相对 Tokio 的倍数 | `e3868034` 记录 INFO | 1 vCPU 测试机上完整 `#[dispatch]` 为 Tokio 直接执行的 0.53 倍（216,161 对 409,429 次/s），`u64` 参数的 dispatch 与 Tokio 几乎相同，差距集中在结构体参数；本机多核上为 0.78 至 0.82 倍，见 [记录](verification/2026-10-07-aws-e386.md#dispatch) |
+| Fabric 加密后 1 vCPU 上 Fabric / 裸 TCP 的往返比例 | `e3868034` 记录 INFO | 1 vCPU 测试机上 16KiB 窗口 32 为 0.364（加密前的 `cb9cede9` 为 0.708），本机多核为 0.62 至 0.64；加密与收发在 1 vCPU 上共用一个核，见 [记录](verification/2026-10-07-aws-e386.md#容量与对照) 与 [已知问题](KNOWN-ISSUES.md) 的 `fabric-noise-large-payload` |
 | perf-smoke 放宽判定后的拦截能力（S16 预算首次 FAIL 复跑一次、`kxed-gates` 数值门槛 3 次多数通过） | UNKNOWN | 放宽后没有「已知回退仍判 FAIL」的样本，见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md#缺少的反例)。回退区间的旧 binary 不能直接拿来跑：S16 的 `SURFACE_BUDGET` 输出在 `46379d72` 才加入，`03319be9`（86.6µs 一级）的 `kxed-surfaces` 只会因缺行判 FAIL，证明不了复跑口径。解除条件：在当前 HEAD 的独立 worktree 里注入同量级回退，让 S16 `cpu_us_per_op` 回到 86.6µs 一级、或让 F2 cancel 稳定低于 1,000/s，用该 worktree 的 `cargo xtask perf-smoke` 各跑一次：S16 首次与复跑都超过 75µs 并判 FAIL，F2 的 3 次都出现 `FAIL_RATE` 并判 FAIL，结果写进记录 |
 | F1d 比值上限 80.3 的校准依据 | UNKNOWN | 上限取自 `a7edde7c` 带未提交改动工作区的 3 次（校准记录的轮次 A），那批改动没有记录；干净的 `ba54b834` 与之后各轮都在上限内，但上限没有在干净 revision 上校准。解除条件：在干净 HEAD 上跑 3 次 `cargo xtask perf-smoke`，用 F1 / F1d 的中位数复核 80.3，新建校准记录并注明以干净 revision 为准 |
 | 本机完整 release 门禁：第 3.1 至 3.7 节、性能面、S20、S22 与全量 `kxed-saturate all` | 最近完整记录 [2026-10-04 `43b2dbe8`](verification/2026-10-04-43b2dbe8-local.md) | 之后的 `6050e0b5` 与 `29290e3b` 只跑了定向子集。`cargo xtask verify-all` 的 `bench` 阶段在约 20 分钟内刷新其中最有代表性的一组：完整 `kxed-gates`（第 3.1 至 3.3 节）、N=10 `kxed-orchestrator`（第 3.4 节）、N=1 的 S4、S6、S8、S9、S11、S13、S17、S19、S20、S24 与 3 次 `kxed-saturate L17 L49-search`，结果写进该 revision 的 verify-all 记录；第 3.5 至 3.7 节、需要测试服务的面（S12、S12b、S18、S23）、S22 与其余饱和边界不在其中。本机放置下 `kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN` 时，记录把这一步拆成两行：`kxed-surfaces N=1` 的 PASS 只覆盖正确性、过载恢复与预算，`kxed-surfaces N=1 floors` 记 UNKNOWN，verify-all 因此以非零退出。全量的解除条件是按 bench-gate skill 在本机跑 `kxed-gates`、N=10 `kxed-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`，并写一份以该 revision 命名的记录 |
-| L17 与 L49-search 的内存稳定性 | UNKNOWN | 旧的前后半窗判据下 `43b2dbe8` 各有一次间歇 FAIL；四分位判据下 [2026-10-07 `de6dbb69` verify-all](verification/2026-10-07-de6dbb69-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) 的 3 次运行里，L17 3 次 PASS，L49-search 的内存判据 3 次都没有触发（另两次 FAIL 是 search 可重试的 `Unavailable` 与 SQLite BUSY 被记成负载错误，驱动已改为有界拒绝，见第 2.1 节）。剩余条件是 Linux RSS 对照，见 [已知问题](KNOWN-ISSUES.md) 的 `saturate-l17-l49-memory` |
-| L14 与 S20 的 Linux RSS | UNKNOWN | 本机是 macOS，RSS 判定要在 Linux 主机或 AWS 参考环境上测；`65070a3a` 的 Linux 记录只证明那个 revision |
-| R10 多机网络分区 | UNKNOWN | docker 放置在本机可测；多机 ssh 放置需要 AWS 参考环境与 `KXED_BENCH_SSH_NETFILTER=1` |
-| SQL Task 多进程扩容（第 3.6 节） | UNKNOWN | 共享数据库的扩容数字只在 AWS 参考环境上有意义，本机回环的扩容上限见第 3.3 节 |
+| L17 与 L49-search 的内存稳定性 | UNKNOWN | 旧的前后半窗判据下 `43b2dbe8` 各有一次间歇 FAIL；四分位判据下 [2026-10-07 `de6dbb69` verify-all](verification/2026-10-07-de6dbb69-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) 的 3 次运行里，L17 3 次 PASS，L49-search 的内存判据 3 次都没有触发（另两次 FAIL 是 search 可重试的 `Unavailable` 与 SQLite BUSY 被记成负载错误，驱动已改为有界拒绝，见第 2.1 节）。Linux RSS 下 [AWS `e3868034`](verification/2026-10-07-aws-e386.md#有界资源超限) 两者各 1 次 PASS；剩余条件是 L49-search 在新口径下 verify-all 3 次 PASS，见 [已知问题](KNOWN-ISSUES.md) 的 `saturate-l17-l49-memory` |
+| L14 的 Linux RSS | `e3868034` 记录 PASS | AWS 控制机上 `MALLOC_ARENA_MAX=2` 下四分位内存为 220/220/220/220 MiB，见 [记录](verification/2026-10-07-aws-e386.md#有界资源超限) |
+| L26 Resident 活跃实例上限 | UNKNOWN | `e3868034` 的驱动声明 `max_call = 8`，小于消息键进入调用编码后的长度，setup 得到 `TooLarge`，没有开始施压；驱动声明的上限是 64 字节。解除条件：在 AWS 参考环境或本机运行 `kxed-saturate L26` |
+| S20 的 Linux RSS | UNKNOWN | S20 只接受本机放置，本机是 macOS；`65070a3a` 的 Linux 记录只证明那个 revision。解除条件：在 Linux 主机上运行 `kxed-surfaces S20` |
+| R10 与 R11 多机网络分区 | `e3868034` 记录 PASS | 3 台物理测试机、`KXED_BENCH_SSH_NETFILTER=1` 下连续 3 次 `RESIDENT PASS`，R10 五种分区与 R11 不可传递分区 3/3 通过，见 [记录](verification/2026-10-07-aws-e386.md#resident-r0-r11-与多机网络分区c7b) |
+| SQL Task 多进程扩容（第 3.6 节） | `e3868034` 记录 PASS | PostgreSQL、MySQL、Redis、Valkey 每个 N>1 都高于 N=1；MySQL MapReduce 的 N=4 与 N=10 为 `cb9cede9` 的 0.70 与 0.74 倍，见 [已知问题](KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput` 与 [记录](verification/2026-10-07-aws-e386.md#共享数据源的-task) |
 
-已知的性能回退与负载下的放宽用例见 [已知问题](KNOWN-ISSUES.md)：Fabric 加密后的大载荷成本、MySQL group commit 的 N=1 吞吐、S16 相对 `bcbec996` 剩余的每操作指令，以及本机满载时真实时钟用例的放宽期限；AWS 记录 `cb9cede9` 早于 Fabric 加密，不含这些变化。
+已知的性能回退与负载下的放宽用例见 [已知问题](KNOWN-ISSUES.md)：Fabric 加密后的大载荷成本、MySQL group commit 的 N=1 吞吐与 MapReduce 扩容、S16 相对 `bcbec996` 剩余的每操作指令，AWS 参考环境上 S4、S13 的 N=1 下限与单实例 HTTP、dispatch 的下降，以及本机满载时真实时钟用例的放宽期限；AWS 记录 `e3868034` 已包含 Fabric 加密、S16 修复与 MySQL group commit。
 
-分机 AWS 复测不在当前计划内。上表依赖 AWS 参考环境的 UNKNOWN 项目解除的条件是在该环境跑 batch、surfaces、saturate、3 次 `kxed-resident-orchestrator`（带 `KXED_BENCH_SSH_NETFILTER=1`）与 `kxed-dispatch-orchestrator --local-breakdown`，并写一份以该 revision 命名的记录。本机能判定的性能回退由第 3.10 节的 perf-smoke 覆盖，它只比较同一轮里的比值，不代替上表的绝对数字。
+上表依赖 AWS 参考环境的项目在新 revision 上取得证据的条件是在该环境跑 batch、surfaces、saturate、3 次 `kxed-resident-orchestrator`（带 `KXED_BENCH_SSH_NETFILTER=1`）与 `kxed-dispatch-orchestrator --local-breakdown`，并写一份以该 revision 命名的记录。本机能判定的性能回退由第 3.10 节的 perf-smoke 覆盖，它只比较同一轮里的比值，不代替上表的绝对数字。
 
 ## 2. 产品预算
 
@@ -202,7 +205,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 | N=2 | 聚合 ≥ N=1 | 聚合 ≥ N=1 | 聚合 ≥ N=1 | 每进程完成，比例 `INFO` |
 | N=4/8/10 | 聚合 ≥ N=1 的 90% | 聚合 ≥ N=1 的 90% | 每进程完成，比例 `INFO` | 每进程完成，比例 `INFO` |
 
-该门禁测量负载分配到多个执行面后的主机总容量，不把对同一 mailbox 的并发竞争当作扩进程收益，也不承诺线性扩展公式。分机放置下的倍率只有 `cb9cede9` 及更早的记录，之后不再随版本复测（第 1.1 节），容量规划不能把它们当作当前 HEAD 的数字。
+该门禁测量负载分配到多个执行面后的主机总容量，不把对同一 mailbox 的并发竞争当作扩进程收益，也不承诺线性扩展公式。分机放置下最近的倍率记录是 [`e3868034`](verification/2026-10-07-aws-e386.md)，不随每个版本复测（第 1.1 节），容量规划不能把它当作当前 HEAD 的数字。
 
 `kxed-gates --network-control` 是不经过 kxed 的裸 TCP echo 对照，用于区分框架瓶颈与宿主网络栈瓶颈。每个实例在一个 current-thread runtime 上同时运行 echo 服务与客户端，64 B 载荷、TCP_NODELAY，窗口为 1 和 32，每档测量 2s、重复 3 次。`local_pair` 连接本实例的服务，`cross_instance` 让实例 i 连接实例 `(i+1) % N` 的服务，N=1 时跳过。聚合吞吐是各实例往返数之和除以最慢实例的耗时，倍率以同窗口 `local_pair` N=1 的中位数为基准。吞吐与倍率是 `INFO`；只有 worker 协议错误或非零退出才判为失败。
 
@@ -508,7 +511,7 @@ ssh 模式的前提：
 | S18 | 14,000/s | 3.0 | 20,303/s，3.52 |
 | S19 | 18,000/s | 9.0 | 23,007/s，10.00 |
 
-基线来自 2026-09-29 AWS c7gd.medium 10 台 ssh 放置的一次运行（[记录](verification/2026-09-29-surfaces-aws.md)），最近的多机复测是 `cb9cede9`，之后的 revision 是否达到下限与倍率为 UNKNOWN（第 1.1 节）。N=1 下限取基线的 80%，覆盖同型号实例之间与轮次之间的波动。S18 的三轮 N=1 在 17,802/s 到 22,290/s 之间，下限取基线的约 70%。
+基线来自 2026-09-29 AWS c7gd.medium 10 台 ssh 放置的一次运行（[记录](verification/2026-09-29-surfaces-aws.md)），最近的多机复测是 [`e3868034`](verification/2026-10-07-aws-e386.md#性能面)，S4、S13、S16 的 N=1 低于下限，S12 的 MySQL N=10 出现一次存储错误，倍率全部达到；之后的 revision 是否达到下限与倍率为 UNKNOWN（第 1.1 节）。N=1 下限取基线的 80%，覆盖同型号实例之间与轮次之间的波动。S18 的三轮 N=1 在 17,802/s 到 22,290/s 之间，下限取基线的约 70%。
 
 倍率下限取 9.0，低于实测最小值 9.62。S6 与 S18 例外：
 
