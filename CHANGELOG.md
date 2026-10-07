@@ -47,6 +47,9 @@
 - 部署：运维端点只在 9090，示例删除 `resources.mode`，full-backend 监听名为 `main`，清单显式声明 `trusted_proxy.policy` 与 `fabric.allow_process_local`，k8s 新增 egress 策略。见 [deploy](docs/UPGRADING.md#deploy)。
 - 其余改名：`FrameJsonError`、`WsRoutes`、`Udp::bind`、`ResidentSettingsError` 等，smoke 的 `/pid` 路由删除。见 [renames](docs/UPGRADING.md#renames)。
 - `ResidentCallError::NotRegistered` 改为 `NotExecuted`，`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`；本进程的 `ResidentError::NotRegistered` 仍为 500。见 [resident-not-registered](docs/UPGRADING.md#resident-not-registered)。
+- 认证与授权拒绝改为带 code 的 JSON（401 `unauthorized`、403 `forbidden`、503 `authentication_unavailable`、`authorization_unavailable`），所有 401 带 `WWW-Authenticate: Bearer realm="kxed"`，`RequestContext` 的提取器拒绝类型改为 `AppErr`。见 [auth-json-rejections](docs/UPGRADING.md#auth-json-rejections)。
+- `ObjectStoreError` 的响应改为带 code 的 JSON，plugin 未注册时 `object_stores()`、`render_template` 与 Session 提取器返回 500 `state_missing`。见 [object-store-errors](docs/UPGRADING.md#object-store-errors)。
+- `AppCtxPush::broadcast` 返回 `Result<(), BroadcastError>`，`PartiallyDelivered` 归 `Indeterminate` 并转成 504 `broadcast_partially_delivered`。见 [broadcast-error](docs/UPGRADING.md#broadcast-error)。
 
 ### 新增
 
@@ -106,6 +109,10 @@
 - `ResidentIdError` 实现 `CallFailure` 与到 `AppErr` 的转换，返回 400、code `resident_invalid_id`，handler 可直接写 `ctx.resident::<R>(ResidentId::new(id)?)?`。
 - `kxed::task`（及根路径）再导出 `CancellationToken`、`TaskKeyError`、`TriggerError`、`MapChildOutcome`、`ParseTaskIdError`、`TaskResult`、`AfterTrigger`、`AtTrigger`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`、`TaskSettingRule`、`TaskSettingsError`、`TaskPlugin`；`kxed::limits` 补 `MAX_TASK_KEY_BYTES`、`MAX_IDEMPOTENCY_KEY_BYTES` 与 `MAX_RESIDENT_MAILBOX_BYTES`。
 - fuzz：新增 `grpc_message_limit`（流式 gRPC 帧头上限）与 `fly_record_key`（Fly 记录主键路径段）两个 target。
+- Presence 只读在线查询：`PresenceRuntime` 与 `PresenceService` 的 `is_online`、`is_online_local`、`online_count`、`local_online_count`；facade 的 `AppCtxPresence`（prelude 已引入）在 handler、`Ws`、`Tcp`、`Udp` 上提供 `is_online`、`is_online_local`、`online_count` 与只有本进程视图的 `local_topic_member_count`。
+- `kxed-plugin-security` 的 `RateLimiter`、`RateQuota`、`RateLimitError`：handler 内按账户、租户或操作等任意 key 限流，与 HTTP 层同一后端与 GCRA，超限 429 `rate_limited`，后端不可用 503 `rate_limit_unavailable`。
+- `App::ws_with_protocols(path, protocols, handler)` 与 `Router::ws_with_protocols`：握手回显协商出的 `Sec-WebSocket-Protocol`，handler 经 `Ws::protocol()` 读到它，graphql-transport-ws 等要求子协议的客户端可经框架连接表接入。
+- `TaskStoreError` 与 `TaskOptionsError` 实现 `CallFailure`，`TaskStoreError` 实现到 `AppErr` 的转换，状态码与 code 同提交错误里的存储错误。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。
 
 ### 变更
@@ -134,6 +141,13 @@
 - 没有配 `fabric.psk` 的进程第一次观察到远端成员时写一条 warn，单进程不触发；[SECURITY.md](SECURITY.md#fabricpsk-的安全属性) 写明回环默认 key 由公开常量派生，同机进程都能用它入网，多用户主机与多容器 Pod 必须配 PSK。
 - `cargo xtask verify-all` 的 bench 阶段在本机放置下把 `kxed-surfaces` 的 N=1 吞吐下限单列为 `kxed-surfaces N=1 floors` 一行 UNKNOWN，原步骤的 PASS 只覆盖正确性、过载恢复与预算，本机 verify-all 因此以非零退出；`services rounds` 的 cache 轮次同时运行 lib 内的 ignored 用例。
 - Livecell：`livecell.forward.enabled` 为 `auto` 时，不接公开连接的进程照常启动且不建转发器，原来在集群里启动失败；显式 `true` 加不接公开连接仍启动失败，`KXED_CONFIG_CHECK` 预检按同一判定报错。
+- `FlyAccountPlugin` 在 `fly.accounts.trusted_proxy = "inherit"` 且本进程未注册 SecurityPlugin 或 `security.trusted_proxy.policy = "unset"` 时，启动写一条 category=security 的 warn：同机反向代理下登录来源计数塌成一个；建好转发器的 `LivecellPlugin` 对 `livecell.forward.trusted_proxy` 写同类 warn。FLY-GUIDE 新增「部署到反向代理之后」，fly-tenant 示例注册 SecurityPlugin 并在 `config/security.toml` 写明 `trusted_proxy`。
+- SDUI 富通知封印与 Livecell store 的 `$ref` 指纹由 std `RandomState` 的 64 位 SipHash 改为 BLAKE3 keyed hash（进程随机 32 字节密钥，256 位输出，封印用常量时间比较）；跨进程转发由接收方重新封印，滚动升级期间不同版本节点的通知照常互通。
+- `ConfigError::UnclaimedNamespaces` 的「拼错的键或未登记 schema」报错改为 `config namespaces have no schema owner: <list>; fix the key, or register the application's own section with kxed::config_section! (or read it before run())`，不再建议关 `config.strict`。
+- `App::check_config` 与 `KXED_CONFIG_CHECK` 的公网暴露判定计入 `App::declare_plugin::<SecurityPlugin>()` 声明的类型；经 `App::axum_router`、`map_axum` 交来的 graph 占用 `/healthz`、`/readyz`、`/metrics` 时在 Transport build 阶段报错，预检用同一函数判定。
+- 示例在 `run()` 之前读配置都经 `App::exit_on_config_error` 返回；full-backend image 的 ENTRYPOINT 先以 `KXED_CONFIG_CHECK=1` 预检再 exec 正式启动，配置错误时容器以 78 退出，EC2 unit 新增预检 `ExecStartPre`。
+- 源进程的 `kxed_topic_partial_busy_total` 只在 `broadcast` 返回 `PartiallyDelivered` 时加一；本机连接与远程进程都没有接纳（返回 `Rejected`）时不再计入，例如单进程下本机唯一订阅连接队列满。目标进程 AppMailbox 的计数不变。
+- `cargo xtask docs-check` 的 Rust 示例检查覆盖 `docs/` 下全部直接子 Markdown（GUIDE、FLY-GUIDE、UPGRADING 除外）与 crate 目录 Markdown，并按 workspace 依赖核对 `docs/RELEASING.md` 的发布顺序表；guide-check 新增 `docs/LIVECELL-COMPONENT.md` 第 1 节工程。
 
 ### 修复
 
@@ -158,3 +172,5 @@
 - Redis：Fred 补丁把握手期间对端关闭连接报为 IO 错误并按重连策略重试。
 - 定时验证：kv 轮次构建 `valkey-faketime` 镜像，`services rounds` 开跑前核对所需本地镜像；缺环境变量的真实库用例直接失败，不再打印 UNKNOWN 后通过；fuzz 崩溃样本进入 `fuzz/regressions/` 并在每次运行前回放。
 - `kxed-saturate` 与 `kxed-surfaces` 的若干判定改为同轮中位数，macOS 上不再因整机网络内存耗尽而间歇 FAIL。
+- `kxed-saturate` 的 L49-search 把 search 的可重试 `Unavailable` 与业务事务上暂时性的数据库错误（SQLite `SQLITE_BUSY` 等）计为有界拒绝，不再记为负载错误。
+- 测试里用时间戳拼的资源名（search、redis、auth、presence）加进程内序号，同进程并发用例不再撞名。

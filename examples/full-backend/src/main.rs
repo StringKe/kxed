@@ -11,7 +11,6 @@ mod tasks_api;
 mod tests;
 
 use access::Operator;
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{Bytes, BytesMut};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -57,7 +56,7 @@ async fn record_audit(_event: AuditEvent) {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let runtime = resources::load_runtime()?;
+    let runtime = App::exit_on_config_error(resources::load_runtime())?;
     build_app(runtime)?.run().await
 }
 
@@ -162,34 +161,36 @@ async fn broadcast_to_topic(
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<&'static str, AppErr> {
-    ctx.broadcast(
-        &topic,
-        ServerMessage {
-            message_type: ServerMessageType::HttpBroadcast,
-            text: message.text,
-        },
-    )?;
+    let event = ServerMessage {
+        message_type: ServerMessageType::HttpBroadcast,
+        text: message.text,
+    };
+    match ctx.broadcast(&topic, event) {
+        Ok(()) => {}
+        Err(BroadcastError::PartiallyDelivered(reason)) => {
+            tracing::warn!(%reason, %topic, "broadcast partially delivered");
+        }
+        Err(error) => return Err(error.into()),
+    }
     Ok("accepted\n")
 }
 
 /// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
 async fn websocket(mut socket: Ws) -> std::result::Result<(), AppErr> {
-    let identity = socket
-        .identity()
-        .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    let identity = socket.identity().ok_or_else(AppErr::unauthorized)?;
     socket.bind(Uid(Bytes::copy_from_slice(identity.subject().as_bytes())))?;
     socket.join("lobby")?;
     socket.send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))?;
 
     while let Some(frame) = socket.recv().await? {
         let message: ClientMessage = frame.json()?;
-        socket.broadcast(
-            "lobby",
-            ServerMessage {
-                message_type: ServerMessageType::ChatPosted,
-                text: message.text,
-            },
-        )?;
+        let event = ServerMessage {
+            message_type: ServerMessageType::ChatPosted,
+            text: message.text,
+        };
+        if let Err(error) = socket.broadcast("lobby", event) {
+            tracing::warn!(%error, "lobby broadcast was not fully delivered");
+        }
     }
     Ok(())
 }

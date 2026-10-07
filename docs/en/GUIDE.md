@@ -151,6 +151,8 @@ Business state can be injected at assembly time with `App::new().provide(value)`
 | `AppErr::internal(detail)` | 500 with the fixed body `internal error`; `detail` only goes to the `error`-level log `handler internal error` (fields `error`, `at` for the call site, and `suppressed`), at most once per call site every 10 seconds |
 | `AppErr::from(String)`, `AppErr::from(&str)` | Same as `internal`; the location of `?` is the rate-limited call site |
 | `AppErr::new(status, m)` | Given by `status`; to send a 500 message to the client write `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
+| `AppErr::unauthorized()`, `AppErr::forbidden()` | 401 `unauthorized`, 403 `forbidden`; `Authenticated<G>`, `ctx.grants()` and `require_*`, and the rejections of the authentication and authorization plugin middleware all use these two, and business "not signed in" and "no permission" errors use them too. The exceptions are `AuthError::Unauthorized` from a handler calling the authentication service directly, whose code is `auth_unauthorized`, and the Security layer's CSRF and WebSocket Origin 403s, which carry only the status code |
+| `AppErr::authentication_unavailable()`, `AppErr::authorization_unavailable()` | 503 `authentication_unavailable`, `authorization_unavailable`: the authentication store or the role and permission dependency failed, which is distinct from not signed in or no permission |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` give 503, `NoRoute` 404, `TooLarge` 413, `Encode` 500; the codes are `busy`, `closed`, `peer_dead`, `no_route`, `too_large`, `encode` |
 | `AppErr::from(io_error)` | 500 with the fixed body `internal error`; the original text only goes to an `error`-level log, at most once per `ErrorKind` per process every 10 seconds, with `suppressed` counting the lines left out in that window |
 | `AppErr::from(config_error)` | 500, same as above, rate-limited per `ConfigError` variant; configuration diagnostics include the source file path, and `ctx.config::<T>()?` in a handler takes this path |
@@ -161,22 +163,24 @@ Business state can be injected at assembly time with `App::new().provide(value)`
 |---|---|
 | `with_code(code)` | Machine-readable error code using only `[a-z0-9_]`, written to the `error` field of the JSON response |
 | `with_retry_after(duration)` | Writes a `Retry-After` header, rounded up to seconds and at least 1 second, for any status code |
-| `with_detail(key, value)` | Extra field in the JSON response, flat alongside `error` and `message`; setting the same key again overwrites it; `error` and `message` are reserved |
-| `status()`, `code()`, `retry_after()`, `detail(key)` | Read the values above back |
+| `with_detail(key, value)` | Extra field in the JSON response, flat alongside `error` and `message`; setting the same key again overwrites it; `error`, `message` and `fields` are reserved, and passing a reserved key panics in debug builds |
+| `with_field_error(field, message)` | Field-level error, grouped by field in the JSON response as `"fields": {"<field>": ["<message>", ..]}`; may be called several times for the same field |
+| `status()`, `code()`, `retry_after()`, `detail(key)`, `field_errors()` | Read the values above back; `field_errors()` returns `(field, message)` in insertion order |
 
-The response body takes one of two forms depending on whether a code or detail is present:
+The response body takes one of two forms depending on whether a code, a detail or a field error is present:
 
 | Condition | Response |
 |---|---|
-| No code and no detail | `text/plain` with the message as the body |
-| A code or a detail | A flat `application/json` object, for example `{"error":"busy","message":"delivery capacity is exhausted"}` |
+| No code, detail or field error | `text/plain` with the message as the body |
+| A code, a detail or a field error | A flat `application/json` object, for example `{"error":"busy","message":"delivery capacity is exhausted"}`; `error` is omitted without a code and `fields` without field errors |
 | Status 503 without `with_retry_after` | Adds `Retry-After: 1` |
+| Status 401 | Adds `WWW-Authenticate: Bearer realm="kxed"` |
 
 The `m` of `AppErr::new` is sent to the client verbatim as the body, and the caller is responsible for keeping paths, addresses and internal error text out of it; the text of `AppErr::internal` and of `String` conversions never reaches the body. When a `String` used as the business error of a Resident or dispatch is converted to `AppErr` through `?`, the client likewise sees only `internal error`; business errors meant for clients use an `AppErr` with a status code or a custom error enum.
 
-Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
+Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. The exception is the 500 with the fixed body `internal error` (`AppErr::internal` and the `String`, io and configuration error conversions): it carries no code, and `CallFailure::code()` returns `app_error`. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
 
-Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError`. SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
+Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError` (store unavailable or timed out 503 `object_store_unavailable`, object missing 404 `object_store_not_found`, anything else 500 `object_store_error`, all with fixed response text). SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
 
 | Error | HTTP status and code |
 |---|---|
@@ -387,7 +391,7 @@ Besides the read-idle deadlines, the connection liveness limits below hold wheth
 
 `ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../PLUGIN.md) section 6.
 
-`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. `broadcast` returns `Result<(), Reject>` immediately. `push` must be awaited: with multiple processes it waits for the process holding the uid to confirm, and returns `Result<(), PushError>`, where `PushError::Unconfirmed` means the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice:
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. `broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately: `Rejected(reject)` means no connection or process accepted the frame, classified like the inner `Reject`; `PartiallyDelivered(reject)` means some members on this process or on others already received it while the rest were rejected (for example a connection's send queue was full). What was delivered is not rolled back; it belongs to `Indeterminate` and converts to 504 with code `broadcast_partially_delivered`. broadcast is best effort, so a handler usually logs and carries on; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again. `push` must be awaited: with multiple processes it waits for the process holding the uid to confirm, and returns `Result<(), PushError>`, where `PushError::Unconfirmed` means the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice:
 
 ```rust
 ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
@@ -435,14 +439,14 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 
     while let Some(frame) = socket.recv().await? {
         let incoming: Incoming = frame.json()?;
-        socket.broadcast(
-            &topic,
-            ChatPosted {
-                room: join.room.clone(),
-                user: join.user.clone(),
-                text: incoming.text,
-            },
-        )?;
+        let event = ChatPosted {
+            room: join.room.clone(),
+            user: join.user.clone(),
+            text: incoming.text,
+        };
+        if let Err(error) = socket.broadcast(&topic, event) {
+            kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+        }
     }
     Ok(())
 }
@@ -1150,10 +1154,12 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 }
 
 #[on(ChatPosted, once)]
-async fn fan_out(ctx: &AppCtx, event: ChatPosted) -> Result<(), Reject> {
+async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     FANNED_OUT.fetch_add(1, Ordering::Relaxed);
     let topic = format!("room:{}", event.room);
-    ctx.broadcast(&topic, event)
+    if let Err(error) = ctx.broadcast(&topic, event) {
+        kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+    }
 }
 
 #[on(ChatPosted)]
@@ -1264,7 +1270,7 @@ The file path is the namespace: `config/server.toml` is `server`, and `config/pl
 
 Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways: sections the framework reads while loading, sections the application reads itself before `run()`, and sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared. This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin happens to read in `build` or `start` does not count. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). A plugin that is only declared has no instance, so its `Plugin::check_config` and process-local surfaces are judged by `start`, not by the check. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin` (one declared with `App::declare_plugin` counts), `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). A plugin that is only declared has no instance, so its `Plugin::check_config` and process-local surfaces are judged by `start`, not by the check. The check does not start plugins, so routes a plugin merges through `http_transform` or registers through `WsRoutes` during `start`, and their conflicts with application routes, are judged by `start`. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
 
 The configuration this project uses:
 
@@ -1648,7 +1654,8 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 | `AppCtxEvents` | `emit(event)` | `Reject` |
 | `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`, then `ResidentRef::call`, `call_until`, `notify` | `ResidentError`, `ResidentCallError<E>` |
-| `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `Reject` |
+| `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `BroadcastError` |
+| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2 | none; after the runtime stops everyone reads as offline |
 | `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
@@ -1657,8 +1664,8 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 
 | Class | HTTP status | Examples |
 |---|---|---|
-| `NotExecuted` | 503, with `Retry-After: 1` added by the response layer | `Reject::Busy`, `Closed`, `PeerDead`; `task_closed`, `task_no_executor`, `task_owner_unavailable`, `task_storage_unavailable`, `task_storage_overloaded`; `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`; `dispatch_unavailable` |
-| `Indeterminate` | 504, 502 or 500, never 503 | `commit_unknown` (504), `task_timeout` (504), `resident_timeout` (504), `resident_interrupted` (502), `resident_panic` (500), `dispatch_timeout` (504), `dispatch_interrupted` (502), `push_unconfirmed` (504) |
+| `NotExecuted` | 503, with `Retry-After: 1` added by the response layer | `Reject::Busy`, `Closed`, `PeerDead` (for `broadcast` only `BroadcastError::Rejected` belongs here); `task_closed`, `task_no_executor`, `task_owner_unavailable`, `task_storage_unavailable`, `task_storage_overloaded`; `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`; `dispatch_unavailable` |
+| `Indeterminate` | 504, 502 or 500, never 503 | `commit_unknown` (504), `task_timeout` (504), `resident_timeout` (504), `resident_interrupted` (502), `resident_panic` (500), `dispatch_timeout` (504), `dispatch_interrupted` (502), `push_unconfirmed` (504), `broadcast_partially_delivered` (504) |
 | `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger` (400), `encode` and `task_internal` (500) |
 
 The codes of `ResidentCallError::Business` and `Activate` are `resident_business` and `resident_activate`; `Business` belongs to `Settled`, and the HTTP response still passes through the business error's own conversion to `AppErr`. During shutdown each entry returns a closed error: Task returns `TaskSubmitError::Closed` before the startup barrier and after drain; Event returns `Reject::Closed` before the startup barrier and after `EventPlugin` drains, while `emit` still works between `begin_shutdown` and drain; after the Resident service drains or closes, `ctx.resident` returns `ResidentError::Closed`.

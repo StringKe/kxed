@@ -145,13 +145,13 @@ impl NormalTask for SettleRoom {
             amount: self.amount,
         })
         .await?;
-        ctx.broadcast(
-            "lobby",
-            ServerMessage {
-                message_type: ServerMessageType::RoomSettled,
-                text: format!("{} round {} +{}", self.room, self.round, self.amount),
-            },
-        )?;
+        let event = ServerMessage {
+            message_type: ServerMessageType::RoomSettled,
+            text: format!("{} round {} +{}", self.room, self.round, self.amount),
+        };
+        if let Err(error) = ctx.broadcast("lobby", event) {
+            tracing::warn!(%error, room = %self.room, "settlement broadcast was not fully delivered");
+        }
         Ok(())
     }
 }

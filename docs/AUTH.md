@@ -26,7 +26,8 @@ subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUD
 
 一个应用可以有多套互不相通的用户体系，例如前台用户 `user` 与后台管理员 `admin`。每套称为一个 guard。guard 名为 1..=32 bytes 的 `[a-z][a-z0-9_]*`，不能使用内部操作者名 `system`、`cron`、`scheduler`、`janitor`、`event`、`resident`。
 
-```rust
+<!-- 不编译：应用组装代码的片段，admin_store、admins、user_store 与 users 是应用自己的 AuthStore 与 validator -->
+```rust,ignore
 let admin = AuthGuard::new("admin")?
     .with_store(admin_store, admins)
     .with_sessions();
@@ -48,7 +49,7 @@ let plugin = AuthPlugin::new()
 | token | 前缀 `kxt2_<guard>_` 选择 guard 的存储；改写前缀不能把 token 换到另一个 guard |
 | JWT | 属于验签 key 的 `guard`，其次 `auth.jwt.guard`，都未设置时属于默认 guard；不同 issuer 的 key 必须属于不同 guard；默认 guard 有 AuthStore 时不能靠缺省落入，见下文 |
 
-同一 guard 同时由 cookie 与 bearer 认证时返回 400。
+同一 guard 同时由 cookie 与 bearer 认证时返回 400 `conflicting_credentials`。
 
 认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
 
@@ -73,17 +74,18 @@ let plugin = AuthPlugin::new()
 
 `RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`。`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。
 
-`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401，该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
+`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401 `unauthorized`（带 `WWW-Authenticate: Bearer realm="kxed"`），该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503 `authentication_unavailable`；响应与 `AppCtx` 的检查是同一个 `AppErr`，code 表见 [SPEC 第 5 节](SPEC.md#51-http)。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
 三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。
 
-请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
+请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400（认证层 code `ambiguous_request_path`，授权层 `invalid_request_path`）。
 
 ## 角色与权限
 
 应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
 
-```rust
+<!-- 不编译：AdminService 是应用自己的角色与权限来源 -->
+```rust,ignore
 struct AdminAccess(AdminService);
 
 impl GuardAccess for AdminAccess {
@@ -96,7 +98,7 @@ impl GuardAccess for AdminAccess {
 }
 ```
 
-handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，身份因认证存储故障缺席时返回 503，来源返回错误或超过登记期限未返回时返回 503，并按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，并按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 

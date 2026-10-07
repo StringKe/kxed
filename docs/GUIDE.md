@@ -149,6 +149,8 @@ App::new().routes(|router| {
 | `AppErr::internal(detail)` | 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志 `handler internal error`（字段 `error`、`at` 为调用位置、`suppressed`），同一调用位置每 10 秒至多一条 |
 | `AppErr::from(String)`、`AppErr::from(&str)` | 与 `internal` 相同，`?` 所在位置就是限频的调用位置 |
 | `AppErr::new(status, m)` | 由 `status` 指定；要把 500 的文案发给客户端时写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
+| `AppErr::unauthorized()`、`AppErr::forbidden()` | 401 `unauthorized`、403 `forbidden`；`Authenticated<G>`、`ctx.grants()` 与 `require_*`、认证与授权 plugin 中间件的拒绝都用这两个，业务自己的「未登录」「无权限」也用它们。例外是 handler 直接调用认证 service 得到的 `AuthError::Unauthorized`，code 为 `auth_unauthorized`；Security 层的 CSRF 与 WebSocket Origin 403 只有状态码，不带 code |
+| `AppErr::authentication_unavailable()`、`AppErr::authorization_unavailable()` | 503 `authentication_unavailable`、`authorization_unavailable`：认证存储或取角色权限的依赖故障，与未登录、无权限区分 |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503，`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500；code 依次为 `busy`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode` |
 | `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志；同一 `ErrorKind` 全进程每 10 秒至多一条，字段 `suppressed` 是窗口内省略的条数 |
 | `AppErr::from(config_error)` | 500，同上，按 `ConfigError` 变体限频；配置诊断含来源文件路径，handler 里 `ctx.config::<T>()?` 走这条 |
@@ -159,22 +161,24 @@ App::new().routes(|router| {
 |---|---|
 | `with_code(code)` | 机器可读的错误码，只用 `[a-z0-9_]`，写进 JSON 响应的 `error` 字段 |
 | `with_retry_after(duration)` | 写 `Retry-After` 响应头，按秒向上取整，至少 1 秒，任何状态码都输出 |
-| `with_detail(key, value)` | JSON 响应里与 `error`、`message` 平铺的附加字段，同 key 再设置时覆盖；`error` 与 `message` 是保留键 |
-| `status()`、`code()`、`retry_after()`、`detail(key)` | 读回上面的值 |
+| `with_detail(key, value)` | JSON 响应里与 `error`、`message` 平铺的附加字段，同 key 再设置时覆盖；`error`、`message` 与 `fields` 是保留键，debug 构建传入保留键会 panic |
+| `with_field_error(field, message)` | 字段级错误，JSON 响应里按字段聚合为 `"fields": {"<field>": ["<message>", ..]}`，同一字段可以调用多次 |
+| `status()`、`code()`、`retry_after()`、`detail(key)`、`field_errors()` | 读回上面的值，`field_errors()` 按添加顺序返回 `(field, message)` |
 
-响应体按是否带 code 或 detail 分两种：
+响应体按是否带 code、detail 或字段错误分两种：
 
 | 条件 | 响应 |
 |---|---|
-| 没有 code，也没有 detail | `text/plain`，正文是 message 原文 |
-| 有 code 或 detail | `application/json` 平铺对象，例如 `{"error":"busy","message":"delivery capacity is exhausted"}` |
+| 没有 code、detail 与字段错误 | `text/plain`，正文是 message 原文 |
+| 有 code、detail 或字段错误 | `application/json` 平铺对象，例如 `{"error":"busy","message":"delivery capacity is exhausted"}`；没有 code 时不写 `error`，没有字段错误时不写 `fields` |
 | 状态码 503 且没有调用 `with_retry_after` | 额外带 `Retry-After: 1` |
+| 状态码 401 | 额外带 `WWW-Authenticate: Bearer realm="kxed"` |
 
 `AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本；`AppErr::internal` 与 `String` 转换的文本不进响应体。`String` 作为 Resident 或 dispatch 的业务错误经 `?` 转成 `AppErr` 时，客户端同样只看到 `internal error`，要给客户端看的业务错误用带状态码的 `AppErr` 或自定义错误枚举。
 
-框架自己产生的错误一律带 code，业务的 `AppErr` 可以不带 code，也可以自带，客户端据此区分两者。`AppErr` 实现 `From<Reject>`，所以 handler 里对返回 `Result<_, Reject>` 的框架调用可以直接写 `?`。`kxed::axum::http::StatusCode` 与 `kxed_core::StatusCode` 是同一个类型。
+框架自己产生的错误一律带 code，业务的 `AppErr` 可以不带 code，也可以自带，客户端据此区分两者。例外是固定响应体 `internal error` 的 500（`AppErr::internal`、`String`、io 与配置错误的转换）：它们不带 code，`CallFailure::code()` 返回 `app_error`。`AppErr` 实现 `From<Reject>`，所以 handler 里对返回 `Result<_, Reject>` 的框架调用可以直接写 `?`。`kxed::axum::http::StatusCode` 与 `kxed_core::StatusCode` 是同一个类型。
 
-官方 plugin 的错误同样实现 `CallFailure` 与到 `AppErr` 的转换，handler 直接 `?`：`CacheError`、`SearchError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`ObjectStoreError`。SeaORM 的 `DbErr` 与 tower-sessions 的 `session::Error` 是第三方类型，孤儿规则不允许直接实现到 `AppErr` 的转换，handler 写 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?`（`kxed::plugins::seaorm::DbError`、`kxed::plugins::session::SessionError`）。两者的响应文本固定，`DbErr` 与 session 错误原文可能带连接串、SQL 或会话内容，不进响应：
+官方 plugin 的错误同样实现 `CallFailure` 与到 `AppErr` 的转换，handler 直接 `?`：`CacheError`、`SearchError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`ObjectStoreError`（存储不可用或超时 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定）。SeaORM 的 `DbErr` 与 tower-sessions 的 `session::Error` 是第三方类型，孤儿规则不允许直接实现到 `AppErr` 的转换，handler 写 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?`（`kxed::plugins::seaorm::DbError`、`kxed::plugins::session::SessionError`）。两者的响应文本固定，`DbErr` 与 session 错误原文可能带连接串、SQL 或会话内容，不进响应：
 
 | 错误 | HTTP 状态与 code |
 |---|---|
@@ -383,7 +387,7 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 
-`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。`broadcast` 立即返回 `Result<(), Reject>`。`push` 要 `.await`：多进程时它等 uid 所在进程确认，返回 `Result<(), PushError>`，其中 `PushError::Unconfirmed` 表示帧可能已经送达，调用方不能原样重发，否则用户可能收到两次：
+`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`：`Rejected(reject)` 表示没有任何连接或进程接纳这一帧，分类同内层 `Reject`；`PartiallyDelivered(reject)` 表示本机或其他进程的一部分成员已经收到、其余被拒（例如某条连接的发送队列满），已收到的不回滚，归 `Indeterminate`，转成 504、code `broadcast_partially_delivered`。broadcast 是尽力投递，handler 一般记日志后继续，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。`push` 要 `.await`：多进程时它等 uid 所在进程确认，返回 `Result<(), PushError>`，其中 `PushError::Unconfirmed` 表示帧可能已经送达，调用方不能原样重发，否则用户可能收到两次：
 
 ```rust
 ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
@@ -429,14 +433,14 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 
     while let Some(frame) = socket.recv().await? {
         let incoming: Incoming = frame.json()?;
-        socket.broadcast(
-            &topic,
-            ChatPosted {
-                room: join.room.clone(),
-                user: join.user.clone(),
-                text: incoming.text,
-            },
-        )?;
+        let event = ChatPosted {
+            room: join.room.clone(),
+            user: join.user.clone(),
+            text: incoming.text,
+        };
+        if let Err(error) = socket.broadcast(&topic, event) {
+            kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+        }
     }
     Ok(())
 }
@@ -1140,10 +1144,12 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 }
 
 #[on(ChatPosted, once)]
-async fn fan_out(ctx: &AppCtx, event: ChatPosted) -> Result<(), Reject> {
+async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     FANNED_OUT.fetch_add(1, Ordering::Relaxed);
     let topic = format!("room:{}", event.room);
-    ctx.broadcast(&topic, event)
+    if let Err(error) = ctx.broadcast(&topic, event) {
+        kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+    }
 }
 
 #[on(ChatPosted)]
@@ -1254,7 +1260,7 @@ ConfigLoader::with_default
 
 非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里顺带读到的 section 不算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定，预检不覆盖。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、经 `App::routes`、`App::ws` 与 `App::axum_router` 直接登记的路由占用保留路径或 WebSocket 路由重复、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`（`App::declare_plugin` 声明的同样计入）、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定，预检不覆盖。预检不启动 plugin，plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由，以及它们与应用路由的同路径冲突，都由 `start` 判定。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
 
 这个工程用到的配置：
 
@@ -1632,7 +1638,8 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `AppCtxEvents` | `emit(event)` | `Reject` |
 | `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
-| `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`Reject` |
+| `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`BroadcastError` |
+| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2 | 无，runtime 停止后按无人在线返回 |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
@@ -1641,8 +1648,8 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
-| `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
-| `Indeterminate` | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502）、`push_unconfirmed`（504） |
+| `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`（`broadcast` 只有 `BroadcastError::Rejected` 属于这里）；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
+| `Indeterminate` | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502）、`push_unconfirmed`（504）、`broadcast_partially_delivered`（504） |
 | `Settled` | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`（400）、`encode` 与 `task_internal`（500） |
 
 `ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`，`Business` 归 `Settled`，HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。

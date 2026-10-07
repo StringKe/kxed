@@ -80,7 +80,8 @@ facade 是便利面，公开：
 
 `App::plugin(value)` 注册一个静态链接的应用 plugin，`App::plugins(registry)` 追加一个可复用 collection。Plugin 不是动态库、源码扫描、CLI package 或 inventory 自动发现项；它是同一个 binary 内由 Rust concrete type 标识的生命周期模块。一个 App 内每个 concrete type 只能注册一次，需要多个实例时由应用定义不同 newtype。
 
-```rust
+<!-- 不编译：trait 签名摘要，五个 async hook 的默认实现省略 -->
+```rust,ignore
 pub trait Plugin: Send + 'static {
     fn declare(&self, declaration: &mut PluginDeclaration) {}
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult { Ok(()) }
@@ -233,7 +234,8 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 `#[task]` 只接受 struct declaration，attribute grammar 固定如下；未知参数、重复参数和不适用于当前 mode 的参数都在编译期拒绝：
 
-```rust
+<!-- 不编译：attribute 语法一览，Receipt、WorkError 等类型与各 Task 的 run 实现省略 -->
+```rust,ignore
 #[task]
 struct SendEmail { /* input */ }
 

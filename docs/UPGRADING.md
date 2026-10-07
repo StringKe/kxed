@@ -351,7 +351,7 @@ impl NormalTask for Notify {
 
 引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）
 
-`AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 不变，仍立即返回 `Result<(), Reject>`。
+`AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 在本节不变，仍立即返回 `Result<(), Reject>`；之后返回值改为 `Result<(), BroadcastError>`，见 [broadcast-error](#broadcast-error)。
 
 ```bash
 rg -n '\.push\(' -g '*.rs'
@@ -834,6 +834,85 @@ match error {
 return Err(error.into());
 ```
 
+## auth-json-rejections
+
+引入提交：Unreleased
+
+框架的认证与授权拒绝从 `text/plain` 改为带 code 的 JSON，与其余框架错误同一形状。`Authenticated<G>` 提取器、`ctx.grants()` 与 `Grants::require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件统一返回 401 `unauthorized`、403 `forbidden`、503 `authentication_unavailable` 或 `authorization_unavailable`；中间件的 400 改为 `ambiguous_request_path`、`conflicting_credentials`、`invalid_request_path`。所有 401 响应（包括业务自己构造的 401）都带 `WWW-Authenticate: Bearer realm="kxed"`。`RequestContext` 的提取器拒绝类型由 `(StatusCode, &'static str)` 改为 `AppErr`，取不到时返回 503 `request_context_unavailable`。新增构造 `AppErr::unauthorized()`、`forbidden()`、`authentication_unavailable()`、`authorization_unavailable()`，code 与方法同名。
+
+按响应体原文 `unauthorized`、`forbidden` 判定的客户端改为读 JSON 的 `error` 字段；业务里手写的 401、403 改用新构造。
+
+```bash
+rg -n '"unauthorized"|"forbidden"|"authentication unavailable"|"authorization unavailable"|text/plain|Rejection = \(StatusCode' --glob '*.rs' --glob '*.ts'
+```
+
+改前：
+
+```rust
+let user = ctx.identity().ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+```
+
+改后：
+
+```rust
+let user = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+```
+
+## object-store-errors
+
+引入提交：Unreleased
+
+`ObjectStoreError` 实现 `CallFailure`，转换后的响应改为带 code 的 JSON：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。plugin 未注册时 `object_stores()`、`render_template` 与 `CsrfToken` 等 Session 提取器返回 500 `state_missing`，与 `require_state` 一致，原为纯文本 `internal error`。
+
+按纯文本响应体断言这几类错误的测试与客户端改为读 JSON 的 `error` 字段。
+
+```bash
+rg -n 'object store is unavailable|object not found|object_stores\(\)|TemplatesPlugin is not installed|SessionPlugin is not installed' --glob '*.rs'
+```
+
+改前：
+
+```rust
+assert_eq!(body, "object store is unavailable");
+```
+
+改后：
+
+```rust
+assert_eq!(body, r#"{"error":"object_store_unavailable","message":"object store is unavailable"}"#);
+```
+
+## broadcast-error
+
+引入提交：Unreleased
+
+`AppCtxPush::broadcast` 的返回值由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 表示本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`；`PartiallyDelivered(reject)` 表示已有目标接纳、其余路径被拒，归 `Indeterminate`，转成 504 `broadcast_partially_delivered`，detail `reason` 是被拒原因。部分投递不能原样重发，否则已收到的连接会再收一次。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，以及匹配 `Err(Reject::Busy)` 的代码要改。
+
+```bash
+rg -n 'broadcast\(' --glob '*.rs'
+```
+
+改前：
+
+```rust
+match ctx.broadcast("room", event) {
+    Ok(()) => {}
+    Err(Reject::Busy) => retry_later(),
+    Err(other) => return Err(other.into()),
+}
+```
+
+改后：
+
+```rust
+match ctx.broadcast("room", event) {
+    Ok(()) => {}
+    Err(BroadcastError::Rejected(Reject::Busy)) => retry_later(),
+    Err(BroadcastError::PartiallyDelivered(reason)) => tracing::warn!(%reason, "broadcast partially delivered"),
+    Err(other) => return Err(other.into()),
+}
+```
+
 ## fabric-wire
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）
@@ -933,13 +1012,13 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
 | 预检新增的错误 | 处理 |
 |---|---|
-| 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin` 或 `App::plugins` 都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
+| 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或 `App::declare_plugin` 声明都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
 | 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search` 或 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `kxed::config_section!` 登记 |
 | 配了 section 却没注册读取它的 plugin（报错为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`） | 注册这个 plugin，预检分支用 `App::declare_plugin::<P>()` 声明；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |

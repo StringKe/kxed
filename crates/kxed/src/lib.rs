@@ -96,6 +96,7 @@ use kxed_fabric::{
 )]
 pub use kxed_plugin_seaorm::audit;
 
+pub use kxed_presence::BroadcastError;
 #[cfg(test)]
 use kxed_presence::CONNECTION_OUTBOUND_CAPACITY;
 use kxed_presence::{ClientFrame, PresenceRuntime};
@@ -248,7 +249,7 @@ pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
     ConnectionTermination, ConnectionWire, TopicSink,
 };
-pub use context::{AppCtx, AppCtxPush};
+pub use context::{AppCtx, AppCtxPresence, AppCtxPush};
 pub(crate) use context::{HttpRequestBody, HttpRequestGuard, HttpRequestLabels};
 pub(crate) use events::{
     bounded_websocket_text, broadcast_with_runtime, event_frame, event_json_category,
@@ -344,4 +345,6 @@ mod tests;
 mod readme_examples {}
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/PLUGIN.md")]
-mod plugin_guide_examples {}
+#[doc = include_str!("../../../docs/SPEC.md")]
+#[cfg_attr(feature = "livecell-sdui", doc = include_str!("../../../docs/LIVECELL-COMPONENT.md"))]
+mod contract_examples {}

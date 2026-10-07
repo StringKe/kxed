@@ -237,7 +237,13 @@ pub trait AppCtxPush {
         event: E,
     ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static;
 
-    fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject>;
+    /// # Errors
+    /// `BroadcastError::PartiallyDelivered` 表示已有目标收到，调用方不能原样重发；`Rejected` 表示没有任何目标接纳。
+    fn broadcast<E: Event>(
+        &self,
+        topic: &str,
+        event: E,
+    ) -> std::result::Result<(), kxed_presence::BroadcastError>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
@@ -249,8 +255,43 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
         push_with_runtime(operational_runtime(self.as_ref()), uid, &event)
     }
 
-    fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
+    fn broadcast<E: Event>(
+        &self,
+        topic: &str,
+        event: E,
+    ) -> std::result::Result<(), kxed_presence::BroadcastError> {
         broadcast_with_runtime(&operational_runtime(self.as_ref())?, topic, &event)
+    }
+}
+
+/// 在线查询读本进程的 Presence 表副本；集群视图最终一致，语义见 capabilities/presence/README.md「在线查询」。
+/// runtime 不在运行状态时一律按无人在线返回。
+pub trait AppCtxPresence {
+    fn is_online(&self, uid: &Uid) -> bool;
+    fn is_online_local(&self, uid: &Uid) -> bool;
+    fn online_count(&self) -> usize;
+    /// 只有本进程视图：跨节点 topic fan-out 走 Fabric topic 目的地，没有集群成员表。
+    fn local_topic_member_count(&self, topic: &str) -> usize;
+}
+
+impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
+    fn is_online(&self, uid: &Uid) -> bool {
+        operational_runtime(self.as_ref()).is_ok_and(|runtime| runtime.presence.is_online(uid))
+    }
+
+    fn is_online_local(&self, uid: &Uid) -> bool {
+        operational_runtime(self.as_ref())
+            .is_ok_and(|runtime| runtime.presence.is_online_local(uid))
+    }
+
+    fn online_count(&self) -> usize {
+        operational_runtime(self.as_ref()).map_or(0, |runtime| runtime.presence.online_count())
+    }
+
+    fn local_topic_member_count(&self, topic: &str) -> usize {
+        operational_runtime(self.as_ref()).map_or(0, |runtime| {
+            runtime.topics.snapshot(topic).connections().len()
+        })
     }
 }
 

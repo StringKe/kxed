@@ -43,6 +43,7 @@
 |---|---|---|---|---|
 | `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
+| `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted`、`ReplyUndeliverable` | `dispatch_interrupted`、`dispatch_reply_undeliverable`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开，或应答超出帧上限 | 只在函数幂等时重发 |
 | Resident `Interrupted`、`ReplyUndeliverable` | `resident_interrupted`、`resident_reply_undeliverable`，502 | `Indeterminate` | 跨进程调用期间 session 断开或应答超限；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
