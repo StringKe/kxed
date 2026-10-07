@@ -1,4 +1,15 @@
-use super::verdict::{budgets, channel, gates, judge, medians, surfaces, Ratio, CEILINGS};
+use super::verdict::{
+    budgets, channel, gates, judge, majority_passed, medians, only_budget_failures, surfaces,
+    Ratio, CEILINGS,
+};
+
+#[test]
+fn absolute_gate_floors_pass_when_most_runs_pass() {
+    assert!(majority_passed(0, 3));
+    assert!(majority_passed(1, 3));
+    assert!(!majority_passed(2, 3));
+    assert!(!majority_passed(1, 1));
+}
 
 const GATES: &str = "B0 host_round_trip=1.396e5/s latency=7.2us INFO-only bare-tokio-baseline
 B1 4.947e6 tell/s
@@ -85,6 +96,19 @@ SURFACE_BUDGET {"surface":"S24","key":"sort_bytes","median":1.0,"ceiling":0.5,"v
     assert_eq!(
         budgets(SURFACES, &["S16"]),
         ["S16 reported no SURFACE_BUDGET"]
+    );
+}
+
+#[test]
+fn only_a_run_failed_by_budgeted_surfaces_alone_is_worth_a_budget_rerun() {
+    let budget = "SURFACE_FAIL S16 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\n";
+    assert!(only_budget_failures(budget, &["S16"]));
+    let mixed = format!("{budget}SURFACE_FAIL S3 setup: refused\n");
+    assert!(!only_budget_failures(&mixed, &["S16"]));
+    assert!(!only_budget_failures("SURFACE_FAIL S160 x\n", &["S16"]));
+    assert!(
+        !only_budget_failures(SURFACES, &["S16"]),
+        "no failure, nothing to rerun"
     );
 }
 

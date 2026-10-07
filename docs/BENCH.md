@@ -536,7 +536,7 @@ S16 用同一机制守卫事件往返的回退，判定值同样是 N=1 kxed 各
 | 每操作进程 CPU（`cpu_us_per_op`） | 75µs | `bcbec996` 为 56.4µs，回退期间的 revision 为 86.6 至 88.1µs，`20c8bb35` 工作区 3 次 perf-smoke 为 65.0、62.4、69.1µs，中位数 65.0µs | 本机放置、macOS arm64 |
 | 每事件回执字节（`morph_bytes_per_event`） | 359 B | 全部 revision 为 326 至 327 B，上限取加 10% | 任何放置 |
 
-每操作 CPU 是测量窗口内的进程 CPU 除以完成数，S16 的客户端在同一进程，所以含客户端收发帧。主机负载升高时 worker 空转减少，这个值反而下降，所以它的噪声主要在低负载一侧。上限取实测中位数 65.0µs 与回退下沿 86.6µs 的几何中点（约 75µs），是基线的约 1.33 倍；3 次中最高的 69.1µs 离上限约 8%，`4a0a9df6` 的 71.1µs 那一级判不出来，要拦它上限就得低于 70µs，这时实测值已没有余量。数据见 [2026-10-06 记录](verification/2026-10-06-cc4cbfa9-local.md)。
+每操作 CPU 是测量窗口内的进程 CPU 除以完成数，S16 的客户端在同一进程，所以含客户端收发帧。主机重负载时这个值会升高：`ba54b834` 在 verify-all 的 release 阶段（1 分钟 load average 15 以上，含其他会话的编译）测得 75.09µs，同一 revision 在 load average 13 左右单独运行 3 次为 66.4、63.5、64.4µs，`20c8bb35` 同条件为 66.1、65.7、68.4µs。perf-smoke 因此在 S16 预算首次 FAIL 时只复跑 S16 一次，以复跑结果判定；回退期间的 86.6µs 一级两次都会超限。上限取实测中位数 65.0µs 与回退下沿 86.6µs 的几何中点（约 75µs），是基线的约 1.33 倍；3 次中最高的 69.1µs 离上限约 8%，`4a0a9df6` 的 71.1µs 那一级判不出来，要拦它上限就得低于 70µs，这时实测值已没有余量。数据见 [2026-10-06 记录](verification/2026-10-06-cc4cbfa9-local.md)。
 
 S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App。同一 binary 里 S11 声明了一个持久 Task kind，所以这个 App 装配了默认 SQLite 存储的 TaskService 和它的空闲扫描。对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
 
@@ -584,7 +584,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 
 ### 3.10 perf-smoke
 
-`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，依次运行 3 次 `kxed-gates --single-process`、一次 `kxed-gates --channel-control 16384 32`（第 3.1 节的通道对照，只取 16KiB、窗口 32 这一组，每轮 500ms、3 轮交替），以及 N=1 下的 S1、S2、S3、S5、S7、S10、S15、S16（每面 2 s、3 次），全程约几分钟。S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败；每操作 CPU 在非 macOS arm64 主机上记 UNKNOWN，不计失败，这时 S16 只守回执字节。
+`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，依次运行 3 次 `kxed-gates --single-process`、一次 `kxed-gates --channel-control 16384 32`（第 3.1 节的通道对照，只取 16KiB、窗口 32 这一组，每轮 500ms、3 轮交替），以及 N=1 下的 S1、S2、S3、S5、S7、S10、S15、S16（每面 2 s、3 次），全程约几分钟。`kxed-gates --single-process` 自带的绝对门槛（如 F2 cancel ≥ 1,000 Task/s）按 3 次中多数通过判定，与比值取中位数同一口径：`ba54b834` 的一轮里 F2 的 admit 与 cancel 同时降到常值的约 1/4（cancel 988/s，其余两次 4,505 与 5,932/s），是主机瞬时停顿，真实回退三次都会失败。S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败；首次有预算项 FAIL 时只复跑 S16 一次，以复跑的预算判定，整轮失败若还有其他面的 `SURFACE_FAIL` 则不因复跑通过；每操作 CPU 在非 macOS arm64 主机上记 UNKNOWN，不计失败，这时 S16 只守回执字节。
 
 判定只看同一轮里的比值，机器快慢同时作用于分子与分母：
 

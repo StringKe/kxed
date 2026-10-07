@@ -174,6 +174,25 @@ pub(crate) fn budgets(stdout: &str, surfaces: &[&str]) -> Vec<String> {
     failures
 }
 
+/// 与中位数同一口径：主机瞬时停顿只拖垮一次，真实回退每次都失败。
+pub(crate) fn majority_passed(failed_runs: usize, runs: usize) -> bool {
+    failed_runs * 2 < runs
+}
+
+/// 整轮失败只来自预算面时才值得复跑那几面；别的面失败复跑预算面也救不回来。
+pub(crate) fn only_budget_failures(stdout: &str, surfaces: &[&str]) -> bool {
+    let mut failures = stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("SURFACE_FAIL "))
+        .peekable();
+    failures.peek().is_some()
+        && failures.all(|failure| {
+            surfaces
+                .iter()
+                .any(|surface| failure.starts_with(&format!("{surface} ")))
+        })
+}
+
 /// 每个上限都要有对应的测量；缺测量或不是有限数都判 FAIL，不能因为没测到而通过。
 pub(crate) fn judge(ratios: &[Ratio], ceilings: &[(&str, f64)]) -> (bool, Vec<String>) {
     let mut passed = true;

@@ -12,7 +12,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 const SURFACES: [&str; 8] = ["S1", "S2", "S3", "S5", "S7", "S10", "S15", "S16"];
-/// B 系列是单次测量，单轮波动达 30% 以上；取 3 次中位数与上限的定法一致。
+/// B 系列是单次测量，单轮波动达 30% 以上；比值取 3 次中位数，绝对门槛按多数通过，与上限的定法一致。
 const GATE_RUNS: usize = 3;
 /// 没有对照实现、按每事件预算判定的面。
 const BUDGETED: [&str; 1] = ["S16"];
@@ -39,14 +39,20 @@ pub fn run() -> Result<()> {
     let release = support::target_directory(&root)?.join("release");
     let mut failures = Vec::new();
     let mut gate_ratios = Vec::new();
+    let mut gate_failed_runs = 0;
     for _ in 0..GATE_RUNS {
         let mut gates = bench(&release, "kxed-gates");
         gates.arg("--single-process");
         let (gates_ok, gates_out) = capture(&mut gates)?;
         if !gates_ok || !gates_out.lines().any(|line| line == "GATES PASS") {
-            failures.push("kxed-gates --single-process did not print GATES PASS".to_owned());
+            gate_failed_runs += 1;
         }
         gate_ratios.extend(verdict::gates(&gates_out));
+    }
+    if !verdict::majority_passed(gate_failed_runs, GATE_RUNS) {
+        failures.push(format!("kxed-gates --single-process did not print GATES PASS in {gate_failed_runs} of {GATE_RUNS} runs"));
+    } else if gate_failed_runs > 0 {
+        println!("kxed-gates --single-process failed {gate_failed_runs} of {GATE_RUNS} runs; the majority passed, judged like the median ratios");
     }
     let mut channel = bench(&release, "kxed-gates");
     channel
@@ -60,18 +66,22 @@ pub fn run() -> Result<()> {
     if !channel_ok {
         failures.push("kxed-gates --channel-control did not finish".to_owned());
     }
-    let mut surfaces = bench(&release, "kxed-surfaces");
-    surfaces
-        .args(SURFACES)
-        .env("KXED_SURFACES_N", "1")
-        .env("KXED_SURFACES_SECS", "2")
-        .env("KXED_SURFACES_REPS", "3")
-        .env("KXED_BENCH_LAUNCHER", "local");
-    let (surfaces_ok, surfaces_out) = capture(&mut surfaces)?;
-    if !surfaces_ok || !surfaces_out.lines().any(|line| line == "SURFACES PASS") {
+    let (mut surfaces_ok, surfaces_out) = capture(&mut surfaces_command(&release, &SURFACES))?;
+    let mut budget_failures = verdict::budgets(&surfaces_out, &BUDGETED);
+    if !budget_failures.is_empty() {
+        println!("budget FAIL on the first run; rerunning {BUDGETED:?} once to tell host load from a regression");
+        let (retry_ok, retry_out) = capture(&mut surfaces_command(&release, &BUDGETED))?;
+        if verdict::only_budget_failures(&surfaces_out, &BUDGETED) {
+            surfaces_ok = retry_ok && passed(&retry_out);
+        }
+        budget_failures = verdict::budgets(&retry_out, &BUDGETED);
+    } else {
+        surfaces_ok &= passed(&surfaces_out);
+    }
+    if !surfaces_ok {
         failures.push("kxed-surfaces did not print SURFACES PASS".to_owned());
     }
-    failures.extend(verdict::budgets(&surfaces_out, &BUDGETED));
+    failures.extend(budget_failures);
     let mut ratios = verdict::medians(gate_ratios);
     ratios.extend(verdict::channel(&channel_out));
     ratios.extend(verdict::surfaces(&surfaces_out));
@@ -87,6 +97,21 @@ pub fn run() -> Result<()> {
     }
     println!("PERF_SMOKE FAIL");
     bail!("perf-smoke found a ratio above its ceiling or a failed benchmark run")
+}
+
+fn surfaces_command(release: &Path, surfaces: &[&str]) -> Command {
+    let mut command = bench(release, "kxed-surfaces");
+    command
+        .args(surfaces)
+        .env("KXED_SURFACES_N", "1")
+        .env("KXED_SURFACES_SECS", "2")
+        .env("KXED_SURFACES_REPS", "3")
+        .env("KXED_BENCH_LAUNCHER", "local");
+    command
+}
+
+fn passed(stdout: &str) -> bool {
+    stdout.lines().any(|line| line == "SURFACES PASS")
 }
 
 fn bench(release: &Path, binary: &str) -> Command {
