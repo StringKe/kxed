@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-07 1 vCPU 容器回退二分](2026-10-07-perf-1vcpu-bisect.md) | `cb9cede9..d4e17c46` 的 38 个 revision，修复为 `b37455b4`、`72442e05`、`1b2a8ae1`、`eca4d8a2`，另列 binary 摘要 | OrbStack 容器限 1 个 CPU 二分单实例 HTTP、S4、S13 与 dispatch：S13 回退来自 `b797d009`，修复后为 `cb9cede9` 的 1.05 倍；HTTP 三级台阶中 `b32fb342` 一级已收回，kxed/Axum 0.687 升到 0.733；S4 容器内 0.88 升到 0.91 倍；AWS 复测与 S4 的 AWS 幅度为 UNKNOWN |
 | [2026-10-07 Linux reliability](2026-10-07-3ec6ce33-linux-reliability.md) | `3ec6ce33`，`mixed-cluster` 为 `77d0ebe4` | OrbStack Linux 特权容器 `cargo xtask reliability` 8 步全部 PASS，含 Resident R10/R11 docker 放置分区、db-outage、slow-disk 与 C6 混合负载 |
 | [2026-10-07 AWS 多机复测](2026-10-07-aws-e386.md) | `e3868034`，另列 binary 摘要 | AWS 10 台 ssh 放置下第 3.1 至 3.7 节批次、dispatch 本机拆分、Resident R0-R11 连续 3 次（含 ssh 放置的 R10 与 R11 多机分区）、S20 以外的性能面与有界资源超限，与 `cb9cede9` 对比；S4、S13、S16 下限、S12、L26 为 FAIL，`kxed-orchestrator` 被画像预检拒绝，O1-O6 为 UNKNOWN |
 | [2026-10-07 本机 e3868034 verify-all](2026-10-07-e3868034-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `e3868034` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 115，FAIL 2，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors、bench kxed-saturate run 2、bench kxed-saturate run 3 |

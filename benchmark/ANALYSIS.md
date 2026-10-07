@@ -342,6 +342,31 @@ S16 的回退守卫是 BENCH 第 3.9 节的每事件预算，判定值是 N=1 �
 
 perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测于确认帧引入之前，S16 驱动不请求确认帧，所以基线与当前代码的每事件写出次数相同。修复后在 AWS 参考环境的复测为 UNKNOWN。
 
+## 相对 cb9cede9 的 1 vCPU 单实例回退
+
+AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻量 dispatch 也下降。OrbStack 容器限 1 个 CPU 做了同机二分，测量方法与原始数据见 [2026-10-07 1 vCPU 二分记录](../docs/verification/2026-10-07-perf-1vcpu-bisect.md)。
+
+| 面 | 容器内 `d4e17c46` / `cb9cede9` | 来源 | 修复后 / `cb9cede9` |
+| --- | ---: | --- | ---: |
+| S13 | 0.905 | `b797d009` 约 7.6%，`efe29e85` 约 2% | 1.054 |
+| 单实例 HTTP（1 连接） | 0.834 | `b61515b8` 约 3%，`cb6aa339..6c3fb552` 约 5%，`b32fb342` 约 7% | 0.886 |
+| S4 kxed | 0.882 | 分散在多个区间，约四分之三与 plain 同源 | 0.913 |
+| dispatch | 0.93 | 未定位 | 未修改 |
+
+- `b797d009` 把 Resident 本机调用从 `#[resident]` 生成的类型化枚举改为「消息键加 postcard 消息体」，经登记表找到处理函数。每次调用多出消息与 reply 的编码、一次装箱的处理函数 future、一次 SipHash 查表和 reply 转 `Bytes` 时的共享头分配。
+- `efe29e85` 的慢 poll 计数让每次 handler poll 多读两次时钟。容器里时钟读取占 S13 全部样本的 29%。
+- `b32fb342` 让 HTTP 对照组开启 management 端口，与生产部署一致。此时公网端口多一层 `from_fn`，每个请求克隆并装箱下游 service、再装箱两层 future。
+- `b61515b8` 起每个 HTTP 请求有 request id、trace 解析、handler 期限、延迟直方图和慢 poll 计时，比 `cb9cede9` 多 5 次时钟读取、多次头查找与分配。这些是功能补齐，只收回了头名解析一项。`cb6aa339..6c3fb552` 的 110 个提交没有继续二分，归属为 UNKNOWN。
+
+修复：
+
+- `b37455b4`：业务端口的 operations 路径隔离改在 `HttpAdmission` 内、准入之前判断，去掉 `from_fn` 层，行为不变。
+- `72442e05`：`x-request-id` 与 `traceparent` 用预构造的 `HeaderName` 查找与写入。
+- `1b2a8ae1`：重试退避的熵在第一次退避时才计算，成功的调用少一次 blake3 key digest；本机调用的应答等待与 owner 侧 handle 期限复用已读的时刻；消息与 reply 按编码长度一次分配；处理函数表改为有序表二分。
+- `eca4d8a2`：只有一个 cookie guard 时直接等待会话认证，不分配 `join_all` 槽位。
+
+AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里只有 0.88 倍；按两环境 plain 的比例折算，AWS 每请求多约 10us，来源为 UNKNOWN。AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。修复在 AWS 上的效果、S4 与 S13 的下限判定都要在 c7gd.medium 上复测，当前为 UNKNOWN。
+
 ## 持久 Task 等待
 
 持久 Task 的计算在领取实例执行，结果写入共享存储。提交端必须从存储读到终态，不能把某条网络提示当成执行成功。没有跨进程提示时，空闲领取者和远端结果等待者依赖默认 100ms 轮询。
