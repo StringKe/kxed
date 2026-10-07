@@ -28,6 +28,38 @@ impl fmt::Display for AuthError {
 
 impl std::error::Error for AuthError {}
 
+/// 存储不可用时重发至多多签一个会话，归 `NotExecuted`；容量用尽要等会话过期或撤销，原样重发得到同样结果。
+impl kxed_core::CallFailure for AuthError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Invalid => "auth_invalid",
+            Self::Unauthorized => "auth_unauthorized",
+            Self::Capacity => "auth_capacity",
+            Self::Unavailable => "auth_unavailable",
+        }
+    }
+
+    fn class(&self) -> kxed_core::FailureClass {
+        match self {
+            Self::Unavailable => kxed_core::FailureClass::NotExecuted,
+            Self::Invalid | Self::Unauthorized | Self::Capacity => kxed_core::FailureClass::Settled,
+        }
+    }
+}
+
+impl From<AuthError> for kxed_core::AppErr {
+    fn from(error: AuthError) -> Self {
+        use kxed_core::StatusCode;
+        let status = match error {
+            AuthError::Invalid => StatusCode::BAD_REQUEST,
+            AuthError::Unauthorized => StatusCode::UNAUTHORIZED,
+            AuthError::Capacity => StatusCode::TOO_MANY_REQUESTS,
+            AuthError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        kxed_core::app_err_of(&error, status)
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct AuthPrincipal {
     pub subject: String,
@@ -208,4 +240,56 @@ impl RevokeScope {
 
 pub trait AuthSessionValidator: Send + Sync + 'static {
     fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool>;
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::AuthError;
+    use crate::PasswordVerifyError;
+    use kxed_core::{AppErr, CallFailure, StatusCode};
+
+    #[test]
+    fn auth_errors_map_by_their_failure_class() {
+        let cases = [
+            (AuthError::Invalid, StatusCode::BAD_REQUEST, "auth_invalid"),
+            (
+                AuthError::Unauthorized,
+                StatusCode::UNAUTHORIZED,
+                "auth_unauthorized",
+            ),
+            (
+                AuthError::Capacity,
+                StatusCode::TOO_MANY_REQUESTS,
+                "auth_capacity",
+            ),
+            (
+                AuthError::Unavailable,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "auth_unavailable",
+            ),
+        ];
+        for (error, status, code) in cases {
+            assert!(!error.may_have_executed(), "{error:?}");
+            assert_eq!(error.is_retryable(), error == AuthError::Unavailable);
+            let response = AppErr::from(error);
+            assert_eq!((response.status(), response.code()), (status, Some(code)));
+        }
+    }
+
+    #[test]
+    fn password_errors_hide_the_stored_hash_problem() {
+        let rejected = AppErr::from(PasswordVerifyError::HashRejected);
+        assert_eq!(rejected.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(rejected.code(), Some("password_hash_rejected"));
+        assert_eq!(rejected.to_string(), "internal error");
+        let long = AppErr::from(PasswordVerifyError::InputTooLong);
+        assert_eq!(
+            (long.status(), long.code()),
+            (StatusCode::BAD_REQUEST, Some("password_too_long"))
+        );
+        for busy in [PasswordVerifyError::Busy, PasswordVerifyError::Unavailable] {
+            assert!(busy.is_retryable(), "{busy:?}");
+            assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
+        }
+    }
 }

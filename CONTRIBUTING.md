@@ -41,6 +41,8 @@
 | 补丁与 feature | 根 README 的补丁表覆盖根 `[patch.crates-io]`；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
 | 指标与错误码 | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
 | 告警与工具 | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
+| Rust 示例 | `docs/PLUGIN.md`、`docs/SDUI.md`、`docs/FLY.md` 与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 README 里，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]` 引入，由 gate 的 `doctest` 步编译运行；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
+| 副本许可证 | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
 | CHANGELOG 与升级指南 | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
@@ -126,7 +128,7 @@ tests/deploy/static.sh
 cargo xtask perf-smoke
 ```
 
-`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的八个性能面，用同一轮里的比值对照宽松上限，输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
+`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的八个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 
@@ -134,7 +136,7 @@ cargo xtask perf-smoke
 
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。
 
-example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。三个原步名仍可用 `--only` 单独运行。
+example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
 
 教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 与 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 重建两个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与标题 `## N. P` 给出整份文件；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证两份教程。
 
@@ -276,12 +278,13 @@ cargo xtask reliability
 cargo xtask verify-all
 ```
 
-它依次运行七个阶段，阶段内部的失败不打断后续阶段：
+它依次运行八个阶段，阶段内部的失败不打断后续阶段：
 
 | 阶段 | 内容 |
 |---|---|
 | `gate` | 完整 `cargo xtask gate` |
-| `release` | 完整 `cargo xtask release`，含 perf-smoke |
+| `release` | 完整 `cargo xtask release`，含 perf-smoke；perf-smoke 的每个比值、上限、S16 预算与每次 `kxed-gates` 的结局写进记录的「perf-smoke 明细」 |
+| `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 1.1 节](docs/BENCH.md#11-证据边界)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_N=10 kxed-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS，判定行写进记录的「bench 明细」。不需要测试服务 |
 | `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`；Docker 不可用时每步记 UNKNOWN，image 步失败时其余各步记 UNKNOWN |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |

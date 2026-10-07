@@ -32,7 +32,10 @@
 - Fabric `HELLO_VERSION` 升到 9，节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
 - 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
 - 时长配置统一为 humantime 文本，未认领的 namespace、缺失的环境与超过上限的请求体都让启动失败。见 [config-format](docs/UPGRADING.md#config-format)。
-- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；预检与 start 只认领框架、应用在 `run()` 之前读过与已注册 plugin 的 section，start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin 时两边都失败。见 [config-check](docs/UPGRADING.md#config-check)。
+- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；预检与 start 只认领框架、应用在 `run()` 之前读过与已注册 plugin 的 section，start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin 时两边都失败；`ConfigError::UnclaimedNamespaces` 新增 `unregistered_owners` 字段，不带 `..` 解构这个变体的代码编译失败。见 [config-check](docs/UPGRADING.md#config-check)。
+- `AppCtxDurableEvents::emit_durable_in` 只接受 `&sea_orm::DatabaseTransaction`，传非事务连接编译失败；事务内后续订阅者接纳失败时保留单条 `Submit` 的分类，调用方回滚事务。见 [emit-durable-in](docs/UPGRADING.md#emit-durable-in)。
+- `kxed-plugin-templates` 的 `render_template` 与 `Templates::render` 返回 `Rendered` 而不是 `Html<String>`；`.htm` 与带 `.j2`、`.jinja`、`.jinja2` 后缀的 HTML 模板改为转义，非 HTML 模板的 `Content-Type` 改为 `application/xml` 或 `text/plain`。见 [templates-rendered](docs/UPGRADING.md#templates-rendered)。
+- `ResidentRef::call`、`call_until`、`notify` 改为返回 `ResidentCallFuture`、`ResidentNotifyFuture`（`.await` 后才发出调用），手写 `Resident` 的 `Call`、`Reply` 需要 `Send + Sync`。见 [resident-call-future](docs/UPGRADING.md#resident-call-future)。
 - `run()` 默认安装日志，示例不再调用 `kxed::logging::init()`。见 [logging](docs/UPGRADING.md#logging)。
 - `Html::trusted` 改名 `Html::dangerously_from_raw`，`Html::as_str` 删除。见 [html](docs/UPGRADING.md#html)。
 - Livecell 组件错误改为 `LiveError`，`LC_VERSION` 升到 6，vendor 换成 Alpine CSP 构建，删除内联资产，入站 Relay 按成员与资产形状准入。见 [livecell](docs/UPGRADING.md#livecell)。
@@ -46,7 +49,7 @@
 
 ### 新增
 
-- 持久 Event：`AppCtxDurableEvents::emit_durable(event)` 与 `emit_durable_in(&connection, event)`（prelude 已引入）为每个 `#[on(E, durable)]` 订阅者接纳一条 identity 为 `kxed.event.durable` 的持久 NormalTask，幂等键是 `blake3(event_id + handler)`；handler 返回 `Err` 按指数退避重试，handler 已改名删除或版本不符时不重试并进入死信。显式内存 Task 模式返回 `EmitDurableError::DurableStorageRequired`，不能加入调用方事务的存储在 `emit_durable_in` 返回 `TransactionUnsupported`。普通 `emit` 遇到只有 durable 订阅者的事件计 `kxed_event_durable_skipped_total{identity}`。
+- 持久 Event：`AppCtxDurableEvents::emit_durable(event)` 与 `emit_durable_in(&transaction, event)`（prelude 已引入）为每个 `#[on(E, durable)]` 订阅者接纳一条 identity 为 `kxed.event.durable` 的持久 NormalTask，幂等键是 `blake3(event_id + handler)`；handler 返回 `Err` 按指数退避重试，handler 已改名删除或版本不符时不重试并进入死信。显式内存 Task 模式返回 `EmitDurableError::DurableStorageRequired`，不能加入调用方事务的存储在 `emit_durable_in` 返回 `TransactionUnsupported`。普通 `emit` 遇到只有 durable 订阅者的事件计 `kxed_event_durable_skipped_total{identity}`。
 - `kxed::sse`：`Sse::new(&ctx, stream)` 默认 15s keep-alive，drain 时发 `retry` 与 `event: kxed.drain` 后正常结束；`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，缓冲满时丢帧计 `kxed_http_sse_dropped_total`。
 - 流式 gRPC：`server.http.grpc.streaming` 与 `server.http.grpc.max_message_bytes`，tonic 的 `server::Grpc` 可直接作为路由 handler；drain 切片快到期仍未结束的流以 `grpc-status: 1` 收尾并计 `kxed_http_grpc_stream_drain_cancel_total`。
 - 请求体校验（facade feature `validate`）：`kxed::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde`，失败回 422，code 为 `validation_failed`，逐字段错误在 `fields`。
@@ -57,7 +60,7 @@
 - `kxed::testing::TestCluster`（Unix）用同一个 binary 起 N 个进程，全部绑定 `:0`，Task 存储共用一个 SQLite 文件，提供 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes`；`TestApp::tcp(name)`、`udp(name)` 返回 `TestTcp`、`TestUdp`。
 - facade feature：`session-sqlite`、`session-postgres`、`session-mysql`（`SqlSessionStore`）、`cluster-backends`（编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端）、`templates` 与 `templates-autoreload`、`object-store`、`livecell-object-store`。
 - Session：`SqlSessionStore` 与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表；共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理。
-- 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir` 加载模板，`with_env` 注册过滤器与函数，handler 经 `AppCtxTemplates::render_template(name, ctx)` 得到 `Html<String>`，`.html` 与 `.xml` 自动转义，错误返回 500；`templates.autoreload` 需要 feature `autoreload`，只用于开发态。
+- 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir` 加载模板，`with_env` 注册过滤器与函数，handler 经 `AppCtxTemplates::render_template(name, ctx)` 得到 `Rendered`（实现 `IntoResponse`，`body()`、`into_body()`、`content_type()`）；模板名去掉 `.j2`、`.jinja`、`.jinja2` 后缀后，`.html`、`.htm` 按 HTML 转义并返回 `text/html`，`.xml` 按 HTML 转义并返回 `application/xml`，其余不转义并返回 `text/plain`；转义回调在 `with_env` 之后设置，不能被它覆盖；错误返回 500；`templates.autoreload` 需要 feature `autoreload`，只用于开发态。
 - Livecell i18n：`Catalog`、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`；locale 按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 协商并随 page 保存，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`；配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`，`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
 - SDUI 与 Fly 内置文案目录（en、zh-CN）：`ClosureCtx::localized`、`t`、`text`，`Validator::run_localized`、`FormState::submit_localized`；Fly `Panel::locales`、`catalog(locale, ftl)`、`build_catalog`，`AccountError::message_key`。
 - 新官方 plugin `kxed-plugin-object-store`（facade feature `object-store`）：`ObjectStorePlugin::new()` 按 `object_store.s3.*` 连接 S3 兼容存储，凭据以 `SecretString` 脱敏，ready 时做一次有界探测；`ObjectStorePlugin::with_stores` 使用调用方构造的存储；handler 经 `AppCtxObjectStore::object_stores()` 读写。
@@ -89,6 +92,13 @@
 - 宏诊断：`Event`、`TaskSpec` 漏写 `#[kxed::event]`、`#[kxed::task]` 时报自定义 E0277；Resident 调用未登记的消息时报 `` `{R}` does not handle `{M}` ``；`#[dispatch]` 与 `#[resident]` 的 `kind` 迁移提示改为各宏实际接受的 `identity` 或 `namespace`；`#[on("Notice")]` 给出 `#[on(Notice)]` 写法。
 - xtask：`verify-all` 在 release 与 services-up 之间新增 `deploy` 阶段，按 HEAD 构建 full-backend image、核对 revision LABEL，再跑 Compose、容器与 EC2 proxy 的真实 smoke，缺 Docker 记 UNKNOWN；`perf-smoke` 新增 S2 与 S2-16K 两项比值，B 系列取 3 次中位数；`kxed-gates --channel-control` 接受只给载荷与窗口两个参数。
 - fuzz：新增 `sdui_markdown`、`sdui_table_cursor` 与 `fly_table_cursor` 三个 target；`kxed-livecell-fly` 新增 `fuzz` feature 导出 SeaORM 游标入口。
+- `App::declare_plugin::<P>()` 按类型声明 plugin：预检据此认领它读取的 section，`start` 要求每个声明都有 `App::plugin` 注册的实例；在 `run()` 之前连库的应用，预检分支与正式启动共用一个构造 `App` 的函数，见 [config-check](docs/UPGRADING.md#config-check)。
+- `AppCtx::require_state::<T>() -> Result<Arc<T>, AppErr>`：缺失时 500、code `state_missing`、响应体 `internal error`，替代 `state::<T>().ok_or_else(..)?` 的样板。
+- `CacheError`、`SearchError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError` 实现 `CallFailure` 与到 `AppErr` 的转换，handler 直接 `?`；`CsrfError` 补 `CallFailure`。状态码与 code 见 [SPEC 第 3.2 节](docs/SPEC.md)；`SearchError::Unsupported` 为 501 `search_unsupported`。
+- facade 按能力分组的模块 `kxed::task`、`kxed::event`、`kxed::resident`，模块文档写明各方法返回哪种错误；`kxed::TaskService` 等根路径照常可用。
+- `examples/task-queues`：Task 优先级、队列隔离与受 token 保护的死信列出、重放、清理路由。
+- fuzz：新增 `sdui_rich_text` target，覆盖 `sanitize_html` 的标签与链接白名单。
+- xtask：`verify-all` 在 release 与 deploy 之间新增 bench 阶段（完整 `kxed-gates`、N=10 `kxed-orchestrator`、N=1 的 10 个性能面、3 次 `kxed-saturate L17 L49-search`），判定写进记录的「bench 明细」；`perf-smoke` 新增 F1 / F1d 比值（上限 80.3），每个比值、预算与 gates 结局写进记录的「perf-smoke 明细」；`docs-check` 新增 Rust 示例接线与 `third_party` 副本许可证正文两条检查；`default-process-smoke` 对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。
 
 ### 变更
@@ -113,6 +123,7 @@
 - `KXED_CONFIG_CHECK=1` 与 `App::check_config()` 还按 `start` 的同一判定报告 App 登记错误（单值 setter 重复调用、`App::version` 长度、Event 校验、kind 冲突）、路由冲突、具名监听重名或名称非法，以及公开连接进程上 `TcpService::max_frame_len` 越界，这些配置原本就会启动失败，现在预检也以 78 退出。
 - release 的 `deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺的校验工具改在固定 digest 的容器里运行，不再输出 SKIP；`docs-check` 的错误码来源改为自动发现，Session README 纳入错误码文档，UPGRADING 每个小节要求「引入提交」行（未提交时写 `Unreleased`）。
 - Livecell：事件阶段的 `Unavailable` 不自动重发；`runtime.js` 体积预算为 116 KiB；navigate、remount、event、query 与上传都按页面路径复查认证与授权。
+- Livecell：`livecell.forward.enabled` 为 `auto` 时，不接公开连接的进程照常启动且不建转发器，原来在集群里启动失败；显式 `true` 加不接公开连接仍启动失败，`KXED_CONFIG_CHECK` 预检按同一判定报错。
 
 ### 修复
 

@@ -1,5 +1,5 @@
 use super::listeners::Listeners;
-use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
+use crate::plugin::{Plugin, PluginId, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     AppErr, AxumRouter, CronSchedule, ListenerBinds, Router, RuntimeConfig, TaskOptions,
@@ -46,6 +46,7 @@ pub struct App {
     pub(crate) udp_idle_timeout: Option<Duration>,
     pub(crate) metrics: Option<MetricsRenderer>,
     pub(crate) plugins: PluginRegistry,
+    pub(crate) declared_plugins: Vec<PluginId>,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
@@ -76,6 +77,7 @@ impl App {
             udp_idle_timeout: None,
             metrics: None,
             plugins: PluginRegistry::new(),
+            declared_plugins: Vec::new(),
             version: None,
             provided: Vec::new(),
             crons: Vec::new(),
@@ -262,6 +264,16 @@ impl App {
     /// 把第三方或业务提供的 Plugin collection 追加到默认 assembly。
     pub fn plugins(mut self, plugins: PluginRegistry) -> Self {
         self.plugins.extend(plugins);
+        self
+    }
+
+    /// 声明这个 App 会注册 `P`：预检按它认领 `P` 读取的 section，不必为预检构造要连库的 plugin 实例。
+    /// `start` 要求每个声明都有对应的 `plugin` 注册，否则在任何 plugin 启动前失败。
+    pub fn declare_plugin<P: Plugin>(mut self) -> Self {
+        let id = PluginId::of::<P>();
+        if !self.declared_plugins.contains(&id) {
+            self.declared_plugins.push(id);
+        }
         self
     }
 }

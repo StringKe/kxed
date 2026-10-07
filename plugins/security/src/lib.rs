@@ -29,3 +29,7 @@ pub use reject::{SecurityMetrics, SecurityReject};
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

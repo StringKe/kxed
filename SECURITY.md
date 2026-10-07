@@ -41,9 +41,11 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 | 检查 | 失败时的错误 | 承认键 |
 |---|---|---|
-| 已注册 `SecurityPlugin` | `server.http.bind <addr> is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true` | `server.http.allow_without_security = true`，设了仍写一条 warn（target `kxed::runtime`，category `security`） |
-| 配置了 `server.management.bind` | `server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
-| 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 错误含 `security.trusted_proxy.policy` 与 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
+| 已注册 `SecurityPlugin` | `<key> <addr> is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true` | `server.http.allow_without_security = true`，设了仍写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`） |
+| 配置了 `server.management.bind` | `server.management.bind is required when <key> is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
+| 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 以 `<key> <addr> is reachable beyond loopback while security.trusted_proxy.policy is unset` 开头，含 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
+
+`<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。
 
 公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
 
@@ -167,7 +169,24 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 ## 依赖与 advisory 门禁
 
-Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。除 facade `redis-rustls` 与下文 Fabric 的 X25519 外，签名、验签与 AEAD 只用 ring。
+Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，只启用 `use_pem`，签名与验签由 plugin 内的 ring `CryptoProvider` 完成。`rust_crypto` backend 会带进 `rsa`，受 `RUSTSEC-2023-0071` 影响，因此不启用；active dependency graph 不包含 `rsa` package。运行时密码学实现按用途分属以下 crate，供应链审计与合规评估要逐项跟踪：
+
+| 用途 | 实现 |
+|---|---|
+| Auth JWT 签名与验签；Fabric Noise 握手与 record 层、gossip datagram 封装的 AES-256-GCM、SHA-256 与随机数 | ring 0.17 |
+| Fabric Noise 的 X25519 | curve25519-dalek 4.1（经 snow） |
+| `fabric.psk` 派生、Task Cron 的标识与指纹、Security 共享限流的 key 摘要 | blake3 |
+| Auth 与 Fly 账户的密码哈希 | RustCrypto `argon2` 0.6 |
+| Auth 可撤销认证记录的 token 摘要 | RustCrypto `sha2` 0.10 |
+| Fly 账户 TOTP 密钥落库（AES-256-GCM）、TOTP 码（HMAC-SHA1）、恢复码摘要（HMAC-SHA256） | RustCrypto `aes-gcm` 0.11、`hmac` 0.13、`sha1` 0.11、`sha2` 0.11 |
+| Session cookie 的 `signed`（HMAC-SHA256）与 `private`（AES-256-GCM）保护 | `cookie` 0.18（经 `tower-cookies` 与 `tower-sessions`）带入的 RustCrypto `hmac` 0.12、`aes-gcm` 0.10、`sha2` 0.10 |
+| WebSocket 握手的 `Sec-WebSocket-Accept`（SHA-1） | `sha1` 0.10（经 axum 与 tungstenite 0.29）、`sha1` 0.11（经 tungstenite 0.30） |
+| sqlx PostgreSQL 的 SCRAM-SHA-256 认证，以及 `PgAdvisoryLock` 的 key 派生（HKDF-SHA256） | `hmac` 0.13、`hkdf` 0.13、`sha2` 0.11（经 sqlx-postgres） |
+| sqlx MySQL 的 `mysql_native_password` 与 `caching_sha2_password` 认证 | `sha1` 0.11、`sha2` 0.11（经 sqlx-mysql） |
+| sqlx 迁移脚本的校验和（SHA-384） | `sha2` 0.10（经 sqlx-core） |
+| 进程内 TLS 与 Redis TLS | facade feature `tls`、`redis-rustls` 用 rustls 的 aws-lc-rs provider；`tls-ring`、`redis-rustls-ring`、`task-redis-rustls` 用 ring |
+
+`aes-gcm`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
 
 依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，任何 vulnerability 都是 FAIL：
 

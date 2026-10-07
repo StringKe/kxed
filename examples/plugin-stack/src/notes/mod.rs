@@ -12,7 +12,6 @@ use kxed_plugin_seaorm::sea_orm::{
     TransactionTrait,
 };
 use kxed_plugin_seaorm::{SeaOrmPlugin, SqlDialect};
-use std::sync::Arc;
 use touch::TouchNote;
 
 /// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
@@ -93,7 +92,7 @@ pub(crate) async fn create_note(
             format!("title must contain between 1 and {limit} bytes"),
         ));
     }
-    let db = database(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
     let note = entity::ActiveModel {
         title: Set(input.title),
         ..Default::default()
@@ -111,7 +110,7 @@ pub(crate) async fn create_note(
 }
 
 pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<NoteView>, AppErr> {
-    let db = database(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
     Ok(Json(visible(&db, id).await?.into()))
 }
 
@@ -122,7 +121,7 @@ pub(crate) async fn touch_note(
     headers: HeaderMap,
     ctx: AppCtx,
 ) -> Result<Json<NoteView>, AppErr> {
-    let db = database(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
     visible(&db, id).await?;
     let mut options = TaskOptions::default();
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
@@ -165,9 +164,4 @@ async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppE
             )
         })?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "note not found"))
-}
-
-fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
-    ctx.state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::internal("database connection unavailable"))
 }

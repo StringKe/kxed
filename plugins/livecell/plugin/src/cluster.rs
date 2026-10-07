@@ -38,14 +38,15 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let recovery_mode = section.recovery().mode;
     runtime.recovery(recovery_mode.resolve(configured));
     let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;
-    let builds = match forward_mode {
-        SwitchMode::On => true,
-        SwitchMode::Auto => mesh.accepts_public_connections(),
-        SwitchMode::Off => false,
-    };
+    let builds = forward_mode
+        .forward_builds(mesh.accepts_public_connections())
+        .map_err(|error| error.to_string())?;
     if !builds {
         ctx.provide(notify::LivecellFanout::new(runtime.clone(), None))?;
-        fanout::spawn_cluster_guard(ctx, mesh.clone())?;
+        // 不接公开连接的进程不铸造 token，不建转发器是正确配置，不报这条错误。
+        if mesh.accepts_public_connections() {
+            fanout::spawn_cluster_guard(ctx, mesh.clone())?;
+        }
         return spawn_recovery(ctx, runtime, mesh, recovery_pending);
     }
     let settings = section.forward();

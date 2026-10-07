@@ -4,7 +4,8 @@ use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
 use crate::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricHandle,
-    FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner, APP_SLOT,
+    FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner, TaskSettings,
+    TransportLimits, APP_SLOT,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -55,12 +56,13 @@ impl App {
         } = runtime_config.into_parts();
         super::config_report::log_sources(&repository);
         let strict_config = super::config_report::strict(&repository)?;
+        self.check_declared()?;
         let registered = crate::assembly::DefaultAssembly::registered_ids(&self.plugins);
         let section_errors = super::config_report::claim_sections(&repository, &registered);
         if !section_errors.is_empty() {
             return Err(section_errors.join("; ").into());
         }
-        super::config_report::check_unclaimed(&repository, strict_config)?;
+        super::config_report::check_unclaimed(&repository, &registered, strict_config)?;
         let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
@@ -72,14 +74,9 @@ impl App {
             self.management_addr = server.management;
         }
         let capabilities = config.capabilities;
-        if let Some(concurrency) = self.task_concurrency {
-            task.running_concurrency = validate_task_concurrency(concurrency)?;
-            validate_task_settings(&task)?;
-        }
         let addr_file = server.addr_file;
         let mut transport = server.limits;
-        transport.udp_idle_timeout =
-            validate_udp_idle_timeout(self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout))?;
+        self.apply_overrides(&mut task, &mut transport)?;
         kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
         let custom_plugins = std::mem::take(&mut self.plugins);
         crate::assembly::DefaultAssembly::validate(&self)?;
@@ -161,6 +158,40 @@ impl App {
             udp: transport.udp.clone(),
             management: transport.management,
         })))
+    }
+
+    /// setter 覆盖值按对应 section 的同一范围校验，`start` 与预检共用。
+    pub(super) fn apply_overrides(
+        &self,
+        task: &mut TaskSettings,
+        transport: &mut TransportLimits,
+    ) -> Result<()> {
+        if let Some(concurrency) = self.task_concurrency {
+            task.running_concurrency = validate_task_concurrency(concurrency)?;
+            validate_task_settings(task)?;
+        }
+        let udp_idle_timeout = self.udp_idle_timeout.unwrap_or(transport.udp_idle_timeout);
+        transport.udp_idle_timeout = validate_udp_idle_timeout(udp_idle_timeout)?;
+        Ok(())
+    }
+
+    /// 只声明不注册时，预检按声明认领的 section 在 start 期没有 plugin 读取，两边结论会分叉。
+    fn check_declared(&self) -> Result<()> {
+        let registered = self.plugins.ids();
+        let missing: Vec<&str> = self
+            .declared_plugins
+            .iter()
+            .filter(|id| !registered.contains(id))
+            .map(|id| id.name())
+            .collect();
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "App::declare_plugin declared {} but the App does not register it with App::plugin",
+            missing.join(", ")
+        )
+        .into())
     }
 
     fn install(

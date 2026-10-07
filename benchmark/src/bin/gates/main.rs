@@ -39,46 +39,67 @@ fn gates_main() {
     };
     let capacity = !std::env::args().any(|arg| arg == "--single-process");
     let failures = runtime.block_on(run_gates(capacity));
-    if failures.is_empty() {
+    if failures.rate.is_empty() && failures.contract.is_empty() {
         println!("GATES PASS");
     } else {
-        for failure in failures {
-            eprintln!("FAIL {failure}");
+        for failure in &failures.rate {
+            println!("FAIL_RATE {failure}");
+        }
+        for failure in &failures.contract {
+            println!("FAIL_CONTRACT {failure}");
         }
         std::process::exit(1);
     }
 }
 
+/// perf-smoke 只对 `rate`（吞吐与时延的数值门槛）按多数表决；`contract`（结果、计数、顺序与准入不对）一次即失败。
+#[derive(Default)]
+pub(crate) struct Failures {
+    pub rate: Vec<String>,
+    pub contract: Vec<String>,
+}
+
+impl Failures {
+    pub fn extend(&mut self, other: Failures) {
+        self.rate.extend(other.rate);
+        self.contract.extend(other.contract);
+    }
+}
+
 #[derive(Default)]
 struct Run {
-    failures: Vec<String>,
+    failures: Failures,
     metrics: Vec<Metric>,
     /// 容量档位由 launcher 放置；为 None 时全部指标都在本机测得。
     host: Option<HostProfile>,
 }
 
 /// 固定下限之外再与上次被接受的记录比较；基线失败并入 failures，`GATES PASS` 仍是唯一成功标记。
-async fn run_gates(capacity: bool) -> Vec<String> {
+async fn run_gates(capacity: bool) -> Failures {
     let mut run = Run::default();
     single_process(&mut run).await;
     if capacity {
+        // 容量 sweep 不进 perf-smoke 的表决，失败一律按合同失败报告。
         match capacity::sweep().await {
             Ok((measurements, profile)) => {
                 capacity::print(&measurements);
-                run.failures.extend(capacity::failures(&measurements));
+                run.failures
+                    .contract
+                    .extend(capacity::failures(&measurements));
                 run.metrics.extend(capacity::metrics(&measurements));
                 run.host = Some(profile);
             }
             Err(error) => run
                 .failures
+                .contract
                 .push(format!("capacity measurement failed: {error}")),
         }
     }
     let host = run.host.unwrap_or_else(HostProfile::local);
     let report = Report::new("kxed-gates", host, run.metrics).scope("capacity", capacity);
     match baseline::finish(&report) {
-        Ok(regressions) => run.failures.extend(regressions),
-        Err(error) => run.failures.push(format!("baseline: {error}")),
+        Ok(regressions) => run.failures.rate.extend(regressions),
+        Err(error) => run.failures.contract.push(format!("baseline: {error}")),
     }
     run.failures
 }
@@ -93,21 +114,23 @@ async fn single_process(run: &mut Run) {
     println!("B1 {b1:.3e} tell/s");
     run.metrics.push(Metric::higher("B1", "tell/s", b1));
     if !b1.is_finite() || b1 < 1_000_000.0 {
-        failures.push(format!("B1 {b1:.3e} < 1e6 tell/s"));
+        failures.rate.push(format!("B1 {b1:.3e} < 1e6 tell/s"));
     }
 
     let b2 = b2_local_ask().await;
     println!("B2 {b2:.3e} ask/s");
     run.metrics.push(Metric::higher("B2", "ask/s", b2));
     if !b2.is_finite() || b2 <= 0.0 {
-        failures.push("B2 did not complete a local oneshot ask".into());
+        failures
+            .contract
+            .push("B2 did not complete a local oneshot ask".into());
     }
 
     let b3 = b3_tcp_tell().await;
     println!("B3 {b3:.3e} tell/s");
     run.metrics.push(Metric::higher("B3", "tell/s", b3));
     if !b3.is_finite() || b3 < 100_000.0 {
-        failures.push(format!("B3 {b3:.3e} < 1e5 tell/s"));
+        failures.rate.push(format!("B3 {b3:.3e} < 1e5 tell/s"));
     }
 
     let b4 = b4_busy().await;
@@ -120,16 +143,22 @@ async fn single_process(run: &mut Run) {
         .push(Metric::info("B4 latency", "us", b4.latency_us));
     let app_credit = kxed_fabric::INITIAL_CREDIT - kxed_fabric::PROBE_CREDIT_RESERVE;
     if !b4.observed || b4.accepted != u64::from(app_credit) {
-        failures.push(format!("B4 did not exhaust exactly {app_credit} credits"));
+        failures
+            .contract
+            .push(format!("B4 did not exhaust exactly {app_credit} credits"));
     }
     if !b4.latency_us.is_finite() || b4.latency_us > B4_BUSY_LIMIT_US {
-        failures.push(format!("B4 Busy took {:.1}us", b4.latency_us));
+        failures
+            .rate
+            .push(format!("B4 Busy took {:.1}us", b4.latency_us));
     }
 
     let b4b = b4b_ok().await;
     println!("B4b {b4b}");
     if !b4b {
-        failures.push("B4b bilateral asks did not complete through the reply lane".into());
+        failures
+            .contract
+            .push("B4b bilateral asks did not complete through the reply lane".into());
     }
 
     match framework::run().await {
@@ -138,6 +167,8 @@ async fn single_process(run: &mut Run) {
             failures.extend(framework::failures(&measurement));
             run.metrics.extend(framework::metrics(&measurement));
         }
-        Err(error) => failures.push(format!("framework measurement failed: {error}")),
+        Err(error) => failures
+            .contract
+            .push(format!("framework measurement failed: {error}")),
     }
 }

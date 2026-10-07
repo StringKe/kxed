@@ -27,10 +27,7 @@ pub(crate) struct Get;
 )]
 impl Resident for Counter {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
-        let db = ctx
-            .app()
-            .state::<DatabaseConnection>()
-            .ok_or("SeaORM DatabaseConnection is not installed")?;
+        let db = ctx.app().require_state::<DatabaseConnection>()?;
         let id = ctx.id().as_str().to_owned();
         store::ensure_table(&db).await.map_err(AppErr::internal)?;
         match store::claim(&db, &id, ctx.fence())

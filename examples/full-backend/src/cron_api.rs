@@ -2,10 +2,9 @@
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
 use crate::access::Operator;
-use crate::tasks_api::service;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{CronCancelOutcome, CronScheduleId};
+use kxed::{CronCancelOutcome, CronScheduleId, TaskService};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -64,7 +63,7 @@ pub(super) async fn cancel_schedule(
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
-    let service = service(&ctx)?;
+    let service = ctx.require_state::<TaskService>()?;
     let Ok(id) = CronScheduleId::from_str(&id) else {
         return Err(AppErr::new(StatusCode::BAD_REQUEST, "invalid schedule id"));
     };

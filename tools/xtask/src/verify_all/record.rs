@@ -1,4 +1,4 @@
-//! verify-all 的验收记录：每次运行写一份 `docs/verification/<日期>-<rev8>-verify-all.md`，
+//! verify-all 的验收记录：每次运行写一份 `docs/verification/<日期>-<rev8>-verify-all.md`，附 perf-smoke 与 bench 明细，
 //! 并在 `docs/verification/README.md` 的索引表头之后插入一行；README 的其余部分不由代码改动。
 
 use super::Phase;
@@ -46,6 +46,10 @@ pub(super) struct Run {
     pub scope: Vec<Phase>,
     pub pending: Vec<Phase>,
     pub results: Vec<(Phase, Vec<StepRecord>)>,
+    /// release 阶段 perf-smoke 的逐项比值、预算与 gates 运行结局；没跑到判定时为 None。
+    pub perf_smoke: Option<crate::perf_smoke::Report>,
+    /// bench 阶段每个 binary 的判定行。
+    pub bench: Vec<(String, Vec<String>)>,
 }
 
 impl Run {
@@ -216,7 +220,40 @@ pub(super) fn render(run: &Run) -> String {
             );
         }
     }
+    render_perf_smoke(&mut out, run.perf_smoke.as_ref());
+    for (name, lines) in &run.bench {
+        let _ = write!(out, "\n## bench 明细：{name}\n\n```text\n");
+        for line in lines {
+            let _ = writeln!(out, "{line}");
+        }
+        out.push_str("```\n");
+    }
     out
+}
+
+/// 比值与预算逐项写出，跨 revision 能看趋势，失败时不必重跑就能定位是哪一项。
+fn render_perf_smoke(out: &mut String, report: Option<&crate::perf_smoke::Report>) {
+    let Some(report) = report else {
+        return;
+    };
+    out.push_str("\n## perf-smoke 明细\n\n| 结论 | 项 | 实测 | 上限 | 口径 |\n| --- | --- | ---: | ---: | --- |\n");
+    for check in &report.checks {
+        let _ = writeln!(
+            out,
+            "| {} | {} | {} | {} | {} |",
+            check.verdict,
+            cell(&check.name),
+            cell(&check.measured),
+            cell(&check.limit),
+            cell(&check.basis)
+        );
+    }
+    if !report.failures.is_empty() {
+        out.push('\n');
+    }
+    for failure in &report.failures {
+        let _ = writeln!(out, "- FAIL：{}", cell(failure));
+    }
 }
 
 /// 只在索引表头分隔行之后插入一行；同一份记录再次写入时原地更新那一行，不重复登记。

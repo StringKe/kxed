@@ -1089,5 +1089,5 @@ async fn store_value_wins_over_the_authored_default() {
 - `render` 里没有 `.await`，也没有 SQL。
 - 自定义事件都桥接成了冒泡的 `input` 事件。
 - 需要活过重挂的状态在 field store、URL 或外部存储里，不在组件私有内存或 `x-data` 里。
-- 渲染任何来自用户或数据库的文本都经 `Html::text`；用 `Html::trusted` 的地方在文档里写明调用方必须自己清洗。
+- 渲染任何来自用户或数据库的文本都经 `Html::text`；用 `Html::dangerously_from_raw` 的地方在文档里写明调用方必须自己清洗。
 - 测试覆盖 chrome、槽位 class、错误态、生成的 builder，以及至少一次经 runtime 的真实往返。

@@ -2874,6 +2874,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-task-queues"
+version = "0.1.0"
+dependencies = [
+ "kxed",
+ "tokio",
+]
+
+[[package]]
 name = "kxed-fabric"
 version = "0.1.0"
 dependencies = [
@@ -2991,6 +2999,7 @@ dependencies = [
  "regex",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -6109,6 +6118,7 @@ version = "0.14.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac2a5518c70fa84342385732db33fb3f44bc4cc748936eb5833d2df34d6445ef"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "bytes",
  "http",

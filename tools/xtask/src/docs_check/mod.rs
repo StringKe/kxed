@@ -5,6 +5,7 @@ mod codes;
 mod curl;
 mod features;
 mod layout;
+mod licenses;
 mod links;
 mod markdown;
 mod metrics;
@@ -15,6 +16,9 @@ mod patches;
 #[cfg(test)]
 mod references_tests;
 mod slug;
+mod snippets;
+#[cfg(test)]
+mod snippets_tests;
 mod sources;
 #[cfg(test)]
 mod sources_tests;
@@ -43,7 +47,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the prerequisite table, metric names and error codes match the code"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in the plugin guide, component contracts and crate READMEs are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the prerequisite table, metric names and error codes match the code"
         );
         return Ok(());
     }
@@ -68,6 +72,8 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(patch_markers::README) {
         failures.extend(patch_markers::run(root, tracked)?);
     }
+    failures.extend(licenses::run(root, tracked)?);
+    failures.extend(snippets::run(root, tracked)?);
     failures.extend(documents(root, tracked, known)?);
     failures.extend(translations::check(root, tracked)?);
     if tracked.is_file(alerts::README) {

@@ -6,7 +6,7 @@ description: 运行 release 性能与 N>=10 多进程门禁，按 docs/BENCH.md 
 
 读取终端结果并提炼指标，不创建或提交原始日志、逐条输出副本或日志摘要文件。
 
-门禁命令、每个 binary 覆盖的章节、所需环境变量与成功标记只维护在 `docs/BENCH.md` 第 5 节，按那里的清单逐项运行。改动只涉及某一类面时，按该节的覆盖列选出对应 binary，未运行的门禁记 `UNKNOWN`。
+门禁命令、每个 binary 覆盖的章节、所需环境变量与成功标记只维护在 `docs/BENCH.md` 第 5 节，按那里的清单逐项运行。改动只涉及某一类面时，按该节的覆盖列选出对应 binary，未运行的门禁记 `UNKNOWN`。`cargo xtask verify-all` 的 bench 阶段只运行 `docs/BENCH.md` 第 1.1 节列出的子集，完整本机门禁仍按本 skill 运行 `kxed-saturate all` 与 `kxed-surfaces all`。
 
 ## 证据规则
 

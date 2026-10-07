@@ -2,7 +2,7 @@
 
 This guide builds a chat backend, `chat-backend`, from an empty directory: one binary that serves HTTP routes, WebSocket, background tasks, periodic Cron tasks and stateful room entities. Each section adds one capability to the same project, and by the end you hold a process that runs.
 
-All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md).
+All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are also grouped under `kxed::task`, `kxed::event` and `kxed::resident`; each module's docs list which method returns which error. Root paths such as `kxed::TaskService` keep working.
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
 
@@ -138,12 +138,13 @@ Applications using them call `App::run_blocking()` from a synchronous `fn main()
 | `AppCtx` method | Returns | Use |
 |---|---|---|
 | `state::<T>()` | `Option<Arc<T>>` | Typed state put into `AppState` by `App::provide` or by a Plugin through `PluginRun::provide` in `start`. The framework provides `kxed::ConfigRepository`, `kxed::TaskService` and `kxed::HttpDrainSignal` |
+| `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 500 with code `state_missing` when missing; handlers use `?` directly |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | Parses a `ConfigSection`; defaults come from `T::defaults()`, and the result is cached by type |
 | `identity()` | `Option<Arc<Identity>>` | Identity for the primary guard of the current route; always `None` without an authentication plugin |
 | `identity_for(guard)` | `Option<Arc<Identity>>` | Identity for a given guard; one request can carry identities for several guards |
 | `request_context()` | `Option<&RequestContext>` | Request id, cancellation and request-scoped state |
 
-Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.state::<T>()`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
+Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.require_state::<T>()?`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
 
 | `AppErr` constructor | HTTP status |
 |---|---|
@@ -216,9 +217,7 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx
-        .state::<kxed::ConfigRepository>()
-        .ok_or_else(|| AppErr::internal("config repository is unavailable"))?;
+    let repository = ctx.require_state::<kxed::ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
@@ -539,7 +538,7 @@ impl NormalTask for Heartbeat {
 
 In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `MapCtx` produces children with `emit_child(key, child)` and `emit_children`; `emit` always publishes an Event. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
 
-Task handlers read services provided by business plugins through `ctx.app().state::<YourService>()` and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler.
+Task handlers read services provided by business plugins through `ctx.app().require_state::<YourService>()?` and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler.
 
 The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`. In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
 
@@ -600,7 +599,7 @@ pub(crate) struct ChargeCard {
 }
 
 async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
-    let service = ctx.state::<kxed::TaskService>().ok_or_else(|| AppErr::internal("task service is unavailable"))?;
+    let service = ctx.require_state::<kxed::TaskService>()?;
     let page = service.dead_letters(kxed::DeadLetterQuery::default()).await?;
     for letter in page.letters {
         service.requeue_dead(letter.id).await?;
@@ -609,7 +608,7 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` pages by the time of dead-lettering; `identity` filters one kind of declaration, `limit` takes 1..=256 (default 64), and `next` is the cursor of the next page. `requeue_dead(id)` atomically deletes the dead letter and admits a new `TaskId` with the same declaration, input, idempotency key and priority, with attempts starting from 0 and without the original deadline; the old id reads as not found afterwards. `purge_dead(ids)` expires up to 256 dead letters immediately, and terminal-record reclamation deletes them. In-memory mode has no dead letters, and a `dead_letter` declaration fails to register in in-memory mode.
+`dead_letters` pages by the time of dead-lettering; `identity` filters one kind of declaration, `limit` takes 1..=256 (default 64), and `next` is the cursor of the next page. `requeue_dead(id)` atomically deletes the dead letter and admits a new `TaskId` with the same declaration, input, idempotency key and priority, with attempts starting from 0 and without the original deadline; the old id reads as not found afterwards. `purge_dead(ids)` expires up to 256 dead letters immediately, and terminal-record reclamation deletes them. In-memory mode has no dead letters, and a `dead_letter` declaration fails to register in in-memory mode. For the full version that wraps these three methods in token-protected operations HTTP routes, see the [task-queues example](../../examples/task-queues/README.md).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `TaskOptions::default().with_priority(kxed::TaskPriority::Low)`; the override is not part of the idempotency fingerprint. Within one queue, higher priority is claimed and run first, and equal priorities go by due time; sustained high-priority traffic keeps low priority waiting, so use queues when isolation is needed. Cron occurrences use the declared priority, and `schedule_cron` returns `TaskOptionsError::CronPriority` when its options give a different priority.
 
@@ -1251,9 +1250,9 @@ The default environment is `local`; `KXED_ENV` selects the environment directory
 
 The file path is the namespace: `config/server.toml` is `server`, and `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. Lists are comma-separated text in environment variables, for example `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`; lists of objects use zero-based indexes, for example `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`.
 
-Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. A namespace counts as claimed only if the configuration handed to `App` has read it by the time plugin startup completes: this guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin reads in `build` or `start` counts as well. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
+Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways: sections the framework reads while loading, sections the application reads itself before `run()`, and sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared. This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin happens to read in `build` or `start` does not count. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; the `App` in that branch must carry the same plugins, routes, named listeners and bind overrides as the real `App`, or the check judges a different application than startup does. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
 
 The configuration this project uses:
 
@@ -1708,7 +1707,7 @@ Create `src/archive.rs`:
 use kxed::axum::http::StatusCode;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::search::{
-    Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
+    Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
 };
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
@@ -1720,7 +1719,6 @@ use kxed::plugins::seaorm::sea_orm_migration::{
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use std::sync::Arc;
 
 pub(crate) mod entity {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -1843,7 +1841,8 @@ pub(crate) async fn archive(
     ctx: AppCtx,
     Json(input): Json<NewMessage>,
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
-    let (db, search) = handles(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
+    let search = ctx.require_state::<Search>()?;
     let txn = db.begin().await.map_err(database)?;
     let model = entity::ActiveModel {
         room: Set(input.room),
@@ -1854,10 +1853,7 @@ pub(crate) async fn archive(
     .insert(&txn)
     .await
     .map_err(database)?;
-    search
-        .record::<Message, _>(&txn, &model)
-        .await
-        .map_err(search_failure)?;
+    search.record::<Message, _>(&txn, &model).await?;
     txn.commit().await.map_err(database)?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
@@ -1887,15 +1883,12 @@ pub(crate) async fn find(
     ctx: AppCtx,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Hits>, AppErr> {
-    let (_, search) = handles(&ctx)?;
+    let search = ctx.require_state::<Search>()?;
     let mut request = SearchRequest::new(Scope::global()).text(query.q);
     if let Some(room) = query.room {
         request = request.filter(Filter::eq("room", room));
     }
-    let page = search
-        .search::<Message>(request)
-        .await
-        .map_err(search_failure)?;
+    let page = search.search::<Message>(request).await?;
     let total = match page.total {
         Total::Exact(count) => Some(count),
         Total::AtLeast(_) | Total::Unknown => None,
@@ -1913,32 +1906,9 @@ pub(crate) async fn find(
     Ok(Json(Hits { total, items }))
 }
 
-fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
-    let db = ctx
-        .state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::internal("database unavailable"))?;
-    let search = ctx
-        .state::<Search>()
-        .ok_or_else(|| AppErr::internal("search unavailable"))?;
-    Ok((db, search))
-}
-
 /// Database error text may contain table names and connection details, so `internal` only writes it to the log.
 fn database(error: DbErr) -> AppErr {
     AppErr::internal(error).with_code("database_error")
-}
-
-fn search_failure(error: SearchError) -> AppErr {
-    match error {
-        SearchError::Unavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "search unavailable")
-                .with_code("search_unavailable")
-        }
-        SearchError::InvalidRequest(message) => {
-            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
-        }
-        other => AppErr::internal(other).with_code("search_failed"),
-    }
 }
 ```
 
@@ -2108,9 +2078,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
         return Err(rejected());
     };
-    let verifier = ctx
-        .state::<PasswordVerifier>()
-        .ok_or_else(|| AppErr::internal("password verifier is unavailable"))?;
+    let verifier = ctx.require_state::<PasswordVerifier>()?;
     let matched = verifier
         .verify(
             kxed::SecretString::from(login.password),
@@ -2148,8 +2116,7 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 }
 
 fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
-    ctx.state::<AuthSessions>()
-        .ok_or_else(|| AppErr::internal("auth sessions are unavailable"))
+    ctx.require_state::<AuthSessions>()
 }
 
 /// An unknown username and a wrong password get the same answer, so the response never reveals which usernames exist.
@@ -2253,7 +2220,8 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | Startup fails with `cannot be bound` | The error names the configuration key and address, for example `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | Find the holder with `lsof -nP -iTCP:8080 -sTCP:LISTEN`, stop it or change the port as in section 7; in a cluster Fabric's default `7901` is UDP, so use `lsof -nP -iUDP:7901` |
 | A configuration change has no effect | The `configuration loaded` line with `target` `kxed::config` in the startup log: `environment`, `config_dir`, `files` and `dotenv` are the sources actually read, and `dotenv_ignored` lists ignored key names | Confirm the file is under the listed `config_dir`, the file name is the namespace, and environment variables start with `KXED__` and nest with double underscores |
 | Startup fails with `selected but` and `does not exist` | Neither the environment directory named by `KXED_ENV` nor `.env.<env>` exists | Correct the environment name, or create `config/environments/<env>/` |
-| Startup fails with `have no schema owner` | The error lists namespaces that no section claims | Fix the misspelled key; the application's own namespace must be read once before `App::start`, see section 7 |
+| Startup fails with `have no schema owner` | The error lists namespaces that no section claims | Fix the misspelled key; register the application's own namespace with `kxed::config_section!` or read it once before `App::start`, see section 7 |
+| Startup or the config check fails with `read by plugins this App does not register` | A plugin's section is configured but the plugin named in parentheses is not registered | Register it with `App::plugin` and declare it with `App::declare_plugin` in the config check branch; remove the section if the application does not use that plugin. Do not turn off `config.strict`, which would silently ignore the section |
 | No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
 | Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |

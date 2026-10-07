@@ -14,8 +14,8 @@ pub enum FailureClass {
     Settled,
 }
 
-/// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task 与
-/// Resident 的错误实现，`AppErr` 按状态码实现。框架结局只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
+/// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task、Resident
+/// 与官方 plugin 的错误实现，`AppErr` 按状态码实现。框架结局只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
 /// 可能已执行的不得是 503，调用方不能凭状态码盲目重发。
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。

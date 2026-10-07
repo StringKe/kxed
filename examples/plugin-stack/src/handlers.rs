@@ -4,10 +4,9 @@ use kxed::prelude::*;
 use kxed::ConfigRepository;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
-use kxed_plugin_cache::{Cache, CacheError};
+use kxed_plugin_cache::Cache;
 use kxed_plugin_seaorm::DatabaseConnection;
 use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
-use std::sync::Arc;
 
 const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
@@ -62,12 +61,8 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
     let app = ctx
         .config::<AppConfig>()
         .map_err(|error| logged(INTERNAL, "application configuration unavailable", error))?;
-    let repository = ctx
-        .state::<ConfigRepository>()
-        .ok_or_else(|| internal("configuration repository unavailable"))?;
-    let session_store = ctx
-        .state::<SessionStoreScope>()
-        .ok_or_else(|| internal("session store unavailable"))?;
+    let repository = ctx.require_state::<ConfigRepository>()?;
+    let session_store = ctx.require_state::<SessionStoreScope>()?;
     Ok(Json(BackendInfo {
         name: app.name.clone(),
         environment: repository.environment().to_owned(),
@@ -151,11 +146,8 @@ pub(crate) async fn cache_put(
     ctx: AppCtx,
     Json(input): Json<CacheInput>,
 ) -> Result<Json<CacheOutput>, AppErr> {
-    let cache = cache(&ctx)?;
-    cache
-        .insert(key.as_str(), input.value.as_bytes())
-        .await
-        .map_err(cache_failed)?;
+    let cache = ctx.require_state::<Cache>()?;
+    cache.insert(key.as_str(), input.value.as_bytes()).await?;
     Ok(Json(CacheOutput {
         key,
         value: input.value,
@@ -166,11 +158,10 @@ pub(crate) async fn cache_get(
     Path(key): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CacheOutput>, AppErr> {
-    let cache = cache(&ctx)?;
+    let cache = ctx.require_state::<Cache>()?;
     let value = cache
         .get(&key)
-        .await
-        .map_err(cache_failed)?
+        .await?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "cache entry not found"))?;
     Ok(Json(CacheOutput {
         key,
@@ -179,9 +170,7 @@ pub(crate) async fn cache_get(
 }
 
 pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let connection = ctx
-        .state::<DatabaseConnection>()
-        .ok_or_else(|| internal("database connection unavailable"))?;
+    let connection = ctx.require_state::<DatabaseConnection>()?;
     connection
         .ping()
         .await
@@ -198,21 +187,6 @@ pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr
         tenant: identity.tenant().unwrap_or_default().to_owned(),
         scheme: identity.scheme().to_owned(),
     }))
-}
-
-fn cache(ctx: &AppCtx) -> Result<Arc<Cache>, AppErr> {
-    ctx.state::<Cache>()
-        .ok_or_else(|| internal("cache unavailable"))
-}
-
-fn cache_failed(error: CacheError) -> AppErr {
-    match error {
-        CacheError::ValueTooLarge => {
-            AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "cache value is too large")
-        }
-        CacheError::KeyTooLarge => AppErr::new(StatusCode::URI_TOO_LONG, "cache key is too long"),
-        _ => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "cache unavailable"),
-    }
 }
 
 fn internal(message: &'static str) -> AppErr {

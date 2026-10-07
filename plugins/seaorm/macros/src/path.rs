@@ -28,7 +28,8 @@ fn found_path(package: &str, found: FoundCrate) -> TokenStream {
             let rust_name = package.replace('-', "_");
             let library_target = std::env::var("CARGO_CRATE_NAME")
                 .is_ok_and(|name| name == rust_name)
-                && std::env::var_os("CARGO_BIN_NAME").is_none();
+                && std::env::var_os("CARGO_BIN_NAME").is_none()
+                && std::env::var_os("UNSTABLE_RUSTDOC_TEST_PATH").is_none();
             if library_target {
                 return quote!(crate);
             }

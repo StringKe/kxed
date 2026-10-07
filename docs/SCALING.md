@@ -47,7 +47,8 @@
 | Resident `Interrupted`、`ReplyUndeliverable` | `resident_interrupted`、`resident_reply_undeliverable`，502 | `Indeterminate` | 跨进程调用期间 session 断开或应答超限；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
 | Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
-| 显式内存 Cron 的放置 `Unavailable`、`CronControlError::Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence；取消时有成员没回话 | 放置恢复后自动继续；取消可幂等重试，后台每 30 秒也会重跑 |
+| 显式内存 Cron 的放置 `Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence | 放置恢复后自动继续 |
+| `CronControlError::Unavailable` | `task_owner_unavailable`，503（带 `Retry-After`） | `NotExecuted` | 取消时有成员没回话：本进程已停止触发、集群未确认 | 取消幂等，原样重试；后台每 30 秒也会重跑 |
 
 每种结局的完整条件见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义)，HTTP 映射与重发工具见 [上手教程的跨能力调用一览](GUIDE.md#跨能力调用一览)。
 
@@ -110,7 +111,7 @@
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `#[on(E)]` 订阅者的副作用，以及调用方对跨进程结局的处理。
-6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支的 `App` 要注册与正式 `App` 相同的 plugin。
+6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 7. 启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益

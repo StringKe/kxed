@@ -184,7 +184,7 @@ request id 在栈上拼成 `<node_id 前 8 位 hex>-<generation 低 32 位 08x>-
 | `AuthorizationPlugin` | 按 guard 的 principal 与 object 索引 | 需要 `AuthCapability`；启动期把 domain RBAC 编译成不可变索引，裁决只查身份持有的 principal 在请求路径各级前缀上的条目；按解码后的路径裁决，deny override、default deny 和 uppercase request action |
 | `CachePlugin` | Moka、Fred | 发布 `Cache` 句柄，后端由 `cache.backend` 选择。进程内后端是 Moka，byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；受管任务每 300ms 执行 pending maintenance，避免写日志满时 insert 丢失唤醒后挂起；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup。Redis 后端经 `RedisPlugin` 连接池读写，key 为 `kxed:cache:<prefix>:<gen>:<key>`，值带 9 字节头（标记字节加 TTL 绝对期限）；`invalidate_all` 执行 INCR generation，其他进程在 `generation_refresh` 内可见，不 SCAN、不用 hash tag；rollback 与 shutdown 不删除共享数据 |
 | `RedisPlugin` | Fred | 8192-byte URL 与 typed parser、bounded command buffer、pool、startup/command/health timeout、reconnect；health task 归 PluginManager 所有；`redis.url` 为空时不连接、不提供 `RedisPool` |
-| `TemplatesPlugin` | MiniJinja | 从 `templates.dir` 用 `path_loader` 加载模板，`.html` 与 `.xml` 自动转义；`autoreload` 下文件变化重建 `Environment`，渲染持锁串行 |
+| `TemplatesPlugin` | MiniJinja | 从 `templates.dir` 用 `path_loader` 加载模板，`.html`、`.htm` 与 `.xml`（含 `.j2`、`.jinja`、`.jinja2` 后缀）自动转义，转义与响应 `Content-Type` 由同一个按模板名的判定决定，转义回调在 `with_env` 之后设置；`autoreload` 下文件变化重建 `Environment`，渲染持锁串行 |
 | `SeaOrmPlugin` | SeaORM | 8192-byte URL、pool timeout 与 lifecycle；关闭 request-acquire ping，周期 probe 负责 readiness，shutdown close connection |
 
 Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgrade route。Security 的 layer 由内到外是 body limit、分档限流、全局限流、413 计数、CSRF、CORS、WebSocket Origin、响应头与 sensitive header 标记：被 CSRF 或 Origin 拒绝的请求不消耗限流 token，403、413 与 429 都带安全响应头。设计取舍如下：
@@ -207,7 +207,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 `tasks.*` 的 storage、concurrency、ready、scheduled、results、idempotency、cron、map 字段组与 admission_timeout、control_timeout、remote_execute_timeout 配置由 `TaskPlugin` 的单一 schema owner 完整解析；Fabric config reader 只拥有 `fabric` namespace，不读取 framework Plugin 开关。这个 bitset 不进入 PluginManager，不是业务身份、custom Plugin API 或部署枚举。listener、pool、cookie、JWT、policy 和其他已注册 official plugin namespace 都通过同一个 Repository 解析，unknown field 在启动前 fail closed。
 
-没有 schema owner 读取的 namespace 默认让启动失败：`App::start()` 在全部 plugin boot 完成后（namespace 归属只在某个 `ConfigSection` 首次被读取或被 `ConfigRepository::get` 读过时登记）用 `ConfigRepository::unclaimed_namespaces()` 枚举顶层 key 里未被任何 section 认领的 namespace，返回 `ConfigError::UnclaimedNamespaces` 并回滚已启动的 plugin。这条检查针对第一段拼错（例如 `KXED__SERVR__HTTP__BIND` 落进未知的 `servr` namespace、进程静默回退到默认值）；已知 namespace 内部的 unknown field 由 section 自己 fail closed。业务 section 要在 `App::start` 之前读取或在 plugin build 里读取，才算认领。
+没有 schema owner 读取的 namespace 默认让启动失败：`App::start()` 在任何 plugin 启动之前，先按已注册 plugin 登记的 schema 认领 section，再用 `ConfigRepository::unclaimed_namespaces()` 枚举顶层 key 里未被任何 section 认领的 namespace，返回 `ConfigError::UnclaimedNamespaces`；有登记 schema、只是 owner 没注册的 namespace 记进 `unregistered_owners`，文案为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`。这条检查针对第一段拼错（例如 `KXED__SERVR__HTTP__BIND` 落进未知的 `servr` namespace、进程静默回退到默认值）；已知 namespace 内部的 unknown field 由 section 自己 fail closed。认领来源只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、用 `config_section!` 登记、且没有 owner 或 owner 已注册或声明的 section；plugin 在 build 或 start 里顺带读到的 namespace 不算认领。
 
 `config.strict = false` 时退回逐个写一条 `target: "kxed::config"` 的 warn。显式选择的 environment 缺目录与文件时以 `ConfigError::MissingEnvironment` 失败，不再当作「没有覆盖层」。旧 flat environment name 直接报 legacy error，避免双配置源。
 

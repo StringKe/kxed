@@ -162,3 +162,38 @@ impl Display for PasswordVerifyError {
 }
 
 impl std::error::Error for PasswordVerifyError {}
+
+/// 校验是纯计算，容量不足或校验池关闭时原样重发安全；存储的哈希不合法是服务端数据问题，响应体固定。
+impl kxed_core::CallFailure for PasswordVerifyError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::InputTooLong => "password_too_long",
+            Self::HashRejected => "password_hash_rejected",
+            Self::Busy => "password_busy",
+            Self::Unavailable => "password_unavailable",
+        }
+    }
+
+    fn class(&self) -> kxed_core::FailureClass {
+        match self {
+            Self::Busy | Self::Unavailable => kxed_core::FailureClass::NotExecuted,
+            Self::InputTooLong | Self::HashRejected => kxed_core::FailureClass::Settled,
+        }
+    }
+}
+
+impl From<PasswordVerifyError> for kxed_core::AppErr {
+    #[track_caller]
+    fn from(error: PasswordVerifyError) -> Self {
+        use kxed_core::{CallFailure, StatusCode};
+        match error {
+            PasswordVerifyError::HashRejected => {
+                kxed_core::AppErr::internal(error).with_code(error.code())
+            }
+            PasswordVerifyError::InputTooLong => {
+                kxed_core::app_err_of(&error, StatusCode::BAD_REQUEST)
+            }
+            _ => kxed_core::app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+        }
+    }
+}

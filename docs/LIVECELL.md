@@ -634,8 +634,10 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 | 同上，启动配置已声明集群（`fabric.seeds` 非空） | 立即激活 pinned tag 归址、Relay 扇出与资产预热；`recovery = auto` 同时打开 |
 | 同上，启动时是单进程 | 在运行期首次观察到集群成员（`cluster_observed`）时激活上述三项，`recovery = auto` 同时打开 |
 | `forward.enabled` 不激活，`recovery = auto` | recovery 单独等待 membership 出现集群成员后打开 |
-| `forward.enabled = true` 而进程不接公开连接 | build 失败 |
-| `forward.enabled = false` 或不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
+| `forward.enabled = true` 而进程不接公开连接 | build 失败，`KXED_CONFIG_CHECK=1` 预检同样报错 |
+| `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
+
+这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
 
 激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。`auto` 下的跨节点限额在 build 期按「可能开启」校验，运行期激活不会再因限额失败。`LivecellRuntime::recovery_enabled()` 读当前 recovery 是否已打开。
 

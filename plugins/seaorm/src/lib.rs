@@ -55,3 +55,7 @@ mod sqlite_tests;
 mod test_metrics;
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

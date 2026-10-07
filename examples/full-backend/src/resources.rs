@@ -52,34 +52,19 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         .await
         .map_err(|error| session_error("session write failed", error))?;
 
-    let cache = ctx
-        .state::<Cache>()
-        .ok_or_else(|| internal("cache unavailable"))?;
+    let cache = ctx.require_state::<Cache>()?;
     // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入；Redis 后端下多个进程共用 key 空间，key 带进程号。
     let probe = CACHE_PROBES.fetch_add(1, Ordering::Relaxed);
     let key = format!("full-backend:resource-check:{}:{probe}", std::process::id());
     let value = probe.to_le_bytes();
-    cache
-        .insert(key.as_str(), value.as_slice())
-        .await
-        .map_err(|error| unavailable("cache write failed", error))?;
-    let cached = cache
-        .get(&key)
-        .await
-        .map_err(|error| unavailable("cache read failed", error))?;
-    cache
-        .invalidate(&key)
-        .await
-        .map_err(|error| unavailable("cache invalidate failed", error))?;
+    cache.insert(key.as_str(), value.as_slice()).await?;
+    let cached = cache.get(&key).await?;
+    cache.invalidate(&key).await?;
     if cached.as_deref() != Some(value.as_slice()) {
         return Err(internal("cache verification failed"));
     }
 
-    let backend = match ctx
-        .state::<CacheScope>()
-        .ok_or_else(|| internal("cache scope unavailable"))?
-        .locality()
-    {
+    let backend = match ctx.require_state::<CacheScope>()?.locality() {
         CacheLocality::ProcessLocal => "process_local",
         CacheLocality::Shared => "shared",
     };
@@ -87,9 +72,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         Some(_) => "ready",
         None => "not_configured",
     };
-    let database = ctx
-        .state::<DatabaseConnection>()
-        .ok_or_else(|| internal("database unavailable"))?;
+    let database = ctx.require_state::<DatabaseConnection>()?;
     database
         .ping()
         .await
@@ -178,7 +161,7 @@ mod tests {
         let production = repository("production").load().unwrap();
         assert!(production.section::<SessionConfig>().is_err());
         let injected = repository("production")
-            .with_override("session.cookie.protection.key_base64", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXM=")
+            .with_override("session.cookie.protection.key_base64", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXMhIQ==")
             .unwrap()
             .load()
             .unwrap();

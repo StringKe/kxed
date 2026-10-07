@@ -1,0 +1,20 @@
+[package]
+name = "kxed-example-task-queues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-task-queues"
+path = "src/main.rs"
+
+[dependencies]
+kxed.workspace = true
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 
 本文从空目录做出一个聊天后端 `chat-backend`：一个 binary 同时提供 HTTP 路由、WebSocket、后台任务、Cron 周期任务和有状态房间实体。每一节在同一个工程上加一种能力，抄到最后手里是一个跑得起来的进程。
 
-代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::StatusCode`。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。
+代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::StatusCode`。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型也按能力分组在 `kxed::task`、`kxed::event`、`kxed::resident` 模块里，查某个方法返回哪种错误时先看对应模块的文档；`kxed::TaskService` 这类根路径写法同样可用。
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
 
@@ -136,12 +136,13 @@ App::new().routes(|router| {
 | `AppCtx` 方法 | 返回 | 用途 |
 |---|---|---|
 | `state::<T>()` | `Option<Arc<T>>` | 取 `App::provide` 或 Plugin 在 `start` 里经 `PluginRun::provide` 装进 `AppState` 的 typed state。框架自带的有 `kxed::ConfigRepository`、`kxed::TaskService` 与 `kxed::HttpDrainSignal` |
+| `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 缺失时 500、code `state_missing`，handler 直接 `?` |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 解析一个 `ConfigSection`，缺省值来自 `T::defaults()`，解析结果按类型缓存 |
 | `identity()` | `Option<Arc<Identity>>` | 当前路由 primary guard 的身份，没有认证 plugin 时恒为 `None` |
 | `identity_for(guard)` | `Option<Arc<Identity>>` | 指定 guard 的身份，一次请求可同时带多个 guard 的身份 |
 | `request_context()` | `Option<&RequestContext>` | request id、cancellation 与 request 级 state |
 
-业务自己的 state 可以在组装时用 `App::new().provide(value)` 注入，handler 用 `ctx.state::<T>()` 取回。需要启动、健康检查或停机收尾的资源（连接池、后台 service）由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程到第 10 节才写一个建表用的 Plugin。
+业务自己的 state 可以在组装时用 `App::new().provide(value)` 注入，handler 用 `ctx.require_state::<T>()?` 取回。需要启动、健康检查或停机收尾的资源（连接池、后台 service）由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程到第 10 节才写一个建表用的 Plugin。
 
 | `AppErr` 构造 | HTTP 状态 |
 |---|---|
@@ -214,9 +215,7 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx
-        .state::<kxed::ConfigRepository>()
-        .ok_or_else(|| AppErr::internal("config repository is unavailable"))?;
+    let repository = ctx.require_state::<kxed::ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
@@ -533,7 +532,7 @@ impl NormalTask for Heartbeat {
 
 测试里用 `Running::app()` 取 `&AppCtx`，要所有权时再 `.clone()`。`MapCtx` 产出 child 用 `emit_child(key, child)` 与 `emit_children`，`emit` 始终是发布 Event。prelude 以匿名方式引入这几个扩展 trait，具名路径 `kxed::AppCtxTasks` 等仍可用。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
 
-Task handler 通过 `ctx.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
+Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plugin 提供的服务，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
 
 `TaskOptions::default()` 的结果上限跟随该 Task 声明的 `max_result`。`TaskOptions::new(max_encoded_result_bytes)` 只用于把上限收得更紧，参数不得小于 `64`，也不得大于声明的 `max_result`。可选项用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`、`with_priority`。
 
@@ -592,7 +591,7 @@ pub(crate) struct ChargeCard {
 }
 
 async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
-    let service = ctx.state::<kxed::TaskService>().ok_or_else(|| AppErr::internal("task service is unavailable"))?;
+    let service = ctx.require_state::<kxed::TaskService>()?;
     let page = service.dead_letters(kxed::DeadLetterQuery::default()).await?;
     for letter in page.letters {
         service.requeue_dead(letter.id).await?;
@@ -601,7 +600,7 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` 按死信时刻分页，`identity` 可过滤某一类声明，`limit` 取 1..=256（默认 64），`next` 是下一页的游标。`requeue_dead(id)` 原子地删除死信，用同一声明、输入、幂等键与优先级接纳一个新 `TaskId`，attempt 从 0 开始，不带原来的截止时刻；旧 id 之后读作不存在。`purge_dead(ids)` 让至多 256 条死信立即过期，由终态回收删除。内存模式没有死信，`dead_letter` 声明在内存模式下注册失败。
+`dead_letters` 按死信时刻分页，`identity` 可过滤某一类声明，`limit` 取 1..=256（默认 64），`next` 是下一页的游标。`requeue_dead(id)` 原子地删除死信，用同一声明、输入、幂等键与优先级接纳一个新 `TaskId`，attempt 从 0 开始，不带原来的截止时刻；旧 id 之后读作不存在。`purge_dead(ids)` 让至多 256 条死信立即过期，由终态回收删除。内存模式没有死信，`dead_letter` 声明在内存模式下注册失败。把这三个方法包成受 token 保护的运维 HTTP 路由的完整写法，见 [task-queues 示例](../examples/task-queues/README.md)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `TaskOptions::default().with_priority(kxed::TaskPriority::Low)` 覆盖，覆盖值不进入幂等指纹。同一队列内先领取、先执行高优先级，同级按到期时刻；持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。Cron occurrence 用声明的优先级，`schedule_cron` 的 options 给出不同优先级时返回 `TaskOptionsError::CronPriority`。
 
@@ -1241,9 +1240,9 @@ ConfigLoader::with_default
 
 文件路径就是 namespace：`config/server.toml` 是 `server`，`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线表示层级，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。列表在环境变量里写逗号分隔文本，例如 `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`；对象列表用从 0 开始的下标，例如 `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`。
 
-非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。认领只看交给 `App` 的配置在 plugin 启动完成时是否读过这一段：本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里读取的 section 同样算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
+非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里顺带读到的 section 不算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支的 `App` 要带上与正式 `App` 相同的 plugin、路由、具名监听与 bind 覆盖，判定才与启动一致。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
 
 这个工程用到的配置：
 
@@ -1692,7 +1691,7 @@ enabled = true
 use kxed::axum::http::StatusCode;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::search::{
-    Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
+    Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
 };
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
@@ -1704,7 +1703,6 @@ use kxed::plugins::seaorm::sea_orm_migration::{
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use std::sync::Arc;
 
 pub(crate) mod entity {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -1827,7 +1825,8 @@ pub(crate) async fn archive(
     ctx: AppCtx,
     Json(input): Json<NewMessage>,
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
-    let (db, search) = handles(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
+    let search = ctx.require_state::<Search>()?;
     let txn = db.begin().await.map_err(database)?;
     let model = entity::ActiveModel {
         room: Set(input.room),
@@ -1838,10 +1837,7 @@ pub(crate) async fn archive(
     .insert(&txn)
     .await
     .map_err(database)?;
-    search
-        .record::<Message, _>(&txn, &model)
-        .await
-        .map_err(search_failure)?;
+    search.record::<Message, _>(&txn, &model).await?;
     txn.commit().await.map_err(database)?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
@@ -1871,15 +1867,12 @@ pub(crate) async fn find(
     ctx: AppCtx,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Hits>, AppErr> {
-    let (_, search) = handles(&ctx)?;
+    let search = ctx.require_state::<Search>()?;
     let mut request = SearchRequest::new(Scope::global()).text(query.q);
     if let Some(room) = query.room {
         request = request.filter(Filter::eq("room", room));
     }
-    let page = search
-        .search::<Message>(request)
-        .await
-        .map_err(search_failure)?;
+    let page = search.search::<Message>(request).await?;
     let total = match page.total {
         Total::Exact(count) => Some(count),
         Total::AtLeast(_) | Total::Unknown => None,
@@ -1897,32 +1890,9 @@ pub(crate) async fn find(
     Ok(Json(Hits { total, items }))
 }
 
-fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
-    let db = ctx
-        .state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::internal("database unavailable"))?;
-    let search = ctx
-        .state::<Search>()
-        .ok_or_else(|| AppErr::internal("search unavailable"))?;
-    Ok((db, search))
-}
-
 /// 数据库错误文本可能含表名与连接信息，`internal` 只把它写进日志。
 fn database(error: DbErr) -> AppErr {
     AppErr::internal(error).with_code("database_error")
-}
-
-fn search_failure(error: SearchError) -> AppErr {
-    match error {
-        SearchError::Unavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "search unavailable")
-                .with_code("search_unavailable")
-        }
-        SearchError::InvalidRequest(message) => {
-            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
-        }
-        other => AppErr::internal(other).with_code("search_failed"),
-    }
 }
 ```
 
@@ -2092,9 +2062,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
         return Err(rejected());
     };
-    let verifier = ctx
-        .state::<PasswordVerifier>()
-        .ok_or_else(|| AppErr::internal("password verifier is unavailable"))?;
+    let verifier = ctx.require_state::<PasswordVerifier>()?;
     let matched = verifier
         .verify(
             kxed::SecretString::from(login.password),
@@ -2132,8 +2100,7 @@ pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 }
 
 fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
-    ctx.state::<AuthSessions>()
-        .ok_or_else(|| AppErr::internal("auth sessions are unavailable"))
+    ctx.require_state::<AuthSessions>()
 }
 
 /// 用户名不存在与密码错误给同一个答复，不暴露哪些用户名存在。
@@ -2237,7 +2204,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 启动失败，错误含 `cannot be bound` | 错误里写出了配置键与地址，例如 `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 找占用者，停掉它或按第 7 节改端口；组网时 Fabric 缺省的 `7901` 是 UDP，用 `lsof -nP -iUDP:7901` |
 | 改了配置没生效 | 启动日志里 `target` 为 `kxed::config` 的 `configuration loaded` 一行：`environment`、`config_dir`、`files`、`dotenv` 是实际读到的来源，`dotenv_ignored` 是被忽略的键名 | 确认文件在列出的 `config_dir` 下、文件名就是 namespace、环境变量以 `KXED__` 开头并用双下划线分层 |
 | 启动失败，错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指向的环境目录与 `.env.<env>` 都不存在 | 改正环境名，或建出 `config/environments/<env>/` |
-| 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 要在 `App::start` 之前读一次，见第 7 节 |
+| 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 用 `kxed::config_section!` 登记，或在 `App::start` 之前读一次，见第 7 节 |
+| 启动或预检失败，错误含 `read by plugins this App does not register` | 配了某个 plugin 的 section，括号里的 plugin 却没注册 | 用 `App::plugin` 注册它，预检分支用 `App::declare_plugin` 声明；不用这个 plugin 就删掉这段配置。不要关 `config.strict`，那样这段配置会被静默忽略 |
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
 | 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |

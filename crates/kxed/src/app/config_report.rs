@@ -56,13 +56,22 @@ pub(super) fn claim_sections(
 
 /// 紧接 `claim_sections`、在任何 plugin 启动前检查：plugin 启动时顺带读到的 namespace 不算认领，
 /// 预检不启动 plugin 也能得出同一结论。拼错第一段的配置（`KXED__SERVR__HTTP__BIND`）不属于任何 schema。
-pub(super) fn check_unclaimed(repository: &ConfigRepository, strict: bool) -> Result<()> {
+pub(super) fn check_unclaimed(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+    strict: bool,
+) -> Result<()> {
     let namespaces = repository.unclaimed_namespaces();
     if namespaces.is_empty() {
         return Ok(());
     }
+    let unregistered_owners = unregistered_owners(&namespaces, registered);
     if strict {
-        return Err(ConfigError::UnclaimedNamespaces { namespaces }.into());
+        return Err(ConfigError::UnclaimedNamespaces {
+            namespaces,
+            unregistered_owners,
+        }
+        .into());
     }
     for namespace in namespaces {
         tracing::warn!(
@@ -72,6 +81,33 @@ pub(super) fn check_unclaimed(repository: &ConfigRepository, strict: bool) -> Re
         );
     }
     Ok(())
+}
+
+/// 有登记 schema、只是读取它的 plugin 没注册的 namespace，与拼错分开报：处理办法是注册 plugin 而不是改键名。
+/// 每项写成 `<namespace> (<plugin>)`，plugin 取类型名末段，多个 owner 用 ` or ` 连接。
+fn unregistered_owners(namespaces: &[String], registered: &[PluginId]) -> Vec<String> {
+    let checks = kxed_core::section_checks();
+    namespaces
+        .iter()
+        .filter_map(|namespace| {
+            let check = checks.iter().find(|check| {
+                check.namespace == namespace.as_str()
+                    && !check.owners.is_empty()
+                    && !check.claimed_by(registered)
+            })?;
+            let owners: Vec<&str> = check
+                .owners
+                .iter()
+                .map(|owner| short_type_name(owner().name()))
+                .collect();
+            Some(format!("{namespace} ({})", owners.join(" or ")))
+        })
+        .collect()
+}
+
+fn short_type_name(name: &'static str) -> &'static str {
+    let base = name.split('<').next().unwrap_or(name);
+    base.rsplit("::").next().unwrap_or(base)
 }
 
 fn relative(file: &Path, config_dir: Option<&Path>) -> String {

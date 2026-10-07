@@ -144,3 +144,41 @@ pub(super) fn check_revision(image: &str, label: &str, revision: &str) -> Result
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{build_args, check_revision, smokes};
+
+    #[test]
+    fn deploy_runs_every_compose_topology_and_both_standalone_smokes_on_a_head_image() {
+        let smokes = smokes();
+        let names: Vec<&str> = smokes.iter().map(|smoke| smoke.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "compose-n1",
+                "compose-nginx",
+                "compose-caddy",
+                "compose-split",
+                "compose-full-stack",
+                "container",
+                "ec2-proxy"
+            ]
+        );
+        assert_eq!(smokes[1].args, ["nginx"]);
+        let build = build_args("0123456789abcdef").join(" ");
+        assert!(
+            build.contains("--build-arg KXED_REVISION=0123456789abcdef"),
+            "{build}"
+        );
+        assert!(!build.contains("--pull"), "{build}");
+        check_revision("kxed-full-backend:local", "abc", "abc").unwrap();
+        let stale = check_revision("kxed-full-backend:local", "def", "abc")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            stale.contains("def") && stale.contains("HEAD abc"),
+            "{stale}"
+        );
+    }
+}

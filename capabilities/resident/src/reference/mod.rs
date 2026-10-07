@@ -8,6 +8,8 @@ mod support;
 mod tests;
 mod typed;
 
+pub use typed::{ResidentCallFuture, ResidentNotifyFuture};
+
 use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{CallOutcome, MailboxRejectReason};

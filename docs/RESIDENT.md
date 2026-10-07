@@ -10,7 +10,7 @@ Resident 不是持久化存储、不是消息队列、不是跨进程状态复�
 |---|---|---|
 | `Resident` trait | 业务实现 | `activate`、`handle`、`tick`、`deactivate` 与声明常量 |
 | `ResidentCtx` | 框架传入 | `id()`、`namespace()`、`fence()`、`ownership()`、`stop()`、`supersede()`、`app()`（返回不带请求身份的 `&AppCtx`，读 state 与发起出站调用都经它） |
-| `ResidentRef<R>` | 业务持有 | 由 `ctx.resident::<R>(id)`（`AppCtxResidents`）取得；`call`、`call_until`、`notify`、`stop`；可 clone、可跨 await 持有 |
+| `ResidentRef<R>` | 业务持有 | 由 `ctx.resident::<R>(id)`（`AppCtxResidents`）取得；`call`、`call_until`、`notify`、`stop`；可 clone、可跨 await 持有。facade 里这些类型集中在 `kxed::resident` 模块，根路径同样可用 |
 | `ResidentId` | 业务构造 | 非空，最长 `MAX_RESIDENT_ID_BYTES`（256 字节） |
 | `ResidentPlugin` / `ResidentSettings` | assembly | facade 自动接入；direct assembly 显式注册 |
 | `ResidentCallError<E>` / `ResidentError` | 框架返回 | 见第 4 节 |
@@ -39,7 +39,9 @@ impl Handles<Score> for Room {
 }
 ```
 
-`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。消息与 reply 需 `Serialize + DeserializeOwned`。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时报 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。
+`ResidentRef::call(Score(3)).await` 直接得到 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。`call` 与 `call_until` 返回 `ResidentCallFuture`，`notify` 返回 `ResidentNotifyFuture`，两者都是普通 `Future`，`.await` 之后才发出调用，可以直接交给 `tokio::time::timeout`、`join!` 或 `tokio::spawn`（future 借用 `ResidentRef`，spawn 前先 clone 进 `async move`）。消息与 reply 需 `Serialize + DeserializeOwned`。
+
+能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesRegistered<M>` 都只由 `#[handles]` 实现，不要手写。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|

@@ -20,6 +20,7 @@ pub(super) fn run(phase: Phase, options: &Options) -> Vec<StepRecord> {
     let records = match phase {
         Phase::Gate => gate::run_recorded(false),
         Phase::Release => gate::run_recorded(true),
+        Phase::Bench => Ok(super::bench::run().0),
         Phase::Deploy => Ok(super::deploy::run()),
         Phase::ServicesUp => Ok(services_up(options)),
         Phase::Rounds => services::run_recorded(&targets(options)).map(|mut records| {

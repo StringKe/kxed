@@ -26,7 +26,7 @@ kxed 不是以下产品：
 |---|---|---|
 | TLS 终止 | 可选 feature 内置：facade feature `tls`（aws-lc-rs）或 `tls-ring`（ring），两者同开时固定 aws-lc-rs；`server.tls.*` 默认关闭，证书按内容轮询热加载（第 5.1 节）。不做 ACME、UDP 的 DTLS 与客户端证书 | 打开 feature 并配置证书路径；在反向代理或负载均衡终止 TLS 仍是可选部署方式，见 [`deploy/`](../deploy/README.md) |
 | HTTP/2 | 可选 feature 内置：facade feature `http2`，`server.http.h2.*` 默认关闭；TLS 下按 ALPN 协商，明文需 `h2c = true` 且只支持 prior knowledge（第 5.1 节） | 打开 feature 与 `server.http.h2.enabled` |
-| gRPC | 由应用接入，框架提供流式限额与停机收尾 | 打开 `http2`（TLS 或 h2c）后，tonic 0.14 的 `server::Grpc` 或 `Routes::into_axum_router()` 经 `App::axum_router` 挂入同一端口，unary、客户端流、服务端流与双向流都可用。`server.http.grpc.streaming = true`（要求 `server.http.h2.enabled`）时流式 gRPC 不计累计 `max_body_bytes` 与 `handler_timeout`，只保留 `body_idle_timeout`，按 5 字节帧头逐条检查单条消息不超过 `server.http.grpc.max_message_bytes`（默认 4 MiB），超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED）；一个流仍占一个 `max_in_flight` 名额，停机收尾见第 13 节。压缩不作用于 `application/grpc` |
+| gRPC | 由应用接入，框架提供流式限额与停机收尾 | 打开 `http2`（TLS 或 h2c）后，handler 调用 tonic 0.14 `server::Grpc` 的 `unary`、`client_streaming`、`server_streaming` 或 `streaming`，路由放进 `AxumRouter` 或由 tonic `Routes::into_axum_router()` 生成后经 `App::axum_router` 挂入，或写在 `routes` 里，与业务路由共用同一端口，写法见 [`grpc_calls.rs`](../crates/kxed/tests/integration/grpc_calls.rs)。默认 `server.http.grpc.streaming = false`：整个 gRPC 请求体不超过 `server.http.grpc.max_message_bytes`，超限回 HTTP 413，响应不带 `grpc-status`，`handler_timeout` 照常计时。`server.http.grpc.streaming = true`（要求 `server.http.h2.enabled`）时流式 gRPC 不计累计 `max_body_bytes` 与 `handler_timeout`，只保留 `body_idle_timeout`，按 5 字节帧头逐条检查单条消息不超过 `server.http.grpc.max_message_bytes`（默认 4 MiB），超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED）；一个流仍占一个 `max_in_flight` 名额，停机收尾见第 13 节。压缩不作用于 `application/grpc` |
 | OpenAPI | 由应用接入，有可运行示例 | [full-backend](../examples/full-backend/README.md) 用 utoipa 6 为全部路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载，bearer JWT 为默认安全要求；Swagger UI 的静态资源可用 `static_files.mounts` 提供 |
 | GraphQL | 由应用接入，仓库没有示例 | async-graphql 等库生成 axum `Router`，经 `App::axum_router` 挂入同一端口，与 `routes` 共用 Security、Auth 层与 `max_body_bytes`；订阅走 WebSocket 时用库自带的 axum 集成 |
 | Server-Sent Events | 内置：`kxed::sse` | `Sse::new(&ctx, stream)` 默认 15s keep-alive，drain 时先发 `event: kxed.drain` 再正常结束；`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流（第 5 节） |
@@ -41,7 +41,7 @@ kxed 不是以下产品：
 | 对象存储 | 可选 feature 内置：facade feature `object-store` 提供 `ObjectStorePlugin`，按 `object_store.s3.*` 连接 S3 兼容存储，handler 经 `AppCtxObjectStore::object_stores()` 读写（第 3.2 节）；`livecell-object-store` 让 Livecell 上传复用同一连接 | 注册 `ObjectStorePlugin::new()`；Livecell 上传再加 `LivecellPlugin::object_store_uploads()`，见 [`LIVECELL.md`](LIVECELL.md) |
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
 | Task 与业务事务同提交 | SQL 存储下提供：`TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
-| Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节） | 见第 7.11 节 |
+| Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，框架不带运维 HTTP 路由 | 语义见第 7.11 节；应用把这三个方法包成受保护的运维路由，写法见 [task-queues 示例](../examples/task-queues/README.md) |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
 | Event 至少一次送达 | 内置：`#[on(E, durable)]` 订阅者经 `emit_durable` 或 `emit_durable_in` 执行，每个订阅者一条持久 Task，handler 返回 `Err` 时退避重试（第 7.9 节） | 需要与业务写入同提交时用 `emit_durable_in(&txn, event)`，只支持 SQL Task 存储 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
@@ -168,7 +168,7 @@ async fn main() -> kxed::Result<()> {
 
 单值 setter（`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）每个 App 只能调用一次，重复调用时 `start` 返回 `App::<method> was called more than once; each App takes a single <method>`；`metrics_text` 与 `metrics_renderer` 共用一个槽位，方法名显示为 `metrics_text/metrics_renderer`。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。`tcp` 与 `udp` 的名字只能用 `[a-z0-9_]`，长度 1..=64；同名注册两次在绑定任何端口之前失败，错误给出两处调用位置。
 
-`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它；plugin 的 section 用 `plugins = [..]` 登记 owner，预检与 start 只认领 owner 已注册的，规则见 [配置参考](CONFIGURATION.md)。
+`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它；plugin 的 section 用 `plugins = [..]` 登记 owner，预检与 start 只认领 owner 已注册的；`App::declare_plugin::<P>()` 声明的类型在预检里按已注册认领，`start` 要求每个声明都有 `App::plugin` 注册的实例，规则见 [配置参考](CONFIGURATION.md)。
 
 类型声明只用宏，进程接线只用 builder：
 
@@ -270,9 +270,25 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `cache`、`cache-redis` | `CachePlugin::new()` | `cache` | 发布 `Cache` 句柄，方法返回 `Result<_, CacheError>`，key 上限 1024 字节。后端由 `cache.backend`（`auto`、`memory`、`redis`）选择：Moka 后端按 byte 与 entry 两维有界，TTL/TTI 与 shutdown cleanup；Redis 后端经 `RedisPlugin` 连接池全集群共享，要求 `time_to_live` 或 `time_to_idle` 至少一项，超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效。后端对照见 [扩容指南](SCALING.md#cache-后端对照) |
 | `redis*`、`cluster-backends` | `RedisPlugin` | `redis` | Fred URL parser、pool、startup/command/health timeout、bounded command buffer、reconnect 与可选 TLS/Sentinel/replica/unix socket。`redis.url` 为空串表示不使用 Redis：start 与 ready 直接返回，不提供 `RedisPool`。`cluster-backends` 编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端 |
 | `object-store`、`livecell-object-store` | `ObjectStorePlugin::new()`、`ObjectStorePlugin::with_stores(stores)` | `object_store.s3` | 提供 `ObjectStores` 与 capability `ObjectStoreCapability`：S3 兼容存储的 bucket、region、endpoint 与 `SecretString` 凭据（`bucket`、`region`、`endpoint` 集群内必须一致），单次请求上限 `timeout`（默认 10s，含客户端重试，超时按存储不可用处理）；ready 时做一次有界的根目录列举，失败则启动回滚；`with_stores` 使用调用方构造的存储，不读配置。handler 经 `AppCtxObjectStore::object_stores()` 取句柄，未注册时返回 500，见 [object-store README](../plugins/object-store/README.md) |
-| `templates`、`templates-autoreload` | `TemplatesPlugin` | `templates` | MiniJinja 模板目录 `templates.dir`（默认 `templates`，集群内必须一致）、`AppCtxTemplates::render_template`；`.html` 与 `.xml` 按 HTML 转义，模板错误返回 500，见 [templates README](../plugins/templates/README.md) |
+| `templates`、`templates-autoreload` | `TemplatesPlugin` | `templates` | MiniJinja 模板目录 `templates.dir`（默认 `templates`，集群内必须一致）、`AppCtxTemplates::render_template`；`.html`、`.htm` 与 `.xml`（含 `.j2`、`.jinja`、`.jinja2` 后缀）按 HTML 转义，响应 `Content-Type` 按同一规则（html 为 `text/html`，xml 为 `application/xml`，其余为 `text/plain` 且不转义），`render_template` 返回 `Rendered`，模板错误返回 500，见 [templates README](../plugins/templates/README.md) |
 | `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close；`DatabaseConfig::connect()` 让应用在注册 plugin 前按同一配置建池；`seaorm-migration` 再导出 `sea_orm_migration` |
 | `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供 `Search` 句柄：必填 scope 的检索与回表、分组聚合与 UTC 时间分桶、只读原生 SQL、带版本的索引写入；外部引擎与分析库不可达不影响 readiness |
+
+handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `AppErr` 的转换，规则与第 12 节一致：可重试的一律 503（`NotExecuted`，`CallRetry` 会重发），确定结论用固定状态码（`Settled`）。`ObjectStoreError` 只有到 `AppErr` 的转换（不可用 503、对象不存在 404、其余 500，响应体固定），`CsrfError` 见上表 session 行。
+
+| 错误 | 变体 | HTTP 状态 | code |
+|---|---|---|---|
+| `CacheError` | `Unavailable` | 503 | `cache_unavailable` |
+| `CacheError` | `ValueTooLarge`、`KeyTooLarge` | 413、400 | `cache_value_too_large`、`cache_key_too_large` |
+| `SearchError` | `Unavailable` | 503 | `search_unavailable` |
+| `SearchError` | `InvalidRequest`（message 是给调用方的说明） | 400 | `search_invalid_request` |
+| `SearchError` | `Unsupported`、`Engine`（`Engine` 响应体固定 `internal error`，原文只写日志） | 501、500 | `search_unsupported`、`search_failed` |
+| `AuthError` | `Invalid`、`Unauthorized`、`Capacity` | 400、401、429 | `auth_invalid`、`auth_unauthorized`、`auth_capacity` |
+| `AuthError` | `Unavailable` | 503 | `auth_unavailable` |
+| `PasswordVerifyError` | `InputTooLong`、`HashRejected`（响应体固定 `internal error`） | 400、500 | `password_too_long`、`password_hash_rejected` |
+| `PasswordVerifyError` | `Busy`、`Unavailable` | 503 | `password_busy`、`password_unavailable` |
+| `AuthorizationError` | `InvalidRequest`、`GrantsUnavailable` | 400、503 | `authorization_invalid_request`、`authorization_unavailable` |
+| `CsrfError` | `Rejected`、`Unavailable` | 403、503 | `csrf_token`、`csrf_unavailable` |
 
 HTTP plugin 只在启动时向固定 pipeline stage 注册 transform：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。Security、Session、Authentication 和 Authorization 每个 stage 最多一个 provider；同一 custom plugin 的 ApplicationHooks 也只能注册一次。PluginManager 按 stage 和依赖 rank 生成 Axum/Tower graph；一个 ApplicationHooks plugin 的 layer 只在路由所在 plugin 依赖它时覆盖这些路由。seal 后拒绝新增 transform，因此请求热路径不取得 plugin registry lock。
 
@@ -367,6 +383,8 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 | `Tcp`、`Udp` | 业务 TCP、UDP handler 参数 | 实现 `AsRef<AppCtx>`，直接调用 | 无，身份由业务协议建立 |
 | `ResidentCtx` | `activate`、`handle`、`tick` 的 `&ResidentCtx` | 实现 `AsRef<AppCtx>`，直接调用 | 无 |
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数 | 实现 `AsRef<AppCtx>`，直接调用；`app()` 取 `&AppCtx`，读 `state` 与 `config` 用它 | 无，审计操作者随任务传递 |
+
+handler 取 plugin 或应用提供的共享状态用 `AppCtx::require_state::<T>()`，返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，类型名只写 `handler internal error` 日志。`AppCtx::state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。
 
 `MapCtx` 的固有方法 `emit_child(key, child)` 与 `emit_children` 产出 child，`emit` 始终是发布 Event。没有升级请求的 `Ws::app()` 是空 state。入口、错误与 HTTP 状态码的汇总见 [上手教程第 9 节](GUIDE.md#跨能力调用一览)。
 
@@ -917,7 +935,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `identity_census()`（本 namespace 内未结束记录按（键, identity, version）的计数，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
-Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的三个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`：`class()` 对确定没生效、原样重试可能成功的错误返回 `NotExecuted`（含存储 `Overloaded`），对存储确认丢失与控制超时返回 `Indeterminate`，其余为 `Settled`；`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不同时为 true。控制超时 `TaskControlError::Timeout` 可能已生效，不可重试；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor` 可重试。`TaskSubmitError::commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。`MapCtx` 的 `MapEmitError` 与 `ChildKey::new` 的 `TaskKeyError` 同样实现 `CallFailure` 与到 `AppErr` 的转换，其中 `MapEmitError::AdmissionTimeout` 为 503，`Closed` 为 `Indeterminate`。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
+Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的四个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`：`class()` 对确定没生效、原样重试可能成功的错误返回 `NotExecuted`（含存储 `Overloaded`），对存储确认丢失与控制超时返回 `Indeterminate`，其余为 `Settled`；`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不同时为 true。控制超时 `TaskControlError::Timeout` 可能已生效，不可重试；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor` 可重试。`CronControlError::Unavailable` 是 `NotExecuted` 里唯一已部分生效的结局：本进程已停止触发，集群还没确认；取消幂等，原样重发只会推进确认，所以仍归 `NotExecuted`、503、code `task_owner_unavailable`，`may_have_executed()` 为 false。`CronReadError::Unavailable` 是只读查询，没有副作用。`TaskSubmitError::commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。`MapCtx` 的 `MapEmitError` 与 `ChildKey::new` 的 `TaskKeyError` 同样实现 `CallFailure` 与到 `AppErr` 的转换，其中 `MapEmitError::AdmissionTimeout` 为 503，`Closed` 为 `Indeterminate`。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
 
 | 结局 | HTTP 状态 | code |
 |---|---|---|
@@ -991,7 +1009,7 @@ once 的跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同；某
 
 #### 持久订阅
 
-`AppCtxDurableEvents` 提供两个 async 入口，prelude 已匿名引入：`ctx.emit_durable(event).await` 与 `ctx.emit_durable_in(&connection, event).await`（`connection` 是 sea-orm 的 `ConnectionTrait`，通常是业务事务）。每次调用为 `E` 的每个 durable 订阅者接纳一条持久 NormalTask，identity 为 `kxed.event.durable`，幂等键为 blake3(event_id + handler)（derive-key 上下文 `kxed.event.durable.delivery.v1`），handler 在领取它的进程上执行。`emit_durable_in` 让这些记录与业务写入同提交，事务回滚则不投递。durable 订阅者不进进程内队列，也不经 `KIND_EVENT` 投递；普通 `emit` 不执行它们，某事件只有 durable 订阅者时普通 `emit` 计 `kxed_event_durable_skipped_total{identity}` 并限频写 warn。没有 durable 订阅者时 `emit_durable` 返回 `Ok(())` 且不接纳任何记录。
+`AppCtxDurableEvents` 提供两个 async 入口，prelude 已匿名引入：`ctx.emit_durable(event).await` 与 `ctx.emit_durable_in(&txn, event).await`（`txn` 是 sea-orm 的 `DatabaseTransaction`，非事务连接编译不过）。每次调用为 `E` 的每个 durable 订阅者接纳一条持久 NormalTask，identity 为 `kxed.event.durable`，幂等键为 blake3(event_id + handler)（derive-key 上下文 `kxed.event.durable.delivery.v1`），handler 在领取它的进程上执行。`emit_durable_in` 让这些记录与业务写入同提交，事务回滚则不投递。durable 订阅者不进进程内队列，也不经 `KIND_EVENT` 投递；普通 `emit` 不执行它们，某事件只有 durable 订阅者时普通 `emit` 计 `kxed_event_durable_skipped_total{identity}` 并限频写 warn。没有 durable 订阅者时 `emit_durable` 返回 `Ok(())` 且不接纳任何记录。
 
 | 条件 | 行为 |
 |---|---|
@@ -1002,7 +1020,7 @@ once 的跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同；某
 | 事件或记录编码失败、Task 接纳失败 | `EmitDurableError::Encode(Reject)`、`Submit(TaskSubmitError)` |
 | `emit_durable` 已为部分订阅者接纳后，后续订阅者接纳失败 | `EmitDurableError::PartiallyAdmitted { admitted, error }`，`Indeterminate`，504；已接纳的订阅者会执行，原样重发会重复执行它们 |
 
-`EmitDurableError` 实现到 `AppErr` 的转换。`emit_durable_in` 应在事务里调用，传非事务连接时部分订阅者可能已接纳，而错误仍按单条 `Submit` 报告。durable handler 名（`module_path::fn`）在整个 binary 内必须唯一，启动时校验重名。SQLite 下与 Task 存储共用库的业务事务调用 `emit_durable_in` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
+`EmitDurableError` 实现到 `AppErr` 的转换。`emit_durable_in` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。durable handler 名（`module_path::fn`）在整个 binary 内必须唯一，启动时校验重名。SQLite 下与 Task 存储共用库的业务事务调用 `emit_durable_in` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 identity 分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关 identity。
 
@@ -1255,7 +1273,7 @@ Task、result dispatch、未开始工作 handoff 和 Cron Seen 只允许发往�
 |---|---|
 | 显式选择了 environment（builder、进程 `KXED_ENV` 或 `<root>/.env` 里的 `KXED_ENV`），config dir 存在，但 `environments/<env>` 与 `.env.<env>` 都不存在 | `ConfigError::MissingEnvironment` |
 | `.env.<env>` 里出现 `KXED_ENV` 或 `KXED_CONFIG_DIR` | `ConfigError::EnvironmentSelector` |
-| 全部 plugin boot 之后仍有没有 schema owner 的顶层 namespace（`config.strict` 默认 `true`） | `ConfigError::UnclaimedNamespaces`，已启动的 plugin 回滚；`config.strict = false` 时只写 target `kxed::config` 的 warn |
+| 任何 plugin 启动之前，仍有没有 schema owner 的顶层 namespace（`config.strict` 默认 `true`） | `ConfigError::UnclaimedNamespaces`，进程不启动任何 plugin；有登记 schema、只是 owner 没注册的 namespace 记进 `unregistered_owners`，文案为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`；`config.strict = false` 时只写 target `kxed::config` 的 warn |
 | `residents.*` 越界或跨字段矛盾 | 按 `residents.*` 公开键报错，见 [`RESIDENT.md`](RESIDENT.md) 第 8 节 |
 
 `ConfigError` 是 `#[non_exhaustive]`。启动时 target `kxed::config` 写一条 info「configuration loaded」，列出 environment、来源、config dir、已读文件与被忽略的 dotenv 键名；同样的来源信息经 `ConfigRepository::sources() -> &ConfigSources`（含 `EnvironmentSource`）读取，只有来源，没有生效值。

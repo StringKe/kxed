@@ -31,8 +31,8 @@ pub trait Handles<M>: Resident + HandlesRegistered<M> {
     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
 }
 
-/// 只由 `#[kxed::handles]` 实现；缺少它说明实现块没有标注属性，消息不会被登记。
-#[doc(hidden)]
+/// `Handles<M>` 的前提，只由 `#[kxed::handles]` 实现，不要手写。
+/// 编译器报它未实现，说明对应的 `impl Handles<M>` 漏标了 `#[kxed::handles]`，消息不会被登记。
 #[diagnostic::on_unimplemented(
     message = "`impl Handles<{M}> for {Self}` is missing `#[kxed::handles]`",
     label = "add `#[kxed::handles]` to this impl block",
@@ -69,19 +69,23 @@ impl<'de> Deserialize<'de> for ResidentReply {
     }
 }
 
-/// 调用方把消息装进 `Resident::Call`、从 `Resident::Reply` 取回该消息的 reply。
-/// `#[kxed::handles]` 为每种消息生成；`None` 表示编码或解码失败，调用方得到 `ResidentCallError::Codec`。
-#[doc(hidden)]
+/// 能发给 Resident `R` 的消息，[`ResidentRef::call`](crate::ResidentRef::call) 与 `notify` 按它取 reply 类型。
+/// 每个 `#[kxed::handles] impl Handles<M> for R` 为 `M` 实现它，不要手写；编译器报它未实现，说明 `R` 还没有处理 `M` 的 `Handles` 实现。
 #[diagnostic::on_unimplemented(
     message = "`{R}` does not handle `{Self}`",
     label = "no `Handles<{Self}>` implementation for this Resident",
     note = "add `#[kxed::handles] impl Handles<{Self}> for {R} {{ type Reply = ..; async fn handle(..) }}`"
 )]
 pub trait ResidentMessage<R: Resident>: Send + 'static {
+    /// 等于 `<R as Handles<Self>>::Reply`。
     type Reply;
 
+    /// 装进 `Resident::Call`；`None` 表示编码失败，调用方得到 `ResidentCallError::Codec`。
+    #[doc(hidden)]
     fn into_call(self) -> Option<R::Call>;
 
+    /// 从 `Resident::Reply` 取回 reply；`None` 表示解码失败，调用方得到 `ResidentCallError::Codec`。
+    #[doc(hidden)]
     fn from_reply(reply: R::Reply) -> Option<Self::Reply>;
 }
 

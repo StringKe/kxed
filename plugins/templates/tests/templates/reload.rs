@@ -16,13 +16,13 @@ async fn autoreload_picks_up_edited_and_new_templates() {
         .await
         .unwrap();
     let templates = running.require_state::<Templates>().unwrap();
-    assert_eq!(templates.render("page.html", ()).unwrap().0, "v1");
+    assert_eq!(templates.render("page.html", ()).unwrap().body(), "v1");
 
     fixture.write("page.html", "v2");
     fixture.write("added.html", "{% include \"page.html\" %}!");
     let deadline = Instant::now() + EVENT_LIMIT;
     loop {
-        let page = templates.render("page.html", ()).unwrap().0;
+        let page = templates.render("page.html", ()).unwrap().into_body();
         if page == "v2" {
             break;
         }
@@ -32,6 +32,6 @@ async fn autoreload_picks_up_edited_and_new_templates() {
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert_eq!(templates.render("added.html", ()).unwrap().0, "v2!");
+    assert_eq!(templates.render("added.html", ()).unwrap().body(), "v2!");
     running.shutdown().await.unwrap();
 }

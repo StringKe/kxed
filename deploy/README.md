@@ -92,10 +92,11 @@ EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代
 
 ## 运维端口
 
-公开连接开启的进程把 HTTP 或独立 WebSocket 绑在非回环地址（含 `0.0.0.0`、`::`）时，必须同时满足两条，否则启动失败：
+公开连接开启的进程把 HTTP 或独立 WebSocket 绑在非回环地址（含 `0.0.0.0`、`::`）时，必须同时满足三条，否则启动失败：
 
 - 已注册 `SecurityPlugin`，或设 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。full-backend 注册了 `SecurityPlugin`。
 - 已设 `KXED__SERVER__MANAGEMENT__BIND`。`/healthz`、`/readyz`、`/metrics` 只在这个端口应答，业务端口对它们返回 404。
+- 注册了 `SecurityPlugin` 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 不是缺省的 `unset`，取值按拓扑见[来源地址与限流](#来源地址与限流)。
 
 image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 Kubernetes 的全部 healthcheck、liveness 脚本、探针与 Prometheus 抓取都指向 `9090`；入口代理只把 `/readyz` 转到 `9090` 供负载均衡器判断就绪，不转发 `/healthz` 与 `/metrics`。
 

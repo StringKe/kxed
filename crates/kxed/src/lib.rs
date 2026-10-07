@@ -1,5 +1,6 @@
 //! kxed 是官方默认组装与便利 facade。应用也可以直接组合独立 capability
 //! crate、官方 plugin crate 和第三方 plugin；Fabric node API 不进入 [`prelude`]。
+//! 能力类型按 [`task`](mod@task)、[`event`](mod@event)、[`resident`](mod@resident) 模块分组列出，根路径 `kxed::TaskService` 等写法同样可用。
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
@@ -65,10 +66,16 @@ pub use kxed_event::{
 };
 #[doc(hidden)]
 pub use kxed_event::{event_json_result, postcard_from};
-pub use kxed_event::{
-    AppCtxEvents, EncodedEvent, Event, EventCapability, EventJsonError, EventMetricsSnapshot,
-    EventPlugin, EventService,
-};
+/// Event 能力：`ctx.emit` 与 [`AppCtxDurableEvents::emit_durable`] 的类型和错误。
+pub mod event {
+    pub use crate::assembly::{AppCtxDurableEvents, EmitDurableError};
+    pub use kxed_event::{
+        event, on, AppCtxEvents, EncodedEvent, Event, EventCapability, EventJsonError,
+        EventMetricsSnapshot, EventPlugin, EventService,
+    };
+}
+#[doc(no_inline)]
+pub use event::*;
 use kxed_fabric::{
     AskErr, ConnId, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle,
     MailboxHandler, TopicId, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
@@ -151,32 +158,45 @@ pub use kxed_macros::{event, on};
 #[doc(hidden)]
 pub use kxed_resident::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    erased_resident, resident_wire_shape, HandlesRegistered, MessageHandlerReg, ResidentCall,
-    ResidentMessage, ResidentReply,
+    erased_resident, resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentReply,
 };
-pub use kxed_resident::{
-    handles, resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken,
-    PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallRetry,
-    ResidentCapability, ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentIdentity,
-    ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
-    ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
-    ResidentSettingsError,
-};
+pub use kxed_resident::{handles, resident};
+/// Resident 能力：`ResidentRef::call` 与 `notify` 失败返回 [`ResidentCallError`]，
+/// `ctx.resident` 与 `ResidentId::new` 分别返回 [`ResidentError`] 与 [`ResidentIdError`]。
+pub mod resident {
+    pub use kxed_resident::{
+        handles, resident, AppCtxResidents, DeactivateReason, Handles, HandlesRegistered,
+        OwnershipToken, PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError,
+        ResidentCallFuture, ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError,
+        ResidentId, ResidentIdError, ResidentIdentity, ResidentMessage, ResidentMetricsSnapshot,
+        ResidentNotifyFuture, ResidentPlugin, ResidentRef, ResidentRegistrationError,
+        ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
+        ResidentSettingsError,
+    };
+}
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};
 pub use kxed_task::storage as task_storage;
-pub use kxed_task::{
-    task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
-    CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
-    CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId, DeadLetter,
-    DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapCtx,
-    MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, QueueSettings, ReduceCtx,
-    ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity, TaskControlError, TaskCtx,
-    TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode,
-    TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPriority, TaskRegistrationError,
-    TaskRegistryError, TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus,
-    TaskStatusError, TaskSubmitError, Tasks,
-};
+#[doc(no_inline)]
+pub use resident::*;
+/// Task 与 Cron 能力：提交返回 `TaskSubmitError`，`TaskHandle::result` 返回 `ResultReadError`，
+/// `TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`，Cron 对应 `Cron*Error`。
+pub mod task {
+    pub use kxed_task::storage;
+    pub use kxed_task::{
+        task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
+        CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
+        CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
+        DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey,
+        InstanceTrigger, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
+        QueueSettings, ReduceCtx, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
+        TaskControlError, TaskCtx, TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId,
+        TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome,
+        TaskPriority, TaskRegistrationError, TaskRegistryError, TaskService, TaskServiceError,
+        TaskSettings, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks,
+    };
+}
+pub use kxed_task::task;
 /// `#[task]` 省略 `max_input`、`max_result` 时展开成 `<kxed>::DEFAULT_TASK_*_BYTES`；公开路径是 `kxed::limits`。
 #[doc(hidden)]
 pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
@@ -185,6 +205,8 @@ use plugin::Plugin;
 #[cfg(test)]
 use plugin::PluginManager;
 use plugin::{PluginError, PluginId, PluginResult, PublicHttpGraphs, SealedHttpPipeline};
+#[doc(no_inline)]
+pub use task::*;
 
 mod api;
 mod app;
@@ -218,7 +240,6 @@ pub use app::{
     config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, Running,
     Supervised, CONFIG_CHECK_VARIABLE,
 };
-pub use assembly::{AppCtxDurableEvents, EmitDurableError};
 pub(crate) use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
@@ -314,3 +335,10 @@ pub use serde as __serde;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/PLUGIN.md")]
+mod plugin_guide_examples {}

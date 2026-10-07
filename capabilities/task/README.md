@@ -42,6 +42,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
         outcome => Err(format!("sum failed: {outcome:?}").into()),
     }
 }
+# fn main() {}
 ```
 
 提交从 `AppCtx` 发起，`AppCtxTasks` 提供四个入口：`submit` 立即入队，`submit_at` 在绝对时刻触发，`submit_after` 在相对延迟后触发，`schedule_cron` 注册 schedule，SQL 存储下另有 `submit_in`。它们分别对应 `InstanceTrigger::Now`、`At`、`After` 与 `CronSchedule`。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。持有 `TaskService` 的独立 assembly 直接调用 `TaskService::submit(task, trigger, options)`。

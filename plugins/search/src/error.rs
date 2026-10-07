@@ -1,4 +1,5 @@
 use crate::log_gate::LogGate;
+use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_plugin_seaorm::sea_orm::DbErr;
 use kxed_plugin_seaorm::ErrorCause;
 use std::fmt;
@@ -61,9 +62,44 @@ impl fmt::Display for SearchError {
 
 impl std::error::Error for SearchError {}
 
+impl CallFailure for SearchError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Unavailable => "search_unavailable",
+            Self::InvalidRequest(_) => "search_invalid_request",
+            Self::Unsupported(_) => "search_unsupported",
+            Self::Engine(_) => "search_failed",
+        }
+    }
+
+    /// 索引写入带版本、回表只读，不可达时原样重发是安全的。
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Unavailable => FailureClass::NotExecuted,
+            _ => FailureClass::Settled,
+        }
+    }
+}
+
+/// `InvalidRequest` 的说明给调用方改请求用；`Engine` 可能带引擎内部细节，响应体固定、原文只写日志。
+impl From<SearchError> for AppErr {
+    #[track_caller]
+    fn from(error: SearchError) -> Self {
+        match &error {
+            SearchError::InvalidRequest(message) => {
+                AppErr::new(StatusCode::BAD_REQUEST, message.clone()).with_code(error.code())
+            }
+            SearchError::Engine(_) => AppErr::internal(&error).with_code(error.code()),
+            SearchError::Unsupported(_) => app_err_of(&error, StatusCode::NOT_IMPLEMENTED),
+            SearchError::Unavailable => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::SearchError;
+    use kxed_core::{AppErr, CallFailure, StatusCode};
     use kxed_plugin_seaorm::sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
     use std::sync::Arc;
 
@@ -138,6 +174,30 @@ mod tests {
         fn kind(&self) -> sqlx::error::ErrorKind {
             sqlx::error::ErrorKind::Other
         }
+    }
+
+    #[test]
+    fn search_errors_map_by_their_failure_class() {
+        let invalid = AppErr::from(SearchError::invalid("limit must be between 1 and 1000"));
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(invalid.code(), Some("search_invalid_request"));
+        assert_eq!(invalid.to_string(), "limit must be between 1 and 1000");
+
+        let engine = SearchError::Engine("index users_v3 at 10.0.0.7 failed".to_owned());
+        assert!(!engine.is_retryable() && !engine.may_have_executed());
+        let engine = AppErr::from(engine);
+        assert_eq!(engine.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(engine.code(), Some("search_failed"));
+        assert_eq!(engine.to_string(), "internal error");
+
+        let unsupported = AppErr::from(SearchError::unsupported("alias swap"));
+        assert_eq!(unsupported.status(), StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(unsupported.code(), Some("search_unsupported"));
+
+        assert!(SearchError::Unavailable.is_retryable());
+        let unavailable = AppErr::from(SearchError::Unavailable);
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(unavailable.code(), Some("search_unavailable"));
     }
 
     #[test]

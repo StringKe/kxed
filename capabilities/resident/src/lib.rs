@@ -26,18 +26,17 @@ pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::{handles, resident};
-pub use message::Handles;
 #[doc(hidden)]
 pub use message::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    resident_wire_shape, HandlesRegistered, MessageHandlerReg, ResidentCall, ResidentMessage,
-    ResidentReply,
+    resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentReply,
 };
+pub use message::{Handles, HandlesRegistered, ResidentMessage};
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;
 pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
 pub use plugin::{ResidentCapability, ResidentPlugin};
-pub use reference::ResidentRef;
+pub use reference::{ResidentCallFuture, ResidentNotifyFuture, ResidentRef};
 pub use service::ResidentService;
 pub use settings::{
     ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,

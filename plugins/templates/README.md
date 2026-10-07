@@ -1,6 +1,6 @@
 # kxed-plugin-templates
 
-`kxed-plugin-templates` 是官方服务端模板 plugin，用 MiniJinja 从 `templates.dir` 加载模板。`.html` 与 `.xml` 模板自动转义；渲染失败统一返回 500，细节只写日志。
+`kxed-plugin-templates` 是官方服务端模板 plugin，用 MiniJinja 从 `templates.dir` 加载模板。`.html`、`.htm` 与 `.xml` 模板自动转义，响应的 `Content-Type` 与转义按同一条模板名规则决定；渲染失败统一返回 500，细节只写日志。
 
 ```toml
 [dependencies]
@@ -14,14 +14,13 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-Plugin start 发布 `Templates`。handler 引入 `AppCtxTemplates` 后调用 `ctx.render_template(name, context)`，返回 `Result<Html<String>, AppErr>`。
+Plugin start 发布 `Templates`。handler 引入 `AppCtxTemplates` 后调用 `ctx.render_template(name, context)`，返回 `Result<Rendered, AppErr>`。`Rendered` 实现 `IntoResponse`，`body()` 与 `into_body()` 取渲染文本，`content_type()` 给出响应类型。
 
 ```rust
-use axum::response::Html;
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_templates::{AppCtxTemplates, TemplatesPlugin};
+use kxed_plugin_templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
 
-async fn home(ctx: AppCtx) -> Result<Html<String>, AppErr> {
+async fn home(ctx: AppCtx) -> Result<Rendered, AppErr> {
     ctx.render_template("home.html", serde_json::json!({ "user": "ada" }))
 }
 
@@ -30,7 +29,15 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 });
 ```
 
-`with_env` 注册过滤器、函数与全局变量。`templates.autoreload` 开启时，每次重建 `Environment` 都会再调用一次。
+模板名先去掉 `.j2`、`.jinja`、`.jinja2` 后缀，再按最后一段扩展名（不区分大小写）决定转义与 `Content-Type`，范围覆盖 MiniJinja 默认的转义集合：
+
+| 扩展名 | 自动转义 | `Content-Type` |
+| --- | --- | --- |
+| `html`、`htm` | HTML | `text/html; charset=utf-8` |
+| `xml` | HTML | `application/xml; charset=utf-8` |
+| 其他（`txt`、`json` 等） | 不转义 | `text/plain; charset=utf-8` |
+
+`with_env` 注册过滤器、函数与全局变量。转义回调在 `with_env` 之后设置，`set_auto_escape_callback` 在这里不生效，否则转义会和响应类型不一致；模板里仍可用 `{% autoescape %}` 块或 `|safe` 显式改变转义。`templates.autoreload` 开启时，每次重建 `Environment` 都会再调用一次 `with_env`。
 
 ## Config
 

@@ -1,0 +1,123 @@
+//! 冒烟的逐项判定：每次 gates 运行的结局、比值与预算，打印到终端并交给 verify-all 写进记录。
+
+use serde_json::Value;
+
+/// 一次 `kxed-gates --single-process` 的结局。kxed-gates 把吞吐与时延门槛的失败打成 `FAIL_RATE`，
+/// 结果、计数、顺序或准入不对打成 `FAIL_CONTRACT`；没有任何分类行的失败（崩溃、超时被杀）按合同失败处理。
+#[derive(Debug, PartialEq)]
+pub(crate) enum GateRun {
+    Passed,
+    RateOnly(Vec<String>),
+    Contract(Vec<String>),
+}
+
+pub(crate) fn gate_run(exited_ok: bool, stdout: &str) -> GateRun {
+    let prefixed = |prefix: &str| -> Vec<String> {
+        stdout
+            .lines()
+            .filter_map(|line| line.strip_prefix(prefix))
+            .map(str::to_owned)
+            .collect()
+    };
+    let (rate, contract) = (prefixed("FAIL_RATE "), prefixed("FAIL_CONTRACT "));
+    let marked = stdout.lines().any(|line| line == "GATES PASS");
+    if exited_ok && marked && rate.is_empty() && contract.is_empty() {
+        GateRun::Passed
+    } else if !contract.is_empty() {
+        GateRun::Contract(contract)
+    } else if rate.is_empty() {
+        GateRun::Contract(vec![
+            "exited without GATES PASS and printed no FAIL_RATE line".to_owned(),
+        ])
+    } else {
+        GateRun::RateOnly(rate)
+    }
+}
+
+/// 记录里的一行判定：比值、预算或一次 gates 运行。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Check {
+    pub verdict: &'static str,
+    pub name: String,
+    pub measured: String,
+    pub limit: String,
+    pub basis: String,
+}
+
+impl Check {
+    pub(crate) fn line(&self) -> String {
+        match self.measured.as_str() {
+            "not measured" => format!("{} {} was not measured", self.verdict, self.name),
+            measured => {
+                let relation = if self.verdict == "PASS" { "<=" } else { ">" };
+                format!(
+                    "{} {} {} = {measured} {relation} {}",
+                    self.verdict, self.name, self.basis, self.limit
+                )
+            }
+        }
+    }
+}
+
+/// 一轮冒烟的全部判定与失败原因。
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Report {
+    pub checks: Vec<Check>,
+    pub failures: Vec<String>,
+}
+
+pub(crate) fn gate_check(ordinal: usize, run: &GateRun) -> Check {
+    let (verdict, measured) = match run {
+        GateRun::Passed => ("PASS", "GATES PASS".to_owned()),
+        GateRun::RateOnly(found) => ("FAIL", format!("FAIL_RATE {}", found.join("; "))),
+        GateRun::Contract(found) => ("FAIL", format!("FAIL_CONTRACT {}", found.join("; "))),
+    };
+    Check {
+        verdict,
+        name: format!("kxed-gates run {ordinal}"),
+        measured,
+        limit: "FAIL_CONTRACT 0 次；FAIL_RATE 多数通过".to_owned(),
+        basis: "kxed-gates --single-process".to_owned(),
+    }
+}
+
+/// 预算面每一项的中位数与上限；缺行记一条 FAIL。
+pub(crate) fn budget_checks(stdout: &str, surfaces: &[&str]) -> Vec<Check> {
+    let lines: Vec<Value> = stdout
+        .lines()
+        .filter_map(|line| line.strip_prefix("SURFACE_BUDGET "))
+        .filter_map(|json| serde_json::from_str(json).ok())
+        .collect();
+    let mut checks = Vec::new();
+    for surface in surfaces {
+        let before = checks.len();
+        for line in lines.iter().filter(|line| line["surface"] == *surface) {
+            let number = |name: &str| {
+                line[name]
+                    .as_f64()
+                    .map_or("missing".to_owned(), |value| format!("{value:.2}"))
+            };
+            checks.push(Check {
+                verdict: match line["verdict"].as_str() {
+                    Some("PASS") => "PASS",
+                    Some("UNKNOWN") => "UNKNOWN",
+                    _ => "FAIL",
+                },
+                name: format!("{surface} {}", line["key"].as_str().unwrap_or("missing")),
+                measured: number("median"),
+                limit: number("ceiling"),
+                basis: "SURFACE_BUDGET median".to_owned(),
+            });
+        }
+        if checks.len() == before {
+            checks.push(Check {
+                verdict: "FAIL",
+                name: format!("{surface} SURFACE_BUDGET"),
+                measured: "not measured".to_owned(),
+                limit: "-".to_owned(),
+                basis: "SURFACE_BUDGET median".to_owned(),
+            });
+        }
+    }
+    checks
+}

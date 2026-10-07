@@ -31,3 +31,7 @@ pub fn push_error(error: kxed_fabric::UserPushError) -> kxed_core::PushError {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

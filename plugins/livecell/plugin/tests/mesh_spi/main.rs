@@ -116,11 +116,12 @@ async fn page_tokens_carry_the_incarnation_the_host_reported() {
 }
 
 /// Pinned 放置下任何进程都可能成为 owner：接不了公开连接的进程铸造的 token
-/// 对全集群永远失效，因此转发必须在 build 期就把进程拒停。
+/// 对全集群永远失效，因此显式开启的转发必须在 build 期就把进程拒停。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn forward_without_public_connections_fails_the_boot_closed() {
     let timeline = timeline();
     let boot = PluginHarness::new()
+        .config_override("livecell.forward.enabled", serde_json::json!(true))
         .state(
             ScriptedMesh::clustered()
                 .without_public_connections()
@@ -145,6 +146,23 @@ async fn forward_without_public_connections_fails_the_boot_closed() {
         ["neighbour.build"],
         "build 期拒绝必须停在任何 plugin start 之前"
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn auto_forward_without_public_connections_boots_without_a_forwarder() {
+    let mut running = PluginHarness::new()
+        .state(
+            ScriptedMesh::clustered()
+                .without_public_connections()
+                .installed(),
+        )
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("auto forward on a backend process boots");
+
+    assert!(running.state::<LivecellForward>().is_none());
+    running.shutdown().await.expect("shutdown livecell");
 }
 
 /// N>1 进程漏注入 mesh 就会拿到本地实现：page 只在本进程可见，归属其他进程的

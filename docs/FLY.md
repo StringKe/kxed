@@ -189,6 +189,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 列表行、详情页与编辑页的内置删除都用 SDUI `Popconfirm` 贴着触发按钮确认，确认按钮才带 `$resource.delete` 调用，打开后焦点落在取消上。批量动作和自定义动作沿用各自声明的 Modal。
 
+<!-- 不编译：ResourceContract 实现里的一个方法 -->
 ```rust,ignore
 fn actions() -> Vec<ResourceAction> {
     let title = TextInput::make("title").rule(Rule::required()).trim().live();

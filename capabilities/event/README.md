@@ -56,6 +56,7 @@ async fn count_audit(ctx: &AppCtx, _event: AuditEvent) {
         counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
+# fn main() {}
 ```
 
 发布从 `AppCtx` 发起：`ctx.emit(event)`（`AppCtxEvents`），返回 `Result<(), Reject>`；`AppState` 里没有 `EventService`、启动屏障之前或 drain 之后返回 `Reject::Closed`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。

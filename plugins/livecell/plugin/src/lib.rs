@@ -148,14 +148,9 @@ impl Plugin for LivecellPlugin {
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
         let forward = section.forward().enabled;
-        if forward.resolve(mesh.cluster_configured()) && !mesh.accepts_public_connections() {
-            // Pinned 放置下任何节点都可能成为 owner：接不了公开连接的进程铸造的
-            // token 对全集群永远 Gone，形成静默分区，必须 fail-closed。
-            return Err(
-                "Livecell forward requires PUBLIC_CONNECTIONS: enable server.public.enabled or disable livecell.forward"
-                    .into(),
-            );
-        }
+        forward
+            .forward_builds(mesh.accepts_public_connections())
+            .map_err(|error| error.to_string())?;
         // auto 可能在运行期才打开，限额按「可能开启」校验。
         validate_cross_limits(
             &section,

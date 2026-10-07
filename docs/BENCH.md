@@ -34,7 +34,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 第 3.1 至 3.9 节的 ssh 放置门槛（N=1 下限与 N=10 倍率） | UNKNOWN | 最近的多机证据是 [2026-10-02 `cb9cede9`](verification/2026-10-02-aws-cb9c.md)，早于 Fabric 加密、S16 修复与 MySQL group commit，不能证明之后的 revision；本机回环测不出扩容倍率（第 3.3 节） |
 | S16 下限 | UNKNOWN | 需要 AWS 参考环境的分机运行；`cc4cbfa9` 吞吐不低于 `bcbec996` 的 0.95 倍也只能在低负载或分机上确认，见 [ANALYSIS](../benchmark/ANALYSIS.md#s16-livecell-事件往返的回退) |
 | 本机 dispatch 在 1 vCPU 上相对 Tokio 的倍数 | UNKNOWN | 本机多核上为 0.78 至 0.82 倍，1 vCPU 测试机没有复测，见 [ANALYSIS](../benchmark/ANALYSIS.md) |
-| 本机完整 release 门禁：第 3.1 至 3.7 节、性能面、S20、S22 与全量 `kxed-saturate all` | 最近完整记录 [2026-10-04 `43b2dbe8`](verification/2026-10-04-43b2dbe8-local.md) | 之后的 `6050e0b5` 与 `29290e3b` 只跑了定向子集。`cargo xtask verify-all` 的性能项只有 perf-smoke，不刷新这些门禁；解除条件是按 bench-gate skill 在本机跑 `kxed-gates`、N=10 `kxed-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`，并写一份以该 revision 命名的记录 |
+| 本机完整 release 门禁：第 3.1 至 3.7 节、性能面、S20、S22 与全量 `kxed-saturate all` | 最近完整记录 [2026-10-04 `43b2dbe8`](verification/2026-10-04-43b2dbe8-local.md) | 之后的 `6050e0b5` 与 `29290e3b` 只跑了定向子集。`cargo xtask verify-all` 的 `bench` 阶段在约 20 分钟内刷新其中最有代表性的一组：完整 `kxed-gates`（第 3.1 至 3.3 节）、N=10 `kxed-orchestrator`（第 3.4 节）、N=1 的 S4、S6、S8、S9、S11、S13、S17、S19、S20、S24 与 3 次 `kxed-saturate L17 L49-search`，结果写进该 revision 的 verify-all 记录；第 3.5 至 3.7 节、需要测试服务的面（S12、S12b、S18、S23）、S22 与其余饱和边界不在其中。全量的解除条件是按 bench-gate skill 在本机跑 `kxed-gates`、N=10 `kxed-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`，并写一份以该 revision 命名的记录 |
 | L17 与 L49-search 的内存稳定性 | UNKNOWN | `43b2dbe8` 上各一次间歇 FAIL，之后没有复跑，见 [已知问题](KNOWN-ISSUES.md) 的 `saturate-l17-l49-memory` |
 | L14 与 S20 的 Linux RSS | UNKNOWN | 本机是 macOS，RSS 判定要在 Linux 主机或 AWS 参考环境上测；`65070a3a` 的 Linux 记录只证明那个 revision |
 | R10 多机网络分区 | UNKNOWN | docker 放置在本机可测；多机 ssh 放置需要 AWS 参考环境与 `KXED_BENCH_SSH_NETFILTER=1` |
@@ -536,7 +536,7 @@ S16 用同一机制守卫事件往返的回退，判定值同样是 N=1 kxed 各
 | 每操作进程 CPU（`cpu_us_per_op`） | 75µs | `bcbec996` 为 56.4µs，回退期间的 revision 为 86.6 至 88.1µs，`20c8bb35` 工作区 3 次 perf-smoke 为 65.0、62.4、69.1µs，中位数 65.0µs | 本机放置、macOS arm64 |
 | 每事件回执字节（`morph_bytes_per_event`） | 359 B | 全部 revision 为 326 至 327 B，上限取加 10% | 任何放置 |
 
-每操作 CPU 是测量窗口内的进程 CPU 除以完成数，S16 的客户端在同一进程，所以含客户端收发帧。主机重负载时这个值会升高：`ba54b834` 在 verify-all 的 release 阶段（1 分钟 load average 15 以上，含其他会话的编译）测得 75.09µs，同一 revision 在 load average 13 左右单独运行 3 次为 66.4、63.5、64.4µs，`20c8bb35` 同条件为 66.1、65.7、68.4µs。perf-smoke 因此在 S16 预算首次 FAIL 时只复跑 S16 一次，以复跑结果判定；回退期间的 86.6µs 一级两次都会超限。上限取实测中位数 65.0µs 与回退下沿 86.6µs 的几何中点（约 75µs），是基线的约 1.33 倍；3 次中最高的 69.1µs 离上限约 8%，`4a0a9df6` 的 71.1µs 那一级判不出来，要拦它上限就得低于 70µs，这时实测值已没有余量。数据见 [2026-10-06 记录](verification/2026-10-06-cc4cbfa9-local.md)。
+每操作 CPU 是测量窗口内的进程 CPU 除以完成数，S16 的客户端在同一进程，所以含客户端收发帧。主机重负载时这个值会升高：`ba54b834` 在 verify-all 的 release 阶段（1 分钟 load average 15 以上，含其他会话的编译）测得 75.09µs，同一 revision 在 load average 13 左右单独运行 3 次为 66.4、63.5、64.4µs，`20c8bb35` 同条件为 66.1、65.7、68.4µs。perf-smoke 因此在 S16 预算首次 FAIL 时只复跑 S16 一次，以复跑结果判定；回退期间的 86.6µs 一级两次都会超限。上限取实测中位数 65.0µs 与回退下沿 86.6µs 的几何中点（约 75µs），是基线的约 1.33 倍；3 次中最高的 69.1µs 离上限约 8%，`4a0a9df6` 的 71.1µs 那一级判不出来，要拦它上限就得低于 70µs，这时实测值已没有余量。回退区间的二分数据见 [2026-10-06 `cc4cbfa9` 记录](verification/2026-10-06-cc4cbfa9-local.md)，上述负载样本与复跑口径见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md)。
 
 S20 测进程成本，命令为 `kxed-surfaces S20`，只在本机放置下运行。kxed 模式是带 `/cost` 路由和空闲 WebSocket 路由的默认 App。同一 binary 里 S11 声明了一个持久 Task kind，所以这个 App 装配了默认 SQLite 存储的 TaskService 和它的空闲扫描。对照是单 listener 的 axum。每个被测服务都是独立子进程，客户端留在测量进程内，因此内存差只计入服务端。每个模式依次测以下各项：
 
@@ -584,43 +584,33 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 
 ### 3.10 perf-smoke
 
-`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，依次运行 3 次 `kxed-gates --single-process`、一次 `kxed-gates --channel-control 16384 32`（第 3.1 节的通道对照，只取 16KiB、窗口 32 这一组，每轮 500ms、3 轮交替），以及 N=1 下的 S1、S2、S3、S5、S7、S10、S15、S16（每面 2 s、3 次），全程约几分钟。`kxed-gates --single-process` 自带的绝对门槛（如 F2 cancel ≥ 1,000 Task/s）按 3 次中多数通过判定，与比值取中位数同一口径：`ba54b834` 的一轮里 F2 的 admit 与 cancel 同时降到常值的约 1/4（cancel 988/s，其余两次 4,505 与 5,932/s），是主机瞬时停顿，真实回退三次都会失败。S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败；首次有预算项 FAIL 时只复跑 S16 一次，以复跑的预算判定，整轮失败若还有其他面的 `SURFACE_FAIL` 则不因复跑通过；每操作 CPU 在非 macOS arm64 主机上记 UNKNOWN，不计失败，这时 S16 只守回执字节。
+`cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，依次运行 3 次 `kxed-gates --single-process`、一次 `kxed-gates --channel-control 16384 32`（第 3.1 节的通道对照，只取 16KiB、窗口 32 这一组，每轮 500ms、3 轮交替），以及 N=1 下的 S1、S2、S3、S5、S7、S10、S15、S16（每面 2 s、3 次），全程约 10 分钟。
+
+`kxed-gates` 失败时把每条失败分两类打印：吞吐与时延的数值门槛（B1、B3 下限，B4 `Busy` 时延，F1、F1d、F2、F3 吞吐下限，F2 到期时延，基线回退）打 `FAIL_RATE`；结果、计数、顺序与准入不对（B2、B4 信用、B4b、已取消的延时 Task 被执行、完成数或校验和不符、MapReduce 顺序与在途上限、framework 指标计数、存储错误、容量 sweep）打 `FAIL_CONTRACT`。冒烟只对 `FAIL_RATE` 按 3 次中多数通过判定，与比值取中位数同一口径：主机瞬时停顿只拖垮一次，稳定的吞吐回退每次都失败。`FAIL_CONTRACT` 出现一次即 FAIL，竞态类缺陷可能 3 次里只现一次，不能表决掉；非零退出却没有任何分类行（崩溃、被杀）也按合同失败处理。放宽为多数通过的样本（`ba54b834` 的一轮 F2 cancel 988/s，其余两次 4,505 与 5,932/s）与仍缺的反例见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md)。
+
+S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败；首次有预算项 FAIL 时只复跑 S16 一次，以复跑的预算判定，整轮失败若还有其他面的 `SURFACE_FAIL` 则不因复跑通过；每操作 CPU 在非 macOS arm64 主机上记 UNKNOWN，不计失败，这时 S16 只守回执字节。
 
 判定只看同一轮里的比值，机器快慢同时作用于分子与分母：
 
 | 比值 | 定义 | 上限 |
 |---|---|---:|
 | B1、B2、B3、F1 | 同进程裸 tokio 往返速率（B0 `host_round_trip`）/ kxed 对应速率，取 3 次 `kxed-gates` 的中位数 | B1 0.0437、B2 1.990、B3 0.0972、F1 0.936 |
+| F1d | 同一次运行的 F1 内存 Task 速率 / F1d 默认 SQLite 持久 Task 速率（WAL、FULL），取 3 次中位数 | 80.3 |
 | S2-16K | 裸 TCP echo / Fabric session ask 的往返速率，16KiB、窗口 32，各取 3 轮中位数 | 2.343 |
 | S1、S2、S3、S5、S7、S10、S15 | 对照实现 / kxed 的 `ratio_vs_kxed` | S1 8.449、S2 1.615、S3 1.636、S5 1.611、S7 1.659、S10 2.000、S15 4.127 |
 
-比值越大说明 kxed 越慢。上限定义在 `tools/xtask/src/perf_smoke/verdict.rs`，取本机（Mac17,6，18 vCPU）连续 3 次运行的中位数乘 1.5，S2 例外取 3 次最大值乘 1.5：S2 与 S2-16K 取引入它们时工作区（基于 `20c8bb35`）的 3 次 perf-smoke，其余取引入时 HEAD（`1d758050`）。3 次原始值：
+比值越大说明 kxed 越慢。上限定义在 `tools/xtask/src/perf_smoke/verdict.rs`，取本机（Mac17,6，18 vCPU）连续 3 次运行的中位数乘 1.5，S2 例外取 3 次最大值乘 1.5：S2 与 S2-16K 取引入它们时工作区（基于 `20c8bb35`）的 3 次 perf-smoke，F1d 取 `a7edde7c` 的 3 次（中位数 53.54），其余取引入时 HEAD（`1d758050`）。各次原始值与负载条件见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md)。B 系列单次之间相差 30% 至 39%，所以冒烟对 B 系列也取 3 次中位数再比较，与上限的取法一致。S 系列在每次运行内部已是 3 轮中位数。
 
-| 比值 | 第 1 次 | 第 2 次 | 第 3 次 |
-|---|---:|---:|---:|
-| B1 | 0.0291 | 0.0315 | 0.0239 |
-| B2 | 1.3268 | 1.4444 | 1.1822 |
-| B3 | 0.0658 | 0.0648 | 0.0474 |
-| F1 | 0.7204 | 0.6242 | 0.5712 |
-| S1 | 5.6325 | 5.3111 | 6.1228 |
-| S3 | 1.1082 | 1.0907 | 1.0875 |
-| S5 | 1.0466 | 1.0738 | 1.1662 |
-| S7 | 1.1060 | 1.1454 | 1.0484 |
-| S10 | 1.3250 | 1.3913 | 1.3334 |
-| S15 | 2.7514 | 2.8446 | 2.7218 |
-| S2-16K | 1.5621 | 1.6414 | 1.5060 |
-| S2 | 0.6509 | 1.0764 | 0.6795 |
-
-这些值是同一时段的 3 次运行，B 系列单次之间相差 30% 至 39%，所以冒烟对 B 系列也取 3 次中位数再比较，与上限的取法一致；不同负载时段的波动没有采样。S 系列在每次运行内部已是 3 轮中位数。
+F1d 的提交受 fsync 支配，按 B0 归一会把磁盘与 CPU 混在一起，所以按同一次运行的 F1 内存 Task 归一，比值只反映 SQLite 持久路径相对内存路径的额外成本，Task 核心的变化同时作用于分子与分母。已有 12 个样本的最大值是 63.2（`ba54b834` 高负载的 verify-all），上限在它之上约 27%；守卫接入后的首次 perf-smoke 中位数为 53.98；F1d 吞吐降一半时比值约 107，会被拦下，逐段 2% 的累积回退拦不住。
 
 S2 与 S2-16K 的取值与已有记录一致：
 
 - S2-16K 为 2.343（中位数 1.5621 乘 1.5）。[2026-10-06 `d841b260` 记录](verification/2026-10-06-d841b260-perf-local.md)中同一组通道对照的 Fabric / TCP 为 0.62 至 0.64，即本比值 1.56 至 1.61。Fabric 加密前约为 1.0，加密已让它升到约 1.6，这一回退登记在 [已知问题](KNOWN-ISSUES.md) 的 `fabric-noise-large-payload`；上限在它之上，拦的是再一次同量级（往返速率再降到 0.67 倍左右）或更大的回退。两种路径在同一进程里交替运行，主机负载同时作用于两边。
 - S2 为 1.615（最大值 1.0764 乘 1.5）。[2026-10-04 `43b2dbe8` 记录](verification/2026-10-04-43b2dbe8-local.md)的 N=1 裸 TCP / kxed 为 0.636，加密前的 [`629ed117`](verification/2026-10-03-629ed117-local.md) 为 0.577，64B 载荷上加密只让这个比值升了约 10%；S2 守的是 Fabric 会话层与 Reply lane 的大幅回退，不守 64B 的加密成本。64B 的单轮比值在同一时段内相差到 1.65 倍，按中位数乘 1.5（1.019）定上限时，3 次里的第 2 次 1.0764 已经超过，单次 perf-smoke 约每 3 次误报 1 次；所以 S2 取 3 次最大值乘 1.5，只拦往返速率再降到约 0.67 倍以下的大幅回退。
 
-任一比值超过上限、任一项没有测到、任一次 `kxed-gates --single-process` 没有打印 `GATES PASS`、通道对照非零退出或 `kxed-surfaces` 没有打印 `SURFACES PASS` 时输出 `PERF_SMOKE FAIL` 并以非零退出，否则输出 `PERF_SMOKE PASS`。冒烟会清除 `KXED_BENCH_BASELINE`、`KXED_BENCH_RECORD` 与 `KXED_BENCH_BASELINE_TOLERANCE`，不读写历史记录。
+任一比值超过上限、任一项没有测到、任一次 `kxed-gates --single-process` 出现 `FAIL_CONTRACT` 或没有分类的失败、3 次中至少 2 次出现 `FAIL_RATE`、通道对照非零退出或 `kxed-surfaces` 没有打印 `SURFACES PASS` 时输出 `PERF_SMOKE FAIL` 并以非零退出，错误信息逐项列出未通过的原因；否则输出 `PERF_SMOKE PASS`。每个比值的实测与上限、S16 每项预算的中位数与上限、每次 `kxed-gates` 的结局都由 `cargo xtask verify-all` 写进记录的「perf-smoke 明细」，通过时也写，跨 revision 可以对照趋势。冒烟会清除 `KXED_BENCH_BASELINE`、`KXED_BENCH_RECORD` 与 `KXED_BENCH_BASELINE_TOLERANCE`，不读写历史记录。
 
-perf-smoke 只发现较大的回退，宽松上限放过 30% 至 50% 以内的变化；SQL 持久 Task 的提交路径不在冒烟内，MySQL group commit 的 N=1 吞吐见 [已知问题](KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`，由第 3.6 节的门禁覆盖。绝对吞吐与多进程扩容仍以第 3.1 至 3.9 节的门禁与 AWS 参考环境为准。
+perf-smoke 只发现较大的回退，宽松上限放过 30% 至 50% 以内的变化。上限以 Fabric 加密之后的状态为基线，拦的是在此之上的再一次回退，不是回到加密前的水平。冒烟内只有默认 SQLite 的持久 Task（F1d）；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的提交路径不在冒烟内，MySQL group commit 的 N=1 吞吐见 [已知问题](KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`，由第 3.6 节的门禁覆盖。S4、S6、S8、S9、S11、S13、S17、S19、S20、S24 不在冒烟内，由 `verify-all` 的 `bench` 阶段在本机放置下运行（第 1.1 节），判定第 3.9 节里本机可判的部分：正确性、过载与恢复、S20 与 S24 的预算；N=1 下限按 AWS 参考环境校准，本机记 UNKNOWN；S12、S12b、S18、S23 需要测试服务，只在完整门禁里运行。绝对吞吐与多进程扩容仍以第 3.1 至 3.9 节的门禁与 AWS 参考环境为准。
 
 ## 4. 功能门禁
 
@@ -647,8 +637,8 @@ perf-smoke 只发现较大的回退，宽松上限放过 30% 至 50% 以内的�
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
 | Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504 与离线 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
-| 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5 | `cargo xtask slow-disk` |
-| 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b | `cargo xtask disk-full` |
+| 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask slow-disk` |
+| 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask disk-full` |
 | 数据源断连与恢复 | external 模式的 full-backend 在 PostgreSQL、MySQL、TiDB、Redis、Valkey 五个格子与 N=1、N=3 下经历数据源 stop、pause 与黑洞（黑洞需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`）：请求在 12s 内以 503 失败（确认未知时提交为带 TaskId 的 504），`/readyz` 在推导上限内转 503，进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，504 按原键重提只落一个 Task，session 计数不丢不重，判据见第 3.5 节 C4 | `cargo xtask db-outage` |
 | Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
@@ -717,7 +707,7 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 
 AWS 参考环境上的 ssh 授权、NFS 共享目录、binary 分发与摘要核对、PID 起点、数据库启停、ENA 采集与清理由 [benchmark/aws](../benchmark/aws/README.md) 的脚本完成，该文档列出每个子命令对应的门禁。
 
-各 binary 失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
+各 binary 失败时以非零退出码结束并输出 `FAIL` 诊断行；`kxed-gates` 的诊断行在 stdout，按第 3.10 节分为 `FAIL_RATE` 与 `FAIL_CONTRACT`。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
 
 将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
 

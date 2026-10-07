@@ -721,6 +721,91 @@ async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
+## emit-durable-in
+
+引入提交：Unreleased
+
+`AppCtxDurableEvents::emit_durable_in` 的参数从任意 `sea_orm::ConnectionTrait` 收窄为 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。不需要与业务写同提交时改用 `emit_durable`。事务内某个订阅者接纳失败时，错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`：调用方回滚事务后，已接纳的记录一起撤销。
+
+```bash
+rg -n 'emit_durable_in\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+ctx.emit_durable_in(&connection, Audited { n: 1 }).await?;
+```
+
+改后：
+
+```rust
+let transaction = connection.begin().await?;
+ctx.emit_durable_in(&transaction, Audited { n: 1 }).await?;
+transaction.commit().await?;
+```
+
+## templates-rendered
+
+引入提交：Unreleased
+
+`AppCtxTemplates::render_template` 与 `Templates::render` 的返回值从 `Html<String>` 改为 `Rendered`。`Rendered` 实现 `IntoResponse`，直接从 handler 返回的写法不用改；声明了 `Result<Html<String>, AppErr>` 返回类型或读 `.0` 取文本的代码编译失败。
+
+转义与响应类型按模板名判定，判定前先去掉 `.j2`、`.jinja`、`.jinja2` 后缀：`.html` 与 `.htm` 按 HTML 转义并返回 `text/html`，`.xml` 按 HTML 转义并返回 `application/xml`，其余不转义并返回 `text/plain`。以前只有 `.html` 与 `.xml` 转义，且全部返回 `text/html`；`.htm` 与 `page.html.j2` 这类模板现在会转义变量，非 HTML 模板的 `Content-Type` 也随之变化。
+
+```bash
+rg -n 'render_template|Html<String>' -g '*.rs'
+```
+
+改前：
+
+```rust
+async fn home(ctx: AppCtx) -> Result<Html<String>, AppErr> {
+    ctx.render_template("home.html", json!({ "user": "ada" }))
+}
+let text = ctx.render_template("mail.txt", context)?.0;
+```
+
+改后：
+
+```rust
+async fn home(ctx: AppCtx) -> Result<Rendered, AppErr> {
+    ctx.render_template("home.html", json!({ "user": "ada" }))
+}
+let text = ctx.render_template("mail.txt", context)?.into_body();
+```
+
+## resident-call-future
+
+引入提交：Unreleased
+
+`ResidentRef::call`、`call_until` 与 `notify` 改为普通方法，返回 `ResidentCallFuture`、`ResidentNotifyFuture`，`.await` 之后才发出调用；消息是否登记只在 `.await` 处检查，漏写 `#[handles]` 时报一条 `` `{R}` does not handle `{M}` ``。用 `#[resident]` 加 `#[handles]` 的代码不用改。手写 `impl Resident` 的 `type Call`、`type Reply` 要满足 `Send + Sync`，不能含 `Cell`、`RefCell`；把 `call(..)` 的返回值写成具体 future 类型的地方改为 `ResidentCallFuture<'_, R, M>`。
+
+```bash
+rg -n 'type (Call|Reply) =' -g '*.rs'
+rg -n 'impl Resident for' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl Resident for Room {
+    type Call = RoomCall;
+    type Reply = RoomReply;
+    // RoomCall 含 Cell<u32>
+}
+```
+
+改后：
+
+```rust
+impl Resident for Room {
+    type Call = RoomCall;
+    type Reply = RoomReply;
+    // RoomCall 改用 u32 或 AtomicU32
+}
+```
+
 ## fabric-wire
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）
@@ -820,7 +905,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、Unreleased
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -828,14 +913,20 @@ backend_timeout = "500ms"
 |---|---|
 | 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin` 或 `App::plugins` 都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
 | 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search` 或 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
-| `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace，含配了 section 却没注册对应 plugin 的 | 改正拼错的键；注册对应 plugin 或删掉这段配置；应用自己的 section 用 `kxed::config_section!` 登记 |
+| `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `kxed::config_section!` 登记 |
+| 配了 section 却没注册读取它的 plugin（报错为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`） | 注册这个 plugin，预检分支用 `App::declare_plugin::<P>()` 声明；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
+| `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
+| `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
+| 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
 
 `start` 的 section 认领随之改为同一规则：只认领框架加载期读取的、应用在 `run()` 之前读过的，以及没有 owner 或 owner 已注册的已登记 section，并在任何 plugin 启动之前检查未认领。配了 `security`、`session` 等 section 却没注册 `SecurityPlugin`、`SessionPlugin` 时，即使别的 plugin 启动时顺带读过这段配置，`config.strict` 下启动也失败；用 `kxed::config_section!` 登记的应用 section 即使 `main` 没读也会在启动时校验并认领。第三方 plugin 的 section 要用 `config_section!(T, plugins = [MyPlugin])` 登记，只在 start 里读取已不算认领；有进程内实现的第三方 plugin 实现 `Plugin::process_local_surfaces`，start 里用 `ProcessTopology::check_process_local` 判定。
 
-在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支的 `App` 要带上与正式 `App` 相同的、不连外部服务的部分：全部 plugin 与 `http_bind`、`ws_bind`、`management_bind` 等覆盖，否则 section 归属、进程内数据面与公网暴露判定看不到它们，预检会与 start 结论不同。
+在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 等覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，正式启动再 `plugin` 注册实例。声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，它的进程内实现面由 `start` 判定。
+
+`ConfigError::UnclaimedNamespaces` 多了 `unregistered_owners` 字段，列出有登记 schema、只是 owner plugin 没注册的 namespace；不带 `..` 解构这个变体的代码要补上 `..`。
 
 ```bash
-rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for' -g '*.rs'
+rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for|UnclaimedNamespaces \{' -g '*.rs'
 ```
 
 改前：
@@ -850,13 +941,22 @@ let database = db::open(&*runtime.repository().section::<DatabaseConfig>()?).awa
 ```rust
 kxed::config_section!(AppConfig);
 
+fn app(runtime: RuntimeConfig) -> App {
+    App::new()
+        .runtime_config(runtime)
+        .plugin(SecurityPlugin::new())
+        .declare_plugin::<SessionPlugin>()
+}
+
 let runtime = RuntimeConfig::load()?;
 let database_config = runtime.repository().section::<DatabaseConfig>()?;
 if kxed::config_check_requested() {
-    // 与正式 App 相同的 plugin 与 bind 覆盖
-    return App::new().runtime_config(runtime).plugin(SecurityPlugin::new()).run().await;
+    return app(runtime).run().await;
 }
 let database = db::open(&database_config).await?;
+SqlSessionStore::migrate(&database).await?;
+let sessions = SqlSessionStore::new(database).await?;
+app(runtime).plugin(SessionPlugin::sql(sessions)).run().await
 ```
 
 ## logging
@@ -898,6 +998,7 @@ async fn main() -> kxed::Result<()> {
 
 ```bash
 rg -n 'Html::trusted|\.as_str\(\)' -g '*.rs'
+rg -n 'Html::trusted' -g '*.md'
 ```
 
 改前：

@@ -10,7 +10,7 @@
 
 ## 通道对照
 
-同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。
+同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。表中数据按 `ef4629c9` 实测（2026-09-27），早于 Fabric 的 Noise 加密（`c37450f1`，2026-10-04），不含加密成本。加密后 1 vCPU 上的同一对照没有复测，比例为 UNKNOWN；本机多核上加密后 16 KiB 的 Fabric / TCP 降到 0.62 至 0.64（窗口 32），见 [2026-10-06 `d841b260` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)，容量规划不使用下表的 16 KiB 行。
 
 | 载荷 / 在途 | 实例数 | 裸 TCP，往返/s | Fabric，往返/s | Fabric / TCP | 裸 TCP / Fabric p50，us | 裸 TCP / Fabric p99，us | Fabric Busy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -63,7 +63,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 |---|---|---|
 | HTTP 单实例 QPS | Axum 的约 80%；加 JWT 认证与授权后约 56% | 请求准入 semaphore、request id 与 `RequestContext`、handler 期限、panic 边界、按路由的耗时直方图，以及认证时对服务端记录的复查 |
 | 空闲 RSS | Axum 的约 2.6 倍，绝对值多约 12 MiB | Fabric membership 与 mesh、Task 存储连接池与调度器、Presence、Event 与 Resident 的预分配表、Prometheus recorder |
-| Fabric 单在途往返吞吐 | 裸 TCP 的 0.531 倍（64 B） | framing、信用、Noise record 加密、mailbox 与 handler 调度，见上文「通道对照」 |
+| Fabric 单在途往返吞吐 | 加密前 1 vCPU 上为裸 TCP 的 0.531 倍（64 B，`ef4629c9`）；加密后 1 vCPU 上的比例 UNKNOWN | framing、信用、mailbox 与 handler 调度；加密后另加 Noise record 加密，64 B 上影响小，16 KiB 上见上文「通道对照」 |
 
 这些成本换来的是有界准入、可观测性、停机合同和多进程能力，每一项都对应 SPEC 里的一条合同；去掉其中任何一项都要同时放弃对应的保证。它们是每个请求或每个进程的固定成本，不随实例数放大，HTTP 在分机放置下 N=10 仍接近 10 倍。需要更高单实例吞吐的路由用 `App::axum_router` 挂入时同样经过准入层；固定成本的进一步下降按热点逐项做，前提是不削弱上述合同。
 
@@ -352,7 +352,7 @@ perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测�
 
 `cb9cede9` 的 PostgreSQL Normal N=10 比 `cde83589` 低约 15%。在加了 pg_stat_statements 与 150us netem 的专用 PostgreSQL 上与 `cde83589` 交替运行，按每 Task 的语句次数与 `xact_commit` 定位：Normal N=1 每 Task 的提交由 8.0 升到 15，其中 7.7 至 7.8 个是回池探测 `SELECT now() = statement_timestamp()`。探测之后 sqlx 还按原样 ping 一次，PostgreSQL 连接池又在每次取出前 ping 一次，每次借用连接在语句之外多付 3 个往返，原先是 2 个；回退前的 binary 能跑完 N=1 各段，回退后的 binary 5 次中 4 次在首批接纳上因拿不到连接而失败。修复保留探测，探测通过后不再 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活；Normal N=1 由 35.3 升到 56.7 至 67.5 Task/s，两项只带一项时为 44.6 至 47.1。探测仍是每次交还一个只读隐式事务，不写 WAL。
 
-MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘的专用 MySQL 上，N=1 每 Task 的 redo fsync 为改动前的 0.54 至 0.62 倍，`Com_commit` 为 0.68 倍，没有死锁；Normal N=1 吞吐为 0.65 至 0.76 倍。默认 4 条连接时只有 2 条批次通道，批内语句依次执行，而改动前的写入分散在 4 条连接上，MySQL 自身也会合并并发事务的 fsync；本机提交 fsync 不是 N=1 的限制。两组 binary 的 N=4、N=10 在本机都在首批接纳上失败，扩容效果为 UNKNOWN，解除条件是在不与其他负载共用的 MySQL 上复测 `KXED_TASK_BENCH_NODES=1,4,10`。数据见 [2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md)。
+MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘的专用 MySQL 上，N=1 每 Task 的 redo fsync 为改动前的 0.54 至 0.62 倍，`Com_commit` 为 0.68 倍，没有死锁；Normal N=1 吞吐为 0.65 至 0.76 倍。默认 4 条连接时只有 2 条批次通道，批内语句依次执行，而改动前的写入分散在 4 条连接上，MySQL 自身也会合并并发事务的 fsync；本机提交 fsync 不是 N=1 的限制。[`d841b260` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)中两组 binary 的 N=4、N=10 在本机都在首批接纳上失败；随后的 [`29290e3b` 记录](../docs/verification/2026-10-06-29290e3b-local.md#第-36-节kxed-task-orchestrator-mysql)在 group commit 下第一次跑完 N=1、4、10，Normal N=10 为 N=1 的 4.82 倍，admission p95 都低于 1s 期限，但用的是与其他负载共用的测试实例、只跑了一次，本机倍率不判阈值。扩容效果仍为 UNKNOWN，解除条件是在不与其他负载共用的 MySQL 上复测 `KXED_TASK_BENCH_NODES=1,4,10`。
 
 ## SQL 领取
 

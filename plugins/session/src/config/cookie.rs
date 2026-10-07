@@ -1,7 +1,10 @@
 use super::section_error;
-use kxed_core::{ConfigError, SecretString};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
-use tower_sessions::cookie::SameSite;
+use tower_sessions::cookie::{Key, SameSite};
+use zeroize::Zeroizing;
 
 const MAX_COOKIE_NAME_BYTES: usize = 128;
 const MAX_COOKIE_PATH_BYTES: usize = 1_024;
@@ -57,7 +60,6 @@ impl SessionCookieConfig {
         match &self.protection {
             CookieProtection::Plaintext => Ok(()),
             CookieProtection::Signed { key_base64 } | CookieProtection::Private { key_base64 } => {
-                use kxed_core::ExposeSecret;
                 let value = key_base64.expose_secret();
                 if value.is_empty()
                     || value.len() > MAX_COOKIE_KEY_BASE64_BYTES
@@ -67,7 +69,7 @@ impl SessionCookieConfig {
                         "cookie protection key is empty, exceeds 4096 bytes, or contains whitespace",
                     ))
                 } else {
-                    Ok(())
+                    decode_key(key_base64).map(drop)
                 }
             }
         }
@@ -88,6 +90,19 @@ impl SessionCookieConfig {
         }
         Ok(())
     }
+}
+
+/// section 校验与安装 cookie layer 共用：密钥不合格时预检与启动给出同一条错误。
+pub(crate) fn decode_key(secret: &SecretString) -> Result<Key, ConfigError> {
+    let bytes = STANDARD
+        .decode(secret.expose_secret())
+        .map(Zeroizing::new)
+        .map_err(|_| key_error())?;
+    Key::try_from(bytes.as_slice()).map_err(|_| key_error())
+}
+
+fn key_error() -> ConfigError {
+    section_error("session cookie protection key must be valid base64 for at least 64 bytes")
 }
 
 impl SameSiteConfig {

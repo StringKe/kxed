@@ -51,6 +51,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
+| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白，解码后至少 64 字节，否则 section 校验失败，预检同样以 78 退出；用 `openssl rand -base64 64 \| tr -d '\n'` 生成 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |

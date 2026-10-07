@@ -196,7 +196,7 @@ pub mod session {
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates {
     pub use kxed_plugin_templates::{
-        minijinja, AppCtxTemplates, Templates, TemplatesCapability, TemplatesConfig,
+        minijinja, AppCtxTemplates, Rendered, Templates, TemplatesCapability, TemplatesConfig,
         TemplatesPlugin,
     };
 }

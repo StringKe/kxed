@@ -3,6 +3,7 @@ use crate::assembly::{DefaultAssembly, TransportPlugin};
 use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
 use std::fmt;
 
+mod plugin_checks;
 mod process_local;
 
 /// 设为 `1` 时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
@@ -106,8 +107,9 @@ impl fmt::Display for ConfigReport {
 }
 
 impl App {
-    /// 加载并校验配置：framework section 与本 App 认领的已登记 section，以及与 `start` 同一判定的 App 登记错误、
-    /// 路由与监听登记、公网暴露、进程内数据面的集群判定和未认领 namespace；不启动 plugin，配置来源与 `start` 相同。
+    /// 加载并校验配置：framework section 与本 App 注册或 `declare_plugin` 声明的 plugin 认领的 section，以及与 `start`
+    /// 同一判定的 App 登记与 setter 覆盖值、路由与监听登记、公网暴露、Livecell 转发、进程内数据面和未认领 namespace。
+    /// 不启动 plugin，配置来源与 `start` 相同；只声明的 plugin 没有实例，它的进程内实现面留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),
@@ -146,7 +148,8 @@ impl App {
         if let Err(error) = kxed_fabric::allowed_process_local(repository) {
             report.errors.push(error.to_string());
         }
-        let registered = DefaultAssembly::registered_ids(&self.plugins);
+        let mut registered = DefaultAssembly::registered_ids(&self.plugins);
+        registered.extend(self.declared_plugins.iter().copied());
         // `config` section 的错误由 claim_sections 列出，此时按默认的 strict 判定。
         let strict = super::config_report::strict(repository).unwrap_or(true);
         report.errors.extend(super::config_report::claim_sections(
@@ -154,10 +157,10 @@ impl App {
             &registered,
         ));
         report.unclaimed = repository.unclaimed_namespaces();
-        if let Err(error) = super::config_report::check_unclaimed(repository, strict) {
+        if let Err(error) = super::config_report::check_unclaimed(repository, &registered, strict) {
             report.errors.push(error.to_string());
         }
-        let parts = runtime.clone().into_parts();
+        let mut parts = runtime.clone().into_parts();
         let assembly = [
             DefaultAssembly::validate(self),
             TransportPlugin::check_configured_registrations(self, &parts),
@@ -169,6 +172,14 @@ impl App {
                 .filter_map(Result::err)
                 .map(|error| error.to_string()),
         );
+        if let Err(error) = self.apply_overrides(&mut parts.task, &mut parts.server.limits) {
+            report.errors.push(error.to_string());
+        }
+        report.errors.extend(plugin_checks::errors(
+            repository,
+            &registered,
+            parts.fabric.capabilities,
+        ));
         for error in self.process_local_errors(parts, registered) {
             if !report.errors.contains(&error) {
                 report.errors.push(error);

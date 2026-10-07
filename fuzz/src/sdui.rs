@@ -1,13 +1,14 @@
-//! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本，以及表格游标分页回传的 cursor token。
+//! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本、富文本 HTML，以及表格游标分页回传的 cursor token。
 
+use crate::markup::{check_markup, Whitelist};
 use kxed_livecell_sdui::{
-    markdown_to_html, MemoryRecords, RecordError, RecordPage, RecordSource, SortDirection,
-    TableGroup, TableQuery, TableSort,
+    markdown_to_html, sanitize_html, MemoryRecords, RecordError, RecordPage, RecordSource,
+    SortDirection, TableGroup, TableQuery, TableSort,
 };
 use serde_json::json;
 use std::task::{Context, Poll, Waker};
 
-const TAGS: &[&str] = &[
+const MARKDOWN_TAGS: &[&str] = &[
     "a",
     "blockquote",
     "br",
@@ -43,10 +44,36 @@ const TAGS: &[&str] = &[
     "tr",
     "ul",
 ];
-const ATTRIBUTES: &[&str] = &[
-    "alt", "checked", "class", "disabled", "href", "id", "src", "start", "style", "title", "type",
-];
-const SCHEMES: &[&str] = &["http", "https", "mailto"];
+const MARKDOWN: Whitelist = Whitelist {
+    tags: MARKDOWN_TAGS,
+    attributes: &[
+        "alt", "checked", "class", "disabled", "href", "id", "src", "start", "style", "title",
+        "type",
+    ],
+    fixed: &[],
+    relative_urls: true,
+};
+
+/// 与 `sanitize_html` 的策略一致：Trix 产出的 12 个标签，`a` 只有绝对地址的 `href` 与固定的 `rel`。
+const RICH_TEXT: Whitelist = Whitelist {
+    tags: &[
+        "a",
+        "blockquote",
+        "br",
+        "del",
+        "div",
+        "em",
+        "h1",
+        "li",
+        "ol",
+        "pre",
+        "strong",
+        "ul",
+    ],
+    attributes: &["href"],
+    fixed: &[("rel", "noopener noreferrer nofollow")],
+    relative_urls: false,
+};
 
 /// 渲染结果只能含 writer 自己的标签与属性，链接与图片地址按浏览器的解析方式不能落到 http、https、mailto 以外的 scheme。
 pub fn sdui_markdown(data: &[u8]) -> bool {
@@ -54,104 +81,19 @@ pub fn sdui_markdown(data: &[u8]) -> bool {
         return false;
     };
     let html = markdown_to_html(source);
-    let mut rest = html.as_str();
-    while let Some(open) = rest.find('<') {
-        rest = check_tag(&rest[open + 1..], &html);
-    }
+    check_markup(&html, &MARKDOWN);
     !html.is_empty()
 }
 
-/// 文本里的 `<` 都由 writer 转义，未转义的 `<` 一定开启 writer 写出的标签。
-fn check_tag<'a>(tag: &'a str, html: &str) -> &'a str {
-    let tag = tag.strip_prefix('/').unwrap_or(tag);
-    let name_end = tag
-        .find(|character: char| !character.is_ascii_alphanumeric())
-        .unwrap_or(tag.len());
-    assert!(TAGS.contains(&&tag[..name_end]), "unexpected tag in {html}");
-    let mut rest = &tag[name_end..];
-    loop {
-        rest = rest.trim_start_matches([' ', '/']);
-        if let Some(after) = rest.strip_prefix('>') {
-            return after;
-        }
-        let (name, quoted) = rest
-            .split_once("=\"")
-            .unwrap_or_else(|| panic!("malformed attribute in {html}"));
-        assert!(
-            ATTRIBUTES.contains(&name),
-            "unexpected attribute {name:?} in {html}"
-        );
-        let (value, after) = quoted
-            .split_once('"')
-            .unwrap_or_else(|| panic!("unterminated attribute in {html}"));
-        if name == "href" || name == "src" {
-            assert!(navigable(value), "unsafe {name}=\"{value}\" in {html}");
-        }
-        rest = after;
-    }
-}
-
-/// 浏览器先解属性里的实体，再去掉首尾 C0 与空格及其中的 tab 和换行；冒号前全是 scheme 字符且以字母开头时才算 scheme。
-fn navigable(value: &str) -> bool {
-    let decoded = decode_entities(value);
-    let url: String = decoded
-        .trim_matches(|character: char| character <= ' ')
-        .chars()
-        .filter(|character| !matches!(character, '\t' | '\n' | '\r'))
-        .collect();
-    let scheme_end = url.find(|character: char| {
-        !(character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.'))
-    });
-    match scheme_end {
-        Some(end)
-            if end > 0
-                && url[end..].starts_with(':')
-                && url.starts_with(|character: char| character.is_ascii_alphabetic()) =>
-        {
-            SCHEMES.contains(&url[..end].to_ascii_lowercase().as_str())
-        }
-        _ => true,
-    }
-}
-
-fn decode_entities(value: &str) -> String {
-    let mut decoded = String::with_capacity(value.len());
-    let mut rest = value;
-    while let Some(amp) = rest.find('&') {
-        decoded.push_str(&rest[..amp]);
-        rest = &rest[amp..];
-        match rest
-            .find(';')
-            .and_then(|end| entity(&rest[1..end]).map(|character| (character, end)))
-        {
-            Some((character, end)) => {
-                decoded.push(character);
-                rest = &rest[end + 1..];
-            }
-            None => {
-                decoded.push('&');
-                rest = &rest[1..];
-            }
-        }
-    }
-    decoded.push_str(rest);
-    decoded
-}
-
-fn entity(name: &str) -> Option<char> {
-    match name {
-        "amp" => Some('&'),
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        _ => name
-            .strip_prefix("#x")
-            .or_else(|| name.strip_prefix("#X"))
-            .map(|hex| u32::from_str_radix(hex, 16))
-            .or_else(|| name.strip_prefix('#').map(str::parse::<u32>))?
-            .ok()
-            .and_then(char::from_u32),
-    }
+/// 清洗结果只含富文本白名单；浏览器重新解析可能改变树形，所以再清洗一次的结果同样要落在白名单内。
+pub fn sdui_rich_text(data: &[u8]) -> bool {
+    let Ok(source) = std::str::from_utf8(data) else {
+        return false;
+    };
+    let cleaned = sanitize_html(source);
+    check_markup(&cleaned, &RICH_TEXT);
+    check_markup(&sanitize_html(&cleaned), &RICH_TEXT);
+    !cleaned.is_empty()
 }
 
 fn records() -> MemoryRecords {
@@ -227,6 +169,14 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "[x](javascript:alert(1)) <script>alert(1)</script> ![i](data:image/png,x)",
     ] {
         seeds.push(("sdui_markdown", text.as_bytes().to_vec()));
+    }
+    for html in [
+        "<div><strong>a</strong><em>b</em><del>c</del><br></div><h1>t</h1><blockquote>q</blockquote><pre>p</pre><ul><li>1</li></ul><ol><li>2</li></ol>",
+        "<a href=\"https://e.test/x\" target=\"_blank\">go</a><a href=\"mailto:a@e.test\">m</a><a href=\"/relative\">r</a>",
+        "<script>alert(1)</script><img src=x onerror=alert(2)><a href=\"java&#x09;script:alert(3)\">x</a><div class=\"c\" onclick=\"alert(4)\">y</div><!-- c -->",
+        "<a href=\"https://a\"><table><a href=\"https://b\">nested</a></table></a><svg><a href=\"javascript:1\">s</a></svg>",
+    ] {
+        seeds.push(("sdui_rich_text", html.as_bytes().to_vec()));
     }
     for shape in [0b0_0110, 0b1_0011, 0b0_0000] {
         let first = load(shape, None).expect("the first page loads");

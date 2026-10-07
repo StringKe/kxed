@@ -1,4 +1,4 @@
-use super::emit::{idempotency_key, next_event_id, submit_each, EmitDurableError};
+use super::emit::{idempotency_key, next_event_id, submit_each, submit_together, EmitDurableError};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
 use kxed_task::NormalTask;
 
@@ -115,6 +115,39 @@ async fn a_failure_before_any_admission_keeps_the_submit_class() {
     .await
     .expect("every subscriber is admitted");
     assert_eq!(admitted, 2);
+}
+
+/// 事务内的接纳随回滚撤销，后面失败时不报 `PartiallyAdmitted`，保留可重发的分类。
+#[tokio::test]
+async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
+    use crate::{CallFailure, FailureClass, TaskSubmitError};
+
+    let mut calls = 0;
+    let error = submit_together(two_subscribers(), |_, _| {
+        calls += 1;
+        std::future::ready(match calls {
+            1 => Ok(()),
+            _ => Err(TaskSubmitError::Closed),
+        })
+    })
+    .await
+    .expect_err("the second subscriber is not admitted");
+    assert_eq!(calls, 2);
+    assert!(matches!(
+        error,
+        EmitDurableError::Submit(TaskSubmitError::Closed)
+    ));
+    assert_eq!(error.class(), FailureClass::NotExecuted);
+
+    let unsupported = submit_together(two_subscribers(), |_, _| {
+        std::future::ready(Err::<(), _>(TaskSubmitError::TransactionUnsupported))
+    })
+    .await
+    .expect_err("the store cannot join the transaction");
+    assert!(matches!(
+        unsupported,
+        EmitDurableError::TransactionUnsupported
+    ));
 }
 
 #[test]

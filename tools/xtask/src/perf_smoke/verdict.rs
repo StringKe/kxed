@@ -1,15 +1,17 @@
 //! 同一轮里 kxed 与对照实现的比值：机器快慢同时作用于两边，比值比绝对吞吐稳定，能在任何开发机上判回退。
 //! 比值方向统一为「对照 / kxed」，越大说明 kxed 越慢；不超过上限（含等于）为 PASS。
 
+use super::report::Check;
 use serde_json::Value;
 
 /// 上限取 HEAD 在本机连续 3 次运行的中位数乘 1.5；S2 单轮波动达 1.65 倍，取 3 次最大值乘 1.5。
-/// 原始值与取值依据见 `docs/BENCH.md` 第 3.10 节。
+/// 取值依据见 `docs/BENCH.md` 第 3.10 节，原始值见其中链接的校准记录。
 pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("B1", 0.0437),
     ("B2", 1.990),
     ("B3", 0.0972),
     ("F1", 0.936),
+    ("F1d", 80.3),
     ("S2-16K", 2.343),
     ("S1", 8.449),
     ("S2", 1.615),
@@ -28,36 +30,48 @@ pub(crate) struct Ratio {
 }
 
 /// `B0 host_round_trip` 是同一进程里裸 tokio 的往返速率；B1 至 B3 与 F1 内存 Task 速率都按它归一。
+/// F1d 受提交 fsync 支配，按同轮 F1 内存 Task 归一，比值只反映 SQLite 持久路径相对内存路径的成本。
 pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
     let mut host = None;
+    let mut memory = None;
+    let mut durable = None;
     let mut rates = Vec::new();
     for line in stdout.lines() {
         let mut words = line.split_whitespace();
+        let rate_word = || {
+            line.split_whitespace()
+                .find_map(|word| word.strip_prefix("rate="))
+        };
         match (words.next(), words.next()) {
             (Some("B0"), Some(value)) => host = rate(value.strip_prefix("host_round_trip=")),
             (Some(name @ ("B1" | "B2" | "B3")), Some(value)) => {
                 rates.extend(rate(Some(value)).map(|value| (name.to_owned(), value)))
             }
-            (Some("F1"), _) => {
-                let value = line
-                    .split_whitespace()
-                    .find_map(|word| word.strip_prefix("rate="));
-                rates.extend(rate(value).map(|value| ("F1".to_owned(), value)));
-            }
+            (Some("F1"), _) => memory = rate(rate_word()),
+            (Some("F1d"), _) => durable = rate(rate_word()),
             _ => {}
         }
     }
     let Some(host) = host else {
         return Vec::new();
     };
-    rates
+    rates.extend(memory.map(|value| ("F1".to_owned(), value)));
+    let mut ratios: Vec<Ratio> = rates
         .into_iter()
         .map(|(name, value)| Ratio {
             basis: format!("B0 host round trip / {name}"),
             name,
             value: host / value,
         })
-        .collect()
+        .collect();
+    if let (Some(memory), Some(durable)) = (memory, durable) {
+        ratios.push(Ratio {
+            name: "F1d".to_owned(),
+            value: memory / durable,
+            basis: "F1 memory Task / F1d SQLite Task".to_owned(),
+        });
+    }
+    ratios
 }
 
 fn rate(value: Option<&str>) -> Option<f64> {
@@ -174,7 +188,7 @@ pub(crate) fn budgets(stdout: &str, surfaces: &[&str]) -> Vec<String> {
     failures
 }
 
-/// 与中位数同一口径：主机瞬时停顿只拖垮一次，真实回退每次都失败。
+/// 只用于 `FAIL_RATE`：主机瞬时停顿只拖垮一次，稳定的吞吐回退每次都失败；竞态类合同缺陷不能这样表决。
 pub(crate) fn majority_passed(failed_runs: usize, runs: usize) -> bool {
     failed_runs * 2 < runs
 }
@@ -194,29 +208,22 @@ pub(crate) fn only_budget_failures(stdout: &str, surfaces: &[&str]) -> bool {
 }
 
 /// 每个上限都要有对应的测量；缺测量或不是有限数都判 FAIL，不能因为没测到而通过。
-pub(crate) fn judge(ratios: &[Ratio], ceilings: &[(&str, f64)]) -> (bool, Vec<String>) {
-    let mut passed = true;
-    let mut lines = Vec::new();
-    for (name, ceiling) in ceilings {
-        match ratios.iter().find(|ratio| ratio.name == *name) {
-            Some(ratio) if ratio.value.is_finite() && ratio.value <= *ceiling => {
-                lines.push(format!(
-                    "PASS {name} {} = {:.4} <= {ceiling}",
-                    ratio.basis, ratio.value
-                ))
+pub(crate) fn judge(ratios: &[Ratio], ceilings: &[(&str, f64)]) -> Vec<Check> {
+    ceilings
+        .iter()
+        .map(|(name, ceiling)| {
+            let ratio = ratios.iter().find(|ratio| ratio.name == *name);
+            let within =
+                ratio.is_some_and(|ratio| ratio.value.is_finite() && ratio.value <= *ceiling);
+            Check {
+                verdict: if within { "PASS" } else { "FAIL" },
+                name: (*name).to_owned(),
+                measured: ratio.map_or("not measured".to_owned(), |ratio| {
+                    format!("{:.4}", ratio.value)
+                }),
+                limit: ceiling.to_string(),
+                basis: ratio.map_or_else(String::new, |ratio| ratio.basis.clone()),
             }
-            Some(ratio) => {
-                passed = false;
-                lines.push(format!(
-                    "FAIL {name} {} = {:.4} > {ceiling}",
-                    ratio.basis, ratio.value
-                ));
-            }
-            None => {
-                passed = false;
-                lines.push(format!("FAIL {name} was not measured"));
-            }
-        }
-    }
-    (passed, lines)
+        })
+        .collect()
 }

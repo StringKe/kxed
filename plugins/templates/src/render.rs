@@ -1,4 +1,6 @@
-use axum::response::Html;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::HeaderValue;
+use axum::response::{IntoResponse, Response};
 use kxed_core::{AppCtx, AppErr};
 use minijinja::{path_loader, AutoEscape, Environment};
 use serde::Serialize;
@@ -39,7 +41,7 @@ impl Templates {
 
     /// 模板缺失、语法或渲染错误都返回 500，响应体固定为 `internal error`，模板名与错误细节只写日志。
     #[track_caller]
-    pub fn render<S: Serialize>(&self, name: &str, context: S) -> Result<Html<String>, AppErr> {
+    pub fn render<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
         let rendered = match &self.source {
             Source::Fixed(env) => render_in(env, name, context),
             #[cfg(feature = "autoreload")]
@@ -48,12 +50,93 @@ impl Templates {
                 .and_then(|env| render_in(&env, name, context)),
         };
         match rendered {
-            Ok(html) => Ok(Html(html)),
+            Ok(body) => Ok(Rendered {
+                body,
+                format: Format::of(name),
+            }),
             Err(error) => Err(AppErr::internal(format_args!(
                 "template {name:?}: {error:#}"
             ))),
         }
     }
+}
+
+/// 一次渲染的结果；作为响应返回时 `Content-Type` 与转义方式取自同一个按模板名的判定。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rendered {
+    body: String,
+    format: Format,
+}
+
+impl Rendered {
+    pub fn body(&self) -> &str {
+        &self.body
+    }
+
+    pub fn into_body(self) -> String {
+        self.body
+    }
+
+    /// `.html`、`.htm` 是 `text/html`，`.xml` 是 `application/xml`，其余是 `text/plain`，都带 `charset=utf-8`。
+    pub fn content_type(&self) -> &'static str {
+        self.format.content_type()
+    }
+}
+
+impl IntoResponse for Rendered {
+    fn into_response(self) -> Response {
+        let content_type = HeaderValue::from_static(self.content_type());
+        ([(CONTENT_TYPE, content_type)], self.body).into_response()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Html,
+    Xml,
+    Text,
+}
+
+impl Format {
+    /// 与 MiniJinja 默认回调相同：先去掉 `.j2`、`.jinja`、`.jinja2` 后缀再取扩展名，另外不区分大小写。
+    fn of(name: &str) -> Self {
+        let name = [".j2", ".jinja", ".jinja2"]
+            .iter()
+            .find_map(|suffix| strip_suffix_ignore_case(name, suffix))
+            .unwrap_or(name);
+        match name
+            .rsplit('.')
+            .next()
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
+            Some("html" | "htm") => Self::Html,
+            Some("xml") => Self::Xml,
+            _ => Self::Text,
+        }
+    }
+
+    fn auto_escape(self) -> AutoEscape {
+        match self {
+            Self::Html | Self::Xml => AutoEscape::Html,
+            Self::Text => AutoEscape::None,
+        }
+    }
+
+    fn content_type(self) -> &'static str {
+        match self {
+            Self::Html => "text/html; charset=utf-8",
+            Self::Xml => "application/xml; charset=utf-8",
+            Self::Text => "text/plain; charset=utf-8",
+        }
+    }
+}
+
+fn strip_suffix_ignore_case<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
+    let split = name.len().checked_sub(suffix.len())?;
+    let tail = name.get(split..)?;
+    name.get(..split)
+        .filter(|_| tail.eq_ignore_ascii_case(suffix))
 }
 
 fn render_in<S: Serialize>(
@@ -65,32 +148,25 @@ fn render_in<S: Serialize>(
 }
 
 /// `path_loader` 拒绝以 `.` 开头的路径段，模板名不能跳出 `dir`。
+/// 转义回调在 `setup` 之后设置，`with_env` 改不掉它，转义与响应的 `Content-Type` 始终一致。
 fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_loader(path_loader(dir));
-    env.set_auto_escape_callback(|name| match Path::new(name).extension() {
-        Some(extension) if extension == "html" || extension == "xml" => AutoEscape::Html,
-        _ => AutoEscape::None,
-    });
     if let Some(setup) = setup {
         setup(&mut env);
     }
+    env.set_auto_escape_callback(|name| Format::of(name).auto_escape());
     env
 }
 
 /// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500。
 pub trait AppCtxTemplates {
-    fn render_template<S: Serialize>(&self, name: &str, context: S)
-        -> Result<Html<String>, AppErr>;
+    fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxTemplates for C {
     #[track_caller]
-    fn render_template<S: Serialize>(
-        &self,
-        name: &str,
-        context: S,
-    ) -> Result<Html<String>, AppErr> {
+    fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
         match self.as_ref().state::<Templates>() {
             Some(templates) => templates.render(name, context),
             None => Err(AppErr::internal("TemplatesPlugin is not installed")),

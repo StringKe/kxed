@@ -1,5 +1,7 @@
-mod cookie;
+pub(crate) mod cookie;
 mod expiry;
+#[cfg(test)]
+mod key_tests;
 
 pub use cookie::{CookieProtection, SameSiteConfig, SessionCookieConfig};
 pub use expiry::SessionExpiry;

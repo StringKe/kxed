@@ -24,3 +24,7 @@ pub use ctx::AppCtxObjectStore;
 pub use object_store;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
 pub use store::{ObjectStoreError, ObjectStores};
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

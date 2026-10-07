@@ -177,3 +177,21 @@ fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
     let plain = section(&[("livecell.session_cookie.secure", json!(false))], &[]).expect("section");
     assert!(!plain.session_cookie().secure);
 }
+
+#[test]
+fn forward_fails_closed_only_when_forced_on_without_public_connections() {
+    assert!(SwitchMode::Auto.forward_builds(true).expect("auto public"));
+    assert!(!SwitchMode::Auto
+        .forward_builds(false)
+        .expect("auto background"));
+    assert!(SwitchMode::On.forward_builds(true).expect("on public"));
+    assert!(!SwitchMode::Off
+        .forward_builds(false)
+        .expect("off background"));
+    let error = SwitchMode::On
+        .forward_builds(false)
+        .expect_err("forced forward without public connections")
+        .to_string();
+    assert!(error.contains("PUBLIC_CONNECTIONS"), "{error}");
+    assert!(error.contains("livecell.forward.enabled"), "{error}");
+}

@@ -171,3 +171,49 @@ impl Display for AuthorizationError {
 }
 
 impl Error for AuthorizationError {}
+
+impl kxed_core::CallFailure for AuthorizationError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "authorization_invalid_request",
+            Self::GrantsUnavailable => "authorization_unavailable",
+        }
+    }
+
+    fn class(&self) -> kxed_core::FailureClass {
+        match self {
+            Self::InvalidRequest => kxed_core::FailureClass::Settled,
+            Self::GrantsUnavailable => kxed_core::FailureClass::NotExecuted,
+        }
+    }
+}
+
+impl From<AuthorizationError> for kxed_core::AppErr {
+    fn from(error: AuthorizationError) -> Self {
+        let status = match error {
+            AuthorizationError::InvalidRequest => kxed_core::StatusCode::BAD_REQUEST,
+            AuthorizationError::GrantsUnavailable => kxed_core::StatusCode::SERVICE_UNAVAILABLE,
+        };
+        kxed_core::app_err_of(&error, status)
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::AuthorizationError;
+    use kxed_core::{AppErr, CallFailure, StatusCode};
+
+    #[test]
+    fn authorization_errors_map_by_their_failure_class() {
+        let invalid = AuthorizationError::InvalidRequest;
+        assert!(!invalid.is_retryable() && !invalid.may_have_executed());
+        let invalid = AppErr::from(invalid);
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(invalid.code(), Some("authorization_invalid_request"));
+
+        assert!(AuthorizationError::GrantsUnavailable.is_retryable());
+        let unavailable = AppErr::from(AuthorizationError::GrantsUnavailable);
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(unavailable.code(), Some("authorization_unavailable"));
+    }
+}

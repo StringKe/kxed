@@ -1,13 +1,9 @@
 use crate::metrics::EvictionCounters;
 use crate::rotation::{self, Protection, RotatedCookie};
 use crate::{CookieProtection, SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
-use kxed_core::ExposeSecret;
 use tower_sessions::cookie::Key;
 use tower_sessions::SessionManagerLayer;
-use zeroize::Zeroizing;
 
 pub(crate) type HttpTransform =
     Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>;
@@ -70,11 +66,7 @@ pub(crate) fn build_transform(
 }
 
 fn decode_key(secret: &kxed_core::SecretString) -> PluginResult<Key> {
-    let bytes = STANDARD
-        .decode(secret.expose_secret())
-        .map(Zeroizing::new)
-        .map_err(|_| session_key_error())?;
-    Key::try_from(bytes.as_slice()).map_err(|_| session_key_error())
+    crate::config::cookie::decode_key(secret).map_err(|_| session_key_error())
 }
 
 fn session_key_error() -> PluginError {

@@ -3,6 +3,7 @@
 //! 只能经 crate 私有路径到达的解码入口在各 crate 的 `fuzz` feature 下（`fuzz_entry`），其余直接用公开 API。
 
 pub mod edge;
+mod markup;
 pub mod sdui;
 pub mod session;
 pub mod text;
@@ -52,6 +53,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("resident_wire", wire::resident_wire),
     ("sdui_markdown", sdui::sdui_markdown),
     ("sdui_query_text", text::sdui_query_text),
+    ("sdui_rich_text", sdui::sdui_rich_text),
     ("sdui_table_cursor", sdui::sdui_table_cursor),
     ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),

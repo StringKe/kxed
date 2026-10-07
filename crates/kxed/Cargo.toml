@@ -141,7 +141,7 @@ rcgen = "0.14"
 reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = { workspace = true, default-features = true }
-tonic = { version = "0.14.6", default-features = false, features = ["channel"] }
+tonic = { version = "0.14.6", default-features = false, features = ["channel", "router"] }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }

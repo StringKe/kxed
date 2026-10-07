@@ -154,3 +154,10 @@ pub use widget::{
 pub use widget::{Highlight, Kbd, Spoiler, StatTrend};
 
 use kxed_livecell::elements::*;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}
+#[cfg(doctest)]
+#[doc = include_str!("../../../../docs/SDUI.md")]
+mod sdui_guide_examples {}

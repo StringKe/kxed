@@ -119,11 +119,13 @@ async fn a_store_that_cannot_join_transactions_is_reported() {
     let connection = sea_orm::Database::connect(sqlite_url(&db))
         .await
         .expect("connect");
+    let transaction = begin_immediate(&connection).await;
     let error = running
         .app()
-        .emit_durable_in(&connection, Audited { n: 1 })
+        .emit_durable_in(&transaction, Audited { n: 1 })
         .await
         .expect_err("the injected store has no SQL transaction path");
+    transaction.rollback().await.expect("rollback");
     assert!(
         matches!(error, EmitDurableError::TransactionUnsupported),
         "{error}"

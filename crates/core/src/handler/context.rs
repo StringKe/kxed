@@ -43,6 +43,22 @@ impl AppCtx {
         self.state.get::<T>()
     }
 
+    /// 缺失是装配错误而不是请求错误：返回 500、code `state_missing`，类型名只写日志。
+    #[track_caller]
+    pub fn require_state<T>(&self) -> Result<Arc<T>, AppErr>
+    where
+        T: Send + Sync + 'static,
+    {
+        match self.state::<T>() {
+            Some(state) => Ok(state),
+            None => Err(AppErr::internal(format_args!(
+                "state {} is not installed",
+                std::any::type_name::<T>()
+            ))
+            .with_code("state_missing")),
+        }
+    }
+
     pub fn config<T>(&self) -> std::result::Result<Arc<T>, ConfigError>
     where
         T: ConfigSection,
@@ -227,5 +243,24 @@ mod tests {
         assert!(detached.request_context().is_none());
         assert!(detached.identity().is_none());
         assert_eq!(detached.config::<ProbeConfig>().unwrap().limit, 7);
+    }
+
+    struct Installed(u8);
+    #[derive(Debug)]
+    struct Absent;
+
+    #[test]
+    fn require_state_returns_the_shared_value_or_a_fixed_internal_error() {
+        let state = AppState::default();
+        state.insert("test", Installed(3)).unwrap();
+        let ctx = AppCtx::new(state.clone());
+        let installed = ctx.require_state::<Installed>().unwrap();
+        assert_eq!(installed.0, 3);
+        assert!(Arc::ptr_eq(&installed, &state.get::<Installed>().unwrap()));
+
+        let error = ctx.require_state::<Absent>().unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code(), Some("state_missing"));
+        assert_eq!(error.to_string(), "internal error");
     }
 }

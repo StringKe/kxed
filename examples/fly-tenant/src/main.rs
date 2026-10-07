@@ -29,9 +29,9 @@ async fn main() -> kxed::Result<()> {
     let database_config = repository.section::<DatabaseConfig>()?;
     let tenant = repository.section::<FlyTenantConfig>()?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
-    // 预检只校验配置，不连库也不迁移。
+    // 预检只校验配置，不连库也不迁移；声明过的 plugin 照样认领 session、auth 与 livecell 配置。
     if kxed::config_check_requested() {
-        return App::new().runtime_config(runtime_config).run().await;
+        return app(runtime_config).run().await;
     }
     let database = db::open(&database_config).await?;
 
@@ -59,8 +59,7 @@ async fn main() -> kxed::Result<()> {
         .resource(move || orders.clone())
         .register(&plugin.runtime())?;
 
-    App::new()
-        .runtime_config(runtime_config)
+    app(runtime_config)
         .plugin(SessionPlugin::sql(sessions))
         .plugin(
             AuthPlugin::new()
@@ -71,4 +70,14 @@ async fn main() -> kxed::Result<()> {
         .plugin(plugin)
         .run()
         .await
+}
+
+/// 预检与正式启动共用：plugin 实例要连库才能构造，这里只按类型声明，正式启动再注册实例。
+fn app(runtime_config: RuntimeConfig) -> App {
+    App::new()
+        .runtime_config(runtime_config)
+        .declare_plugin::<SessionPlugin>()
+        .declare_plugin::<AuthPlugin>()
+        .declare_plugin::<FlyAccountPlugin>()
+        .declare_plugin::<LivecellPlugin>()
 }

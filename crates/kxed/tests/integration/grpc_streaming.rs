@@ -2,60 +2,20 @@
 //! `handler_timeout`，单条消息超过 `max_message_bytes` 得到 RESOURCE_EXHAUSTED；停机时未结束的流以
 //! CANCELLED 结束，停机不记退出错误。服务端与客户端都用 tonic，消息是不经 protobuf 的原始字节。
 
+use super::grpc_codec::Raw;
 use axum::http::uri::PathAndQuery;
-use bytes::{Buf, BufMut, Bytes};
+use bytes::Bytes;
 use futures_util::{stream, Stream, StreamExt};
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
 use std::time::Duration;
-use tonic::codec::{Codec, DecodeBuf, Decoder, EncodeBuf, Encoder};
 use tonic::server::{ClientStreamingService, StreamingService};
 use tonic::{Code, Request, Response, Status, Streaming};
 
 const SUM: &str = "/kxed.test.Bytes/Sum";
 const ECHO: &str = "/kxed.test.Bytes/Echo";
 const MESSAGE_LIMIT: usize = 16 * 1024;
-
-#[derive(Clone, Copy, Default)]
-struct Raw;
-
-struct RawEncoder;
-struct RawDecoder;
-
-impl Encoder for RawEncoder {
-    type Item = Bytes;
-    type Error = Status;
-
-    fn encode(&mut self, item: Bytes, dst: &mut EncodeBuf<'_>) -> Result<(), Status> {
-        dst.put_slice(&item);
-        Ok(())
-    }
-}
-
-impl Decoder for RawDecoder {
-    type Item = Bytes;
-    type Error = Status;
-
-    fn decode(&mut self, src: &mut DecodeBuf<'_>) -> Result<Option<Bytes>, Status> {
-        Ok(Some(src.copy_to_bytes(src.remaining())))
-    }
-}
-
-impl Codec for Raw {
-    type Encode = Bytes;
-    type Decode = Bytes;
-    type Encoder = RawEncoder;
-    type Decoder = RawDecoder;
-
-    fn encoder(&mut self) -> RawEncoder {
-        RawEncoder
-    }
-
-    fn decoder(&mut self) -> RawDecoder {
-        RawDecoder
-    }
-}
 
 type Reply<T> = Pin<Box<dyn Future<Output = Result<Response<T>, Status>> + Send>>;
 type Echoed = Pin<Box<dyn Stream<Item = Result<Bytes, Status>> + Send>>;

@@ -41,6 +41,7 @@ members = [
     "examples/resident-sql",
     "examples/result-dispatch",
     "examples/search",
+    "examples/task-queues",
     "tools/xtask",
     "plugins/templates",
 ]
@@ -82,6 +83,7 @@ default-members = [
     "examples/resident-sql",
     "examples/result-dispatch",
     "examples/search",
+    "examples/task-queues",
 ]
 exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 

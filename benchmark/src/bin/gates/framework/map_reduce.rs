@@ -206,18 +206,19 @@ pub(super) fn print(measurement: &MapReduceMeasurement) {
     );
 }
 
-pub(super) fn failures(measurement: &MapReduceMeasurement) -> Vec<String> {
-    let mut failures = Vec::new();
+/// 吞吐下限是数值门槛，在途上限是并发合同。
+pub(super) fn failures(measurement: &MapReduceMeasurement) -> crate::Failures {
+    let mut failures = crate::Failures::default();
     if !measurement.partitions_per_second.is_finite()
         || measurement.partitions_per_second < THROUGHPUT_FLOOR
     {
-        failures.push(format!(
+        failures.rate.push(format!(
             "F3 MapReduce {:.3e}/s < {:.3e}/s",
             measurement.partitions_per_second, THROUGHPUT_FLOOR
         ));
     }
     if !(2..=GLOBAL_PARTITION_CAPACITY).contains(&measurement.max_in_flight) {
-        failures.push(format!(
+        failures.contract.push(format!(
             "F3 global MapReduce max inflight {} was not in {}..={}",
             measurement.max_in_flight, 2, GLOBAL_PARTITION_CAPACITY
         ));
@@ -227,7 +228,7 @@ pub(super) fn failures(measurement: &MapReduceMeasurement) -> Vec<String> {
         .iter()
         .any(|maximum| !(1..=MAX_IN_FLIGHT).contains(maximum))
     {
-        failures.push(format!(
+        failures.contract.push(format!(
             "F3 MapReduce exceeded its per-root {MAX_IN_FLIGHT} limit: {:?}",
             measurement.per_root_max
         ));

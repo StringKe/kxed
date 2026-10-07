@@ -4,7 +4,7 @@
 
 `N=1` 是普通 backend 进程。增加相同进程只增加执行面，不改变 handler 或业务 API。成员、mesh、`NodeId`、steal、`tell` 和 `ask` 都不进入 `kxed::prelude`。
 
-```rust
+```rust,no_run
 use kxed::prelude::*;
 
 #[kxed::tokio::main]

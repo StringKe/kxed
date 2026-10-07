@@ -4,9 +4,8 @@ use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, EntityTrait, ModelTrait,
     TransactionTrait,
 };
-use kxed::plugins::search::{Filter, Scope, Search, SearchError, SearchRequest, Searchable, Total};
+use kxed::plugins::search::{Filter, Scope, Search, SearchRequest, Searchable, Total};
 use kxed::prelude::*;
-use std::sync::Arc;
 
 #[derive(Deserialize)]
 pub(crate) struct NewArticle {
@@ -46,7 +45,8 @@ pub(crate) async fn create(
     ctx: AppCtx,
     Json(input): Json<NewArticle>,
 ) -> Result<(StatusCode, Json<Created>), AppErr> {
-    let (db, search) = handles(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
+    let search = ctx.require_state::<Search>()?;
     let txn = db.begin().await.map_err(database)?;
     let row = entity::ActiveModel {
         title: Set(input.title),
@@ -55,17 +55,15 @@ pub(crate) async fn create(
         ..Default::default()
     };
     let model = row.insert(&txn).await.map_err(database)?;
-    search
-        .record::<Article, _>(&txn, &model)
-        .await
-        .map_err(search_failure)?;
+    search.record::<Article, _>(&txn, &model).await?;
     txn.commit().await.map_err(database)?;
     Ok((StatusCode::CREATED, Json(Created { id: model.id })))
 }
 
 /// outbox 只记 key；relay 回读时行已不存在，就从索引删除。
 pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
-    let (db, search) = handles(&ctx)?;
+    let db = ctx.require_state::<DatabaseConnection>()?;
+    let search = ctx.require_state::<Search>()?;
     let txn = db.begin().await.map_err(database)?;
     let Some(model) = Article::find_by_id(id).one(&txn).await.map_err(database)? else {
         return Err(
@@ -75,8 +73,7 @@ pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCod
     model.delete(&txn).await.map_err(database)?;
     search
         .record_change(&txn, Article::INDEX, &id.to_string())
-        .await
-        .map_err(search_failure)?;
+        .await?;
     txn.commit().await.map_err(database)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -86,7 +83,7 @@ pub(crate) async fn query(
     ctx: AppCtx,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Results>, AppErr> {
-    let (_, search) = handles(&ctx)?;
+    let search = ctx.require_state::<Search>()?;
     let mut request = SearchRequest::new(Scope::global()).text(query.q);
     if let Some(category) = query.category {
         request = request.filter(Filter::eq("category", category));
@@ -94,10 +91,7 @@ pub(crate) async fn query(
     if let Some(limit) = query.limit {
         request = request.page(0, limit);
     }
-    let page = search
-        .search::<Article>(request)
-        .await
-        .map_err(search_failure)?;
+    let page = search.search::<Article>(request).await?;
     let total = match page.total {
         Total::Exact(count) => Some(count),
         Total::AtLeast(_) | Total::Unknown => None,
@@ -118,31 +112,7 @@ pub(crate) async fn query(
     }))
 }
 
-fn handles(ctx: &AppCtx) -> Result<(Arc<DatabaseConnection>, Arc<Search>), AppErr> {
-    let db = ctx
-        .state::<DatabaseConnection>()
-        .ok_or_else(|| AppErr::internal("database unavailable"))?;
-    let search = ctx
-        .state::<Search>()
-        .ok_or_else(|| AppErr::internal("search unavailable"))?;
-    Ok((db, search))
-}
-
 /// 数据库错误文本可能含表名与连接信息，不写进响应。
 fn database(_: kxed::plugins::seaorm::sea_orm::DbErr) -> AppErr {
     AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "database error").with_code("database_error")
-}
-
-fn search_failure(error: SearchError) -> AppErr {
-    match error {
-        SearchError::Unavailable => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "search unavailable")
-                .with_code("search_unavailable")
-        }
-        SearchError::InvalidRequest(message) => {
-            AppErr::new(StatusCode::BAD_REQUEST, message).with_code("search_invalid_request")
-        }
-        _ => AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "search failed")
-            .with_code("search_failed"),
-    }
 }

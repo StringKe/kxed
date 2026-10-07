@@ -16,11 +16,13 @@ pub enum ConfigError {
     MissingEnvironment { environment: String, path: PathBuf },
     #[error("{name} in {path} cannot select the configuration environment")]
     EnvironmentSelector { path: PathBuf, name: &'static str },
-    #[error(
-        "config namespaces have no schema owner: {}; fix the key or set config.strict = false",
-        .namespaces.join(", ")
-    )]
-    UnclaimedNamespaces { namespaces: Vec<String> },
+    /// `namespaces` 是全部未认领的 namespace；其中有登记 schema、只是 owner plugin 没注册的另列在
+    /// `unregistered_owners`（`<namespace> (<plugin>)`），文案把两类分开给出处理办法。
+    #[error("{}", unclaimed_message(.namespaces, .unregistered_owners))]
+    UnclaimedNamespaces {
+        namespaces: Vec<String>,
+        unregistered_owners: Vec<String>,
+    },
     #[error("cannot read config file {path}: {source}")]
     Read {
         path: PathBuf,
@@ -101,6 +103,36 @@ impl ConfigError {
             ))
         }
     }
+}
+
+/// 拼错的键改键名或关 strict；owner 没注册的 section 关 strict 只会让它静默失效，所以只建议注册或删掉。
+fn unclaimed_message(namespaces: &[String], unregistered_owners: &[String]) -> String {
+    let owned = |namespace: &String| {
+        unregistered_owners.iter().any(|entry| {
+            entry
+                .strip_prefix(namespace.as_str())
+                .is_some_and(|rest| rest.starts_with(" ("))
+        })
+    };
+    let unknown: Vec<&str> = namespaces
+        .iter()
+        .filter(|namespace| !owned(namespace))
+        .map(String::as_str)
+        .collect();
+    let mut parts = Vec::new();
+    if !unknown.is_empty() {
+        parts.push(format!(
+            "config namespaces have no schema owner: {}; fix the key or set config.strict = false",
+            unknown.join(", ")
+        ));
+    }
+    if !unregistered_owners.is_empty() {
+        parts.push(format!(
+            "config sections are read by plugins this App does not register: {}; register the plugin with App::plugin (or App::declare_plugin in a config check branch) or remove the section",
+            unregistered_owners.join(", ")
+        ));
+    }
+    parts.join("; ")
 }
 
 pub(crate) fn sanitized(error: &config::ConfigError) -> String {

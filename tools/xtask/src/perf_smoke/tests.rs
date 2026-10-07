@@ -1,3 +1,4 @@
+use super::report::{budget_checks, gate_check, gate_run, GateRun};
 use super::verdict::{
     budgets, channel, gates, judge, majority_passed, medians, only_budget_failures, surfaces,
     Ratio, CEILINGS,
@@ -9,6 +10,37 @@ fn absolute_gate_floors_pass_when_most_runs_pass() {
     assert!(majority_passed(1, 3));
     assert!(!majority_passed(2, 3));
     assert!(!majority_passed(1, 1));
+}
+
+#[test]
+fn only_rate_floor_failures_are_left_to_the_majority_vote() {
+    assert_eq!(gate_run(true, GATES), GateRun::Passed);
+    let slow = "B1 1e5 tell/s\nFAIL_RATE delayed Task cancel 988/s < 1000\n";
+    assert_eq!(
+        gate_run(false, slow),
+        GateRun::RateOnly(vec!["delayed Task cancel 988/s < 1000".into()])
+    );
+    let broken = format!(
+        "{slow}FAIL_CONTRACT framework measurement failed: cancelled delayed Task executed\n"
+    );
+    assert_eq!(
+        gate_run(false, &broken),
+        GateRun::Contract(vec![
+            "framework measurement failed: cancelled delayed Task executed".into()
+        ])
+    );
+    for unexplained in [(false, ""), (true, "B1 1e5 tell/s\n")] {
+        assert!(
+            matches!(gate_run(unexplained.0, unexplained.1), GateRun::Contract(_)),
+            "a failure without a FAIL_RATE line is never voted away: {unexplained:?}"
+        );
+    }
+    let check = gate_check(2, &gate_run(false, &broken));
+    assert_eq!(
+        (check.verdict, check.name.as_str()),
+        ("FAIL", "kxed-gates run 2")
+    );
+    assert!(check.measured.starts_with("FAIL_CONTRACT "), "{check:?}");
 }
 
 const GATES: &str = "B0 host_round_trip=1.396e5/s latency=7.2us INFO-only bare-tokio-baseline
@@ -44,11 +76,13 @@ fn gate_rates_are_normalised_by_the_bare_tokio_round_trip_of_the_same_run() {
     let names: Vec<_> = ratios.iter().map(|ratio| ratio.name.as_str()).collect();
     assert_eq!(
         names,
-        ["B1", "B2", "B3", "F1"],
-        "F1d 含 SQL 提交，不按 B0 归一"
+        ["B1", "B2", "B3", "F1", "F1d"],
+        "F1d 含 SQL 提交，按同轮 F1 归一而不是 B0"
     );
     assert!((ratios[0].value - 1.396e5 / 4.947e6).abs() < 1e-12);
     assert!((ratios[3].value - 1.396e5 / 2.306e5).abs() < 1e-12);
+    assert!((ratios[4].value - 2.306e5 / 4.719e3).abs() < 1e-9);
+    assert_eq!(ratios[4].basis, "F1 memory Task / F1d SQLite Task");
     assert!(
         gates("B1 4.947e6 tell/s\n").is_empty(),
         "no host reference, no ratio"
@@ -67,16 +101,22 @@ fn surface_ratios_come_from_the_single_process_control_summary() {
 #[test]
 fn a_ratio_equal_to_its_ceiling_passes_and_anything_above_or_missing_fails() {
     let ceilings = [("S1", 2.0), ("S3", 1.5)];
-    let (passed, lines) = judge(&[ratio("S1", 2.0), ratio("S3", 1.5)], &ceilings);
-    assert!(passed, "{lines:?}");
-    let (passed, lines) = judge(&[ratio("S1", 2.0001), ratio("S3", 1.0)], &ceilings);
-    assert!(!passed);
-    assert!(lines[0].starts_with("FAIL S1"), "{lines:?}");
-    let (passed, lines) = judge(&[ratio("S1", 1.0)], &ceilings);
-    assert!(!passed);
-    assert_eq!(lines[1], "FAIL S3 was not measured");
-    let (passed, _) = judge(&[ratio("S1", f64::NAN), ratio("S3", 1.0)], &ceilings);
-    assert!(!passed, "NaN never passes");
+    let passed = |checks: &[super::Check]| checks.iter().all(|check| check.verdict == "PASS");
+    let checks = judge(&[ratio("S1", 2.0), ratio("S3", 1.5)], &ceilings);
+    assert!(passed(&checks), "{checks:?}");
+    assert_eq!(checks[0].line(), "PASS S1 control / kxed = 2.0000 <= 2");
+    let checks = judge(&[ratio("S1", 2.0001), ratio("S3", 1.0)], &ceilings);
+    assert!(!passed(&checks));
+    assert_eq!(checks[0].line(), "FAIL S1 control / kxed = 2.0001 > 2");
+    assert_eq!(
+        (checks[0].measured.as_str(), checks[0].limit.as_str()),
+        ("2.0001", "2")
+    );
+    let checks = judge(&[ratio("S1", 1.0)], &ceilings);
+    assert!(!passed(&checks));
+    assert_eq!(checks[1].line(), "FAIL S3 was not measured");
+    let checks = judge(&[ratio("S1", f64::NAN), ratio("S3", 1.0)], &ceilings);
+    assert!(!passed(&checks), "NaN never passes");
 }
 
 #[test]
@@ -97,6 +137,26 @@ SURFACE_BUDGET {"surface":"S24","key":"sort_bytes","median":1.0,"ceiling":0.5,"v
         budgets(SURFACES, &["S16"]),
         ["S16 reported no SURFACE_BUDGET"]
     );
+    let checks = budget_checks(&unknown, &["S16"]);
+    let rows: Vec<_> = checks
+        .iter()
+        .map(|check| {
+            (
+                check.verdict,
+                check.name.as_str(),
+                check.measured.as_str(),
+                check.limit.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("UNKNOWN", "S16 cpu_us_per_op", "9.00", "20.00"),
+            ("PASS", "S16 morph_bytes_per_event", "325.00", "358.00")
+        ]
+    );
+    assert_eq!(budget_checks(SURFACES, &["S16"])[0].verdict, "FAIL");
 }
 
 #[test]
@@ -152,7 +212,7 @@ fn channel_ratio_is_the_median_tcp_rate_over_the_median_fabric_rate_at_16kib() {
 #[test]
 fn every_ceiling_covers_a_metric_the_smoke_measures() {
     let measured = [
-        "B1", "B2", "B3", "F1", "S2-16K", "S1", "S2", "S3", "S5", "S7", "S10", "S15",
+        "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S5", "S7", "S10", "S15",
     ];
     let names: Vec<_> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, measured);

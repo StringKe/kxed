@@ -1,7 +1,7 @@
 //! 不启动服务地核对一个应用的配置：构建目标 binary，再以 `KXED_CONFIG_CHECK=1` 运行它，退出码原样透传（0 或 78）。
 
 use crate::support;
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::process::Command;
@@ -33,6 +33,27 @@ pub fn run(args: Vec<String>) -> Result<()> {
         .status()
         .with_context(|| format!("could not run {}", binary.display()))?;
     std::process::exit(status.code().unwrap_or(1));
+}
+
+/// 教程接线的预检必须以 0 退出；binary 由调用方先构建，失败时带上预检报告。
+pub(crate) fn expect_pass(package: &str, env: &[(&str, &str)]) -> Result<()> {
+    let metadata = support::cargo_metadata(&support::workspace_root())?;
+    let (binary, directory) = binary(&metadata, package)?;
+    let output = Command::new(&binary)
+        .current_dir(&directory)
+        .env("KXED_CONFIG_CHECK", "1")
+        .envs(env.iter().copied())
+        .output()
+        .with_context(|| format!("could not run {}", binary.display()))?;
+    ensure!(
+        output.status.success(),
+        "{package} config check exited with {}:\n{}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    println!("PASS: {package} config check");
+    Ok(())
 }
 
 pub(crate) fn parse(args: &[String]) -> Result<(String, Option<String>)> {

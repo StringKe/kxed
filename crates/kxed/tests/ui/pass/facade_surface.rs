@@ -52,8 +52,22 @@ async fn observe_fallibly(_event: Ping) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
+/// 按能力分组的模块与根路径指向同一个类型。
+fn grouped_paths(
+    service: kxed::task::TaskService,
+    emit: kxed::event::EmitDurableError,
+    call: kxed::resident::ResidentCallError<AppErr>,
+) -> (
+    kxed::TaskService,
+    kxed::EmitDurableError,
+    kxed::ResidentCallError<AppErr>,
+) {
+    (service, emit, call)
+}
+
 #[test]
 fn compiles_and_runs() {
+    let _ = grouped_paths;
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = ctx.emit(Ping { value: 1 });
     let _ = ctx.submit(Work { value: 1 }, TaskOptions::default());

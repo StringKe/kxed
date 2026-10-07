@@ -1,0 +1,52 @@
+# Task queues
+
+这个应用演示 Task 的优先级、队列隔离与死信运维。声明与配置语义见 [上手教程「死信、优先级与队列」](../../docs/GUIDE.md#死信优先级与队列)，`TaskService` 的死信 API 见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
+
+## 声明
+
+| Task | 声明 | 作用 |
+|---|---|---|
+| `ChargeCard` | `dead_letter`、`priority = "high"`，默认队列 | 扣款。模拟网关下线时返回业务错误，不重试，直接进入 `Dead` |
+| `ExportReport` | `queue = "reports"`、`priority = "low"` | 报表导出。`reports` 队列每个进程同时最多运行 2 个，名额用尽不影响扣款 |
+
+`reports` 队列的并发写在代码默认值里，配置文件里 `tasks` 段的 `[queues.reports]` 或 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY` 可以覆盖。`POST /reports/{name}?urgent=true` 用 `TaskOptions::with_priority(TaskPriority::High)` 只抬升这一次提交，声明上的 `low` 不变。
+
+死信需要持久存储，默认的 `tasks.storage.url` 是工作目录里的 SQLite 文件；多进程共享时按 [CONFIGURATION](../../docs/CONFIGURATION.md) 换成共享数据源。
+
+## 运行
+
+运维路由要求 bearer token，`TASK_QUEUES_ADMIN_TOKEN` 未设置或不足 16 字节时进程拒绝启动：
+
+```bash
+export TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16)
+cargo run --locked -p kxed-example-task-queues
+```
+
+制造一条死信，查看后在网关恢复时重放：
+
+```bash
+curl --fail -X POST http://127.0.0.1:8080/gateway/down
+curl --fail -X POST http://127.0.0.1:8080/charges/42
+curl --fail -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead
+curl --fail -X POST http://127.0.0.1:8080/gateway/up
+curl --fail -X POST -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead/<id>/requeue
+```
+
+## 运维路由
+
+| 路由 | 参数 | 返回 |
+|---|---|---|
+| `GET /admin/tasks/dead` | `identity` 过滤一类声明；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","identity","version","dead_at_ms"}],"next":{"after_ms","after_id"} 或 null}` |
+| `POST /admin/tasks/dead/{id}/requeue` | 死信的 TaskId | `{"task_id": 新 id}`。用同一声明、输入、幂等键与优先级接纳新 Task，旧 id 之后查询返回 404 |
+| `POST /admin/tasks/dead/purge` | JSON `{"ids": [...]}`，1..=256 个 | `{"purged": 条数}`。死信立即过期，由终态回收删除 |
+
+缺少或不匹配 token 返回 401，id 格式错误返回 400，不存在或已不是死信的 id 返回 404，存储错误按 [GUIDE 的 Task 错误表](../../docs/GUIDE.md#提交与读取结果的错误) 映射。重放与清理会改写 Task 记录，路由与业务路由共用公网端口，所以必须带 token；对外暴露时再叠加 `SecurityPlugin` 与 `AuthorizationPlugin`。
+
+## 验证
+
+```bash
+cargo test --locked -p kxed-example-task-queues
+cargo xtask code-shape
+```
+
+测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证空串与过短 token 拒绝构造应用、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。

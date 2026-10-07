@@ -11,7 +11,7 @@ use std::time::Duration;
 type Seen = Arc<Mutex<Vec<String>>>;
 
 fn render(templates: &Templates) -> String {
-    templates.render("page.html", ()).unwrap().0
+    templates.render("page.html", ()).unwrap().into_body()
 }
 
 /// 依赖方在 start 里渲染一次，再按 `outcome` 成功、失败或挂起。

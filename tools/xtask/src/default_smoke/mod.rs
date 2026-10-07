@@ -38,6 +38,21 @@ pub fn run() -> Result<()> {
     ports.require_available()?;
     run_hello(&target.join("kxed-example-hello"), &ports)?;
     ports.require_available()?;
+    // 预检分支不连库，库地址只需通过 section 校验；种子密码与 TOTP 密钥是 fly-tenant 自己的必填键。
+    crate::config_check::expect_pass(
+        "kxed-example-fly-tenant",
+        &[
+            (
+                "KXED__DATABASE__URL",
+                "sqlite://config-check.sqlite?mode=rwc",
+            ),
+            (
+                "KXED__FLY_TENANT__SEED_PASSWORD",
+                "config-check-seed-password",
+            ),
+            ("KXED__FLY_TENANT__TOTP_KEY", "0".repeat(64).as_str()),
+        ],
+    )?;
     let label = if smoke_ports::overridden()? {
         format!("{}={}", smoke_ports::BASE_VARIABLE, ports.http)
     } else {
@@ -56,6 +71,8 @@ pub fn build_examples() -> Result<PathBuf> {
         "kxed-example-full-backend",
         "-p",
         "kxed-example-hello",
+        "-p",
+        "kxed-example-fly-tenant",
     ]))?;
     Ok(support::target_directory(&root)?.join("debug"))
 }

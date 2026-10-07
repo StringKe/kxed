@@ -97,11 +97,11 @@ pub enum DeactivateReason {
 /// # fn main() {}
 /// ```
 pub trait Resident: Sized + Send + 'static {
-    /// wire 上的调用，`#[resident]` 生成为消息键加消息体。
+    /// wire 上的调用，`#[resident]` 生成为消息键加消息体；`Sync` 让远端发送跨 await 借用它时调用 future 仍是 `Send`。
     #[doc(hidden)]
-    type Call: Serialize + DeserializeOwned + Send + 'static;
+    type Call: Serialize + DeserializeOwned + Send + Sync + 'static;
     #[doc(hidden)]
-    type Reply: Serialize + DeserializeOwned + Send + 'static;
+    type Reply: Serialize + DeserializeOwned + Send + Sync + 'static;
     /// 业务错误类型；需要 `Clone` 以便在重定向失败时原样返回给调用方。
     type Error: Serialize + DeserializeOwned + Clone + Send + 'static;
 

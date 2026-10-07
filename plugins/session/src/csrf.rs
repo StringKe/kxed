@@ -36,17 +36,29 @@ impl std::fmt::Display for CsrfError {
 
 impl std::error::Error for CsrfError {}
 
+impl kxed_core::CallFailure for CsrfError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Rejected => "csrf_token",
+            Self::Unavailable => "csrf_unavailable",
+        }
+    }
+
+    fn class(&self) -> kxed_core::FailureClass {
+        match self {
+            Self::Rejected => kxed_core::FailureClass::Settled,
+            Self::Unavailable => kxed_core::FailureClass::NotExecuted,
+        }
+    }
+}
+
 impl From<CsrfError> for AppErr {
     fn from(error: CsrfError) -> Self {
-        match error {
-            CsrfError::Rejected => {
-                AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code("csrf_token")
-            }
-            CsrfError::Unavailable => {
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-                    .with_code("csrf_unavailable")
-            }
-        }
+        let status = match error {
+            CsrfError::Rejected => StatusCode::FORBIDDEN,
+            CsrfError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        kxed_core::app_err_of(&error, status)
     }
 }
 

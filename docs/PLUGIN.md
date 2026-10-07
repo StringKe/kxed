@@ -61,16 +61,15 @@ impl Plugin for GreetingPlugin {
 }
 
 async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
-    let greeting = ctx
-        .state::<Greeting>()
-        .ok_or_else(|| AppErr::internal("greeting state is missing"))?;
+    let greeting = ctx.require_state::<Greeting>()?;
     Ok(format!("{}\n", greeting.prefix))
 }
 ```
 
 `src/lib.rs` 末尾加上验证：
 
-```rust
+<!-- 不编译：测试模块接在上一块 src/lib.rs 末尾，引用 super::GreetingPlugin -->
+```rust,ignore
 #[cfg(test)]
 mod tests {
     use super::GreetingPlugin;
@@ -104,7 +103,8 @@ mod tests {
 
 在应用里挂上它只有一行：
 
-```rust
+<!-- 不编译：应用代码里的单个表达式，完整的 facade 组装见第 12 节 -->
+```rust,ignore
 App::new().plugin(GreetingPlugin)
 ```
 
@@ -161,7 +161,8 @@ kxed 不发布到 crates.io，Plugin 同样以 git 仓库分发；`cargo publish
 
 ## 3. `Plugin` trait 的完整表面
 
-```rust
+<!-- 不编译：签名摘要，默认实现的方法体用 .. 省略 -->
+```rust,ignore
 pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
@@ -209,7 +210,7 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 
 `PluginRun` 只在本次 hook 执行期间有效。把它克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
 
-state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::state::<T>()` 缺失时返回 `None`，两者名字不同以区分返回形状。Plugin 之间共享的是 `Arc<T>`，不是副本。
+state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`require_state::<T>()` 缺失时返回 `PluginError::MissingState`；handler 侧的 `AppCtx::require_state::<T>()` 缺失时返回 500 的 `AppErr`（code `state_missing`），可选依赖用 `AppCtx::state::<T>()` 取 `Option`。Plugin 之间共享的是 `Arc<T>`，不是副本。
 
 ## 4. lifecycle 与 rollback
 
@@ -241,7 +242,8 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
 
 停止阶段的 hook 超时时，manager 先取消 `ctx.stop_token()`，再给一段宽限（本阶段预算的十分之一，至多 250ms）；hook 在宽限内响应取消就正常返回，仍不返回时 future 在当前 await 点被丢弃，得到一条可归因的 `PluginError::LifecycleTimeout` 与一条 warn。被丢弃的阶段记进之后 `shutdown` 拿到的 `ctx.abandoned()`，`shutdown` 总会运行，据此补做被打断的收尾。需要两段式收尾时从预算里切一份，不要写死常量：
 
-```rust
+<!-- 不编译：impl Plugin 里的一个方法，self.flush() 由该 Plugin 自己实现 -->
+```rust,ignore
 use kxed_core::plugin::{PluginError, PluginResult, PluginStop};
 use std::time::Duration;
 
@@ -316,7 +318,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
 
-`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
+`AppCtx` 是 handler 的上下文，用 `require_state::<T>()` 取必需的 typed state（缺失时是 500 的 `AppErr`）、`state::<T>()` 取可选的 `Option`、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
 
 每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
@@ -389,7 +391,8 @@ async fn upgrade_required(_request: RequestContext) -> Response {
 }
 ```
 
-```rust
+<!-- 不编译：build 方法里的一行，echo 与 upgrade_required 是上面两块定义的函数 -->
+```rust,ignore
 ctx.require_state::<WsRoutes>()?
     .ws_with_get("/ws/echo", echo, upgrade_required)?;
 ```
@@ -402,6 +405,8 @@ ctx.require_state::<WsRoutes>()?
 
 ```rust
 use kxed_core::plugin::{Plugin, PluginCapability, PluginDeclaration};
+
+pub struct MailPlugin;
 
 pub struct MailCapability;
 
@@ -486,7 +491,8 @@ fn section_error(message: &str) -> ConfigError {
 
 在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
 
-```rust
+<!-- 不编译：impl Plugin 里的一个方法，MailClient 由该 Plugin 自己实现 -->
+```rust,ignore
 async fn start(&mut self, ctx: PluginRun) -> PluginResult {
     let config = ctx.config::<MailConfig>()?;
     let client = MailClient::connect(&config).await?;
@@ -535,7 +541,8 @@ namespace 由第一个读取它的类型认领。另一个类型再用同一个 
 
 Plugin 自己 `tokio::spawn` 出去的 task 不属于任何人，退出时不会被等待。所有后台工作都要登记进 task scope。
 
-```rust
+<!-- 不编译：impl Plugin 里的一个方法 -->
+```rust,ignore
 async fn start(&mut self, ctx: PluginRun) -> PluginResult {
     let stop = ctx.stop_token();
     ctx.spawn("mail-retry", async move {
@@ -618,7 +625,8 @@ harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读
 
 ### dependency
 
-```rust
+<!-- 不编译：被测 Plugin 的测试函数，MailPlugin 及其构造函数与探针由该 Plugin 自己定义 -->
+```rust,ignore
 #[tokio::test]
 async fn missing_dependency_fails_before_any_hook_runs() {
     let error = PluginHarness::new()
@@ -635,7 +643,8 @@ async fn missing_dependency_fails_before_any_hook_runs() {
 
 ### readiness
 
-```rust
+<!-- 不编译：被测 Plugin 的测试函数，MailPlugin 及其构造函数与探针由该 Plugin 自己定义 -->
+```rust,ignore
 #[tokio::test]
 async fn a_failing_probe_marks_this_plugin_not_ready_without_closing_admission() {
     let mut running = PluginHarness::new().plugin(MailPlugin).boot().await.unwrap();
@@ -658,7 +667,8 @@ async fn a_failing_probe_marks_this_plugin_not_ready_without_closing_admission()
 
 ### task ownership
 
-```rust
+<!-- 不编译：被测 Plugin 的测试函数，MailPlugin 及其构造函数与探针由该 Plugin 自己定义 -->
+```rust,ignore
 #[tokio::test]
 async fn shutdown_stops_and_joins_the_plugin_owned_service() {
     let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -681,7 +691,8 @@ async fn shutdown_stops_and_joins_the_plugin_owned_service() {
 
 ### rollback
 
-```rust
+<!-- 不编译：被测 Plugin 的测试函数，MailPlugin 及其构造函数与探针由该 Plugin 自己定义 -->
+```rust,ignore
 #[tokio::test]
 async fn a_start_failure_releases_everything_this_plugin_acquired() {
     let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -702,7 +713,8 @@ async fn a_start_failure_releases_everything_this_plugin_acquired() {
 
 ### shutdown
 
-```rust
+<!-- 不编译：被测 Plugin 的测试函数，MailPlugin 及其构造函数与探针由该 Plugin 自己定义 -->
+```rust,ignore
 #[tokio::test]
 async fn state_is_released_and_the_lifecycle_reaches_stopped() {
     use kxed_core::plugin::LifecyclePhase;
@@ -725,7 +737,8 @@ async fn state_is_released_and_the_lifecycle_reaches_stopped() {
 
 使用 facade 的应用：
 
-```rust
+<!-- 不编译：kxed_plugin_mail 是读者自己的 Plugin crate -->
+```rust,ignore
 use kxed::prelude::*;
 use kxed_plugin_mail::MailPlugin;
 
@@ -738,7 +751,8 @@ fn build_app() -> App {
 
 不使用 facade 的应用自建 composition root：
 
-```rust
+<!-- 不编译：kxed_plugin_mail 是读者自己的 Plugin crate；可运行的同类组装见 crates/core/tests/integration/open_composition.rs -->
+```rust,ignore
 use kxed_core::plugin::{LifecyclePhase, PluginManager};
 use kxed_core::{ConfigLoader, ProcessTopology, WsRoutes};
 use kxed_plugin_mail::MailPlugin;
@@ -792,7 +806,8 @@ impl Plugin for HostPlugin {
 }
 ```
 
-```rust
+<!-- 不编译：host 自己的 server 代码，pipeline 是交给 HostPlugin 的同一个 Arc -->
+```rust,ignore
 let sealed = pipeline.lock().unwrap().take().expect("sealed HTTP pipeline");
 let graphs = sealed.apply(PublicHttpGraphs::new(axum::Router::new(), None));
 let (http, websocket) = graphs.into_parts();

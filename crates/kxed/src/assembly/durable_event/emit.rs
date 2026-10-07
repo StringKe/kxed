@@ -106,11 +106,11 @@ pub trait AppCtxDurableEvents {
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
 
-    /// 在调用方的 sea-orm 连接或事务里接纳：事务回滚则投递不存在。连接必须指向 Task 存储所在的数据库；
-    /// 传非事务连接时没有回滚可依赖，部分订阅者可能已接纳，错误仍按单条 `Submit` 报告。
-    fn emit_durable_in<E: Event, C: sea_orm::ConnectionTrait>(
+    /// 在调用方的 sea-orm 事务里接纳，事务须开在 Task 存储所在的数据库上。只收事务是为了让错误分类成立：
+    /// 返回错误时调用方回滚（`?` 丢弃事务即回滚），已接纳的记录随之撤销；不需要同提交时用 `emit_durable`。
+    fn emit_durable_in<E: Event>(
         &self,
-        connection: &C,
+        transaction: &sea_orm::DatabaseTransaction,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
 }
@@ -134,21 +134,19 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
         }
     }
 
-    fn emit_durable_in<E: Event, C: sea_orm::ConnectionTrait>(
+    fn emit_durable_in<E: Event>(
         &self,
-        connection: &C,
+        transaction: &sea_orm::DatabaseTransaction,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send {
         let prepared = prepare(self.as_ref(), &event);
         async move {
             let (service, deliveries) = prepared?;
-            for (task, options) in deliveries {
-                service
-                    .submit_in(connection, task, InstanceTrigger::Now, options)
-                    .await
-                    .map_err(submit_error)?;
-            }
-            Ok(())
+            let service: &TaskService = &service;
+            submit_together(deliveries, move |task, options| {
+                service.submit_in(transaction, task, InstanceTrigger::Now, options)
+            })
+            .await
         }
     }
 }
@@ -208,6 +206,21 @@ where
             });
         }
         admitted.push(handler);
+    }
+    Ok(())
+}
+
+/// 全部记录在调用方同一事务里：任何一条失败都随事务回滚撤销前面的接纳，错误保留单条 `Submit` 的分类。
+pub(super) async fn submit_together<F, Fut, R>(
+    deliveries: Vec<(DurableEventDelivery, TaskOptions)>,
+    mut submit: F,
+) -> Result<(), EmitDurableError>
+where
+    F: FnMut(DurableEventDelivery, TaskOptions) -> Fut,
+    Fut: Future<Output = Result<R, TaskSubmitError>>,
+{
+    for (task, options) in deliveries {
+        submit(task, options).await.map_err(submit_error)?;
     }
     Ok(())
 }

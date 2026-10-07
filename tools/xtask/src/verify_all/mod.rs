@@ -1,7 +1,8 @@
-//! 发布前与定时运行的收尾入口：gate、release、部署 smoke、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
+//! 发布前与定时运行的收尾入口：gate、release、本机 bench、部署 smoke、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
 //! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引，每个阶段结束后即更新，
 //! 中断时已完成阶段的结论留在记录里；有 FAIL 或 UNKNOWN 时以非零退出。
 
+mod bench;
 mod deploy;
 mod phases;
 mod record;
@@ -21,6 +22,7 @@ pub const USAGE: &str = "verify-all [--only <phase>] [--skip <phase>]... [--sql 
 pub enum Phase {
     Gate,
     Release,
+    Bench,
     Deploy,
     ServicesUp,
     Rounds,
@@ -29,9 +31,10 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Gate,
         Self::Release,
+        Self::Bench,
         Self::Deploy,
         Self::ServicesUp,
         Self::Rounds,
@@ -43,6 +46,7 @@ impl Phase {
         match self {
             Self::Gate => "gate",
             Self::Release => "release",
+            Self::Bench => "bench",
             Self::Deploy => "deploy",
             Self::ServicesUp => "services-up",
             Self::Rounds => "rounds",
@@ -159,6 +163,8 @@ pub fn run(args: Vec<String>) -> Result<()> {
         scope: options.phases.clone(),
         pending: options.phases.clone(),
         results: initial_results(&options.phases),
+        perf_smoke: None,
+        bench: Vec::new(),
     };
     let path = record::write(&root, &run)?;
     println!("verify-all record: {}", path.display());
@@ -167,7 +173,17 @@ pub fn run(args: Vec<String>) -> Result<()> {
             continue;
         }
         println!("##### verify-all {} #####", phase.name());
-        run.results[index].1 = phases::run(phase, &options);
+        run.results[index].1 = match phase {
+            Phase::Bench => {
+                let (records, details) = bench::run();
+                run.bench = details;
+                records
+            }
+            _ => phases::run(phase, &options),
+        };
+        if phase == Phase::Release {
+            run.perf_smoke = crate::perf_smoke::take_report();
+        }
         run.pending.retain(|pending| *pending != phase);
         run.seconds = started.elapsed().as_secs_f64();
         run.images = record::image_digests();

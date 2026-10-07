@@ -48,3 +48,7 @@ pub use inventory as __inventory;
 pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
 #[doc(hidden)]
 pub use serde as __serde;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

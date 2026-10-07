@@ -2,7 +2,8 @@
 
 `kxed-plugin-seaorm-macros` 提供 `#[audit]` 实体属性宏。它是 `kxed-plugin-seaorm` 的实现依赖，应用经 `kxed_plugin_seaorm::audit` 或 facade 的 `kxed::audit` 使用，不直接依赖本 package。
 
-```rust
+<!-- 不编译：proc-macro crate 的 doctest 取不到 kxed-plugin-seaorm；同一写法由 plugins/seaorm/tests/ui/pass/entities.rs 编译验证 -->
+```rust,ignore
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
 
 #[kxed_plugin_seaorm::audit]

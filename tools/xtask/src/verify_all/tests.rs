@@ -1,5 +1,5 @@
 use super::record::{insert_index, render, Run};
-use super::{deploy, initial_results, outcome, phases, require_clean, Options, Phase};
+use super::{initial_results, outcome, phases, require_clean, Options, Phase};
 use crate::services::{Kv, Sql, Target, S3};
 use crate::support::evidence::{StepRecord, Verdict};
 
@@ -38,6 +38,8 @@ fn run(results: Vec<(Phase, Vec<StepRecord>)>) -> Run {
         scope: Phase::ALL.to_vec(),
         pending: Vec::new(),
         results,
+        perf_smoke: None,
+        bench: Vec::new(),
     }
 }
 
@@ -55,6 +57,7 @@ fn phases_run_in_the_fixed_order_and_only_or_skip_narrow_them() {
         [
             "gate",
             "release",
+            "bench",
             "deploy",
             "services-up",
             "rounds",
@@ -65,7 +68,7 @@ fn phases_run_in_the_fixed_order_and_only_or_skip_narrow_them() {
     assert_eq!(names(parse(&["--only", "fuzz"]).unwrap()), ["fuzz"]);
     assert_eq!(
         names(parse(&["--skip", "release", "--skip", "reliability"]).unwrap()),
-        ["gate", "deploy", "services-up", "rounds", "fuzz"]
+        ["gate", "bench", "deploy", "services-up", "rounds", "fuzz"]
     );
     for invalid in [
         &["--only", "gate", "--skip", "fuzz"][..],
@@ -221,6 +224,47 @@ fn the_record_lists_tools_images_and_every_step_with_its_replay_command() {
 }
 
 #[test]
+fn the_record_lists_every_perf_smoke_ratio_and_the_bench_verdict_lines() {
+    let mut finished = run(vec![(
+        Phase::Release,
+        vec![record("perf-smoke", Verdict::Fail)],
+    )]);
+    let check = |verdict, name: &str, measured: &str| crate::perf_smoke::Check {
+        verdict,
+        name: name.into(),
+        measured: measured.into(),
+        limit: "75.00".into(),
+        basis: "SURFACE_BUDGET median".into(),
+    };
+    let checks = vec![
+        check("PASS", "S2", "0.6630"),
+        check("FAIL", "S16 cpu_us_per_op", "75.09"),
+    ];
+    let failures = vec!["S16 budget cpu_us_per_op is FAIL".into()];
+    finished.perf_smoke = Some(crate::perf_smoke::Report { checks, failures });
+    finished.bench = vec![(
+        "kxed-orchestrator N=10".into(),
+        vec!["O6 22ms".into(), "ORCH PASS".into()],
+    )];
+    let rendered = render(&finished);
+    assert!(rendered.contains("\n## perf-smoke 明细\n"), "{rendered}");
+    assert!(
+        rendered.contains("| FAIL | S16 cpu_us_per_op | 75.09 | 75.00 | SURFACE_BUDGET median |\n"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains("\n- FAIL：S16 budget cpu_us_per_op is FAIL\n"),
+        "{rendered}"
+    );
+    assert!(
+        rendered.contains(
+            "\n## bench 明细：kxed-orchestrator N=10\n\n```text\nO6 22ms\nORCH PASS\n```\n"
+        ),
+        "{rendered}"
+    );
+}
+
+#[test]
 fn the_index_gets_one_row_after_the_table_header_and_nothing_else_changes() {
     let readme = "# 验收记录\n\n说明。\n\n| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n| [old](old.md) | `x` | y |\n";
     let run = run(vec![(
@@ -254,7 +298,7 @@ fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
         "2026-10-06-01234567-verify-all-gate.md"
     );
     let rendered = render(&partial);
-    assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 6 |"), "{rendered}");
+    assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 7 |"), "{rendered}");
     outcome(&partial).unwrap();
     let readme = "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
     let row = insert_index(readme, &partial).unwrap();
@@ -273,7 +317,7 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     let mut interrupted = run(results);
     interrupted.pending = Phase::ALL[1..].to_vec();
     let rendered = render(&interrupted);
-    assert!(rendered.contains("| 结论 | 未完成（release、deploy、services-up、rounds、fuzz、reliability 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 6，SKIP 0 |"), "{rendered}");
+    assert!(rendered.contains("| 结论 | 未完成（release、bench、deploy、services-up、rounds、fuzz、reliability 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 7，SKIP 0 |"), "{rendered}");
     assert!(rendered.contains("| PASS | fmt | 1s |"), "{rendered}");
     assert!(rendered.contains("| UNKNOWN | rounds | 0s | not finished: the phase had not completed when this record was written | `cargo xtask verify-all --only rounds` |"), "{rendered}");
     assert!(outcome(&interrupted).is_err());
@@ -287,41 +331,8 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     let updated = insert_index(&first, &finished).unwrap();
     assert_eq!(updated.lines().count(), first.lines().count(), "{updated}");
     assert!(
-        updated.contains("verify-all 完整运行：PASS 7，FAIL 0，UNKNOWN 0，SKIP 0 |"),
+        updated.contains("verify-all 完整运行：PASS 8，FAIL 0，UNKNOWN 0，SKIP 0 |"),
         "{updated}"
     );
     assert!(!updated.contains("未完成"), "{updated}");
-}
-
-#[test]
-fn deploy_runs_every_compose_topology_and_both_standalone_smokes_on_a_head_image() {
-    let smokes = deploy::smokes();
-    let names: Vec<&str> = smokes.iter().map(|smoke| smoke.name.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "compose-n1",
-            "compose-nginx",
-            "compose-caddy",
-            "compose-split",
-            "compose-full-stack",
-            "container",
-            "ec2-proxy"
-        ]
-    );
-    assert_eq!(smokes[1].args, ["nginx"]);
-    let build = deploy::build_args("0123456789abcdef").join(" ");
-    assert!(
-        build.contains("--build-arg KXED_REVISION=0123456789abcdef"),
-        "{build}"
-    );
-    assert!(!build.contains("--pull"), "{build}");
-    deploy::check_revision("kxed-full-backend:local", "abc", "abc").unwrap();
-    let stale = deploy::check_revision("kxed-full-backend:local", "def", "abc")
-        .unwrap_err()
-        .to_string();
-    assert!(
-        stale.contains("def") && stale.contains("HEAD abc"),
-        "{stale}"
-    );
 }

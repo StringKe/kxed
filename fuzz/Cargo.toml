@@ -216,6 +216,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "sdui_rich_text"
+path = "fuzz_targets/sdui_rich_text.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "sdui_table_cursor"
 path = "fuzz_targets/sdui_table_cursor.rs"
 test = false

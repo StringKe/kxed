@@ -40,7 +40,13 @@ async fn the_config_check_rejects_what_start_rejects() {
 #[tokio::test]
 async fn the_config_check_rejects_the_registration_errors_start_rejects() {
     type Build = fn() -> App;
-    let cases: [(&str, Build); 4] = [
+    let cases: [(&str, Build); 6] = [
+        ("concurrency must be in 1..=", || {
+            App::new().task_concurrency(0)
+        }),
+        ("udp.idle_timeout must be positive", || {
+            App::new().udp_idle_timeout(std::time::Duration::ZERO)
+        }),
         ("App::version", || App::new().version("1").version("2")),
         ("duplicate WebSocket route /chat", || {
             App::new().ws("/chat", noop_ws).ws("/chat", noop_ws)
@@ -101,15 +107,34 @@ async fn the_config_check_claims_only_sections_of_registered_plugins() {
         .runtime_config(runtime_with(&overrides))
         .check_config();
     assert_eq!(report.unclaimed, ["plugin_owned"], "{report}");
+    // 有 schema、只是 owner 没注册：两边都点名 owner 并建议注册，不建议改键名或关 strict。
+    let unregistered = "plugin_owned (OwnerPlugin); register the plugin";
     assert!(
         report
             .errors
             .iter()
-            .any(|error| error.contains("plugin_owned")),
+            .any(|error| error.contains(unregistered) && !error.contains("strict")),
         "{report}"
     );
     let started = start_outcome(App::new().runtime_config(runtime_with(&overrides))).await;
-    assert!(started.unwrap_err().contains("plugin_owned"));
+    assert!(started.unwrap_err().contains(unregistered));
+
+    // 预检分支只声明 owner 即认领；正式 App 只声明不注册时 start 在启动 plugin 之前失败。
+    let declared = || {
+        App::new()
+            .runtime_config(runtime_with(&overrides))
+            .declare_plugin::<OwnerPlugin>()
+    };
+    let report = declared().check_config();
+    assert!(report.is_ok(), "{report}");
+    let started = start_outcome(declared()).await.unwrap_err();
+    assert!(
+        started.contains("App::declare_plugin declared"),
+        "{started}"
+    );
+    start_outcome(declared().plugin(OwnerPlugin))
+        .await
+        .expect("a declared plugin that is registered starts");
 
     // 应用在 run 之前自己读过的 section 两边都算认领，不论 owner 是否注册。
     let read_by_main = runtime_with(&overrides);
@@ -271,4 +296,34 @@ async fn the_config_check_refuses_an_unacknowledged_process_local_rate_limit() {
     assert!(report.is_ok(), "{report}");
     let started = start_outcome(app(&acknowledged)).await;
     assert!(started.is_ok(), "{started:?}");
+}
+
+/// 不接公开连接的后台进程：`auto` 不建转发器、预检通过；显式 `true` 与 build 同一条 fail-closed。
+#[cfg(feature = "livecell")]
+#[test]
+fn the_config_check_judges_livecell_forward_like_build() {
+    use crate::plugins::livecell::LivecellPlugin;
+    let check = |forward: &str| {
+        let overrides = [
+            ("server.public.enabled", serde_json::json!(false)),
+            ("livecell.forward.enabled", serde_json::json!(forward)),
+        ];
+        App::new()
+            .runtime_config(runtime_with(&overrides))
+            .declare_plugin::<LivecellPlugin>()
+            .check_config()
+    };
+    let forced = check("true");
+    assert!(
+        forced
+            .errors
+            .iter()
+            .any(|error| error.contains("PUBLIC_CONNECTIONS")),
+        "{forced}"
+    );
+    let auto = check("auto");
+    assert!(
+        !auto.errors.iter().any(|error| error.contains("livecell")),
+        "{auto}"
+    );
 }

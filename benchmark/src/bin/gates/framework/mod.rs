@@ -190,10 +190,12 @@ pub(super) fn metrics(measurement: &Measurement) -> Vec<Metric> {
     ]
 }
 
-pub(super) fn failures(measurement: &Measurement) -> Vec<String> {
-    let mut failures = jobs::failures(&measurement.jobs, measurement.memory_immediate_per_second);
+pub(super) fn failures(measurement: &Measurement) -> crate::Failures {
+    let mut failures = crate::Failures {
+        rate: jobs::failures(&measurement.jobs, measurement.memory_immediate_per_second),
+        contract: metrics::failures(&measurement.metrics),
+    };
     failures.extend(map_reduce::failures(&measurement.map_reduce));
-    failures.extend(metrics::failures(&measurement.metrics));
     failures
 }
 

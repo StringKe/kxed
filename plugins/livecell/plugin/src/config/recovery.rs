@@ -1,6 +1,7 @@
 //! `livecell.recovery` 的取值域：`auto` 开关与标量/对象两种写法的归一。
 
 use super::DEFAULT_STORE_BYTES;
+use kxed_core::ConfigError;
 use serde::de::{self, value::MapAccessDeserializer, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
@@ -21,6 +22,19 @@ impl SwitchMode {
             SwitchMode::Auto => clustered,
             SwitchMode::On => true,
             SwitchMode::Off => false,
+        }
+    }
+
+    /// `livecell.forward.enabled` 的建转发器判定，build、start 与预检共用。不接公开连接的进程不铸造 token，
+    /// 没有 page 会被转发进来，`auto` 因此不建；显式 `true` 却不接公开连接是配置矛盾，fail-closed。
+    pub fn forward_builds(self, accepts_public_connections: bool) -> Result<bool, ConfigError> {
+        match self {
+            SwitchMode::On if !accepts_public_connections => Err(super::config_error(
+                "Livecell forward requires PUBLIC_CONNECTIONS: enable server.public.enabled or set livecell.forward.enabled = false",
+            )),
+            SwitchMode::On => Ok(true),
+            SwitchMode::Auto => Ok(accepts_public_connections),
+            SwitchMode::Off => Ok(false),
         }
     }
 

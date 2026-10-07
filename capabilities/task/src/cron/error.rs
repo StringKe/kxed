@@ -54,6 +54,8 @@ pub enum CronLookupError {
 pub enum CronControlError {
     #[error("{0}")]
     Storage(#[source] crate::storage::TaskStoreError),
+    /// 本进程已停止触发，集群尚未确认。取消幂等，归 `NotExecuted` 让原样重发收敛到确认，
+    /// 重发不会产生第二次副作用。
     #[error("Cron owner is unavailable; the cancellation is not confirmed cluster-wide")]
     Unavailable,
     #[error("Cron control service is closed")]

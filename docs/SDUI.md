@@ -10,10 +10,12 @@
 
 `LiveComponent::schema_state()` 提供当前 component 的结构化 schema 状态，默认是 `Value::Null`。runtime 层的 `RenderContext` 不认识字段与布局类型，求值产品组件的 `render(component)` 由 schema 层的扩展 trait `SchemaRender` 为它补上，作用域内 `use kxed_livecell_sdui::SchemaRender` 后按 `context.render(...)` 调用。求值时，`ClosureCtx` 同时暴露当前字段的 `name()`、字符串 `state()`、`validation_error(field)`、`viewer()` 和 `operation()`；`get(path)` 可读取 schema state 的直接 key、点分 object path 和数组下标。`RenderOperation` 区分 `Mount`、`Event` 和脱离 runtime 直接 render 的 `Direct`，因此 visible、required、label、format 和 action 参数闭包可以基于跨字段状态、身份和本次 render 阶段求值，而不把业务状态放进 Alpine。
 
-```rust,ignore
+```rust
 use kxed_livecell::elements::{HtmlButton, HtmlH1, HtmlSection, ToHtml};
+use kxed_livecell::Html;
 use kxed_livecell_sdui::TextInput;
 
+# fn page() -> Html {
 HtmlSection::new()
     .attr("x-data", "{open:true}")
     .child(HtmlH1::new().child(Html::text("Page A")))
@@ -25,23 +27,29 @@ HtmlSection::new()
             .child(Html::text("Save")),
     )
     .to_html()
+# }
 ```
 
 产品 action 使用结构化 call，不把业务参数拼入 action 名称：
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# fn load_view() -> Button {
 Button::make("Load view")
     .action("loadUserView")
     .arguments([
         serde_json::json!(142),
         serde_json::json!({"tableFilters": {"country": {"values": ["us", "ca"]}}}),
     ])
-    .metadata(|ctx| serde_json::json!({"operation": format!("{:?}", ctx.operation())}))
+    .metadata(|ctx: &ClosureCtx<'_>| serde_json::json!({"operation": format!("{:?}", ctx.operation())}))
+# }
 ```
 
 需要确认或附加字段的操作使用同一 action call，只把开合留在 Alpine：
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# fn delete_user() -> Action {
 Action::make("deleteUser")
     .label("Delete")
     .arguments([serde_json::json!(142)])
@@ -50,6 +58,7 @@ Action::make("deleteUser")
             .description("This cannot be undone")
             .schema(Schema::new().component(TextInput::make("reason").live())),
     )
+# }
 ```
 
 `Action` 没有 modal 时直接 render 为结构化 call。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。面板带 `role="dialog"`、`aria-modal`、`aria-labelledby`、可选 `aria-describedby`、右上角带 `aria-label` 的关闭按钮，以及首尾相接的焦点陷阱；Escape、取消、关闭与 backdrop 都把焦点还给触发按钮。modal 的 open/close 由 runtime 的 `kxedDisclosure` 组件管理，字段仍是 server state；只有匹配该 action 的 `message.completed` hook（browser runtime 同时以 `kxed:message.completed` window event 派发）才关闭默认 modal，失败和 validation 不会被浏览器伪装成成功。默认 Modal 只是可替换产品 UI，第三方仍可用 hook、directive 和 `HtmlXXXX` 实现自己的 overlay。
@@ -78,6 +87,7 @@ action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visib
 
 最后 `impl SchemaComponent for MyField` 让它直接进入 `Schema`、`Section`、`Grid`、`Tabs` 和 `Repeater`，与内置字段同层组合。
 
+<!-- 不编译：`Rating` 的字段与 `stars` 函数定义在 examples/livecell-custom-field，名字也与内置 `Rating` 字段相同 -->
 ```rust,ignore
 const RATING_STAR: ElementKind = ElementKind::input_control("demo-rating-star");
 
@@ -99,21 +109,25 @@ field_builders!(Rating);
 
 字段通过 `LiveBinding` 声明更新时机，通过 `EventAction` 声明业务动作：
 
-```rust,ignore
-TextInput::make("name").required().live()
-TextInput::make("query").live_with(LiveBinding::new().on_change().on_blur().on_focus().debounce(200))
-TextInput::make("search").live_with(LiveBinding::input().throttle(300))
-TextInput::make("title").live_with(LiveBinding::new().on_blur())
-TextInput::make("code").live_with(LiveBinding::new().on_enter())
+```rust
+# use kxed_livecell_sdui::*;
+# fn default_for(name: &str) -> String { format!("{name}@example.com") }
+# fn fields() {
+TextInput::make("name").required().live();
+TextInput::make("query").live_with(LiveBinding::new().on_change().on_blur().on_focus().debounce(200));
+TextInput::make("search").live_with(LiveBinding::input().throttle(300));
+TextInput::make("title").live_with(LiveBinding::new().on_blur());
+TextInput::make("code").live_with(LiveBinding::new().on_enter());
 TextInput::make("lookup")
     .on(DomEvent::Focus, EventAction::new("opened"))
     .on(DomEvent::Blur, EventAction::new("validate").value())
-    .on(DomEvent::KeyDown, EventAction::new("search").key("Enter").value().prevent_default())
+    .on(DomEvent::KeyDown, EventAction::new("search").key("Enter").value().prevent_default());
 TextInput::make("email")
-    .label(|ctx| format!("Email ({})", ctx.name()))
-    .placeholder(|ctx| format!("Enter {}", ctx.name()))
-    .value(|ctx| default_for(ctx.name()))
-    .required_if(|ctx| ctx.state().unwrap_or_default().is_empty())
+    .label(|ctx: &ClosureCtx<'_>| format!("Email ({})", ctx.name()))
+    .placeholder(|ctx: &ClosureCtx<'_>| format!("Enter {}", ctx.name()))
+    .value(|ctx: &ClosureCtx<'_>| default_for(ctx.name()))
+    .required_if(|ctx: &ClosureCtx<'_>| ctx.state().unwrap_or_default().is_empty());
+# }
 ```
 
 `live()` 是 input 触发的服务端字段更新，默认 debounce 为 150 ms。`live_with` 可组合 input、change、focus、blur 与 Enter；没有 input 时默认立即更新，也可显式设置 debounce。`throttle(ms)` 首次立即发送，在间隔内保留最后一次值，到期发送；持续输入不会无限延后。debounce 与 throttle 互斥，最后设置的策略生效。中文输入法组合期间不发送中间 input，也不响应确认候选词的 Enter；组合结束后发送最终输入。事件只读取绑定控件自身，不把子控件的冒泡输入解释为父模型值。
@@ -138,6 +152,7 @@ TextInput::make("email")
 
 表格状态是上一段状态归属规则的直接应用：搜索词、排序、页码、每页条数与筛选全部进 URL，`TableState` 不从进程内存恢复任何一维。三条入口都接同一份状态。全局与单列搜索词在写入 `TableQuery` 时截到 `MAX_SEARCH_CHARS`（256 个字符），每页条数夹在 `1..=MAX_PER_PAGE`；页码不设上限，越过总数的页由数据源直接返回空页。
 
+<!-- 不编译：`LiveComponent` 的 `mount` 与 `event` 方法体，读写所在组件的 `self.table` -->
 ```rust,ignore
 fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
     let path = context.path().to_string();
@@ -161,7 +176,9 @@ fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<
 
 浏览器只能驱动表格声明过的查询维度。`Table::capabilities()` 从表格声明收集 `TableCapabilities`：`sortable` 列的排序键、`searchable` 列的单列搜索键、已登记 `TableFilter` 的筛选键、`group` 下拉的分组列，以及工具条 `searchable()` 打开的全局搜索。构造状态时把它交给 `TableState::declare`，必须在 `read_location` 之前：
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# use std::sync::Arc;
 fn users_table(state: &TableState) -> Table {
     Table::make(state)
         .column(TextColumn::make("name").sortable().searchable())
@@ -169,9 +186,12 @@ fn users_table(state: &TableState) -> Table {
         .searchable()
 }
 
+# fn users_state(source: Arc<dyn RecordSource>) -> TableState {
 let table = TableState::new("users", source);
 let capabilities = users_table(&table).capabilities();
 let table = table.declare(capabilities);
+# table
+# }
 ```
 
 没有声明的键不报错，也不回显。`TableUrl::decode` 跳过未声明的 `<表>_sort`、`<表>_group`、`<表>_f_<名>`、`<表>_s_<列>` 与未开放的 `<表>_search`，查询保持 `with_defaults` 的值；wire 上的同类事件返回 `Unchanged`，查询不变，`sync_url` 也不会把这些键写回地址。默认排序列与默认分组列可以翻转方向，因为它们的顺序本来就可见。不经 `TableFilter` 注册的自定义筛选控件要用 `TableCapabilities::filters` 补上键，再 `merge` 进表格声明。不调用 `declare` 时浏览器只能翻页、改每页条数和切换列显隐。
@@ -182,7 +202,16 @@ let table = table.declare(capabilities);
 
 数据源只有「按查询取一页记录」一个语义，没有查询构造器、关系或迁移概念，SQL、HTTP、缓存与内存集合都能实现它：
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# use serde_json::Value;
+# struct UserRepository;
+# impl UserRepository {
+#     async fn page(&self, _offset: u64, _limit: u32, _search: &str, _sort: Option<&TableSort>) -> Result<(Vec<Value>, u64), String> {
+#         Ok((Vec::new(), 0))
+#     }
+# }
+# struct Users { repository: UserRepository }
 impl RecordSource for Users {
     fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
         Box::pin(async move {
@@ -272,13 +301,20 @@ impl RecordSource for Users {
 
 脱离表格时用 `FilterState` 加 `QueryFilter` 或 `LightFilter`。`FilterState` 没有数据源，只持有筛选、草稿与展开状态，事件规则与表格相同；它与被筛选的 `List` 同名时共用同一组 URL 键，`handle` 返回 `Reload` 后 `sync_url` 导航，`ListState::read_location` 从新地址解出同一组筛选：
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# use std::sync::Arc;
+# fn status_filter() -> SelectFilter { SelectFilter::make("status") }
+# fn feed(source: Arc<dyn RecordSource>) {
 let filters = FilterState::new("feed");
 let capabilities = QueryFilter::make(&filters).filter(status_filter()).capabilities();
 let filters = filters.declare(capabilities.clone());
 let list = ListState::new("feed", source).declare(capabilities);
 
-QueryFilter::make(&self.filters).filter(status_filter()).visible(2)
+// render 里，`filters` 是组件持有的同一份 FilterState：
+QueryFilter::make(&filters).filter(status_filter()).visible(2);
+# let _ = list;
+# }
 ```
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
@@ -335,9 +371,10 @@ Table 与 List 内部用它渲染批量操作，公开 API 不变。Table 在 `s
 
 `Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、布尔、地址、代码、键值对、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根，`KeyValuesEntry` 把对象写成键值表，`BooleanEntry` 按真假换图标、颜色与文字，`UrlEntry` 渲染成链接，`CodeEntry` 渲染成 `<pre><code>`，`JsonEntry` 把对象或数组渲染成只读 JSON 树。`Split` 把 entry 与任意 `SchemaComponent` 按权重排成一行。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `safe_href` 白名单，被拒的取值退回纯文本或占位。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Infolist, ListEntry, RepeatableEntry, TextEntry};
 
+# fn order(record: &serde_json::Value) -> Infolist {
 Infolist::make(record.clone())
     .entry(TextEntry::make("id").label("Order").copyable())
     .entry(TextEntry::make("customer.team.name").label("Team"))
@@ -348,6 +385,7 @@ Infolist::make(record.clone())
             .entry(TextEntry::make("sku").inline())
             .entry(TextEntry::make("qty").label("Quantity").inline()),
     )
+# }
 ```
 
 entry 通用装饰由 `Entry` 一次给全：`tooltip`、`url` 与 `open_in_new_tab`、`align`、`hidden_label`、`default`、`column_span[_sm|_md|_lg]`、`copyable`、`size`、`weight`、`color`、`icon` 与 `icon_position`、`badge`，以及与字段同形的八个内容槽。`default` 与 `placeholder` 的分工是：`default` 参与格式化、截断与 badge，`placeholder` 只是空值占位，缺省是 Ant 数据格式的 `-`，`placeholder("")` 让 `<dd>` 留空。
@@ -364,9 +402,10 @@ Infolist 同时承担 Descriptions 的排版：`bordered()` 把每个条目画�
 
 `ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），y 轴写最小与最大刻度，最大刻度带一条虚线网格；图例在图形下方居中，色块取序列色、文字保持 muted，`legend(false)` 关掉图例。没有任何有限取值时渲染 `.kxed-chart-empty` 说明（`empty_message`）而不是一张空 SVG，说明占住图形的高度，数据到达后卡片不跳动。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
 
+# fn summary(trend: &[f64]) -> Widgets {
 Widgets::new()
     .widget(
         StatWidget::make()
@@ -380,6 +419,7 @@ Widgets::new()
             .labels(["D1", "D2", "D3"])
             .series(ChartSeries::new("Revenue", trend.to_vec()).color(Color::Primary)),
     )
+# }
 ```
 
 自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色缺省按序号循环取 12 个 Mantine 命名色：blue、cyan、teal、green、lime、yellow、orange、red、pink、grape、violet、indigo，light 方案取 6 级，dark 方案取 8 级。显式颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
@@ -430,9 +470,11 @@ Widgets::new()
 
 `Card` 是内容卡片容器，对标 Ant Design Card 与 Mantine Card：标题、extra 操作区、封面图、正文子 schema、底部操作与加载骨架共用一套外壳。默认是 Mantine Card 的白底、描边、xs 阴影与 md 圆角，`bordered()` 去掉阴影只留描边，`hoverable()` 悬停时把阴影抬到 md。`loading(closure<bool>)` 为真时正文换成 `Skeleton`，标题、封面与 extra 不受影响。`CardSection` 对应 Mantine 的 `Card.Section`：默认用负外边距贴满卡片宽度，`inherit_padding()` 保留内边距，`bordered()` 在上下加分隔线。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Card, CardSection, Schema, TextInput};
+# use kxed_livecell_sdui::{Button, Html};
 
+# fn order_card(view_all_link: Html, cover_image_html: Html, details_schema: Schema, save_button: Button) -> Card {
 Card::make()
     .title("Order #42")
     .extra(view_all_link)
@@ -441,6 +483,7 @@ Card::make()
     .child(CardSection::make().bordered().schema(details_schema).render())
     .footer(Schema::new().component(save_button))
     .bordered()
+# }
 ```
 
 ### Avatar 与 Image
@@ -451,20 +494,25 @@ Card::make()
 
 `Image::make(src, alt)` 的 `alt` 必填。`fit(ImageFit)` 对齐 CSS `object-fit`，`size(width, height)` 同时写进 HTML 属性避免跳版，`radius(...)` 只放行「数字加单位」的 CSS 长度，`rounded()` 与 `circle()` 是固定写法。`caption(...)` 包进 `<figure>` 加 `<figcaption>`。`src` 缺失、被拒或加载失败时显示 `fallback(...)`，缺省是占位图形，图片带 `loading="lazy"`。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Avatar, AvatarGroup, Image, ImageFit, Size};
 
+# struct Member { name: String, avatar_url: String }
+# struct Product { name: String, cover_url: String }
+# fn media(members: &[Member], product: &Product) {
 AvatarGroup::make()
-    .avatars(members.iter().map(|member| Avatar::make(&member.name).src(member.avatar_url.clone()).size(Size::Large)))
-    .max(5)
+    .avatars(members.iter().map(|member| Avatar::make(member.name.clone()).src(member.avatar_url.clone()).size(Size::Large)))
+    .max(5);
 
-Image::make(product.cover_url.clone(), &product.name).fit(ImageFit::Cover).size(320, 200).rounded().caption(&product.name)
+Image::make(product.cover_url.clone(), product.name.clone()).fit(ImageFit::Cover).size(320, 200).rounded().caption(product.name.clone());
+# }
 ```
 
 ### 分页
 
 `Pagination` 是独立的分页组件，语义对齐 Mantine Pagination 与 Ant Design Pagination，用于 Table 与 List 之外自行取数的场景。状态在服务端 `PaginationState` 里：`PaginationState::new(name)` 建状态，`with_per_page`、`per_page_options`、`with_total`、`with_page` 与 `disable` 是构造项。组件在 mount 或 event 里取数，用 `offset()` 与 `per_page()` 查询，再用 `set_total(count)` 交回总条数。当前页超出新的总页数时，`set_total` 把页码退到最后一页并返回 `true`，组件要按新页码重新取数。
 
+<!-- 不编译：三段分别写在 `mount`、`event` 与 `render` 方法体里，引用 `context`、`service` 与所在组件的 `self.pager` -->
 ```rust,ignore
 let mut pager = PaginationState::new("orders").with_per_page(20).per_page_options([10, 20, 50]).with_url();
 pager.read_location(context.path(), context.query());
@@ -512,6 +560,7 @@ context.render(Pagination::make(&self.pager).with_edges().show_total())
 
 `TreeNode` 是服务端给出的节点：`id`、`label`、可选 `icon`（`Html`）、`disabled`、`leaf()` 与 `children(...)`。`lazy()` 声明子节点尚未取回。`TreeState::new(name, nodes)` 建状态，树名是 store 命名空间 `$tree.<名>` 与动作前缀，纯数字树名写成 `$tree._<名>`。重复 id 只保留第一次出现的节点。
 
+<!-- 不编译：`event` 与 `render` 是 `LiveComponent` 的方法，引用所在组件的 `self.files`、`self.service` 与应用的 service -->
 ```rust,ignore
 let files = TreeState::new("files", roots)
     .checkable()
@@ -559,6 +608,7 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 `TreeSelect::make(name, &state)` 是字段，走 `Field` 的值存储、校验、disabled、readonly 与错误外壳。`TreeState` 的 `multiple` 与 `checkable` 决定单选、多选或勾选多选。单选的值是字符串，清空时是 `null`；多选与勾选是数组。字段值是唯一真源，树的选择与勾选每次从字段值读回，字段值缺席时取 `TreeState` 的默认选择。勾选多选的 `show_checked_strategy(ShowChecked)` 决定值里放哪些节点，缺省 `All`：`All` 放全部勾选节点，`Parent` 在父节点全选时只放父节点，`Child` 只放没有可用子节点的节点。禁用节点不参与联动，已勾选的禁用节点和禁用父节点下的勾选节点在三档下都保留，折叠后的值经联动总能还原成同一组勾选。`ShowChecked` 与多选 `Cascader` 共用同一套算法，对应 Ant Design 的 `SHOW_ALL`、`SHOW_PARENT`、`SHOW_CHILD`。
 
+<!-- 不编译：最后一行写在 `event` 方法体里，引用所在组件的 `self.tree`、`event` 与 `context` -->
 ```rust,ignore
 fn regions(state: &TreeState) -> TreeSelect {
     TreeSelect::make("region", state).label("Region").searchable().show_checked_strategy(ShowChecked::Parent)
@@ -576,12 +626,15 @@ regions(&self.tree).handle(&mut self.tree, &event, context).await;
 
 一条 `Rule` 同时回答三件事：映射成哪些 HTML 约束属性、服务端怎么判定、失败说什么。规则写在字段旁边，浏览器提示与服务端结论因此不会分叉。
 
-```rust,ignore
+```rust
+# use kxed_livecell_sdui::*;
+# fn email() -> TextInput {
 TextInput::make("email")
     .label("Email")
     .rule(Rule::required())
     .rule(Rule::email())
     .live()
+# }
 ```
 
 内置规则共 28 条：`required`、`required_if`、`required_unless`、`min_length`、`max_length`、`size`、`min_value`、`max_value`、`between`、`multiple_of`、`email`、`url`、`regex`、`alpha`、`alpha_num`、`alpha_dash`、`numeric`、`integer`、`starts_with`、`ends_with`、`in_values`、`not_in`、`confirmed`、`same`、`different`、`accepted`、`declined`，以及 `custom` 与 `custom_with_key`。
@@ -596,6 +649,7 @@ TextInput::make("email")
 
 批量入口是 `Validator`。handler 在写库之前把一组字段与当前 field store 交给它：
 
+<!-- 不编译：写在 `event` 方法体里，引用应用的 `contact` 模块、所在组件的 `self.form` 与 `context` -->
 ```rust,ignore
 if !contact::validator().report(&self.form, context) {
     return Ok(());
@@ -639,12 +693,14 @@ if !contact::validator().report(&self.form, context) {
 
 仓库不 vendor Trix 官方的 `trix.css`。它有 469 行，超过 code-shape 的 350 行上限，而 Trix 的编辑能力不依赖它。工具栏与正文排版在 `plugins/livecell/sdui/assets/richtext.css` 里用 `--kxed-*` 变量重写。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{CodeEditor, CodeLanguage, MarkdownEditor, RichText, RichTextTool};
 
-RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link])
-CodeEditor::make("config").language(CodeLanguage::Toml).line_numbers().rows(20u16)
-MarkdownEditor::make("readme").label("Readme").rows(16u16)
+# fn editors() {
+RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link]);
+CodeEditor::make("config").language(CodeLanguage::Toml).line_numbers().rows(20u16);
+MarkdownEditor::make("readme").label("Readme").rows(16u16);
+# }
 ```
 
 `RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由字段外壳上的 runtime 组件 `kxedRichtext` 完成：`x-on:trix-change="sync()"` 向 hidden input 派发一个冒泡的 `input` 事件。runtime 委托原生事件，`trix-change` 这样的自定义事件需要先转换成原生 `input`。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
@@ -672,13 +728,22 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 | `Mentions` | 纯文本 | `{name}:mention` | 无额外规则 |
 | `AutoComplete` | 自由文本 | 无 | 无额外规则 |
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{AutoComplete, Cascader, CascaderOption, Mentions, ShowChecked, Transfer, TransferItem};
+# use kxed_livecell_sdui::{AutoCompleteOption, ClosureCtx, MentionOption};
+# fn load_page(_: &ClosureCtx<'_>) -> Vec<TransferItem> { Vec::new() }
+# fn member_exists(_: &str, _: &ClosureCtx<'_>) -> bool { false }
+# fn loaded_tree(_: &ClosureCtx<'_>) -> Vec<CascaderOption> { Vec::new() }
+# fn region_exists(_: &[String], _: &ClosureCtx<'_>) -> bool { false }
+# fn search_people(_: &ClosureCtx<'_>) -> Vec<MentionOption> { Vec::new() }
+# fn suggest_cities(_: &ClosureCtx<'_>) -> Vec<AutoCompleteOption> { Vec::new() }
 
-Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true)
-Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowChecked::Child)
-Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx))
-AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize)
+# fn pickers() {
+Transfer::make("members").items_with(|ctx| load_page(ctx)).contains_with(|id, ctx| member_exists(id, ctx)).searchable().has_more(true);
+Cascader::make("region").options_with(|ctx| loaded_tree(ctx)).validate_path_with(|path, ctx| region_exists(path, ctx)).multiple().show_checked_strategy(ShowChecked::Child);
+Mentions::make("comment").prefixes(['@', '#']).options_with(|ctx| search_people(ctx));
+AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2usize);
+# }
 ```
 
 `Transfer` 两侧是带原生 checkbox 的列表，表头的全选框在部分选中时显示 indeterminate。静态 `items` 在服务端按 `{name}:search` 过滤、按 `page_size` 与 `{name}:page` 分页；大数据源用 `items_with` 自己按这两个键取一页，`has_more` 决定是否渲染“加载更多”。移动按钮经 `$field.select` 写回整个目标数组。`one_way` 下目标侧没有勾选框，每行只有移除按钮。禁用条目不能被勾选或移动。
@@ -705,13 +770,15 @@ AutoComplete::make("city").options_with(|ctx| suggest_cities(ctx)).min_chars(2us
 
 `Rating`、`SegmentedControl`、`Chip` 与 `ChipGroup` 都是原生 radio 或 checkbox 组加 CSS 的选择类字段，没有浏览器插件，键盘操作、勾选语义与表单提交交给原生控件；`live`、`required`、`disabled_if`、`readonly_if`、错误态与 label/hint 走同一套 `Field` chrome。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
 
-Rating::make("score").count(5u16).allow_half().allow_clear()
-SegmentedControl::make("plan").options([SegmentedOption::new("basic", "Basic"), SegmentedOption::new("pro", "Pro")]).full_width()
-Chip::make("agree").label("Accept terms")
-ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::new("blue", "Blue")]).multiple()
+# fn choices() {
+Rating::make("score").count(5u16).allow_half().allow_clear();
+SegmentedControl::make("plan").options([SegmentedOption::new("basic", "Basic"), SegmentedOption::new("pro", "Pro")]).full_width();
+Chip::make("agree").label("Accept terms");
+ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::new("blue", "Blue")]).multiple();
+# }
 ```
 
 `Rating` 渲染 `role="radiogroup"`，每颗星是一个视觉隐藏的 radio 加一个倒序排布的 `<label>`，选中时 CSS 用通用兄弟选择器点亮它和视觉上更低的星。`count(u16)` 控制星数，默认 5；`allow_half()` 把精度改为 0.5。原生 radio 不能再点取消，`allow_clear()` 因此额外渲染取值为 `"0"` 的清零项。`readonly()` 不渲染表单控件，改为 `role="img"`、`aria-label="{值} / {满分}"` 的静态展示。`color(Color)` 覆盖选中色，默认 warning 色。字段值是文本形式的分数（如 `"3.5"`）。
@@ -724,14 +791,17 @@ ChipGroup::make("colors").options([ChipOption::new("red", "Red"), ChipOption::ne
 
 `DatePicker`、`DateTimePicker` 与 `TimePicker` 默认渲染浏览器原生控件。`calendar()` 改用服务端面板，面板不加载任何 JS 日历库。`RangePicker` 是日期区间字段。四者的字段值都是字符串，走同一套 field store、校验与提交面。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{CalendarLevel, DatePicker, DateRange, RangePicker};
 
-DatePicker::make("born").calendar().min("2020-01-01").close_on_date_selection()
-DatePicker::make("period").level(CalendarLevel::Month).max("2026-12")
-DatePicker::make("founded").level(CalendarLevel::Year)
-RangePicker::make("stay").label("Stay").min("2026-01-01").clearable()
+# fn dates(value: String) {
+DatePicker::make("born").calendar().min("2020-01-01").close_on_date_selection();
+DatePicker::make("period").level(CalendarLevel::Month).max("2026-12");
+DatePicker::make("founded").level(CalendarLevel::Year);
+RangePicker::make("stay").label("Stay").min("2026-01-01").clearable();
 let stay = DateRange::parse(&value).filter(DateRange::is_complete);
+# let _ = stay;
+# }
 ```
 
 服务端面板有日、月、年三级，对应 Mantine 的 month、year、decade 三级面板：
@@ -788,6 +858,7 @@ sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，run
 
 导航必须在 mount 里预先算好可见树。授权裁决是异步的，`render` 是同步的，两者不能在同一个调用里完成：
 
+<!-- 不编译：`LiveComponent` 的 `mount` 方法体，引用所在组件的 `self.navigation`、`self.access` 与应用的 `navigation()` -->
 ```rust,ignore
 fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
     let path = context.path().to_string();
@@ -862,6 +933,7 @@ TOTP 分三个表单。
 
 `StatusView` 把一块内容区的加载、空态、读取失败、权限拒绝与资源不存在分开呈现。调用方在 `mount` 或 `event` 里得出 `ViewState`（`Ready`、`Loading`、`Empty`、`Error(message)`、`Forbidden`、`NotFound`），组件只做选择。默认呈现依次是活动骨架、`EmptyState`、带 `message` 的错误 `ResultView`、403 `ResultView` 与 404 `ResultView`，`loading`、`empty`、`error`、`forbidden`、`not_found` 可以各自替换。`retry(action)` 在默认读取失败呈现的操作区放一个重试按钮，点击发出该动作，`retry_label` 改按钮文字；替换了 `error` 后由替换组件自己给出出路。`NotFound` 表示要看的记录或页面不存在，与空列表和读取失败区分：它是 `role="status"` 的结论，不重试。`ViewState::result_status()` 给出结论类状态对应的 `ResultStatus`（`Error`、`Forbidden`、`NotFound`），就绪、加载与空态返回 `None`。`Error` 携带的文案原样显示给最终用户，不能带 SQL、连接串或堆栈。Fly 页面用它满足「加载、空态、错误与权限拒绝必须区分」的要求。
 
+<!-- 不编译：写在 `render` 方法体里，引用所在组件的 `self.state`、`self.table` 与应用的 `orders_table` -->
 ```rust,ignore
 use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 
@@ -890,9 +962,11 @@ Drawer 的开合是服务端状态，写在 field store 的 `$drawer.<key>` 下�
 
 `OverlayPlacement` 取 `Bottom`、`Top`、`Start`、`End`，写进 `data-placement`，定位全部由 CSS 完成，不做视口碰撞检测。视口不超过 40rem 时 Popover、Popconfirm 与 HoverCard 的面板不再贴锚点，改为贴视口底部、左右各留 `--kxed-space-4` 展开，任何位置的触发按钮都不会让面板越出视口；Tooltip 不受影响。`Affix` 把内容钉在视口里：`StickyTop` 与 `StickyBottom` 是粘性吸附，`FixedEnd` 与 `FixedStart` 固定在视口下角，偏移量是写进 `--kxed-affix-offset` 的像素数，不监听滚动事件。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Button, Drawer, DrawerPlacement, Popconfirm, Schema, TextInput};
+use serde_json::json;
 
+# fn order_overlays(id: u64) {
 Drawer::make("edit-order")
     .heading("Edit order")
     .placement(DrawerPlacement::End)
@@ -900,9 +974,10 @@ Drawer::make("edit-order")
     .live()
     .schema(Schema::new().component(TextInput::make("note")))
     .footer(Schema::new().component(Button::make("Save").action("saveOrder")))
-    .close_after("saveOrder")
+    .close_after("saveOrder");
 
-Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?")
+Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?");
+# }
 ```
 
 ### Menu
@@ -925,18 +1000,21 @@ Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).argu
 
 `ActionGroup::overflow(n)` 把前 n 个可见 action 平铺，其余收进以分组 chrome 为触发按钮的 Menu；被 `visible` 或 `authorize` 隐藏的 action 不占名额，全部放得下时不渲染菜单。`menu()` 等于 `overflow(0)`，适合表格行操作。设置后 `dropdown` 与 `inline` 不再生效，未设置时 ActionGroup 的 disclosure 行为不变。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Action, ActionGroup, Link, Menu, MenuItem, OverlayPlacement, Popconfirm};
+use serde_json::json;
 
+# fn order_menus(id: u64, view: Action, edit: Action, duplicate: Action, delete: Action) {
 Menu::make("More")
     .key(format!("order-{id}"))
     .link(Link::make("Open invoice", format!("/orders/{id}/invoice")))
     .item(MenuItem::action(Action::make("duplicateOrder").label("Duplicate").arguments([json!(id)])).shortcut("Control+D"))
     .submenu("Move to", [MenuItem::action(Action::make("archiveOrder").label("Archive").arguments([json!(id)]))])
     .divider()
-    .item(MenuItem::popconfirm(Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?").placement(OverlayPlacement::Start)).danger())
+    .item(MenuItem::popconfirm(Popconfirm::make("deleteOrder").label("Delete").key(format!("delete-{id}")).arguments([json!(id)]).title("Delete this order?").placement(OverlayPlacement::Start)).danger());
 
-ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2)
+ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("row-{id}")).overflow(2);
+# }
 ```
 
 ### Anchor
@@ -950,9 +1028,10 @@ ActionGroup::make([view, edit, duplicate, delete]).label("More").key(format!("ro
 
 滚动高亮与点击滚动在 browser runtime 的 `anchor` 扩展（`data-livecell-anchor`）里。扩展用 IntersectionObserver 观察各目标，取最后一个顶边越过偏移线的段落为当前项；没有段落越过时取第一个，滚到页面底部时取最后一个。点击链接时平滑滚动并扣除 `offset`，`prefers-reduced-motion: reduce` 下直接跳转，再用 `history.replaceState` 写入片段。带修饰键的点击、中键点击，以及目标不在本页的链接，都交给浏览器处理。每次 morph 后扩展按新 DOM 重建观察，不持有跨 morph 的状态。
 
-```rust,ignore
+```rust
 use kxed_livecell_sdui::{Anchor, AnchorLink, AnchorVariant};
 
+# fn toc() -> Anchor {
 Anchor::make("On this page")
     .offset(64)
     .sticky()
@@ -960,6 +1039,7 @@ Anchor::make("On this page")
     .active("intro")
     .link(AnchorLink::new("intro", "Introduction"))
     .link(AnchorLink::new("usage", "Usage").children([AnchorLink::new("install", "Install"), AnchorLink::new("configure", "Configure")]))
+# }
 ```
 
 ## 界面语言

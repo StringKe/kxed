@@ -16,6 +16,7 @@
 | [resident-sql](resident-sql/README.md) | Resident 状态存在 SQL 里，用激活 fence 做条件写 | `cargo run --locked -p kxed-example-resident-sql` |
 | [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程调用、错误 code 与重发判断 | `cargo run --locked -p kxed-example-result-dispatch` |
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
+| [task-queues](task-queues/README.md) | Task 优先级、队列隔离与死信运维路由 | `TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
 
 ## 数据与资源
 

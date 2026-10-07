@@ -116,6 +116,7 @@ pub struct Model {
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}
+# fn main() {}
 ```
 
 | 参数 | 默认 | 含义 |
