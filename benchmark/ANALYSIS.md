@@ -1,5 +1,7 @@
 # 核心链路性能分析
 
+本文的多机数字截至 AWS 参考环境上最近一次运行 [2026-10-02 `cb9cede9`](../docs/verification/2026-10-02-aws-cb9c.md)，各节标注了数字所属的 revision；多机复测不随版本维护，`cb9cede9` 之后的 Fabric 加密、S16 修复与 MySQL group commit 都没有多机数据。用这些倍率做容量规划时，它们只代表所标 revision 的代码，当前 HEAD 的多机倍率与 N=1 下限见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)，状态为 UNKNOWN。
+
 每个实例独占一台 1 vCPU 主机时，HTTP、本机调用和整数计算的完成量随实例数接近线性增长。macOS 同宿主测量中出现的 HTTP 平台期，在分机放置下没有出现，也同时存在于裸 Axum 对照，属于共享宿主的限制。剩余限制来自以下几处：
 
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event；Noise 加密后大载荷的加密成本随对端数增长，16 KiB 单发布者在 N≥8 低于加密前，见下文「Event 单发布者扇出」。
@@ -42,7 +44,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 ## HTTP 扩容
 
-同一份客户端分别驱动完整 App 和原生 Axum，实例数、连接数、路由、返回内容、预热和测量时间相同。原生 Axum 对照没有 Fabric、Task、Event 或其他默认 capability。
+同一份客户端分别驱动完整 App 和原生 Axum，实例数、连接数、路由、返回内容、预热和测量时间相同。原生 Axum 对照没有 Fabric、Task、Event 或其他默认 capability。下表与本节的单实例比例来自 AWS 10 台分机的 [2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md)，早于 Fabric 加密；HTTP 请求不经过 Fabric 加密路径，但之后的 revision 没有多机复测，倍率不代表当前 HEAD。
 
 | 每实例连接数 | 实现 | N=1 QPS | N=10 QPS | 相对 1 实例 |
 | ---: | --- | ---: | ---: | ---: |
@@ -278,6 +280,8 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 - local worker 每处理一条消息都要经过一次 `tokio::select!`，并新建一个 `close_notify` 的 `Notified`；被轮询到时它要对 Notify 的状态字做 CAS，并加锁登记、注销 waiter。现在 worker 被唤醒一次后用 `try_iter` 连续处理最多 64 条，`Notified` 在循环外只登记一次。Tell 仍由同一个 consumer 按 FIFO 执行，byte budget 与 inbound lease 仍在每条消息 route 时释放，队列容量与 Busy 语义不变。该改动对 B1 的效果需要 release 实测，当前为 UNKNOWN。
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
+
+本节相对 `272b04a` 的 B1 约 2% 至 4%、F1d 约 7%、F3 同机 A/B 是已接受的回退，只记录、不再二分，归因里的 UNKNOWN 不登记进 BENCH 第 1.1 节。perf-smoke 的比值上限以之后的状态为基线，只拦在此之上的较大回退。`1ac493d1` 的 `try_iter` 批处理是改进而非回退，它对 B1 的效果另在 BENCH 第 1.1 节登记为 UNKNOWN。
 
 ## S16 Livecell 事件往返的回退
 
@@ -532,4 +536,4 @@ macOS 宿主上的一次 Redis N=10 MapReduce 测量中，9 个实例完成全�
 
 Task 的 512 次计算由所有实例分担。Event 纯计算的 256 个事件会在每个实例的两个监听者执行，总工作量为 `512 × N`。Event 的 callback/s、发布 Event/s 和 Task/s 表达不同成本，不能混用增长倍数。Task 还包含持久接纳、租约和结果提交，不能与 best-effort Event 的完成吞吐直接比较。
 
-性能判定同时保留完成数量、结果校验、实际执行 PID、延迟、CPU 和 RSS。只提高接纳速率、扩大缓冲或忽略丢弃，不能证明业务执行能力提高。本次结果用于固定负载回归，不给出任意业务的线性扩展保证。
+性能判定同时保留完成数量、结果校验、实际执行 PID、延迟、CPU 和 RSS。只提高接纳速率、扩大缓冲或忽略丢弃，不能证明业务执行能力提高。本次结果用于固定负载回归，不给出任意业务的线性扩展保证。本文的扩容倍率都属于各自标注的 revision，最近的多机运行是 `cb9cede9`，之后没有多机复测；容量规划以 BENCH 第 1.1 节的当前状态为准。

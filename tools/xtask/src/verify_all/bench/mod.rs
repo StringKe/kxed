@@ -1,6 +1,9 @@
 //! verify-all 的 bench 阶段：约 20 分钟内跑 `docs/BENCH.md` 第 5 节完整门禁中最有代表性的一组，
 //! 刷新 perf-smoke 的同轮比值看不到的绝对门槛；全量 `kxed-saturate all` 与 `kxed-surfaces all` 仍按 bench-gate skill 运行。
 
+#[cfg(test)]
+mod tests;
+
 use crate::perf_smoke::BASELINE_VARIABLES;
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{Context, Result};
@@ -25,6 +28,14 @@ pub(super) struct Bench {
     pub marker: &'static str,
     /// 写进记录的输出行前缀；其余逐轮样本只留在终端输出里。
     pub keep: &'static [&'static str],
+    /// binary 以 0 退出但声明部分门槛在本机画像上不判定时打印的行，步骤另记一行 UNKNOWN。
+    pub undecided: Option<Undecided>,
+}
+
+pub(super) struct Undecided {
+    pub line: &'static str,
+    pub step: &'static str,
+    pub reason: &'static str,
 }
 
 impl Bench {
@@ -54,6 +65,7 @@ pub(super) fn plan() -> Vec<Bench> {
             env: Vec::new(),
             marker: "GATES PASS",
             keep: &["B", "F", "CAP", "GATES"],
+            undecided: None,
         },
         Bench {
             name: "kxed-orchestrator N=10".into(),
@@ -62,6 +74,7 @@ pub(super) fn plan() -> Vec<Bench> {
             env: vec![("KXED_N", "10")],
             marker: "ORCH PASS",
             keep: &["O", "FAIL"],
+            undecided: None,
         },
         Bench {
             name: "kxed-surfaces N=1".into(),
@@ -76,9 +89,15 @@ pub(super) fn plan() -> Vec<Bench> {
             keep: &[
                 "SURFACE_SUMMARY",
                 "SURFACE_BUDGET",
+                "SURFACE_THRESHOLD",
                 "SURFACE_FAIL",
                 "SURFACES",
             ],
+            undecided: Some(Undecided {
+                line: "SURFACES THRESHOLDS UNKNOWN",
+                step: "kxed-surfaces N=1 floors",
+                reason: "N=1 throughput floors are calibrated on the AWS reference profile (docs/BENCH.md 3.9); this placement printed SURFACES THRESHOLDS UNKNOWN, so the PASS row covers correctness, overload recovery and budgets only",
+            }),
         },
     ];
     plan.extend((1..=SATURATE_RUNS).map(|run| Bench {
@@ -88,6 +107,7 @@ pub(super) fn plan() -> Vec<Bench> {
         env: Vec::new(),
         marker: "SATURATE PASS",
         keep: &["SAT"],
+        undecided: None,
     }));
     plan
 }
@@ -140,9 +160,8 @@ pub(super) fn run() -> (Vec<StepRecord>, Vec<(String, Vec<String>)>) {
     for bench in &plan {
         let started = Instant::now();
         let outcome = capture(&mut command(&release, bench));
-        let seconds = started.elapsed().as_secs_f64();
-        let (verdict, detail, kept) = judge(bench, outcome);
-        records.push(step(bench, verdict, seconds, detail));
+        let (steps, kept) = judged(bench, outcome, started.elapsed().as_secs_f64());
+        records.extend(steps);
         details.push((bench.name.clone(), kept));
     }
     (records, details)
@@ -161,6 +180,31 @@ fn command(release: &Path, bench: &Bench) -> Command {
         command.env_remove(variable);
     }
     command
+}
+
+/// 本机画像不判的门槛另成一行 UNKNOWN，不随正确性一起记 PASS；verify-all 因此按 UNKNOWN 非零退出。
+pub(super) fn judged(
+    bench: &Bench,
+    outcome: Result<(bool, Vec<String>)>,
+    seconds: f64,
+) -> (Vec<StepRecord>, Vec<String>) {
+    let undecided = bench.undecided.as_ref().filter(|undecided| {
+        outcome
+            .as_ref()
+            .is_ok_and(|(_, lines)| lines.iter().any(|line| line == undecided.line))
+    });
+    let (verdict, detail, kept) = judge(bench, outcome);
+    let mut steps = vec![step(bench, verdict, seconds, detail)];
+    if let Some(undecided) = undecided {
+        steps.push(step_named(
+            undecided.step,
+            bench.replay(),
+            Verdict::Unknown,
+            0.0,
+            undecided.reason.to_owned(),
+        ));
+    }
+    (steps, kept)
 }
 
 /// 成功标记与零退出码同时成立才 PASS；失败时说明栏写 FAIL 诊断行，没有诊断行时写退出状态。
@@ -248,69 +292,4 @@ fn capture(command: &mut Command) -> Result<(bool, Vec<String>)> {
     let status = child.wait()?;
     lines.extend(errors.join().unwrap_or_default());
     Ok((status.success(), lines))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{judge, plan};
-    use crate::support::evidence::Verdict;
-
-    #[test]
-    fn the_bench_phase_runs_the_absolute_gates_and_three_saturate_rounds() {
-        let plan = plan();
-        let names: Vec<&str> = plan.iter().map(|bench| bench.name.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "kxed-gates",
-                "kxed-orchestrator N=10",
-                "kxed-surfaces N=1",
-                "kxed-saturate run 1",
-                "kxed-saturate run 2",
-                "kxed-saturate run 3"
-            ]
-        );
-        assert_eq!(
-            plan[1].replay(),
-            "KXED_N=10 ./target/release/kxed-orchestrator"
-        );
-        assert_eq!(
-            plan[3].replay(),
-            "./target/release/kxed-saturate L17 L49-search"
-        );
-        assert!(
-            plan[2].replay().contains("KXED_SURFACES_N=1 "),
-            "{}",
-            plan[2].replay()
-        );
-    }
-
-    #[test]
-    fn a_bench_passes_only_with_its_marker_and_a_zero_exit() {
-        let orchestrator = &plan()[1];
-        let lines = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
-        let passed = lines("noise\nO6 22ms\nORCH PASS\n");
-        let (verdict, detail, kept) = judge(orchestrator, Ok((true, passed.clone())));
-        assert_eq!((verdict, detail.as_str()), (Verdict::Pass, "ORCH PASS"));
-        assert_eq!(kept, ["O6 22ms", "ORCH PASS"]);
-        let (verdict, detail, _) = judge(orchestrator, Ok((false, passed)));
-        assert_eq!(verdict, Verdict::Fail);
-        assert_eq!(detail, "exited non-zero without ORCH PASS");
-        let failed = lines("O1 2500ms\nFAIL O1 2500ms > 2000ms\n");
-        let (verdict, detail, kept) = judge(orchestrator, Ok((false, failed)));
-        assert_eq!(
-            (verdict, detail.as_str()),
-            (Verdict::Fail, "FAIL O1 2500ms > 2000ms")
-        );
-        assert_eq!(kept.len(), 2);
-        let saturate = &plan()[3];
-        let unknown = lines("SAT L17 UNKNOWN setup: no fd count\n");
-        let (verdict, detail, _) = judge(saturate, Ok((false, unknown)));
-        assert_eq!(
-            (verdict, detail.as_str()),
-            (Verdict::Fail, "SAT L17 UNKNOWN setup: no fd count")
-        );
-        let (verdict, _, _) = judge(saturate, Err(anyhow::anyhow!("could not run")));
-        assert_eq!(verdict, Verdict::Fail);
-    }
 }
