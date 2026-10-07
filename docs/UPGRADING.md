@@ -723,7 +723,7 @@ async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
 
 ## emit-durable-in
 
-引入提交：Unreleased
+引入提交：`da6d8008`（2026-10-07）
 
 `AppCtxDurableEvents::emit_durable_in` 的参数从任意 `sea_orm::ConnectionTrait` 收窄为 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。不需要与业务写同提交时改用 `emit_durable`。事务内某个订阅者接纳失败时，错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`：调用方回滚事务后，已接纳的记录一起撤销。
 
@@ -747,7 +747,7 @@ transaction.commit().await?;
 
 ## templates-rendered
 
-引入提交：Unreleased
+引入提交：`da6d8008`（2026-10-07）
 
 `AppCtxTemplates::render_template` 与 `Templates::render` 的返回值从 `Html<String>` 改为 `Rendered`。`Rendered` 实现 `IntoResponse`，直接从 handler 返回的写法不用改；声明了 `Result<Html<String>, AppErr>` 返回类型或读 `.0` 取文本的代码编译失败。
 
@@ -777,7 +777,7 @@ let text = ctx.render_template("mail.txt", context)?.into_body();
 
 ## resident-call-future
 
-引入提交：Unreleased
+引入提交：`da6d8008`（2026-10-07）
 
 `ResidentRef::call`、`call_until` 与 `notify` 改为普通方法，返回 `ResidentCallFuture`、`ResidentNotifyFuture`，`.await` 之后才发出调用；消息是否登记只在 `.await` 处检查，漏写 `#[handles]` 时报一条 `` `{R}` does not handle `{M}` ``。用 `#[resident]` 加 `#[handles]` 的代码不用改。手写 `impl Resident` 的 `type Call`、`type Reply` 要满足 `Send + Sync`，不能含 `Cell`、`RefCell`；把 `call(..)` 的返回值写成具体 future 类型的地方改为 `ResidentCallFuture<'_, R, M>`。
 
@@ -905,7 +905,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、Unreleased
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
