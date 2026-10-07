@@ -34,6 +34,13 @@ fn unattributed_snippets_and_superseded_fragments_are_skipped() {
 }
 
 #[test]
+fn a_reason_comment_above_the_fence_keeps_the_heading_marker() {
+    let markdown = format!("{CARGO}\n### 1.3 src/main.rs\n\n<!-- 不编译：guide-check 重建工程 -->\n```rust,ignore\nfn main() {{}}\n```\n");
+    let files = parse(&markdown).unwrap();
+    assert_eq!(files["src/main.rs"], "fn main() {}\n");
+}
+
+#[test]
 fn only_self_consistent_intermediate_sections_become_projects() {
     let markdown = format!(
         "## 1. 起点\n\n{CARGO}\n`src/main.rs`：\n\n```rust\nfn main() {{}}\n```\n\n## 2. 模块\n\n新建 `src/a.rs`：\n\n```rust\nfn a() {{}}\n```\n\n## 3. 接上\n\n到这一步 `src/main.rs` 的完整内容是：\n\n```rust\nmod a;\nfn main() {{}}\n```\n\n## 4. 结束\n\n完。\n"
@@ -185,7 +192,7 @@ fn an_unclosed_code_block_fails() {
 
 /// 真实教程在 xtask-test 里就要能解析，句式漂移不必等到编译步才暴露。
 #[test]
-fn both_repository_guides_parse_into_complete_projects() {
+fn every_repository_guide_parses_into_a_complete_project() {
     let root = crate::support::workspace_root();
     let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
     let guide = parse(&read("docs/GUIDE.md")).unwrap();
@@ -217,6 +224,7 @@ fn both_repository_guides_parse_into_complete_projects() {
             "assets/app.css",
             "config/auth.toml",
             "config/database.toml",
+            "config/security.toml",
             "src/articles.rs",
             "src/config.rs",
             "src/db.rs",
@@ -226,6 +234,13 @@ fn both_repository_guides_parse_into_complete_projects() {
             "src/store.rs"
         ]
     );
+    let document = "docs/LIVECELL-COMPONENT.md";
+    let component = read(document);
+    let files = parse(&component).unwrap();
+    let names: Vec<&str> = files.keys().map(String::as_str).collect();
+    assert_eq!(names, ["Cargo.toml", "assets/duration.css", "src/main.rs"]);
+    let stages = super::plan(document, &component).unwrap();
+    assert_eq!(stages.len(), 1);
 }
 
 /// 只写片段的节要等到后面第一个自洽工程才能运行，第 2 到 4 节的验证因此跑在第 5 节的工程上。

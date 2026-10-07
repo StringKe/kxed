@@ -5,17 +5,20 @@ use kxed_plugin_search::{
     OpenSearchEngine, RawQuery, Refresh,
 };
 use serde_json::json;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const INDEX: &str = "rows";
 const DOCS: u64 = 10_001;
 
 async fn seeded() -> (OpenSearchEngine, String) {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let prefix = format!("kxedsql{}x{nanos}_", std::process::id());
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    let prefix = format!("kxedsql{}x{nanos}x{next}_", std::process::id());
     let options = ElasticsearchOptions::new()
         .index_prefix(prefix.clone())
         .refresh(Refresh::WaitFor)

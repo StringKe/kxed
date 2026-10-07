@@ -26,6 +26,7 @@ use std::process::Command;
 pub(crate) const GUIDES: &[(&str, &str)] = &[
     ("guide", "docs/GUIDE.md"),
     ("fly-guide", "docs/FLY-GUIDE.md"),
+    ("livecell-component", "docs/LIVECELL-COMPONENT.md"),
 ];
 
 /// 一次构建：工程文件，以及要在这份工程上运行的各节验证。

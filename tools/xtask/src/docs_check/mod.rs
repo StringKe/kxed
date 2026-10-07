@@ -15,6 +15,9 @@ mod patch_markers_tests;
 mod patches;
 #[cfg(test)]
 mod references_tests;
+mod releasing;
+#[cfg(test)]
+mod releasing_tests;
 mod slug;
 mod snippets;
 #[cfg(test)]
@@ -47,7 +50,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in the plugin guide, component contracts and crate READMEs are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the prerequisite table, metric names and error codes match the code"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code"
         );
         return Ok(());
     }
@@ -87,6 +90,9 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &read(root, upgrading::UPGRADING)?,
             upgrading::committed(root)?,
         ));
+    }
+    if tracked.is_file(releasing::RELEASING) {
+        failures.extend(releasing::run(root, tracked)?);
     }
     if tracked.is_file(tools::CONTRIBUTING) {
         let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();

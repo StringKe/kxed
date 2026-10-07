@@ -37,7 +37,8 @@ kxed 还没有发布到 crates.io，写法与 [README 快速开始](../README.md
 
 ### 1.3 src/main.rs
 
-```rust
+<!-- 不编译：完整工程由 guide-check 按 1.1 到 1.3 节重建后编译，style!(file:) 要读工程里的 assets/duration.css -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlInput, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
@@ -149,7 +150,7 @@ impl LiveComponent for Booking {
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral()?)
+        .runtime_config(App::exit_on_config_error(RuntimeConfig::ephemeral())?)
         .http_bind(HTTP_BIND.parse()?)
         .plugin(LivecellPlugin::new().page("/", Booking::default)?)
         .run()
@@ -162,6 +163,8 @@ async fn main() -> kxed::Result<()> {
 ```bash
 cargo run
 ```
+
+启动日志里有一条 `category=security` 的 warn，说 Livecell 转发准入按来源限速、`livecell.forward.trusted_proxy = "inherit"` 回落到连接对端。这个工程没有注册 SecurityPlugin，本机直连时这条 warn 不影响运行；直连部署写 `livecell.forward.trusted_proxy = "peer"` 即可消除，部署到反向代理之后的处理见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)。
 
 打开 `http://127.0.0.1:18082/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
 
@@ -257,9 +260,10 @@ cargo run
 
 `field_builders!` 生成的校验 builder：`rule(rule)`、`rules(iter)`、`validation_attribute(name)`、`validation_message(key, text)`、`mark_as_required()`、`mark_as_required_if(cond)`。
 
-自定义字段不需要实现任何校验逻辑，规则由 `Field` 承载。要为字段类型提供语义化的默认规则，就在构造函数里推进 `self.field.rules`：
+自定义字段不需要实现任何校验逻辑，规则由 `Field` 承载。要为字段类型提供语义化的默认规则，就在字段类型的方法里往 `Field` 的 `rules` 推入规则：
 
-```rust
+<!-- 不编译：给 1.3 节 src/main.rs 里的 Duration 补一个方法 -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::Rule;
 
 impl Duration {
@@ -285,7 +289,8 @@ impl Duration {
 
 handler 侧批量跑规则：
 
-```rust
+<!-- 不编译：handler 里的一句，duration、title、store 与 context 来自所在 handler -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::Validator;
 
 let valid = Validator::new().field(&duration).field(&title).report(&store, context);
@@ -305,7 +310,8 @@ field store 是浏览器的写入面，提交面是 handler 该看到的值，�
 
 `saved` 缺省跟随 `disabled`：disabled 字段默认不进提交面，因为浏览器一侧可以被改回可编辑，服务端不收才是真正的边界。需要保留时显式写 `.saved(true)`。
 
-```rust
+<!-- 不编译：handler 里的一句，duration、slug 与 store 来自所在 handler -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::{Dehydrator, TextTransform};
 
 let submitted = Dehydrator::new()
@@ -352,7 +358,8 @@ let submitted = Dehydrator::new()
 
 与 Field 的差别：没有 `bind`，没有校验，没有提交面，没有字段外壳；有的是 `IntoSchema` 组合、`ColumnSpan` 跨列与可见性。
 
-```rust
+<!-- 不编译：style!(file:) 在编译期读取应用 crate 里的 assets/callout.css -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlH3, ToHtml};
 use kxed::plugins::livecell::sdui::layouts::layout_span_builders;
 use kxed::plugins::livecell::sdui::schema::field_api::component_asset_builders;
@@ -743,7 +750,8 @@ browser runtime 的 model 与动作绑定只由 `document` 上委托的九个原
 
 桥接不能写成 Alpine 表达式：`new Event(...)` 与 `dispatchEvent` 的多步写法都不在 Alpine CSP 子集内（见 [LIVECELL 第 3 节](LIVECELL.md#alpine-csp-子集)），所以由 10.2 的插件脚本在 document 上监听自定义事件完成。Rust 侧只渲染外壳、hidden input 与自定义元素。`Swatch` 的形状与第 3.1 节一样：一个名为 `field` 的 `Field` 成员，加一个 `value: Closure<String>`。
 
-```rust
+<!-- 不编译：Swatch 类型按第 3.1 节的形状由应用定义，这里只给 render_schema -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlElement, HtmlInput, ToHtml};
 use kxed::plugins::livecell::sdui::{ClosureCtx, ElementKind, FieldChrome, Html, SchemaComponent};
 
@@ -818,7 +826,8 @@ window.$kxed.use({
 
 在 Rust 侧把它挂到字段或组件上：
 
-```rust
+<!-- 不编译：应用代码里的一句，field 是已有的字段，脚本文件在应用 crate 的 assets/ 下 -->
+```rust,ignore
 use kxed::plugins::livecell::script;
 
 let field = field.script(script!(file: "assets/acme-swatch.js"));
@@ -893,7 +902,8 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 
 表格取数的唯一入口是 `RecordSource`：
 
-```rust
+<!-- 不编译：UserRepository 是应用自己的仓储类型 -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::{
     Record, RecordError, RecordFuture, RecordPage, RecordSource, TableQuery,
 };
@@ -963,7 +973,8 @@ page 状态保存在持有该 page 的进程内存里，框架不跨进程复制
 
 `Schema::render(&ClosureCtx::empty())` 不需要 runtime，适合断言 chrome、class、属性与无障碍关联。
 
-```rust
+<!-- 不编译：测试模块接在 1.3 节 src/main.rs 末尾，引用其中的 Duration -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::{ClosureCtx, Schema, SchemaComponent, Section};
 
 fn render(component: impl SchemaComponent) -> String {
@@ -1019,7 +1030,8 @@ fn custom_field_composes_into_layouts() {
 
 要断言 store 取值、`after_state_hydrated`、`format_state_using` 与校验错误回传，就得有真实的 field store。`ClosureCtx::for_render` 是 crate 私有的，外部只能经 runtime 拿到它。
 
-```rust
+<!-- 不编译：测试模块接在 1.3 节 src/main.rs 末尾，引用其中的 Booking -->
+```rust,ignore
 use kxed::plugins::livecell::sdui::{
     ClientKind, ClientMessage, ComponentUpdate, Effect, LivecellRuntime, MountedPage,
     ServerMessage, Viewer, PROTOCOL_VERSION,

@@ -69,14 +69,23 @@ fn doc_includes_resolve_relative_to_the_lib_rs_and_skip_comments() {
 }
 
 #[test]
-fn the_scope_is_the_guides_and_readmes_next_to_a_cargo_manifest() {
+fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
     let tracked = Tracked::new(
         [
             "docs/PLUGIN.md",
+            "docs/SPEC.md",
+            "docs/LIVECELL-COMPONENT.md",
             "docs/GUIDE.md",
+            "docs/FLY-GUIDE.md",
+            "docs/UPGRADING.md",
+            "docs/en/README.md",
+            "docs/verification/README.md",
+            "docs/layout.txt",
             "plugins/README.md",
             "plugins/cache/Cargo.toml",
             "plugins/cache/README.md",
+            "capabilities/task/Cargo.toml",
+            "capabilities/task/STORAGE.md",
             "plugins/livecell/sdui/Cargo.toml",
             "plugins/livecell/sdui/README.md",
             "plugins/livecell/sdui/assets/vendor/README.md",
@@ -90,7 +99,10 @@ fn the_scope_is_the_guides_and_readmes_next_to_a_cargo_manifest() {
     assert_eq!(
         scope,
         [
+            "capabilities/task/STORAGE.md",
+            "docs/LIVECELL-COMPONENT.md",
             "docs/PLUGIN.md",
+            "docs/SPEC.md",
             "plugins/cache/README.md",
             "plugins/livecell/sdui/README.md"
         ]

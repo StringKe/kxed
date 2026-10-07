@@ -1,4 +1,4 @@
-//! Plugin 指南、组件合同与 crate README 里的 Rust 代码块经 rustdoc doctest 编译：文档要被某个 lib.rs 以
+//! `docs/` 下的合同与指南、crate 目录里的 Markdown，其 Rust 代码块经 rustdoc doctest 编译：文档要被某个 lib.rs 以
 //! `include_str!` 挂进 rustdoc，否则 API 改名后示例不会触发任何门禁。不能单独编译的片段标 `ignore`，
 //! 紧挨着 fence 的上一行写 `<!-- 不编译：理由 -->`；info string 只留 rustdoc 认识的属性，写错的属性会让块被照常编译。
 
@@ -7,7 +7,9 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub(super) const GUIDES: &[&str] = &["docs/PLUGIN.md", "docs/SDUI.md", "docs/FLY.md"];
+const DOCS: &str = "docs";
+/// GUIDE 与 FLY-GUIDE 由 guide-check 逐节重建成工程编译；UPGRADING 的改前块是已删除的 API，按定义编译不过。
+const EXEMPT: &[&str] = &["docs/GUIDE.md", "docs/FLY-GUIDE.md", "docs/UPGRADING.md"];
 const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
 const REASON_OPEN: &str = "<!-- 不编译：";
 const REASON_CLOSE: &str = "-->";
@@ -41,22 +43,24 @@ fn under_crates(path: &str) -> bool {
     CRATE_ROOTS.iter().any(|prefix| path.starts_with(prefix))
 }
 
-/// 三篇指南加上每个 crate 目录（与 `Cargo.toml` 同级）的 README。
+/// `docs/` 的直接子 Markdown（不含 `EXEMPT` 与 `docs/en/` 译文）加上每个 crate 目录（与 `Cargo.toml` 同级）的 Markdown。
 pub(super) fn documents(tracked: &Tracked) -> Vec<String> {
-    let readmes = tracked
+    let crate_documents = tracked
         .files()
-        .filter(|path| under_crates(path))
+        .filter(|path| under_crates(path) && path.ends_with(".md"))
         .filter_map(|path| {
-            let directory = path.strip_suffix("/README.md")?;
+            let (directory, _) = path.rsplit_once('/')?;
             tracked
                 .is_file(&format!("{directory}/Cargo.toml"))
                 .then(|| path.to_owned())
         });
-    GUIDES
-        .iter()
-        .filter(|guide| tracked.is_file(guide))
-        .map(|guide| (*guide).to_owned())
-        .chain(readmes)
+    tracked
+        .files_in(DOCS)
+        .into_iter()
+        .filter(|name| name.ends_with(".md"))
+        .map(|name| format!("{DOCS}/{name}"))
+        .filter(|document| !EXEMPT.contains(&document.as_str()))
+        .chain(crate_documents)
         .collect()
 }
 

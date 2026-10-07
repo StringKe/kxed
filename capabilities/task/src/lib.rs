@@ -97,3 +97,6 @@ pub use serde as __serde;
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 mod readme_examples {}
+#[cfg(all(doctest, feature = "storage-sql"))]
+#[doc = include_str!("../STORAGE.md")]
+mod storage_examples {}

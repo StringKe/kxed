@@ -25,7 +25,8 @@ state 的返回形状按调用位置区分：handler 与实体代码里缺少 st
 
 `#[resident(...)]` 落在 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型与常量。每种消息是一个独立类型，各写一个带 `#[handles]` 的 `impl Handles<M>`，宏把它登记到这个 Resident 的消息表：
 
-```rust
+<!-- 不编译：声明形状示意，方法体用 .. 省略，Room 与 Score 由应用定义 -->
+```rust,ignore
 #[resident(namespace = "game.room", max_call = 4096, max_reply = 4096, idle = "5m")]
 impl Resident for Room {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> { .. }

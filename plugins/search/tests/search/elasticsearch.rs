@@ -7,16 +7,19 @@ use kxed_plugin_search::{
     SearchEngine, SearchError, SearchRequest, SortOrder,
 };
 use serde_json::json;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const INDEX: &str = "docs";
 
 fn options() -> ElasticsearchOptions {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let prefix = format!("kxedt{}x{nanos}_", std::process::id());
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    let prefix = format!("kxedt{}x{nanos}x{next}_", std::process::id());
     ElasticsearchOptions::new()
         .index_prefix(prefix)
         .refresh(Refresh::WaitFor)

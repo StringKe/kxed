@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 const FENCE: &str = "```";
 const TRACKED: &[&str] = &["rust", "toml", "css"];
+/// docs-check 要求 fence 上方紧挨着写 `<!-- 不编译：理由 -->`，HTML 注释不是文件标记，不能盖掉上方的标题。
+const COMMENT: &str = "<!--";
 
 #[derive(Clone, Debug, PartialEq)]
 enum Action {
@@ -79,7 +81,7 @@ pub(super) fn parse_sections(markdown: &str) -> Result<(BTreeMap<String, String>
                 action,
                 body: String::new(),
             });
-        } else if !trimmed.is_empty() {
+        } else if !trimmed.is_empty() && !trimmed.starts_with(COMMENT) {
             if let Some(title) = trimmed.strip_prefix("## ") {
                 if let Some(previous) = heading.replace(title.to_owned()) {
                     sections.push(snapshot(previous, &files, &fragments));

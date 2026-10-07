@@ -13,6 +13,7 @@ use kxed_plugin_search::{
     SearchBackend, SearchRequest, Searchable, TypesenseEngine,
 };
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -61,9 +62,11 @@ impl Searchable for Item {
 }
 
 fn prefix() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!(
-        "kxedr{}_{}_",
+        "kxedr{}_{}_{next}_",
         std::process::id(),
         nanos.as_nanos() % 1_000_000_000_000
     )

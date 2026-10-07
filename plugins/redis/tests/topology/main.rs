@@ -14,6 +14,7 @@ use kxed_plugin_redis::fred::types::{ClusterHash, CustomCommand, InfoKind};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use std::future::Future;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::time::{sleep, timeout};
 
@@ -41,13 +42,16 @@ async fn boot(url: String) -> (PluginManager, RedisPool) {
     (manager, pool.as_ref().clone())
 }
 
+/// 同一进程里的用例并发取 key；macOS 的系统时钟只到微秒，单靠时间戳会重名。
 fn unique(tag: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!(
-        "kxed:test:redis-topology:{tag}:{}:{nanos}",
+        "kxed:test:redis-topology:{tag}:{}:{nanos}:{next}",
         std::process::id()
     )
 }

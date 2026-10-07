@@ -2,6 +2,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface, ListInterface};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 async fn booted() -> PluginManager {
@@ -19,13 +20,16 @@ async fn booted() -> PluginManager {
     manager
 }
 
+/// 同一进程里的用例并发取 key；macOS 的系统时钟只到微秒，单靠时间戳会重名。
 fn unique_key(label: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
     format!(
-        "kxed:test:redis-plugin:{label}:{}:{nanos}",
+        "kxed:test:redis-plugin:{label}:{}:{nanos}:{next}",
         std::process::id()
     )
 }
