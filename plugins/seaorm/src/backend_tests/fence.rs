@@ -1,11 +1,10 @@
 //! `FencedTable` 在真实 PostgreSQL、MySQL 与 TiDB 上的计数语义：MySQL 系只计实际改变的行时，
 //! 相同 fence 的重复 claim 与写入值不变的 commit 会被误判为已被接管。
 
-use super::server;
+use super::{server, unique_table};
 use crate::fence::FencedTable;
 use sea_orm::sea_query::{ColumnDef, Expr, Table};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 struct Fixture {
     db: DatabaseConnection,
@@ -14,8 +13,7 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-        let name = format!("kxed_fence_{}_{}", std::process::id(), stamp.as_nanos());
+        let name = unique_table("kxed_fence");
         let table = FencedTable {
             table: name.leak(),
             id: "id",

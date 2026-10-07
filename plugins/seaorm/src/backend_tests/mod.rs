@@ -15,10 +15,24 @@ use proxy::Proxy;
 use sea_orm::{
     ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement, TransactionTrait,
 };
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const URL: &str = "KXED_SEAORM_TEST_DATABASE_URL";
+
+/// 同一进程里的用例并发建表；macOS 的系统时钟只到微秒，单靠时间戳会重名。
+static NEXT_TABLE: AtomicU32 = AtomicU32::new(0);
+
+fn unique_table(prefix: &str) -> String {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let sequence = NEXT_TABLE.fetch_add(1, Ordering::Relaxed);
+    format!(
+        "{prefix}_{}_{}_{sequence}",
+        std::process::id(),
+        stamp.as_micros()
+    )
+}
 
 fn server() -> String {
     std::env::var(URL).expect("set KXED_SEAORM_TEST_DATABASE_URL")
@@ -89,8 +103,7 @@ struct Cancelled {
 
 /// BEGIN 已送达而回复被扣住时取消 `db.begin()`，解冻后在同一池做 autocommit INSERT，从独立连接数行。
 async fn cancel_begin_then_insert(url: &str) -> Cancelled {
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let table = format!("kxed_release_{}_{}", std::process::id(), stamp.as_nanos());
+    let table = unique_table("kxed_release");
     let direct = Database::connect(url).await.unwrap();
     let create = format!("CREATE TABLE {table} (id INTEGER NOT NULL)");
     direct.execute_unprepared(&create).await.unwrap();
