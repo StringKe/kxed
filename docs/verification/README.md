@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-07 本机 de6dbb69 verify-all](2026-10-07-de6dbb69-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `de6dbb69` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 112，FAIL 3，UNKNOWN 0，SKIP 1；未通过：bench kxed-saturate run 2、bench kxed-saturate run 3、rounds seaorm tidb |
 | [2026-10-07 本机 a7edde7c perf-smoke 校准](2026-10-07-a7edde7c-perf-smoke-calibration.md) | `a7edde7c`，对照 `ba54b834` 与 `20c8bb35`、`1d758050` 的引入值 | perf-smoke 各比值上限的原始值，F1d 比值上限首次校准（80.3），`267268a6` 多数通过与 S16 复跑口径所依据的 F2 与 S16 样本；已知回退 binary 在新规则下仍判 FAIL 的反例 UNKNOWN |
 | [2026-10-07 本机 a7edde7c verify-all](2026-10-07-a7edde7c-verify-all-release.md) | `a7edde7c` | verify-all 局部运行（只含 release，其余阶段 SKIP，不是完整 verify-all）：PASS 6，FAIL 0，UNKNOWN 0，SKIP 6 |
 | [2026-10-07 本机 a7edde7c verify-all](2026-10-07-a7edde7c-verify-all-deploy.md) | `a7edde7c` | verify-all 局部运行（只含 deploy，其余阶段 SKIP，不是完整 verify-all）：PASS 8，FAIL 0，UNKNOWN 0，SKIP 6 |
