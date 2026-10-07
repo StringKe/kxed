@@ -836,7 +836,7 @@ return Err(error.into());
 
 ## auth-json-rejections
 
-引入提交：Unreleased
+引入提交：`ba194701`（2026-10-07）
 
 框架的认证与授权拒绝从 `text/plain` 改为带 code 的 JSON，与其余框架错误同一形状。`Authenticated<G>` 提取器、`ctx.grants()` 与 `Grants::require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件统一返回 401 `unauthorized`、403 `forbidden`、503 `authentication_unavailable` 或 `authorization_unavailable`；中间件的 400 改为 `ambiguous_request_path`、`conflicting_credentials`、`invalid_request_path`。所有 401 响应（包括业务自己构造的 401）都带 `WWW-Authenticate: Bearer realm="kxed"`。`RequestContext` 的提取器拒绝类型由 `(StatusCode, &'static str)` 改为 `AppErr`，取不到时返回 503 `request_context_unavailable`。新增构造 `AppErr::unauthorized()`、`forbidden()`、`authentication_unavailable()`、`authorization_unavailable()`，code 与方法同名。
 
@@ -860,7 +860,7 @@ let user = ctx.identity().ok_or_else(AppErr::unauthorized)?;
 
 ## object-store-errors
 
-引入提交：Unreleased
+引入提交：`ba194701`（2026-10-07）
 
 `ObjectStoreError` 实现 `CallFailure`，转换后的响应改为带 code 的 JSON：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。plugin 未注册时 `object_stores()`、`render_template` 与 `CsrfToken` 等 Session 提取器返回 500 `state_missing`，与 `require_state` 一致，原为纯文本 `internal error`。
 
@@ -884,7 +884,7 @@ assert_eq!(body, r#"{"error":"object_store_unavailable","message":"object store 
 
 ## broadcast-error
 
-引入提交：Unreleased
+引入提交：`ba194701`（2026-10-07）
 
 `AppCtxPush::broadcast` 的返回值由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 表示本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`；`PartiallyDelivered(reject)` 表示已有目标接纳、其余路径被拒，归 `Indeterminate`，转成 504 `broadcast_partially_delivered`，detail `reason` 是被拒原因。部分投递不能原样重发，否则已收到的连接会再收一次。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，以及匹配 `Err(Reject::Busy)` 的代码要改。
 
