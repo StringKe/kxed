@@ -3,7 +3,7 @@ use crate::handler::AppErr;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
 use axum::extract::FromRequestParts;
-use axum::http::{request::Parts, StatusCode};
+use axum::http::request::Parts;
 use std::sync::Arc;
 
 /// handler 与 plugin 共用的应用上下文。只带 `AppState` 与可选的 `RequestContext`，
@@ -127,12 +127,9 @@ impl AppCtx {
     ) -> Result<Grants, AppErr> {
         let Some(identity) = identity else {
             return Err(if unavailable {
-                AppErr::new(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "authentication unavailable",
-                )
+                AppErr::authentication_unavailable()
             } else {
-                AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized")
+                AppErr::unauthorized()
             });
         };
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
@@ -154,7 +151,7 @@ impl AppCtx {
                         "authorization unavailable"
                     );
                 }
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
+                AppErr::authorization_unavailable()
             })
     }
 }
@@ -191,12 +188,7 @@ where
             .get::<RequestContext>()
             .cloned()
             .map(Self::with_request)
-            .ok_or_else(|| {
-                AppErr::new(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "framework request context is unavailable",
-                )
-            })
+            .ok_or_else(AppErr::request_context_unavailable)
     }
 }
 
@@ -204,6 +196,7 @@ where
 mod tests {
     use super::*;
     use crate::ConfigLoader;
+    use axum::http::StatusCode;
 
     #[derive(serde::Deserialize)]
     struct ProbeConfig {
@@ -262,5 +255,21 @@ mod tests {
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(error.code(), Some("state_missing"));
         assert_eq!(error.to_string(), "internal error");
+    }
+
+    #[tokio::test]
+    async fn grants_without_an_identity_answer_coded_rejections() {
+        let anonymous = AppCtx::with_request(RequestContext::new("request", AppState::default()));
+        let error = anonymous.require_role("admin").await.unwrap_err();
+        assert_eq!(error, AppErr::unauthorized());
+        assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
+
+        let request = RequestContext::new("request", AppState::default());
+        let mut identities = IdentitySet::new(Some(crate::GuardName::new("user").unwrap()));
+        identities.mark_unavailable(crate::GuardName::new("user").unwrap());
+        request.set_identities(identities).unwrap();
+        let error = AppCtx::with_request(request).grants().await.unwrap_err();
+        assert_eq!(error, AppErr::authentication_unavailable());
+        assert_eq!(error.code(), Some("authentication_unavailable"));
     }
 }

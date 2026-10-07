@@ -1,10 +1,12 @@
 use super::{is_reserved_key, AppErr};
 use axum::body::Body;
-use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
+use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+
+const BEARER_CHALLENGE: &str = "Bearer realm=\"kxed\"";
 
 /// `AppErr` 转成响应时附在 response extensions 上的错误码，供 host 与中间件写日志时读取，不必解析响应体。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +31,12 @@ impl IntoResponse for AppErr {
             } else {
                 json_response(self)
             };
+        // RFC 9110 要求 401 带 challenge；框架各条认证路径与业务 401 都从这里统一补上。
+        if response.status() == StatusCode::UNAUTHORIZED {
+            response
+                .headers_mut()
+                .insert(WWW_AUTHENTICATE, HeaderValue::from_static(BEARER_CHALLENGE));
+        }
         if let Some(secs) = retry_after {
             response
                 .headers_mut()

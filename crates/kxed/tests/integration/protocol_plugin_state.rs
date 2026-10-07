@@ -133,5 +133,8 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     drop(tcp_client);
     running.shutdown().await.expect("shutdown");
     let stale = UDP_CTX.get().expect("the UDP handler ran").clone();
-    assert_eq!(stale.broadcast(TOPIC, expected), Err(Reject::Closed));
+    assert_eq!(
+        stale.broadcast(TOPIC, expected),
+        Err(BroadcastError::Rejected(Reject::Closed))
+    );
 }

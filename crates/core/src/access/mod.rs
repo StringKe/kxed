@@ -7,7 +7,6 @@ mod tests;
 pub use registry::{AccessError, AccessFailure, AccessFuture, GuardAccess, GuardAccessRegistry};
 
 use crate::AppErr;
-use axum::http::StatusCode;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -127,7 +126,7 @@ fn valid_pattern(value: &str) -> bool {
 }
 
 fn forbidden() -> AppErr {
-    AppErr::new(StatusCode::FORBIDDEN, "forbidden")
+    AppErr::forbidden()
 }
 
 impl std::fmt::Display for GrantsError {

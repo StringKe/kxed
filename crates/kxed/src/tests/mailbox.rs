@@ -36,7 +36,7 @@ async fn process_without_job_executor_rejects_misrouted_work() {
 }
 
 #[tokio::test]
-async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
+async fn rejected_broadcast_skips_partial_count_and_mailbox_fanout_counts_it() {
     let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
@@ -53,12 +53,12 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
     let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "busy", &BroadcastProbe),
-        Err(Reject::Busy)
+        Err(kxed_presence::BroadcastError::Rejected(Reject::Busy))
     );
     assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     assert_eq!(
         runtime.fabric.metrics().topic_partial_busy_total(),
-        partial_before + 1
+        partial_before
     );
 
     let mailbox = AppMailbox {
@@ -85,7 +85,7 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
     });
     assert_eq!(
         runtime.fabric.metrics().topic_partial_busy_total(),
-        partial_before + 2
+        partial_before + 1
     );
     mailbox.on_tell(Envelope {
         id: 2,

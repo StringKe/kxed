@@ -29,7 +29,10 @@ async fn direct_grouping_domain_deny_and_handler_authorization_are_enforced() {
     .await;
     assert_eq!(
         response(denied).await,
-        (StatusCode::FORBIDDEN, "forbidden".into())
+        (
+            StatusCode::FORBIDDEN,
+            r#"{"error":"forbidden","message":"forbidden"}"#.into()
+        )
     );
 
     let bob = Some(("bob", Some("tenant-b")));

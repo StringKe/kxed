@@ -41,7 +41,7 @@ fn internal(error: &dyn std::error::Error) -> AppErr {
     AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error").with_code(INTERNAL)
 }
 
-fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr {
+pub(super) fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr {
     let (permanent, message) = match error {
         TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => (
             StatusCode::GATEWAY_TIMEOUT,

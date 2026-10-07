@@ -107,6 +107,11 @@ impl RejectSummary {
         self.succeeded
     }
 
+    /// 已记录的失败里优先级最高的原因，不论是否有成功。
+    pub(super) fn failure(&self) -> Option<Reject> {
+        self.failure
+    }
+
     pub(super) fn finish(self) -> Result<(), Reject> {
         self.failure
             .map_or_else(|| self.succeeded.then_some(()).ok_or(Reject::NoRoute), Err)

@@ -159,7 +159,7 @@ fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     env
 }
 
-/// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500。
+/// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500，code `state_missing`。
 pub trait AppCtxTemplates {
     fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr>;
 }
@@ -167,9 +167,8 @@ pub trait AppCtxTemplates {
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxTemplates for C {
     #[track_caller]
     fn render_template<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
-        match self.as_ref().state::<Templates>() {
-            Some(templates) => templates.render(name, context),
-            None => Err(AppErr::internal("TemplatesPlugin is not installed")),
-        }
+        self.as_ref()
+            .require_state::<Templates>()?
+            .render(name, context)
     }
 }

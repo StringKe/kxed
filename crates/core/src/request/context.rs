@@ -149,16 +149,17 @@ impl<S> axum::extract::FromRequestParts<S> for RequestContext
 where
     S: Send + Sync,
 {
-    type Rejection = (axum::http::StatusCode, &'static str);
+    type Rejection = crate::AppErr;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
         _state: &S,
     ) -> Result<Self, Self::Rejection> {
-        parts.extensions.get::<Self>().cloned().ok_or((
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "framework request context is unavailable",
-        ))
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or_else(crate::AppErr::request_context_unavailable)
     }
 }
 

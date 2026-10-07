@@ -74,7 +74,8 @@ async fn a_stalled_store_answers_503_once_the_timeout_expires() {
         send(&http, "GET", "").await,
         (
             StatusCode::SERVICE_UNAVAILABLE,
-            "object store is unavailable".to_string()
+            r#"{"error":"object_store_unavailable","message":"object store is unavailable"}"#
+                .to_string()
         )
     );
     let error = running
@@ -88,7 +89,7 @@ async fn a_stalled_store_answers_503_once_the_timeout_expires() {
 }
 
 #[tokio::test]
-async fn handlers_without_the_plugin_get_a_plain_500() {
+async fn handlers_without_the_plugin_get_state_missing() {
     let mut running = PluginHarness::new()
         .boot_http(router(), None)
         .await
@@ -98,7 +99,7 @@ async fn handlers_without_the_plugin_get_a_plain_500() {
         send(&http, "GET", "").await,
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            "internal error".to_string()
+            r#"{"error":"state_missing","message":"internal error"}"#.to_string()
         )
     );
     running.shutdown().await.unwrap();

@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写；未注册 plugin 时返回 500。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写；未注册 plugin 时返回 500，code `state_missing`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -29,7 +29,7 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 
 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
 
-存储超时返回 `ObjectStoreError::TimedOut`，`is_unavailable()` 把超时与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
+存储超时返回 `ObjectStoreError::TimedOut`，`is_unavailable()` 把超时与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 
 ## Config
 

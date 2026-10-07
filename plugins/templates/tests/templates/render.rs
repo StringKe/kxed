@@ -131,5 +131,6 @@ async fn rendering_without_the_plugin_is_an_internal_error() {
         .unwrap();
     let error = running.app().render_template("page.html", ()).unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("state_missing"));
     running.shutdown().await.unwrap();
 }

@@ -119,6 +119,44 @@ fn a_repeated_detail_key_keeps_only_the_last_value() {
 }
 
 #[test]
+fn every_401_carries_the_bearer_challenge_and_framework_rejections_carry_codes() {
+    use axum::http::header::WWW_AUTHENTICATE;
+    let business = AppErr::new(StatusCode::UNAUTHORIZED, "sign in first").into_response();
+    assert_eq!(
+        business.headers()[WWW_AUTHENTICATE],
+        "Bearer realm=\"kxed\""
+    );
+    let cases = [
+        (
+            AppErr::unauthorized(),
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+        ),
+        (AppErr::forbidden(), StatusCode::FORBIDDEN, "forbidden"),
+        (
+            AppErr::authentication_unavailable(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication_unavailable",
+        ),
+        (
+            AppErr::authorization_unavailable(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authorization_unavailable",
+        ),
+    ];
+    for (error, status, code) in cases {
+        assert_eq!(error.code(), Some(code));
+        let response = error.into_response();
+        assert_eq!(response.status(), status);
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(
+            response.headers().contains_key(WWW_AUTHENTICATE),
+            status == StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[test]
 fn the_error_code_travels_on_the_response_extensions() {
     let coded = AppErr::internal("billing backend failed")
         .with_code("billing_down")

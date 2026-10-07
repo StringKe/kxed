@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 /// HTTP/application error。Fabric overload 会映射为 HTTP 503，不会在应用代码中混合
-/// 这两个错误域。带 code 或 detail 时响应体是 JSON，否则是纯文本 message。
+/// 这两个错误域。带 code、detail 或字段错误时响应体是 JSON，否则是纯文本 message。
 /// ```
 /// use axum::http::StatusCode;
 /// use kxed_core::AppErr;
@@ -76,6 +76,40 @@ impl AppErr {
             tracing::error!(error = %detail, at = %caller, suppressed, "handler internal error");
         }
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
+    }
+
+    /// 请求没有所需身份：401，code `unauthorized`。
+    pub fn unauthorized() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "unauthorized").with_code("unauthorized")
+    }
+
+    /// 有身份但缺少角色或权限：403，code `forbidden`。
+    pub fn forbidden() -> Self {
+        Self::new(StatusCode::FORBIDDEN, "forbidden").with_code("forbidden")
+    }
+
+    /// 认证存储故障导致身份缺席，与未登录区分：503，code `authentication_unavailable`。
+    pub fn authentication_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication unavailable",
+        )
+        .with_code("authentication_unavailable")
+    }
+
+    /// 取角色与权限的依赖故障：503，code `authorization_unavailable`。
+    pub fn authorization_unavailable() -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
+            .with_code("authorization_unavailable")
+    }
+
+    /// 请求没有经过框架 pipeline，拿不到 `RequestContext`：503，code `request_context_unavailable`。
+    pub(crate) fn request_context_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "framework request context is unavailable",
+        )
+        .with_code("request_context_unavailable")
     }
 
     /// 机器可读的错误码，写进 JSON 响应的 `error` 字段；只用 `[a-z0-9_]`。

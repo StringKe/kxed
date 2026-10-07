@@ -33,6 +33,8 @@ async fn missing_invalid_and_wrong_algorithm_credentials_fail_closed() {
         missing.headers().get(WWW_AUTHENTICATE),
         Some(&HeaderValue::from_static("Bearer realm=\"kxed\""))
     );
+    let (_, body) = response_body(missing).await;
+    assert_eq!(body, r#"{"error":"unauthorized","message":"unauthorized"}"#);
 
     let invalid = token(
         Algorithm::HS256,

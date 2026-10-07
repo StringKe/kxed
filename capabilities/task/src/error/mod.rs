@@ -8,6 +8,7 @@ mod failure;
 mod http;
 #[cfg(test)]
 mod http_tests;
+mod store;
 
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

@@ -106,7 +106,10 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         "an invalid Event reached the TCP connection"
     );
     assert_eq!(pushed, Err(kxed::PushError::Rejected(Reject::Encode)));
-    assert_eq!(broadcast, Err(Reject::Encode));
+    assert_eq!(
+        broadcast,
+        Err(kxed::BroadcastError::Rejected(Reject::Encode))
+    );
     assert_eq!(
         &packet[..length],
         &[9],

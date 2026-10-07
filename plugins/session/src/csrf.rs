@@ -130,9 +130,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequireCsrfHeader {
 
 #[track_caller]
 fn session(parts: &Parts) -> Result<Session, AppErr> {
-    parts
-        .extensions
-        .get::<Session>()
-        .cloned()
-        .ok_or_else(|| AppErr::internal("SessionPlugin is not installed"))
+    parts.extensions.get::<Session>().cloned().ok_or_else(|| {
+        AppErr::internal("SessionPlugin is not installed").with_code("state_missing")
+    })
 }

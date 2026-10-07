@@ -11,7 +11,7 @@ use kxed_core::{CallFailure, FailureClass};
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
 pub(super) const INTERNAL: &str = "task_internal";
 
-fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
+pub(super) fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
     if retryable {
         FailureClass::NotExecuted
     } else if may_have_executed {
@@ -21,7 +21,7 @@ fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
     }
 }
 
-fn storage_code(error: &TaskStoreError) -> &'static str {
+pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
     match error {
         TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => "commit_unknown",
         TaskStoreError::Unavailable => "task_storage_unavailable",

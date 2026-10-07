@@ -114,7 +114,9 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     let tell_before = runtime.fabric.metrics().tell_ok_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "mixed-wire-topic", &event),
-        Err(Reject::TooLarge)
+        Err(kxed_presence::BroadcastError::PartiallyDelivered(
+            Reject::TooLarge
+        ))
     );
     assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     let ClientFrame::Event { body, .. } = binary_receiver
@@ -179,7 +181,7 @@ async fn websocket_json_encode_failure_rejects_the_whole_topic_broadcast() {
     let event = JsonOnlyFailureProbe { fuse: JsonFuse };
     assert_eq!(
         broadcast_with_runtime(&runtime, topic, &event),
-        Err(Reject::Encode)
+        Err(kxed_presence::BroadcastError::Rejected(Reject::Encode))
     );
     assert!(binary_receiver.try_recv().is_err());
     assert!(ws_receiver.try_recv().is_err());

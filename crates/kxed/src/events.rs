@@ -1,12 +1,12 @@
 use crate::protocol;
 use crate::{
     __event_codec, event_json_from_parts, event_json_result, event_postcard_bytes,
-    validate_binary_frame, Bytes, ClientFrame, ConnectionWire, Dest, Event, EventJsonError, Reject,
+    validate_binary_frame, Bytes, ClientFrame, ConnectionWire, Event, EventJsonError, Reject,
     Runtime, TopicFanout, TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
 };
 use axum::extract::ws::Utf8Bytes;
 use kxed_core::PushError;
-use kxed_presence::{FrameJsonError, FrameSendError, FrameSink};
+use kxed_presence::{BroadcastError, FrameJsonError, FrameSendError, FrameSink};
 use std::sync::Arc;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
@@ -127,12 +127,12 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
     runtime: &Arc<Runtime>,
     topic: &str,
     event: &E,
-) -> std::result::Result<(), Reject> {
+) -> std::result::Result<(), BroadcastError> {
     if !runtime.is_operational() {
-        return Err(Reject::Closed);
+        return Err(Reject::Closed.into());
     }
     if topic.len() > u16::MAX as usize {
-        return Err(Reject::TooLarge);
+        return Err(Reject::TooLarge.into());
     }
     let connections = runtime.topics.snapshot(topic);
     // WebSocket JSON 超限只降级 WebSocket sink，binary 本机成员与跨节点 fan-out 照常投递。
@@ -142,18 +142,30 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
         event_frame(event)?
     };
     let destination = connections.destination(topic);
-    let local = fanout_connections(&runtime.topics, topic, connections, frame.clone());
+    let (local, local_delivered) =
+        fanout_connections(&runtime.topics, topic, connections, frame.clone());
     let ClientFrame::Event { codec, body, .. } = frame else {
         unreachable!();
     };
-    let remote =
-        runtime
-            .fabric
-            .tell_tagged(Dest::Topic(destination), KIND_BROADCAST_EVENT, codec, body);
-    if remote.is_ok() && matches!(local, Err(Reject::Busy)) {
-        runtime.fabric.metrics().record_topic_partial_busy();
+    let (remote_delivered, remote_missed, remote_rejected) = match runtime
+        .fabric
+        .tell_topic_counted(destination, KIND_BROADCAST_EVENT, codec, body)
+    {
+        Ok((delivered, missed)) => (delivered, missed, None),
+        Err(reject) => (0, None, Some(reject)),
+    };
+    let failure = remote_rejected.or(local.err()).or(remote_missed);
+    match failure {
+        None => Ok(()),
+        Some(reject) if local_delivered + remote_delivered > 0 => {
+            // 远端有 peer 没入队时 Fabric 已经计过一次，这里只补本机连接被拒的部分投递。
+            if remote_rejected.is_none() && remote_missed.is_none() {
+                runtime.fabric.metrics().record_topic_partial_busy();
+            }
+            Err(BroadcastError::PartiallyDelivered(reject))
+        }
+        Some(reject) => Err(BroadcastError::Rejected(reject)),
     }
-    remote.and(local)
 }
 
 pub(crate) fn fanout_local(
@@ -162,20 +174,25 @@ pub(crate) fn fanout_local(
     frame: ClientFrame,
 ) -> std::result::Result<(), Reject> {
     let connections = topics.snapshot(topic);
-    fanout_connections(topics, topic, connections, frame)
+    fanout_connections(topics, topic, connections, frame).0
 }
 
+/// 返回本机 fan-out 的结局与 `try_send` 成功的 sink 数：部分 sink 接纳时调用方要报部分投递。
 fn fanout_connections(
     topics: &TopicFanout,
     topic: &str,
     snapshot: TopicSnapshot,
     frame: ClientFrame,
-) -> std::result::Result<(), Reject> {
-    let binary_wire_bytes = validate_binary_frame(&frame)?;
+) -> (std::result::Result<(), Reject>, usize) {
+    let binary_wire_bytes = match validate_binary_frame(&frame) {
+        Ok(bytes) => bytes,
+        Err(reject) => return (Err(reject), 0),
+    };
     let websocket_wire_bytes = snapshot
         .has_websocket()
         .then(|| ConnectionWire::WebSocket.validate(&frame));
     let mut busy = false;
+    let mut delivered = 0usize;
     let mut rejected = None;
     let mut closed = Vec::new();
     let mut frame = Some(frame);
@@ -201,7 +218,7 @@ fn fanout_connections(
             source.clone()
         };
         match sink.sender.try_send(outbound, wire_bytes) {
-            Ok(()) => {}
+            Ok(()) => delivered += 1,
             Err(FrameSendError::Full) => busy = true,
             Err(FrameSendError::Closed) => closed.push(*id),
         }
@@ -209,9 +226,10 @@ fn fanout_connections(
     if !closed.is_empty() {
         topics.prune_closed(topic, &closed);
     }
-    match (rejected, busy) {
+    let outcome = match (rejected, busy) {
         (Some(reject), _) => Err(reject),
         (None, true) => Err(Reject::Busy),
         (None, false) => Ok(()),
-    }
+    };
+    (outcome, delivered)
 }

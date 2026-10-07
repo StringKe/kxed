@@ -87,7 +87,7 @@ impl<S: Send + Sync> FromRequestParts<S> for Operator {
             .get::<RequestContext>()
             .and_then(RequestContext::identity);
         match identity {
-            None => Err(AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized")),
+            None => Err(AppErr::unauthorized()),
             Some(identity) if identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) => Ok(Self),
             Some(_) => Err(AppErr::new(StatusCode::FORBIDDEN, "operator role required")),
         }

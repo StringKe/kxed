@@ -2,13 +2,13 @@ use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
 use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
 use axum::extract::{Request, State};
-use axum::http::header::{AUTHORIZATION, RETRY_AFTER, WWW_AUTHENTICATE};
-use axum::http::{HeaderValue, StatusCode};
+use axum::http::header::AUTHORIZATION;
+use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{canonical_path, GuardName, Identity, IdentitySet, RequestContext};
+use kxed_core::{canonical_path, AppErr, GuardName, Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
@@ -221,22 +221,13 @@ impl From<AuthError> for Rejection {
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
-            Self::BadRequest => (StatusCode::BAD_REQUEST, "ambiguous request path").into_response(),
-            Self::Unauthorized => {
-                let mut response = (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
-                response.headers_mut().insert(
-                    WWW_AUTHENTICATE,
-                    HeaderValue::from_static("Bearer realm=\"kxed\""),
-                );
-                response
-            }
-            Self::Conflict => (StatusCode::BAD_REQUEST, "conflicting credentials").into_response(),
-            Self::Unavailable => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                [(RETRY_AFTER, HeaderValue::from_static("1"))],
-                "authentication unavailable",
-            )
-                .into_response(),
+            Self::BadRequest => AppErr::new(StatusCode::BAD_REQUEST, "ambiguous request path")
+                .with_code("ambiguous_request_path"),
+            Self::Unauthorized => AppErr::unauthorized(),
+            Self::Conflict => AppErr::new(StatusCode::BAD_REQUEST, "conflicting credentials")
+                .with_code("conflicting_credentials"),
+            Self::Unavailable => AppErr::authentication_unavailable(),
         }
+        .into_response()
     }
 }

@@ -3,10 +3,7 @@ use super::sql_writes::{concurrent_writers, same_second_activity};
 use crate::{AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig};
 use kxed_core::ExposeSecret;
 use sea_orm::{ConnectOptions, Database};
-use std::{
-    sync::Arc,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
+use std::{sync::Arc, time::Duration};
 
 fn options(url: &str) -> ConnectOptions {
     let mut options = ConnectOptions::new(url);
@@ -29,14 +26,7 @@ async fn contract(url: &str) {
     SqlAuthStore::migrate(&second, super::TEXT_IDS)
         .await
         .unwrap();
-    let namespace = format!(
-        "auth_test_{}_{}",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    );
+    let namespace = super::sql_shared::namespace("test");
     let one = Arc::new(SqlAuthStore::new(first.clone(), &namespace).await.unwrap());
     let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).await.unwrap());
     super::store::contract(one.clone(), two.clone()).await;
@@ -96,14 +86,7 @@ async fn contract(url: &str) {
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn sqlite_connections_share_revocation_and_survive_reopen() {
-    let name = format!(
-        "kxed-auth-{}-{}.sqlite",
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    );
+    let name = format!("kxed-{}.sqlite", super::sql_shared::namespace("sqlite"));
     let path = std::env::temp_dir().join(name);
     contract(&format!("sqlite://{}?mode=rwc", path.display())).await;
     std::fs::remove_file(path).unwrap();

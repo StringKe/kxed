@@ -9,6 +9,7 @@ use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{ExposeSecret, Identity};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -32,12 +33,15 @@ pub(super) async fn connect() -> DatabaseConnection {
     database
 }
 
+/// 同一进程里的用例并发建命名空间；macOS 的系统时钟只到微秒，单靠时间戳会重名。
 pub(super) fn namespace(label: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    format!("auth_{label}_{}_{nanos}", std::process::id())
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("auth_{label}_{}_{nanos}_{next}", std::process::id())
 }
 
 pub(super) async fn cleanup(database: &DatabaseConnection, namespace: &str) {

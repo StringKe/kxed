@@ -1,6 +1,5 @@
-use crate::{Identity, RequestContext};
+use crate::{AppErr, Identity, RequestContext};
 use axum::extract::FromRequestParts;
-use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{request::Parts, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::marker::PhantomData;
@@ -60,38 +59,27 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Response> {
         let Some(context) = parts.extensions.get::<RequestContext>() else {
-            return Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                "framework request context is unavailable",
-            )
-                .into_response());
+            return Err(AppErr::request_context_unavailable().into_response());
         };
         // 不合 GuardName 规则的名字永远不会有身份，返回 401 会把配置错误伪装成未登录。
         if let Err(error) = crate::request::validate_guard_name(G::NAME) {
             tracing::error!(guard = G::NAME, %error, "Guard::NAME is not a valid guard name");
-            return Err((
+            return Err(AppErr::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "invalid guard declaration",
             )
-                .into_response());
+            .with_code("invalid_guard_declaration")
+            .into_response());
         }
         match context.identity_for(G::NAME) {
             Some(identity) => Ok(Self {
                 identity,
                 guard: PhantomData,
             }),
-            None if context.identity_unavailable_for(G::NAME) => Err((
-                StatusCode::SERVICE_UNAVAILABLE,
-                [(RETRY_AFTER, "1")],
-                "authentication unavailable",
-            )
-                .into_response()),
-            None => Err((
-                StatusCode::UNAUTHORIZED,
-                [(WWW_AUTHENTICATE, "Bearer realm=\"kxed\"")],
-                "unauthorized",
-            )
-                .into_response()),
+            None if context.identity_unavailable_for(G::NAME) => {
+                Err(AppErr::authentication_unavailable().into_response())
+            }
+            None => Err(AppErr::unauthorized().into_response()),
         }
     }
 }
@@ -100,7 +88,8 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
 mod tests {
     use super::*;
     use crate::plugin::AppState;
-    use crate::GuardName;
+    use crate::{AppErrCode, GuardName};
+    use axum::http::header::{RETRY_AFTER, WWW_AUTHENTICATE};
 
     struct Admin;
 
@@ -177,6 +166,42 @@ mod tests {
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.headers()[RETRY_AFTER], "1");
         assert!(!response.headers().contains_key(WWW_AUTHENTICATE));
+        assert_eq!(code(&response), Some("authentication_unavailable"));
+    }
+
+    fn code(response: &Response) -> Option<&str> {
+        response
+            .extensions()
+            .get::<AppErrCode>()
+            .map(AppErrCode::as_str)
+    }
+
+    /// 提取器与 `ctx.grants()` 的 401 是同一个 `AppErr`：同样的 code、JSON 响应体与 challenge。
+    #[tokio::test]
+    async fn missing_identity_answers_the_same_401_as_grants() {
+        let mut request = axum::http::Request::new(());
+        request
+            .extensions_mut()
+            .insert(RequestContext::new("request", AppState::default()));
+        let (mut parts, ()) = request.into_parts();
+        let extracted = Authenticated::<Admin>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap_err();
+        let expected = AppErr::unauthorized().into_response();
+        assert_eq!(extracted.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(code(&extracted), Some("unauthorized"));
+        assert_eq!(extracted.headers(), expected.headers());
+        assert_eq!(
+            extracted.headers()[WWW_AUTHENTICATE],
+            "Bearer realm=\"kxed\""
+        );
+        let body = axum::body::to_bytes(extracted.into_body(), 1024)
+            .await
+            .unwrap();
+        assert_eq!(
+            &body[..],
+            br#"{"error":"unauthorized","message":"unauthorized"}"#
+        );
     }
 
     #[tokio::test]

@@ -59,9 +59,40 @@ impl FabricHandle {
         self.admit_tell(&envelope)?;
         match peers {
             Some(peers) => self.tell_topic_to(topic, envelope, peers),
-            None => self.tell_topic(topic, envelope),
+            None => {
+                let peers = self.live_delivery_peers(envelope.kind);
+                self.tell_topic_to(topic, envelope, peers)
+            }
         }
         .map(drop)
+    }
+
+    /// 与 `tell_tagged(Dest::Topic)` 同一次扇出，另返回入队成功的 peer 数与没入队 peer 的原因：
+    /// broadcast 据此区分「没有任何目标接纳」与「部分目标已接纳」。
+    #[doc(hidden)]
+    pub fn tell_topic_counted(
+        &self,
+        topic: TopicId,
+        kind: u16,
+        tag: [u8; 16],
+        payload: Bytes,
+    ) -> Result<(usize, Option<Reject>), Reject> {
+        if tag != [0; 16] && !crate::types::allows_tell_tag(kind) {
+            return self
+                .record_tell_result(&Dest::Topic(topic), Err(Reject::NoRoute))
+                .map(|()| (0, None));
+        }
+        let envelope = self.new_envelope(
+            Dest::Topic(topic.clone()),
+            kind,
+            u128::from_le_bytes(tag),
+            payload,
+            None,
+        );
+        self.admit_tell(&envelope)?;
+        let peers = self.live_delivery_peers(kind);
+        self.tell_topic_to(topic, envelope, peers)
+            .map(|told| (told.delivered, told.missed))
     }
 
     pub(in crate::handle) fn tell_topic(
@@ -71,6 +102,7 @@ impl FabricHandle {
     ) -> Result<Vec<NodeId>, Reject> {
         let peers = self.live_delivery_peers(envelope.kind);
         self.tell_topic_to(topic, envelope, peers)
+            .map(|told| told.failed)
     }
 
     /// 部分 peer 失败只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
@@ -81,7 +113,7 @@ impl FabricHandle {
         topic: TopicId,
         envelope: Envelope,
         peers: NodeTargets,
-    ) -> Result<Vec<NodeId>, Reject> {
+    ) -> Result<TopicTold, Reject> {
         let mut failed = Vec::new();
         let mut failures = RejectSummary::default();
         let mut delivered = 0usize;
@@ -112,13 +144,18 @@ impl FabricHandle {
         if !failed.is_empty() {
             self.inner.metrics.record_topic_partial_busy();
         }
+        let missed = failures.failure();
         let result = if delivered == 0 && !failures.is_empty() {
             failures.finish()
         } else {
             Ok(())
         };
         self.record_tell_result(&Dest::Topic(topic), result)
-            .map(|()| failed)
+            .map(|()| TopicTold {
+                failed,
+                delivered,
+                missed,
+            })
     }
 
     pub(in crate::handle) async fn tell_topic_acked(
@@ -182,6 +219,13 @@ impl FabricHandle {
         }
         topic_acked_outcome(&self.inner.metrics, &Dest::Topic(topic), unsent, acked)
     }
+}
+
+/// 一次 topic 扇出：没入队的 peer、入队成功的 peer 数与没入队 peer 里优先级最高的原因。
+struct TopicTold {
+    failed: Vec<NodeId>,
+    delivered: usize,
+    missed: Option<Reject>,
 }
 
 /// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，全部失败按聚合原因计数；
