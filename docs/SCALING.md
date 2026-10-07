@@ -13,7 +13,7 @@
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
 | Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
 | Session、Cache、限流 | 进程内实现 | 注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以用 `SqlSessionStore` 存进共享数据库 |
-| 认证记录 | 任意 `AuthStore` | 共享数据库上的 `SqlAuthStore` |
+| 认证记录 | 任意 `AuthStore` | 共享数据库上的 `SqlAuthStore`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
 | Livecell 上传与资产 | 本地目录 | `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 内容全集群一致 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
@@ -21,7 +21,7 @@
 
 ## 进程内数据的判定
 
-下列五项落到进程内实现时，每个进程各存一份。框架不会悄悄把它们变成分布式状态，而是要求部署方二选一：换成共享存储，或在 `fabric.allow_process_local` 里显式承认按进程分裂。
+下列六项落到进程内实现时，每个进程各存一份。框架不会悄悄把它们变成分布式状态，而是要求部署方二选一：换成共享存储，或在 `fabric.allow_process_local` 里显式承认按进程分裂。
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 共享做法 |
 |---|---|---|---|
@@ -30,13 +30,14 @@
 | `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | `redis.url` 加 `security.rate_limit.backend = "auto"` |
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
+| `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 共享 PostgreSQL、MySQL 或 TiDB 上的 `SqlAuthStore` |
 
 判定时机：
 
 | 时机 | 未承认时的行为 |
 |---|---|
 | 启动时已配置 `fabric.seeds` | 启动失败，错误指向对应的共享做法与 `fabric.allow_process_local` |
-| 启动时没有 seeds，运行期被其他进程加入集群 | 继续运行，readiness 不变；写一次 warn，对应 gauge（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等）置 1，触发 `deploy/observability` 里的 ProcessLocal 告警 |
+| 启动时没有 seeds，运行期被其他进程加入集群 | 继续运行，readiness 不变；写一次 warn，对应 gauge（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等）置 1，触发 `deploy/observability` 里的 ProcessLocal 告警；`search` 与 `auth` 只写 warn，没有 gauge |
 
 启动时没有 seeds、要被其他进程当作 seed 加入的进程，必须显式配置 `fabric.cluster.bind`（需要时再配 `fabric.gossip.bind`）。没有 seeds 时缺省端口由内核分配，其他进程无法把它写进 `fabric.seeds`。
 

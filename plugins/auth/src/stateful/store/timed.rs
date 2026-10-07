@@ -124,4 +124,7 @@ impl AuthStore for TimedAuthStore {
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(self.run(true, self.inner.prune(now, limit)))
     }
+    fn is_process_local(&self) -> bool {
+        self.inner.is_process_local()
+    }
 }

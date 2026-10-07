@@ -27,15 +27,17 @@ pub enum ProcessLocalSurface {
     RateLimit,
     TaskStorage,
     Search,
+    Auth,
 }
 
 impl ProcessLocalSurface {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Session,
         Self::Cache,
         Self::RateLimit,
         Self::TaskStorage,
         Self::Search,
+        Self::Auth,
     ];
 
     /// 配置里的写法。
@@ -46,6 +48,7 @@ impl ProcessLocalSurface {
             Self::RateLimit => "rate_limit",
             Self::TaskStorage => "task_storage",
             Self::Search => "search",
+            Self::Auth => "auth",
         }
     }
 

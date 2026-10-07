@@ -13,8 +13,14 @@ pub fn shadows_config_base(target: &str) -> bool {
 
 /// N>1 进程承认按进程分裂的实现面；取值与 `kxed_fabric::allowed_process_local` 相同，未知名字启动失败。
 pub const PROCESS_LOCAL_KEY: &str = "KXED__FABRIC__ALLOW_PROCESS_LOCAL";
-const PROCESS_LOCAL_SURFACES: [&str; 5] =
-    ["session", "cache", "rate_limit", "task_storage", "search"];
+const PROCESS_LOCAL_SURFACES: [&str; 6] = [
+    "session",
+    "cache",
+    "rate_limit",
+    "task_storage",
+    "search",
+    "auth",
+];
 /// 不配 Redis 的 full-backend 多进程运行时，Cache、Session 与限流都落到进程内实现。
 pub const FULL_BACKEND_PROCESS_LOCAL: &str = "cache,session,rate_limit";
 
@@ -64,6 +70,7 @@ mod tests {
             ["cache", "rate_limit", "session"]
         );
         assert!(process_local_surfaces("").unwrap().is_empty());
+        assert!(process_local_surfaces("auth").unwrap().contains("auth"));
         let error = process_local_surfaces("cache,sessions").unwrap_err();
         assert!(
             error.contains("\"sessions\"") && error.contains("task_storage"),

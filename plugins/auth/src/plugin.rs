@@ -10,7 +10,7 @@ use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, PluginStop,
 };
-use kxed_core::GuardName;
+use kxed_core::{GuardName, ProcessTopology};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -157,6 +157,10 @@ impl Plugin for AuthPlugin {
                 }
                 continue;
             };
+            if store.is_process_local() {
+                let topology = ctx.require_state::<ProcessTopology>()?;
+                crate::topology::check(&topology, &name)?;
+            }
             #[cfg_attr(not(feature = "session"), allow(unused_mut))]
             let mut sessions = AuthSessions::new(
                 name.clone(),

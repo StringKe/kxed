@@ -51,6 +51,11 @@ pub trait AuthStore: Send + Sync + 'static {
         audit: &'a AuthAudit,
     ) -> AuthFuture<'a, u64>;
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64>;
+    /// 记录只在本进程内存里时为 true，N>1 下由 `fabric.allow_process_local` 的 `auth` 把关；
+    /// 自定义实现的作用域框架无从知道，默认不把关。
+    fn is_process_local(&self) -> bool {
+        false
+    }
 }
 
 fn replaced(policy: LoginPolicy, old: &StoredAuthSession, new: &StoredAuthSession) -> bool {

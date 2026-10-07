@@ -12,6 +12,7 @@ use sea_orm::{
 
 mod audit;
 mod health;
+mod locality;
 mod schema;
 mod write;
 
@@ -28,6 +29,7 @@ pub struct SqlAuthStore {
     probe: Option<DatabaseConnection>,
     namespace: String,
     dialect: SqlDialect,
+    process_local: bool,
     renewals: std::sync::Arc<tokio::sync::Semaphore>,
 }
 
@@ -48,11 +50,13 @@ impl SqlAuthStore {
             return Err(AuthError::Invalid);
         }
         let dialect = dialect(&database).await?;
+        let process_local = locality::in_memory(&database).await?;
         Ok(Self {
             probe: health::probe_pool(&database),
             database,
             namespace,
             dialect,
+            process_local,
             renewals: std::sync::Arc::new(tokio::sync::Semaphore::new(RENEW_CONCURRENCY)),
         })
     }
@@ -323,5 +327,8 @@ impl AuthStore for SqlAuthStore {
     }
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(self.prune_records(now, limit))
+    }
+    fn is_process_local(&self) -> bool {
+        self.process_local
     }
 }

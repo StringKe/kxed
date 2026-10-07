@@ -44,6 +44,7 @@ mod sql_writes;
 mod store;
 mod timeouts;
 mod token;
+mod topology;
 #[cfg(feature = "session")]
 mod withdrawal;
 

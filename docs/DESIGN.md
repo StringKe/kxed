@@ -223,7 +223,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 承认只有一个键，由 Fabric 的配置段拥有（`kxed_fabric::allowed_process_local` 解析，`ProcessTopology::allows_process_local(name)` 读取）。各 plugin 不再各带一个承认键：部署清单里 N>1 的承认是同一类决定，散在五个 namespace 里时漏一个就让某个 plugin 单独启动失败，合在 Fabric 段后清单只写一行 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，未知名字在解析时就失败。
 
-同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
+同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
 
 ## 4. 宏和 registration
 
@@ -534,7 +534,7 @@ End 与 Empty 在 Ack 前只按 owner 登记一次待清扫 revision（同一 ow
 
 ### 9.3 Topic
 
-业务 topic membership 只存在于各连接 owner 的本机 map。每连接上限 256，Runtime 总 membership 上限 65536，canonical topic key 原始字节合计上限 16MiB；重复 join 在 admission 前由连接 map 命中，不消耗 permit。新 membership 先检查连接容量，再取得 process membership permit；新 topic 还必须取得 key byte permit，之后才分配 `Arc<str>` 并进入 shard。已有 topic 直接 clone shard 中的 canonical `Arc<str>`，连接 joined map 和 shard key 共享字符串 allocation；`Bytes::from_owner` 让 TopicState 的 canonical `TopicId` 复用同一 allocation。snapshot 同时 O(1) clone connection map 和 `TopicId`，因此 warm broadcast 不复制 topic bytes；remote-only broadcast 因没有 canonical local state 而复制一次 destination。TopicState 独立记录 membership count，因此 Closed sink 可以从发送 snapshot 清理，但 key permit 只在最后一个 membership leave 时归还。leave 和 cleanup 不依赖全表扫描。
+业务 topic membership 只存在于各连接 owner 的本机 map。每连接上限 256（`TOPICS_PER_CONNECTION_CAPACITY`），Runtime 总 membership 上限为 `server.connections.max` 乘 16（`TOPIC_MEMBERSHIPS_PER_CONNECTION`），默认 4096 条连接时是 65536；超出返回 `Reject::Busy`，计入 `kxed_topic_admission_reject_total`。canonical topic key 原始字节合计上限 16MiB；重复 join 在 admission 前由连接 map 命中，不消耗 permit。新 membership 先检查连接容量，再取得 process membership permit；新 topic 还必须取得 key byte permit，之后才分配 `Arc<str>` 并进入 shard。已有 topic 直接 clone shard 中的 canonical `Arc<str>`，连接 joined map 和 shard key 共享字符串 allocation；`Bytes::from_owner` 让 TopicState 的 canonical `TopicId` 复用同一 allocation。snapshot 同时 O(1) clone connection map 和 `TopicId`，因此 warm broadcast 不复制 topic bytes；remote-only broadcast 因没有 canonical local state 而复制一次 destination。TopicState 独立记录 membership count，因此 Closed sink 可以从发送 snapshot 清理，但 key permit 只在最后一个 membership leave 时归还。leave 和 cleanup 不依赖全表扫描。
 
 registry 使用 64 个 hash shard，每个 topic 的 `ConnId -> TopicSink` map 由 copy-on-write `Arc<HashMap<...>>` 持有。broadcast 在 shard lock 内只 O(1) clone snapshot，不在取得 snapshot 时预扫描或清理 sink；join、leave 或锁外 enqueue 实际发现 Closed 后才用 `Arc::make_mut` 更新。所有 validation、serialization、budget reservation 和 enqueue 都在锁外；随后对每个活远程进程发送一条 `Dest::Topic` frame，远程 AppMailbox 再 fan-out 到本机连接。
 

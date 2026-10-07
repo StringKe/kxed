@@ -15,7 +15,7 @@ use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
 };
-use kxed_core::{ConfigLoader, ConfigRepository, Identity, RequestContext};
+use kxed_core::{ConfigLoader, ConfigRepository, Identity, ProcessTopology, RequestContext};
 use serde::Serialize;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -119,6 +119,9 @@ pub(super) async fn boot_with(
     let pipeline = Arc::new(Mutex::new(None));
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
     manager.register(SealPipeline(pipeline.clone())).unwrap();
     manager.register(plugin).unwrap();
     manager.boot().await.unwrap();

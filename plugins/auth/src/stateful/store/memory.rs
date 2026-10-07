@@ -243,4 +243,8 @@ impl AuthStore for MemoryAuthStore {
             Ok(records.prune(now, limit.min(10_000)) as u64)
         })
     }
+
+    fn is_process_local(&self) -> bool {
+        true
+    }
 }

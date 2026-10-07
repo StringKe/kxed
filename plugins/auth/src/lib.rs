@@ -18,6 +18,7 @@ mod password;
 mod plugin;
 mod scope;
 mod stateful;
+mod topology;
 
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use guards::{AuthGuard, AuthGuards};
