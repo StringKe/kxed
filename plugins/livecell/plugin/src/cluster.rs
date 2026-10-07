@@ -50,6 +50,13 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         return spawn_recovery(ctx, runtime, mesh, recovery_pending);
     }
     let settings = section.forward();
+    if configured && settings.trusted_proxy.undeclared(&ctx.app_state()) {
+        tracing::warn!(
+            target: "kxed::runtime",
+            category = "security",
+            "Livecell forward admission is rate-limited per source, and livecell.forward.trusted_proxy = \"inherit\" resolves to the connection peer because SecurityPlugin is not registered or security.trusted_proxy.policy is unset: behind a reverse proxy on this host every anonymous visitor shares the proxy IP and one forward.source_rps budget; register SecurityPlugin with security.trusted_proxy.policy, or set livecell.forward.trusted_proxy to \"forwarded_headers\" when the proxy sets X-Forwarded-For or \"peer\" when clients connect directly"
+        );
+    }
     let forwarder = LivecellForward::new(
         mesh.clone(),
         runtime.clone(),

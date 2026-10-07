@@ -3,7 +3,6 @@
 
 use super::duration::NotificationDuration;
 use serde_json::{Map, Value};
-use std::hash::{BuildHasher, RandomState};
 use std::sync::OnceLock;
 
 /// 载荷标记键与版本。产品直接调用 `EventContext::notify` 写的纯文本没有这个键，
@@ -12,14 +11,27 @@ const MARKER: &str = "kxed_notification";
 const VERSION: u64 = 1;
 
 /// 图标与动作按原样 HTML 输出，只有带本进程封印的载荷才保留它们：纯文本通道里的用户输入
-/// 可以伪造出标记键，却算不出随机密钥下的 SipHash 标签。跨进程时发送方先剥掉自己验不过的片段，
+/// 可以伪造出标记键，却算不出进程随机密钥下的 BLAKE3 keyed MAC。跨进程时发送方先剥掉自己验不过的片段，
 /// 接收方对剩下且通过结构检查的片段重新封印，见 `strip_unsealed_html` 与 `reseal_peer_html`。
 const SEAL: &str = "seal";
 
-fn seal(icon: Option<&str>, actions: &[String]) -> String {
-    static KEY: OnceLock<RandomState> = OnceLock::new();
-    let tag = KEY.get_or_init(RandomState::new).hash_one((icon, actions));
-    format!("{tag:016x}")
+fn seal(icon: Option<&str>, actions: &[String]) -> blake3::Hash {
+    static KEY: OnceLock<[u8; blake3::KEY_LEN]> = OnceLock::new();
+    let key = KEY.get_or_init(|| {
+        let mut key = [0; blake3::KEY_LEN];
+        getrandom::fill(&mut key)
+            .expect("OS random source is available for the notification seal key");
+        key
+    });
+    let sealed = serde_json::to_vec(&(icon, actions)).expect("strings serialize to JSON");
+    blake3::keyed_hash(key, &sealed)
+}
+
+/// `blake3::Hash` 的相等比较是常量时间，标签比较不泄露匹配前缀长度。
+fn sealed(object: &Map<String, Value>, icon: Option<&str>, actions: &[String]) -> bool {
+    text(object, SEAL)
+        .and_then(|tag| blake3::Hash::from_hex(tag).ok())
+        .is_some_and(|tag| tag == seal(icon, actions))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -52,7 +64,10 @@ pub(super) fn encode(payload: &NotificationPayload) -> String {
     insert_text(&mut object, "color", payload.color.as_deref());
     insert_list(&mut object, "actions", &actions);
     insert_list(&mut object, "classes", &payload.classes);
-    object.insert(SEAL.to_string(), Value::from(seal(icon, &actions)));
+    object.insert(
+        SEAL.to_string(),
+        Value::from(seal(icon, &actions).to_hex().as_str()),
+    );
     Value::Object(object).to_string()
 }
 
@@ -65,18 +80,18 @@ pub(super) fn decode(message: &str) -> NotificationPayload {
     };
     let icon = text(&object, "icon");
     let actions = strings(&object, "actions");
-    let sealed = text(&object, SEAL) == Some(seal(icon.as_deref(), &actions));
+    let trusted = sealed(&object, icon.as_deref(), &actions);
     NotificationPayload {
         title: text(&object, "title").unwrap_or_default(),
         body: text(&object, "body"),
-        icon: icon.filter(|_| sealed),
+        icon: icon.filter(|_| trusted),
         color: text(&object, "color").filter(|value| is_class_token(value)),
         duration: duration(&object),
         assertive: object
             .get("assertive")
             .and_then(Value::as_bool)
             .unwrap_or_default(),
-        actions: if sealed { actions } else { Vec::new() },
+        actions: if trusted { actions } else { Vec::new() },
         classes: strings(&object, "classes")
             .into_iter()
             .filter(|value| is_class_token(value))

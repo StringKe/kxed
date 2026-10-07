@@ -4,6 +4,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 这个 example 用一个真实 `kxed::App` 组装以下插件：
 
+- `SecurityPlugin`
 - `SessionPlugin`
 - `AuthPlugin`
 - `FlyAccountPlugin`
@@ -79,11 +80,13 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
 
+`security` 是 `SecurityPlugin` 的配置，`config/security.toml` 把 `body_limit_bytes` 设为 Livecell 默认上传上限 2 MiB，`trusted_proxy.policy` 设为 `peer`。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
+
 配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用用 `RuntimeConfig::load()` 按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
-多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。
+多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
 三个值都没有默认值，缺失或格式不对时进程直接退出，报错不回显配置值：
 
@@ -95,7 +98,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAc
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 注册与插件组装。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 注册与插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
 - `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。

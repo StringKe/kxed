@@ -191,6 +191,47 @@ async fn a_security_section_without_the_security_plugin_leaves_the_peer() {
     running.shutdown().await.unwrap();
 }
 
+async fn boot_warnings(
+    trusted_proxy: Option<&str>,
+    security_policy: Option<&str>,
+    register_security: bool,
+) -> usize {
+    let (warnings, guard) = crate::warn_count::WarnCount::install();
+    let (mut running, _) = boot_with(trusted_proxy, security_policy, register_security)
+        .await
+        .unwrap();
+    running.shutdown().await.unwrap();
+    drop(guard);
+    warnings.count()
+}
+
+/// 同机反向代理之后，未声明的来源会让全站共用一个登录失败计数；启动期要说出来，显式选择则不再提示。
+#[tokio::test]
+async fn an_undeclared_peer_source_warns_at_start_and_an_explicit_choice_does_not() {
+    let peer = boot_warnings(Some("peer"), None, false).await;
+    assert_eq!(boot_warnings(None, None, false).await, peer + 1);
+    assert_eq!(boot_warnings(Some("inherit"), None, false).await, peer + 1);
+    assert_eq!(
+        boot_warnings(Some("forwarded_headers"), None, false).await,
+        peer
+    );
+}
+
+#[cfg(feature = "security")]
+#[tokio::test]
+async fn a_declared_security_policy_silences_the_login_source_warning() {
+    // SecurityPlugin 有每进程只写一次的 warn，先启动一轮让它落在比较之外。
+    boot_warnings(Some("peer"), Some("peer"), true).await;
+    for policy in ["peer", "forwarded_headers"] {
+        let explicit = boot_warnings(Some(policy), Some(policy), true).await;
+        assert_eq!(
+            boot_warnings(None, Some(policy), true).await,
+            explicit,
+            "{policy}"
+        );
+    }
+}
+
 #[cfg(feature = "security")]
 #[tokio::test]
 async fn the_default_inherits_the_security_policy_and_peer_overrides_it() {

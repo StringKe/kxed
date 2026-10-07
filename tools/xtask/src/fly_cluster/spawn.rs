@@ -137,6 +137,7 @@ impl Cluster {
                 format!("127.0.0.1:{}", node.gossip),
             )
             .env("KXED__FABRIC__SEEDS", seeds.join(","))
+            .env("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "rate_limit")
             .env(
                 "KXED__FABRIC__PLACEMENT__QUORUM",
                 (self.nodes.len() / 2 + 1).to_string(),

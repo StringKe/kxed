@@ -10,9 +10,11 @@ readme = "README.md"
 
 [dependencies]
 ammonia = "4.2.1"
+blake3.workspace = true
 fluent-syntax = "0.12"
 form_urlencoded = { workspace = true, default-features = true }
 futures-util = { workspace = true, features = ["alloc"] }
+getrandom = "0.3"
 kxed-livecell.workspace = true
 percent-encoding = { workspace = true, default-features = true }
 pulldown-cmark = { workspace = true, features = ["html"] }

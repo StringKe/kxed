@@ -30,6 +30,24 @@ impl TrustedProxyMode {
     pub(crate) fn resolve(self, state: &AppState) -> bool {
         self.trusts_forwarded(security_trusts_forwarded(state))
     }
+
+    /// `inherit` 落到连接对端且无人显式选择：没有注册 SecurityPlugin，或它的 `trusted_proxy.policy`
+    /// 未设置。显式的 `peer` 表示部署者确认客户端直连，不算未声明。
+    pub(crate) fn undeclared(self, state: &AppState) -> bool {
+        self == Self::Inherit && !security_declares_proxy(state)
+    }
+}
+
+#[cfg(feature = "security")]
+fn security_declares_proxy(state: &AppState) -> bool {
+    crate::hardening::security_policy(state).is_some_and(|config| {
+        config.trusted_proxy.policy != kxed_plugin_security::TrustedProxyPolicy::Unset
+    })
+}
+
+#[cfg(not(feature = "security"))]
+fn security_declares_proxy(_state: &AppState) -> bool {
+    false
 }
 
 #[cfg(feature = "security")]

@@ -10,6 +10,7 @@ use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
@@ -51,6 +52,7 @@ async fn main() -> kxed::Result<()> {
         .register(&plugin.runtime())?;
 
     app(runtime_config)
+        .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::sql(sessions))
         .plugin(
             AuthPlugin::new()
@@ -85,6 +87,7 @@ fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<FlyTenantConfig>, Run
 fn app(runtime_config: RuntimeConfig) -> App {
     App::new()
         .runtime_config(runtime_config)
+        .declare_plugin::<SecurityPlugin>()
         .declare_plugin::<SessionPlugin>()
         .declare_plugin::<AuthPlugin>()
         .declare_plugin::<FlyAccountPlugin>()

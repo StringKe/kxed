@@ -136,10 +136,7 @@ pub(crate) fn guard_viewer(
 }
 
 pub(crate) fn identity_unavailable() -> AppErr {
-    AppErr::new(
-        axum::http::StatusCode::SERVICE_UNAVAILABLE,
-        "authentication unavailable",
-    )
+    AppErr::authentication_unavailable()
 }
 
 /// 首屏路径所属的 guard：由 AuthPlugin 的 `auth.guard_paths` 决定；

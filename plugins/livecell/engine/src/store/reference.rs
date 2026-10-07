@@ -4,7 +4,6 @@ use super::budget::json_len;
 use super::identity::is_key;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::hash::BuildHasher;
 use std::sync::OnceLock;
 
 pub(crate) const ITEM_REF: &str = "$ref";
@@ -22,14 +21,17 @@ fn identity(item: &Value) -> Option<&Value> {
         .find_map(|name| fields.get(name).filter(|id| is_key(id)))
 }
 
-/// 进程内随机密钥的 SipHash：指纹不可逆，页面没有渲染的字段不能从它反推。
+/// 进程内随机密钥的 BLAKE3 keyed hash：指纹不可逆，页面没有渲染的字段不能从它反推。
 fn fingerprint(item: &Value) -> String {
-    static KEYS: OnceLock<std::hash::RandomState> = OnceLock::new();
+    static KEY: OnceLock<[u8; blake3::KEY_LEN]> = OnceLock::new();
+    let key = KEY.get_or_init(|| {
+        let mut key = [0; blake3::KEY_LEN];
+        getrandom::fill(&mut key)
+            .expect("OS random source is available for the store fingerprint key");
+        key
+    });
     let bytes = serde_json::to_vec(item).expect("component state serializes");
-    format!(
-        "{:016x}",
-        KEYS.get_or_init(Default::default).hash_one(bytes)
-    )
+    blake3::keyed_hash(key, &bytes).to_hex().to_string()
 }
 
 enum Marker<'a> {

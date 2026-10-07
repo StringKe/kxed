@@ -543,7 +543,7 @@ mount 在构造 component、调用 `component.mount()` 之前，在 page 表锁�
 
 field store 只记客户端写过的路径。下标写入与全部 `$field.*` 调用（`add`、`append`、`toggle`、`remove`、`reorder`、`duplicate`、`select`、`date`、`next`、`prev`、`loadMore`，后者的写入路径是 `{name}:page`）在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput、KeyValue 与 FileUpload 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
 
-1. store 与快照不带页面没有为该 viewer 渲染的组件数据。按视图登记的集合里，组件 state 的条目只写成引用：有唯一绑定键（`id` 优先，其次 `key`，字符串或整数；组件 state 只由服务端改写，页面上改的 `key` 只落在 store 覆写里，不影响绑定）的对象写 `{"$ref": {"key": 绑定键}}`；没有唯一绑定键的对象与数组写 `{"$ref": {"fp": 指纹}}`，指纹是进程内随机密钥的 SipHash，不可逆；标量就是集合字段渲染出的值，按值拷入，只有整组选项写入保留的、页面没有渲染成选项的组件 state 标量同样写成指纹引用（见 7.2）。按声明值登记的集合拷入声明值。组件 state 里有数组却没有视图登记时，写入整条丢弃（`FieldApply::Dropped`），不建引用也不以只含一条的新数组盖掉其余条目。
+1. store 与快照不带页面没有为该 viewer 渲染的组件数据。按视图登记的集合里，组件 state 的条目只写成引用：有唯一绑定键（`id` 优先，其次 `key`，字符串或整数；组件 state 只由服务端改写，页面上改的 `key` 只落在 store 覆写里，不影响绑定）的对象写 `{"$ref": {"key": 绑定键}}`；没有唯一绑定键的对象与数组写 `{"$ref": {"fp": 指纹}}`，指纹是进程内随机 32 字节密钥的 BLAKE3 keyed hash（256 位，写成 64 个十六进制字符），不可逆；标量就是集合字段渲染出的值，按值拷入，只有整组选项写入保留的、页面没有渲染成选项的组件 state 标量同样写成指纹引用（见 7.2）。按声明值登记的集合拷入声明值。组件 state 里有数组却没有视图登记时，写入整条丢弃（`FieldApply::Dropped`），不建引用也不以只含一条的新数组盖掉其余条目。
 2. 引用绑定身份，不绑定位置。合并视图与重挂回放都按 key 或指纹在同一层的组件 state 数组里找条目，再叠上 store 里的覆写；任一引用找不到条目，或同一条目被引用两次，整份 store 数组让位给组件 state，不会错位也不会出现 `null` 条目。保存后重挂、排序变化或并发删改因此只会让过期的集合整份回到新取回的记录。让位之后，任何落在这份数组上或下标穿过它的写入与 `$field.*` 调用先按渲染登记从当前组件 state 重建这份数组（组件 state 在那里已没有数组时删掉它，没有视图登记时整条丢弃），再定位与改写：下标、身份与新 `id` 都按页面展示的合并视图计算，不会改到过期 store 数组里同一下标上的另一条目，也不会写进一份仍然绑不上、页面看不到的数组。指纹只在同一进程内可匹配：没有身份的条目跨进程重挂时整份丢弃，需要跨进程保留编辑的集合条目应带 `id` 或 `key`。
 3. 客户端写入的引用在落地前重新绑定：只接受落在按视图登记的集合（嵌套集合按下标换成 `*` 的路径形状比对）且绑得上、每个条目至多一次的引用，否则该数组整份丢弃；写入整条丢弃时 store 不变。引用按它绑定条目的序列化长度计入 `max_field_store_bytes`，该长度只存在于服务端 store（`$ref.bytes`），快照里去掉；路径段 `$ref` 只有服务端能写。数组元素之外位置上的 `$ref` 键与 `$field.add` 新条目里的引用一律去掉，`$field.append` 的参数数组里有引用时整条丢弃。
 4. 表单提交页面展示的取值。`FieldView::merge(state, scope)` 先按 `merge_schema` 把 store 叠在组件 state 上，再为按声明值展示、视图里仍没有数组的集合补上声明值；`FormState::current(context.fields())` 与 `submit` 取的就是它，用户没动过的声明值集合同样进入提交面。
@@ -732,6 +732,8 @@ HTTP 面的限流 key 依次取：
 | 都没有 | 共用一个桶 |
 
 第 1 项与第 3 项的 IP 按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6 按其 IPv4 地址，同一 /64 换后缀仍落进同一个桶。
+
+配置了集群（N>1）且建好转发器的进程在 `livecell.forward.trusted_proxy = "inherit"` 且本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy = "unset"` 时，start 期写一条 `category=security` 的 warn：同机反向代理之后所有匿名访客共用代理 IP 与同一份 `source_rps`。显式写 `peer` 或 `forwarded_headers`，或给 Security 写明策略，都不再告警。单进程没有跨节点转发，按来源的转发准入不起作用，不写这条 warn。
 
 身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而生效值是 `peer` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 

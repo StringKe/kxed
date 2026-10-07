@@ -9,6 +9,7 @@ documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
 [dependencies]
+blake3.workspace = true
 fluent-bundle = "0.16"
 fluent-langneg = "0.13"
 fnv = "1"

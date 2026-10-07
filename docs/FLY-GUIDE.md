@@ -434,7 +434,7 @@ async fn main() -> kxed::Result<()> {
         .resource(move || articles.clone())
         .register(&plugin.runtime())?;
     App::new()
-        .runtime_config(RuntimeConfig::load()?)
+        .runtime_config(App::exit_on_config_error(RuntimeConfig::load())?)
         .plugin(plugin)
         .run()
         .await
@@ -582,7 +582,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "session-sqlite"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly-seaorm", "auth-sqlite", "seaorm-sqlite", "seaorm-migration", "security", "session-sqlite"] }
 ```
 
 | feature | 提供 |
@@ -591,6 +591,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 | `auth-sqlite` | `SqlAuthStore`，可撤销认证记录存进 SQLite |
 | `session-sqlite` | `SqlSessionStore`，cookie session 存进同一个库 |
 | `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架 |
+| `security` | `SecurityPlugin`：CSRF、WebSocket Origin、安全响应头、按来源限流，以及登录来源采信哪个地址 |
 
 `auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`，否则未登录的用户连登录页都打不开。
 
@@ -598,6 +599,17 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 ```toml
 anonymous_paths = ["/account"]
+```
+
+登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`body_limit_bytes` 不能小于 Livecell 的上传上限（默认 2 MiB），否则 `LivecellPlugin` 拒绝启动。
+
+新建 `config/security.toml`：
+
+```toml
+body_limit_bytes = 2097152
+
+[trusted_proxy]
+policy = "peer"
 ```
 
 `database.url` 没有默认值，下面的启动命令用环境变量给出绝对路径，这里只写连接池与 WAL。
@@ -969,7 +981,7 @@ pub(crate) async fn seed(accounts: &SeaOrmAccountService, store: &Store, passwor
 
 ### 接线
 
-`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。
+`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。`SecurityPlugin` 的限流计数同理：多进程部署注册 `RedisPlugin` 并设 `redis.url` 让各进程共用一个计数，或在 `fabric.allow_process_local` 列出 `rate_limit` 承认按进程计数。
 
 `src/main.rs` 的完整内容是：
 
@@ -989,6 +1001,7 @@ use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin};
 use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -1021,6 +1034,7 @@ async fn main() -> kxed::Result<()> {
         .register(&plugin.runtime())?;
 
     app(runtime)
+        .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::sql(sessions))
         .plugin(AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions())
         .plugin(FlyAccountPlugin::new(accounts))
@@ -1040,6 +1054,7 @@ fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, Runt
 fn app(runtime: RuntimeConfig) -> App {
     App::new()
         .runtime_config(runtime)
+        .declare_plugin::<SecurityPlugin>()
         .declare_plugin::<SessionPlugin>()
         .declare_plugin::<AuthPlugin>()
         .declare_plugin::<FlyAccountPlugin>()
@@ -1047,7 +1062,7 @@ fn app(runtime: RuntimeConfig) -> App {
 }
 ```
 
-预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检判定不了取决于实例的两类问题：`Plugin::check_config`（例如 `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite），这两类由 `start` 判定。
+预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检判定不了取决于实例的两类问题：`Plugin::check_config`（例如 `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite），这两类由 `start` 判定。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 
@@ -1085,7 +1100,22 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`，再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+
+### 部署到反向代理之后
+
+常见部署是进程绑 `127.0.0.1:8080`，同一台机器上的 Caddy 或 NGINX 终止 TLS 后转发过来。这时每个请求的连接对端都是代理的 `127.0.0.1`。如果仍按 `peer` 取来源，全站只有一个来源失败计数：任何人在限流窗口内连续输错密码，所有用户（包括密码正确的）都会被拒绝登录。Security 的按来源限流和 Livecell 转发准入的按来源限速也会塌成同一个桶。
+
+代理必须用客户端真实地址覆盖 `X-Forwarded-For`（不是追加到客户端自带的值后面）。然后把策略改成 `forwarded_headers`，不用改代码：
+
+```toml
+[trusted_proxy]
+policy = "forwarded_headers"
+```
+
+也可以用环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`。只有当 HTTP 端口只能经这个代理访问时才能这样设置，否则客户端可以自己写转发头冒充别的来源。账户路由默认跟随 Security 的策略；需要单独设置时用 `fly.accounts.trusted_proxy`（`inherit`、`peer`、`forwarded_headers`），规则见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+
+没有注册 `SecurityPlugin`，或者注册了但没有设置 `security.trusted_proxy.policy`，而 `fly.accounts.trusted_proxy` 又保持 `inherit` 时，`FlyAccountPlugin` 启动时会写一条 `category = "security"` 的 warn，说明登录来源只能取连接对端。
 
 ## 下一步
 

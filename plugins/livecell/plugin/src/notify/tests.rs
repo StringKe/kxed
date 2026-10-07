@@ -72,7 +72,7 @@ fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
         .message();
     let mut wire: serde_json::Value =
         serde_json::from_str(&outbound_message(sent)).expect("rich payload is JSON");
-    wire["seal"] = serde_json::Value::from("0000000000000000");
+    wire["seal"] = serde_json::Value::from("0".repeat(64));
     let record = NotificationRecord {
         id: "n1".to_string(),
         level: "success".to_string(),

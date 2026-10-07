@@ -53,7 +53,7 @@ Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SD
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin::new` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
-宿主注册 `SessionPlugin`、`AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()` 和 `FlyAccountPlugin::new(accounts.clone())`。`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达，因此把账户前缀（例如 `/account`）写进 `auth.anonymous_paths`，见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。
+宿主注册 `SessionPlugin`、`AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()` 和 `FlyAccountPlugin::new(accounts.clone())`。`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达，因此把账户前缀（例如 `/account`）写进 `auth.anonymous_paths`，见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源默认跟随这个策略。
 
 账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard，此时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，并用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 
@@ -85,7 +85,7 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。来源按 IPv4 单个地址或 IPv6 /64 前缀计数，IPv4-mapped IPv6 按其 IPv4 地址：按完整 IPv6 地址计数时，同一 /64 换后缀就能绕过来源上限并耗尽账户额度。自行实现 `AccountService` 时同样按这个口径聚合 `login` 收到的来源。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。取值保持 `inherit`，而本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset` 时，`FlyAccountPlugin` 在 start 期写一条 `target = "kxed::runtime"`、`category = "security"` 的 warn：同机反向代理之后所有连接的对端都是代理地址，来源维度塌成一个计数，任何人连错几次就让全部用户被拒绝登录；显式的 `peer` 或 Security 的显式策略表示部署者已经确认来源，不告警。部署写法见 [Fly 教程的部署到反向代理之后](FLY-GUIDE.md#部署到反向代理之后)。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。来源按 IPv4 单个地址或 IPv6 /64 前缀计数，IPv4-mapped IPv6 按其 IPv4 地址：按完整 IPv6 地址计数时，同一 /64 换后缀就能绕过来源上限并耗尽账户额度。自行实现 `AccountService` 时同样按这个口径聚合 `login` 收到的来源。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。

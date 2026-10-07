@@ -1,6 +1,7 @@
 mod audit;
 mod config;
 pub(crate) mod http;
+mod proxy_notice;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -51,7 +52,9 @@ impl Plugin for FlyAccountPlugin {
             )
             .into());
         };
-        let trusts_forwarded = config.trusted_proxy.resolve(&context.app_state());
+        let state = context.app_state();
+        let trusts_forwarded = config.trusted_proxy.resolve(&state);
+        proxy_notice::warn_if_login_source_is_undeclared(config.trusted_proxy, &state);
         let livecell = context.config::<crate::LivecellSection>()?;
         let csp = crate::hardening::csp_layer(&livecell)?;
         self.accounts

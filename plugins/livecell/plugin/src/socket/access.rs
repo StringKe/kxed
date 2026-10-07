@@ -93,7 +93,8 @@ fn ensure_unexpired(identity: Option<&Identity>) -> Result<(), AppErr> {
         return Err(AppErr::new(
             axum::http::StatusCode::UNAUTHORIZED,
             "Authentication expired",
-        ));
+        )
+        .with_code("unauthorized"));
     }
     Ok(())
 }
@@ -121,7 +122,8 @@ async fn check(socket: &Ws, viewer: &Viewer, activity: bool) -> Result<(), AppEr
                 return Err(AppErr::new(
                     axum::http::StatusCode::UNAUTHORIZED,
                     "Authentication session expired",
-                ))
+                )
+                .with_code("unauthorized"))
             }
             Err(_) => return Err(unavailable()),
         }
@@ -137,6 +139,7 @@ fn unavailable() -> AppErr {
         axum::http::StatusCode::SERVICE_UNAVAILABLE,
         "Authentication service unavailable",
     )
+    .with_code("authentication_unavailable")
 }
 
 #[cfg(test)]
