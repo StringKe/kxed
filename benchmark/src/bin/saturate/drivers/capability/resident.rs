@@ -17,13 +17,14 @@ struct Ack;
 struct HolderError;
 
 /// 常驻实体：`idle = "0s"` 让已激活实例一直占住名额，只有显式 `stop` 才归还。
+/// 一次 `Touch` 编码为消息键 varint（至多 10 字节）加空消息体长度 1 字节，上限取 64 留出余量。
 struct Holder;
 
 #[kxed::resident(
     namespace = "kxed.saturate.holder",
     error = HolderError,
-    max_call = 8,
-    max_reply = 8,
+    max_call = 64,
+    max_reply = 64,
     idle = "0s",
 )]
 impl kxed::Resident for Holder {
@@ -154,5 +155,22 @@ async fn stopped_and_served(churn: Arc<Churn>) -> Result<(), String> {
     match churn.activate().await? {
         Outcome::Accepted => Ok(()),
         Outcome::Rejected => Err("an empty instance budget still rejected an activation".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_touch_fits_the_declared_call_and_reply_limits() {
+        let running = start_app(&[]).await.unwrap();
+        let service = running.state::<ResidentService>().expect("ResidentService");
+        let id = ResidentId::new("sat-probe").unwrap();
+        let reply = service.of::<Holder>(id.clone()).call(Touch).await;
+        let stopped = service.of::<Holder>(id).stop().await;
+        running.shutdown().await.unwrap();
+        assert!(matches!(reply, Ok(Ack)), "{reply:?}");
+        assert!(matches!(stopped, Ok(true)), "{stopped:?}");
     }
 }
