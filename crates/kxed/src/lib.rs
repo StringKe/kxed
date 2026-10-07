@@ -51,11 +51,11 @@ pub use kxed_core::access;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{
-    config_schema_error, Authenticated, CallFailure, CallRetry, ConfigError, ConfigLoader,
-    ConfigRepository, ConfigSection, ConfigSources, ConnectionSink, EnvironmentSource,
-    ExposeSecret, FailureClass, Guard, GuardName, GuardNameError, HttpDrainSignal, Identity,
-    IdentityError, IdentitySet, IdentitySetError, PushError, RequestContext, Retried, Secret,
-    SecretString, WsRoutes,
+    config_schema_error, config_section, Authenticated, CallFailure, CallRetry, ConfigError,
+    ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, ConnectionSink,
+    EnvironmentSource, ExposeSecret, FailureClass, Guard, GuardName, GuardNameError,
+    HttpDrainSignal, Identity, IdentityError, IdentitySet, IdentitySetError, PushError,
+    RequestContext, Retried, Secret, SecretString, WsRoutes,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
@@ -215,8 +215,8 @@ mod topic;
 
 pub use api::{AppErr, Result};
 pub use app::{
-    AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, Running, Supervised,
-    CONFIG_CHECK_VARIABLE,
+    config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, Running,
+    Supervised, CONFIG_CHECK_VARIABLE,
 };
 pub use assembly::{AppCtxDurableEvents, EmitDurableError};
 pub(crate) use connection::ConnCtx;

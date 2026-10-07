@@ -92,7 +92,7 @@ impl DefaultAssembly {
         let mailbox_after = plugins.registered_ids()?;
         plugins.register(MailboxPlugin::new(mailbox_after))?;
         let transport_after = plugins.registered_ids()?;
-        let security_registered = security_registered(&transport_after);
+        let security_registered = super::transport::security_registered(&transport_after);
         let transport = TransportPlugin::from_app(
             app,
             capabilities,
@@ -103,16 +103,4 @@ impl DefaultAssembly {
         plugins.register_with_cleanup(transport, CleanupBarrier::Drain)?;
         Ok(())
     }
-}
-
-#[cfg(feature = "security")]
-fn security_registered(registered: &[crate::PluginId]) -> bool {
-    registered.contains(&crate::PluginId::of::<
-        crate::plugins::security::SecurityPlugin,
-    >())
-}
-
-#[cfg(not(feature = "security"))]
-fn security_registered(_registered: &[crate::PluginId]) -> bool {
-    false
 }

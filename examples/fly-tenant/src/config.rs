@@ -15,6 +15,8 @@ pub struct FlyTenantConfig {
     pub seed_password: SecretString,
 }
 
+kxed::config_section!(FlyTenantConfig);
+
 impl ConfigSection for FlyTenantConfig {
     const NAMESPACE: &'static str = "fly_tenant";
 

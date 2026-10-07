@@ -25,9 +25,14 @@ async fn main() -> kxed::Result<()> {
         .with_override("auth.anonymous_paths", ["/account"])?
         .load()?;
     // `database.url` 没有默认值：每个进程各开一个默认文件时，登录态、限流计数与订单会按进程分裂，而且不会报错。
-    let database = db::open(&*repository.section::<DatabaseConfig>()?).await?;
+    let database_config = repository.section::<DatabaseConfig>()?;
     let tenant = repository.section::<FlyTenantConfig>()?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
+    // 预检只校验配置，不连库也不迁移。
+    if kxed::config_check_requested() {
+        return App::new().runtime_config(runtime_config).run().await;
+    }
+    let database = db::open(&database_config).await?;
 
     let service = Arc::new(SeaOrmAccountService::new(
         database.clone(),

@@ -38,42 +38,57 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     Ok(())
 }
 
-/// 缺 SecurityPlugin 的进程在启动期留一条日志：承认键放行的公网绑定写 warn；
-/// 回环绑定是开发、示例与 benchmark 的常态，写 info，只提醒同机反向代理对外服务的情形。
-pub(super) fn warn_unsecured(policy: &ExposurePolicy) {
-    match unsecured_listener(policy) {
-        Some(Unsecured::Acknowledged(bind)) => tracing::warn!(
+/// 启动期按暴露情形留一条日志：缺 SecurityPlugin 而由承认键放行的公网绑定写 warn；
+/// 回环绑定是开发、示例与 benchmark 的常态，缺 SecurityPlugin 时写 info；带 SecurityPlugin 却没声明
+/// `trusted_proxy.policy` 时同机反向代理会让全部客户端落进代理 IP 的同一个限流桶，写 warn。
+pub(super) fn log_exposure(policy: &ExposurePolicy) {
+    match exposure_notice(policy) {
+        Some(ExposureNotice::Acknowledged(bind)) => tracing::warn!(
             target: "kxed::runtime",
             category = "security",
             %bind,
             "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
         ),
-        Some(Unsecured::Loopback(bind)) => tracing::info!(
+        Some(ExposureNotice::Loopback(bind)) => tracing::info!(
             target: "kxed::runtime",
             category = "security",
             %bind,
             "HTTP listener is bound to loopback without SecurityPlugin: no CSRF check, CORS policy, security headers or rate limit in this process; if a reverse proxy on this host serves it publicly, register SecurityPlugin (facade feature security)"
+        ),
+        Some(ExposureNotice::TrustedProxyUnset(bind)) => tracing::warn!(
+            target: "kxed::runtime",
+            category = "security",
+            %bind,
+            "HTTP listener is bound to loopback while security.trusted_proxy.policy is unset: if a reverse proxy on this host serves it, every client shares the proxy IP and one rate-limit bucket; set it to \"forwarded_headers\" when that proxy sets X-Forwarded-For, or \"peer\" when clients connect directly"
         ),
         None => {}
     }
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Unsecured {
+enum ExposureNotice {
     Acknowledged(SocketAddr),
     Loopback(SocketAddr),
+    TrustedProxyUnset(SocketAddr),
 }
 
-fn unsecured_listener(policy: &ExposurePolicy) -> Option<Unsecured> {
-    if policy.security_registered || !policy.public_enabled {
+fn exposure_notice(policy: &ExposurePolicy) -> Option<ExposureNotice> {
+    if !policy.public_enabled {
         return None;
     }
-    if let Some(bind) = exposed_bind(policy) {
-        return policy
-            .allow_without_security
-            .then_some(Unsecured::Acknowledged(bind));
+    let exposed = exposed_bind(policy);
+    let loopback = policy.http.or(policy.websocket);
+    if policy.security_registered {
+        return loopback
+            .filter(|_| policy.trusted_proxy_unset && exposed.is_none())
+            .map(ExposureNotice::TrustedProxyUnset);
     }
-    policy.http.or(policy.websocket).map(Unsecured::Loopback)
+    match exposed {
+        Some(bind) => policy
+            .allow_without_security
+            .then_some(ExposureNotice::Acknowledged(bind)),
+        None => loopback.map(ExposureNotice::Loopback),
+    }
 }
 
 /// `PUBLIC_CONNECTIONS` 关闭的进程只有运维 HTTP 面，不受这两条规则约束。
@@ -168,24 +183,43 @@ mod tests {
     }
 
     #[test]
-    fn unsecured_listeners_are_classified_for_the_startup_warning() {
+    fn listeners_are_classified_for_the_startup_notice() {
         let loopback = policy("127.0.0.1:8080", false, false, false);
         assert_eq!(
-            unsecured_listener(&loopback),
-            Some(Unsecured::Loopback("127.0.0.1:8080".parse().unwrap()))
+            exposure_notice(&loopback),
+            Some(ExposureNotice::Loopback("127.0.0.1:8080".parse().unwrap()))
         );
         let acknowledged = policy("0.0.0.0:8080", true, false, true);
         assert_eq!(
-            unsecured_listener(&acknowledged),
-            Some(Unsecured::Acknowledged("0.0.0.0:8080".parse().unwrap()))
+            exposure_notice(&acknowledged),
+            Some(ExposureNotice::Acknowledged(
+                "0.0.0.0:8080".parse().unwrap()
+            ))
         );
         assert_eq!(
-            unsecured_listener(&policy("127.0.0.1:8080", false, true, false)),
+            exposure_notice(&policy("127.0.0.1:8080", false, true, false)),
             None
         );
         let mut background = loopback;
         background.public_enabled = false;
-        assert_eq!(unsecured_listener(&background), None);
+        assert_eq!(exposure_notice(&background), None);
+    }
+
+    #[test]
+    fn a_loopback_bind_with_security_and_an_unset_trusted_proxy_policy_is_flagged() {
+        let mut unset = policy("127.0.0.1:8080", false, true, false);
+        unset.trusted_proxy_unset = true;
+        assert_eq!(
+            exposure_notice(&unset),
+            Some(ExposureNotice::TrustedProxyUnset(
+                "127.0.0.1:8080".parse().unwrap()
+            ))
+        );
+        let mut public = policy("0.0.0.0:8080", true, true, false);
+        public.trusted_proxy_unset = true;
+        assert_eq!(exposure_notice(&public), None);
+        unset.public_enabled = false;
+        assert_eq!(exposure_notice(&unset), None);
     }
 
     #[test]

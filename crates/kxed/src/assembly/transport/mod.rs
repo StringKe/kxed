@@ -10,8 +10,8 @@ use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, Plugin
 use crate::protocol::http::grpc_stream::GrpcDrain;
 use crate::runtime::HttpServeConfig;
 use crate::{
-    App, ListenerBinds, PluginError, PluginId, Router, Runtime, TcpService, UdpService, WsRoute,
-    WsRoutes, MAX_TCP_PAYLOAD,
+    App, ConfigRepository, ListenerBinds, PluginError, PluginId, Router, Runtime,
+    RuntimeConfigParts, TcpService, UdpService, WsRoute, WsRoutes, MAX_TCP_PAYLOAD,
 };
 use bind::PendingTransport;
 use std::collections::BTreeMap;
@@ -101,6 +101,30 @@ impl TransportPlugin {
         }
     }
 
+    /// `App::check_config` 的公网暴露预检：输入按 `start` 的取法组装，判定与 `build` 是同一个函数。
+    pub(crate) fn check_configured_exposure(
+        app: &App,
+        config: &RuntimeConfigParts,
+    ) -> PluginResult {
+        let server = &config.server;
+        let security_registered = security_registered(&app.plugins.ids());
+        // section 本身的错误已由 check_sections 列出，这里只看取值。
+        let trusted_proxy_unset =
+            security_registered && trusted_proxy_unset(&config.repository).unwrap_or(false);
+        exposure::check_exposure(&exposure::ExposurePolicy {
+            http: Some(app.http_addr.unwrap_or(server.http)),
+            websocket: app.ws_addr.or(server.websocket),
+            management_configured: app.management_addr.or(server.management).is_some(),
+            security_registered,
+            allow_without_security: server.serve.allow_without_security,
+            public_enabled: config
+                .fabric
+                .capabilities
+                .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
+            trusted_proxy_unset,
+        })
+    }
+
     fn runtime(ctx: &impl RuntimeContext) -> PluginResult<Arc<Runtime>> {
         Ok(ctx.runtime_state()?.runtime.clone())
     }
@@ -115,7 +139,8 @@ impl Plugin for TransportPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        self.trusted_proxy_unset = self.security_registered && trusted_proxy_unset(ctx)?;
+        let repository = ctx.config_repository()?;
+        self.trusted_proxy_unset = self.security_registered && trusted_proxy_unset(&repository)?;
         if let Some(error) = self
             .router
             .as_ref()
@@ -175,7 +200,7 @@ impl Plugin for TransportPlugin {
         }
         ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
         runtime.ready.store(true, Ordering::SeqCst);
-        exposure::warn_unsecured(&self.exposure());
+        exposure::log_exposure(&self.exposure());
         if let Some(addresses) = &self.addresses {
             startup_log::log_ready(&runtime, addresses);
         }
@@ -226,14 +251,27 @@ impl Plugin for TransportPlugin {
 }
 
 #[cfg(feature = "security")]
-fn trusted_proxy_unset(ctx: &PluginBuild) -> PluginResult<bool> {
+fn trusted_proxy_unset(repository: &ConfigRepository) -> PluginResult<bool> {
     use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
-    Ok(ctx.config::<SecurityConfig>()?.trusted_proxy.policy == TrustedProxyPolicy::Unset)
+    let config = repository
+        .section::<SecurityConfig>()
+        .map_err(|error| PluginError::message(error.to_string()))?;
+    Ok(config.trusted_proxy.policy == TrustedProxyPolicy::Unset)
 }
 
 #[cfg(not(feature = "security"))]
-fn trusted_proxy_unset(_ctx: &PluginBuild) -> PluginResult<bool> {
+fn trusted_proxy_unset(_repository: &ConfigRepository) -> PluginResult<bool> {
     Ok(false)
+}
+
+#[cfg(feature = "security")]
+pub(crate) fn security_registered(registered: &[PluginId]) -> bool {
+    registered.contains(&PluginId::of::<crate::plugins::security::SecurityPlugin>())
+}
+
+#[cfg(not(feature = "security"))]
+pub(crate) fn security_registered(_registered: &[PluginId]) -> bool {
+    false
 }
 
 trait RuntimeContext {

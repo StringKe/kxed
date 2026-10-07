@@ -33,6 +33,8 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随 Security 的取值，本进程没有装载 Security 时只认连接对端，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。四处写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
 
+限流有两点已知限制。进程内计数把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源原文计数，不受此限。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
+
 默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做三项检查，任一不满足启动失败：
 
 | 检查 | 失败时的错误 | 承认键 |
@@ -41,7 +43,9 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 | 配置了 `server.management.bind` | `server.management.bind is required when server.http.bind is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
 | 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 错误含 `security.trusted_proxy.policy` 与 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
 
-公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。
+公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
+
+`KXED_CONFIG_CHECK` 预检与 `App::check_config()` 用同一判定执行上表三项检查；预检按 `App::plugin` 与 `App::plugins` 注册的 plugin 判断 `SecurityPlugin` 是否在场。
 
 第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 

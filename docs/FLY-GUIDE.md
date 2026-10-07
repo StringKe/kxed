@@ -643,6 +643,8 @@ impl ConfigSection for NewsroomConfig {
     }
 }
 
+kxed::config_section!(NewsroomConfig);
+
 impl NewsroomConfig {
     pub(crate) fn totp_key(&self) -> TotpKey {
         TotpKey::from_hex(self.totp_key.expose_secret()).expect("validated when the section was read")
@@ -669,6 +671,8 @@ fn error(message: impl Into<String>) -> ConfigError {
 | PostgreSQL、MySQL、TiDB | 应用用 advisory lock，或在部署前跑一次性的迁移任务 |
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
+
+`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前的连库与迁移照常执行，不在预检范围内。预检时要跳过它们：下文的 `main` 先读 `database` 与 `newsroom` 两段配置，`kxed::config_check_requested()` 为真时直接把 `RuntimeConfig` 交给 `App::run()`，跳过连库、迁移与 seed。`NewsroomConfig` 用 `kxed::config_section!` 登记后，预检会校验并认领 `newsroom` 段，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
 
 新建 `src/db.rs`：
 
@@ -940,8 +944,12 @@ use std::sync::Arc;
 async fn main() -> kxed::Result<()> {
     let runtime = RuntimeConfig::load()?;
     let repository = runtime.repository();
-    let database = db::open(&*repository.section::<DatabaseConfig>()?).await?;
+    let database_config = repository.section::<DatabaseConfig>()?;
     let newsroom = repository.section::<NewsroomConfig>()?;
+    if kxed::config_check_requested() {
+        return App::new().runtime_config(runtime).run().await;
+    }
+    let database = db::open(&database_config).await?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());

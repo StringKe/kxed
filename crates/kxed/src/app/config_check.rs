@@ -1,4 +1,5 @@
 use super::App;
+use crate::assembly::TransportPlugin;
 use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
 use std::fmt;
 
@@ -7,13 +8,20 @@ use std::fmt;
 pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 const EX_CONFIG: i32 = 78;
 
+/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行：在 `run` 之前连库、迁移的应用据此跳过外部连接，
+/// 让预检仍然不碰外部服务。
+pub fn config_check_requested() -> bool {
+    std::env::var(CONFIG_CHECK_VARIABLE).as_deref() == Ok("1")
+}
+
 /// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。
 #[derive(Clone, Debug, Default)]
 pub struct ConfigReport {
     pub environment: String,
     pub files: Vec<String>,
     pub errors: Vec<String>,
-    /// 没有 schema 认领的 namespace；未用 `config_section!` 登记的第三方 section 也会列在这里。
+    /// 没有 schema 认领的 namespace；未用 `config_section!` 登记的第三方 section 也会列在这里，
+    /// `config.strict` 为 true 时它们合成一条 `errors`，与 `start` 的失败相同。
     pub unclaimed: Vec<String>,
     /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
     pub cluster_consistent: Vec<(String, String)>,
@@ -96,8 +104,8 @@ impl fmt::Display for ConfigReport {
 }
 
 impl App {
-    /// 加载并校验全部配置：framework section、`config_section!` 登记的 plugin section 与具名监听名，
-    /// 不启动任何 plugin。配置来源与 `start` 相同。
+    /// 加载并校验全部配置：framework section、`config_section!` 登记的 plugin section、具名监听名、
+    /// 公网暴露与未认领 namespace，后两项与 `start` 用同一判定；不启动任何 plugin，配置来源与 `start` 相同。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),
@@ -142,7 +150,16 @@ impl App {
                 .iter()
                 .map(ToString::to_string),
         );
+        let parts = runtime.clone().into_parts();
+        if let Err(error) = TransportPlugin::check_configured_exposure(self, &parts) {
+            report.errors.push(error.to_string());
+        }
         report.unclaimed = repository.unclaimed_namespaces();
+        // `config` section 的错误已由 check_sections 列出，此时按默认的 strict 判定。
+        let strict = super::config_report::strict(repository).unwrap_or(true);
+        if let Err(error) = super::config_report::check_unclaimed(repository, strict) {
+            report.errors.push(error.to_string());
+        }
         for check in checks {
             for key in check.cluster_consistent {
                 let path = format!("{}.{key}", check.namespace);
@@ -164,7 +181,7 @@ impl App {
 
     /// `KXED_CONFIG_CHECK=1` 时打印报告并以 0 或 78 结束进程。
     pub(super) fn exit_if_config_check(&self) {
-        if std::env::var(CONFIG_CHECK_VARIABLE).as_deref() != Ok("1") {
+        if !config_check_requested() {
             return;
         }
         let report = self.check_config();

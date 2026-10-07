@@ -115,7 +115,8 @@ impl PluginRegistry {
         self
     }
 
-    pub(crate) fn ids(&self) -> Vec<PluginId> {
+    #[doc(hidden)]
+    pub fn ids(&self) -> Vec<PluginId> {
         self.entries.iter().map(|entry| entry.id).collect()
     }
 
