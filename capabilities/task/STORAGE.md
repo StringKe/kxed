@@ -283,7 +283,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以使用已有的 SeaORM 驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
-SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。四种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs`、`mysql.rs` 和 `tidb.rs`。
+SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 与 MySQL 的 `Driver` 还持有 group commit，SQLite 另有进程内写闸。四种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs`、`mysql.rs` 和 `tidb.rs`。
 
 TiDB 使用 MySQL 协议、`storage-mysql` feature 和 `mysql://` URL。SeaORM 把它报告为 MySQL，因此 `new`、`migrate` 与 `connect` 会在 MySQL 协议连接上执行一次 `VERSION()`，版本含 `-TiDB-` 时选用 TiDB `Driver`。TiDB `Driver` 与 MySQL 共用列类型、索引声明、目录查询和加锁事务（领取、图写入、结束与取消）的 READ COMMITTED 隔离，只有四处不同：
 
@@ -411,13 +411,13 @@ sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请�
 
 领取前的空队列预读只在后台读可取的许可有空余时执行并占用一个，占满时跳过预读直接进入领取事务。
 
-PostgreSQL、MySQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。不带期限的读写在连接池上等连接超时时按池的状态分类：池已满且没有空闲连接时语句没有发出，返回确定未写入的 `Overloaded`；池未满时的超时来自新建连接失败，返回 `Unavailable`。`connect` 自建池上 BEGIN 的本地期限到期按同一判据分类。后台的领取、续租、检查点、结算、清理与 Cron 扫描把两者一样按 `storage_retry_backoff` 退避。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 的接纳走 group commit，份额见下文 SQLite 一节。
+PostgreSQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。不带期限的读写在连接池上等连接超时时按池的状态分类：池已满且没有空闲连接时语句没有发出，返回确定未写入的 `Overloaded`；池未满时的超时来自新建连接失败，返回 `Unavailable`。`connect` 自建池上 BEGIN 的本地期限到期按同一判据分类。后台的领取、续租、检查点、结算、清理与 Cron 扫描把两者一样按 `storage_retry_backoff` 退避。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 与 MySQL 的接纳走 group commit，不经接纳许可，队列份额见[接纳与幂等](#接纳与幂等)。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 审计列
 
-五张表都带[审计字段](../../docs/AUDIT.md)定义的九个审计列，id 列类型由 `SqlTaskStoreConfig.actor_id` 决定。这个字段不属于 `tasks.storage`，TaskPlugin 在连接前用 `[audit]` 配置覆盖它；直接构造 `SqlTaskStore` 时由调用方传入同一个值。存储只写入参数与记录中携带的操作者，不读取当前异步作用域，SQLite group commit 在独立 task 中执行也不影响写入的操作者。
+五张表都带[审计字段](../../docs/AUDIT.md)定义的九个审计列，id 列类型由 `SqlTaskStoreConfig.actor_id` 决定。这个字段不属于 `tasks.storage`，TaskPlugin 在连接前用 `[audit]` 配置覆盖它；直接构造 `SqlTaskStore` 时由调用方传入同一个值。存储只写入参数与记录中携带的操作者，不读取当前异步作用域，SQLite 与 MySQL 的 group commit 在独立 task 中执行也不影响写入的操作者。
 
 | 写入 | `created_*` | `updated_*` | `deleted_*` |
 | --- | --- | --- | --- |
@@ -458,9 +458,9 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 
 SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成功即返回。冲突时先把同幂等键的过期终态记录的幂等键置空、删除同 TaskId 的过期终态记录，再插入一次；仍冲突时读取已有记录比对。MySQL 冲突时报告的受影响行数有歧义，因此跳过首次插入，总是先清理，插入后读回比对。插入语句取不到数据库连接时没有发出，接纳返回 `Unavailable`。
 
-SQLite 的接纳、检查点、结算与领取合并在同一个 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
+SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。SQLite 同一时刻只有一个批次，在进程内写闸下开 IMMEDIATE 事务，领取也入组。MySQL 至多 `max(max_connections / 2, 1)` 个批次并发，各占一条池连接、各开一个 READ COMMITTED 事务，批次内其余写入按 task id 排序取行锁，接纳按幂等键与 id 排在最后；领取不入组，按 `SKIP LOCKED` 各自开事务。MySQL 批次因数据库错误（含死锁与锁等待超时）整体回滚时，出错的一项返回它的错误，其余项各开事务逐项重做；`connect` 自建池上每项写入、提交与重做以 `connect_timeout` 加 5s 为限，超时的批次不发 COMMIT，按回滚结算，注入的连接池不设这个期限。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
 
-`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 队列中的接纳到期时若还没有出队，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。PostgreSQL 与 MySQL 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_within` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。`connect` 创建的 PostgreSQL 与 MySQL 连接池上，独立任务里的 BEGIN 在同一期限结束，被打断的连接由回池探测清理。注入的连接池没有这道探测，截断 BEGIN 会让连接带着服务器端事务回池，所以 BEGIN 继续在后台等到取得连接并完成后回滚：调用方仍按期限得到 `Overloaded`，但放弃的 BEGIN 在 sqlx 的公平队列里仍排在之后的续租、结算与领取前面，注入连接池的容量须为这类积压留出余量。代价是每次带期限的接纳多出 BEGIN 与 COMMIT 两次往返。MySQL 不用 REPEATABLE READ，因为清理与插入取得的间隙锁会持有到提交，并发接纳之间会互相死锁。Redis/Valkey 使用默认实现，到期一律返回 `CommitUnknown`。
+`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 与 MySQL 队列中的接纳到期时若还没有开始执行，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。SQLite 的接纳在批次取得写闸后算开始；MySQL 的批次取得池连接并开事务后才判断，等连接期间到期的接纳仍确定未写入，整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限。PostgreSQL 与 TiDB 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_within` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。`connect` 创建的 PostgreSQL、MySQL 与 TiDB 连接池上，独立任务里的 BEGIN（MySQL 是批次的 BEGIN）在同一期限结束，被打断的连接由回池探测清理。注入的连接池没有这道探测，截断 BEGIN 会让连接带着服务器端事务回池，所以 BEGIN 继续在后台等到取得连接并完成后回滚：调用方仍按期限得到 `Overloaded`，但放弃的 BEGIN 在 sqlx 的公平队列里仍排在之后的续租、结算与领取前面，注入连接池的容量须为这类积压留出余量；MySQL 上这类积压至多是批次通道数。PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 两次往返。MySQL 的批次事务不用 REPEATABLE READ，因为清理与插入取得的间隙锁会持有到提交，并发接纳之间会互相死锁。Redis/Valkey 使用默认实现，到期一律返回 `CommitUnknown`。
 
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 
@@ -603,7 +603,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
-只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，真实库上方言不符的用例仍打印 SKIP。持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
+只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，只适用于部分后端的用例在其他后端上同样 panic，由 `services rounds` 按后端排除。持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
 
 冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头，本机是 `kxed-test-pg` 或 `kxed-test-mysql`，`services env` 随 `--sql` 一并输出），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
 

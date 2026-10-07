@@ -1,0 +1,54 @@
+use super::super::commands::steps;
+use super::super::rounds::Target;
+use super::super::{Kv, Sql};
+use super::rounds::planned;
+
+fn args(name: &str, target: Target) -> Vec<String> {
+    let mut steps = steps(name, target);
+    steps.pop().expect("round has a test step").args
+}
+
+#[test]
+fn the_cache_round_runs_the_ignored_lib_cases_with_the_integration_binary() {
+    for kv in [Kv::Redis, Kv::Valkey] {
+        let args = args("cache", Target::Kv(kv));
+        let flags = args.split(|arg| arg == "--").next().unwrap();
+        for target in ["--lib", "--test"] {
+            assert!(flags.iter().any(|arg| arg == target), "{target}: {args:?}");
+        }
+        let harness = &args[flags.len()..];
+        assert!(
+            harness.iter().any(|arg| arg == "--include-ignored"),
+            "{args:?}"
+        );
+        assert!(!flags.iter().any(|arg| arg == "--all-features"), "{args:?}");
+    }
+}
+
+/// third_party/README.md 登记的 sqlx-core TLS 补丁回归用例只在 MySQL 上走 TLS，它们必须落在 MySQL 会运行的轮次里。
+#[test]
+fn the_sqlx_tls_regression_cases_run_in_the_mysql_blackhole_round() {
+    let mysql: Vec<_> = planned(&["--sql", "mysql"]).unwrap();
+    assert!(
+        mysql.contains(&("task-sql-blackhole", "mysql")),
+        "{mysql:?}"
+    );
+    let filter = args("task-sql-blackhole", Target::Sql(Sql::Mysql));
+    let filter = filter.last().unwrap();
+    let prefix = filter
+        .strip_prefix("binary(storage_sql) & test(/^")
+        .and_then(|rest| rest.strip_suffix("/)"))
+        .unwrap_or_else(|| panic!("unexpected blackhole filter {filter}"));
+    for case in [
+        "faults::blackhole_release::an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot",
+        "faults::blackhole_release::closing_a_pool_whose_idle_connection_is_blackholed_completes",
+    ] {
+        assert!(case.starts_with(prefix), "{case} is outside {filter}");
+    }
+    let task_sql = args("task-sql", Target::Sql(Sql::Mysql));
+    let task_sql = task_sql.last().unwrap();
+    assert!(
+        task_sql.contains("& !test(/^faults::blackhole_release::/)"),
+        "{task_sql}"
+    );
+}

@@ -91,7 +91,7 @@
 
 **补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
-**回归测试。** `capabilities/task/src/storage/sql/transaction/settlement_tests.rs` 的 `an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe`，在两处补丁都去掉的原版 sqlx-core 与默认开启 TLS 的 MySQL 上 FAIL（名额约 4.7s 才放出，上限 2.8s）。这个用例走回池探测超时后的硬关闭，硬关闭改为直接丢弃后它不再单独证明本补丁。
+**回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉本补丁的原版 sqlx-core 上这两条用例的结果没有运行记录，记为 UNKNOWN；解除条件是在 MySQL 轮次上对原版 sqlx-core 复跑并存档记录。
 
 ### 连接池硬关闭等写缓冲写出
 
@@ -109,7 +109,7 @@
 
 **回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS，记录见 [2026-10-06 本机 d841b260](../docs/verification/2026-10-06-d841b260-perf-local.md)。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。文档同步：本文件以「引用编译期标记的 crate：」开头的段落保留这个开头、删掉 crate 清单（`docs-check` 要求该段存在，清单与代码里的引用一致，空清单可以通过）；根 README「依赖补丁」节删掉 `sqlx-core` 表格行、`[patch.crates-io]` 代码块与编译期标记那一段，「快速开始」与功能段落里「PostgreSQL 或 MySQL 要加补丁表」的提法一并删除；SECURITY.md 与 [发布流程](../docs/RELEASING.md#发布前提) 里 sqlx-core 的说明同步删除。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。`fuzz/Cargo.toml` 沿用根补丁表的 `[patch.crates-io]` 里同样删掉 `sqlx-core` 一项（是最后一项时删整张表），再运行 `cargo xtask fuzz lock` 重新派生并提交 `fuzz/Cargo.lock`，否则 fuzz workspace 的 path 补丁指向不存在的目录，gate 的 `fuzz-check` FAIL。文档同步：本文件以「引用编译期标记的 crate：」开头的段落保留这个开头、删掉 crate 清单（`docs-check` 要求该段存在，清单与代码里的引用一致，空清单可以通过）；根 README「依赖补丁」节删掉 `sqlx-core` 表格行、`[patch.crates-io]` 代码块与编译期标记那一段，「快速开始」与功能段落里「PostgreSQL 或 MySQL 要加补丁表」的提法一并删除；SECURITY.md 与 [发布流程](../docs/RELEASING.md#发布前提) 里 sqlx-core 的说明同步删除。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。各处修复分别核对，只修了一部分时保留副本与其余补丁。
 
 ## 删除最后一个副本
 
