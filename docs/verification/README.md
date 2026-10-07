@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-07 本机 ba54b834 verify-all](2026-10-07-ba54b834-verify-all-gate-release-deploy-services-up-rounds-fuzz.md) | `ba54b834` | verify-all 局部运行（只含 gate、release、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 98，FAIL 2，UNKNOWN 7，SKIP 1；未通过：release perf-smoke、deploy image、deploy compose-n1、deploy compose-nginx、deploy compose-caddy、deploy compose-split、deploy compose-full-stack、deploy container、deploy ec2-proxy |
 | [2026-10-06 本机 cc4cbfa9 S16 回退二分](2026-10-06-cc4cbfa9-local.md) | `bcbec996` 至 `4a0a9df6` 的 15 个 revision 与 `cc4cbfa9` | S16 N=1 每操作指令数从 294k 升到 351k，`cc4cbfa9` 降到 323k；高负载下吞吐比值为 UNKNOWN；macOS `sample` 对照锁让出与 memmove |
 | [2026-10-06 本机 29290e3b 真实服务轮次与故障注入](2026-10-06-29290e3b-local.md) | `79f30677` 与只改测试的 `29290e3b`，另列 binary 摘要 | verify-all rounds 阶段的 3 个 FAIL 的原因与复跑（墙钟用例缺陷已修复，`task-sql pg` 高负载超时），perf-smoke、gates、N=10 orchestrator、MySQL 持久 Task N=1、4、10 首次 PASS，docker 放置 Resident R0-R11 PASS；db-outage 35 格 PASS，TiDB N=1 Redis stop 一次读到 404，复跑 PASS，根因 UNKNOWN |
 | [2026-10-06 本机 79f30677 verify-all](2026-10-06-79f30677-verify-all.md) | `79f30677` | verify-all 只运行 rounds 阶段（pg、mysql、tidb、redis、valkey 与 rustfs）：PASS 33，FAIL 3，SKIP 5；未通过：rounds task-sql pg、rounds task-sql-clock pg、rounds task-sql-clock mysql，复跑见 29290e3b 记录 |
