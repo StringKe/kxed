@@ -77,9 +77,23 @@ impl Plugin for CachePlugin {
         Ok(crate::topology::process_local_use(choice.locality()))
     }
 
+    /// `auto` 选中 Redis 时同样要求期限：不能因为部署多配了 `redis.url` 就悄悄在共享 Redis 上写无界数据。
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let config = probe.config::<CacheConfig>()?;
+        let unbounded = config.time_to_live.is_none() && config.time_to_idle.is_none();
+        if unbounded && matches!(choose(probe, config.backend)?, Choice::Redis) {
+            return Err(PluginError::message(
+                "cache: the Redis backend needs cache.time_to_live or cache.time_to_idle; \
+                 unbounded entries are not allowed on a shared Redis",
+            ));
+        }
+        Ok(())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
         let probe = ctx.process_local_probe()?;
+        self.check_config(&probe)?;
         let topology = ctx.require_state::<ProcessTopology>()?;
         topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
         let choice = choose(&probe, config.backend)?;
@@ -100,7 +114,7 @@ impl Plugin for CachePlugin {
             #[cfg(feature = "redis")]
             Choice::Redis => {
                 let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
-                Backend::Redis(redis_backend(pool.as_ref().clone(), &config)?)
+                Backend::Redis(redis_backend(pool.as_ref().clone(), &config))
             }
             #[cfg(not(feature = "redis"))]
             Choice::Redis => return Err(redis_missing()),
@@ -155,29 +169,23 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
-/// `auto` 选中 Redis 时同样要求期限：不能因为部署多配了 `redis.url` 就悄悄在共享 Redis 上写无界数据。
+/// 期限已由 [`Plugin::check_config`] 保证至少有一个。
 #[cfg(feature = "redis")]
 fn redis_backend(
     pool: kxed_plugin_redis::RedisPool,
     config: &CacheConfig,
-) -> PluginResult<crate::redis::RedisCache> {
+) -> crate::redis::RedisCache {
     use crate::redis::{Expire, RedisCache};
-    if config.time_to_live.is_none() && config.time_to_idle.is_none() {
-        return Err(PluginError::message(
-            "cache: the Redis backend needs cache.time_to_live or cache.time_to_idle; \
-             unbounded entries are not allowed on a shared Redis",
-        ));
-    }
     let expire = Expire {
         live: config.time_to_live,
         idle: config.time_to_idle,
     };
     let redis = &config.redis;
-    Ok(RedisCache::new(
+    RedisCache::new(
         pool,
         &redis.prefix,
         expire,
         redis.max_value_bytes,
         redis.generation_refresh,
-    ))
+    )
 }

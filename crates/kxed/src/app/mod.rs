@@ -6,6 +6,8 @@ mod config_check_tests;
 mod config_report;
 mod listeners;
 mod log_setup;
+#[cfg(test)]
+mod plugin_config_tests;
 mod running;
 mod start;
 mod supervised;

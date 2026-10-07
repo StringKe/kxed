@@ -39,6 +39,7 @@ use axum::extract::Json;
 use axum::response::IntoResponse;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
 use kxed_core::WsRoutes;
 use std::sync::Arc;
@@ -128,12 +129,28 @@ impl Plugin for LivecellPlugin {
         let _ = dependencies;
     }
 
-    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+    /// auto 可能在运行期才打开，转发与恢复限额按「可能开启」校验。
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         validate_endpoint(&self.endpoint)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
-        let section = ctx.config::<LivecellSection>()?;
+        let section = probe.config::<LivecellSection>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
+        section
+            .i18n()
+            .locales()
+            .map_err(|error| error.to_string())?;
+        validate_cross_limits(
+            &section,
+            &self.runtime.config(),
+            section.forward().enabled != SwitchMode::Off,
+            section.recovery().mode != SwitchMode::Off,
+        )
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        self.check_config(&ctx.process_local_probe()?)?;
+        let section = ctx.config::<LivecellSection>()?;
         let (default_locale, supported) = section
             .i18n()
             .locales()
@@ -151,13 +168,6 @@ impl Plugin for LivecellPlugin {
         forward
             .forward_builds(mesh.accepts_public_connections())
             .map_err(|error| error.to_string())?;
-        // auto 可能在运行期才打开，限额按「可能开启」校验。
-        validate_cross_limits(
-            &section,
-            &self.runtime.config(),
-            forward != SwitchMode::Off,
-            section.recovery().mode != SwitchMode::Off,
-        )?;
         #[cfg(feature = "upload-object-store")]
         if self.object_store_uploads {
             object_upload::validate(ctx)?;
@@ -189,8 +199,7 @@ impl Plugin for LivecellPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = ctx.require_state::<LivecellRuntime>()?;
         hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
-        let repository = ctx.config_repository()?;
-        hardening::validate_http_hardening(&ctx.app_state(), &repository, &runtime.config())?;
+        hardening::validate_http_hardening(&ctx.app_state(), &runtime.config())?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(
             ctx.config::<kxed_core::audit::AuditConfig>()?
@@ -216,8 +225,7 @@ impl Plugin for LivecellPlugin {
         );
         let slot = ctx.require_state::<socket::ForwardSlot>()?;
         slot.install_commands(tasks.clone());
-        let trusts_forwarded =
-            (section.forward().trusted_proxy).resolve(&ctx.app_state(), &repository)?;
+        let trusts_forwarded = section.forward().trusted_proxy.resolve(&ctx.app_state());
         cluster::assemble(
             &ctx,
             cluster::ClusterInputs {

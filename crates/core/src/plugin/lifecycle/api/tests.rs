@@ -147,11 +147,11 @@ async fn failed_start_rolls_back_but_keeps_the_app_guard_for_the_caller() {
     );
 }
 
-struct SlowDrain(Arc<AtomicBool>);
+struct SlowDrain(Arc<AtomicBool>, Duration);
 
 impl Plugin for SlowDrain {
     async fn drain(&mut self, _ctx: PluginStop) -> PluginResult {
-        tokio::time::sleep(Duration::from_millis(5)).await;
+        tokio::time::sleep(self.1).await;
         self.0.store(true, Ordering::Release);
         Ok(())
     }
@@ -161,7 +161,10 @@ impl Plugin for SlowDrain {
 async fn only_internal_cleanup_metadata_escapes_the_deadline() {
     let normal_done = Arc::new(AtomicBool::new(false));
     let mut normal = PluginManager::new();
-    normal.register(SlowDrain(normal_done.clone())).unwrap();
+    // 普通 drain 远超零预算，满载机器上两次 poll 相隔再久也不会在宽限内跑完。
+    normal
+        .register(SlowDrain(normal_done.clone(), Duration::from_secs(60)))
+        .unwrap();
     normal.boot().await.unwrap();
     normal.set_shutdown_timeout(Duration::ZERO);
     assert!(normal.shutdown().await.is_err());
@@ -170,7 +173,10 @@ async fn only_internal_cleanup_metadata_escapes_the_deadline() {
     let barrier_done = Arc::new(AtomicBool::new(false));
     let mut barrier = PluginManager::new();
     barrier
-        .register_with_cleanup(SlowDrain(barrier_done.clone()), CleanupBarrier::Drain)
+        .register_with_cleanup(
+            SlowDrain(barrier_done.clone(), Duration::from_millis(5)),
+            CleanupBarrier::Drain,
+        )
         .unwrap();
     barrier.boot().await.unwrap();
     barrier.set_shutdown_timeout(Duration::ZERO);

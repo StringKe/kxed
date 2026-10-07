@@ -725,7 +725,7 @@ pub(crate) async fn migrate_serialized<M: MigratorTrait>(db: &DatabaseConnection
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
-`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前的连库与迁移照常执行，不在预检范围内。预检时要跳过它们：下文的 `main` 先读 `database` 与 `newsroom` 两段配置，`kxed::config_check_requested()` 为真时运行与正式启动同一个 `app` 函数构造的 `App`，跳过连库、迁移与 seed；`app` 用 `App::declare_plugin` 按类型声明要连库才能构造的 plugin，预检因此认领它们的 section，与启动结论一致。`NewsroomConfig` 用 `kxed::config_section!` 登记后，预检会校验并认领 `newsroom` 段，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
+`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前的连库与迁移照常执行，不在预检范围内。预检时要跳过它们：下文的 `main` 先由 `load_config` 读 `database` 与 `newsroom` 两段配置，`kxed::config_check_requested()` 为真时运行与正式启动同一个 `app` 函数构造的 `App`，跳过连库、迁移与 seed；`app` 用 `App::declare_plugin` 按类型声明要连库才能构造的 plugin，预检因此认领它们的 section。`load_config` 的结果交给 `App::exit_on_config_error`：预检模式下读配置出错时，它打印 `config check: FAIL` 报告并以 78 退出，与 `run()` 内的预检一致，只是报告只有这一条错误；直接用 `?` 时进程以 1 退出且没有报告。`NewsroomConfig` 用 `kxed::config_section!` 登记，`newsroom` 段的取值错误因此在 `load_config` 里报出，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
 
 新建 `src/db.rs`：
 
@@ -995,10 +995,7 @@ use std::sync::Arc;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let runtime = RuntimeConfig::load()?;
-    let repository = runtime.repository();
-    let database_config = repository.section::<DatabaseConfig>()?;
-    let newsroom = repository.section::<NewsroomConfig>()?;
+    let (database_config, newsroom, runtime) = App::exit_on_config_error(load_config())?;
     if kxed::config_check_requested() {
         return app(runtime).run().await;
     }
@@ -1032,6 +1029,14 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
+fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, RuntimeConfig)> {
+    let runtime = RuntimeConfig::load()?;
+    let repository = runtime.repository();
+    let database_config = repository.section::<DatabaseConfig>()?;
+    let newsroom = repository.section::<NewsroomConfig>()?;
+    Ok((database_config, newsroom, runtime))
+}
+
 fn app(runtime: RuntimeConfig) -> App {
     App::new()
         .runtime_config(runtime)
@@ -1042,7 +1047,7 @@ fn app(runtime: RuntimeConfig) -> App {
 }
 ```
 
-预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `session`、`auth`、`livecell` 等 section 并做同样的判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支不会漂移。
+预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检判定不了取决于实例的两类问题：`Plugin::check_config`（例如 `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite），这两类由 `start` 判定。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 

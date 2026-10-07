@@ -72,9 +72,6 @@ fn redis_missing() -> PluginError {
 }
 
 fn install_memory(config: &SessionConfig) -> PluginResult<InstalledStore> {
-    config
-        .validate_memory_budget()
-        .map_err(|error| PluginError::message(error.to_string()))?;
     let store = crate::MokaStore::new(
         config.memory.max_capacity,
         config.memory.anonymous_max_capacity,

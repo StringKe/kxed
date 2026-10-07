@@ -109,8 +109,8 @@ impl PluginDeclaration {
     }
 }
 
-/// 7 个方法、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，
-/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]。实现方直接写 `async fn`，future 必须是 `Send`。
+/// 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，
+/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有两个只读配置的判定方法。future 必须是 `Send`。
 pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
 
@@ -125,6 +125,12 @@ pub trait Plugin: Send + 'static {
         _probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         Ok(Vec::new())
+    }
+
+    /// 只凭配置与构造参数就能判定的错误，只读配置、不连外部服务；`KXED_CONFIG_CHECK` 预检对每个注册实例调用，
+    /// 实现方在自己的 `build` 或 `start` 开头调用同一函数，预检与启动因此不会给出不同结论。
+    fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult {
+        Ok(())
     }
 
     /// 回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。

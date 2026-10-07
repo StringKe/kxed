@@ -56,7 +56,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
-| KXED_CONFIG_CHECK | 设为 `1` 时 binary 只加载并校验全部配置、不启动监听，通过退出 0，失败退出 78，用于发布前预检 | [CONFIGURATION](CONFIGURATION.md#最少配置) |
+| KXED_CONFIG_CHECK | 设为 `1` 时 binary 只加载并校验全部配置、不启动监听，通过退出 0，失败退出 78，用于发布前预检；`run()` 之前读配置的结果要交给 `App::exit_on_config_error`，直接用 `?` 时以 1 退出 | [CONFIGURATION](CONFIGURATION.md#最少配置) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_ttl` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |

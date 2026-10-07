@@ -86,7 +86,9 @@ impl fmt::Display for ConfigReport {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let status = if self.is_ok() { "PASS" } else { "FAIL" };
         writeln!(formatter, "config check: {status}")?;
-        writeln!(formatter, "environment: {}", self.environment)?;
+        if !self.environment.is_empty() {
+            writeln!(formatter, "environment: {}", self.environment)?;
+        }
         for file in &self.files {
             writeln!(formatter, "file: {file}")?;
         }
@@ -108,8 +110,8 @@ impl fmt::Display for ConfigReport {
 
 impl App {
     /// 加载并校验配置：framework section 与本 App 注册或 `declare_plugin` 声明的 plugin 认领的 section，以及与 `start`
-    /// 同一判定的 App 登记与 setter 覆盖值、路由与监听登记、公网暴露、Livecell 转发、进程内数据面和未认领 namespace。
-    /// 不启动 plugin，配置来源与 `start` 相同；只声明的 plugin 没有实例，它的进程内实现面留到 `start` 判定。
+    /// 同一判定的 App 登记与 setter 覆盖值、路由与监听登记、公网暴露、Livecell 转发、plugin 配置、进程内数据面和未认领 namespace。
+    /// 不启动 plugin，配置来源与 `start` 相同；只声明的 plugin 没有实例，它的 `check_config` 与进程内实现面留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),
@@ -180,7 +182,7 @@ impl App {
             &registered,
             parts.fabric.capabilities,
         ));
-        for error in self.process_local_errors(parts, registered) {
+        for error in self.plugin_errors(parts, registered) {
             if !report.errors.contains(&error) {
                 report.errors.push(error);
             }
@@ -213,9 +215,28 @@ impl App {
         print!("{report}");
         std::process::exit(if report.is_ok() { 0 } else { EX_CONFIG });
     }
+
+    /// 包住 `run()` 之前读配置的结果：预检模式下出错时打印 FAIL 报告并以 78 退出，与 `run()` 内的预检一致，其余情况原样返回。
+    /// 报告只含这一条错误，`run()` 内的其余检查不再执行。
+    pub fn exit_on_config_error<T, E: fmt::Display>(result: Result<T, E>) -> Result<T, E> {
+        match result {
+            Err(error) if config_check_requested() => {
+                print!("{}", ConfigReport::failed(&error));
+                std::process::exit(EX_CONFIG);
+            }
+            other => other,
+        }
+    }
 }
 
 impl ConfigReport {
+    pub(super) fn failed(error: &dyn fmt::Display) -> Self {
+        Self {
+            errors: vec![error.to_string()],
+            ..Self::default()
+        }
+    }
+
     fn describe(&mut self, repository: &ConfigRepository) {
         let sources = repository.sources();
         self.environment = sources.environment.clone();

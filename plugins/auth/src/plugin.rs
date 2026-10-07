@@ -140,10 +140,41 @@ impl Plugin for AuthPlugin {
             .collect())
     }
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let config = probe.config::<AuthConfig>()?;
+        let declared = self.declared(&config)?;
+        if !self.uses_sessions() {
+            return Ok(());
+        }
+        #[cfg(feature = "session")]
+        {
+            let session = probe.config::<kxed_plugin_session::SessionConfig>()?;
+            if !session.cookie.http_only || session.cookie.path != "/" {
+                return Err(
+                    "authentication requires an HTTP-only session cookie with path=/".into(),
+                );
+            }
+            let storeless = declared
+                .iter()
+                .find(|(_, guard)| guard.sessions && guard.store.is_none());
+            if let Some((name, _)) = storeless {
+                return Err(format!(
+                    "session authentication for guard {name} requires an AuthStore"
+                )
+                .into());
+            }
+        }
+        #[cfg(not(feature = "session"))]
+        let _ = declared;
+        Ok(())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<AuthConfig>()?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
-        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
+        let probe = ctx.process_local_probe()?;
+        self.check_config(&probe)?;
+        let process_local = self.process_local_surfaces(&probe)?;
         let topology = if process_local.is_empty() {
             None
         } else {
@@ -152,17 +183,6 @@ impl Plugin for AuthPlugin {
             Some(topology)
         };
         let declared = self.declared(&config)?;
-        if self.uses_sessions() {
-            #[cfg(feature = "session")]
-            {
-                let cookie = ctx.config::<kxed_plugin_session::SessionConfig>()?;
-                if !cookie.cookie.http_only || cookie.cookie.path != "/" {
-                    return Err(
-                        "authentication requires an HTTP-only session cookie with path=/".into(),
-                    );
-                }
-            }
-        }
         #[cfg(feature = "session")]
         let peers = crate::stateful::CookiePeers::default();
         #[cfg(feature = "session")]
@@ -175,13 +195,6 @@ impl Plugin for AuthPlugin {
         let mut built = BTreeMap::new();
         for (name, guard) in declared {
             let Some((store, validator)) = &guard.store else {
-                #[cfg(feature = "session")]
-                if guard.sessions {
-                    return Err(format!(
-                        "session authentication for guard {name} requires an AuthStore"
-                    )
-                    .into());
-                }
                 continue;
             };
             if let Some(topology) = topology.as_ref().filter(|_| store.is_process_local()) {

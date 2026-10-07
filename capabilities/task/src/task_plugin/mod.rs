@@ -116,6 +116,26 @@ impl TaskPlugin {
         }
     }
 
+    /// 只看构造参数与 Task 声明，build 与预检共用。
+    fn check_settings(&self) -> kxed_core::plugin::PluginResult {
+        if self.durable() {
+            self.settings.validate_durable()
+        } else {
+            self.settings.validate()
+        }
+        .map_err(|error| error.to_string())?;
+        #[cfg(feature = "storage-sql")]
+        if let Some(config) = &self.sql {
+            config.validate().map_err(|error| error.to_string())?;
+        }
+        #[cfg(feature = "storage-redis")]
+        if let Some(config) = &self.redis {
+            config.validate().map_err(|error| error.to_string())?;
+        }
+        crate::validate_registry().map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     fn durable(&self) -> bool {
         #[cfg(feature = "storage-sql")]
         if self.sql.is_some() {
@@ -134,23 +154,16 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         &mut self,
         ctx: &mut kxed_core::plugin::PluginBuild,
     ) -> kxed_core::plugin::PluginResult {
-        if self.durable() {
-            self.settings.validate_durable()
-        } else {
-            self.settings.validate()
-        }
-        .map_err(|error| error.to_string())?;
-        #[cfg(feature = "storage-sql")]
-        if let Some(config) = &self.sql {
-            config.validate().map_err(|error| error.to_string())?;
-        }
-        #[cfg(feature = "storage-redis")]
-        if let Some(config) = &self.redis {
-            config.validate().map_err(|error| error.to_string())?;
-        }
-        crate::validate_registry().map_err(|error| error.to_string())?;
+        self.check_settings()?;
         self.check_cluster_scope(&ctx.app_state())?;
         Ok(())
+    }
+
+    fn check_config(
+        &self,
+        _probe: &kxed_core::plugin::ProcessLocalProbe,
+    ) -> kxed_core::plugin::PluginResult {
+        self.check_settings()
     }
 
     fn process_local_surfaces(

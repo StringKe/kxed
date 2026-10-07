@@ -134,6 +134,15 @@ impl PluginRegistry {
             .collect()
     }
 
+    /// 预检不启动 plugin，逐个取各条目的 [`Plugin::check_config`]。
+    #[doc(hidden)]
+    pub fn check_config(&self, probe: &ProcessLocalProbe) -> Vec<PluginResult> {
+        self.entries
+            .iter()
+            .map(|entry| entry.plugin.check_config(probe))
+            .collect()
+    }
+
     /// 给整批条目补软顺序边：`ordered_after` 只要求被引用的 plugin 已注册，
     /// 缺席时不成边，因此对空 registry 与未注册的 id 都是无操作。
     pub(crate) fn add_ordered_after(&mut self, after: &[PluginId]) {

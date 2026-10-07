@@ -37,23 +37,52 @@ pub fn run(args: Vec<String>) -> Result<()> {
 
 /// 教程接线的预检必须以 0 退出；binary 由调用方先构建，失败时带上预检报告。
 pub(crate) fn expect_pass(package: &str, env: &[(&str, &str)]) -> Result<()> {
-    let metadata = support::cargo_metadata(&support::workspace_root())?;
-    let (binary, directory) = binary(&metadata, package)?;
-    let output = Command::new(&binary)
-        .current_dir(&directory)
-        .env("KXED_CONFIG_CHECK", "1")
-        .envs(env.iter().copied())
-        .output()
-        .with_context(|| format!("could not run {}", binary.display()))?;
+    let (output, report) = check(package, env, &[])?;
     ensure!(
         output.status.success(),
-        "{package} config check exited with {}:\n{}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        "{package} config check exited with {}:\n{report}",
+        output.status
     );
     println!("PASS: {package} config check");
     Ok(())
+}
+
+/// `run()` 之前读配置出错也要按预检协议以 78 退出并打印 FAIL 报告。
+pub(crate) fn expect_fail(package: &str, env: &[(&str, &str)], unset: &[&str]) -> Result<()> {
+    let (output, report) = check(package, env, unset)?;
+    ensure!(
+        output.status.code() == Some(78) && report.contains("config check: FAIL"),
+        "{package} config check with {unset:?} unset must exit 78 with a FAIL report, got {}:\n{report}",
+        output.status
+    );
+    println!("PASS: {package} config check rejects missing {unset:?}");
+    Ok(())
+}
+
+fn check(
+    package: &str,
+    env: &[(&str, &str)],
+    unset: &[&str],
+) -> Result<(std::process::Output, String)> {
+    let metadata = support::cargo_metadata(&support::workspace_root())?;
+    let (binary, directory) = binary(&metadata, package)?;
+    let mut command = Command::new(&binary);
+    command
+        .current_dir(&directory)
+        .env("KXED_CONFIG_CHECK", "1")
+        .envs(env.iter().copied());
+    for name in unset {
+        command.env_remove(name);
+    }
+    let output = command
+        .output()
+        .with_context(|| format!("could not run {}", binary.display()))?;
+    let report = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok((output, report))
 }
 
 pub(crate) fn parse(args: &[String]) -> Result<(String, Option<String>)> {

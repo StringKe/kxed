@@ -86,19 +86,36 @@ impl Plugin for SessionPlugin {
 
     /// 构造时已知作用域的 store 在 build 就判定集群下是否允许，不等到 start。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        let probe = ctx.process_local_probe()?;
+        self.check_config(&probe)?;
         let StoreSource::Provided { locality, .. } = &self.source else {
             return Ok(());
         };
         let locality = *locality;
-        let config = ctx.config::<SessionConfig>()?;
-        if config.backend != SessionBackendKind::Auto {
-            return Err(PluginError::message(
-                "session.backend only applies to SessionPlugin::new(); SessionPlugin::with_backend and SessionPlugin::sql bring their own store, so leave session.backend = \"auto\"",
-            ));
-        }
         let topology = ctx.require_state::<ProcessTopology>()?;
-        topology.check_process_local(&self.process_local_surfaces(&ctx.process_local_probe()?)?)?;
+        topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
         self.scope = Some(SessionStoreScope::evaluate(&topology, locality));
+        Ok(())
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let config = probe.config::<SessionConfig>()?;
+        let memory = match &self.source {
+            StoreSource::Provided { .. } if config.backend != SessionBackendKind::Auto => {
+                return Err(PluginError::message(
+                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::with_backend and SessionPlugin::sql bring their own store, so leave session.backend = \"auto\"",
+                ));
+            }
+            StoreSource::Provided { .. } => false,
+            StoreSource::Configured => {
+                crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory
+            }
+        };
+        if memory {
+            config
+                .validate_memory_budget()
+                .map_err(|error| PluginError::message(error.to_string()))?;
+        }
         Ok(())
     }
 

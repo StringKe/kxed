@@ -62,19 +62,22 @@ impl Plugin for SearchPlugin {
         })
     }
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        if probe.config::<SearchConfig>()?.sync.enabled && self.registry.is_none() {
+            return Err(PluginError::message(
+                "search.sync.enabled requires SearchPlugin::with_sync(registry)",
+            ));
+        }
+        Ok(())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SearchConfig>()?;
+        let probe = ctx.process_local_probe()?;
+        self.check_config(&probe)?;
         let db = ctx.require_state::<DatabaseConnection>()?;
-        let registry = match (config.sync.enabled, self.registry.clone()) {
-            (false, _) => None,
-            (true, Some(registry)) => Some(registry),
-            (true, None) => {
-                return Err(PluginError::message(
-                    "search.sync.enabled requires SearchPlugin::with_sync(registry)",
-                ))
-            }
-        };
-        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
+        let registry = self.registry.clone().filter(|_| config.sync.enabled);
+        let process_local = self.process_local_surfaces(&probe)?;
         let backend = match config.engine {
             EngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;

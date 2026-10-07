@@ -9,7 +9,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
-第三方 plugin 直接实现 `kxed_core::plugin::Plugin` 的 7 个方法：`declare` 里经 `PluginDeclaration` 声明 concrete 或 typed capability 依赖与顺序，`build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，在这三种上下文里使用受生命周期约束的 state、task 与 HTTP transform。完整合同见 [Plugin 指南](../../docs/PLUGIN.md)。
+第三方 plugin 直接实现 `kxed_core::plugin::Plugin` 的 7 个 lifecycle hook：`declare` 里经 `PluginDeclaration` 声明 concrete 或 typed capability 依赖与顺序，`build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，在这三种上下文里使用受生命周期约束的 state、task 与 HTTP transform。完整合同见 [Plugin 指南](../../docs/PLUGIN.md)。
 
 WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次。
 

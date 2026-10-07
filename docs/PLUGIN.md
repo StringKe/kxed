@@ -166,6 +166,8 @@ kxed 不发布到 crates.io，Plugin 同样以 git 仓库分发；`cargo publish
 pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
+    fn process_local_surfaces(&self, _probe: &ProcessLocalProbe) -> PluginResult<Vec<ProcessLocalUse>> { .. }
+    fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult { .. }
     fn start(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
     fn ready(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
     fn begin_drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send { .. }
@@ -174,7 +176,7 @@ pub trait Plugin: Send + 'static {
 }
 ```
 
-7 个方法、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。`PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
+7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。另有两个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认 `Ok`，实现方在自己的 `build` 或 `start` 开头调用同一函数。`KXED_CONFIG_CHECK` 预检对每个注册实例调用这两个方法，只用 `App::declare_plugin` 声明的类型没有实例，由 `start` 判定。`PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
 
 Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在一个 composition root 里只能注册一次，改 module 路径不改变身份。
 

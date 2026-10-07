@@ -125,14 +125,19 @@ impl ConfigSection for SessionConfig {
 }
 
 impl SessionConfig {
+    /// 只约束选中进程内 memory store 的配置，Redis 与应用自带的 store 不读 `memory.*`；默认值恰好用满预算。
     pub(crate) fn validate_memory_budget(&self) -> Result<(), ConfigError> {
-        let payload_budget = (self.memory.max_capacity + self.memory.anonymous_max_capacity)
+        let records = self.memory.max_capacity + self.memory.anonymous_max_capacity;
+        let payload_budget = records
             .checked_mul(self.max_record_bytes as u64)
             .ok_or_else(|| section_error("memory session payload budget overflows"))?;
         if payload_budget > MAX_MEMORY_PAYLOAD_BYTES {
-            return Err(section_error(
-                "memory.max_capacity plus memory.anonymous_max_capacity times session.max_record_bytes exceeds the 256 MiB payload budget",
-            ));
+            return Err(section_error(format!(
+                "memory.max_capacity plus memory.anonymous_max_capacity times session.max_record_bytes exceeds the 256 MiB payload budget: ({} + {}) * {} = {payload_budget} bytes, the limit is {MAX_MEMORY_PAYLOAD_BYTES}; lower one of the three",
+                self.memory.max_capacity,
+                self.memory.anonymous_max_capacity,
+                self.max_record_bytes
+            )));
         }
         Ok(())
     }

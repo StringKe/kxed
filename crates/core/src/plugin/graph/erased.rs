@@ -12,6 +12,8 @@ pub(crate) trait ErasedPlugin: Send {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>>;
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult;
+
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_>;
 
     fn ready(&mut self, ctx: PluginRun) -> HookFuture<'_>;
@@ -33,6 +35,10 @@ impl<P: Plugin> ErasedPlugin for P {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         Plugin::process_local_surfaces(self, probe)
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Plugin::check_config(self, probe)
     }
 
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_> {

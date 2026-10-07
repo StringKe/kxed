@@ -1,7 +1,7 @@
 use super::tests::{noop_ws, tcp};
 use crate::{App, RuntimeConfig};
 
-fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
+pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
     let mut loader = crate::ConfigLoader::testing();
     let base = [
         ("fabric.cluster.bind", serde_json::json!("127.0.0.1:0")),
@@ -90,7 +90,7 @@ impl crate::plugin::Plugin for OwnerPlugin {
 
 kxed_core::config_section!(PluginOwned, plugins = [OwnerPlugin]);
 
-async fn start_outcome(app: App) -> Result<(), String> {
+pub(super) async fn start_outcome(app: App) -> Result<(), String> {
     let running = app.start().await.map_err(|error| error.to_string())?;
     running.shutdown().await.map_err(|error| error.to_string())
 }
