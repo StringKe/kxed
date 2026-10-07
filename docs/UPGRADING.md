@@ -182,7 +182,7 @@ policy = "peer"
 
 ## rate-limit-source-prefix
 
-引入提交：Unreleased
+引入提交：`ed7796f2`（2026-10-07）
 
 按来源 IP 计数的地方统一按 `kxed_core::source_prefix` 聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6 按其 IPv4 地址，与 `server.connections.max_per_source` 的口径一致。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 转发准入和 Fly `SeaOrmAccountService` 的登录失败计数。同一 /64 后面的多台设备共用一份额度。
 
@@ -373,7 +373,7 @@ ctx.push(uid, ReportReady { id }).await?;
 
 ## errors
 
-引入提交：`634ab475`（2026-10-03）、`3362a520`（2026-10-03）、`ad067439`（2026-10-05）、`715f6ab9`（2026-10-05）、`efe29e85`（2026-10-06）、Unreleased
+引入提交：`634ab475`（2026-10-03）、`3362a520`（2026-10-03）、`ad067439`（2026-10-05）、`715f6ab9`（2026-10-05）、`efe29e85`（2026-10-06）、`ed7796f2`（2026-10-07）
 
 错误分类由 `CallFailure` 推导 HTTP 状态：确定没有执行的（`NotExecuted`）一律 503，可能已执行的（`Indeterminate`）是 504、502 或 500，结局已定的（`Settled`）用各自的固定状态码。
 
@@ -406,7 +406,7 @@ return Err(AppErr::internal(format!("upstream failed: {error}")));
 
 ## non-exhaustive-plugin-errors
 
-引入提交：Unreleased
+引入提交：`ed7796f2`（2026-10-07）
 
 官方 plugin、capability 与 Livecell 面向应用的错误枚举补上 `#[non_exhaustive]`，以后新增变体不再是破坏性变化。
 
@@ -662,7 +662,7 @@ TaskOptions::default()
 
 ## cron-time-zone
 
-引入提交：Unreleased
+引入提交：`ed7796f2`（2026-10-07）
 
 `CronSchedule::parse` 接受首个 token `CRON_TZ=<IANA 名>`，按该时区的本地墙钟排程，`CronSchedule::time_zone()` 返回规范名；不带前缀的计划按 UTC 解释，持久格式与 schedule id 不变。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只在较早的一次触发。
 
@@ -820,7 +820,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、Unreleased
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
