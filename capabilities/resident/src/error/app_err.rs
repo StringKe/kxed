@@ -60,7 +60,8 @@ impl CallFailure for ResidentError {
 }
 
 /// 503 只给确定没进 handler 的结局；owner 可能已执行的结局是 504、502 或 500，
-/// 调用方不能凭状态码盲目重发。业务与激活错误按业务自己的转换透传。
+/// 调用方不能凭状态码盲目重发。业务与激活错误按业务自己的转换透传，状态码不改写：
+/// handler 提交副作用后再 `?` 到可重试错误时，要自己改成非 503。
 impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
     fn from(error: ResidentCallError<E>) -> Self {
         let fault = match framework_fault(error) {

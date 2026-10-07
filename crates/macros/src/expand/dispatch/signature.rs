@@ -14,7 +14,7 @@ pub(super) struct DispatchSignature<'a> {
     pub(super) ok: Option<&'a Type>,
 }
 
-/// 只接受字面的 `&AppCtx`：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
+/// 只接受末段为 `AppCtx` 的路径引用（如 `&kxed::AppCtx`）：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
 fn is_app_ctx(ty: &Type) -> bool {
     let Type::Reference(reference) = ty else {
         return false;

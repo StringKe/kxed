@@ -23,15 +23,14 @@ pub(super) struct DeliverReport {
 
 impl NormalTask for DeliverReport {
     async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
-        ctx.app()
-            .push(
-                Uid(Bytes::from(self.uid)),
-                ServerMessage {
-                    message_type: ServerMessageType::ReportReady,
-                    text: self.report,
-                },
-            )
-            .await?;
+        ctx.push(
+            Uid(Bytes::from(self.uid)),
+            ServerMessage {
+                message_type: ServerMessageType::ReportReady,
+                text: self.report,
+            },
+        )
+        .await?;
         Ok(())
     }
 }
@@ -41,7 +40,7 @@ pub(super) struct CronHeartbeat;
 
 impl NormalTask for CronHeartbeat {
     async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
-        ctx.app().emit(AuditEvent {
+        ctx.emit(AuditEvent {
             action: format!("cron:{:?}", ctx.origin()),
         })?;
         Ok(())
@@ -73,7 +72,7 @@ pub(super) async fn dispatch_report(
         uid: user,
         report: message.text,
     };
-    let options = TaskOptions::new(4096).map_err(AppErr::internal)?;
+    let options = TaskOptions::new(4096)?;
     let options = with_client_key(options, &headers)?;
     let result = match query.delay_ms {
         None => ctx.submit(task, options).await,

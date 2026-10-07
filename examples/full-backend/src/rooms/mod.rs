@@ -122,9 +122,7 @@ async fn submit_settlement(
         round: settlement.round,
         amount: settlement.amount,
     };
-    ctx.app()
-        .submit(task, settle_options(room, settlement)?)
-        .await?;
+    ctx.submit(task, settle_options(room, settlement)?).await?;
     Ok(())
 }
 
@@ -147,7 +145,7 @@ impl NormalTask for SettleRoom {
             amount: self.amount,
         })
         .await?;
-        ctx.app().broadcast(
+        ctx.broadcast(
             "lobby",
             ServerMessage {
                 message_type: ServerMessageType::RoomSettled,
@@ -162,22 +160,14 @@ impl NormalTask for SettleRoom {
 /// 房间实体用同一份 HRW 判据落到同一个进程；放置面不可用时框架退化到本机执行。
 /// 幂等键带 fence，重交同一回合复用已提交的那次，新激活从 1 重来的回合号不撞旧记录。
 fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, AppErr> {
-    let affinity =
-        TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned()).map_err(AppErr::internal)?;
+    let affinity = TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned())?;
     let Settlement { fence, round, .. } = settlement;
-    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}"))
-        .map_err(AppErr::internal)?;
+    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}"))?;
     // 回写房间的 call 失败是业务错误，默认策略只重试确定未执行的 attempt，这里显式选入。
-    let retry = RetryPolicy::fixed(5, Duration::from_secs(1))
-        .and_then(|retry| {
-            retry.with_retryable_failures(&[
-                RetryableFailure::NotExecuted,
-                RetryableFailure::Business,
-            ])
-        })
-        .map_err(AppErr::internal)?;
-    Ok(TaskOptions::new(256)
-        .map_err(AppErr::internal)?
+    let failures = [RetryableFailure::NotExecuted, RetryableFailure::Business];
+    let retry =
+        RetryPolicy::fixed(5, Duration::from_secs(1))?.with_retryable_failures(&failures)?;
+    Ok(TaskOptions::new(256)?
         .with_affinity(affinity)
         .with_idempotency_key(key)
         .with_retry(retry))

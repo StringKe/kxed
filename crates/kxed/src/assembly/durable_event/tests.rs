@@ -1,4 +1,4 @@
-use super::emit::{idempotency_key, next_event_id};
+use super::emit::{idempotency_key, next_event_id, EmitDurableError};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
 use kxed_task::NormalTask;
 
@@ -27,6 +27,27 @@ async fn a_record_whose_handler_is_gone_fails_without_retrying() {
     assert!(DurableEventDelivery::is_retryable(
         &DurableDeliveryError::Failed("transient".to_owned())
     ));
+}
+
+#[test]
+fn emit_durable_errors_classify_and_map_with_their_code() {
+    use crate::{AppErr, CallFailure, FailureClass, Reject, TaskSubmitError};
+    use axum::http::StatusCode;
+
+    let storage = EmitDurableError::DurableStorageRequired;
+    assert_eq!(storage.class(), FailureClass::Settled);
+    assert!(!storage.may_have_executed());
+    let error = AppErr::from(storage);
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("event_durable_storage_required"));
+
+    let busy = EmitDurableError::Encode(Reject::Busy);
+    assert_eq!(busy.class(), FailureClass::NotExecuted);
+    assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
+
+    let closed = EmitDurableError::Submit(TaskSubmitError::Closed);
+    assert_eq!(closed.code(), CallFailure::code(&TaskSubmitError::Closed));
+    assert_eq!(closed.class(), CallFailure::class(&TaskSubmitError::Closed));
 }
 
 #[test]

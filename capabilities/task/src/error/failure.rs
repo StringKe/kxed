@@ -74,7 +74,7 @@ impl<E: std::error::Error + 'static> CallFailure for TaskFailure<E> {
     }
 }
 
-/// 业务错误原样转成 `AppErr`（handler 自己决定状态码与 code），框架结局按失败分类映射。
+/// 业务错误原样转成 `AppErr`（handler 自己决定状态码与 code，框架不改写 503），框架结局按失败分类映射。
 impl<E: Into<AppErr>> From<TaskFailure<E>> for AppErr {
     fn from(failure: TaskFailure<E>) -> Self {
         let code = failure.failure_code();
@@ -124,5 +124,7 @@ mod tests {
         let app = AppErr::from(business);
         assert_eq!(app.status(), StatusCode::CONFLICT);
         assert_eq!(app.code(), Some("order_paid"));
+        let busy = TaskFailure::Business(AppErr::from(kxed_core::Reject::Busy));
+        assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 }

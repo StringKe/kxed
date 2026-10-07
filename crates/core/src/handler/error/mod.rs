@@ -158,6 +158,29 @@ impl std::fmt::Display for AppErr {
 
 impl std::error::Error for AppErr {}
 
+/// 没有 `'static` code 的 `AppErr`（未设置，或从 wire 解码）共用的 code。
+const UNCODED: &str = "app_error";
+
+/// 分类是构造者用状态码做的断言：503 未执行，502/504 结果未知；500 分不出 panic 与确定性错误，按不重发的 `Settled` 处理。
+impl super::CallFailure for AppErr {
+    fn code(&self) -> &'static str {
+        match self.code {
+            Some(Cow::Borrowed(code)) => code,
+            _ => UNCODED,
+        }
+    }
+
+    fn class(&self) -> super::FailureClass {
+        match self.status {
+            StatusCode::SERVICE_UNAVAILABLE => super::FailureClass::NotExecuted,
+            StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => {
+                super::FailureClass::Indeterminate
+            }
+            _ => super::FailureClass::Settled,
+        }
+    }
+}
+
 /// 字符串多半来自 `error.to_string()`，可能带路径、地址或 SQL，按 [`AppErr::internal`] 处理。
 impl From<String> for AppErr {
     #[track_caller]

@@ -58,6 +58,12 @@ fn submission_errors_map_to_their_http_class() {
             "internal error"
         );
     }
+    let options = check(
+        TaskOptionsError::EmptyIdempotencyKey,
+        internal,
+        "task_internal",
+    );
+    assert_eq!(options.to_string(), "internal error");
 }
 
 #[test]

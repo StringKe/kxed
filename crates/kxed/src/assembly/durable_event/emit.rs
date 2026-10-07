@@ -1,5 +1,6 @@
 use super::task::{delivery_options, DurableEventDelivery};
-use crate::{AppCtx, Event, Reject, TaskService, TaskSubmitError};
+use crate::{AppCtx, CallFailure, Event, FailureClass, Reject, TaskService, TaskSubmitError};
+use axum::http::StatusCode;
 use kxed_event::{durable_subscribers, event_payload_limit, postcard_bytes};
 use kxed_task::storage::{TaskStoreLocality, TaskStoreScope};
 use kxed_task::{InstanceTrigger, TaskOptions, TaskOptionsError};
@@ -41,12 +42,39 @@ impl std::fmt::Display for EmitDurableError {
 
 impl std::error::Error for EmitDurableError {}
 
+impl CallFailure for EmitDurableError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DurableStorageRequired => "event_durable_storage_required",
+            Self::TransactionUnsupported => "event_transaction_unsupported",
+            Self::Encode(reject) => CallFailure::code(reject),
+            Self::Submit(error) => CallFailure::code(error),
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Encode(reject) => CallFailure::class(reject),
+            Self::Submit(error) => CallFailure::class(error),
+            Self::DurableStorageRequired | Self::TransactionUnsupported => FailureClass::Settled,
+        }
+    }
+
+    fn may_have_executed(&self) -> bool {
+        match self {
+            Self::Encode(reject) => reject.may_have_executed(),
+            Self::Submit(error) => error.may_have_executed(),
+            Self::DurableStorageRequired | Self::TransactionUnsupported => false,
+        }
+    }
+}
+
 impl From<EmitDurableError> for crate::AppErr {
     fn from(error: EmitDurableError) -> Self {
         match error {
             EmitDurableError::Submit(error) => error.into(),
             EmitDurableError::Encode(reject) => reject.into(),
-            error => crate::AppErr::internal(error.to_string()),
+            error => kxed_core::app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
 }

@@ -45,7 +45,7 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 最简写法是 `#[task] struct SendEmail { .. }`。省略参数与显式写出缺省值的形状指纹相同；`aliases`、`dead_letter`、`priority`、`queue` 不进入形状指纹。
 
-`#[resident]` 的 `error` 省略时是 `AppErr`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译报 E0271。
+`#[resident]` 的 `error` 省略时是 `AppErr`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``。
 
 `#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递，durable 订阅据此重试。签名不符时报 ``#[on(Event)] handler takes an optional `&AppCtx` and the event``。
 
@@ -132,7 +132,7 @@ postcard 不自描述，靠 `deserialize_any` 解码的动态值类型能编码�
 
 ## 上下文参数
 
-`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型可以用别名），公开签名与声明一致，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文；它不进入 wire payload。缺首参、首参按值传递或不是非 mut 引用时编译失败，报 `#[dispatch] requires the first parameter to be the context, e.g. ctx: &AppCtx`。函数的错误类型需要 `From<kxed::DispatchError>`。
+`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），公开签名与声明一致，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文；它不进入 wire payload。缺首参、首参按值传递、是 `&mut` 或末段不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`。函数的错误类型需要 `From<kxed::DispatchError>`。
 
 `#[on(T)]` 的可选上下文参数是第一个参数 `ctx: &AppCtx`，取自 `EventPlugin` 所在的 `AppState`；按值写 `AppCtx` 编译失败。`#[on(T, once)]` 生成的 `EventOn` 带 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(T, durable)]` 带 `OnDelivery::Durable`，普通 `emit` 不执行它，handler 名（`module_path::fn`）在整个 binary 内必须唯一。
 

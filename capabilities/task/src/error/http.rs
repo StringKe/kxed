@@ -1,7 +1,9 @@
 use super::class::INTERNAL;
 use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
 use crate::storage::TaskStoreError;
-use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
+use crate::{
+    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskOptionsError,
+};
 use kxed_core::{call_failure_status, AppErr, CallFailure, StatusCode};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -74,6 +76,13 @@ impl From<TaskSubmitError> for AppErr {
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())
+    }
+}
+
+/// 与提交时被拒的 `TaskSubmitError::InvalidOptions` 同一结局：500 `task_internal`，原文只进日志。
+impl From<TaskOptionsError> for AppErr {
+    fn from(error: TaskOptionsError) -> Self {
+        TaskSubmitError::InvalidOptions(error).into()
     }
 }
 

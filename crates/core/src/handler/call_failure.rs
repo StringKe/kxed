@@ -14,8 +14,8 @@ pub enum FailureClass {
     Settled,
 }
 
-/// 跨能力出站调用的失败分类。Task、Event、Resident、dispatch 与 Fabric 投递各自的错误实现它，
-/// HTTP 映射与重试判断因此只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
+/// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task 与
+/// Resident 的错误实现，`AppErr` 按状态码实现。框架结局只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
 /// 可能已执行的不得是 503，调用方不能凭状态码盲目重发。
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
@@ -35,7 +35,9 @@ pub trait CallFailure: std::error::Error {
     }
 }
 
-/// 按分类给出 HTTP 状态：可重试的固定 503，其余用调用方给的状态。
+/// 按分类给出 HTTP 状态：可重试的固定 503，其余用调用方给的状态。断言只校验框架映射表；
+/// handler 返回的业务 `AppErr` 不经过这里，它的状态码是 handler 自己的断言，框架原样透传，
+/// 提交副作用后再 `?` 到可重试错误的 handler 要自己改成非 503。
 pub fn call_failure_status(failure: &dyn CallFailure, otherwise: StatusCode) -> StatusCode {
     debug_assert!(
         !(failure.is_retryable() && failure.may_have_executed()),

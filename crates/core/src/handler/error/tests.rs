@@ -92,6 +92,24 @@ fn an_explicit_internal_status_keeps_its_public_message() {
 }
 
 #[test]
+fn app_errors_classify_by_their_status() {
+    use crate::{CallFailure, FailureClass, PushError};
+    let busy = AppErr::from(Reject::Busy);
+    assert_eq!(busy.class(), FailureClass::NotExecuted);
+    assert_eq!(CallFailure::code(&busy), "busy");
+    let unconfirmed = AppErr::from(PushError::Unconfirmed);
+    assert_eq!(unconfirmed.class(), FailureClass::Indeterminate);
+    assert!(unconfirmed.may_have_executed() && !unconfirmed.is_retryable());
+    let conflict = AppErr::new(StatusCode::CONFLICT, "order is already paid");
+    assert_eq!(conflict.class(), FailureClass::Settled);
+    assert_eq!(CallFailure::code(&conflict), "app_error");
+    let wire = serde_json::json!([409, "x", "order_paid", null, [], []]);
+    let decoded: AppErr = serde_json::from_value(wire).unwrap();
+    assert_eq!(decoded.code(), Some("order_paid"));
+    assert_eq!(CallFailure::code(&decoded), "app_error");
+}
+
+#[test]
 fn a_repeated_detail_key_keeps_only_the_last_value() {
     let error = AppErr::new(StatusCode::CONFLICT, "x")
         .with_detail("task_id", "1")
