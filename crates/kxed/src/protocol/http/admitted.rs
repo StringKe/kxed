@@ -163,6 +163,8 @@ pub(super) fn attach_request_guard(mut response: Response, guard: HttpRequestGua
     guard.record_response(response.status(), code.map(kxed_core::AppErrCode::as_str));
     let request_id = axum::http::HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
-    response.headers_mut().insert("x-request-id", request_id);
+    response
+        .headers_mut()
+        .insert(super::trace::X_REQUEST_ID, request_id);
     response.map(|body| axum::body::Body::new(HttpRequestBody::new(body, guard)))
 }

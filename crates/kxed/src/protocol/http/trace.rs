@@ -1,12 +1,15 @@
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, HeaderName};
 use std::sync::Arc;
 
 const MAX_INBOUND_REQUEST_ID_BYTES: usize = 128;
+/// 预先构造的头名：按 `&str` 查找每次都要重新解析一遍名字。
+pub(crate) const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
+const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 
 /// LB 或上游服务给出的 `x-request-id` 原样沿用，跨服务日志才能按同一个 id 串起来。
 /// 字符集限制保证它能原样写回响应头和日志，不能用来注入换行或分隔符。
 pub(crate) fn inbound_request_id(headers: &HeaderMap) -> Option<Arc<str>> {
-    let value = headers.get("x-request-id")?.as_bytes();
+    let value = headers.get(X_REQUEST_ID)?.as_bytes();
     let valid = (1..=MAX_INBOUND_REQUEST_ID_BYTES).contains(&value.len())
         && value
             .iter()
@@ -24,7 +27,7 @@ pub(crate) struct TraceParent {
 
 /// W3C Trace Context version 00：`00-<32 hex>-<16 hex>-<2 hex>`，全零 id 无效。
 pub(crate) fn trace_parent(headers: &HeaderMap) -> Option<TraceParent> {
-    let value = headers.get("traceparent")?.to_str().ok()?.trim();
+    let value = headers.get(TRACEPARENT)?.to_str().ok()?.trim();
     let mut parts = value.split('-');
     let (version, trace, parent, flags) =
         (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
