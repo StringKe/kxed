@@ -1,7 +1,7 @@
 use crate::{TrustedProxyConfig, TrustedProxyPolicy};
 use axum::extract::ConnectInfo;
 use axum::http::{HeaderMap, Request, StatusCode};
-use kxed_core::forwarded_client;
+use kxed_core::{forwarded_client, source_prefix};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
 use std::net::{IpAddr, SocketAddr};
@@ -59,7 +59,7 @@ impl ClientKey {
                 Some(forwarded_client(request.headers()).ok_or(NoClient)?)
             }
         };
-        Ok(Client::Address(address))
+        Ok(Client::Address(address.map(source_prefix)))
     }
 }
 

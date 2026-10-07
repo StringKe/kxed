@@ -1,6 +1,11 @@
-use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
+use super::{
+    MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
+    TaskSubmitError,
+};
 use crate::storage::TaskStoreError;
-use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId};
+use crate::{
+    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId, TaskKeyError,
+};
 use kxed_core::{CallFailure, FailureClass};
 
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
@@ -73,6 +78,43 @@ impl CallFailure for TaskSubmitError {
             TaskSubmitError::is_retryable(self),
             TaskSubmitError::may_have_executed(self),
         )
+    }
+}
+
+/// `AdmissionTimeout` 只在占到容量前返回。持久图的 `Closed` 可能发生在追加已提交、确认丢失之后，
+/// 但 child 按键与序号幂等，map 重放得到同一批记录。
+impl CallFailure for MapEmitError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::DuplicateKey(_) => "task_map_duplicate_key",
+            Self::Sealed | Self::AlreadySealed => "task_map_sealed",
+            Self::Cancelled => "task_cancelled",
+            Self::DeadlineExceeded => "task_deadline_exceeded",
+            Self::Capacity => "task_map_capacity",
+            Self::AdmissionTimeout => "task_admission_timeout",
+            Self::Closed => "task_map_closed",
+            Self::Serialization => INTERNAL,
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::AdmissionTimeout => FailureClass::NotExecuted,
+            Self::Closed => FailureClass::Indeterminate,
+            _ => FailureClass::Settled,
+        }
+    }
+}
+
+impl CallFailure for TaskKeyError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Empty | Self::TooLong { .. } => "task_invalid_key",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        FailureClass::Settled
     }
 }
 

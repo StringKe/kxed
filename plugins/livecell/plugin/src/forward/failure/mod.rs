@@ -245,5 +245,4 @@ pub(crate) fn owner_outcome(outcome: &Result<(LcReply, Bytes), InboundFailure>) 
 }
 
 #[cfg(test)]
-#[path = "failure_tests.rs"]
 mod tests;

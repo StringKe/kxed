@@ -10,7 +10,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
 use serde_json::Value;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 type PipelineSlot = Arc<Mutex<Option<SealedHttpPipeline>>>;
@@ -77,7 +77,7 @@ pub(crate) async fn secured_with(
 }
 
 /// kxed host 给每个连接注入 `ConnectInfo`；oneshot 请求要手工补上才能按对端分 key。
-pub(crate) fn from_peer(mut request: Request<Body>, ip: [u8; 4]) -> Request<Body> {
+pub(crate) fn from_peer(mut request: Request<Body>, ip: impl Into<IpAddr>) -> Request<Body> {
     let peer = SocketAddr::from((ip, 40_000));
     request.extensions_mut().insert(ConnectInfo(peer));
     request

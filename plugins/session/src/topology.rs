@@ -1,5 +1,4 @@
-use kxed_core::plugin::PluginError;
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt::Write as _;
 
 const DEGRADED_GAUGE: &str = "kxed_session_store_degraded";
@@ -48,25 +47,16 @@ impl SessionStoreScope {
         !self.acknowledged() && matches!(self.locality, SessionStoreLocality::ProcessLocal)
     }
 
-    pub(crate) fn evaluate(
-        topology: &ProcessTopology,
-        locality: SessionStoreLocality,
-    ) -> Result<Self, PluginError> {
+    /// 启动时已在集群里的拒绝由 [`ProcessTopology::check_process_local`] 先行判定，这里只登记运行期加入的告警。
+    pub(crate) fn evaluate(topology: &ProcessTopology, locality: SessionStoreLocality) -> Self {
         let scope = Self {
             locality,
             topology: topology.clone(),
         };
-        if scope.degrades_in_cluster() {
-            if topology.is_clustered() {
-                return Err(PluginError::message(format!(
-                    "session: this process starts as part of a cluster but the session store is process-local \
-                     (the memory backend or an in-memory SQLite database); a client whose next request lands on \
-                     another process would be handed an empty session. {REMEDY}"
-                )));
-            }
+        if scope.degrades_in_cluster() && !topology.is_clustered() {
             topology.when_clustered(warn_degraded);
         }
-        Ok(scope)
+        scope
     }
 
     /// `kxed_session_store_degraded`：运行期才进入集群的未承认进程内 store 为 1。
@@ -87,7 +77,20 @@ fn render(degraded: bool) -> String {
     output
 }
 
-const REMEDY: &str = "Register RedisPlugin with redis.url (kxed feature `session-redis`) so session.backend = \"auto\" \
+pub(crate) fn process_local_use(locality: SessionStoreLocality) -> Vec<ProcessLocalUse> {
+    if locality != SessionStoreLocality::ProcessLocal {
+        return Vec::new();
+    }
+    vec![ProcessLocalUse::new(
+        ProcessLocalSurface::Session,
+        format!(
+            "the session store is process-local (the memory backend or an in-memory SQLite database); a client \
+             whose next request lands on another process would be handed an empty session. {REMEDY}"
+        ),
+    )]
+}
+
+const REMEDY: &str ="Register RedisPlugin with redis.url (kxed feature `session-redis`) so session.backend = \"auto\" \
      selects Redis, use `SessionPlugin::sql` or `SessionPlugin::with_backend` with a shared database, or set \
      `fabric.allow_process_local = [\"session\"]` to record that per-process sessions are intended.";
 

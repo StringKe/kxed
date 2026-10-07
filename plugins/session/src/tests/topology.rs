@@ -63,6 +63,42 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
     assert!(!acknowledged.is_degraded());
 }
 
+/// 预检与 start 同一判据：`auto` 没有提供连接池的 `RedisPlugin` 时报 session 面，自带 store 的不报。
+#[test]
+fn the_reported_surface_follows_the_session_backend() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let config = |backend: &str| {
+        ConfigLoader::testing()
+            .with_override("session.backend", backend)
+            .unwrap()
+            .with_override("redis.url", "redis://127.0.0.1:1")
+            .unwrap()
+            .load()
+            .unwrap()
+    };
+    let probe = ProcessLocalProbe::new(config("auto"), Vec::new());
+    let uses = SessionPlugin::new().process_local_surfaces(&probe).unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::Session);
+    let caller = SessionPlugin::with_backend(MokaStore::new(16, 16));
+    assert!(caller.process_local_surfaces(&probe).unwrap().is_empty());
+    let missing = ProcessLocalProbe::new(config("redis"), Vec::new());
+    assert!(SessionPlugin::new()
+        .process_local_surfaces(&missing)
+        .is_err());
+    #[cfg(feature = "redis")]
+    {
+        let registered = vec![kxed_core::plugin::PluginId::of::<
+            kxed_plugin_redis::RedisPlugin,
+        >()];
+        let shared = ProcessLocalProbe::new(config("auto"), registered);
+        assert!(SessionPlugin::new()
+            .process_local_surfaces(&shared)
+            .unwrap()
+            .is_empty());
+    }
+}
+
 /// 运行期被远端加入不关掉正在运行的进程：只判降级并置 gauge。
 #[tokio::test]
 async fn a_member_joining_after_start_degrades_without_failing() {

@@ -1,51 +1,66 @@
 use crate::layer::{build_transform, InstalledStore};
 use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality};
-use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 
-/// `SessionPlugin::new()` 按 `session.backend` 与本进程是否有 `RedisPool` 选出的 store。
-pub(crate) enum Selected {
+/// `SessionPlugin::new()` 按 `session.backend` 与 `RedisPlugin` 是否提供连接池选出的后端。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Choice {
     Memory,
-    #[cfg(feature = "redis")]
-    Redis(kxed_plugin_redis::RedisPool),
+    Redis,
 }
 
-impl Selected {
-    pub(crate) fn locality(&self) -> SessionStoreLocality {
+impl Choice {
+    pub(crate) fn locality(self) -> SessionStoreLocality {
         match self {
             Self::Memory => SessionStoreLocality::ProcessLocal,
-            #[cfg(feature = "redis")]
-            Self::Redis(_) => SessionStoreLocality::Shared,
-        }
-    }
-
-    pub(crate) fn install(self, config: &SessionConfig) -> PluginResult<InstalledStore> {
-        match self {
-            Self::Memory => install_memory(config),
-            #[cfg(feature = "redis")]
-            Self::Redis(pool) => {
-                build_transform(crate::RedisStore::new(pool), config, Default::default())
-            }
+            Self::Redis => SessionStoreLocality::Shared,
         }
     }
 }
 
-pub(crate) fn select(ctx: &PluginRun, kind: SessionBackendKind) -> PluginResult<Selected> {
+/// 只读配置与注册清单；预检与 start 都经这里选后端。
+pub(crate) fn choose(probe: &ProcessLocalProbe, kind: SessionBackendKind) -> PluginResult<Choice> {
     match kind {
-        SessionBackendKind::Memory => Ok(Selected::Memory),
-        SessionBackendKind::Auto => Ok(redis(ctx).unwrap_or(Selected::Memory)),
-        SessionBackendKind::Redis => redis(ctx).ok_or_else(redis_missing),
+        SessionBackendKind::Memory => Ok(Choice::Memory),
+        SessionBackendKind::Auto if pool_provided(probe)? => Ok(Choice::Redis),
+        SessionBackendKind::Auto => Ok(Choice::Memory),
+        SessionBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
+        SessionBackendKind::Redis => Err(redis_missing()),
     }
 }
 
 #[cfg(feature = "redis")]
-fn redis(ctx: &PluginRun) -> Option<Selected> {
-    let pool = ctx.app_state().get::<kxed_plugin_redis::RedisPool>()?;
-    Some(Selected::Redis(pool.as_ref().clone()))
+fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    kxed_plugin_redis::RedisPlugin::provides_pool(probe)
 }
 
 #[cfg(not(feature = "redis"))]
-fn redis(_: &PluginRun) -> Option<Selected> {
-    None
+fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
+    Ok(false)
+}
+
+pub(crate) fn install(
+    choice: Choice,
+    ctx: &PluginRun,
+    config: &SessionConfig,
+) -> PluginResult<InstalledStore> {
+    match choice {
+        Choice::Memory => install_memory(config),
+        #[cfg(feature = "redis")]
+        Choice::Redis => {
+            let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
+            build_transform(
+                crate::RedisStore::new(pool.as_ref().clone()),
+                config,
+                Default::default(),
+            )
+        }
+        #[cfg(not(feature = "redis"))]
+        Choice::Redis => {
+            let _ = ctx;
+            Err(redis_missing())
+        }
+    }
 }
 
 fn redis_missing() -> PluginError {

@@ -1,5 +1,5 @@
 use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
-use crate::plugin::{CleanupBarrier, PluginManager, PluginRegistry, PluginResult};
+use crate::plugin::{CleanupBarrier, PluginId, PluginManager, PluginRegistry, PluginResult};
 use crate::{App, TransportLimits, MAX_APP_VERSION_BYTES};
 use std::sync::Arc;
 
@@ -17,6 +17,40 @@ pub(crate) struct AssemblySettings {
 }
 
 impl DefaultAssembly {
+    /// `install` 注册的全部 plugin；start 与预检按它判定 section 归属，两边看到同一组 plugin。
+    pub(crate) fn registered_ids(custom: &PluginRegistry) -> Vec<PluginId> {
+        let mut ids = vec![
+            PluginId::of::<PresencePlugin>(),
+            PluginId::of::<EventPlugin>(),
+            PluginId::of::<kxed_resident::ResidentPlugin>(),
+            PluginId::of::<kxed_task::TaskPlugin>(),
+            PluginId::of::<RuntimeViewPlugin>(),
+            PluginId::of::<MailboxPlugin>(),
+            PluginId::of::<TransportPlugin>(),
+        ];
+        ids.extend(custom.ids());
+        ids
+    }
+
+    /// 没有 Task 声明就没有可提交或可排期的 Task，打开存储只会让不用 Task 的应用也要配置并承担它。
+    /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。
+    pub(crate) fn task_plugin(
+        task: kxed_task::TaskSettings,
+        task_storage: crate::runtime::TaskStorageBackend,
+        store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
+    ) -> kxed_task::TaskPlugin {
+        let plugin = kxed_task::TaskPlugin::new(task);
+        let declared =
+            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
+        if let Some(store) = store {
+            plugin.with_storage(store)
+        } else if declared {
+            task_storage.configure(plugin)
+        } else {
+            plugin
+        }
+    }
+
     pub(crate) fn validate(app: &App) -> PluginResult {
         if let Some(error) = app.startup_errors.first() {
             return Err(error.clone().into());
@@ -58,20 +92,10 @@ impl DefaultAssembly {
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
-        let plugin = kxed_task::TaskPlugin::new(task)
+        let plugin = Self::task_plugin(task, task_storage, app.task_store.take())
             .with_adapter(adapter)
             .with_cron_placement(cron_placement)
             .with_control_adapter(control);
-        // 没有 Task 声明就没有可提交或可排期的 Task，打开存储只会让不用 Task 的应用也要配置并承担它。
-        let declared =
-            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
-        let plugin = if let Some(store) = app.task_store.take() {
-            plugin.with_storage(store)
-        } else if declared {
-            task_storage.configure(plugin)
-        } else {
-            plugin
-        };
         plugins.register(plugin)?;
         let app_version = app
             .version

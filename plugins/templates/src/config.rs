@@ -11,7 +11,11 @@ pub struct TemplatesConfig {
     pub autoreload: bool,
 }
 
-kxed_core::config_section!(TemplatesConfig, cluster_consistent = ["dir"]);
+kxed_core::config_section!(
+    TemplatesConfig,
+    plugins = [crate::TemplatesPlugin],
+    cluster_consistent = ["dir"]
+);
 
 impl ConfigSection for TemplatesConfig {
     const NAMESPACE: &'static str = "templates";

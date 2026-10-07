@@ -123,6 +123,16 @@ impl PluginManager {
                 return Err(error);
             }
         };
+        let registered: std::sync::Arc<[_]> = registrations.iter().map(|entry| entry.id).collect();
+        if let Err(error) = self
+            .app_state
+            .insert("kxed", super::RegisteredPlugins(registered))
+        {
+            self.app_state.clear();
+            self.state = ManagerState::Stopped;
+            self.lifecycle.set(LifecyclePhase::Failed);
+            return Err(error);
+        }
         let readiness = self.readiness.clone();
         self.nodes = registrations
             .into_iter()

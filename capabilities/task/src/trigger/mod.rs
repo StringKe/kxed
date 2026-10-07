@@ -5,7 +5,12 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+mod compiled;
 mod crontab;
+mod zone;
+
+pub(crate) use compiled::CompiledCron;
+use zone::CronZone;
 
 const MAX_CRON_EXPRESSION_BYTES: usize = 1024;
 
@@ -54,6 +59,8 @@ impl AfterTrigger {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CronSchedule {
     source: Arc<str>,
+    zone: Option<CronZone>,
+    body: usize,
     normalized: Arc<str>,
 }
 
@@ -66,19 +73,22 @@ impl CronSchedule {
                 limit: MAX_CRON_EXPRESSION_BYTES,
             });
         }
-        let fields = source.split_whitespace().collect::<Vec<_>>();
-        let normalized = match fields[..] {
+        let (zone, body) = zone::split(&source)?;
+        let expression = &source[body..];
+        let fields = expression.split_whitespace().collect::<Vec<_>>();
+        let engine = match fields[..] {
             [minute, hour, day_of_month, month, day_of_week] => {
                 crontab::normalize([minute, hour, day_of_month, month, day_of_week])?
             }
-            [_, _, _, _, _, _] => format!("{source} *"),
-            [_, _, _, _, _, _, _] => source.to_string(),
+            [_, _, _, _, _, _] => format!("{expression} *"),
+            [_, _, _, _, _, _, _] => expression.to_string(),
             _ => {
                 return Err(TriggerError::CronFields {
                     fields: fields.len(),
                 })
             }
         };
+        let normalized = with_zone(zone.as_ref(), engine.clone());
         // 持久模板可能保存规范化形式并在读取时重新 parse，规范化后变长的表达式也必须在上限内。
         if normalized.len() > MAX_CRON_EXPRESSION_BYTES {
             return Err(TriggerError::CronTooLong {
@@ -86,10 +96,11 @@ impl CronSchedule {
                 limit: MAX_CRON_EXPRESSION_BYTES,
             });
         }
-        Schedule::from_str(&normalized)
-            .map_err(|error| TriggerError::CronSyntax(error.to_string()))?;
+        Schedule::from_str(&engine).map_err(|error| TriggerError::CronSyntax(error.to_string()))?;
         Ok(Self {
             source,
+            zone,
+            body,
             normalized: Arc::from(normalized),
         })
     }
@@ -102,26 +113,43 @@ impl CronSchedule {
         &self.normalized
     }
 
+    /// `CRON_TZ=` 前缀给出的 IANA 时区规范名；没有前缀时按 UTC 解释，返回 `None`。
+    pub fn time_zone(&self) -> Option<&str> {
+        self.zone.as_ref().map(CronZone::name)
+    }
+
     /// 持久计划 id 按星期换算前的字面展开派生，升级前落库的同一计划仍命中原 id。
     pub(crate) fn persisted_identity(&self) -> Cow<'_, str> {
-        match self.source.split_whitespace().count() {
-            5 => Cow::Owned(format!("0 {} *", self.source)),
-            6 => Cow::Owned(format!("{} *", self.source)),
-            _ => Cow::Borrowed(&self.source),
+        let expression = &self.source[self.body..];
+        let expanded = match expression.split_whitespace().count() {
+            5 => Cow::Owned(format!("0 {expression} *")),
+            6 => Cow::Owned(format!("{expression} *")),
+            _ => Cow::Borrowed(expression),
+        };
+        match &self.zone {
+            None => expanded,
+            Some(zone) => Cow::Owned(with_zone(Some(zone), expanded.into_owned())),
         }
     }
 
     /// 持久模板保存的形式：触发集合与字面展开一致时存字面展开，与换算前版本写入的字节相同；否则保留 5 field 原文，读取时按 crontab 换算。
     pub(crate) fn persisted(&self) -> Self {
+        if self.zone.is_some() {
+            return self.clone();
+        }
         match self.literal_expansion() {
             Ok(literal) if literal.same_occurrences(self) => literal,
             _ => self.clone(),
         }
     }
 
-    // 只比较各字段展开后的取值集合，`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的计划视为同一计划。
+    // 时区相同且各字段展开后的取值集合相同即视为同一计划，`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同。
     pub(crate) fn same_occurrences(&self, other: &Self) -> bool {
-        self.compiled().timeunitspec_eq(&other.compiled())
+        self.zone == other.zone
+            && self
+                .compiled()
+                .schedule
+                .timeunitspec_eq(&other.compiled().schedule)
     }
 
     /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
@@ -131,6 +159,9 @@ impl CronSchedule {
 
     /// 本计划是否是某个 5 field 表达式的字面展开，且该表达式按 crontab 换算后语义不同，二者共享持久 id。
     pub(crate) fn shadows_crontab(&self) -> bool {
+        if self.zone.is_some() {
+            return false;
+        }
         let Some(crontab) = self
             .source
             .strip_prefix("0 ")
@@ -142,8 +173,22 @@ impl CronSchedule {
             && Self::parse(crontab).is_ok_and(|parsed| !parsed.same_occurrences(self))
     }
 
-    pub(crate) fn compiled(&self) -> Schedule {
-        Schedule::from_str(&self.normalized).expect("validated Cron schedule remains valid")
+    pub(crate) fn compiled(&self) -> CompiledCron {
+        let engine = match &self.zone {
+            None => &self.normalized[..],
+            Some(zone) => &self.normalized[zone::PREFIX.len() + zone.name().len() + 1..],
+        };
+        CompiledCron {
+            schedule: Schedule::from_str(engine).expect("validated Cron schedule remains valid"),
+            zone: self.zone.as_ref().map(|zone| zone.time_zone().clone()),
+        }
+    }
+}
+
+fn with_zone(zone: Option<&CronZone>, engine: String) -> String {
+    match zone {
+        None => engine,
+        Some(zone) => format!("{}{} {engine}", zone::PREFIX, zone.name()),
     }
 }
 

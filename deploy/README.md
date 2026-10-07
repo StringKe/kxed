@@ -18,11 +18,11 @@
 ## 验证
 
 ```bash
-KXED_DEPLOY_DOCKER=1 cargo xtask release --only compose
-KXED_DEPLOY_DOCKER=1 cargo xtask release --only deploy-static
+cargo xtask release --only compose
+cargo xtask release --only deploy-static
 ```
 
-改动本目录任何资产都要跑这两条，另见 `verification-gates` rule 的额外触发条款。`KXED_DEPLOY_DOCKER=1` 让本机缺少的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行。改动部署拓扑时另外在本机构建 image、核对 `org.opencontainers.image.revision` 等于提交 SHA，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，步骤见 [部署验证](../tests/deploy/README.md)。
+改动本目录任何资产都要跑这两条，另见 `verification-gates` rule 的额外触发条款。`deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺少的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行。改动部署拓扑时另外运行 `cargo xtask verify-all --only deploy --allow-dirty`：它按 HEAD 构建 image、核对 `org.opencontainers.image.revision`，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，单步命令见 [部署验证](../tests/deploy/README.md)。
 
 image 构建时传入 revision 与版本，`kxed_build_info` 与 image LABEL 都据此标出运行的是哪次提交：
 
@@ -142,6 +142,8 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 ```dockerfile
 # syntax=docker/dockerfile:1
 FROM rust:1.98.1-bookworm AS builder
+ARG KXED_REVISION=unknown
+ENV KXED_BUILD_REVISION=${KXED_REVISION}
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/src/target \
@@ -151,12 +153,17 @@ RUN --mount=type=cache,target=/src/target \
     && install -D target/release/my-app /out/my-app
 
 FROM debian:bookworm-slim
+ARG KXED_REVISION=unknown
+LABEL org.opencontainers.image.revision="${KXED_REVISION}"
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
+    && groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
+    && install -d -o 10001 -g 10001 -m 0700 /var/lib/my-app
 COPY --from=builder /out/my-app /usr/local/bin/my-app
 COPY config /etc/my-app
+WORKDIR /var/lib/my-app
 ENV MALLOC_ARENA_MAX=2 \
     KXED_ENV=production \
     KXED_CONFIG_DIR=/etc/my-app \
@@ -170,6 +177,9 @@ HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]
 ```
 
+- 模板按 full-backend 的形态写：应用给 facade 打开 `security` feature 并注册 `SecurityPlugin`。HTTP 绑在 `0.0.0.0` 而没有注册 `SecurityPlugin` 时，构建期预检报 `is reachable beyond loopback`；没有编入 `security` feature 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 还会报 `have no schema owner`，两者都让构建以 78 失败。照 [README 快速开始](../README.md#快速开始) 写的、不带 `security` 的应用，要么补上这个 feature 并注册 `SecurityPlugin`，要么把 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，后者意味着进程不做 `SecurityPlugin` 的 body limit、WebSocket Origin 校验、CSRF、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），只适合前面已有网关承担这些职责的部署。
+- 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildSkew` 告警认不出新旧版本并存。
+- `WORKDIR` 是运行用户可写的目录：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，生产部署仍应把 `tasks.storage.url` 指向共享数据库。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
 - `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改在部署清单里用同一个变量跑一次预检。

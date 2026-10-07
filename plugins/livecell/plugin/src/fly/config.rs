@@ -16,7 +16,7 @@ pub struct FlyAccountConfig {
     pub trusted_proxy: TrustedProxyMode,
 }
 
-kxed_core::config_section!(FlyAccountConfig);
+kxed_core::config_section!(FlyAccountConfig, plugins = [crate::FlyAccountPlugin]);
 
 impl ConfigSection for FlyAccountConfig {
     const NAMESPACE: &'static str = "fly.accounts";

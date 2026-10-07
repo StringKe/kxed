@@ -1,4 +1,4 @@
-use super::emit::{idempotency_key, next_event_id, EmitDurableError};
+use super::emit::{idempotency_key, next_event_id, submit_each, EmitDurableError};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
 use kxed_task::NormalTask;
 
@@ -48,6 +48,73 @@ fn emit_durable_errors_classify_and_map_with_their_code() {
     let closed = EmitDurableError::Submit(TaskSubmitError::Closed);
     assert_eq!(closed.code(), CallFailure::code(&TaskSubmitError::Closed));
     assert_eq!(closed.class(), CallFailure::class(&TaskSubmitError::Closed));
+}
+
+fn two_subscribers() -> Vec<(DurableEventDelivery, kxed_task::TaskOptions)> {
+    ["app::audit", "app::mail"]
+        .into_iter()
+        .map(|handler| (record(handler), kxed_task::TaskOptions::default()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_failure_after_an_admission_is_indeterminate_and_names_the_admitted() {
+    use crate::{AppErr, CallFailure, FailureClass, TaskSubmitError};
+    use axum::http::StatusCode;
+
+    let mut calls = 0;
+    let error = submit_each(two_subscribers(), |_, _| {
+        calls += 1;
+        std::future::ready(match calls {
+            1 => Ok(()),
+            _ => Err(TaskSubmitError::Closed),
+        })
+    })
+    .await
+    .expect_err("the second subscriber is not admitted");
+    assert_eq!(error.class(), FailureClass::Indeterminate);
+    assert!(error.may_have_executed() && !error.is_retryable());
+    let EmitDurableError::PartiallyAdmitted {
+        admitted,
+        error: inner,
+    } = &error
+    else {
+        panic!("expected PartiallyAdmitted, got {error:?}");
+    };
+    assert_eq!(admitted, &["app::audit".to_owned()]);
+    assert_eq!(inner, &TaskSubmitError::Closed);
+    let response = AppErr::from(error);
+    assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(response.code(), Some("event_partially_admitted"));
+    assert_eq!(response.detail("admitted"), Some("app::audit"));
+}
+
+#[tokio::test]
+async fn a_failure_before_any_admission_keeps_the_submit_class() {
+    use crate::{CallFailure, FailureClass, TaskSubmitError};
+
+    let mut calls = 0;
+    let error = submit_each(two_subscribers(), |_, _| {
+        calls += 1;
+        std::future::ready(Err(TaskSubmitError::Closed))
+    })
+    .await
+    .expect_err("no subscriber is admitted");
+    assert_eq!(calls, 1);
+    assert!(matches!(
+        error,
+        EmitDurableError::Submit(TaskSubmitError::Closed)
+    ));
+    assert_eq!(error.class(), FailureClass::NotExecuted);
+
+    let mut admitted = 0;
+    submit_each(two_subscribers(), |_, _| {
+        admitted += 1;
+        std::future::ready(Ok(()))
+    })
+    .await
+    .expect("every subscriber is admitted");
+    assert_eq!(admitted, 2);
 }
 
 #[test]

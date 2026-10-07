@@ -5,7 +5,7 @@ use super::tables::{login_limit, user};
 use super::{now, FAILURE_WINDOW_SECONDS};
 use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait};
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, Set};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv6Addr};
 
 /// 同一来源对同一账户。猜一个账户的密码最先撞上它。
 pub const MAX_PAIR_FAILURES: i64 = 5;
@@ -16,8 +16,13 @@ pub const MAX_ACCOUNT_FAILURES: i64 = 50;
 /// 同一账户的二次验证、TOTP 确认与已登录会话的密码复核各自的上限。
 pub const MAX_CHALLENGE_FAILURES: i64 = 5;
 
+/// IPv6 按 /64 计数：一台主机通常独占一个 /64，按完整地址计会被随机后缀绕过，也能换后缀耗尽账户额度。
 pub(super) fn source_bucket(source: Option<IpAddr>) -> String {
-    match source {
+    match source.map(|ip| ip.to_canonical()) {
+        Some(IpAddr::V6(ip)) => {
+            let prefix = Ipv6Addr::from(u128::from(ip) & !u128::from(u64::MAX));
+            format!("source:{prefix}/64")
+        }
         Some(ip) => format!("source:{ip}"),
         None => "source:unknown".to_owned(),
     }

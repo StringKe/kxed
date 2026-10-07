@@ -171,6 +171,7 @@ pub(super) fn auth_error(error: AuthError) -> AccountError {
         AuthError::Invalid => AccountError::Denied,
         AuthError::Capacity => AccountError::RateLimited,
         AuthError::Unavailable => AccountError::Unavailable,
+        _ => AccountError::Denied,
     }
 }
 

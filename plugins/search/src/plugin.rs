@@ -2,8 +2,9 @@ use crate::sync::{self, SyncRegistry, SyncRelay};
 use crate::{DatabaseEngine, EngineKind, MemoryEngine, Search, SearchBackend, SearchConfig};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use kxed_plugin_seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed_plugin_seaorm::{close_budget, DatabaseCapability, SeaOrmPlugin};
 use std::sync::Arc;
@@ -48,6 +49,19 @@ impl Plugin for SearchPlugin {
             .provide_capability::<SearchCapability>();
     }
 
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        Ok(match probe.config::<SearchConfig>()?.engine {
+            EngineKind::Memory => vec![ProcessLocalUse::new(
+                ProcessLocalSurface::Search,
+                "search.engine = memory keeps a process-local index and cannot serve a cluster; switch to search.engine = database or an external engine, or set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
+            )],
+            _ => Vec::new(),
+        })
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SearchConfig>()?;
         let db = ctx.require_state::<DatabaseConnection>()?;
@@ -60,14 +74,11 @@ impl Plugin for SearchPlugin {
                 ))
             }
         };
+        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
         let backend = match config.engine {
             EngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;
-                if !topology.allows_process_local(ProcessLocalSurface::Search) {
-                    return Err(PluginError::message(
-                        "search.engine = memory keeps a process-local index and cannot serve a cluster; set fabric.allow_process_local = [\"search\"] if a per-process index is intended",
-                    ));
-                }
+                topology.check_process_local(&process_local)?;
                 if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
                     topology.when_clustered(warn_memory_in_cluster);
                 }

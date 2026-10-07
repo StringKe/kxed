@@ -2,8 +2,10 @@ mod erased;
 
 use super::trace::catch_sync;
 use super::{
-    Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase, PluginResult,
+    Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase,
+    PluginResult, ProcessLocalProbe,
 };
+use crate::ProcessLocalUse;
 use erased::ErasedPlugin;
 use std::collections::{BTreeSet, HashMap};
 
@@ -118,6 +120,18 @@ impl PluginRegistry {
     #[doc(hidden)]
     pub fn ids(&self) -> Vec<PluginId> {
         self.entries.iter().map(|entry| entry.id).collect()
+    }
+
+    /// 预检不启动 plugin，逐个取各条目的 [`Plugin::process_local_surfaces`]。
+    #[doc(hidden)]
+    pub fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> Vec<PluginResult<Vec<ProcessLocalUse>>> {
+        self.entries
+            .iter()
+            .map(|entry| entry.plugin.process_local_surfaces(probe))
+            .collect()
     }
 
     /// 给整批条目补软顺序边：`ordered_after` 只要求被引用的 plugin 已注册，

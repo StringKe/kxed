@@ -138,6 +138,7 @@ impl Logging {
         #[cfg(feature = "otel")]
         if let Some(settings) = &self.telemetry {
             let telemetry = crate::telemetry::install(settings, &self.filter, self.format, writer)?;
+            record_installed(counter.clone());
             return Ok(LogGuard {
                 _telemetry: Some(telemetry),
                 _worker: worker,
@@ -152,6 +153,7 @@ impl Logging {
             LogFormat::Json => builder.json().try_init(),
         };
         installed.map_err(|_| LoggingError::AlreadyInstalled)?;
+        record_installed(counter.clone());
         Ok(LogGuard {
             #[cfg(feature = "otel")]
             _telemetry: None,
@@ -182,12 +184,24 @@ impl LogGuard {
 }
 
 #[derive(Clone, Debug)]
-pub struct LogDropCounter(ErrorCounter);
+pub struct LogDropCounter(pub(crate) ErrorCounter);
 
 impl LogDropCounter {
     pub fn dropped_lines(&self) -> usize {
         self.0.dropped_lines()
     }
+}
+
+/// 全局 subscriber 每进程只能装一次，所以 `/metrics` 从这里读丢行数，不经 App 传递 guard。
+static INSTALLED: parking_lot::RwLock<Option<LogDropCounter>> = parking_lot::RwLock::new(None);
+
+pub(crate) fn record_installed(counter: LogDropCounter) {
+    *INSTALLED.write() = Some(counter);
+}
+
+/// 本进程经 [`Logging::init`] 安装的 stdout writer 的丢行计数；应用自装 subscriber 时为 `None`。
+pub(crate) fn installed_drop_counter() -> Option<LogDropCounter> {
+    INSTALLED.read().clone()
 }
 
 #[non_exhaustive]

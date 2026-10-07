@@ -20,12 +20,12 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| Indeterminate | Task 远端执行的结局之一：请求已交出但结果未知，handler 可能已运行。默认不重试 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| Indeterminate | `FailureClass` 的一类，全部能力共用：请求已交出但结果未知，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。Task 的 `TaskFailure::Indeterminate` 与重试策略的 `RetryableFailure::Indeterminate` 是同名变体，指 Task 远端执行的这一类结局，默认不重试 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
-| NotExecuted | Task 远端执行的结局之一：handler 确定没有运行（目标拒绝、停机或未送达）。`RetryPolicy::fixed` 默认只重试这一类 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| NotExecuted | `FailureClass` 的一类，全部能力共用：调用确定没有执行（目标拒绝、容量满、停机或未送达），HTTP 一律 503，可以退避重发。Task 的 `TaskFailure::NotExecuted` 与重试策略的 `RetryableFailure::NotExecuted` 是同名变体，指 Task 远端执行确定没有运行，`RetryPolicy::fixed` 默认只重试这一类 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |

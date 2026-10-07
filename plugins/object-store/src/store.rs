@@ -135,6 +135,7 @@ impl ObjectStores {
     }
 }
 
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum ObjectStoreError {
     #[error("object store request timed out")]

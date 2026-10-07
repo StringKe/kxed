@@ -192,5 +192,5 @@ fn csrf_errors_map_to_403_with_a_code_and_503() {
     assert_eq!(rejected.code(), Some("csrf_token"));
     let unavailable = AppErr::from(crate::CsrfError::Unavailable);
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(unavailable.code(), None);
+    assert_eq!(unavailable.code(), Some("csrf_unavailable"));
 }

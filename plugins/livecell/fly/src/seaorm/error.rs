@@ -2,6 +2,7 @@ use crate::ResourceError;
 use sea_orm::{DatabaseTransaction, DbErr};
 use std::{fmt, future::Future, time::Duration};
 
+#[non_exhaustive]
 #[derive(Debug)]
 pub enum StoreError {
     Resource(ResourceError),

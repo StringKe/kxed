@@ -16,7 +16,11 @@ pub struct ObjectStoreUploadSettings {
     pub timeout: Duration,
 }
 
-kxed_core::config_section!(ObjectStoreUploadSettings, cluster_consistent = ["prefix"]);
+kxed_core::config_section!(
+    ObjectStoreUploadSettings,
+    plugins = [crate::LivecellPlugin],
+    cluster_consistent = ["prefix"]
+);
 
 impl ConfigSection for ObjectStoreUploadSettings {
     const NAMESPACE: &'static str = "livecell.uploads";

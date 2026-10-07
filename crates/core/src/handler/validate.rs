@@ -58,7 +58,7 @@ fn json_rejection(rejection: JsonRejection) -> AppErr {
         JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
             AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_json")
         }
-        other => AppErr::new(other.status(), other.body_text()),
+        other => invalid_body(other.status(), other.body_text()),
     }
 }
 
@@ -69,8 +69,12 @@ fn form_rejection(rejection: FormRejection) -> AppErr {
         | FormRejection::FailedToDeserializeFormBody(_) => {
             AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_form")
         }
-        other => AppErr::new(other.status(), other.body_text()),
+        other => invalid_body(other.status(), other.body_text()),
     }
+}
+
+fn invalid_body(status: StatusCode, message: String) -> AppErr {
+    AppErr::new(status, message).with_code("invalid_body")
 }
 
 fn query_rejection(rejection: QueryRejection) -> AppErr {
@@ -208,5 +212,43 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(query.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[tokio::test]
+    async fn every_parse_failure_carries_a_code() {
+        let form = Valid::<Form<Signup>>::from_request(request(None, "username=alice"), &())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (form.status(), form.code()),
+            (
+                StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                Some("unsupported_media_type")
+            )
+        );
+        let (mut parts, _) = Request::builder()
+            .uri("/?name=alice")
+            .body(Body::empty())
+            .unwrap()
+            .into_parts();
+        let query = Valid::<Query<Signup>>::from_request_parts(&mut parts, &())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (query.status(), query.code()),
+            (StatusCode::BAD_REQUEST, Some("invalid_query"))
+        );
+        let oversized = Request::builder()
+            .method("POST")
+            .header("content-type", "application/json")
+            .body(Body::from(vec![b' '; 2 * 1024 * 1024 + 1]))
+            .unwrap();
+        let body = Valid::<Json<Signup>>::from_request(oversized, &())
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (body.status(), body.code()),
+            (StatusCode::PAYLOAD_TOO_LARGE, Some("invalid_body"))
+        );
     }
 }

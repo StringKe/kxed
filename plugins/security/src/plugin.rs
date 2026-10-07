@@ -4,8 +4,9 @@ use crate::{RateLimitBackendKind, SecurityConfig, SecurityMetrics};
 use axum::http::HeaderMap;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt;
 use std::sync::Arc;
 
@@ -47,30 +48,28 @@ impl fmt::Debug for SecurityPlugin {
     }
 }
 
-#[cfg_attr(not(feature = "redis"), allow(unused_variables))]
 fn rate_stage(
     ctx: &PluginRun,
+    process_local: &[ProcessLocalUse],
     config: &SecurityConfig,
     key: ClientKey,
     metrics: SecurityMetrics,
 ) -> PluginResult<RateStage> {
     #[cfg(feature = "redis")]
-    if let Some(pool) = shared_pool(ctx, config.rate_limit.backend)? {
-        let limits = crate::shared_rate::SharedLimits::new(pool, &config.rate_limit, key, metrics);
+    if process_local.is_empty() {
+        let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
+        let limits = crate::shared_rate::SharedLimits::new(
+            pool.as_ref().clone(),
+            &config.rate_limit,
+            key,
+            metrics,
+        );
         return Ok(RateStage::Shared(limits));
     }
     #[cfg(not(feature = "redis"))]
-    if config.rate_limit.backend == RateLimitBackendKind::Redis {
-        return Err(PluginError::message(
-            "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` (kxed-plugin-security feature `redis`)",
-        ));
-    }
+    let _ = config;
     let topology = ctx.require_state::<ProcessTopology>()?;
-    if !topology.allows_process_local(ProcessLocalSurface::RateLimit) {
-        return Err(PluginError::message(
-            "security rate limits are counted per process but this process is clustered; register RedisPlugin with redis.url (facade feature security-redis) so security.rate_limit.backend = \"auto\" shares one counter, or set fabric.allow_process_local = [\"rate_limit\"]",
-        ));
-    }
+    topology.check_process_local(process_local)?;
     // seeds 为空、运行期才被加入集群的进程已经在服务，不能再失败，只能告警。
     topology.when_clustered(move || {
         metrics.mark_process_local_clustered();
@@ -79,24 +78,31 @@ fn rate_stage(
     Ok(RateStage::Process(key))
 }
 
-/// `auto` 有连接池就用，`redis` 缺连接池时失败，`memory` 不看连接池。
-#[cfg(feature = "redis")]
-fn shared_pool(
-    ctx: &PluginRun,
-    kind: RateLimitBackendKind,
-) -> PluginResult<Option<kxed_plugin_redis::RedisPool>> {
-    if kind == RateLimitBackendKind::Memory {
-        return Ok(None);
-    }
-    let pool = ctx.app_state().get::<kxed_plugin_redis::RedisPool>();
-    match pool {
-        Some(pool) => Ok(Some(pool.as_ref().clone())),
-        None if kind == RateLimitBackendKind::Redis => Err(PluginError::message(
-            "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url",
-        )),
-        None => Ok(None),
+/// 只读配置与注册清单：`auto` 有连接池就共享计数，`redis` 缺连接池时失败，`memory` 不看连接池。
+fn shared_counter(probe: &ProcessLocalProbe, kind: RateLimitBackendKind) -> PluginResult<bool> {
+    match kind {
+        RateLimitBackendKind::Memory => Ok(false),
+        RateLimitBackendKind::Auto => pool_provided(probe),
+        RateLimitBackendKind::Redis if pool_provided(probe)? => Ok(true),
+        RateLimitBackendKind::Redis => Err(PluginError::message(if cfg!(feature = "redis") {
+            "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+        } else {
+            "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` (kxed-plugin-security feature `redis`)"
+        })),
     }
 }
+
+#[cfg(feature = "redis")]
+fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    kxed_plugin_redis::RedisPlugin::provides_pool(probe)
+}
+
+#[cfg(not(feature = "redis"))]
+fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
+    Ok(false)
+}
+
+const PROCESS_LOCAL: &str = "security rate limits are counted per process, so the effective limit is the configured value times the number of processes; register RedisPlugin with redis.url (facade feature security-redis) so security.rate_limit.backend = \"auto\" shares one counter, or set fabric.allow_process_local = [\"rate_limit\"]";
 
 impl Plugin for SecurityPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
@@ -105,11 +111,27 @@ impl Plugin for SecurityPlugin {
         dependencies.after::<kxed_plugin_redis::RedisPlugin>();
     }
 
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let config = probe.config::<SecurityConfig>()?;
+        Ok(if shared_counter(probe, config.rate_limit.backend)? {
+            Vec::new()
+        } else {
+            vec![ProcessLocalUse::new(
+                ProcessLocalSurface::RateLimit,
+                PROCESS_LOCAL,
+            )]
+        })
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         let metrics = SecurityMetrics::default();
         let key = ClientKey::new(&config.trusted_proxy, self.rate_key.clone());
-        let rate = rate_stage(&ctx, &config, key, metrics.clone())?;
+        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
+        let rate = rate_stage(&ctx, &process_local, &config, key, metrics.clone())?;
         // 同进程的其它 plugin 要拿「实际生效的加固策略」做交叉校验（例如
         // Livecell 判断 CSP 与 body limit 会不会封死页面），只读配置仓库
         // 分不清「运维显式关闭」与「本 binary 根本没装 SecurityPlugin」。

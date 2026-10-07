@@ -5,9 +5,9 @@ use super::retry_after;
 use crate::ForwardSettings;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, HeaderMap, StatusCode};
-use kxed_core::forwarded_client;
+use kxed_core::{forwarded_client, source_prefix};
 use kxed_livecell::Viewer;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 /// 一次请求里可以参与分桶的事实。请求自带的 page/session token 不在其中：
@@ -71,14 +71,21 @@ impl LocalGate {
 fn admission_source(trusts_forwarded: bool, caller: &Caller<'_>) -> Option<String> {
     if trusts_forwarded {
         if let Some(client) = forwarded_client(caller.headers) {
-            return Some(format!("ip:{client}"));
+            return Some(address_key(client));
         }
     }
     if let Some(subject) = caller.viewer.subject().filter(|value| !value.is_empty()) {
         let guard = caller.viewer.guard().unwrap_or_default();
         return Some(format!("identity:{guard}:{subject}"));
     }
-    caller.peer.map(|peer| format!("ip:{}", peer.ip()))
+    caller.peer.map(|peer| address_key(peer.ip()))
+}
+
+fn address_key(address: IpAddr) -> String {
+    match source_prefix(address) {
+        IpAddr::V6(prefix) => format!("ip:{prefix}/64"),
+        v4 => format!("ip:{v4}"),
+    }
 }
 
 /// 对端地址由 HTTP 监听面的 ConnectInfo 注入；没有它（非 TCP 承载）时回落到
@@ -165,6 +172,23 @@ mod tests {
         assert_eq!(
             admission_source(true, &caller).as_deref(),
             Some("ip:198.51.100.5")
+        );
+    }
+
+    #[test]
+    fn ipv6_peers_share_a_bucket_per_64_and_mapped_ipv4_counts_as_ipv4() {
+        let viewer = Viewer::anonymous();
+        assert_eq!(
+            source(&viewer, Some("[2001:db8:1:2::1]:80")),
+            source(&viewer, Some("[2001:db8:1:2:abcd:1234:5678:9abc]:80"))
+        );
+        assert_ne!(
+            source(&viewer, Some("[2001:db8:1:2::1]:80")),
+            source(&viewer, Some("[2001:db8:1:3::1]:80"))
+        );
+        assert_eq!(
+            source(&viewer, Some("[::ffff:192.0.2.7]:80")).as_deref(),
+            Some("ip:192.0.2.7")
         );
     }
 

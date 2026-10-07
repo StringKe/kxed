@@ -112,7 +112,7 @@ pub struct PasswordConfig {
     pub max_parallelism: u32,
 }
 
-kxed_core::config_section!(AuthConfig);
+kxed_core::config_section!(AuthConfig, plugins = [crate::AuthPlugin]);
 
 impl ConfigSection for AuthConfig {
     const NAMESPACE: &'static str = "auth";

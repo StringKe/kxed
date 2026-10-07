@@ -11,7 +11,7 @@ mod sources;
 mod text;
 mod unclaimed;
 
-pub use check::{check_sections, section_checks, SectionCheck};
+pub use check::{check_registered_sections, check_sections, section_checks, SectionCheck};
 pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
@@ -20,6 +20,8 @@ pub use sources::{ConfigSources, EnvironmentSource};
 
 #[cfg(test)]
 mod cache_tests;
+#[cfg(test)]
+mod check_tests;
 #[cfg(test)]
 mod env_tests;
 #[cfg(test)]

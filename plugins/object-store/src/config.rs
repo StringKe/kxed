@@ -24,6 +24,7 @@ pub struct S3Settings {
 
 kxed_core::config_section!(
     S3Settings,
+    plugins = [crate::ObjectStorePlugin],
     cluster_consistent = ["bucket", "region", "endpoint"]
 );
 

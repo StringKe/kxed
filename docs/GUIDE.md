@@ -32,7 +32,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite` 与 `search` 两个 feature，第 11 节再加 `auth`，都到对应那一节再加。
+kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite`、`seaorm-migration` 与 `search` 三个 feature，第 11 节再加 `auth`，都到对应那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
@@ -56,9 +56,9 @@ async fn index() -> &'static str {
 }
 ```
 
-`App::new()` 是组合根。它自动装配 Presence、Event、Task、Resident、runtime view、Mailbox 和 Transport，应用不注册这些。`run()` 启动进程，等待 SIGINT 或 SIGTERM，然后走完整的逆序退出路径。`App::new().version(env!("CARGO_PKG_VERSION"))` 把应用版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本。
+`App::new()` 是组合根。它自动装配 Task、Event、Resident 等内置能力和 HTTP、WebSocket 监听，应用不注册这些。`run()` 启动进程，等待 SIGINT 或 SIGTERM，然后走完整的逆序退出路径。`App::new().version(env!("CARGO_PKG_VERSION"))` 把应用版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本。
 
-`run()`、`run_blocking()` 与 `supervise()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
+`run()`、`run_blocking()` 与 `supervise()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
 零配置下 HTTP 监听 `127.0.0.1:8080`，内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定，本教程不用它们。改端口见第 7 节。
 
@@ -92,7 +92,40 @@ ready
 
 ## 2. HTTP 路由
 
-HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，handler 用 axum extractor，返回任何 `IntoResponse`。kxed 额外给两件东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。
+handler 与 extractor 都是 axum 的：handler 用 axum extractor，返回任何 `IntoResponse`。路由表是 `kxed::Router`，不是 `axum::Router`：`App::routes` 把它以 `&mut` 交给闭包，方法返回 `&mut Router`，可以连写，但不能写 `Router::new().route(..)` 再按值传递。kxed 额外给两件东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。
+
+| 要做的事 | `kxed::Router` 上的写法 |
+|---|---|
+| 注册路由 | `route(path, get(h))`，或简写 `get(path, h)`、`post(path, h)`；`route` 接受 axum 的 `MethodRouter` |
+| WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
+| tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::AxumRouter`（即 `axum::Router`），axum 的 `layer`、`route_layer`、`fallback` 都在它上面调用 |
+| 挂一组子路由 | `nest_axum(prefix, axum_router)` |
+| 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
+| 未匹配时的响应 | `fallback(handler)` |
+
+axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后。facade 再导出了 `kxed::tower_http`，默认带 `trace`、`timeout`、`limit` 三组 layer，压缩与静态文件在 `compression`、`static-files` feature 后面。下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：
+
+```rust
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        kxed::axum::http::header::CACHE_CONTROL,
+        kxed::axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .nest_axum("/admin", kxed::AxumRouter::new().route("/stats", get(stats)))
+        .map_axum(|routes| routes.layer(from_fn(no_store)));
+});
+```
 
 `AppCtx` 是 `FromRequestParts` extractor，可以出现在参数表的任何位置，只有消费 body 的 `Json` 必须放最后。
 
@@ -314,7 +347,7 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 | `close()` | 请求关闭连接 |
 | `WsExt::send::<E: Event>(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
-| `app() -> &AppCtx` | 进程的 `AppCtx`，取 plugin 提供的 state；`Ws` 也实现 `AsRef<AppCtx>`，可以直接调用第 4 节列出的 `submit`、`emit`、`resident`、`push` 与 `broadcast` |
+| `app() -> &AppCtx` | 进程的 `AppCtx`，取 plugin 提供的 state；`Ws` 也实现 `AsRef<AppCtx>`，可以直接调用 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见第 9 节的[跨能力调用一览](#跨能力调用一览) |
 | `identity()` | HTTP upgrade 请求上认证出的身份，没有认证 plugin 时为 `None` |
 
 框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时：
@@ -664,7 +697,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 `CronSchedule::parse` 接受 5、6 或 7 个字段。5 字段是 `分 时 日 月 周`，6 字段在最前面多一个秒，7 字段在最后多一个年。`"0/5 * * * * *"` 是每 5 秒一次。
 
-5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
+5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。按本地时间排程时在前面加时区：`"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` 是上海时间工作日 9 点，`"CRON_TZ=America/New_York 0 9 * * *"` 全年都是纽约当地 9 点，夏令时切换后不偏一小时。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只触发一次；必须每天跑的计划避开当地 01:00-03:00。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
 
 `App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前排程，失败时启动回滚，`run()` 返回指名 Task identity 的错误。
 
@@ -1208,9 +1241,9 @@ ConfigLoader::with_default
 
 文件路径就是 namespace：`config/server.toml` 是 `server`，`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线表示层级，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。列表在环境变量里写逗号分隔文本，例如 `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`；对象列表用从 0 开始的下标，例如 `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`。
 
-非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。应用自己的 namespace 必须在 `App::start` 之前读过一次才算认领，本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
+非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。认领只看交给 `App` 的配置在 plugin 启动完成时是否读过这一段：本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里读取的 section 同样算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已登记 plugin 的 section、具名监听名与 `fabric.allow_process_local`，并用启动时的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支的 `App` 要带上与正式 `App` 相同的 `SecurityPlugin` 与 bind 覆盖，公网暴露判定才与启动一致。应用自己的配置 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误、路由冲突、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支的 `App` 要带上与正式 `App` 相同的 plugin、路由、具名监听与 bind 覆盖，判定才与启动一致。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
 
 这个工程用到的配置：
 
@@ -1421,7 +1454,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 只通知，不等结果 | Event（第 3 节发布，第 6 节 [Event 订阅](#event-订阅)） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。首参缺失、按值传递、`&mut` 或末段不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
 其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
 
@@ -1580,7 +1613,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 ### 跨能力调用一览
 
-全部出站调用都从上下文发起，`AppCtx` 与第 4 节列出的各种上下文都可以直接调用。prelude 匿名引入下表的扩展 trait 与失败分类 trait `CallFailure`，分类枚举与重发工具在根路径 `kxed::FailureClass`、`kxed::CallRetry`：
+全部出站调用都从上下文发起，`AppCtx` 与 [SPEC 第 5.1 节](SPEC.md#51-http) 上下文表里的 `Ws`、`Tcp`、`Udp` 等上下文都可以直接调用。下表的结局里，只在多进程出现或变常见的那些集中列在 [扩容指南](SCALING.md#跨进程才出现的结局)。prelude 匿名引入下表的扩展 trait 与失败分类 trait `CallFailure`，分类枚举与重发工具在根路径 `kxed::FailureClass`、`kxed::CallRetry`：
 
 | 入口 | 方法 | 错误类型 |
 |---|---|---|
@@ -1591,6 +1624,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`Reject` |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
+| `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 
 `CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真。到 `AppErr` 的转换按分类推导状态码：
 
@@ -1612,7 +1646,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 本节把聊天消息存进 SQLite 归档表，再按关键词和房间检索。引擎用默认的 `database`：它直接查业务表，写入后立即能搜到，SQLite 上是不区分大小写的子串匹配。
 
-`Cargo.toml` 加上 SeaORM 的 SQLite 驱动与 Search 两个 feature，完整内容是：
+`Cargo.toml` 加上 SeaORM 的 SQLite 驱动、SeaORM 迁移框架与 Search 三个 feature，完整内容是：
 
 ```toml
 [package]
@@ -1622,7 +1656,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search"] }
 ```
 
 `SeaOrmPlugin` 按 `database.url` 连接业务数据库。
@@ -1644,11 +1678,12 @@ enabled = true
 
 `chat.sqlite` 及其 `-wal`、`-shm` 文件同样加进 `.gitignore`。
 
-归档模块包含四部分：
+归档模块包含五部分：
 
 - `entity` 是 SeaORM 实体 `messages`。
 - `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
-- `ArchivePlugin` 依赖 `SearchPlugin`，启动时建表并调用 `prepare` 建索引。建表失败即启动失败。
+- `Migrator` 是 SeaORM 迁移框架的迁移清单。每个迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做；以后改表结构时追加新迁移，不改已发布的迁移。
+- `ArchivePlugin` 依赖 `SearchPlugin`，启动时在 `SqliteTransactionMode::Immediate` 事务里执行迁移，再调用 `prepare` 建索引。第 8 节的多个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录。迁移失败即启动失败。PostgreSQL 与 MySQL 上的串行化写法见 [Fly 教程的表与迁移](FLY-GUIDE.md#表与迁移)。
 - `archive` 在一个事务里插入消息并调用 `record` 写 outbox；`find` 组装 `SearchRequest` 并回表取行。
 
 新建 `src/archive.rs`：
@@ -1659,10 +1694,13 @@ use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginR
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
 };
-use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    Select, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
+    SqliteTransactionMode, TransactionOptions, TransactionTrait,
+};
+use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
+use kxed::plugins::seaorm::sea_orm_migration::{
+    MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -1726,8 +1764,8 @@ impl Plugin for ArchivePlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        create_table(&*db).await.map_err(|error| {
-            PluginError::message(format!("messages table setup failed: {error}"))
+        migrate(&db).await.map_err(|error| {
+            PluginError::message(format!("messages migration failed: {error}"))
         })?;
         let search = ctx.require_state::<Search>()?;
         search.prepare::<Message>().await.map_err(|error| {
@@ -1736,22 +1774,40 @@ impl Plugin for ArchivePlugin {
     }
 }
 
-async fn create_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
-    let statement = Table::create()
-        .table("messages")
-        .if_not_exists()
-        .col(
-            ColumnDef::new("id")
-                .big_integer()
-                .not_null()
-                .auto_increment()
-                .primary_key(),
-        )
-        .col(ColumnDef::new("room").string_len(64).not_null())
-        .col(ColumnDef::new("author").string_len(64).not_null())
-        .col(ColumnDef::new("text").text().not_null())
-        .to_owned();
-    db.execute(&statement).await.map(|_| ())
+/// 迁移记录是先读后写，延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
+async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let schema = db.begin_with_options(immediate).await?;
+    Migrator::up(&schema, None).await?;
+    schema.commit().await
+}
+
+pub(crate) struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateMessages)]
+    }
+}
+
+struct CreateMessages;
+
+impl MigrationName for CreateMessages {
+    fn name(&self) -> &str {
+        "m20261007_000001_create_messages"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateMessages {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(Message)).await
+    }
 }
 
 #[derive(Deserialize)]
@@ -1975,7 +2031,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search", "auth"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth"] }
 ```
 
 `auth.default_policy` 默认是 `required`：没有列进 `auth.anonymous_paths` 的路径都要求身份。本教程前面的路由要保持公开，所以改成默认匿名，只把 `/me` 开头的路径列为必须登录。
@@ -2202,6 +2258,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](SDUI.md)，自定义字段与主题见 [扩展指南](LIVECELL-COMPONENT.md) |
+| 给业务表加创建、修改与软删除的审计列，操作者取自 `current_actor()` | [审计字段](AUDIT.md) |
 | 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../examples/resident-sql/README.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，自有应用的镜像见 [打包自有应用](../deploy/README.md#打包自有应用)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |

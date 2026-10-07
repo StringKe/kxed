@@ -95,7 +95,7 @@ pub(crate) struct CronRecord {
 struct CronRecordState {
     active: bool,
     admitting: bool,
-    schedule: cron::Schedule,
+    schedule: crate::trigger::CompiledCron,
     next_system: Option<SystemTime>,
     next_due: Option<Instant>,
     /// 归属不可得或容量不足时把这条 record 的下一次扫描推后到这里。
@@ -134,7 +134,7 @@ pub(crate) struct NewCronRecord {
     pub version: u32,
     pub type_id: TypeId,
     pub expression: Arc<str>,
-    pub schedule: cron::Schedule,
+    pub schedule: crate::trigger::CompiledCron,
     pub next_system: SystemTime,
     pub next_due: Instant,
     pub payload: Bytes,

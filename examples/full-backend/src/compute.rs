@@ -84,7 +84,7 @@ impl MapReduceTask for ComputeJob {
     ) -> std::result::Result<ComputeResult, AppErr> {
         let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
         let mut pids = BTreeSet::new();
-        while let Some(child) = ctx.next().await.map_err(AppErr::internal)? {
+        while let Some(child) = ctx.next().await? {
             match child.outcome.as_ref() {
                 TaskOutcome::Succeeded(output) => {
                     pids.insert(output.pid);
@@ -154,13 +154,10 @@ async fn emit_partitions(
 ) -> std::result::Result<(), AppErr> {
     let mut children = Vec::with_capacity(MIN_PARTITIONS);
     for child in partitions(text)? {
-        let key = ChildKey::new(child.sequence.to_string()).map_err(AppErr::internal)?;
-        children.push((key, child));
+        children.push((ChildKey::new(child.sequence.to_string())?, child));
     }
-    ctx.emit_children(children)
-        .await
-        .map_err(AppErr::internal)?;
-    ctx.seal().await.map_err(AppErr::internal)
+    ctx.emit_children(children).await?;
+    Ok(ctx.seal().await?)
 }
 
 /// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。

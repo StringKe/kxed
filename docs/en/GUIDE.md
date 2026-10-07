@@ -32,7 +32,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
+kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
 
 Do not set `panic = "abort"` in any `[profile.*]`. kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding; under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup.
 
@@ -56,9 +56,9 @@ async fn index() -> &'static str {
 }
 ```
 
-`App::new()` is the composition root. It assembles Presence, Event, Task, Resident, the runtime view, Mailbox and Transport automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path. `App::new().version(env!("CARGO_PKG_VERSION"))` writes the application version into the readiness log `kxed ready` and the metric `kxed_build_info{app_version}`, so a rolling release can confirm which version each replica runs.
+`App::new()` is the composition root. It assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path. `App::new().version(env!("CARGO_PKG_VERSION"))` writes the application version into the readiness log `kxed ready` and the metric `kxed_build_info{app_version}`, so a rolling release can confirm which version each replica runs.
 
-`run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
+`run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up; the count is exported as `kxed_log_dropped_lines_total` on `/metrics`. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
 
 With zero configuration HTTP listens on `127.0.0.1:8080`, and the internal Fabric listens on kernel-assigned ephemeral ports on the loopback address, so it holds no fixed port and several kxed applications can run on one host at the same time; only when `fabric.seeds` is configured for a cluster does Fabric default to `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them; this guide does not use them. Changing ports is covered in section 7.
 
@@ -92,7 +92,40 @@ ready
 
 ## 2. HTTP routes
 
-The HTTP surface is plain axum: `Router::route` takes axum's `MethodRouter`, handlers use axum extractors and return anything that implements `IntoResponse`. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code.
+Handlers and extractors are axum's: handlers use axum extractors and return anything that implements `IntoResponse`. The route table is `kxed::Router`, not `axum::Router`: `App::routes` hands it to the closure as `&mut`, and its methods return `&mut Router`, so calls chain, but you cannot write `Router::new().route(..)` and pass the router by value. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code.
+
+| Task | How to write it on `kxed::Router` |
+|---|---|
+| Register a route | `route(path, get(h))`, or the shorthands `get(path, h)` and `post(path, h)`; `route` takes axum's `MethodRouter` |
+| WebSocket | `ws(path, handler)`, the same as `App::ws` |
+| tower or axum middleware | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::AxumRouter` (that is, `axum::Router`), on which axum's `layer`, `route_layer` and `fallback` are called |
+| Mount a group of sub-routes | `nest_axum(prefix, axum_router)` |
+| Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
+| Response for unmatched paths | `fallback(handler)` |
+
+axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. The facade re-exports `kxed::tower_http` with the `trace`, `timeout` and `limit` layers by default; compression and static files are behind the `compression` and `static-files` features. The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
+
+```rust
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        kxed::axum::http::header::CACHE_CONTROL,
+        kxed::axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .nest_axum("/admin", kxed::AxumRouter::new().route("/stats", get(stats)))
+        .map_axum(|routes| routes.layer(from_fn(no_store)));
+});
+```
 
 `AppCtx` is a `FromRequestParts` extractor and can appear anywhere in the parameter list; only `Json`, which consumes the body, must come last.
 
@@ -316,7 +349,7 @@ A non-upgrade GET on the same path returns `426 Upgrade Required`. Without `serv
 | `close()` | Requests that the connection close |
 | `WsExt::send::<E: Event>(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
-| `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` from section 4 directly |
+| `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` directly; every entry point is in section 9, [Cross-capability calls at a glance](#cross-capability-calls-at-a-glance) |
 | `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
 
 The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`:
@@ -672,7 +705,7 @@ Cron is the fourth Task trigger, not a separate mechanism: every due occurrence 
 
 `CronSchedule::parse` accepts 5, 6 or 7 fields. Five fields are `minute hour day month weekday`; six fields add seconds at the front; seven fields add the year at the end. `"0/5 * * * * *"` runs every 5 seconds.
 
-Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields use the native numbering of the `cron` crate: 1 is Sunday and 7 is Saturday, and both restrictions combine with "and". Names such as `MON-FRI` mean the same in all three forms.
+Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. To schedule in local time, prefix a zone: `"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` is 9:00 Shanghai time on weekdays, and `"CRON_TZ=America/New_York 0 9 * * *"` stays at 9:00 New York time across daylight saving changes. A local time skipped when clocks spring forward does not fire that day, and a local time repeated when clocks fall back fires once; keep plans that must run daily out of 01:00-03:00 local time. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields use the native numbering of the `cron` crate: 1 is Sunday and 7 is Saturday, and both restrictions combine with "and". Names such as `MON-FRI` mean the same in all three forms.
 
 `App::cron(task, schedule, options)` registers a schedule at assembly time. It is scheduled after every plugin is ready and before startup completes; on failure startup rolls back and `run()` returns an error naming the Task identity.
 
@@ -1218,9 +1251,9 @@ The default environment is `local`; `KXED_ENV` selects the environment directory
 
 The file path is the namespace: `config/server.toml` is `server`, and `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. Lists are comma-separated text in environment variables, for example `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`; lists of objects use zero-based indexes, for example `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`.
 
-Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The application's own namespace counts as claimed only once it has been read before `App::start`; this guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
+Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. A namespace counts as claimed only if the configuration handed to `App` has read it by the time plugin startup completes: this guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin reads in `build` or `start` counts as well. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same exposure rule as startup (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and the unclaimed-namespace rule under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; the `App` in that branch must carry the same `SecurityPlugin` and bind overrides as the real `App`, or the exposure rule judges a different application than startup does. Register the application's own configuration sections with `kxed::config_section!` so the check validates and claims them. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors, route conflicts, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin`, `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; the `App` in that branch must carry the same plugins, routes, named listeners and bind overrides as the real `App`, or the check judges a different application than startup does. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
 
 The configuration this project uses:
 
@@ -1437,7 +1470,7 @@ Some computations need a result on the spot but should not occupy the accepting 
 | Notify without waiting for a result | Event (published in section 3, subscribed in section 6 [Event subscriptions](#event-subscriptions)) |
 | Modify the state of one entity in only one process | Resident (section 6) |
 
-`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected), and the call has the same signature as the declaration: `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`. A missing first parameter, one passed by value, a `&mut`, or one whose last segment is not `AppCtx` fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
+`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected), and the call has the same signature as the declaration: `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`. A missing first parameter fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`; a first parameter passed by value, a `&mut`, a type alias, or one whose last segment is not `AppCtx` fails with ``#[dispatch] first parameter must be `&AppCtx`, found `<actual type>` ``. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
 
 The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure` (together with the `Debug`, `Display` and `std::error::Error` it requires). Errors have two sources:
 
@@ -1596,7 +1629,7 @@ With two processes started as in section 8, a review sent to 8080 may run on pro
 
 ### Cross-capability calls at a glance
 
-Every outbound call starts from a context; `AppCtx` and every context listed in section 4 can call these directly. The prelude anonymously imports the extension traits in the table below and the failure classification trait `CallFailure`; the classification enum and the resend tool are at the root paths `kxed::FailureClass` and `kxed::CallRetry`:
+Every outbound call starts from a context; `AppCtx` and the other contexts in the context table of [SPEC section 5.1](../SPEC.md#51-http), such as `Ws`, `Tcp` and `Udp`, can call these directly. The outcomes in the tables below that appear only with several processes, or become common there, are collected in the [scaling guide](../SCALING.md#跨进程才出现的结局). The prelude anonymously imports the extension traits in the table below and the failure classification trait `CallFailure`; the classification enum and the resend tool are at the root paths `kxed::FailureClass` and `kxed::CallRetry`:
 
 | Entry | Methods | Error types |
 |---|---|---|
@@ -1607,6 +1640,7 @@ Every outbound call starts from a context; `AppCtx` and every context listed in 
 | `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `Reject` |
 | `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
+| `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
 
 `CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true. Conversion to `AppErr` derives the status code from the class:
 
@@ -1628,7 +1662,7 @@ The codes of `ResidentCallError::Business` and `Activate` are `resident_business
 
 This section stores chat messages in a SQLite archive table and searches them by keyword and room. The engine is the default `database`: it queries the business table directly, writes are searchable immediately, and on SQLite it does case-insensitive substring matching.
 
-Add the SeaORM SQLite driver and Search features to `Cargo.toml`. Its full content is:
+Add the SeaORM SQLite driver, the SeaORM migration framework and the Search features to `Cargo.toml`. Its full content is:
 
 ```toml
 [package]
@@ -1638,7 +1672,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search"] }
 ```
 
 `SeaOrmPlugin` connects to the business database at `database.url`.
@@ -1660,11 +1694,12 @@ enabled = true
 
 Add `chat.sqlite` and its `-wal` and `-shm` files to `.gitignore` as well.
 
-The archive module has four parts:
+The archive module has five parts:
 
 - `entity` is the SeaORM entity `messages`.
 - `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
-- `ArchivePlugin` depends on `SearchPlugin`, creates the table at startup and calls `prepare` to create the index. A failure to create the table fails startup.
+- `Migrator` is the migration list of the SeaORM migration framework. Every migration has a unique name, executed migrations are recorded in the `seaql_migrations` table and are not repeated on restart; later schema changes append a new migration instead of editing a released one.
+- `ArchivePlugin` depends on `SearchPlugin`, runs the migrations at startup in a `SqliteTransactionMode::Immediate` transaction and then calls `prepare` to create the index. When the processes of section 8 start at the same time, the first one holds the write lock and completes the migration, and the others queue and then see it recorded. A failed migration fails startup. Serializing migrations on PostgreSQL and MySQL is described in [Tables and migrations of the Fly guide](../FLY-GUIDE.md#表与迁移).
 - `archive` inserts a message and calls `record` to write the outbox in one transaction; `find` builds a `SearchRequest` and reads the rows back.
 
 Create `src/archive.rs`:
@@ -1675,10 +1710,13 @@ use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginR
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchError, SearchPlugin, SearchRequest, Searchable, Total,
 };
-use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr, EntityTrait,
-    Select, TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
+    SqliteTransactionMode, TransactionOptions, TransactionTrait,
+};
+use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
+use kxed::plugins::seaorm::sea_orm_migration::{
+    MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -1742,8 +1780,8 @@ impl Plugin for ArchivePlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        create_table(&*db).await.map_err(|error| {
-            PluginError::message(format!("messages table setup failed: {error}"))
+        migrate(&db).await.map_err(|error| {
+            PluginError::message(format!("messages migration failed: {error}"))
         })?;
         let search = ctx.require_state::<Search>()?;
         search.prepare::<Message>().await.map_err(|error| {
@@ -1752,22 +1790,40 @@ impl Plugin for ArchivePlugin {
     }
 }
 
-async fn create_table(db: &impl ConnectionTrait) -> Result<(), DbErr> {
-    let statement = Table::create()
-        .table("messages")
-        .if_not_exists()
-        .col(
-            ColumnDef::new("id")
-                .big_integer()
-                .not_null()
-                .auto_increment()
-                .primary_key(),
-        )
-        .col(ColumnDef::new("room").string_len(64).not_null())
-        .col(ColumnDef::new("author").string_len(64).not_null())
-        .col(ColumnDef::new("text").text().not_null())
-        .to_owned();
-    db.execute(&statement).await.map(|_| ())
+/// 迁移记录是先读后写，延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
+async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let schema = db.begin_with_options(immediate).await?;
+    Migrator::up(&schema, None).await?;
+    schema.commit().await
+}
+
+pub(crate) struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateMessages)]
+    }
+}
+
+struct CreateMessages;
+
+impl MigrationName for CreateMessages {
+    fn name(&self) -> &str {
+        "m20261007_000001_create_messages"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateMessages {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(Message)).await
+    }
 }
 
 #[derive(Deserialize)]
@@ -1991,7 +2047,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "search", "auth"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth"] }
 ```
 
 `auth.default_policy` defaults to `required`: every path not listed in `auth.anonymous_paths` needs an identity. The earlier routes of this guide should stay public, so switch the default to anonymous and list only paths starting with `/me` as requiring login.
@@ -2220,6 +2276,7 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | Understand what the framework provides, where its boundaries are, and how Task and Event lifecycles differ | [`MODEL.md`](MODEL.md) is the mental model, and [`SPEC.md`](../SPEC.md) the product behaviour item by item |
 | Write CRUD and relation pages | [Fly tutorial](../FLY-GUIDE.md) and [Fly contract](../FLY.md) |
 | Use table, field, action and panel components | [SDUI contract](../SDUI.md); custom fields and themes are in the [extension guide](../LIVECELL-COMPONENT.md) |
+| Add audit columns for creation, modification and soft deletion to business tables, with the operator taken from `current_actor()` | [Audit columns](../AUDIT.md) |
 | Put Resident state in SQL and block late writes from a predecessor with fences | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
 | Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../deploy/README.md); images for your own application in its [Packaging your own application](../../deploy/README.md#打包自有应用) section, and "Multiple processes and data" in the English [`README.md`](README.md#multiple-processes-and-data) |
 | Plan capacity and check performance thresholds and current evidence | [`BENCH.md`](../BENCH.md) |

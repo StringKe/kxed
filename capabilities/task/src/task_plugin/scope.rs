@@ -1,7 +1,7 @@
 use super::TaskPlugin;
 use crate::storage::{TaskStoreLocality, TaskStoreScope};
 use kxed_core::plugin::AppState;
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalUse, ProcessTopology};
 
 impl TaskPlugin {
     fn locality(&self) -> TaskStoreLocality {
@@ -20,12 +20,16 @@ impl TaskPlugin {
         }
     }
 
+    pub(super) fn process_local_uses(&self) -> Vec<ProcessLocalUse> {
+        crate::storage::scope::process_local_use(self.locality())
+    }
+
     /// 拒绝放在 build：此时还没有连接存储，不需要回滚。
-    pub(super) fn check_cluster_scope(&self, app_state: &AppState) -> Result<(), String> {
-        match crate::storage::scope::startup_error(self.locality(), &topology(app_state)) {
-            Some(error) => Err(error),
-            None => Ok(()),
-        }
+    pub(super) fn check_cluster_scope(
+        &self,
+        app_state: &AppState,
+    ) -> kxed_core::plugin::PluginResult {
+        topology(app_state).check_process_local(&self.process_local_uses())
     }
 
     pub(super) fn store_scope(&self, app_state: &AppState) -> TaskStoreScope {

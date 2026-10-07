@@ -106,6 +106,41 @@ pub(super) async fn success_keeps_source_count(db: &DatabaseConnection) {
     );
 }
 
+fn v6(subnet: u16, host: u16) -> Option<IpAddr> {
+    Some(IpAddr::from([
+        0x2001_u16, 0xdb8, 0, subnet, host, 0x1234, 0x5678, host,
+    ]))
+}
+
+/// 同一 /64 换后缀仍是同一来源：单个 /64 只能用掉账户额度里（账户, 来源）那 5 次，锁不住账户。
+pub(super) async fn ipv6_prefix(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    for host in 0..MAX_PAIR_FAILURES as u16 {
+        assert_eq!(
+            accounts.login("bob", WRONG, v6(1, host)).await.unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .login("bob", PASSWORD, v6(1, 0xfff))
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+    assert!(authenticated(
+        accounts.login("bob", PASSWORD, v6(2, 1)).await
+    ));
+    let mapped = Some(IpAddr::from([0_u16, 0, 0, 0, 0, 0xffff, 0xc000, 0x0201]));
+    for _ in 0..MAX_PAIR_FAILURES {
+        let _ = accounts.login("alice", WRONG, source(1)).await;
+    }
+    assert_eq!(
+        accounts.login("alice", PASSWORD, mapped).await.unwrap_err(),
+        AccountError::RateLimited
+    );
+}
+
 pub(super) async fn unknown_source(db: &DatabaseConnection) {
     let accounts = fixture(db).await.accounts;
     for _ in 0..MAX_PAIR_FAILURES {

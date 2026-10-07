@@ -45,6 +45,7 @@ pub struct TotpEnrollment {
     pub recovery_codes: Vec<String>,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountError {
     InvalidCredentials,

@@ -84,6 +84,7 @@ impl Failure {
             AccountError::Conflict => StatusCode::CONFLICT,
             AccountError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             AccountError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }

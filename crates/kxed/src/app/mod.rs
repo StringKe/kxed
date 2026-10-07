@@ -1,6 +1,8 @@
 mod addr_file;
 mod builder;
 mod config_check;
+#[cfg(test)]
+mod config_check_tests;
 mod config_report;
 mod listeners;
 mod log_setup;

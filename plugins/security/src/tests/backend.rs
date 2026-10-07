@@ -39,6 +39,30 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
     }
 }
 
+/// 预检与 start 同一判据：没有共享计数时报 rate_limit 面，`redis` 缺连接池时直接报错。
+#[test]
+fn the_reported_surface_follows_the_rate_limit_backend() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let probe = |backend: &str| {
+        let config = ConfigLoader::testing()
+            .with_override("security.rate_limit.backend", backend)
+            .unwrap()
+            .load()
+            .unwrap();
+        ProcessLocalProbe::new(config, Vec::new())
+    };
+    for backend in ["auto", "memory"] {
+        let uses = SecurityPlugin::new()
+            .process_local_surfaces(&probe(backend))
+            .unwrap();
+        assert_eq!(uses.len(), 1, "{backend}");
+        assert_eq!(uses[0].surface, ProcessLocalSurface::RateLimit);
+    }
+    assert!(SecurityPlugin::new()
+        .process_local_surfaces(&probe("redis"))
+        .is_err());
+}
+
 #[tokio::test]
 async fn auto_without_a_redis_plugin_counts_per_process() {
     let topology = ProcessTopology::single_process();

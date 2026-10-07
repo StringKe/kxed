@@ -146,5 +146,6 @@ fn failure(error: CsrfError) -> Failure {
     Failure(match error {
         CsrfError::Rejected => AccountError::Denied,
         CsrfError::Unavailable => AccountError::Unavailable,
+        _ => AccountError::Denied,
     })
 }

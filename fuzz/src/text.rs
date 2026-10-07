@@ -131,6 +131,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "0123456789abcdef0123456789abcdef:1700000000000:2",
         "*/5 * * * *",
         "0 0 9 * * MON-FRI *",
+        "CRON_TZ=America/New_York 0 30 2 * * SUN",
         "42",
         "67e55044-10b1-426f-9247-bb680e5fe0c8",
     ] {

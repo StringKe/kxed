@@ -105,7 +105,6 @@ mod static_files_mounts;
 // livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，
 // 声明一次避免重复编译。
 #[allow(dead_code)]
-#[path = "support/livecell.rs"]
 mod support;
 mod task_health_boundary;
 mod task_plugin;

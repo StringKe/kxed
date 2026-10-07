@@ -8,7 +8,7 @@ kxed 是 Rust backend 框架。开发者在一份代码里编写 HTTP、WebSocke
 
 同构指运行时和编程模型同构。不存在 standalone 与 cluster 两套业务写法，也不存在按进程职责分叉的业务源代码。
 
-同一 binary 里还可以选入浏览器 UI 栈与官方集成，它们与上述能力共用同一套进程模型：Livecell 由服务端 Rust 组件渲染并接收浏览器事件，SDUI 是建在它上面的通用组件库，Fly 是建在 SDUI 上的后台应用层；官方 plugin 提供 security、session、auth、authz、cache、redis、seaorm 与 search（检索与分析）。它们都是 optional feature，不选入时不进入默认 assembly。
+同一 binary 里还可以选入浏览器 UI 栈与官方集成，它们与上述能力共用同一套进程模型：Livecell 由服务端 Rust 组件渲染并接收浏览器事件，SDUI 是建在它上面的通用组件库，Fly 是建在 SDUI 上的后台应用层；官方 plugin 提供 security、session、auth、authz、cache、redis、seaorm、search（检索与分析）、object-store（S3 兼容对象存储）与 templates（服务端模板）。它们都是 optional feature，不选入时不进入默认 assembly。
 
 kxed 不是以下产品：
 
@@ -37,15 +37,21 @@ kxed 不是以下产品：
 | 共享 cache | `CachePlugin::new()` 按 `cache.backend` 选择后端：`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 Moka（第 3.2 节） | 多进程部署注册 `RedisPlugin` 并设 `redis.url`，Cache 后端对照见 [扩容指南](SCALING.md) |
 | 业务表迁移 | 可选 feature 再导出：facade feature `seaorm-migration` 提供 `kxed::plugins::seaorm::sea_orm_migration` | 启动时在事务里执行 `Migrator::up`，多进程串行化方式见 [Fly 教程](FLY-GUIDE.md#7-登录账户与租户) |
 | 服务端模板 | 可选 feature 内置：facade feature `templates`，`kxed::plugins::templates`（MiniJinja 2.24） | `TemplatesPlugin` 从 `templates.dir` 加载模板，handler 经 `AppCtxTemplates::render_template` 渲染；编译期模板（askama）不需要框架集成，见 [templates README](../plugins/templates/README.md) |
-| i18n | 内置：Livecell 按 cookie、Viewer 偏好与 `Accept-Language` 协商 locale，SDUI 与 Fly 内置文案有 `en` 与 `zh-CN` 两份目录 | 应用文案写 FTL 目录交给 `LivecellPlugin::catalog`。剩余限制：不经 Fly 的 SDUI 事件期校验文案默认 `en`（`EventContext` 没有 locale），`NotificationTheme` 的关闭按钮文案不随 locale 变化，见 [`SDUI.md`](SDUI.md) |
+| i18n | Livecell 页面内置：按 cookie、Viewer 偏好与 `Accept-Language` 协商 locale，SDUI 与 Fly 内置文案有 `en` 与 `zh-CN` 两份目录。普通 HTTP 与 JSON handler 由应用接入：框架没有 locale extractor 与文案目录 | Livecell 应用文案写 FTL 目录交给 `LivecellPlugin::catalog`；剩余限制：不经 Fly 的 SDUI 事件期校验文案默认 `en`（`EventContext` 没有 locale），`NotificationTheme` 的关闭按钮文案不随 locale 变化，见 [`SDUI.md`](SDUI.md)。HTTP handler 写一个自有 extractor：先读应用自己的 locale cookie，没有时按 `Accept-Language` 的 q 值从支持列表里选，最后回落默认语言，文案用 fluent 等库加载。错误响应按顶层 `error` code（`validation_failed`、`invalid_json` 等稳定机器码）在客户端或 handler 里映射成本地化文案，不按 message 原文翻译；`Valid<..>` 的 `fields` 里是 garde 的英文 message，没有字段级 code，需要本地化字段错误的路由不用 `Valid<..>`，解析后由应用按字段校验，用 `AppErr::with_field_error` 写本地化文案，code 仍用 `validation_failed` |
 | 对象存储 | 可选 feature 内置：facade feature `object-store` 提供 `ObjectStorePlugin`，按 `object_store.s3.*` 连接 S3 兼容存储，handler 经 `AppCtxObjectStore::object_stores()` 读写（第 3.2 节）；`livecell-object-store` 让 Livecell 上传复用同一连接 | 注册 `ObjectStorePlugin::new()`；Livecell 上传再加 `LivecellPlugin::object_store_uploads()`，见 [`LIVECELL.md`](LIVECELL.md) |
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
 | Task 与业务事务同提交 | SQL 存储下提供：`TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节） | 见第 7.11 节 |
+| Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
 | Event 至少一次送达 | 内置：`#[on(E, durable)]` 订阅者经 `emit_durable` 或 `emit_durable_in` 执行，每个订阅者一条持久 Task，handler 返回 `Err` 时退避重试（第 7.9 节） | 需要与业务写入同提交时用 `emit_durable_in(&txn, event)`，只支持 SQL Task 存储 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
-| CSRF | `SecurityPlugin` 提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；不提供 CSRF token 生命周期 | 需要 token 的表单由应用或独立 Plugin 实现，见第 3.2 节 |
+| CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
+| 会话与认证 | 可选 feature 内置：`session`（cookie session，进程内、Redis 或 SQL store）、`auth`（服务端可撤销 token 与 session、可选 JWT、Argon2 密码校验）、`auth-session` 把认证记录绑到 cookie session | 注册 `SessionPlugin` 与 `AuthPlugin`，路径规则与撤销合同见 [认证合同](AUTH.md)；用户名加密码加可选 TOTP 的账户页由 Fly 提供，见下文邮件与 OIDC 行 |
+| 授权 | 可选 feature 内置：`authz` 提供 `AuthorizationPlugin`，按 guard 索引的 domain RBAC、deny override 与 default deny（第 3.2 节） | 注册 `AuthorizationPlugin` 并加载策略；对象级权限（这条记录是否属于当前用户）仍由 handler 或 service 判断 |
+| 限流 | 可选 feature 内置：`security` 的全局加按路径前缀分档限流，`SecurityPlugin::rate_limit_key` 自定义 key，`security.rate_limit.backend` 选 `auto`、`memory` 或 `redis`（`security-redis`） | 多进程部署用 Redis 后端或在 `fabric.allow_process_local` 列出 `rate_limit`，见 [`SECURITY.md`](../SECURITY.md) |
+| 检索与分析 | 可选 feature 内置：`search` 提供 `SearchPlugin`，数据库检索与回表、分组聚合、只读原生 SQL；外部引擎 feature `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，业务表到引擎的同步见 [Search README](../plugins/search/README.md) |
+| 多租户与后台 | 可选 feature 内置：`livecell-fly` 的 Panel、Resource、CRUD 与账户页，`tenant_parameter` 把路径里的租户与可信 `Viewer::tenant()` 比较 | 租户数据隔离不由框架做：service 在每条查询、总数与写入里带租户条件，见 [Fly 合同](FLY.md) 与 [Fly 教程](FLY-GUIDE.md) |
 | 邮件与 OIDC 登录 | 不做。认证范围是用户名加密码加可选 TOTP：不发邮件，没有密码重置、邮箱验证、更换邮箱与邮件 MFA；不支持 OIDC 的 redirect、callback、PKCE、state 与 JWKS discovery | 由独立 Plugin 在固定 request pipeline 中实现 |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
@@ -162,7 +168,7 @@ async fn main() -> kxed::Result<()> {
 
 单值 setter（`metrics_text`/`metrics_renderer`、`runtime_config`、`task_store`、`version`、`http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）每个 App 只能调用一次，重复调用时 `start` 返回 `App::<method> was called more than once; each App takes a single <method>`；`metrics_text` 与 `metrics_renderer` 共用一个槽位，方法名显示为 `metrics_text/metrics_renderer`。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。`tcp` 与 `udp` 的名字只能用 `[a-z0-9_]`，长度 1..=64；同名注册两次在绑定任何端口之前失败，错误给出两处调用位置。
 
-`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它。
+`KXED_CONFIG_CHECK=1` 时 `run`、`run_blocking` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出：通过退出 0，否则退出 78（`EX_CONFIG`）。`kxed::config_check_requested()` 返回本进程是否处于预检模式，供在 `run()` 之前连库、迁移的应用跳过这些步骤；应用自己的 section 用 `kxed::config_section!` 登记后，预检会校验并认领它；plugin 的 section 用 `plugins = [..]` 登记 owner，预检与 start 只认领 owner 已注册的，规则见 [配置参考](CONFIGURATION.md)。
 
 类型声明只用宏，进程接线只用 builder：
 
@@ -258,7 +264,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | Facade feature | Plugin | Config namespace | 当前能力 |
 |---|---|---|---|
 | `security`、`security-redis` | `SecurityPlugin::new()` | `security` | tower-http body limit、CORS、WebSocket Origin 校验、无状态 CSRF、安全 header（CSP 与 Referrer-Policy 只在响应没有时补上）、敏感 header 标记和有界 rate limit（全局一档加按路径前缀分档）；限流计数后端由 `security.rate_limit.backend` 选择；限流 key 缺省是来源 IP，`SecurityPlugin::new().rate_limit_key(f)` 的闭包返回 `Some(key)` 时按应用给出的 key 计数，返回 `None` 时回落来源 IP；可信转发 header 合计最多 2048 bytes |
-| `session`、`session-redis`、`session-sqlite/postgres/mysql` | `SessionPlugin::new()`、`SessionPlugin::sql(store)`、`SessionPlugin::with_backend(..)` | `session` | Tower Sessions 的 expiry、cookie flags 与 signed/private protection。`new()` 按 `session.backend` 选择：`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 `MokaStore`；`sql(store)` 用 `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表，由 `SqlSessionStore::migrate` 建表，共享数据库为 `Shared`、内存 SQLite 为 `ProcessLocal`；`sql` 与 `with_backend` 要求 `session.backend` 保持 `auto` |
+| `session`、`session-redis`、`session-sqlite/postgres/mysql` | `SessionPlugin::new()`、`SessionPlugin::sql(store)`、`SessionPlugin::with_backend(..)` | `session` | Tower Sessions 的 expiry、cookie flags 与 signed/private protection。`new()` 按 `session.backend` 选择：`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 `MokaStore`；`sql(store)` 用 `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表，由 `SqlSessionStore::migrate` 建表，共享数据库为 `Shared`、内存 SQLite 为 `ProcessLocal`；`sql` 与 `with_backend` 要求 `session.backend` 保持 `auto`；同步器令牌 CSRF：`CsrfToken`、`RequireCsrfHeader`、`csrf_token`、`verify_csrf`，失败 403、code `csrf_token` |
 | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | `AuthPlugin` | `auth` | 服务端可撤销 token 与 session、可选 JWT、`RequestContext` identity、有界 Argon2；存储与撤销见 [认证合同](AUTH.md) |
 | `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，按 guard 索引的 domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |
 | `cache`、`cache-redis` | `CachePlugin::new()` | `cache` | 发布 `Cache` 句柄，方法返回 `Result<_, CacheError>`，key 上限 1024 字节。后端由 `cache.backend`（`auto`、`memory`、`redis`）选择：Moka 后端按 byte 与 entry 两维有界，TTL/TTI 与 shutdown cleanup；Redis 后端经 `RedisPlugin` 连接池全集群共享，要求 `time_to_live` 或 `time_to_idle` 至少一项，超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效。后端对照见 [扩容指南](SCALING.md#cache-后端对照) |
@@ -291,6 +297,8 @@ Security 的请求级合同如下，键名、默认值与 layer 顺序见 [`plug
 
 进程内实现的承认只有一个键 `fabric.allow_process_local`（`KXED__FABRIC__ALLOW_PROCESS_LOCAL`），取值是名字列表或逗号文本，合法名字为下表的 `session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth`，未知名字启动失败并在报错里列出全部合法名。
 
+下表「启动时已在集群中」一列由同一个判定产生：plugin 实现 `Plugin::process_local_surfaces`，按配置与注册清单（`ProcessLocalProbe`）报出会选用的进程内实现，build 或 start 把结果交给 `ProcessTopology::check_process_local`；`KXED_CONFIG_CHECK=1` 预检对本 App 注册的 plugin 调用同一组函数，带 `fabric.seeds` 时得出与 start 相同的错误。`auto` 后端的选择也由这份结果驱动：判定选 Redis 时 start 取 `RedisPool`，不再看运行期有没有连接池。
+
 | 存储 | 启动时已在集群中 | 运行期才进入集群 | 承认名 |
 |---|---|---|---|
 | Cache 的进程内后端 | plugin start 失败 | warn 一次，`is_degraded()` 为真，`kxed_cache_degraded` 置 1 | `cache` |
@@ -305,7 +313,7 @@ Task 存储的 `Memory`（显式内存模式）经 Fabric 路由与 owner 查询
 
 分裂有两条出路，后果不同。换成全集群可读的 store（注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis、共享数据库的 `SqlSessionStore`、自带共享后端的 `with_backend`、共享的 Task 数据源）之后语义在任意进程上一致，代价是每次读写都变成一次外部调用。在 `fabric.allow_process_local` 里列名只表示显式承认这是有意为之：集群中启动不再失败，运行期进入集群也不写 warn、不置 gauge（限流 gauge 除外），行为不变。cache 的命中率仍按进程数摊薄且一个进程上的失效到不了其他进程，session 仍会在请求落到另一个进程时返回空会话、并在进程重启时丢光该进程持有的全部会话，限流上限仍是配置值乘以进程数。
 
-框架提供上表的无状态 CSRF 判定，不提供 CSRF token lifecycle 或 OIDC redirect/callback/PKCE/state/JWKS discovery，文档和 API 也不宣称这些能力。Livecell 协议与 Fly 账户表单另有自己的 token 校验。需要 token 型 CSRF 或 OIDC 时由独立 Plugin 在固定 request pipeline 中完整实现。
+CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安全方法；SessionPlugin 的同步器令牌由路由按需用 extractor 或 `verify_csrf` 校验，token 存在 session 里，登录轮换 session 时作废，用法见 [Session README](../plugins/session/README.md#csrf-token)。Livecell 协议与 Fly 账户表单另有自己的 token 校验。框架不提供 OIDC redirect/callback/PKCE/state/JWKS discovery，需要时由独立 Plugin 在固定 request pipeline 中完整实现。
 
 `testing` feature 从 facade 公开 `kxed::testing::PluginHarness`。测试可以注入 typed config、initial typed state、plugin registry 与 shutdown timeout，启动真实 `build/start/ready`，并与 facade 一样在 `start` 与 `ready` 之间 seal WebSocket 路由表，读取 state、health 和 status，通过 harness 取得完成 pipeline 的 HTTP/WebSocket Router，再走完整 drain/shutdown。测试必须验证公开行为、生命周期和错误结果，不以读取源代码文本或注释作为产品正确性证据。
 
@@ -371,7 +379,17 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 | 设置了 `with_retry_after` | 同上 | `Retry-After` 取设置值，按秒向上取整、最小 1，任何状态码都输出 |
 | 没有设置 `with_retry_after` 且状态为 503 | 同上 | `Retry-After: 1` |
 
-code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人读。框架产生的错误一律带 code，业务 `AppErr` 不带 code 或自带 code，调用方据此区分两者。facade feature `validate` 的 `kxed::extract::Valid<Json<T>>`、`Valid<Form<T>>` 与 `Valid<Query<T>>` 先按原 extractor 解析，再用 `kxed::garde` 校验 `T`：解析失败沿用 axum 的状态码，校验失败返回 422，code 为 `validation_failed`，每条规则失败写进 `fields`。
+code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人读。框架产生的错误一律带 code，业务 `AppErr` 不带 code 或自带 code，调用方据此区分两者。facade feature `validate` 的 `kxed::extract::Valid<Json<T>>`、`Valid<Form<T>>` 与 `Valid<Query<T>>` 先按原 extractor 解析，再用 `kxed::garde` 校验 `T`，失败一律返回带 code 的 JSON 响应：
+
+| 情形 | HTTP 状态 | code |
+|---|---|---|
+| `Valid<Json<T>>` 缺 `Content-Type: application/json`，或 `Valid<Form<T>>` 的 POST 请求缺 `Content-Type: application/x-www-form-urlencoded` | 415 | `unsupported_media_type` |
+| JSON 语法错误或与 `T` 的字段不符 | 400 | `invalid_json` |
+| 表单无法反序列化为 `T` | 400 | `invalid_form` |
+| 查询串无法反序列化为 `T` | 400 | `invalid_query` |
+| 读请求体失败：超过请求体上限 | 413 | `invalid_body` |
+| 读请求体的其他失败 | 400 | `invalid_body` |
+| 解析成功但 `garde` 规则不通过，每条失败写进 `fields` | 422 | `validation_failed` |
 
 `AppErr::from(Reject)` 的映射为：
 
@@ -406,7 +424,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 
 业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传，不改写：Resident 的业务错误、Task 的业务错误与 dispatch 函数返回的业务 `E` 都如此。handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，要自己改成非 503，否则调用方会按「确定未执行」重发。`AppErr` 自身也实现 `CallFailure`，按状态码分类：503 为 `NotExecuted`，502 与 504 为 `Indeterminate`，其余为 `Settled`；没有设 code 或从 wire 解码得到的 `AppErr`，`CallFailure::code()` 返回 `app_error`。这个分类有损：500 区分不出 `resident_panic`、`dispatch_panic` 这类 `Indeterminate` 来源，一律按不重发的 `Settled` 处理。
 
-`emit_durable` 的错误 `EmitDurableError` 实现 `CallFailure`：`Encode` 与 `Submit` 沿用内层 `Reject` 与 `TaskSubmitError` 的 code 和分类；`DurableStorageRequired` 与 `TransactionUnsupported` 是 `Settled`，转为 500，code 分别为 `event_durable_storage_required` 与 `event_transaction_unsupported`。
+`emit_durable` 的错误 `EmitDurableError` 实现 `CallFailure`：`Encode` 与 `Submit` 沿用内层 `Reject` 与 `TaskSubmitError` 的 code 和分类；`DurableStorageRequired` 与 `TransactionUnsupported` 是 `Settled`，转为 500，code 分别为 `event_durable_storage_required` 与 `event_transaction_unsupported`。`PartiallyAdmitted { admitted, error }` 表示 `emit_durable` 中前面的订阅者已接纳、后面的订阅者接纳失败。它的分类是 `Indeterminate`，转为 504，code 为 `event_partially_admitted`，detail 的 `admitted` 是逗号分隔的已接纳 handler 名；原样重发会让已接纳的订阅者再执行一次。
 
 HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续服务；handler 返回的流式响应体在响应头发出之后 panic 时，body 以错误结束并断开该连接。两者都增加 `kxed_handler_panic_total` 并写一条带 panic 源码位置的 `protocol="http"` error 日志，panic payload 不写 stderr（见第 14 节的错误分级表）。
 
@@ -422,7 +440,7 @@ HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，�
 
 request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（三个 semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成，body drop 同步归还 permit。
 
-配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有 `server.management.bind` 时启动失败，这一条没有承认键。错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有 `server.management.bind` 时启动失败，这一条没有承认键；注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时启动失败，要显式写 `peer` 或 `forwarded_headers`。错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
 
 shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。
 
@@ -641,7 +659,7 @@ Task 是唯一后台任务 capability。它与 result dispatch 和 Event 具有�
 ```rust
 pub enum TaskMode { Normal, Map, MapReduce }
 pub enum InstanceTrigger { Now, At(SystemTime), After(Duration) }
-pub struct CronSchedule { /* validated UTC expression */ }
+pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */ }
 ```
 
 `#[task]` 的参数都可以省略：没有 `child` 为 normal，只有 `child` 为 map，`child` 与 `output` 都有为 map_reduce；`error` 缺省 `AppErr`，normal 的 `output` 缺省 `()`，`max_input` 与 `max_result` 缺省 `kxed::limits::DEFAULT_TASK_INPUT_BYTES` 与 `DEFAULT_TASK_RESULT_BYTES`（都是 16 KiB）。Task handler 的上下文按引用传入：`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<C>)`、`MapReduceTask::reduce(self, &ReduceCtx<..>)`，都是 `async fn`。`aliases = ["old::Name"]` 让新声明领取旧 identity 的未结束记录，别名必须与新声明同 `version`；两个声明认领同一个别名，或别名等于自己的 identity，都在启动前以 `DuplicateIdentity` 报错。`TaskPlugin` 启动时普查一次存储（`TaskStore::identity_census()`），没有声明或别名认领的未结束记录按（键, identity, version）逐组写 warn，条数写入 `kxed_task_unregistered_identity_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。省略与显式写出缺省值的形状指纹相同。三个声明参数调整调度，都不进入 wire 形状指纹：
@@ -789,7 +807,7 @@ handler 对外部系统的副作用仍要幂等，`submit_in` 只保证「接纳
 
 持久 Now 保存为可领取记录，At 和 After 保存绝对到期时间，到期后由合格执行者领取。过去或等于当前时刻的 At 等价于 Now，`After(Duration::ZERO)` 在 encode 和 TaskId 分配前拒绝，超过 horizon 或声明字节上限也拒绝。数据库排队总量受数据源配额约束。显式内存模式使用 scheduled/ready item 与 byte 配额，到期时转移原 `Bytes` 及 ownership，不重新编码。
 
-`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化。TZ prefix、命名 timezone 和 local-time 解释均拒绝。
+`CronSchedule::parse` 接受 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化。默认按 UTC 解释；首个 token 写 `CRON_TZ=<IANA 名>` 时按该时区的本地墙钟解释，名称不区分大小写并规范化为 tzdb 规范名，`CronSchedule::time_zone()` 返回它；未知名称与 `TZ=` 写法拒绝。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只在较早的一次触发。occurrence 按 UTC 毫秒存储与派生 id。
 
 5 field 按标准 crontab 解释 day-of-week：数字取 0-7，0 与 7 都是 Sunday，1 是 Monday，列表、区间和步长按这套编号展开后换算为引擎编号，`SUN`-`SAT` 名称不变。crontab 在 day-of-month 与 day-of-week 都受限时取 OR，引擎取 AND，所以两个字段都不以 `*` 或 `?` 开头的 5 field expression 以 `CronSyntax` 拒绝；需要 OR 时拆成两个计划。6 与 7 field 使用 `cron` crate 原生语义：day-of-week 取 1-7，1 是 Sunday，7 是 Saturday，名称 `SUN`-`SAT` 同样可用；day-of-month 与 day-of-week 同时受限时取 AND。`normalized()` 返回换算后的 7 field 形式。
 
@@ -899,7 +917,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `identity_census()`（本 namespace 内未结束记录按（键, identity, version）的计数，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
-Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的三个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`：`class()` 对确定没生效、原样重试可能成功的错误返回 `NotExecuted`（含存储 `Overloaded`），对存储确认丢失与控制超时返回 `Indeterminate`，其余为 `Settled`；`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不同时为 true。控制超时 `TaskControlError::Timeout` 可能已生效，不可重试；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor` 可重试。`TaskSubmitError::commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
+Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的三个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`：`class()` 对确定没生效、原样重试可能成功的错误返回 `NotExecuted`（含存储 `Overloaded`），对存储确认丢失与控制超时返回 `Indeterminate`，其余为 `Settled`；`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不同时为 true。控制超时 `TaskControlError::Timeout` 可能已生效，不可重试；`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor` 可重试。`TaskSubmitError::commit_unknown_id()` 给出 TaskId；`TaskStoreError` 另有 `may_have_committed()`。包装变体的 `source()` 返回内层错误。`MapCtx` 的 `MapEmitError` 与 `ChildKey::new` 的 `TaskKeyError` 同样实现 `CallFailure` 与到 `AppErr` 的转换，其中 `MapEmitError::AdmissionTimeout` 为 503，`Closed` 为 `Indeterminate`。这些错误都实现到 `AppErr` 的转换，可重试的一律 503，code 除 `commit_unknown` 外带 `task_` 前缀：
 
 | 结局 | HTTP 状态 | code |
 |---|---|---|
@@ -907,11 +925,13 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
-| 非法 trigger 或分页参数 | 400 | `task_invalid_trigger`、`task_invalid_page` |
-| 幂等冲突、已取消 | 409 | `task_idempotency_conflict`、`task_cancelled` |
+| 非法 trigger 或分页参数 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key` |
+| 幂等冲突、已取消 | 409 | `task_idempotency_conflict`、`task_cancelled`、`task_map_duplicate_key`、`task_map_sealed` |
 | 记录从未存在、已回收或类型不符 | 404 | `task_not_found` |
 | 结果已过保留期，记录仍在宽限期内 | 410 | `task_result_expired` |
 | 存储内部错误 | 500，响应体固定 `internal error`，原文只写日志 | `task_internal` |
+| Map 图已关闭，追加可能已提交（child 按键与序号幂等，map 重放得到同一批记录） | 504 | `task_map_closed` |
+| Map 图容量用尽、root 期限已过 | 500 | `task_map_capacity`、`task_deadline_exceeded` |
 
 `TaskFailure` 是 Task 失败终态里的原因，经 `CallFailure::code()` 给出下面的 code；把 `TaskOutcome::Failed` 转成 HTTP 响应的应用据此分支：
 
@@ -941,7 +961,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。操作者是信封的固定字段，值为空时函数以 `system` 执行。信封解不开、identity 或 version 与本机注册不符时一律在 handler 前拒绝，按 `reason="decode|identity|version"` 计入 `kxed_dispatch_schema_mismatch_total`，调用方得到 503 `dispatch_unavailable`（确定未执行）。参数与应答的 postcard 解码要求恰好用尽输入，尾部多出字节按解码失败处理；信封形状变化须整批替换。
 
-`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），公开签名与声明一致，调用写 `f(&ctx, a, b)`。缺首参、首参按值传递、是 `&mut` 或末段不是 `AppCtx` 时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`。调用方传入的上下文决定选路与 deadline；函数体内的首参是执行进程的上下文，不带调用方身份，本机与远端执行一致，业务状态因此不需要进程级 static。首参不进 wire。函数的错误类型 `E` 需要 `From<DispatchError>`。
+`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），公开签名与声明一致，调用写 `f(&ctx, a, b)`。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。调用方传入的上下文决定选路与 deadline；函数体内的首参是执行进程的上下文，不带调用方身份，本机与远端执行一致，业务状态因此不需要进程级 static。首参不进 wire。函数的错误类型 `E` 需要 `From<DispatchError>`。
 
 `CallRetry::new(attempts).backoff(d).idempotent(b).run(|| call())` 按 `FailureClass` 重发任意 `CallFailure`：`NotExecuted` 总是重发，`Indeterminate` 只在 `idempotent(true)` 时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`；返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与调用次数 `attempts`。构造函数是 `const fn`，可以写成常量。
 
@@ -980,8 +1000,9 @@ once 的跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同；某
 | 显式内存 Task 模式 | `EmitDurableError::DurableStorageRequired` |
 | `emit_durable_in` 遇到 Redis 存储或 `App::task_store` 注入的存储 | `EmitDurableError::TransactionUnsupported`，这类存储不能加入调用方事务 |
 | 事件或记录编码失败、Task 接纳失败 | `EmitDurableError::Encode(Reject)`、`Submit(TaskSubmitError)` |
+| `emit_durable` 已为部分订阅者接纳后，后续订阅者接纳失败 | `EmitDurableError::PartiallyAdmitted { admitted, error }`，`Indeterminate`，504；已接纳的订阅者会执行，原样重发会重复执行它们 |
 
-`EmitDurableError` 实现到 `AppErr` 的转换。durable handler 名（`module_path::fn`）在整个 binary 内必须唯一，启动时校验重名。SQLite 下与 Task 存储共用库的业务事务调用 `emit_durable_in` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
+`EmitDurableError` 实现到 `AppErr` 的转换。`emit_durable_in` 应在事务里调用，传非事务连接时部分订阅者可能已接纳，而错误仍按单条 `Submit` 报告。durable handler 名（`module_path::fn`）在整个 binary 内必须唯一，启动时校验重名。SQLite 下与 Task 存储共用库的业务事务调用 `emit_durable_in` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 identity 分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关 identity。
 
@@ -1254,7 +1275,7 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 
 每个变体都表示该路径的有界发送 queue 没有接纳这一帧、目标 handler 没有执行；broadcast 的 `Busy` 例外，它是部分投递，已接纳的目标不回滚。`is_retryable()` 为真的三个变体与转成 503 的集合一致，原样重发可能成功。`Reject` 是 `#[non_exhaustive]`，实现 `Display`（英文句子，即第 5.1 节表中的 message）与 `std::error::Error`，可以用 `?` 传给 `Box<dyn Error>` 或 anyhow；`code()` 是写进 HTTP 错误响应 `error` 字段的稳定机器码。
 
-框架的公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：core 的 `Reject`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`，Resident、Task 与 Security 的错误见各自章节。
+面向应用的公开错误类型是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂；`TaskOutcome` 的五个终态、Fabric SPI 的 wire 枚举与框架内部合同的错误不加属性。两份清单都只维护在 [`DESIGN.md`](DESIGN.md) 第 3 节。
 
 `AppErr` 跨进程传输（`#[dispatch]` 应答、Resident 业务错误载荷）时编码为 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>, fields Vec<(String, String)>)` 六元组，反序列化拒绝非法 status 与保留 detail 键。这个形状与旧形状不兼容，滚动升级须整批替换。
 
@@ -1349,7 +1370,7 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 `/metrics` 始终输出核心 Prometheus series：
 
 - Runtime：
-  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_dispatch_schema_mismatch_total{reason="decode|identity|version"}`。
+  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_dropped_lines_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|identity|version"}`。
   - 长响应：`kxed_http_sse_dropped_total`（`Sse::from_topic` 缓冲满丢弃的帧）、`kxed_http_grpc_stream_drain_cancel_total`（停机时以 CANCELLED 结束的流式 gRPC）。
   - 连接：`kxed_connections`、`kxed_connections_open`、`kxed_connection_limit`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `busy` 与 `source_busy`）、`kxed_connection_read_timeout_total{protocol="tcp|websocket",reason="first_frame|read_idle"}`、`kxed_listener_error_total{protocol}`。
   - HTTP 请求：`kxed_http_requests_in_flight`、`kxed_http_request_limit`、`kxed_http_request_admission_reject_total{reason}`、`kxed_http_responses_total{class}`、`kxed_http_handler_timeout_total`、`kxed_http_requests_abandoned_total{reason}`。

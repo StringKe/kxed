@@ -1,6 +1,7 @@
 use super::context::{PluginBuild, PluginRun, PluginStop};
 use super::error::PluginError;
-use super::{CleanupBarrier, PluginCapability, PluginCapabilityId};
+use super::{CleanupBarrier, PluginCapability, PluginCapabilityId, ProcessLocalProbe};
+use crate::ProcessLocalUse;
 use std::any::{type_name, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
@@ -115,6 +116,15 @@ pub trait Plugin: Send + 'static {
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
         Ok(())
+    }
+
+    /// 按配置与构造参数会选用的进程内实现面，只读配置、不连外部服务；build/start 与
+    /// `KXED_CONFIG_CHECK` 预检都把它交给 [`ProcessTopology::check_process_local`](crate::ProcessTopology::check_process_local)。
+    fn process_local_surfaces(
+        &self,
+        _probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        Ok(Vec::new())
     }
 
     /// 回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。

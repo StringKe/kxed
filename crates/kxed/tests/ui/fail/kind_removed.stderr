@@ -1,16 +1,16 @@
-error: #[task] no longer accepts kind; the 64-bit key is derived from the identity, keep a renamed identity with aliases = ["old::Name"]
+error: #[task] no longer accepts kind; the 64-bit key is derived from the identity; keep a renamed identity with aliases = ["old::Name"]
  --> tests/ui/fail/kind_removed.rs:5:54
   |
 5 | #[task(output = (), max_input = 64, max_result = 64, kind = 40)]
   |                                                      ^^^^
 
-error: #[dispatch] no longer accepts kind; the 64-bit key is derived from the identity, keep a renamed identity with aliases = ["old::Name"]
+error: #[dispatch] no longer accepts kind; the 64-bit key is derived from the identity; keep the old identity with identity = "old::name" when renaming the function
  --> tests/ui/fail/kind_removed.rs:8:12
   |
 8 | #[dispatch(kind = 40)]
   |            ^^^^
 
-error: #[resident] no longer accepts kind; the 64-bit key is derived from the identity, keep a renamed identity with aliases = ["old::Name"]
+error: #[resident] no longer accepts kind; the 64-bit key is derived from the namespace; keep the old namespace with namespace = "OldName" when renaming the type, a different namespace is a different kind of entity
   --> tests/ui/fail/kind_removed.rs:15:43
    |
 15 | #[resident(max_call = 64, max_reply = 64, kind = 40)]

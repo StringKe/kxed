@@ -13,7 +13,7 @@ capability crate 放在 `capabilities/<name>/`，package 名 `kxed-<name>`，由
 
 ## 配置
 
-新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验，并用 `kxed_core::config_section!` 登记，`KXED_CONFIG_CHECK=1` 的预检报告才覆盖它。有进程内实现的存储类 plugin 在集群里按 `fabric.allow_process_local` 判定，名字加进合法名单并补对应的 degraded gauge 与告警。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
+新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验，并用 `kxed_core::config_section!(T, plugins = [P])` 登记 owner，预检与 start 才按同一注册清单认领它。有进程内实现的存储类 plugin 实现 `Plugin::process_local_surfaces`，build 或 start 把它的结果交给 `ProcessTopology::check_process_local`，预检调用同一组函数；名字加进 `fabric.allow_process_local` 合法名单并补对应的 degraded gauge 与告警。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
 
 ## Lifecycle
 

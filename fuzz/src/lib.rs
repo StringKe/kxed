@@ -3,6 +3,7 @@
 //! 只能经 crate 私有路径到达的解码入口在各 crate 的 `fuzz` feature 下（`fuzz_entry`），其余直接用公开 API。
 
 pub mod edge;
+pub mod sdui;
 pub mod session;
 pub mod text;
 pub mod wire;
@@ -27,6 +28,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "fly_account_form",
         kxed_plugin_livecell::fuzz_entry::account_form,
     ),
+    (
+        "fly_table_cursor",
+        kxed_livecell_fly::seaorm::fuzz_entry::table_cursor,
+    ),
     ("forwarded_headers", edge::forwarded_headers),
     ("http_headers", edge::http_headers),
     ("livecell_client_message", wire::livecell_client_message),
@@ -45,7 +50,9 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ),
     ("presence_client_frame", wire::presence_client_frame),
     ("resident_wire", wire::resident_wire),
+    ("sdui_markdown", sdui::sdui_markdown),
     ("sdui_query_text", text::sdui_query_text),
+    ("sdui_table_cursor", sdui::sdui_table_cursor),
     ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
@@ -58,9 +65,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut seeds = kxed_fabric::fuzz_entry::seeds();
     seeds.extend(kxed_task::fuzz_entry::seeds());
     seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
+    seeds.extend(kxed_livecell_fly::seaorm::fuzz_entry::seeds());
     seeds.extend(wire::seeds());
     seeds.extend(text::seeds());
     seeds.extend(edge::seeds());
     seeds.extend(session::seeds());
+    seeds.extend(sdui::seeds());
     seeds
 }

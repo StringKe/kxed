@@ -388,7 +388,7 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 `plugins/search/src/` 中 `engine.rs` 定义能力 trait 与 `EngineCaps`，`request.rs` 与 `analytics/` 拥有检索请求与分析查询 DSL，`plugins/search/src/analytics/guard.rs` 拥有原生 SQL 的只读语句检查；`hydrate.rs` 负责按引擎顺序回表与 stale 计数；`memory/` 与 `database/` 分别实现进程内引擎与业务库引擎，`database/` 按检索 SQL、分析 SQL、原生 SQL 与结果解码拆分；`elasticsearch/`（同时实现 OpenSearch）、`clickhouse/`、`meilisearch/`、`typesense/` 与只读的 `lake/` 各自拥有外部引擎的请求构造、配置段与写入，共用 `http.rs` 的 HTTP 接入；`backend.rs` 的 `SearchBackend` 按 `search.engine` 包装已编译的可写引擎；`handle.rs` 的 `Search` 按引擎实现的 trait 开放方法。`sync/` 拥有 outbox、relay、导入、重建与 dead letter，机制见 `plugins/search/SYNC.md`。
 
-`plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。`plugins/auth/src/fuzz_entry.rs`、`plugins/security/src/fuzz_entry.rs` 与 `plugins/livecell/plugin/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，分别把 bearer token 解析、同源与名单判断、Livecell 转发帧解码转给 `fuzz/` 的 target，签名都是 `fn(&[u8]) -> bool` 或对已有函数的直接转调。
+`plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。`plugins/auth/src/fuzz_entry.rs`、`plugins/security/src/fuzz_entry.rs` 与 `plugins/livecell/plugin/src/fuzz_entry.rs` 只在 `fuzz` feature 下编译，分别把 bearer token 解析、同源与名单判断、Livecell 转发帧解码转给 `fuzz/` 的 target，签名都是 `fn(&[u8]) -> bool` 或对已有函数的直接转调。`plugins/livecell/fly/src/seaorm/fuzz_entry.rs` 同样只在 `fuzz` feature 下编译，按 SeaORM 数据源的组装解码表格 cursor 并生成 SQL。
 
 两种写法都从 git 仓库依赖，写法见 [README 快速开始](../README.md#快速开始)；启用 PostgreSQL 或 MySQL 的 feature 时，应用根 `Cargo.toml` 还要照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]` 片段。
 

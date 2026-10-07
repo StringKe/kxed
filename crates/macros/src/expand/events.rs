@@ -228,10 +228,14 @@ enum Delivery {
     Durable,
 }
 
-/// `#[on(Event)]`、`#[on(Event, once)]` 或 `#[on(Event, durable)]`；事件路径先按 `Path` 解析，非标识符的诊断与单参数形式一致。
+const ON_EVENT_TYPE: &str = "#[on] takes the event type, for example #[on(Notice)]";
+
+/// `#[on(Event)]`、`#[on(Event, once)]` 或 `#[on(Event, durable)]`；字符串字面量或缺参数时给出写法，而不是 syn 的 `expected identifier`。
 fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, Delivery)> {
     let parser = |input: syn::parse::ParseStream| {
-        let event: syn::Path = input.parse()?;
+        let event: syn::Path = input
+            .parse()
+            .map_err(|error| syn::Error::new(error.span(), ON_EVENT_TYPE))?;
         let mut delivery = Delivery::EachProcess;
         while !input.is_empty() {
             input.parse::<syn::Token![,]>()?;

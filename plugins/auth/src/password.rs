@@ -141,6 +141,7 @@ fn verify_blocking(
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasswordVerifyError {
     InputTooLong,

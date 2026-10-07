@@ -729,6 +729,8 @@ HTTP 面的限流 key 依次取：
 | 3 | 连接对端 IP |
 | 都没有 | 共用一个桶 |
 
+第 1 项与第 3 项的 IP 按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6 按其 IPv4 地址，同一 /64 换后缀仍落进同一个桶。
+
 身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后而生效值是 `peer` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
 命令执行的公平边界：会写状态的命令在 owner 上作为 `livecell-command` 与其他 plugin task 共用 task group 的 1024 个名额（见第 5 节）。本机 POST、本机 WebSocket 连接上的命令帧与经 mesh 转发进来的命令走同一个执行入口，在等页锁之前依次判定每 page 的 `max_queued_commands_per_page` 与每 session 的 `max_queued_commands_per_session`，超出回 Busy、计入 `kxed_livecell_command_busy_rejected_total`，被拒命令占用的 task 名额随即归还；QUERY 同样计入这两级队列，但不占 task 名额。这一层在 forward 与 recovery 的四种组合下都生效，保证单个 session 的这些命令占不满 task group，同进程其他 session 的命令仍被接纳。

@@ -1,0 +1,174 @@
+use super::zone;
+use chrono::{DateTime, Utc};
+use cron::Schedule;
+use jiff::tz::TimeZone;
+use std::time::SystemTime;
+
+/// 内存与持久两条路径都从这里取下一次 occurrence，二者对同一计划算出相同的毫秒，occurrence id 才一致。
+pub(crate) struct CompiledCron {
+    pub(super) schedule: Schedule,
+    pub(super) zone: Option<TimeZone>,
+}
+
+impl CompiledCron {
+    /// 严格晚于 `after` 的 occurrence，按 UTC 单调递增。
+    pub(crate) fn after(&self, after: &DateTime<Utc>) -> impl Iterator<Item = DateTime<Utc>> + '_ {
+        let after = *after;
+        let start = match &self.zone {
+            None => Some(after),
+            Some(zone) => zone::wall_clock(zone, after),
+        };
+        start
+            .into_iter()
+            .flat_map(move |start| self.schedule.after(&start))
+            .filter_map(move |wall| match &self.zone {
+                None => Some(wall),
+                Some(zone) => zone::instant(zone, wall),
+            })
+            .filter(move |occurrence| *occurrence > after)
+    }
+
+    pub(crate) fn next_after(&self, after: SystemTime) -> Option<SystemTime> {
+        self.after(&after.into()).next().map(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{CronSchedule, TriggerError};
+    use chrono::{DateTime, TimeZone, Utc};
+
+    fn utc(text: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(text)
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn fires(expression: &str, start: &str, count: usize) -> Vec<DateTime<Utc>> {
+        CronSchedule::parse(expression)
+            .unwrap()
+            .compiled()
+            .after(&utc(start))
+            .take(count)
+            .collect()
+    }
+
+    #[test]
+    fn named_zone_fires_at_local_wall_clock_including_weekday() {
+        assert_eq!(
+            fires(
+                "CRON_TZ=Asia/Shanghai 0 9 * * 1-5",
+                "2026-09-25T02:00:00Z",
+                2
+            ),
+            [utc("2026-09-28T01:00:00Z"), utc("2026-09-29T01:00:00Z")]
+        );
+        assert_eq!(
+            fires("CRON_TZ=Asia/Shanghai 0 7 * * 1", "2026-09-26T00:00:00Z", 1),
+            [utc("2026-09-27T23:00:00Z")]
+        );
+    }
+
+    #[test]
+    fn spring_forward_gap_skips_the_missing_wall_clock_time() {
+        assert_eq!(
+            fires(
+                "CRON_TZ=America/New_York 0 30 2 * * *",
+                "2026-03-07T12:00:00Z",
+                2
+            ),
+            [utc("2026-03-09T06:30:00Z"), utc("2026-03-10T06:30:00Z")]
+        );
+    }
+
+    #[test]
+    fn fall_back_fold_fires_once_at_the_earlier_instant() {
+        assert_eq!(
+            fires(
+                "CRON_TZ=Europe/London 0 30 1 * * *",
+                "2026-10-24T12:00:00Z",
+                2
+            ),
+            [utc("2026-10-25T00:30:00Z"), utc("2026-10-26T01:30:00Z")]
+        );
+        let half_hourly = fires(
+            "CRON_TZ=Europe/London 0 0,30 * * * *",
+            "2026-10-24T23:45:00Z",
+            4,
+        );
+        assert_eq!(
+            half_hourly,
+            [
+                utc("2026-10-25T00:00:00Z"),
+                utc("2026-10-25T00:30:00Z"),
+                utc("2026-10-25T02:00:00Z"),
+                utc("2026-10-25T02:30:00Z")
+            ]
+        );
+    }
+
+    #[test]
+    fn resuming_inside_the_fold_moves_forward_and_matches_stepwise_iteration() {
+        let schedule = CronSchedule::parse("CRON_TZ=Europe/London 0 */15 * * * *").unwrap();
+        let compiled = schedule.compiled();
+        let second_pass = utc("2026-10-25T01:10:00Z");
+        assert_eq!(
+            compiled.after(&second_pass).next(),
+            Some(utc("2026-10-25T02:00:00Z"))
+        );
+        let start = utc("2026-10-24T23:50:00Z");
+        let batch = compiled.after(&start).take(12).collect::<Vec<_>>();
+        let stepwise = std::iter::successors(compiled.after(&start).next(), |previous| {
+            compiled.after(previous).next()
+        })
+        .take(12)
+        .collect::<Vec<_>>();
+        assert_eq!(batch, stepwise);
+        assert!(batch.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn zone_is_part_of_the_schedule_identity() {
+        let plain = CronSchedule::parse("0 9 * * *").unwrap();
+        let zoned = CronSchedule::parse("CRON_TZ=asia/shanghai   0 9 * * *").unwrap();
+        assert_eq!(zoned.time_zone(), Some("Asia/Shanghai"));
+        assert_eq!(plain.time_zone(), None);
+        assert_eq!(zoned.normalized(), "CRON_TZ=Asia/Shanghai 0 0 9 * * * *");
+        assert_eq!(
+            CronSchedule::parse(zoned.normalized())
+                .unwrap()
+                .normalized(),
+            zoned.normalized()
+        );
+        assert!(!zoned.same_occurrences(&plain));
+        assert_ne!(zoned.persisted_identity(), plain.persisted_identity());
+        assert_eq!(
+            zoned.persisted_identity(),
+            "CRON_TZ=Asia/Shanghai 0 0 9 * * * *"
+        );
+        assert!(!zoned.shadows_crontab());
+        let utc_plain = Utc.with_ymd_and_hms(2026, 9, 26, 0, 0, 0).unwrap();
+        assert_eq!(
+            plain.compiled().after(&utc_plain).next(),
+            Some(utc("2026-09-26T09:00:00Z"))
+        );
+    }
+
+    #[test]
+    fn unknown_zones_and_other_prefix_spellings_are_rejected() {
+        for expression in [
+            "CRON_TZ=Mars/Olympus 0 9 * * *",
+            "CRON_TZ= 0 9 * * *",
+            "TZ=Asia/Shanghai 0 9 * * *",
+            "CRON_TZ=Asia/Shanghai",
+        ] {
+            assert!(
+                matches!(
+                    CronSchedule::parse(expression),
+                    Err(TriggerError::CronSyntax(_) | TriggerError::CronFields { .. })
+                ),
+                "{expression}"
+            );
+        }
+    }
+}

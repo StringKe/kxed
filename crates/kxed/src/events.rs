@@ -94,6 +94,7 @@ fn map_event_json_error(error: EventJsonError) -> FrameJsonError {
         EventJsonError::Decode => FrameJsonError::Decode,
         EventJsonError::Encode => FrameJsonError::Encode,
         EventJsonError::TooLarge => FrameJsonError::TooLarge,
+        _ => FrameJsonError::Decode,
     }
 }
 

@@ -11,6 +11,7 @@ use fred::prelude::{ClientLike, Config};
 use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,6 +37,12 @@ pub struct RedisPlugin {
 impl RedisPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 本 App 启动后是否会有 `RedisPool`：注册了本 plugin 且 `redis.url` 非空。按 `auto` 选后端的
+    /// plugin 在预检与 start 里都用它判定，start 时再按它取池，两边不会落在不同后端。
+    pub fn provides_pool(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+        Ok(probe.registered::<Self>() && probe.config::<RedisConfig>()?.is_configured())
     }
 
     /// 连接未确认时，已结束的 router task 带回的 Fred 错误比超时或退出信号更具体，取它作首因。

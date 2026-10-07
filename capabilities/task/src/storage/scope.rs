@@ -1,4 +1,4 @@
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt::Write as _;
 
 /// Task 存储的数据落在哪里。判据只看配置，不探测文件系统。
@@ -56,7 +56,7 @@ impl TaskStoreScope {
         splits(self.locality, &self.topology)
     }
 
-    /// 启动时已在集群中的分裂存储由 `startup_error` 拒绝；这里只覆盖运行期才加入集群的进程，
+    /// 启动时已在集群中的分裂存储由 `check_process_local` 拒绝；这里只覆盖运行期才加入集群的进程，
     /// 正在服务的进程不能因成员变化退出，所以只 warn 并置 `kxed_task_storage_degraded`。
     /// 钩子在 latch 翻转前注册，只能按是否承认判定，不能等集群形成后再问 `allows_process_local`。
     pub fn evaluate(locality: TaskStoreLocality, topology: &ProcessTopology) -> Self {
@@ -85,13 +85,16 @@ fn splits(locality: TaskStoreLocality, topology: &ProcessTopology) -> bool {
 
 const SPLIT: &str = "tasks.storage.url points at a relative-path or in-memory SQLite database; every process keeps its own Task queue and results, so a Task submitted on one process is invisible to the others. Either point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server, or set fabric.allow_process_local = [\"task_storage\"] to record that per-process Tasks are intended";
 
-/// 启动时已在集群中却会按进程分裂的存储在 TaskPlugin build 阶段拒绝启动。
-pub(crate) fn startup_error(
-    locality: TaskStoreLocality,
-    topology: &ProcessTopology,
-) -> Option<String> {
-    splits(locality, topology)
-        .then(|| format!("tasks: this process starts in a cluster but {SPLIT}."))
+/// 会按进程分裂的存储；启动时已在集群中且未承认的由 TaskPlugin build 经 `check_process_local` 拒绝。
+pub(crate) fn process_local_use(locality: TaskStoreLocality) -> Vec<ProcessLocalUse> {
+    if per_process(locality) {
+        vec![ProcessLocalUse::new(
+            ProcessLocalSurface::TaskStorage,
+            format!("{SPLIT}."),
+        )]
+    } else {
+        Vec::new()
+    }
 }
 
 fn warn_degraded() {

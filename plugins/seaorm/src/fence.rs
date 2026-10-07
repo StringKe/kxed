@@ -60,13 +60,14 @@ impl FencedTable {
             .await?
             .ok_or_else(|| DbErr::RecordNotFound(id.to_owned()))?;
         txn.commit().await?;
-        // 按读回的 fence 判断而不看 rows_affected：MySQL 默认只计实际改变的行，
+        // 按读回的 fence 判断，不依赖驱动是否开启 FOUND_ROWS：未开启时 MySQL 只计实际改变的行，
         // 相同 fence 的重复 claim 会报 0 行。
         let stored: i64 = row.try_get("", self.fence)?;
         Ok((stored == fence).then_some(row))
     }
 
     /// 只有行上的 fence 仍是本次 fence 时写入 `values`，恰好影响 1 行返回 true；已被更大 fence 接管时返回 false。
+    /// MySQL 与 TiDB 上写入值不变时也要计 1 行，依赖 sqlx-mysql 握手开启的 `CLIENT_FOUND_ROWS`（按匹配行计数）。
     ///
     /// ```sql
     /// UPDATE <table> SET <values> WHERE <id> = $id AND <fence> = $fence;

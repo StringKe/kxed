@@ -21,6 +21,7 @@ pub(super) const OWNER_SWEEP_BATCH: usize = 256;
 pub(super) const EVICT_TOMBSTONE_CAPACITY: usize = 8_192;
 pub(super) const MAX_SEQUENCE_LEAD: Duration = Duration::from_secs(24 * 60 * 60);
 
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresenceShutdownError {
     #[error("presence cleanup deadline elapsed")]
@@ -33,6 +34,7 @@ pub enum PresenceShutdownError {
     Multiple(Vec<String>),
 }
 
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresenceStartError {
     /// 关闭后的 runtime 仍按 Fabric 的 (node, generation) 执行清理：析构清空本机 route，重试的 shutdown 向对端发 Empty，

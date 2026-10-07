@@ -663,12 +663,65 @@ fn error(message: impl Into<String>) -> ConfigError {
 
 账户表由 `SeaOrmAccountService::migrate` 建出，文章这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
+kxed 的教程与示例只用这一种写法管理业务表：`Migrator` 列出迁移，连同 `SeaOrmAccountService::migrate` 放在同一个事务里执行，事务先取得全局唯一的迁移锁。[上手教程第 10 节](GUIDE.md#10-search全文检索) 在 Plugin 的 `start` 里用 `SeaOrmPlugin` 的连接池执行，本节在 `main` 里、`App` 之前用自建连接池执行，迁移清单与取锁方式相同。框架没有统一的迁移入口，也不替应用的 `Migrator` 取锁。
+
 多个进程同时启动时迁移要串行：
 
 | 数据库 | 串行化方式 |
 |---|---|
 | SQLite 文件库 | 迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录 |
-| PostgreSQL、MySQL、TiDB | 应用用 advisory lock，或在部署前跑一次性的迁移任务 |
+| PostgreSQL | 在迁移事务里先执行 `SELECT pg_advisory_xact_lock(<应用自选的 64 位常量>)`，锁随事务提交或回滚释放；PostgreSQL 的 DDL 参与事务，迁移失败整体回滚 |
+| MySQL、TiDB | `GET_LOCK` 是连接级锁，经连接池直接执行时取锁与迁移可能落在不同连接上，所以要在同一个 `DatabaseTransaction` 上取锁、迁移、`RELEASE_LOCK`；DDL 会隐式提交，锁只保证串行，不保证迁移原子，迁移要写成失败后可以重跑 |
+| 不想在启动路径上迁移 | 部署前用同一个 binary 跑一次性迁移任务，应用进程启动时不再迁移 |
+
+`SqlAuthStore::migrate` 与 `SqlSessionStore::migrate` 只接受连接池，不能放进上面的事务；它们只建 `IF NOT EXISTS` 的表，在 PostgreSQL 上自己取 advisory lock，可以在多个进程里同时调用，写在迁移事务提交之后。
+
+按数据库取锁的写法如下，`M` 是应用的 `Migrator`，锁名与常量由应用自选，全集群一致：
+
+```rust
+use kxed::plugins::seaorm::sea_orm::{
+    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, SqliteTransactionMode, Statement,
+    TransactionOptions, TransactionTrait,
+};
+use kxed::plugins::seaorm::sea_orm_migration::MigratorTrait;
+
+const MIGRATION_LOCK: &str = "newsroom.migrations";
+
+pub(crate) async fn migrate_serialized<M: MigratorTrait>(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let backend = db.get_database_backend();
+    let options = TransactionOptions {
+        sqlite_transaction_mode: (backend == DatabaseBackend::Sqlite).then_some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let schema = db.begin_with_options(options).await?;
+    match backend {
+        DatabaseBackend::Postgres => {
+            schema.execute_unprepared("SELECT pg_advisory_xact_lock(7302378917745113953)").await?;
+            M::up(&schema, None).await?;
+        }
+        DatabaseBackend::MySql => {
+            let lock = |sql: &str| {
+                Statement::from_sql_and_values(DatabaseBackend::MySql, sql, [MIGRATION_LOCK.into()])
+            };
+            let locked = schema
+                .query_one_raw(lock("SELECT CAST(COALESCE(GET_LOCK(?, 60), 0) AS SIGNED) AS locked"))
+                .await?
+                .map(|row| row.try_get::<i64>("", "locked"))
+                .transpose()?;
+            if locked != Some(1) {
+                return Err(DbErr::Custom("migration lock was not acquired within 60s".to_owned()));
+            }
+            let migrated = M::up(&schema, None).await;
+            schema.query_one_raw(lock("SELECT RELEASE_LOCK(?)")).await?;
+            migrated?;
+        }
+        _ => M::up(&schema, None).await?,
+    }
+    schema.commit().await
+}
+```
+
+`SeaOrmAccountService::migrate` 接受任何连接，放进同一个事务时在 `M::up` 之前调用。下文的 `db.rs` 只面向 SQLite，所以直接写 `Immediate` 事务。
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 

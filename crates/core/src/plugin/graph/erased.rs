@@ -1,10 +1,16 @@
 //! `Plugin` 的 hook 返回 `impl Future`，不能做成 trait object；plugin 图存放的是这个对象安全的擦除层。
 
 use crate::plugin::api::HookFuture;
-use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
+use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop, ProcessLocalProbe};
+use crate::ProcessLocalUse;
 
 pub(crate) trait ErasedPlugin: Send {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult;
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>>;
 
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_>;
 
@@ -20,6 +26,13 @@ pub(crate) trait ErasedPlugin: Send {
 impl<P: Plugin> ErasedPlugin for P {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         Plugin::build(self, ctx)
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        Plugin::process_local_surfaces(self, probe)
     }
 
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_> {

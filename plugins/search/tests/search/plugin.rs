@@ -170,6 +170,27 @@ async fn memory_engine_rejects_an_unacknowledged_cluster() {
     acknowledged.shutdown().await.unwrap();
 }
 
+/// 预检与 start 同一判据：`memory` 引擎报 search 面，默认的 `database` 不报。
+#[test]
+fn only_the_memory_engine_reports_a_process_local_surface() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let surfaces = |engine: &str| {
+        let config = ConfigLoader::testing()
+            .with_override("search.engine", engine)
+            .unwrap()
+            .load()
+            .unwrap();
+        SearchPlugin::new()
+            .process_local_surfaces(&ProcessLocalProbe::new(config, Vec::new()))
+            .unwrap()
+            .into_iter()
+            .map(|used| used.surface)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(surfaces("memory"), [kxed_core::ProcessLocalSurface::Search]);
+    assert!(surfaces("database").is_empty());
+}
+
 /// 分析库在启动时不可达不影响 readiness，调用时返回 `Unavailable`，错误里不带连接串。
 async fn with_unreachable_analytics() -> RunningPluginHarness {
     harness()

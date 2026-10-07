@@ -1,3 +1,4 @@
+use crate::plugin::PluginId;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Result};
 use std::path::Path;
 
@@ -42,8 +43,19 @@ pub(super) fn strict(repository: &ConfigRepository) -> Result<bool> {
     Ok(repository.section::<ConfigPolicySection>()?.strict)
 }
 
-/// namespace 归属只在首次读取时登记，所以必须等全部 plugin boot 完再检查。拼错第一段的配置
-/// （`KXED__SERVR__HTTP__BIND`）不属于任何 schema，放行就是带着默认值静默运行。
+/// start 与预检都在检查未认领前调用：读取本 App 认领的已登记 section，返回全部错误。
+pub(super) fn claim_sections(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+) -> Vec<String> {
+    kxed_core::check_registered_sections(repository, registered)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// 紧接 `claim_sections`、在任何 plugin 启动前检查：plugin 启动时顺带读到的 namespace 不算认领，
+/// 预检不启动 plugin 也能得出同一结论。拼错第一段的配置（`KXED__SERVR__HTTP__BIND`）不属于任何 schema。
 pub(super) fn check_unclaimed(repository: &ConfigRepository, strict: bool) -> Result<()> {
     let namespaces = repository.unclaimed_namespaces();
     if namespaces.is_empty() {

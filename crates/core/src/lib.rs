@@ -29,7 +29,7 @@ pub use axum::http::StatusCode;
 pub use capability::ProcessCapabilities;
 pub use http_limit::HttpBodyLimit;
 pub use push_error::PushError;
-pub use topology::{ProcessLocalSurface, ProcessTopology};
+pub use topology::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 pub use trace::TraceContext;
 #[doc(hidden)]
 pub use transport::slow_poll::{
@@ -38,9 +38,9 @@ pub use transport::slow_poll::{
 };
 
 pub use config::{
-    check_sections, config_schema_error, section_checks, ConfigError, ConfigLoader,
-    ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret, Secret,
-    SecretString, SectionCheck,
+    check_registered_sections, check_sections, config_schema_error, section_checks, ConfigError,
+    ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret,
+    Secret, SecretString, SectionCheck,
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
@@ -59,11 +59,12 @@ pub use inventory as __inventory;
 #[doc(hidden)]
 pub use kind::{key_of, kind_of};
 pub use request::{
-    canonical_path, forwarded_client, is_path_rule, DeadlineSetCookie, GuardName, GuardNameError,
-    Identity, IdentityError, IdentitySet, IdentitySetError, PathPrefixTable, RequestContext,
-    MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
-    MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES,
-    MAX_REQUEST_GUARDS, RESERVED_ACTOR_TYPES,
+    canonical_path, forwarded_client, is_path_rule, source_prefix, DeadlineSetCookie, GuardName,
+    GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError, PathPrefixTable,
+    RequestContext, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES,
+    MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
+    MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
+    RESERVED_ACTOR_TYPES,
 };
 #[doc(hidden)]
 pub use transport::{

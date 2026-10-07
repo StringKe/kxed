@@ -58,11 +58,11 @@ async fn noop_udp(_: crate::Udp) -> std::result::Result<(), crate::AppErr> {
     Ok(())
 }
 
-async fn noop_ws(_: crate::Ws) -> std::result::Result<(), crate::AppErr> {
+pub(super) async fn noop_ws(_: crate::Ws) -> std::result::Result<(), crate::AppErr> {
     Ok(())
 }
 
-fn tcp() -> crate::TcpService {
+pub(super) fn tcp() -> crate::TcpService {
     crate::TcpService::new(noop_tcp)
 }
 
@@ -164,120 +164,6 @@ impl Plugin for FailFabricAfterReady {
         });
         Ok(())
     }
-}
-
-fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
-    let mut loader = crate::ConfigLoader::testing();
-    let base = [
-        ("fabric.cluster.bind", serde_json::json!("127.0.0.1:0")),
-        ("fabric.gossip.bind", serde_json::json!("127.0.0.1:0")),
-        ("tasks.storage.url", serde_json::json!("sqlite::memory:")),
-    ];
-    for (path, value) in base.iter().chain(overrides) {
-        loader = loader.with_override(path, value).expect("override");
-    }
-    RuntimeConfig::from_repository(loader.load().expect("repository")).expect("runtime config")
-}
-
-/// 预检与 start 对同一份配置给出同一结论：公网绑定缺 SecurityPlugin、strict 下的未认领 namespace 都失败。
-#[tokio::test]
-async fn the_config_check_rejects_what_start_rejects() {
-    let public = vec![("server.http.bind", serde_json::json!("0.0.0.0:0"))];
-    let unclaimed = vec![
-        ("server.http.bind", serde_json::json!("127.0.0.1:0")),
-        ("servr.http.bind", serde_json::json!("127.0.0.1:1")),
-    ];
-    for (overrides, expected) in [(public, "without SecurityPlugin"), (unclaimed, "servr")] {
-        let report = App::new()
-            .runtime_config(runtime_with(&overrides))
-            .check_config();
-        assert!(
-            report.errors.iter().any(|error| error.contains(expected)),
-            "{report}"
-        );
-        let started = App::new().runtime_config(runtime_with(&overrides)).start();
-        let message = started.await.err().expect("start fails").to_string();
-        assert!(message.contains(expected), "{expected}: {message}");
-    }
-}
-
-#[test]
-fn the_config_check_accepts_what_start_accepts() {
-    let lenient = [
-        ("server.http.bind", serde_json::json!("127.0.0.1:0")),
-        ("servr.http.bind", serde_json::json!("127.0.0.1:1")),
-        ("config.strict", serde_json::json!(false)),
-    ];
-    let report = App::new()
-        .runtime_config(runtime_with(&lenient))
-        .check_config();
-    assert!(report.is_ok(), "{report}");
-    assert_eq!(report.unclaimed, ["servr"]);
-    let acknowledged = [
-        ("server.http.bind", serde_json::json!("0.0.0.0:0")),
-        (
-            "server.http.allow_without_security",
-            serde_json::json!(true),
-        ),
-        ("server.management.bind", serde_json::json!("127.0.0.1:0")),
-    ];
-    let report = App::new()
-        .runtime_config(runtime_with(&acknowledged))
-        .check_config();
-    assert!(report.is_ok(), "{report}");
-}
-
-/// `App::http_bind` 覆盖配置地址，预检按覆盖后的地址判定。
-#[test]
-fn the_config_check_judges_the_app_bind_override() {
-    let loopback = [("server.http.bind", serde_json::json!("127.0.0.1:0"))];
-    let report = App::new()
-        .runtime_config(runtime_with(&loopback))
-        .http_bind("0.0.0.0:0".parse().unwrap())
-        .check_config();
-    assert!(
-        report
-            .errors
-            .iter()
-            .any(|error| error.contains("without SecurityPlugin")),
-        "{report}"
-    );
-}
-
-#[cfg(feature = "security")]
-#[test]
-fn the_config_check_requires_a_trusted_proxy_policy_for_a_public_security_bind() {
-    use crate::plugins::security::SecurityPlugin;
-    let public = [
-        ("server.http.bind", serde_json::json!("0.0.0.0:0")),
-        ("server.management.bind", serde_json::json!("127.0.0.1:0")),
-    ];
-    let report = App::new()
-        .runtime_config(runtime_with(&public))
-        .plugin(SecurityPlugin::new())
-        .check_config();
-    assert!(
-        report
-            .errors
-            .iter()
-            .any(|error| error.contains("security.trusted_proxy.policy")),
-        "{report}"
-    );
-    let mut declared = public.to_vec();
-    declared.push(("security.trusted_proxy.policy", serde_json::json!("peer")));
-    let report = App::new()
-        .runtime_config(runtime_with(&declared))
-        .plugin(SecurityPlugin::new())
-        .check_config();
-    assert!(report.is_ok(), "{report}");
-    // 经 `App::plugins` 注册的 SecurityPlugin 同样计入，与 start 一致。
-    let mut registry = crate::plugin::PluginRegistry::new();
-    registry.register(SecurityPlugin::new());
-    let report = App::new()
-        .runtime_config(runtime_with(&declared))
-        .plugins(registry)
-        .check_config();
-    assert!(report.is_ok(), "{report}");
 }
 
 #[tokio::test]

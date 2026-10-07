@@ -243,6 +243,7 @@ impl Document {
     }
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DocumentError {
     MissingMain,

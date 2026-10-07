@@ -43,6 +43,25 @@ async fn an_unacknowledged_memory_store_refuses_to_start_in_a_cluster() {
     boot(acknowledged, memory()).await.unwrap();
 }
 
+/// 预检与 start 同一判据：每个持有进程内存储的 guard 报一个 auth 面，没有存储的 guard 不报。
+#[test]
+fn each_guard_with_a_process_local_store_reports_the_auth_surface() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let config = kxed_core::ConfigLoader::testing().load().unwrap();
+    let probe = ProcessLocalProbe::new(config, Vec::new());
+    let uses = AuthPlugin::new()
+        .with_store(memory(), super::accepting())
+        .process_local_surfaces(&probe)
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::Auth);
+    assert!(uses[0].reason.contains("guard user"), "{}", uses[0].reason);
+    assert!(AuthPlugin::new()
+        .process_local_surfaces(&probe)
+        .unwrap()
+        .is_empty());
+}
+
 /// 运行期被远端加入不关掉正在运行的进程。
 #[tokio::test]
 async fn a_member_joining_after_start_keeps_the_process_running() {

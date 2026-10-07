@@ -31,6 +31,79 @@ fn a_commit_unknown_submission_may_have_run_and_names_its_task() {
 }
 
 #[test]
+fn map_emission_and_key_errors_map_by_whether_the_child_was_admitted() {
+    use crate::{ChildKey, MapEmitError, TaskKeyError};
+    use kxed_core::{AppErr, StatusCode};
+
+    let duplicate = MapEmitError::DuplicateKey(ChildKey::new("a").unwrap());
+    let cases = [
+        (
+            MapEmitError::AdmissionTimeout,
+            "task_admission_timeout",
+            FailureClass::NotExecuted,
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            MapEmitError::Closed,
+            "task_map_closed",
+            FailureClass::Indeterminate,
+            StatusCode::GATEWAY_TIMEOUT,
+        ),
+        (
+            duplicate,
+            "task_map_duplicate_key",
+            FailureClass::Settled,
+            StatusCode::CONFLICT,
+        ),
+        (
+            MapEmitError::AlreadySealed,
+            "task_map_sealed",
+            FailureClass::Settled,
+            StatusCode::CONFLICT,
+        ),
+        (
+            MapEmitError::Cancelled,
+            "task_cancelled",
+            FailureClass::Settled,
+            StatusCode::CONFLICT,
+        ),
+        (
+            MapEmitError::DeadlineExceeded,
+            "task_deadline_exceeded",
+            FailureClass::Settled,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            MapEmitError::Capacity,
+            "task_map_capacity",
+            FailureClass::Settled,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            MapEmitError::Serialization,
+            "task_internal",
+            FailureClass::Settled,
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+    ];
+    for (error, code, class, status) in cases {
+        assert_eq!((error.code(), error.class()), (code, class), "{error:?}");
+        assert_eq!(
+            error.may_have_executed(),
+            class == FailureClass::Indeterminate
+        );
+        let response = AppErr::from(error);
+        assert_eq!((response.status(), response.code()), (status, Some(code)));
+    }
+    let key = ChildKey::new("").expect_err("an empty key is rejected");
+    assert_eq!(key, TaskKeyError::Empty);
+    assert_eq!(key.class(), FailureClass::Settled);
+    let response = AppErr::from(key);
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.code(), Some("task_invalid_key"));
+}
+
+#[test]
 fn storage_failures_map_to_their_failure_class() {
     let overloaded = TaskSubmitError::Storage(TaskStoreError::Overloaded);
     assert_eq!(CallFailure::class(&overloaded), FailureClass::NotExecuted);

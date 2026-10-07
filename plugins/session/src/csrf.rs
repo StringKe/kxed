@@ -16,11 +16,12 @@ pub const CSRF_HEADER: &str = "x-csrf-token";
 /// 32 个随机字节的十六进制编码长度。
 const TOKEN_LEN: usize = 64;
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CsrfError {
     /// 缺 token、长度不对或与 session 里的不一致，转成 403、错误码 `csrf_token`。
     Rejected,
-    /// session 存储或系统随机源暂时不可用，转成 503。
+    /// session 存储或系统随机源暂时不可用，转成 503、错误码 `csrf_unavailable`。
     Unavailable,
 }
 
@@ -43,6 +44,7 @@ impl From<CsrfError> for AppErr {
             }
             CsrfError::Unavailable => {
                 AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
+                    .with_code("csrf_unavailable")
             }
         }
     }

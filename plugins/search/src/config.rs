@@ -72,7 +72,7 @@ pub struct AnalyticsConfig {
     pub statement_timeout: Duration,
 }
 
-kxed_core::config_section!(SearchConfig);
+kxed_core::config_section!(SearchConfig, plugins = [crate::SearchPlugin]);
 
 impl ConfigSection for SearchConfig {
     const NAMESPACE: &'static str = "search";

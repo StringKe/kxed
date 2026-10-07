@@ -60,15 +60,26 @@ cargo xtask fly-cluster
 
 ## 手动运行
 
+TOTP 密钥只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：
+
+```bash
+test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-tenant.totp-key
+```
+
+本机用明文 HTTP 访问，所以关掉 session cookie 的 `Secure` 标记，部署到 HTTPS 后保持默认值 `true`：
+
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
+KXED__SESSION__COOKIE__SECURE=false \
 KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
 KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' \
-KXED__FLY_TENANT__TOTP_KEY="$(openssl rand -hex 32)" \
+KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
   target/debug/kxed-fly-tenant
 ```
 
-配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
+
+配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用用 `RuntimeConfig::load()` 按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
@@ -80,7 +91,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(openssl rand -hex 32)" \
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService`、`SqlAuthStore` 与 `SqlSessionStore` 直接接 PostgreSQL 或 MySQL 连接（feature 换成 `auth-postgres`、`session-postgres` 等），`src/db/mod.rs` 里 SQLite 专用的 `IMMEDIATE` 事务要改写。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService`、`SqlAuthStore` 与 `SqlSessionStore` 直接接 PostgreSQL 或 MySQL 连接（feature 换成 `auth-postgres`、`session-postgres` 等），`src/db/mod.rs` 里 SQLite 专用的 `IMMEDIATE` 事务要换成按数据库取迁移锁的写法，见 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。
 
 ## 关键代码
 

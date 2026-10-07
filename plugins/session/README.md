@@ -88,11 +88,43 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 ## 已登录与匿名 record
 
-`SessionClass` 把 record 分成 `Authenticated` 与 `Anonymous`：session 数据里 `kxed.session.authenticated` 为 `true` 的是已登录记录，其余都是匿名记录。认证方在确认登录后调用 `mark_authenticated(&session)`，该 session 上不再有任何登录时调用 `clear_authenticated(&session)`；`is_authenticated(&session)` 读取当前标记。`kxed-plugin-auth` 在 cookie 登录、换租户和改绑时维护这个标记，最后一个 guard 退出时整个 session 被 flush。`kxed.session.` 前缀保留给框架，应用数据不得使用。
+`SessionClass` 把 record 分成 `Authenticated` 与 `Anonymous`：session 数据里 `kxed.session.authenticated` 为 `true` 的是已登录记录，其余都是匿名记录。认证方在确认登录后调用 `mark_authenticated(&session)`，该 session 上不再有任何登录时调用 `clear_authenticated(&session)`；`is_authenticated(&session)` 读取当前标记。`kxed-plugin-auth` 在 cookie 登录、换租户和改绑时维护这个标记，最后一个 guard 退出时整个 session 被 flush。`kxed.` 开头的 key（`kxed.session.`、`kxed.auth.` 与 `kxed.csrf`）保留给框架，应用数据不得使用。
 
 匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
 
 进程内后端 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
+
+## CSRF token
+
+`SecurityPlugin` 的 CSRF 是无状态判定（Fetch Metadata 加 Origin），见 [SECURITY.md](../../SECURITY.md#http-与-websocket-默认防线)。需要 token 型校验时（不注册 SecurityPlugin、要支持不发 `Origin` 的旧浏览器，或想在 Origin 判定之外再加一层），用本 plugin 的同步器令牌：token 存在 session 的 `CSRF_SESSION_KEY`（`kxed.csrf`）下，提交回来后按常量时间比较。
+
+| API | 行为 |
+|---|---|
+| `CsrfToken` extractor、`csrf_token(&session)` | 返回本 session 的 token（32 个随机字节的十六进制，64 个字符），没有时生成并写入；同一 session 内重复调用得到同一个值 |
+| `RequireCsrfHeader` extractor | 读 `X-CSRF-Token` 头（常量 `CSRF_HEADER`）并校验，用于脚本发起的写请求 |
+| `verify_csrf(&session, submitted)` | 校验表单字段等其他来源提交的 token；session 里没有 token 时同样拒绝，不顺手生成 |
+
+失败转成 `AppErr`：缺 token、长度不对或不一致是 403，code `csrf_token`；session store 不可用或系统随机源失败是 `CsrfError::Unavailable`，503，code `csrf_unavailable`。路由所在应用没有注册 SessionPlugin 时两个 extractor 返回 500。
+
+```rust
+use kxed_core::AppErr;
+use kxed_plugin_session::{verify_csrf, CsrfToken, RequireCsrfHeader, Session};
+
+async fn edit_page(CsrfToken(token): CsrfToken) -> String {
+    format!(r#"<form method="post"><input type="hidden" name="csrf" value="{token}"></form>"#)
+}
+
+async fn submit(session: Session, axum::Form(form): axum::Form<std::collections::HashMap<String, String>>) -> Result<&'static str, AppErr> {
+    verify_csrf(&session, form.get("csrf").map(String::as_str).unwrap_or_default()).await?;
+    Ok("saved")
+}
+
+async fn api_write(_: RequireCsrfHeader) -> &'static str {
+    "saved"
+}
+```
+
+`kxed-plugin-auth` 登录时轮换 session 并丢弃匿名阶段写入的数据（见 [认证合同](../../docs/AUTH.md)），token 随之作废：登录前渲染的表单在登录后提交返回 403，页面要重新取 token。匿名池被刷满时同理，见上一节。
 
 ## Metrics
 

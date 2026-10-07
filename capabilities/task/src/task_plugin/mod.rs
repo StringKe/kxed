@@ -153,6 +153,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         Ok(())
     }
 
+    fn process_local_surfaces(
+        &self,
+        _probe: &kxed_core::plugin::ProcessLocalProbe,
+    ) -> kxed_core::plugin::PluginResult<Vec<kxed_core::ProcessLocalUse>> {
+        Ok(self.process_local_uses())
+    }
+
     /// handler 必须在所有 plugin 进入 shutdown 前退出，否则业务服务可能先关闭连接池。
     /// drain 自己限制等待窗口，外层不能在 abort 与 join 之间丢弃清理 future。
     fn declare(&self, declaration: &mut kxed_core::plugin::PluginDeclaration) {

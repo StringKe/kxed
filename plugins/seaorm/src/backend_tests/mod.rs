@@ -1,6 +1,7 @@
 //! 经插件自己的 `connect_options` 建池，在 `KXED_SEAORM_TEST_DATABASE_URL` 指向的隔离测试库上验证归还检查与探测。
 //! 代理只扣住服务端回包，不丢字节，因此被取消的 `BEGIN` 一定已送达服务端。
 
+mod fence;
 mod proxy;
 #[cfg(feature = "mysql")]
 mod start_cancel;

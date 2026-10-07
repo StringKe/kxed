@@ -49,7 +49,7 @@ impl Template {
 
     /// 星期换算之前的版本对 5 field 与其 7 field 字面展开写入相同的 format 2 字节，升级后据此识别待认领的旧记录。
     pub fn legacy_encoding(&self) -> Result<Option<Bytes>, TaskStoreError> {
-        if self.format == ENGINE_FORMAT {
+        if self.format == ENGINE_FORMAT || self.format == ZONED_FORMAT {
             return Ok(None);
         }
         let Ok(schedule) = self.schedule.literal_expansion() else {
@@ -211,15 +211,93 @@ impl Template {
 const ENGINE_FORMAT: u8 = 2;
 const CRONTAB_FORMAT: u8 = 3;
 const ENGINE_CLAIMED_FORMAT: u8 = 4;
+const ZONED_FORMAT: u8 = 5;
 
-/// format 3 保存需按 crontab 换算星期的 5 field 原文；format 4 标记当前版本以 7 field 注册、与 5 field 字面展开同 id 的计划。
-/// 两者在旧版本读到时按损坏拒绝，不会用旧语义触发；format 4 与 format 2 的触发语义相同，读取时互相接受。
+/// format 3 保存需按 crontab 换算星期的 5 field 原文；format 4 标记当前版本以 7 field 注册、与 5 field 字面展开同 id 的计划；format 5 是带 `CRON_TZ=` 的计划。
+/// 三者在旧版本读到时按损坏拒绝，不会用旧语义触发；format 4 与 format 2 的触发语义相同，读取时互相接受。
 fn format_of(schedule: &CronSchedule) -> u8 {
-    if schedule.as_str() != schedule.normalized() {
+    if schedule.time_zone().is_some() {
+        ZONED_FORMAT
+    } else if schedule.as_str() != schedule.normalized() {
         CRONTAB_FORMAT
     } else if schedule.shadows_crontab() {
         ENGINE_CLAIMED_FORMAT
     } else {
         ENGINE_FORMAT
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Template, ZONED_FORMAT};
+    use crate::{CronSchedule, TaskMode, TaskOptions};
+    use bytes::Bytes;
+    use chrono::DateTime;
+
+    fn template(expression: &str) -> Template {
+        let options = TaskOptions::new(4096).unwrap();
+        let schedule = CronSchedule::parse(expression).unwrap().persisted();
+        Template::new(
+            TaskMode::Normal,
+            schedule,
+            Bytes::from_static(b"payload"),
+            &options,
+        )
+    }
+
+    fn millis(text: &str) -> i64 {
+        DateTime::parse_from_rfc3339(text)
+            .unwrap()
+            .timestamp_millis()
+    }
+
+    #[test]
+    fn zoned_template_round_trips_and_fires_like_the_runtime_schedule() {
+        let zoned = template("CRON_TZ=Europe/London 0 30 1 * * *");
+        assert_eq!(zoned.format, ZONED_FORMAT);
+        assert!(zoned.legacy_encoding().unwrap().is_none());
+        assert!(!zoned.awaits_claim() && !zoned.fires_like_legacy());
+        let decoded = Template::decode(&zoned.encode().unwrap()).unwrap();
+        assert_eq!(decoded.schedule, zoned.schedule);
+        assert!(decoded.same_plan(&zoned));
+        let first = decoded
+            .next_after(millis("2026-10-24T12:00:00Z"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(first, millis("2026-10-25T00:30:00Z"));
+        let second = decoded.next_after(first).unwrap().unwrap();
+        assert_eq!(second, millis("2026-10-26T01:30:00Z"));
+        let runtime = zoned.schedule.compiled();
+        let from_runtime = runtime.next_after(
+            std::time::UNIX_EPOCH + std::time::Duration::from_millis(u64::try_from(first).unwrap()),
+        );
+        assert_eq!(
+            from_runtime.map(|next| DateTime::<chrono::Utc>::from(next).timestamp_millis()),
+            Some(second)
+        );
+    }
+
+    #[test]
+    fn zone_changes_the_persisted_plan() {
+        let plain = template("30 1 * * *");
+        let zoned = template("CRON_TZ=Europe/London 30 1 * * *");
+        assert!(!zoned.same_plan(&plain));
+        let options = plain.options().unwrap();
+        assert_ne!(
+            crate::cron::identity::derive_schedule_id_parts(
+                "t",
+                1,
+                &plain.schedule.persisted_identity(),
+                &plain.payload,
+                &options
+            ),
+            crate::cron::identity::derive_schedule_id_parts(
+                "t",
+                1,
+                &zoned.schedule.persisted_identity(),
+                &zoned.payload,
+                &options
+            )
+        );
     }
 }

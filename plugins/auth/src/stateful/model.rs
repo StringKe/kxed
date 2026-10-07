@@ -6,6 +6,7 @@ use std::{fmt, future::Future, pin::Pin};
 
 pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthError>> + Send + 'a>>;
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthError {
     Invalid,

@@ -18,6 +18,7 @@ use unic_langid::LanguageIdentifier;
 /// 语言标签的长度上限：cookie 与 Viewer 偏好都是不可信输入，先截断判定再交给解析器。
 pub const MAX_LOCALE_BYTES: usize = 64;
 
+#[non_exhaustive]
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum I18nError {
     #[error("`{0}` is not a valid BCP 47 language tag")]

@@ -62,6 +62,11 @@ pub struct FabricConfig {
 }
 
 impl FabricConfig {
+    /// 配置了 seeds 的进程启动即按集群成员判定；seeds 为空的进程要等运行期被别人加入。
+    pub fn starts_clustered(&self) -> bool {
+        !self.seeds.is_empty()
+    }
+
     pub fn from_env() -> Result<Self, ConfigError> {
         let repository = kxed_core::ConfigLoader::new().load()?;
         Self::from_repository(&repository)

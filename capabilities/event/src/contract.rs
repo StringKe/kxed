@@ -2,6 +2,11 @@ use crate::{codec::event_postcard_bytes, registry::event_codec_registration, Byt
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not an event",
+    label = "`{Self}` is not declared with `#[kxed::event]`",
+    note = "add `#[kxed::event]` to the struct declaration of `{Self}`"
+)]
 pub trait Event: Serialize + Send + Sync + 'static {
     const IDENTITY: &'static str;
     const KIND: &'static str;
@@ -10,6 +15,7 @@ pub trait Event: Serialize + Send + Sync + 'static {
     const VERSION: u32;
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EventJsonError {
     #[error("event codec is not registered")]

@@ -125,9 +125,47 @@ impl TransportPlugin {
         })
     }
 
+    /// `App::check_config` 的路由与监听登记预检，判定与 `build` 是同一个函数。
+    pub(crate) fn check_configured_registrations(
+        app: &App,
+        config: &RuntimeConfigParts,
+    ) -> PluginResult {
+        let public_enabled = config
+            .fabric
+            .capabilities
+            .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS);
+        check_registrations(Some(&app.router), &app.tcp, &app.udp, public_enabled)
+    }
+
     fn runtime(ctx: &impl RuntimeContext) -> PluginResult<Arc<Runtime>> {
         Ok(ctx.runtime_state()?.runtime.clone())
     }
+}
+
+fn check_registrations(
+    router: Option<&Router>,
+    tcp: &Listeners<TcpService>,
+    udp: &Listeners<UdpService>,
+    public_enabled: bool,
+) -> PluginResult {
+    if let Some(error) = router.and_then(|router| router.startup_errors.first()) {
+        return Err(error.clone().into());
+    }
+    tcp.check("tcp")?;
+    udp.check("udp")?;
+    // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
+    // 没有上界时每连接的未计量内存由应用自己声明的值决定。
+    for listener in &tcp.entries {
+        let max_frame_len = listener.service.max_frame_len;
+        if public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
+            return Err(format!(
+                "TcpService::max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
+                listener.name
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 impl Plugin for TransportPlugin {
@@ -141,28 +179,13 @@ impl Plugin for TransportPlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let repository = ctx.config_repository()?;
         self.trusted_proxy_unset = self.security_registered && trusted_proxy_unset(&repository)?;
-        if let Some(error) = self
-            .router
-            .as_ref()
-            .and_then(|router| router.startup_errors.first())
-        {
-            return Err(error.clone().into());
-        }
-        self.tcp.check("tcp")?;
-        self.udp.check("udp")?;
+        check_registrations(
+            self.router.as_ref(),
+            &self.tcp,
+            &self.udp,
+            self.public_enabled,
+        )?;
         self.check_configured_names()?;
-        // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
-        // 没有上界时每连接的未计量内存由应用自己声明的值决定。
-        for listener in &self.tcp.entries {
-            let max_frame_len = listener.service.max_frame_len;
-            if self.public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
-                return Err(format!(
-                    "TcpService::max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
-                    listener.name
-                )
-                .into());
-            }
-        }
         exposure::check_exposure(&self.exposure())
     }
 

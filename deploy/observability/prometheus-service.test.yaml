@@ -293,3 +293,25 @@ tests:
             exp_annotations:
               summary: kxed rate limits are counted per process in a cluster
               description: This process is in a multi-node mesh while SecurityPlugin counts rate limits in process memory, so a client spread over N processes gets N times the configured budget. Listing rate_limit in fabric.allow_process_local only lets such a process start and does not clear this gauge; set redis.url so security.rate_limit.backend = "auto" shares one counter in Redis (facade feature security-redis), or silence this alert where the multiplied budget is intended.
+
+  # app-1 在第 2 分钟开始丢行；app-2 的计数不变。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_log_dropped_lines_total{job="kxed",instance="app-1"}'
+        values: '0 0 40 40x8'
+      - series: 'kxed_log_dropped_lines_total{job="kxed",instance="app-2"}'
+        values: '3x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: KxedLogLinesDropped
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedLogLinesDropped
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed dropped log lines because stdout could not keep up
+              description: The non-blocking stdout writer installed by kxed::logging filled its bounded buffer (8192 lines by default) and dropped new lines instead of blocking request threads, so the process log of this window is incomplete. Check the log collector or container log driver reading stdout, the disk under it, and log volume at the configured RUST_LOG level.

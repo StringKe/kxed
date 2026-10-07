@@ -1,3 +1,5 @@
+pub mod http_client;
+
 use kxed::prelude::*;
 use kxed::ConfigRepository;
 

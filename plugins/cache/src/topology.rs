@@ -1,5 +1,4 @@
-use kxed_core::plugin::PluginError;
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::fmt::Write as _;
 
 const DEGRADED_GAUGE: &str = "kxed_cache_degraded";
@@ -44,25 +43,16 @@ impl CacheScope {
         !self.acknowledged() && self.locality == CacheLocality::ProcessLocal
     }
 
-    pub(crate) fn evaluate(
-        topology: &ProcessTopology,
-        locality: CacheLocality,
-    ) -> Result<Self, PluginError> {
+    /// 启动时已在集群里的拒绝由 [`ProcessTopology::check_process_local`] 先行判定，这里只登记运行期加入的告警。
+    pub(crate) fn evaluate(topology: &ProcessTopology, locality: CacheLocality) -> Self {
         let scope = Self {
             locality,
             topology: topology.clone(),
         };
-        if scope.degrades_in_cluster() {
-            if topology.is_clustered() {
-                return Err(PluginError::message(format!(
-                    "cache: this process starts as part of a cluster but the cache backend is a process-local Moka cache; \
-                     every process would keep its own copy and an invalidation on one process never reaches the others. \
-                     {REMEDY}"
-                )));
-            }
+        if scope.degrades_in_cluster() && !topology.is_clustered() {
             topology.when_clustered(warn_degraded);
         }
-        Ok(scope)
+        scope
     }
 
     /// `kxed_cache_degraded`：运行期才进入集群的未承认进程内 cache 为 1。
@@ -83,7 +73,20 @@ fn render(degraded: bool) -> String {
     output
 }
 
-const REMEDY: &str = "Register RedisPlugin with redis.url (kxed feature `cache-redis`) so cache.backend = \"auto\" \
+pub(crate) fn process_local_use(locality: CacheLocality) -> Vec<ProcessLocalUse> {
+    if locality != CacheLocality::ProcessLocal {
+        return Vec::new();
+    }
+    vec![ProcessLocalUse::new(
+        ProcessLocalSurface::Cache,
+        format!(
+            "the cache backend is a process-local Moka cache; every process would keep its own copy and an \
+             invalidation on one process never reaches the others. {REMEDY}"
+        ),
+    )]
+}
+
+const REMEDY: &str ="Register RedisPlugin with redis.url (kxed feature `cache-redis`) so cache.backend = \"auto\" \
      selects the cluster-wide Redis cache, or set `fabric.allow_process_local = [\"cache\"]` to record that a \
      per-process cache is intended.";
 

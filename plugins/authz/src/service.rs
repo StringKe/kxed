@@ -23,6 +23,7 @@ pub struct AuthorizationService {
     paths: PathPrefixTable<bool>,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthorizationError {
     InvalidRequest,

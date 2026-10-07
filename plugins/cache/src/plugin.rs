@@ -2,9 +2,9 @@ use crate::handle::{Backend, LocalCache};
 use crate::{Cache, CacheBackendKind, CacheConfig, CacheLocality, CacheScope};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
-    PluginStopToken,
+    PluginStopToken, ProcessLocalProbe,
 };
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalUse, ProcessTopology};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::{interval, timeout, MissedTickBehavior};
@@ -34,19 +34,18 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
     }
 }
 
-/// `cache.backend` 选出的后端。
-enum Selected {
+/// `cache.backend` 与 `RedisPlugin` 是否提供连接池选出的后端。
+#[derive(Clone, Copy)]
+enum Choice {
     Memory,
-    #[cfg(feature = "redis")]
-    Redis(kxed_plugin_redis::RedisPool),
+    Redis,
 }
 
-impl Selected {
-    fn locality(&self) -> CacheLocality {
+impl Choice {
+    fn locality(self) -> CacheLocality {
         match self {
             Self::Memory => CacheLocality::ProcessLocal,
-            #[cfg(feature = "redis")]
-            Self::Redis(_) => CacheLocality::Shared,
+            Self::Redis => CacheLocality::Shared,
         }
     }
 }
@@ -70,13 +69,23 @@ impl Plugin for CachePlugin {
         dependencies.after::<kxed_plugin_redis::RedisPlugin>();
     }
 
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let choice = choose(probe, probe.config::<CacheConfig>()?.backend)?;
+        Ok(crate::topology::process_local_use(choice.locality()))
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
-        let selected = select(&ctx, config.backend)?;
+        let probe = ctx.process_local_probe()?;
         let topology = ctx.require_state::<ProcessTopology>()?;
-        let scope = CacheScope::evaluate(&topology, selected.locality())?;
-        let backend = match selected {
-            Selected::Memory => {
+        topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
+        let choice = choose(&probe, config.backend)?;
+        let scope = CacheScope::evaluate(&topology, choice.locality());
+        let backend = match choice {
+            Choice::Memory => {
                 let cache = Arc::new(config.build_cache());
                 self.local = Some(cache.clone());
                 ctx.spawn(
@@ -89,7 +98,12 @@ impl Plugin for CachePlugin {
                 }
             }
             #[cfg(feature = "redis")]
-            Selected::Redis(pool) => Backend::Redis(redis_backend(pool, &config)?),
+            Choice::Redis => {
+                let pool = ctx.require_state::<kxed_plugin_redis::RedisPool>()?;
+                Backend::Redis(redis_backend(pool.as_ref().clone(), &config)?)
+            }
+            #[cfg(not(feature = "redis"))]
+            Choice::Redis => return Err(redis_missing()),
         };
         ctx.provide(Cache::new(backend))?;
         ctx.provide(scope)?;
@@ -112,29 +126,33 @@ impl Plugin for CachePlugin {
     }
 }
 
-fn select(ctx: &PluginRun, kind: CacheBackendKind) -> PluginResult<Selected> {
+/// 只读配置与注册清单；预检与 start 都经这里选后端。
+fn choose(probe: &ProcessLocalProbe, kind: CacheBackendKind) -> PluginResult<Choice> {
     match kind {
-        CacheBackendKind::Memory => Ok(Selected::Memory),
-        CacheBackendKind::Auto => Ok(redis(ctx).unwrap_or(Selected::Memory)),
-        CacheBackendKind::Redis => redis(ctx).ok_or_else(|| {
-            PluginError::message(if cfg!(feature = "redis") {
-                "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
-            } else {
-                "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `redis`)"
-            })
-        }),
+        CacheBackendKind::Memory => Ok(Choice::Memory),
+        CacheBackendKind::Auto if pool_provided(probe)? => Ok(Choice::Redis),
+        CacheBackendKind::Auto => Ok(Choice::Memory),
+        CacheBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
+        CacheBackendKind::Redis => Err(redis_missing()),
     }
 }
 
+fn redis_missing() -> PluginError {
+    PluginError::message(if cfg!(feature = "redis") {
+        "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+    } else {
+        "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `redis`)"
+    })
+}
+
 #[cfg(feature = "redis")]
-fn redis(ctx: &PluginRun) -> Option<Selected> {
-    let pool = ctx.app_state().get::<kxed_plugin_redis::RedisPool>()?;
-    Some(Selected::Redis(pool.as_ref().clone()))
+fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    kxed_plugin_redis::RedisPlugin::provides_pool(probe)
 }
 
 #[cfg(not(feature = "redis"))]
-fn redis(_: &PluginRun) -> Option<Selected> {
-    None
+fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
+    Ok(false)
 }
 
 /// `auto` 选中 Redis 时同样要求期限：不能因为部署多配了 `redis.url` 就悄悄在共享 Redis 上写无界数据。

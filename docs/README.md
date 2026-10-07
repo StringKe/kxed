@@ -58,6 +58,26 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 
 [测试目录](../tests/README.md) 说明行为验证的归属。[benchmark README](../benchmark/README.md) 说明性能程序的运行方法。[验收记录](verification/README.md) 保存与具体 revision、机器和命令绑定的结果，不能用来推断其他 revision 已通过。
 
+## 维护与交接
+
+kxed 由单人维护。接手维护或做较大改动前，按下表取得上下文；这些文档由 `docs-check`、`code-shape` 与 `manifest-check` 核对，与代码保持一致。
+
+| 需要的上下文 | 入口 |
+| --- | --- |
+| 仓库约束、门禁与提交规范 | 根 `CLAUDE.md` 与 `AGENTS.md`（由 `.stdai/standards/` 生成）、[贡献指南](../CONTRIBUTING.md) |
+| 每个目录与 crate 的职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
+| 机制与取舍 | [实现设计](DESIGN.md) |
+| 尚未发布的破坏性变化与迁移方式 | [变更记录](../CHANGELOG.md) 的 Unreleased 与 [升级指南](UPGRADING.md) |
+| 未修复缺陷与缺少证据的项目 | [已知问题](KNOWN-ISSUES.md) |
+| 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
+| 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
+
+按子系统的阅读顺序：
+
+- Fabric：[运行模型](MODEL.md) -> [Fabric transport](FABRIC-TRANSPORT.md) -> [实现设计](DESIGN.md) 的 Fabric 章节 -> [性能与容量验收](BENCH.md) 的多进程门禁。
+- Task 存储：[Task README](../capabilities/task/README.md) -> [Task 存储协议](../capabilities/task/STORAGE.md) -> [Redis 存储](../capabilities/task/REDIS.md) -> [贡献指南](../CONTRIBUTING.md) 的本地测试服务与真实库轮次。
+- Livecell：[Livecell runtime](LIVECELL.md) -> [SDUI 组件](SDUI.md) -> [Fly 应用层](FLY.md) -> [Fly 设计规范](FLY-DESIGN.md) -> [SDUI 扩展指南](LIVECELL-COMPONENT.md)。
+
 ## 文档职责
 
 | 文档类型 | 内容 | 维护方式 |

@@ -130,7 +130,7 @@ where
         capabilities: config.capabilities,
         task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
         resident_hosting: AtomicBool::new(false),
-        clustered: !config.seeds.is_empty(),
+        clustered: config.starts_clustered(),
         observed_peers: AtomicBool::new(false),
         quorum_undersized: AtomicBool::new(false),
         peak_observed_nodes: AtomicU64::new(1),

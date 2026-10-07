@@ -1,6 +1,6 @@
 # third_party
 
-这里是打过补丁的上游 crate 副本。chitchat 与 fred 改名为 `kxed-chitchat`、`kxed-fred`，由根 `Cargo.toml` 的 `[workspace.dependencies]` 作为 path 依赖引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core 是 sea-orm 的传递依赖，只能由根 `Cargo.toml` 的 `[patch.crates-io]` 替换。副本保持上游发布包原样，只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
+这里是打过补丁的上游 crate 副本。chitchat 与 fred 改名为 `kxed-chitchat`、`kxed-fred`，由根 `Cargo.toml` 的 `[workspace.dependencies]` 作为 path 依赖引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core 是 sea-orm 的传递依赖，只能由根 `Cargo.toml` 的 `[patch.crates-io]` 替换。副本取上游发布包的内容，统一删掉打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`（发布包里有哪几件就删哪几件），其余只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
 
 `src/lib.rs` 的 `kxed patch`：
 
@@ -11,7 +11,7 @@
 
 引用编译期标记的 crate：sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-plugin-session` 引用。这些引用只在 PostgreSQL 与 MySQL 驱动下编译，默认组合与 SQLite 不需要补丁表。`cargo xtask readme-consumer --patch-guard` 证明开 `task-postgres` 而漏抄补丁表时编译失败、加上补丁表后编译通过。
 
-副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应出现在 `kxed patch` 标注处。
+副本取自的上游 `.crate` 发布包与 crates.io index 记录的 SHA-256 一致。核对时下载同版本发布包，`shasum -a 256` 结果应与下表相同，解包后与副本做 diff，差异只应是上面三件打包元数据和 `kxed patch` 标注处。
 
 | 发布包 | SHA-256 |
 | --- | --- |
@@ -23,7 +23,7 @@
 
 ## chitchat 0.13.0
 
-副本来自 crates.io 发布包 `chitchat-0.13.0`，删掉了 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`，修改在 `src/listener.rs` 的 `trigger_event`。
+副本来自 crates.io 发布包 `chitchat-0.13.0`，修改在 `src/listener.rs` 的 `trigger_event`。
 
 ### 多字节字符开头的 key 让 gossip 状态 panic
 
@@ -33,7 +33,7 @@
 
 **回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本，再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本（去掉 `package = "kxed-chitchat"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。同步删掉根 README「依赖补丁」节的 `chitchat` 表格行与散文提法、本文件发布包表的对应行，以及 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁) 供应链段落里 chitchat 副本的说明。删的是最后一个副本时另见文末「删除最后一个副本」。
 
 ## fred 10.1.0
 
@@ -79,7 +79,7 @@
 
 **回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本，再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。同步删掉根 README「依赖补丁」节的 `fred` 表格行与散文提法、本文件发布包表的对应行，以及 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁) 供应链段落里 fred 副本的说明。各处修复分别核对，只修了一部分时保留副本与其余补丁。删的是最后一个副本时另见文末「删除最后一个副本」。
 
 ## sqlx-core 0.9.0
 
@@ -109,4 +109,14 @@
 
 **回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS，记录见 [2026-10-06 本机 d841b260](../docs/verification/2026-10-06-d841b260-perf-local.md)。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。文档同步：本文件以「引用编译期标记的 crate：」开头的段落保留这个开头、删掉 crate 清单（`docs-check` 要求该段存在，清单与代码里的引用一致，空清单可以通过）；根 README「依赖补丁」节删掉 `sqlx-core` 表格行、`[patch.crates-io]` 代码块与编译期标记那一段，「快速开始」与功能段落里「PostgreSQL 或 MySQL 要加补丁表」的提法一并删除；SECURITY.md 与 [发布流程](../docs/RELEASING.md#发布前提) 里 sqlx-core 的说明同步删除。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+
+## 删除最后一个副本
+
+下面几处检查以「至少还有一个副本或补丁」为前提，删到最后一个时不改它们，gate、docs-check 或 release 会 FAIL：
+
+| 删除 | 会 FAIL 的检查 | 要做的改动 |
+|---|---|---|
+| 最后一个 `[patch.crates-io]` 条目（当前即 sqlx-core） | `docs-check` 的补丁表核对（`tools/xtask/src/docs_check/patches.rs`）要求根 `Cargo.toml` 有 `[patch.crates-io]`、README「依赖补丁」节有带它的 toml 代码块 | 删掉这项核对，或改为根 manifest 没有补丁表时只要求 README 也没有 |
+| 同上 | `readme-consumer --patch-guard` 证明漏抄补丁表时编译失败，标记不存在后这个证明不成立 | 删掉 `--patch-guard` 与它在发布流程第 1 步的用法 |
+| `third_party/` 下最后一个副本 | gate `advisory` 步（`tools/xtask/src/gate/advisory/patched.rs`）与 release `package` 步（`tools/xtask/src/package/consumers.rs`）在解析不到任何 `third_party/` path 包时报错 | 两处改为没有副本时跳过，`advisory` 只审计根锁与 fuzz 锁 |

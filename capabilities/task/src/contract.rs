@@ -7,6 +7,11 @@ use std::pin::Pin;
 pub type TaskFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type ChildOutcomeOf<C> = MapChildOutcome<<C as TaskSpec>::Output, <C as TaskSpec>::Error>;
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a task",
+    label = "`{Self}` is not declared with `#[kxed::task]`",
+    note = "add `#[kxed::task]` or `#[kxed::task(..)]` with arguments to the struct declaration of `{Self}`"
+)]
 pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;

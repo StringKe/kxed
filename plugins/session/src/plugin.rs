@@ -3,9 +3,9 @@ use crate::SessionBackend;
 use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
-    PluginRun,
+    PluginRun, ProcessLocalProbe,
 };
-use kxed_core::ProcessTopology;
+use kxed_core::{ProcessLocalUse, ProcessTopology};
 
 type StoreInstaller = Box<dyn FnOnce(&SessionConfig) -> PluginResult<InstalledStore> + Send>;
 
@@ -89,6 +89,7 @@ impl Plugin for SessionPlugin {
         let StoreSource::Provided { locality, .. } = &self.source else {
             return Ok(());
         };
+        let locality = *locality;
         let config = ctx.config::<SessionConfig>()?;
         if config.backend != SessionBackendKind::Auto {
             return Err(PluginError::message(
@@ -96,18 +97,38 @@ impl Plugin for SessionPlugin {
             ));
         }
         let topology = ctx.require_state::<ProcessTopology>()?;
-        self.scope = Some(SessionStoreScope::evaluate(&topology, *locality)?);
+        topology.check_process_local(&self.process_local_surfaces(&ctx.process_local_probe()?)?)?;
+        self.scope = Some(SessionStoreScope::evaluate(&topology, locality));
         Ok(())
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let locality = match &self.source {
+            StoreSource::Provided { locality, .. } => *locality,
+            StoreSource::Configured => {
+                crate::select::choose(probe, probe.config::<SessionConfig>()?.backend)?.locality()
+            }
+        };
+        Ok(crate::topology::process_local_use(locality))
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SessionConfig>()?;
         let (installed, scope) = match &mut self.source {
             StoreSource::Configured => {
-                let selected = crate::select::select(&ctx, config.backend)?;
+                let probe = ctx.process_local_probe()?;
+                let choice = crate::select::choose(&probe, config.backend)?;
                 let topology = ctx.require_state::<ProcessTopology>()?;
-                let scope = SessionStoreScope::evaluate(&topology, selected.locality())?;
-                (selected.install(config.as_ref())?, scope)
+                topology
+                    .check_process_local(&crate::topology::process_local_use(choice.locality()))?;
+                let scope = SessionStoreScope::evaluate(&topology, choice.locality());
+                (
+                    crate::select::install(choice, &ctx, config.as_ref())?,
+                    scope,
+                )
             }
             StoreSource::Provided { installer, .. } => {
                 let install = installer.take().ok_or_else(|| {

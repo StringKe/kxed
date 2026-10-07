@@ -114,6 +114,14 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     envelope_seed.extend_from_slice(&envelope.encode().expect("seed envelope"));
     let mut template_seed = vec![1];
     template_seed.extend_from_slice(&template.encode().expect("seed template"));
+    let zoned = Template::new(
+        TaskMode::Normal,
+        CronSchedule::parse("CRON_TZ=Europe/London 0 30 1 * * *").expect("seed schedule"),
+        Bytes::from_static(b"payload"),
+        &options,
+    );
+    let mut zoned_seed = vec![1];
+    zoned_seed.extend_from_slice(&zoned.encode().expect("seed template"));
     vec![
         ("task_remote_request", wire(None)),
         ("task_remote_request", wire(Some(lease))),
@@ -133,5 +141,6 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ),
         ("task_stored_record", envelope_seed),
         ("task_stored_record", template_seed),
+        ("task_stored_record", zoned_seed),
     ]
 }

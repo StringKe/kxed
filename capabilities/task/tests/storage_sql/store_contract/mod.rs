@@ -58,6 +58,7 @@ macro_rules! contract_cases {
             graph::cancelling_the_root_revokes_unfinished_children,
             retention::an_expired_record_stays_distinguishable_from_absent_until_the_grace_ends,
             retention::a_reused_idempotency_key_keeps_the_expired_record_until_the_grace_ends,
+            retention::a_record_crossing_its_retention_never_reads_as_absent,
             dead_letter::dead_letters_page_by_death_time_and_filter_by_identity,
             dead_letter::requeue_replaces_the_dead_letter_atomically_and_inherits_its_key,
             dead_letter::purged_and_expired_dead_letters_leave_the_list_and_reach_prune,

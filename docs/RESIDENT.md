@@ -39,7 +39,7 @@ impl Handles<Score> for Room {
 }
 ```
 
-`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。消息与 reply 需 `Serialize + DeserializeOwned`。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。
+`ResidentRef::call(Score(3))` 直接返回 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。消息与 reply 需 `Serialize + DeserializeOwned`。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时报 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|
@@ -50,7 +50,7 @@ impl Handles<Score> for Room {
 | `namespace` | 否 | 默认取类型路径最后一段的名字（`game::Room` 与 `Room` 都得到 `"Room"`，raw identifier 去掉 `r#`）；类型带泛型实参、不是普通路径或名字含非 ASCII 字符时编译期报错，必须显式写 `namespace` |
 | `version` | 否 | 默认 `1`，从 1 起算，`0` 编译期报错；owner 侧版本不匹配时调用方收到 `NotRegistered` |
 
-`#[handles]` 可写 `message = "Name"` 固定消息名，缺省取消息类型名的最后一段。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败。
+`#[handles]` 可写 `message = "Name"` 固定消息名，缺省取消息类型名的最后一段。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败；`#[resident]` 的报错提示改类型名时用 `namespace = "OldName"` 固定原 namespace，因为 wire 键由 namespace 派生。
 
 `NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAMESPACE` 重复、两条声明的键相同、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化；两端消息集合不一致时调用返回 `ResidentCallError::Codec`。宏另把 `error` 类型与每种消息的消息类型、reply 类型算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
 

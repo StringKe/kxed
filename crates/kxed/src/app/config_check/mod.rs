@@ -1,7 +1,9 @@
 use super::App;
-use crate::assembly::TransportPlugin;
+use crate::assembly::{DefaultAssembly, TransportPlugin};
 use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
 use std::fmt;
+
+mod process_local;
 
 /// 设为 `1` 时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
 /// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。
@@ -20,7 +22,7 @@ pub struct ConfigReport {
     pub environment: String,
     pub files: Vec<String>,
     pub errors: Vec<String>,
-    /// 没有 schema 认领的 namespace；未用 `config_section!` 登记的第三方 section 也会列在这里，
+    /// 没有 schema 认领的 namespace，含未用 `config_section!` 登记的 section 与 owner plugin 没注册的 section；
     /// `config.strict` 为 true 时它们合成一条 `errors`，与 `start` 的失败相同。
     pub unclaimed: Vec<String>,
     /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
@@ -104,8 +106,8 @@ impl fmt::Display for ConfigReport {
 }
 
 impl App {
-    /// 加载并校验全部配置：framework section、`config_section!` 登记的 plugin section、具名监听名、
-    /// 公网暴露与未认领 namespace，后两项与 `start` 用同一判定；不启动任何 plugin，配置来源与 `start` 相同。
+    /// 加载并校验配置：framework section 与本 App 认领的已登记 section，以及与 `start` 同一判定的 App 登记错误、
+    /// 路由与监听登记、公网暴露、进程内数据面的集群判定和未认领 namespace；不启动 plugin，配置来源与 `start` 相同。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),
@@ -144,23 +146,35 @@ impl App {
         if let Err(error) = kxed_fabric::allowed_process_local(repository) {
             report.errors.push(error.to_string());
         }
-        let checks = kxed_core::section_checks();
-        report.errors.extend(
-            kxed_core::check_sections(repository)
-                .iter()
-                .map(ToString::to_string),
-        );
-        let parts = runtime.clone().into_parts();
-        if let Err(error) = TransportPlugin::check_configured_exposure(self, &parts) {
-            report.errors.push(error.to_string());
-        }
-        report.unclaimed = repository.unclaimed_namespaces();
-        // `config` section 的错误已由 check_sections 列出，此时按默认的 strict 判定。
+        let registered = DefaultAssembly::registered_ids(&self.plugins);
+        // `config` section 的错误由 claim_sections 列出，此时按默认的 strict 判定。
         let strict = super::config_report::strict(repository).unwrap_or(true);
+        report.errors.extend(super::config_report::claim_sections(
+            repository,
+            &registered,
+        ));
+        report.unclaimed = repository.unclaimed_namespaces();
         if let Err(error) = super::config_report::check_unclaimed(repository, strict) {
             report.errors.push(error.to_string());
         }
-        for check in checks {
+        let parts = runtime.clone().into_parts();
+        let assembly = [
+            DefaultAssembly::validate(self),
+            TransportPlugin::check_configured_registrations(self, &parts),
+            TransportPlugin::check_configured_exposure(self, &parts),
+        ];
+        report.errors.extend(
+            assembly
+                .into_iter()
+                .filter_map(Result::err)
+                .map(|error| error.to_string()),
+        );
+        for error in self.process_local_errors(parts, registered) {
+            if !report.errors.contains(&error) {
+                report.errors.push(error);
+            }
+        }
+        for check in kxed_core::section_checks() {
             for key in check.cluster_consistent {
                 let path = format!("{}.{key}", check.namespace);
                 let pointer = format!("/{}", key.replace('.', "/"));

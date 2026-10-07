@@ -16,58 +16,56 @@ note: required by a bound in `kxed::Handles`
    | pub trait Handles<M>: Resident + HandlesRegistered<M> {
    |                                  ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles`
 
-error[E0271]: type mismatch resolving `<Room as Resident>::Call == Pong`
-  --> tests/ui/fail/handles_missing.rs:29:23
+error[E0277]: `Room` does not handle `Pong`
+  --> tests/ui/fail/handles_missing.rs:29:18
    |
 29 |     let _ = room.call(Pong).await;
-   |                  ---- ^^^^ type mismatch resolving `<Room as Resident>::Call == Pong`
-   |                  |
-   |                  required by a bound introduced by this call
+   |                  ^^^^ no `Handles<Pong>` implementation for this Resident
    |
-note: expected this to be `Pong`
-  --> tests/ui/fail/handles_missing.rs:11:1
+help: the trait `kxed::ResidentMessage<Room>` is not implemented for `Pong`
+  --> tests/ui/fail/handles_missing.rs:7:1
    |
-11 | #[resident(max_call = 64, max_reply = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 7 | struct Pong;
+   | ^^^^^^^^^^^
+   = note: add `#[kxed::handles] impl Handles<Pong> for Room { type Reply = ..; async fn handle(..) }`
 note: required by a bound in `kxed_resident::reference::typed::<impl kxed::ResidentRef<R>>::call`
   --> $WORKSPACE/capabilities/resident/src/reference/typed.rs
    |
    |     pub async fn call<M: ResidentMessage<R>>(
    |                          ^^^^^^^^^^^^^^^^^^ required by this bound in `kxed_resident::reference::typed::<impl ResidentRef<R>>::call`
-   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0271]: type mismatch resolving `<Room as Resident>::Call == Pong`
+error[E0277]: `Room` does not handle `Pong`
   --> tests/ui/fail/handles_missing.rs:29:13
    |
 29 |     let _ = room.call(Pong).await;
-   |             ^^^^^^^^^^^^^^^ type mismatch resolving `<Room as Resident>::Call == Pong`
+   |             ^^^^^^^^^^^^^^^ no `Handles<Pong>` implementation for this Resident
    |
-note: expected this to be `Pong`
-  --> tests/ui/fail/handles_missing.rs:11:1
+help: the trait `kxed::ResidentMessage<Room>` is not implemented for `Pong`
+  --> tests/ui/fail/handles_missing.rs:7:1
    |
-11 | #[resident(max_call = 64, max_reply = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 7 | struct Pong;
+   | ^^^^^^^^^^^
+   = note: add `#[kxed::handles] impl Handles<Pong> for Room { type Reply = ..; async fn handle(..) }`
 note: required by a bound in `kxed_resident::reference::typed::<impl kxed::ResidentRef<R>>::call`
   --> $WORKSPACE/capabilities/resident/src/reference/typed.rs
    |
    |     pub async fn call<M: ResidentMessage<R>>(
    |                          ^^^^^^^^^^^^^^^^^^ required by this bound in `kxed_resident::reference::typed::<impl ResidentRef<R>>::call`
-   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0271]: type mismatch resolving `<Room as Resident>::Call == Pong`
+error[E0277]: `Room` does not handle `Pong`
   --> tests/ui/fail/handles_missing.rs:29:29
    |
 29 |     let _ = room.call(Pong).await;
-   |                             ^^^^^ type mismatch resolving `<Room as Resident>::Call == Pong`
+   |                             ^^^^^ no `Handles<Pong>` implementation for this Resident
    |
-note: expected this to be `Pong`
-  --> tests/ui/fail/handles_missing.rs:11:1
+help: the trait `kxed::ResidentMessage<Room>` is not implemented for `Pong`
+  --> tests/ui/fail/handles_missing.rs:7:1
    |
-11 | #[resident(max_call = 64, max_reply = 64)]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 7 | struct Pong;
+   | ^^^^^^^^^^^
+   = note: add `#[kxed::handles] impl Handles<Pong> for Room { type Reply = ..; async fn handle(..) }`
 note: required by a bound in `kxed_resident::reference::typed::<impl kxed::ResidentRef<R>>::call`
   --> $WORKSPACE/capabilities/resident/src/reference/typed.rs
    |
    |     pub async fn call<M: ResidentMessage<R>>(
    |                          ^^^^^^^^^^^^^^^^^^ required by this bound in `kxed_resident::reference::typed::<impl ResidentRef<R>>::call`
-   = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)

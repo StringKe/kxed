@@ -55,7 +55,12 @@ impl App {
         } = runtime_config.into_parts();
         super::config_report::log_sources(&repository);
         let strict_config = super::config_report::strict(&repository)?;
-        let config_repository = repository.clone();
+        let registered = crate::assembly::DefaultAssembly::registered_ids(&self.plugins);
+        let section_errors = super::config_report::claim_sections(&repository, &registered);
+        if !section_errors.is_empty() {
+            return Err(section_errors.join("; ").into());
+        }
+        super::config_report::check_unclaimed(&repository, strict_config)?;
         let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
@@ -124,10 +129,6 @@ impl App {
             Some(Ok(())) => {}
             Some(Err(error)) => return Err(abandon_with(owner, error.into()).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
-        }
-        if let Err(error) = super::config_report::check_unclaimed(&config_repository, strict_config)
-        {
-            return Err(abandon_with(owner, error).await);
         }
         let (runtime, transport) = match running_parts(&owner) {
             Ok(parts) => parts,

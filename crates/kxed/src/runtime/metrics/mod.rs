@@ -7,6 +7,7 @@ use std::sync::atomic::Ordering;
 pub(crate) mod build_info;
 pub(crate) mod http;
 pub(crate) mod http_latency;
+mod log_drops;
 mod official;
 pub(crate) mod receiver_rejects;
 pub(crate) mod recorder;
@@ -214,6 +215,10 @@ impl Runtime {
             "counter",
             "Handler panics caught by the framework across HTTP, WebSocket, TCP, UDP and dispatch.",
             self.handler_panic.load(Ordering::Relaxed),
+        );
+        log_drops::render(
+            &mut output,
+            crate::logging::installed_drop_counter().as_ref(),
         );
         recorder::render_into(&mut output);
         if let Some(render) = &self.metrics_override {

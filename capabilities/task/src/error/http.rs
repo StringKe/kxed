@@ -1,8 +1,12 @@
 use super::class::INTERNAL;
-use super::{ResultReadError, TaskControlError, TaskLookupError, TaskStatusError, TaskSubmitError};
+use super::{
+    MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
+    TaskSubmitError,
+};
 use crate::storage::TaskStoreError;
 use crate::{
-    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskOptionsError,
+    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskKeyError,
+    TaskOptionsError,
 };
 use kxed_core::{call_failure_status, AppErr, CallFailure, StatusCode};
 use std::sync::{Mutex, PoisonError};
@@ -83,6 +87,26 @@ impl From<TaskSubmitError> for AppErr {
 impl From<TaskOptionsError> for AppErr {
     fn from(error: TaskOptionsError) -> Self {
         TaskSubmitError::InvalidOptions(error).into()
+    }
+}
+
+impl From<MapEmitError> for AppErr {
+    fn from(error: MapEmitError) -> Self {
+        let permanent = match &error {
+            MapEmitError::DuplicateKey(_)
+            | MapEmitError::Sealed
+            | MapEmitError::AlreadySealed
+            | MapEmitError::Cancelled => StatusCode::CONFLICT,
+            MapEmitError::Closed => StatusCode::GATEWAY_TIMEOUT,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        respond(&error, permanent, error.to_string())
+    }
+}
+
+impl From<TaskKeyError> for AppErr {
+    fn from(error: TaskKeyError) -> Self {
+        respond(&error, StatusCode::BAD_REQUEST, error.to_string())
     }
 }
 

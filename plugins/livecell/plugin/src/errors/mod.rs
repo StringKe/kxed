@@ -278,5 +278,4 @@ pub(super) fn reject_app_error(error: Reject) -> AppErr {
 }
 
 #[cfg(test)]
-#[path = "errors_tests.rs"]
 mod tests;

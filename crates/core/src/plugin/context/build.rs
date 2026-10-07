@@ -39,6 +39,10 @@ impl PluginBuild {
         self.state.require::<crate::ConfigRepository>()
     }
 
+    pub fn process_local_probe(&self) -> PluginResult<crate::plugin::ProcessLocalProbe> {
+        crate::plugin::ProcessLocalProbe::from_state(&self.state)
+    }
+
     pub(crate) fn new(plugin: &'static str, state: AppState) -> Self {
         Self { plugin, state }
     }

@@ -1,3 +1,4 @@
+use crate::plugin::PluginError;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -61,7 +62,44 @@ impl ProcessLocalSurface {
     }
 }
 
+/// plugin 选用的一个进程内实现面；`reason` 说明后果与出路，拒绝启动时原样给运维。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProcessLocalUse {
+    pub surface: ProcessLocalSurface,
+    pub reason: String,
+}
+
+impl ProcessLocalUse {
+    pub fn new(surface: ProcessLocalSurface, reason: impl Into<String>) -> Self {
+        Self {
+            surface,
+            reason: reason.into(),
+        }
+    }
+}
+
 impl ProcessTopology {
+    /// 启动时已在集群里、又没经 `fabric.allow_process_local` 承认的面拒绝启动；
+    /// plugin 的 build/start 与 `KXED_CONFIG_CHECK` 预检共用这一判定。
+    pub fn check_process_local(&self, uses: &[ProcessLocalUse]) -> Result<(), PluginError> {
+        let denied: Vec<_> = uses
+            .iter()
+            .filter(|used| !self.allows_process_local(used.surface))
+            .map(|used| {
+                format!(
+                    "{}: this process starts as part of a cluster but {}",
+                    used.surface.name(),
+                    used.reason
+                )
+            })
+            .collect();
+        if denied.is_empty() {
+            Ok(())
+        } else {
+            Err(PluginError::message(denied.join("; ")))
+        }
+    }
+
     /// 由 facade 按 `fabric.allow_process_local` 在启动前写入，之后只读。
     pub fn allow_process_local(&self, surface: ProcessLocalSurface) {
         self.latch
@@ -164,6 +202,29 @@ mod tests {
             assert_eq!(ProcessLocalSurface::parse(surface.name()), Some(surface));
         }
         assert_eq!(ProcessLocalSurface::parse("sessions"), None);
+    }
+
+    #[test]
+    fn only_unacknowledged_surfaces_of_a_clustered_process_are_refused() {
+        let uses = [
+            ProcessLocalUse::new(ProcessLocalSurface::Cache, "the cache is per process"),
+            ProcessLocalUse::new(ProcessLocalSurface::Session, "sessions are per process"),
+        ];
+        assert!(ProcessTopology::single_process()
+            .check_process_local(&uses)
+            .is_ok());
+        let topology = ProcessTopology::cluster();
+        topology.allow_process_local(ProcessLocalSurface::Session);
+        let error = topology.check_process_local(&uses).unwrap_err().to_string();
+        assert!(
+            error.contains(
+                "cache: this process starts as part of a cluster but the cache is per process"
+            ),
+            "{error}"
+        );
+        assert!(!error.contains("session"), "{error}");
+        topology.allow_process_local(ProcessLocalSurface::Cache);
+        assert!(topology.check_process_local(&uses).is_ok());
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use crate::trigger::CompiledCron;
 use chrono::{DateTime, Utc};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
@@ -14,16 +15,15 @@ pub(super) fn advance_cursor(state: &mut super::super::CronRecordState, schedule
     state.next_system = next;
 }
 
-pub(super) fn next_after(schedule: &cron::Schedule, after: SystemTime) -> Option<SystemTime> {
-    let after: DateTime<Utc> = after.into();
-    schedule.after(&after).next().map(Into::into)
+pub(super) fn next_after(schedule: &CompiledCron, after: SystemTime) -> Option<SystemTime> {
+    schedule.next_after(after)
 }
 
 /// 从 `next_system`（含）到 `now` 之间被跳过的 occurrence 数，最多数到
 /// `limit + 1` 就提前退出，避免高频 schedule 长时间暂停后把这次判断本身
 /// 变成一次无界扫描。
 pub(super) fn backlog_count(
-    schedule: &cron::Schedule,
+    schedule: &CompiledCron,
     next_system: SystemTime,
     now: SystemTime,
     limit: usize,
@@ -39,7 +39,7 @@ pub(super) fn backlog_count(
         .count()
 }
 
-pub(crate) fn initial_occurrence(schedule: &cron::Schedule) -> Option<(SystemTime, Instant)> {
+pub(crate) fn initial_occurrence(schedule: &CompiledCron) -> Option<(SystemTime, Instant)> {
     let now = SystemTime::now();
     let next = next_after(schedule, now)?;
     let delay = next.duration_since(now).ok()?;

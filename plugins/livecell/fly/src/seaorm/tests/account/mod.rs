@@ -29,6 +29,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::source_spray(db).await;
     limits::many_sources(db).await;
     limits::success_keeps_source_count(db).await;
+    limits::ipv6_prefix(db).await;
     limits::unknown_source(db).await;
     limits::concurrent_guesses(db).await;
     memberships(db).await;

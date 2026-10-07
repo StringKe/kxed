@@ -196,7 +196,13 @@ impl LivecellSection {
     }
 }
 
-kxed_core::config_section!(LivecellSection);
+#[cfg(feature = "fly")]
+kxed_core::config_section!(
+    LivecellSection,
+    plugins = [crate::LivecellPlugin, crate::FlyAccountPlugin]
+);
+#[cfg(not(feature = "fly"))]
+kxed_core::config_section!(LivecellSection, plugins = [crate::LivecellPlugin]);
 
 impl ConfigSection for LivecellSection {
     const NAMESPACE: &'static str = LIVECELL_SECTION_NAMESPACE;

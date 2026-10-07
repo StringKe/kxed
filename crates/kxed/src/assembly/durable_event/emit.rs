@@ -19,6 +19,11 @@ pub enum EmitDurableError {
     TransactionUnsupported,
     Encode(Reject),
     Submit(TaskSubmitError),
+    /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；原样重发会让已接纳的再执行一次。
+    PartiallyAdmitted {
+        admitted: Vec<String>,
+        error: TaskSubmitError,
+    },
 }
 
 impl std::fmt::Display for EmitDurableError {
@@ -36,6 +41,11 @@ impl std::fmt::Display for EmitDurableError {
                 formatter,
                 "durable event delivery was not admitted: {error}"
             ),
+            Self::PartiallyAdmitted { admitted, error } => write!(
+                formatter,
+                "durable event was admitted for {} before a later subscriber failed: {error}",
+                admitted.join(", ")
+            ),
         }
     }
 }
@@ -49,6 +59,7 @@ impl CallFailure for EmitDurableError {
             Self::TransactionUnsupported => "event_transaction_unsupported",
             Self::Encode(reject) => CallFailure::code(reject),
             Self::Submit(error) => CallFailure::code(error),
+            Self::PartiallyAdmitted { .. } => "event_partially_admitted",
         }
     }
 
@@ -56,6 +67,7 @@ impl CallFailure for EmitDurableError {
         match self {
             Self::Encode(reject) => CallFailure::class(reject),
             Self::Submit(error) => CallFailure::class(error),
+            Self::PartiallyAdmitted { .. } => FailureClass::Indeterminate,
             Self::DurableStorageRequired | Self::TransactionUnsupported => FailureClass::Settled,
         }
     }
@@ -64,6 +76,7 @@ impl CallFailure for EmitDurableError {
         match self {
             Self::Encode(reject) => reject.may_have_executed(),
             Self::Submit(error) => error.may_have_executed(),
+            Self::PartiallyAdmitted { .. } => true,
             Self::DurableStorageRequired | Self::TransactionUnsupported => false,
         }
     }
@@ -74,6 +87,11 @@ impl From<EmitDurableError> for crate::AppErr {
         match error {
             EmitDurableError::Submit(error) => error.into(),
             EmitDurableError::Encode(reject) => reject.into(),
+            EmitDurableError::PartiallyAdmitted { ref admitted, .. } => {
+                let admitted = admitted.join(",");
+                kxed_core::app_err_of(&error, StatusCode::GATEWAY_TIMEOUT)
+                    .with_detail("admitted", admitted)
+            }
             error => kxed_core::app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR),
         }
     }
@@ -82,12 +100,14 @@ impl From<EmitDurableError> for crate::AppErr {
 /// 每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task：进程崩溃、重启或换进程执行都不丢，失败按退避重试，
 /// 最终失败进死信。普通 `emit` 不执行 durable 订阅者。
 pub trait AppCtxDurableEvents {
+    /// 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`，原样重发会重复执行已接纳的订阅者。
     fn emit_durable<E: Event>(
         &self,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
 
-    /// 在调用方的 sea-orm 连接或事务里接纳：事务回滚则投递不存在。连接必须指向 Task 存储所在的数据库。
+    /// 在调用方的 sea-orm 连接或事务里接纳：事务回滚则投递不存在。连接必须指向 Task 存储所在的数据库；
+    /// 传非事务连接时没有回滚可依赖，部分订阅者可能已接纳，错误仍按单条 `Submit` 报告。
     fn emit_durable_in<E: Event, C: sea_orm::ConnectionTrait>(
         &self,
         connection: &C,
@@ -103,13 +123,14 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
         let prepared = prepare(self.as_ref(), &event);
         async move {
             let (service, deliveries) = prepared?;
-            for (task, options) in deliveries {
+            let service: &TaskService = &service;
+            submit_each(deliveries, move |task, options| async move {
                 service
                     .submit(task, InstanceTrigger::Now, options)
                     .await
-                    .map_err(submit_error)?;
-            }
-            Ok(())
+                    .map(drop)
+            })
+            .await
         }
     }
 
@@ -164,6 +185,31 @@ fn prepare<E: Event>(app: &AppCtx, event: &E) -> Result<Prepared, EmitDurableErr
         .collect::<Result<Vec<_>, TaskOptionsError>>()
         .map_err(|error| EmitDurableError::Submit(TaskSubmitError::InvalidOptions(error)))?;
     Ok((service, deliveries))
+}
+
+/// 各订阅者的记录分别提交，不在同一事务里：后面的失败不撤销前面的接纳。
+pub(super) async fn submit_each<F, Fut>(
+    deliveries: Vec<(DurableEventDelivery, TaskOptions)>,
+    mut submit: F,
+) -> Result<(), EmitDurableError>
+where
+    F: FnMut(DurableEventDelivery, TaskOptions) -> Fut,
+    Fut: Future<Output = Result<(), TaskSubmitError>>,
+{
+    let mut admitted = Vec::new();
+    for (task, options) in deliveries {
+        let handler = task.handler.clone();
+        if let Err(error) = submit(task, options).await {
+            return Err(match submit_error(error) {
+                EmitDurableError::Submit(error) if !admitted.is_empty() => {
+                    EmitDurableError::PartiallyAdmitted { admitted, error }
+                }
+                error => error,
+            });
+        }
+        admitted.push(handler);
+    }
+    Ok(())
 }
 
 fn submit_error(error: TaskSubmitError) -> EmitDurableError {

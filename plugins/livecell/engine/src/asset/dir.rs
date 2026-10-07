@@ -6,6 +6,7 @@ use thiserror::Error;
 
 /// 覆盖与导出都必须显式失败：静默降级会让运维以为改动已经生效，
 /// 而浏览器仍在用 binary 内嵌的那一份。
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum AssetDirError {
     #[error("asset directory {} does not exist", dir.display())]

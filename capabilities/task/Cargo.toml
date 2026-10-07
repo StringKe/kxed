@@ -27,6 +27,7 @@ futures-util = { workspace = true, default-features = true }
 fred = { workspace = true, optional = true, features = ["i-keys", "i-scripts", "custom-reconnect-errors", "tcp-user-timeouts"] }
 humantime-serde = { workspace = true, default-features = true, optional = true }
 inventory = { workspace = true, default-features = true }
+jiff = { workspace = true, features = ["std", "tzdb-bundle-always"] }
 kxed-core.workspace = true
 kxed-macros.workspace = true
 postcard.workspace = true

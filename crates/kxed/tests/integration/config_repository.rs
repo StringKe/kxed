@@ -30,6 +30,8 @@ impl ConfigSection for MailConfig {
 struct ObservedMailHost(String);
 struct MailPlugin;
 
+kxed::config_section!(MailConfig, plugins = [MailPlugin]);
+
 impl Plugin for MailPlugin {
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let config = context.config::<MailConfig>()?;

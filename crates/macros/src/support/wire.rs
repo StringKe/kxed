@@ -6,10 +6,15 @@ use syn::{Expr, ExprArray, Lit, LitStr};
 /// 与 Task 注册期的 identity 校验同一条规则，宏在编译期先拦下。
 pub(crate) const MAX_WIRE_NAME_BYTES: usize = 256;
 
-/// 键由 identity 派生为 64 位，不再手工指定；旧写法给出迁移方向而不是泛泛的「未知参数」。
+/// 键由 identity 或 namespace 派生为 64 位，不再手工指定；旧写法给出该宏实际接受的迁移写法。
 pub(crate) fn removed_kind(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Error {
+    let migration = match attribute {
+        "resident" => "the 64-bit key is derived from the namespace; keep the old namespace with namespace = \"OldName\" when renaming the type, a different namespace is a different kind of entity",
+        "dispatch" => "the 64-bit key is derived from the identity; keep the old identity with identity = \"old::name\" when renaming the function",
+        _ => "the 64-bit key is derived from the identity; keep a renamed identity with aliases = [\"old::Name\"]",
+    };
     meta.error(format!(
-        "#[{attribute}] no longer accepts kind; the 64-bit key is derived from the identity, keep a renamed identity with aliases = [\"old::Name\"]"
+        "#[{attribute}] no longer accepts kind; {migration}"
     ))
 }
 

@@ -11,19 +11,19 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 官方 HTTP Plugin 提供以下当前能力：
 
 - `SecurityPlugin`：body limit、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、security headers、trusted proxy policy，以及全局加按路径分档的有界 rate limit。
-- `SessionPlugin`：signed 或 private cookie，以及进程内、Redis 或 SQL store（`session.backend` 选择进程内或 Redis，`SessionPlugin::sql` 用 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
+- `SessionPlugin`：signed 或 private cookie，以及进程内、Redis 或 SQL store（`session.backend` 选择进程内或 Redis，`SessionPlugin::sql` 用 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
 
-这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、CSRF token、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
 
 ### HTTP 与 WebSocket 默认防线
 
 | 防线 | 默认 | 判定 | 部署要求 |
 |---|---|---|---|
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | upgrade 的 `Origin` 的 host 与端口等于 `Host`（不比较 scheme），或按字节等于 `security.cors.allow_origins` 的某个非 `*` 条目；缺 `Origin` 返回 403 | 入口代理必须转发原始 `Host`；非浏览器客户端要发送同源 `Origin` |
-| CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法，按顺序取第一条成立的规则：(1) 有 `Sec-Fetch-Site`：`same-origin` 或 `none` 放行，否则 `Origin` 在 allowlist 放行，其余 403；(2) 没有 `Sec-Fetch-Site`、有 `Origin`：同源或在 allowlist 放行，其余 403；(3) 两者都没有且不带 `Cookie` 头：放行；(4) 两者都没有且带 `Cookie` 头：403。拒绝计入 `kxed_security_reject_total{reason="csrf"}`。无状态，不发 token | 同上；GET 等安全方法不能有副作用；带 cookie 的非浏览器客户端要发与 `Host` 同源的 `Origin`。不发 `Origin` 的旧浏览器提交同源表单会被拒绝 |
+| CSRF（`security.csrf.enabled`） | 开 | 只判 GET、HEAD、OPTIONS、TRACE 以外的方法，按顺序取第一条成立的规则：(1) 有 `Sec-Fetch-Site`：`same-origin` 或 `none` 放行，否则 `Origin` 在 allowlist 放行，其余 403；(2) 没有 `Sec-Fetch-Site`、有 `Origin`：同源或在 allowlist 放行，其余 403；(3) 两者都没有且不带 `Cookie` 头：放行；(4) 两者都没有且带 `Cookie` 头：403。拒绝计入 `kxed_security_reject_total{reason="csrf"}`。无状态，不发 token | 同上；GET 等安全方法不能有副作用；带 cookie 的非浏览器客户端要发与 `Host` 同源的 `Origin`。不发 `Origin` 的旧浏览器提交同源表单会被拒绝；必须支持这类浏览器时关闭 `security.csrf.enabled`，并让每个带 cookie 的写路由都校验 SessionPlugin 的 CSRF token |
 | 限流 | 开 | 来源 key 默认取连接对端 IP，`SecurityPlugin::rate_limit_key` 可换成本层能确认的业务 key（返回 `None` 的请求仍按来源地址计数），见 [来源 key 与限流](plugins/security/README.md#来源-key-与限流)；`security.rate_limit.routes` 按最长路径前缀叠加一档。计数后端由 `security.rate_limit.backend`（`auto`、`memory`、`redis`，默认 `auto`）选择：`auto` 在注册了 `RedisPlugin` 且 `redis.url` 非空时把计数放进 Redis，全集群共用一个上限，Redis 不可用时返回 503；否则按进程计数，N 个副本时整个部署的上限是 N 倍。进程内计数在启动时已在集群中（配置了 `fabric.seeds`）且 `fabric.allow_process_local` 没有列出 `rate_limit` 时 start 失败；运行期才被加入集群的进程只写 warn，gauge `kxed_security_rate_limit_process_local_clustered` 在进程内计数处于集群中时为 1，承认不清零它 | 集群部署设 `redis.url`，或在 `fabric.allow_process_local` 列出 `rate_limit` 并在入口层限流 |
 | 转发头 | 不信任 | `security.trusted_proxy.policy` 默认 `unset`，与 `peer` 一样只认连接对端；带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求计入 `kxed_security_forwarded_header_ignored_total`，每进程每 60 秒至多一条 warn | 业务端口绑在回环之外时必须显式写 `peer` 或 `forwarded_headers`，否则启动失败 |
 | 全站 CSP | `default-src 'none'; frame-ancestors 'none'; base-uri 'none'` | `security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先 | Livecell 页面带自己的 `livecell.content_security_policy`，不必为它放宽全站值 |
@@ -33,7 +33,9 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livecell 与 Fly 的两个键取 `inherit`（默认）、`peer` 或 `forwarded_headers`，`inherit` 在 start 期跟随 Security 的取值，本进程没有装载 Security 时只认连接对端，所以设了 `security.trusted_proxy.policy` 的部署不必再单独写这两个键。四处写 `disabled` 都启动失败。只有入口代理删除或改写客户端写入的 `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 时才选 `forwarded_headers`。经过多层代理时，最外层之后的各层必须原样透传而不追加，否则最右一项是内层代理的地址。
 
-限流有两点已知限制。进程内计数把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源原文计数，不受此限。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
+按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
+
+限流有两点已知限制。进程内计数把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
 
 默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做三项检查，任一不满足启动失败：
 
@@ -95,7 +97,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
-| 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s |
+| 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计 |
 | 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自 typed section `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`） |

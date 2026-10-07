@@ -194,5 +194,4 @@ impl<T, E: Into<Source>> LiveResultExt<T> for Result<T, E> {
 }
 
 #[cfg(test)]
-#[path = "error_tests.rs"]
 mod tests;

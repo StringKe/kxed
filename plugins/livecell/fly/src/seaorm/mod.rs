@@ -5,6 +5,9 @@ mod crud;
 mod cursor;
 mod error;
 mod foreign_keys;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod has_many;
 mod key;
 mod lock;

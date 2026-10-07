@@ -2,7 +2,6 @@ mod access;
 mod compute;
 mod cron_api;
 mod jobs;
-mod logging;
 mod openapi;
 mod resources;
 mod rooms;
@@ -58,15 +57,12 @@ async fn record_audit(_event: AuditEvent) {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let _log_guard = logging::install();
     let runtime = resources::load_runtime()?;
     build_app(runtime)?.run().await
 }
 
 fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
-    // 日志由 main 自己安装，丢行计数要进 /metrics。
     let app = App::new()
-        .without_logging()
         .version(env!("CARGO_PKG_VERSION"))
         .runtime_config(runtime)
         .routes(|router| {
@@ -99,10 +95,9 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
         .udp("main", UdpService::new(udp))
         .metrics_renderer(|| {
             format!(
-                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n# TYPE full_backend_log_dropped_lines_total counter\nfull_backend_log_dropped_lines_total {}\n",
+                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n",
                 AUDIT_EVENTS.load(Ordering::Relaxed),
                 cron_api::ticks(),
-                logging::dropped_lines(),
             )
         });
     Ok(access::install(resources::install(app)))

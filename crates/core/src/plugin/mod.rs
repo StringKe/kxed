@@ -5,6 +5,7 @@ mod error;
 mod graph;
 mod health;
 mod lifecycle;
+mod probe;
 mod state;
 mod status;
 mod task_group;
@@ -21,6 +22,8 @@ pub use health::{
     HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
 };
 pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
+pub use probe::ProcessLocalProbe;
+pub(crate) use probe::RegisteredPlugins;
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
 pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTaskAborted, PluginTasks};

@@ -9,8 +9,9 @@ use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
-use kxed_core::{GuardName, ProcessTopology};
+use kxed_core::{GuardName, ProcessLocalUse, ProcessTopology};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -121,9 +122,35 @@ impl Plugin for AuthPlugin {
         }
     }
 
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let config = probe.config::<AuthConfig>()?;
+        Ok(self
+            .declared(&config)?
+            .into_iter()
+            .filter(|(_, guard)| {
+                guard
+                    .store
+                    .as_ref()
+                    .is_some_and(|(store, _)| store.is_process_local())
+            })
+            .map(|(name, _)| crate::topology::process_local_use(&name))
+            .collect())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<AuthConfig>()?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
+        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
+        let topology = if process_local.is_empty() {
+            None
+        } else {
+            let topology = ctx.require_state::<ProcessTopology>()?;
+            topology.check_process_local(&process_local)?;
+            Some(topology)
+        };
         let declared = self.declared(&config)?;
         if self.uses_sessions() {
             #[cfg(feature = "session")]
@@ -157,9 +184,8 @@ impl Plugin for AuthPlugin {
                 }
                 continue;
             };
-            if store.is_process_local() {
-                let topology = ctx.require_state::<ProcessTopology>()?;
-                crate::topology::check(&topology, &name)?;
+            if let Some(topology) = topology.as_ref().filter(|_| store.is_process_local()) {
+                crate::topology::warn_when_clustered(topology, &name);
             }
             #[cfg_attr(not(feature = "session"), allow(unused_mut))]
             let mut sessions = AuthSessions::new(

@@ -65,6 +65,34 @@ fn observed(manager: &PluginManager) -> (TaskStoreScope, String) {
     (scope.as_ref().clone(), service.render_metrics())
 }
 
+/// 预检与 build 同一判据：内存与相对路径 SQLite 报 task_storage 面，绝对路径与内存模式不报。
+#[test]
+fn the_reported_surface_follows_the_storage_url() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    let surfaces = |plugin: TaskPlugin| {
+        let uses = plugin.process_local_surfaces(&probe).unwrap();
+        uses.into_iter()
+            .map(|used| used.surface)
+            .collect::<Vec<_>>()
+    };
+    let sql = |url: &str| {
+        TaskPlugin::new(settings()).with_sql_storage(SqlTaskStoreConfig {
+            url: url.to_owned().into(),
+            ..Default::default()
+        })
+    };
+    for url in ["sqlite::memory:", "sqlite://tasks.sqlite?mode=rwc"] {
+        assert_eq!(
+            surfaces(sql(url)),
+            [ProcessLocalSurface::TaskStorage],
+            "{url}"
+        );
+    }
+    assert!(surfaces(sql("sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc")).is_empty());
+    assert!(surfaces(TaskPlugin::new(settings())).is_empty());
+}
+
 /// 启动时已在集群中的分裂存储在 build 阶段拒绝，连接之前就失败，错误给出共享存储与承认键两个出路。
 #[tokio::test]
 async fn a_process_local_store_fails_closed_when_the_process_starts_in_a_cluster() {

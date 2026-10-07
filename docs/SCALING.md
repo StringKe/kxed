@@ -1,6 +1,6 @@
 # 扩容指南
 
-一个 kxed 进程扩到多个进程时，业务代码不变，要换的是配置与数据源：Fabric 地址让进程互相发现，进程内的数据要换成共享存储或显式承认按进程分裂。本文按顺序列出要改的项、每项的判据与验证方法。
+一个 kxed 进程扩到多个进程时，handler 与应用结构不用改写，要换的是配置与数据源：Fabric 地址让进程互相发现，进程内的数据要换成共享存储或显式承认按进程分裂。有两处行为随进程数变化，扩容前要核对代码：`#[on(E)]` 订阅按进程数放大执行次数，跨进程调用多出几种错误结局，见 [代码要核对的两处](#代码要核对的两处)。本文按顺序列出要改的项、每项的判据与验证方法。
 
 合同细节见 [SPEC 第 10 节](SPEC.md#10-n1n1-和进程能力)，部署清单见 [deploy](../deploy/README.md)，配置键见 [配置参考](CONFIGURATION.md)。
 
@@ -8,7 +8,7 @@
 
 | 项目 | 单进程 | 多进程 |
 |---|---|---|
-| Fabric 地址 | 缺省回环加内核分配的临时端口，不需要配置 | `fabric.cluster.bind`、`fabric.cluster.advertise` 写私网地址，`fabric.seeds` 写至少一个其他进程的地址 |
+| Fabric 地址 | 缺省回环加内核分配的临时端口，不需要配置 | `fabric.cluster.bind` 写私网地址，`fabric.seeds` 写至少一个其他进程的 gossip 地址；bind 写具体 IP 时宣告地址取 bind，bind 是 `0.0.0.0` 或经过 NAT 时再设 `fabric.cluster.advertise` 与 `fabric.gossip.advertise` |
 | Fabric 密钥 | 回环上不需要 | 端点离开回环时必须配置 `fabric.psk`（至少 32 字节），全集群同一份 |
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
 | Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
@@ -18,6 +18,38 @@
 | Livecell 上传与资产 | 本地目录 | `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 内容全集群一致 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
 | 来源采信 | 回环上可省 | 注册了 SecurityPlugin 而业务端口离开回环时，必须写 `security.trusted_proxy.policy` |
+| `#[on(E)]` 订阅 | 执行一次 | 每个活进程各执行一次，N 个进程执行 N 次；只该发生一次的副作用改写成 `#[on(E, once)]` 或 `#[on(E, durable)]` |
+| 调用的错误结局 | 远端类结局不出现 | 多出跨进程投递的结局，见下节 |
+
+## 代码要核对的两处
+
+### `#[on(E)]` 按进程数放大
+
+`#[on(E)]` 的缺省投递方式是 `EachProcess`：`emit` 在每个活进程上各触发一次本地订阅者。N=1 时发一封欢迎邮件、写一行库或 `push` 一次的订阅者，扩到 3 个进程后各做 3 次。订阅者里调用 Resident、`push`、`broadcast` 或直接写库同样被放大，框架只拦截从订阅者里提交 Task。
+
+| 订阅者做的事 | 写法 |
+|---|---|
+| 刷新本进程的 cache、内存索引或本机指标 | 保持 `#[on(E)]`，每个进程都要做 |
+| 只该做一次、丢了也能接受（通知类） | `#[on(E, once)]`，只在 emit 所在进程执行一次，at-most-once |
+| 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `emit_durable` 或 `emit_durable_in` 发布，经持久 Task 至少执行一次，handler 要幂等 |
+
+三种投递方式的合同见 [SPEC 第 7.9 节](SPEC.md#79-event)。
+
+### 跨进程才出现的结局
+
+下表的结局在 N=1 时不出现或只在停机等边界出现，N>1 下随成员变化、断连与收敛期变常见。按分类处理即可：`NotExecuted` 可以退避重发，`Indeterminate` 可能已经执行，只有业务幂等时才重发。
+
+| 结局 | code 与状态码 | 分类 | 出现条件 | 处理 |
+|---|---|---|---|---|
+| `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
+| `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
+| dispatch `Interrupted`、`ReplyUndeliverable` | `dispatch_interrupted`、`dispatch_reply_undeliverable`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开，或应答超出帧上限 | 只在函数幂等时重发 |
+| Resident `Interrupted`、`ReplyUndeliverable` | `resident_interrupted`、`resident_reply_undeliverable`，502 | `Indeterminate` | 跨进程调用期间 session 断开或应答超限；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
+| Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
+| Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
+| 显式内存 Cron 的放置 `Unavailable`、`CronControlError::Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence；取消时有成员没回话 | 放置恢复后自动继续；取消可幂等重试，后台每 30 秒也会重跑 |
+
+每种结局的完整条件见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义)，HTTP 映射与重发工具见 [上手教程的跨能力调用一览](GUIDE.md#跨能力调用一览)。
 
 ## 进程内数据的判定
 
@@ -77,8 +109,9 @@
 2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature。
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
-5. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。
-6. 启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
+5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `#[on(E)]` 订阅者的副作用，以及调用方对跨进程结局的处理。
+6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支的 `App` 要注册与正式 `App` 相同的 plugin。
+7. 启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益
 

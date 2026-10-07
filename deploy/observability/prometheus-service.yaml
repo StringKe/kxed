@@ -131,3 +131,12 @@ groups:
         annotations:
           summary: kxed observed a jump in the Task storage clock
           description: Between two samples the Task storage clock drifted by more than one second plus two round trips against this process's monotonic clock; the direction label says which way. Leases, due times and Cron occurrences use that clock, so a jump can expire leases early or fire schedules late. Check NTP on the database host and any failover that switched to a server with another clock.
+
+      - alert: KxedLogLinesDropped
+        expr: increase(kxed_log_dropped_lines_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed dropped log lines because stdout could not keep up
+          description: The non-blocking stdout writer installed by kxed::logging filled its bounded buffer (8192 lines by default) and dropped new lines instead of blocking request threads, so the process log of this window is incomplete. Check the log collector or container log driver reading stdout, the disk under it, and log volume at the configured RUST_LOG level.

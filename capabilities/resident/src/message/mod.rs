@@ -72,6 +72,11 @@ impl<'de> Deserialize<'de> for ResidentReply {
 /// 调用方把消息装进 `Resident::Call`、从 `Resident::Reply` 取回该消息的 reply。
 /// `#[kxed::handles]` 为每种消息生成；`None` 表示编码或解码失败，调用方得到 `ResidentCallError::Codec`。
 #[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{R}` does not handle `{Self}`",
+    label = "no `Handles<{Self}>` implementation for this Resident",
+    note = "add `#[kxed::handles] impl Handles<{Self}> for {R} {{ type Reply = ..; async fn handle(..) }}`"
+)]
 pub trait ResidentMessage<R: Resident>: Send + 'static {
     type Reply;
 
@@ -81,7 +86,13 @@ pub trait ResidentMessage<R: Resident>: Send + 'static {
 }
 
 /// 手写 `Resident` 实现（不经 `#[resident]`）的 `Call` 本身就是一种消息，reply 即 `Resident::Reply`。
-impl<R: Resident> ResidentMessage<R> for <R as Resident>::Call {
+/// 等式约束放在 where 子句并标 `do_not_recommend`：未处理的消息才报成上面的 E0277，而不是暴露 `Resident::Call` 的 E0271。
+#[diagnostic::do_not_recommend]
+impl<R, C> ResidentMessage<R> for C
+where
+    R: Resident<Call = C>,
+    C: Send + 'static,
+{
     type Reply = R::Reply;
 
     fn into_call(self) -> Option<R::Call> {

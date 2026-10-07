@@ -81,6 +81,39 @@ async fn an_unacknowledged_process_local_cache_refuses_to_start_in_a_cluster() {
     assert!(single.render_metrics().contains("kxed_cache_degraded 0\n"));
 }
 
+/// 预检与 start 同一判据：`auto` 没有 `RedisPlugin` 时落在进程内 Moka，报 cache 面。
+#[test]
+fn the_reported_surface_follows_the_cache_backend() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let config = |backend: &str| {
+        ConfigLoader::testing()
+            .with_override("cache.backend", backend)
+            .unwrap()
+            .with_override("redis.url", "redis://127.0.0.1:1")
+            .unwrap()
+            .load()
+            .unwrap()
+    };
+    let uses = CachePlugin::new()
+        .process_local_surfaces(&ProcessLocalProbe::new(config("auto"), Vec::new()))
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::Cache);
+    let missing = ProcessLocalProbe::new(config("redis"), Vec::new());
+    assert!(CachePlugin::new().process_local_surfaces(&missing).is_err());
+    #[cfg(feature = "redis")]
+    for backend in ["auto", "redis"] {
+        let registered = vec![kxed_core::plugin::PluginId::of::<
+            kxed_plugin_redis::RedisPlugin,
+        >()];
+        let probe = ProcessLocalProbe::new(config(backend), registered);
+        assert!(CachePlugin::new()
+            .process_local_surfaces(&probe)
+            .unwrap()
+            .is_empty());
+    }
+}
+
 /// 运行期被远端加入不关掉正在运行的进程：只判降级、置 gauge 并写一次 warn。
 #[tokio::test]
 async fn a_member_joining_after_start_degrades_without_failing() {
