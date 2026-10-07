@@ -30,8 +30,14 @@ impl Plugin for Stall {
 }
 
 async fn stall(phase: &str) {
-    eprintln!("kxed-smoke: {phase} stalled");
+    marker(&format!("{phase} stalled"));
     std::future::pending::<()>().await;
+}
+
+/// eprintln! 按格式片段分次写，测试把 stdout 与 stderr 并进同一文件时会被日志行切开；整行单次写入不会。
+fn marker(text: &str) {
+    let line = format!("kxed-smoke: {text}\n");
+    let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
 }
 
 /// 只在 `fabric-failure` feature 下编译，默认构建的 binary 没有这条注入路径。
@@ -53,7 +59,7 @@ mod fabric_failure {
             let message = std::mem::take(&mut self.message);
             tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(200)).await;
-                eprintln!("kxed-smoke: injecting Fabric task failure");
+                super::marker("injecting Fabric task failure");
                 fabric.inject_task_failure(&message);
             });
             Ok(())
