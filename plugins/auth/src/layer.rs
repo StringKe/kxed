@@ -112,32 +112,29 @@ async fn resolve(
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg(feature = "session")]
     {
-        let cookie_guards: Vec<_> = runtime
+        let mut cookie_guards = runtime
             .guards
             .iter()
-            .filter(|sessions| sessions.supports_sessions())
-            .collect();
-        if !cookie_guards.is_empty() {
+            .filter(|sessions| sessions.supports_sessions());
+        if let Some(first) = cookie_guards.next() {
             let session = credentials
                 .session
                 .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
-            let results = futures_util::future::join_all(
-                cookie_guards
-                    .iter()
-                    .map(|sessions| sessions.authenticate_session(session)),
-            )
-            .await;
-            for (sessions, result) in cookie_guards.into_iter().zip(results) {
-                match result {
-                    Ok(Some(identity)) => identities
-                        .insert(Arc::new(identity))
-                        .map_err(|_| Rejection::Conflict)?,
-                    Ok(None) => {}
-                    // 匿名路径不依赖 cookie 身份：存储故障只让该身份缺席并记下标记，读身份的一方据此回 503 而不是 401。
-                    Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
-                        identities.mark_unavailable(sessions.guard().clone());
-                    }
-                    Err(error) => return Err(error.into()),
+            let rest: Vec<_> = cookie_guards.collect();
+            // 绝大多数应用只有一个 cookie guard：直接等待它，不为单个 future 分配 join_all 的槽位。
+            if rest.is_empty() {
+                let result = first.authenticate_session(session).await;
+                admit_session(&mut identities, first, result, required)?;
+            } else {
+                let guards: Vec<_> = std::iter::once(first).chain(rest).collect();
+                let results = futures_util::future::join_all(
+                    guards
+                        .iter()
+                        .map(|sessions| sessions.authenticate_session(session)),
+                )
+                .await;
+                for (sessions, result) in guards.into_iter().zip(results) {
+                    admit_session(&mut identities, sessions, result, required)?;
                 }
             }
         }
@@ -159,6 +156,27 @@ async fn resolve(
     context
         .set_identities(identities)
         .map_err(|_| Rejection::Conflict)
+}
+
+#[cfg(feature = "session")]
+fn admit_session(
+    identities: &mut IdentitySet,
+    sessions: &crate::AuthSessions,
+    result: Result<Option<Identity>, AuthError>,
+    required: bool,
+) -> Result<(), Rejection> {
+    match result {
+        Ok(Some(identity)) => identities
+            .insert(Arc::new(identity))
+            .map_err(|_| Rejection::Conflict),
+        Ok(None) => Ok(()),
+        // 匿名路径不依赖 cookie 身份：存储故障只让该身份缺席并记下标记，读身份的一方据此回 503 而不是 401。
+        Err(AuthError::Unavailable | AuthError::Capacity) if !required => {
+            identities.mark_unavailable(sessions.guard().clone());
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 pub(crate) fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rejection> {
