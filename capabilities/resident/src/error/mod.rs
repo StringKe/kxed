@@ -44,7 +44,8 @@ pub enum ResidentCallError<E> {
     /// 副作用可能已提交；framework 不重发，是否重试由业务按幂等性决定。
     #[error("resident handler ran but its reply could not be delivered")]
     ReplyUndeliverable,
-    /// owner 进程未声明该 Resident 类型，或 `VERSION` 不匹配。
+    /// owner 进程未声明该 Resident 类型、`VERSION` 不匹配或没有这个消息名，handler 未执行。
+    /// 滚动升级窗口里新旧 binary 并存时出现，旧 owner 换成新版本后重发可能成功。
     #[error("resident type is not registered on the owning process")]
     NotRegistered,
     /// 运行时正在关闭。
@@ -57,12 +58,12 @@ pub enum ResidentCallError<E> {
 
 impl<E> ResidentCallError<E> {
     /// 确定未进入 handler，且原样重发可能成功；与映射为 503 的集合一致。
-    /// framework 自动重试的集合更窄（只有 `Unavailable` 与 `Busy`）：`Superseded` 要业务
-    /// 决定是否先重读状态，`Closed` 是本进程停机，换实例重发才有意义。
+    /// framework 自动重试只有 `Unavailable` 与 `Busy`：`Superseded` 要业务决定是否重读状态，
+    /// `Closed` 要换实例，`NotRegistered` 要等 owner 升级，原地连发都没有意义。
     pub fn is_retryable(&self) -> bool {
         matches!(
             self,
-            Self::Unavailable | Self::Busy | Self::Superseded | Self::Closed
+            Self::Unavailable | Self::Busy | Self::Superseded | Self::Closed | Self::NotRegistered
         )
     }
 

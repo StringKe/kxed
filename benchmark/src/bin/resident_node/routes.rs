@@ -44,8 +44,7 @@ pub(super) async fn account(
     ctx: AppCtx,
     Path(id): Path<String>,
 ) -> Result<Json<AccountReply>, AppErr> {
-    let id = ResidentId::new(id)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let id = ResidentId::new(id)?;
     let account = ctx
         .resident::<Account>(id)
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
@@ -72,8 +71,7 @@ async fn dispatch(
     id: String,
     call: CounterCall,
 ) -> Result<Json<CounterReply>, AppErr> {
-    let id = ResidentId::new(id)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let id = ResidentId::new(id)?;
     let counter = ctx
         .resident::<Counter>(id)
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;

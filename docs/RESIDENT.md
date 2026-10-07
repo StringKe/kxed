@@ -11,13 +11,13 @@ Resident 不是持久化存储、不是消息队列、不是跨进程状态复�
 | `Resident` trait | 业务实现 | `activate`、`handle`、`tick`、`deactivate` 与声明常量 |
 | `ResidentCtx` | 框架传入 | `id()`、`namespace()`、`fence()`、`ownership()`、`stop()`、`supersede()`、`app()`（返回不带请求身份的 `&AppCtx`，读 state 与发起出站调用都经它） |
 | `ResidentRef<R>` | 业务持有 | 由 `ctx.resident::<R>(id)`（`AppCtxResidents`）取得；`call`、`call_until`、`notify`、`stop`；可 clone、可跨 await 持有。facade 里这些类型集中在 `kxed::resident` 模块，根路径同样可用 |
-| `ResidentId` | 业务构造 | 非空，最长 `MAX_RESIDENT_ID_BYTES`（256 字节） |
+| `ResidentId` | 业务构造 | 非空，最长 `MAX_RESIDENT_ID_BYTES`（256 字节）；`ResidentId::new` 失败返回 `ResidentIdError`，handler 里直接 `?` 转成 400、code `resident_invalid_id` |
 | `ResidentPlugin` / `ResidentSettings` | assembly | facade 自动接入；direct assembly 显式注册 |
 | `ResidentCallError<E>` / `ResidentError` | 框架返回 | 见第 4 节 |
 
 公开方法的参数与返回值闭包在 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型之内。公开错误类型（`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`，以及 `ResidentSettingsError` 与其中的 `ResidentSettingRule`）都是 `#[non_exhaustive]`，crate 外的 `match` 必须带通配臂。
 
-state 的返回形状按调用位置区分：handler 与实体代码里缺少 state 是运行期可处理的情况，`AppCtx::state`（实体代码里是 `ctx.app().state`）返回 `Option<Arc<T>>`；Plugin 生命周期上下文（`PluginBuild`、`PluginStart`、`PluginReady` 等）的 `state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
+state 的返回形状按调用位置区分：handler 与实体代码里缺少 state 是运行期可处理的情况，`AppCtx::state`（实体代码里是 `ctx.app().state`）返回 `Option<Arc<T>>`；Plugin 生命周期上下文（`PluginBuild`、`PluginRun`、`PluginStop`）的 `require_state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
 
 取 `ResidentRef` 只有 `AppCtxResidents::resident::<R>(id)` 一个入口，Resident service 不在、已 drain 或关闭时返回 `ResidentError::Closed`。实体代码要提交 Task、发布 Event 或 push 时，用 `ctx.app()` 上的同一组扩展 trait。
 
@@ -54,7 +54,7 @@ impl Handles<Score> for Room {
 
 `#[handles]` 可写 `message = "Name"` 固定消息名，缺省取消息类型名的最后一段。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败；`#[resident]` 的报错提示改类型名时用 `namespace = "OldName"` 固定原 namespace，因为 wire 键由 namespace 派生。
 
-`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAMESPACE` 重复、两条声明的键相同、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化；两端消息集合不一致时调用返回 `ResidentCallError::Codec`。宏另把 `error` 类型与每种消息的消息类型、reply 类型算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
+`NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAMESPACE` 重复、两条声明的键相同、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化。两端消息集合不一致时，owner 没有这个消息名的 call 在冷激活之前返回 `ResidentCallError::NotRegistered`，notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`；消息名相同而形状不符、payload 解不开时 call 返回 `Codec`。宏另把 `error` 类型与每种消息的消息类型、reply 类型算成 wire 形状指纹登记到 `kxed_core::wire_shapes()`，增删消息或改 reply 都改变指纹，要抬升 `version`；指纹由 Fabric 握手交换比对，计入项与边界见 [`crates/macros/README.md`](../crates/macros/README.md#wire-形状指纹)。
 
 直接依赖 `kxed-resident` 的 consumer 手写全部常量并自行 `inventory::submit!` 一个 `ResidentDecl`；facade 宏生成同一份声明。
 
@@ -81,7 +81,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 - `ctx.fence()` 是 64 位 token，供业务对外部存储做 `UPDATE ... SET fence = $fence, ... WHERE id = $1 AND fence <= $fence` 的乐观锁防脑裂写入，语义见第 3.2 节。同一次激活内 `ctx.fence()` 不变，多次写入与 `deactivate` 的保存都带同一个值，所以相等必须放行；存储里的 fence 更大才表示已被新 owner 接管，此时更新 0 行。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。`activate` 必须先做一次带本次 fence 的条件写，把存储里的 fence 抬到本次激活的值，再读回状态；最直接的写法是单条 `UPDATE ... SET fence = $fence WHERE id = $1 AND fence <= $fence RETURNING state`，更新 0 行即已被接管。只读不写的新 owner 挡不住前任的迟到写入；先读后抬 fence 同样不行，前任在读与抬 fence 之间提交的写入会被新 owner 基于旧读取的下一次写入覆盖，这次更新就此丢失。
 - `ResidentPlugin::begin_drain` 拒绝新的冷激活与新的接管握手，但不动已激活实体：本机保留 `resident_hosting`、留在候选集里，已激活实体继续接受调用，直到 Resident 自己的 `drain` 撤销 `resident_hosting` 并开始停用。依赖 Resident 的 plugin（Task、业务 plugin、Transport 等在途请求）先于它 drain，这段时间里仍可调用已激活实体。整个进程的 `begin_drain` 轮跑完之后才会执行第一个 `drain` hook。
 - plugin drain 或 shutdown 以 `Shutdown` 停用全部实体；`ResidentPlugin` 没有任何声明时立即空转，不 provide service、不 spawn task。drain 的等待与收尾：
-  - actor 是每实体一条的裸 task，不在 PluginManager 的 managed task 组里，drain 因此显式等待：广播撤销归属并发 shutdown 信号后，以 `min(call_timeout + deactivate_timeout + PluginDrain::slice(0.1, 250ms), PluginDrain::remaining() - PluginDrain::slice(0.1, 250ms))` 为预算轮询在册实体数直到归零。
+  - actor 是每实体一条的裸 task，不在 PluginManager 的 managed task 组里，drain 因此显式等待：广播撤销归属并发 shutdown 信号后，以 `min(call_timeout + deactivate_timeout + PluginStop::slice(0.1, 250ms), PluginStop::remaining() - PluginStop::slice(0.1, 250ms))` 为预算轮询在册实体数直到归零。
   - `call_timeout` 覆盖 drain 开始时仍在执行的 `handle`：它不与 shutdown 竞争，结束或超时之后才轮到 `deactivate`。
   - 预算里的 grace 是 actor 从收到 shutdown 到真正开始跑 `deactivate` 之间的调度余量，按进程 drain 总预算切一成、下界 250ms：预算宽的部署给得起更长的调度抖动窗口，预算紧的部署也不会被这一段挤掉真正的收尾时间，上界由全局 deadline 兜住。减去的那一份 `slice(0.1, 250ms)` 是留给预算耗尽后 abort 再 join 的预留窗口。
 
@@ -178,20 +178,20 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `ReplyUndeliverable` | handler 已执行（或无法证明未执行），但 reply 或 `handle` 的业务错误超过 `MAX_ENCODED_REPLY_BYTES`、编码失败、超过调用方帧携带的 `reply_limit`，或调用方解不开应答；副作用可能已提交。owner 在本机与在别的进程时返回同一结局 | 按幂等性 | 502 `resident_reply_undeliverable` |
 | `TooLarge` | handler 未执行：call 超过 `MAX_ENCODED_CALL_BYTES`（调用方发送前与 owner 接收侧都检查），或 `activate` 的错误超过 `MAX_ENCODED_REPLY_BYTES` | 否，缩小请求后可重发 | 413 `resident_too_large` |
 | `Codec` | handler 未执行：call 编解码失败，或 `activate` 的错误编码失败 | 否，修正类型后可重发 | 500 `resident_codec` |
-| `NotRegistered` | owner 进程未声明该类型或 `VERSION` 不匹配 | 否 | 500 `resident_not_registered` |
+| `NotRegistered` | handler 未执行：owner 进程未声明该类型、`VERSION` 不匹配或没有这个消息名，滚动升级期新旧 binary 并存时出现 | 是，框架不自动重试，owner 换成新版本后重发可能成功 | 503 `resident_not_registered` |
 | `Panic` | owner 侧 handler panic | 由业务决定 | 500 `resident_panic` |
 
 `CallFailure::class()` 把上表归成调用方能直接用的结论，`is_retryable()` 与 `may_have_executed()` 由它推出，二者不会同时为真：
 
 | 分类 | 变体 | 调用方可以做什么 |
 |---|---|---|
-| `NotExecuted`（`is_retryable()` 为真） | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
+| `NotExecuted`（`is_retryable()` 为真） | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
 | `Indeterminate`（`may_have_executed()` 为真） | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
 | `Settled` | `Business`（`may_have_executed()` 为真）与其余确定性错误 | 结局已确定，重发得到同样结果 |
 
 `kxed::CallRetry` 按这个分类重发：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，用法见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)。
 
-框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，原地重试没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；`ResidentError::NotRegistered` 为 500 `resident_not_registered`。`Business` 与 `Activate` 里业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传、不改写；handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，要自己改成非 503，否则调用方会按「确定未执行」重发。
+框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，`NotRegistered` 要等 owner 升级到认识这个类型、版本或消息名的 binary，原地重试都没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；本进程的 `ResidentError::NotRegistered`（本机未声明该类型）是装配错误，为 500 `resident_not_registered`。`Business` 与 `Activate` 里业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传、不改写；handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，要自己改成非 503，否则调用方会按「确定未执行」重发。
 
 `Timeout`、`Interrupted` 与 `ReplyUndeliverable` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。
 
@@ -218,7 +218,7 @@ Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的�
 
 放置面在每次成员变化后都需要一个收敛窗口，第一次冷激活必然撞上它。把这段窗口交给每个调用方各写一遍退避是框架的失职，因此 `call`、`call_until` 与 `notify` 内置有界重试，预算来自 `residents.call_retry.*`。
 
-只有 `Unavailable` 与 `Busy` 会被重试。这两类都证明本次调用没有进过任何 owner 的 handler：`Unavailable` 是放置面还没收敛或没有可用 owner，`Busy` 是容量或 mailbox 满、请求被就地拒绝。本机 owner 停用、激活被中断或出队时已失去归属，已排进 mailbox 但还没执行的调用由 actor 原样交回，同样按 `Unavailable` 重试；远端 owner 的同一情况回 `NotOwner`，调用方视图已变时重定向，未变时按 `Unavailable` 重试。`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 绝不重试，它们的 owner 可能已经执行；`Business`、`Activate`、`Superseded`、`TooLarge`、`Codec`、`NotRegistered`、`Closed`、`Panic` 都是终局，框架同样不重试。其中 `Superseded` 确定未进入 handler，是否重新调用由业务决定，见上表。
+只有 `Unavailable` 与 `Busy` 会被重试。这两类都证明本次调用没有进过任何 owner 的 handler：`Unavailable` 是放置面还没收敛或没有可用 owner，`Busy` 是容量或 mailbox 满、请求被就地拒绝。本机 owner 停用、激活被中断或出队时已失去归属，已排进 mailbox 但还没执行的调用由 actor 原样交回，同样按 `Unavailable` 重试；远端 owner 的同一情况回 `NotOwner`，调用方视图已变时重定向，未变时按 `Unavailable` 重试。`Timeout`、`Interrupted` 与 `ReplyUndeliverable` 绝不重试，它们的 owner 可能已经执行；`Business`、`Activate`、`Superseded`、`TooLarge`、`Codec`、`NotRegistered`、`Closed`、`Panic` 框架同样不重试。其中 `Superseded`、`Closed` 与 `NotRegistered` 确定未进入 handler，属于 `NotExecuted`，由调用方或 `CallRetry` 决定何时重发，见上表。
 
 退避从 `initial_backoff` 按指数增长到 `max_backoff`，并叠加半程抖动：实际等待落在基数的 50% 到 100% 之间，被同一次视图变化唤醒的一批调用因此不会在同一时刻再次一起撞上放置面。抖动的熵源是这个 key 的放置 digest 加进程内逐次调用的序号，不用随机数：同一个 key 的并发调用方也各自错开，重试节奏因此不可复现。
 
@@ -312,7 +312,7 @@ readiness 只挡外部负载均衡的流量：候选集按 `accepting` 计算，
 
 框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
 
-这条路径的三个入口都可以从 facade 直接用：`kxed::ResidentService`、`kxed::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `AppCtx::state::<ResidentService>()`（返回 `Option<Arc<_>>`），或依赖它的 plugin 在 `start` 里 `PluginStart::require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到。
+这条路径的三个入口都可以从 facade 直接用：`kxed::ResidentService`、`kxed::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `AppCtx::state::<ResidentService>()`（返回 `Option<Arc<_>>`），或依赖它的 plugin 在 `start(&mut self, ctx: PluginRun)` 里 `ctx.require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到。
 
 ## 6. 接管门控
 

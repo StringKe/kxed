@@ -77,9 +77,8 @@ pub fn validate_residents() -> Result<(), ResidentRegistrationError> {
     REGISTRY.as_ref().map(drop).map_err(Clone::clone)
 }
 
-/// `service/inbound.rs` 的键分发入口：校验失败时返回 `None`，与「键
-/// 未注册」在效果上等价——两者都应该让调用方收到 `NotRegistered` 并重试到
-/// 别的路径，而不是把启动期配置错误泄漏成运行期 panic。
+/// `service/inbound` 的键分发入口：校验失败时返回 `None`，与「键未注册」同样回 `NotRegistered`，
+/// 调用方按 handler 未执行处理，等 owner 换成认识这个键的版本后重发；启动期配置错误不变成运行期 panic。
 pub(crate) fn lookup(key: u64) -> Option<&'static RegisteredResident> {
     REGISTRY
         .as_ref()

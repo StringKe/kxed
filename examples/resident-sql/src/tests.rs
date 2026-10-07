@@ -92,6 +92,10 @@ async fn increments_through_http_persist_with_the_activation_fence() {
         request(address, "GET", "/counters/visits").await,
         (200, "3".to_string())
     );
+    let too_long = "c".repeat(kxed::limits::MAX_RESIDENT_ID_BYTES + 1);
+    let (status, body) = request(address, "POST", &format!("/counters/{too_long}")).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body.contains("resident_invalid_id"), "{body}");
     running.shutdown().await.unwrap();
 
     let db = Database::connect(url).await.unwrap();

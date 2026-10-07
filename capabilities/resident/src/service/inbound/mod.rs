@@ -170,7 +170,7 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
-    // 本机没有这种消息（滚动升级期对端更新）时在冷激活之前拒绝，调用方确认未执行后改投。
+    // 本机没有这种消息（滚动升级期对端更新）时在冷激活之前拒绝，调用方得到可重发的 503。
     if !R::accepts(&call) {
         return ResidentCallReply::NotRegistered;
     }

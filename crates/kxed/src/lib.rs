@@ -184,16 +184,19 @@ pub use resident::*;
 pub mod task {
     pub use kxed_task::storage;
     pub use kxed_task::{
-        task, AppCtxTasks, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome,
-        CronControlError, CronHandle, CronLookupError, CronOccurrence, CronOccurrenceCursor,
-        CronOccurrenceId, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
-        DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey,
-        InstanceTrigger, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
-        QueueSettings, ReduceCtx, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
-        TaskControlError, TaskCtx, TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId,
-        TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome,
-        TaskPriority, TaskRegistrationError, TaskRegistryError, TaskService, TaskServiceError,
-        TaskSettings, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks,
+        task, AfterTrigger, AppCtxTasks, AtTrigger, CancelOutcome, CancellationToken, ChildKey,
+        ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle, CronLookupError,
+        CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronSchedule,
+        CronScheduleError, CronScheduleId, DeadLetter, DeadLetterCursor, DeadLetterPage,
+        DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapChildOutcome, MapCtx, MapEmitError,
+        MapReduceTask, MapReport, MapTask, NormalTask, ParseCronOccurrenceIdError,
+        ParseCronScheduleIdError, ParseTaskIdError, QueueSettings, ReduceCtx, ResultReadError,
+        RetryPolicy, RetryableFailure, TaskAffinity, TaskControlError, TaskCtx, TaskDeclaration,
+        TaskFailure, TaskFuture, TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskMode,
+        TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPlugin, TaskPriority,
+        TaskRegistrationError, TaskRegistryError, TaskResult, TaskService, TaskServiceError,
+        TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec, TaskStatus, TaskStatusError,
+        TaskSubmitError, Tasks, TriggerError,
     };
 }
 pub use kxed_task::task;

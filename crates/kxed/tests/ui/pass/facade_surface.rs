@@ -65,9 +65,28 @@ fn grouped_paths(
     (service, emit, call)
 }
 
+/// 只依赖 kxed 的应用能写出取消、键校验与触发错误的类型。
+fn task_surface(
+    key: kxed::task::TaskKeyError,
+    _: Option<(
+        kxed::task::TriggerError,
+        kxed::task::ParseTaskIdError,
+        kxed::task::TaskSettingsError,
+    )>,
+    _: Option<(
+        kxed::task::MapChildOutcome<u32, AppErr>,
+        kxed::task::TaskResult<Work>,
+    )>,
+    _: Option<kxed::task::TaskPlugin>,
+) -> TaskOptions {
+    let _ = matches!(key, kxed::task::TaskKeyError::Empty);
+    TaskOptions::default().with_cancellation(kxed::task::CancellationToken::new())
+}
+
 #[test]
 fn compiles_and_runs() {
     let _ = grouped_paths;
+    let _ = task_surface;
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = ctx.emit(Ping { value: 1 });
     let _ = ctx.submit(Work { value: 1 }, TaskOptions::default());

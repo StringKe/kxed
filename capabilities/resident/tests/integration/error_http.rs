@@ -75,9 +75,9 @@ const FRAMEWORK: [(CallError, StatusCode, &str, bool, bool); 11] = [
     ),
     (
         ResidentCallError::NotRegistered,
-        StatusCode::INTERNAL_SERVER_ERROR,
+        StatusCode::SERVICE_UNAVAILABLE,
         "resident_not_registered",
-        false,
+        true,
         false,
     ),
     (

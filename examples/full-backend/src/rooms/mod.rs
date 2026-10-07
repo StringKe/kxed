@@ -216,14 +216,10 @@ pub(super) struct ScoreRequest {
 
 fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, AppErr> {
     if room.len() > MAX_ROOM_BYTES {
-        return Err(bad_request(format!(
-            "room id exceeds {MAX_ROOM_BYTES} bytes"
-        )));
+        return Err(AppErr::new(
+            StatusCode::BAD_REQUEST,
+            format!("room id exceeds {MAX_ROOM_BYTES} bytes"),
+        ));
     }
-    let id = ResidentId::new(room).map_err(|error| bad_request(error.to_string()))?;
-    Ok(ctx.resident::<GameRoom>(id)?)
-}
-
-fn bad_request(message: String) -> AppErr {
-    AppErr::new(StatusCode::BAD_REQUEST, message)
+    Ok(ctx.resident::<GameRoom>(ResidentId::new(room)?)?)
 }

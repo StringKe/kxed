@@ -1,4 +1,5 @@
 use super::{ResidentCallError, ResidentError};
+use crate::ResidentIdError;
 use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::convert::Infallible;
 use std::fmt::{Debug, Display};
@@ -103,5 +104,58 @@ fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<I
 impl From<ResidentError> for AppErr {
     fn from(error: ResidentError) -> Self {
         app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
+    }
+}
+
+/// 实体 id 多半来自路径参数，校验失败是请求本身的问题，handler 里 `ResidentId::new(id)?` 直接得到 400。
+impl CallFailure for ResidentIdError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Empty | Self::TooLong { .. } => "resident_invalid_id",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        FailureClass::Settled
+    }
+}
+
+impl From<ResidentIdError> for AppErr {
+    fn from(error: ResidentIdError) -> Self {
+        app_err_of(&error, StatusCode::BAD_REQUEST)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 滚动升级时旧 owner 不认识新类型、新版本或新消息名，handler 没有执行，
+    /// 与 dispatch 的版本不符同口径：503（响应层补 `Retry-After`），`CallRetry` 会重发。
+    #[test]
+    fn a_remote_owner_without_the_registration_is_a_retryable_503() {
+        let error = ResidentCallError::<AppErr>::NotRegistered;
+        assert_eq!(error.class(), FailureClass::NotExecuted);
+        assert!(ResidentCallError::is_retryable(&error));
+        assert!(!ResidentCallError::may_have_executed(&error));
+        let app = AppErr::from(error);
+        assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(app.code(), Some("resident_not_registered"));
+    }
+
+    #[test]
+    fn an_invalid_resident_id_is_a_settled_400() {
+        let too_long = "r".repeat(crate::MAX_RESIDENT_ID_BYTES + 1);
+        for error in [
+            crate::ResidentId::new("").unwrap_err(),
+            crate::ResidentId::new(too_long).unwrap_err(),
+        ] {
+            assert_eq!(error.class(), FailureClass::Settled);
+            let message = error.to_string();
+            let app = AppErr::from(error);
+            assert_eq!(app.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(app.code(), Some("resident_invalid_id"));
+            assert_eq!(app.to_string(), message);
+        }
     }
 }
