@@ -232,7 +232,7 @@ pub(super) fn insert_index(readme: &str, run: &Run) -> Result<String> {
     let lead = if run.partial() {
         "verify-all "
     } else {
-        "verify-all 六阶段："
+        "verify-all 完整运行："
     };
     let mut summary = format!("{lead}{}", run.summary());
     if !failed.is_empty() {

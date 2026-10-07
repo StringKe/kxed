@@ -29,6 +29,8 @@ const RUSTDOC_LINT: &[(&str, &str)] = &[
     ("CARGO_TARGET_DIR", "target/all-features"),
     ("RUSTDOCFLAGS", "-D warnings"),
 ];
+/// release 已要求 docker；本机缺 promtool、kubeconform、systemd-analyze、Caddy、NGINX 时改用固定 digest 的容器，不留 SKIP。
+const DEPLOY_DOCKER: &[(&str, &str)] = &[("KXED_DEPLOY_DOCKER", "1")];
 const ENGINE: Option<&str> = Some("plugins/livecell/engine");
 
 fn spawn(
@@ -242,7 +244,7 @@ pub fn release() -> Vec<Step> {
             "tests/deploy/static.sh",
             &[],
             None,
-            DEFAULT_FEATURES,
+            DEPLOY_DOCKER,
         ),
         in_process("perf-smoke", perf_smoke::run),
     ]

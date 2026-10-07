@@ -12,7 +12,7 @@ cargo xtask help
 |---|---|
 | `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行完整门禁，在失败处停止并支持续跑；`examples-and-guides` 与 `cluster-smokes` 两步并发运行各自的子步骤并汇总全部失败，`--list` 缩进列出子步骤，`--only <子步骤>` 单独运行它，`--from <子步骤>` 从所在的并发步开始 |
 | `release [--from <step> \| --only <step> \| --list]` | 发布前检查：package、license、rustdoc、compose、deploy-static、perf-smoke，不进日常 gate |
-| `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 收尾与定时运行入口：gate、release、测试服务、真实库轮次、fuzz 与 reliability 依次各跑一遍，不在首个失败处停止，结果按 revision 写进 `docs/verification/`，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行 |
+| `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 收尾与定时运行入口：gate、release、部署 smoke（deploy）、测试服务、真实库轮次、fuzz 与 reliability 依次各跑一遍，不在首个失败处停止，结果按 revision 写进 `docs/verification/`，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行 |
 | `doctor [--for gate\|release\|fuzz\|services]...` | 检查前置工具与 smoke 端口，缺什么一次报全并给出安装命令；工具清单与贡献指南「前置工具」表一致，由 `docs-check` 核对 |
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `manifest-check` | 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承 |

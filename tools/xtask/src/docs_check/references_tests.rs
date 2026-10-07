@@ -1,4 +1,4 @@
-use super::{changelog, code_paths, curl, tools, Tracked};
+use super::{changelog, code_paths, curl, tools, upgrading, Tracked};
 
 fn tree() -> Tracked {
     let files = [
@@ -138,7 +138,34 @@ fn a_breaking_change_without_an_upgrading_anchor_fails() {
     );
 }
 
-const PREREQUISITES: &str = "# 贡献\n\n## 前置工具\n\n| 工具 | 用于 |\n|---|---|\n| rustup | 全部 |\n| vp（Vite+） | browser |\n| docker、kubectl | release |\n\n## 其他\n\n| 工具 | x |\n|---|---|\n| stdagent | y |\n";
+#[test]
+fn every_upgrading_section_names_the_commits_that_introduced_it() {
+    let source = "# 升级指南\n\n说明。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";
+    assert_eq!(upgrading::check(source, false), Vec::<String>::new());
+    assert_eq!(
+        upgrading::check(source, true),
+        [
+            "docs/UPGRADING.md:19: section `c` still lists Unreleased although docs/UPGRADING.md has no uncommitted changes; replace it with the commit as `<8 hex>`（YYYY-MM-DD）",
+            "docs/UPGRADING.md:23: section `d` still lists Unreleased although docs/UPGRADING.md has no uncommitted changes; replace it with the commit as `<8 hex>`（YYYY-MM-DD）",
+        ]
+    );
+}
+
+#[test]
+fn an_upgrading_section_without_a_well_formed_commit_line_fails() {
+    let source = "## a\n\n正文先出现。\n\n## b\n\n引入提交：`0123ABCD`（2026-10-03）\n\n## c\n\n引入提交：`0123abcd`（2026-10）\n\n## d\n";
+    assert_eq!(
+        upgrading::check(source, false),
+        vec![
+            "docs/UPGRADING.md:1: section `a` must open with a 引入提交： paragraph",
+            "docs/UPGRADING.md:5: section `b` lists ``0123ABCD`（2026-10-03）`; write each commit as `<8 hex>`（YYYY-MM-DD） or Unreleased",
+            "docs/UPGRADING.md:9: section `c` lists ``0123abcd`（2026-10）`; write each commit as `<8 hex>`（YYYY-MM-DD） or Unreleased",
+            "docs/UPGRADING.md:13: section `d` has no 引入提交： paragraph",
+        ]
+    );
+}
+
+const PREREQUISITES: &str ="# 贡献\n\n## 前置工具\n\n| 工具 | 用于 |\n|---|---|\n| rustup | 全部 |\n| vp（Vite+） | browser |\n| docker、kubectl | release |\n\n## 其他\n\n| 工具 | x |\n|---|---|\n| stdagent | y |\n";
 
 #[test]
 fn the_prerequisite_table_matches_the_doctor_tools() {

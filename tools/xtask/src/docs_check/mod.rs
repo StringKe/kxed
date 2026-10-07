@@ -24,6 +24,7 @@ mod tools;
 mod translations;
 #[cfg(test)]
 mod translations_tests;
+mod upgrading;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -42,7 +43,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the prerequisite table, metric names and error codes match the code"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the prerequisite table, metric names and error codes match the code"
         );
         return Ok(());
     }
@@ -74,6 +75,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     }
     if tracked.is_file(changelog::CHANGELOG) {
         failures.extend(changelog::check(&read(root, changelog::CHANGELOG)?));
+    }
+    if tracked.is_file(upgrading::UPGRADING) {
+        failures.extend(upgrading::check(
+            &read(root, upgrading::UPGRADING)?,
+            upgrading::committed(root)?,
+        ));
     }
     if tracked.is_file(tools::CONTRIBUTING) {
         let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();
@@ -150,12 +157,10 @@ fn error_codes(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     }
     let mut failures = Vec::new();
     let mut produced = BTreeSet::new();
-    for source in codes::CODE_SOURCES {
-        match tracked.is_file(source) {
-            true => produced.extend(codes::codes(&read(root, source)?)),
-            false => failures.push(format!(
-                "{source} is listed in CODE_SOURCES but does not exist"
-            )),
+    for path in tracked.files().filter(|path| sources::is_production(path)) {
+        let source = read(root, path)?;
+        if codes::is_source(&source) {
+            produced.extend(codes::codes(&source));
         }
     }
     let documents = present

@@ -1,0 +1,146 @@
+//! deploy 阶段：按 HEAD 构建 full-backend image 并核对 revision LABEL，再跑五种 Compose 拓扑、容器与 EC2 proxy 的真实 smoke。
+//! release 的 compose 与 deploy-static 只校验清单，这里证明清单真正起得来并承载全部协议。
+
+use crate::doctor;
+use crate::support::{self, evidence::Evidence, evidence::StepRecord};
+use anyhow::{bail, Result};
+use std::process::Command;
+use std::time::Instant;
+
+pub(super) const TOPOLOGIES: [&str; 5] = ["n1", "nginx", "caddy", "split", "full-stack"];
+/// 设了就用这个已有 image，不重新构建；smoke 脚本读同一个变量。
+const IMAGE_VARIABLE: &str = "KXED_IMAGE";
+const DEFAULT_IMAGE: &str = "kxed-full-backend:local";
+const REVISION_LABEL: &str = "org.opencontainers.image.revision";
+const REPLAY: &str = "cargo xtask verify-all --only deploy";
+
+pub(super) struct Smoke {
+    pub name: String,
+    pub script: &'static str,
+    pub args: Vec<String>,
+}
+
+pub(super) fn smokes() -> Vec<Smoke> {
+    let compose = TOPOLOGIES.iter().map(|topology| Smoke {
+        name: format!("compose-{topology}"),
+        script: "deploy/compose/smoke.sh",
+        args: vec![(*topology).to_owned()],
+    });
+    let standalone = [
+        ("container", "tests/deploy/container-smoke.sh"),
+        ("ec2-proxy", "tests/deploy/ec2-proxy-smoke.sh"),
+    ]
+    .into_iter()
+    .map(|(name, script)| Smoke {
+        name: name.to_owned(),
+        script,
+        args: Vec::new(),
+    });
+    compose.chain(standalone).collect()
+}
+
+pub(super) fn run() -> Vec<StepRecord> {
+    let smokes = smokes();
+    let docker: &[&str] = &["docker", "version", "--format", "{{.Server.Version}}"];
+    if doctor::probe(&[docker]).is_none() {
+        let reason = "Docker daemon is not reachable; start Docker Desktop or OrbStack";
+        return std::iter::once(unknown("image", reason))
+            .chain(smokes.iter().map(|smoke| unknown(&smoke.name, reason)))
+            .collect();
+    }
+    let started = Instant::now();
+    let image = prepare_image();
+    let outcome = match &image {
+        Ok(_) => Ok(Evidence::Pass),
+        Err(error) => Err(anyhow::anyhow!("{error:#}")),
+    };
+    let mut records = vec![StepRecord::from_outcome(
+        "image",
+        REPLAY,
+        started.elapsed().as_secs_f64(),
+        &outcome,
+    )];
+    let Ok(image) = image else {
+        let reason = "not run: the image step failed";
+        records.extend(smokes.iter().map(|smoke| unknown(&smoke.name, reason)));
+        return records;
+    };
+    for smoke in smokes {
+        let root = support::workspace_root();
+        let mut command = Command::new(root.join(smoke.script));
+        command
+            .current_dir(&root)
+            .args(&smoke.args)
+            .env(IMAGE_VARIABLE, &image);
+        let replay = format!(
+            "{IMAGE_VARIABLE}={image} {} {}",
+            smoke.script,
+            smoke.args.join(" ")
+        );
+        let started = Instant::now();
+        let outcome = support::run(&mut command).map(|()| Evidence::Pass);
+        records.push(StepRecord::from_outcome(
+            smoke.name,
+            replay.trim_end(),
+            started.elapsed().as_secs_f64(),
+            &outcome,
+        ));
+    }
+    records
+}
+
+/// 没有运行的 smoke 记 UNKNOWN 而不是 SKIP，部署证据不会被读成齐全。
+fn unknown(name: &str, reason: &str) -> StepRecord {
+    let outcome = Ok(Evidence::Unknown(reason.to_owned()));
+    StepRecord::from_outcome(name, REPLAY, 0.0, &outcome)
+}
+
+/// 没设 `KXED_IMAGE` 时按 HEAD 构建；不加 `--pull`，基础镜像本机已有时不访问 registry。
+fn prepare_image() -> Result<String> {
+    let revision = super::git(&["rev-parse", "HEAD"])?.trim().to_owned();
+    let image = match std::env::var(IMAGE_VARIABLE) {
+        Ok(image) if !image.is_empty() => image,
+        _ => {
+            let mut build = Command::new("docker");
+            build
+                .current_dir(support::workspace_root())
+                .args(build_args(&revision));
+            support::run(&mut build)?;
+            DEFAULT_IMAGE.to_owned()
+        }
+    };
+    let format = format!("{{{{index .Config.Labels \"{REVISION_LABEL}\"}}}}");
+    let mut inspect = Command::new("docker");
+    inspect.args(["image", "inspect", "--format", &format, &image]);
+    let label = support::output(&mut inspect)?.stdout;
+    check_revision(&image, String::from_utf8_lossy(&label).trim(), &revision)?;
+    Ok(image)
+}
+
+pub(super) fn build_args(revision: &str) -> Vec<String> {
+    let revision = format!("KXED_REVISION={revision}");
+    let version = format!("KXED_VERSION={}", env!("CARGO_PKG_VERSION"));
+    [
+        "build",
+        "-f",
+        "examples/full-backend/Dockerfile",
+        "--build-arg",
+        revision.as_str(),
+        "--build-arg",
+        version.as_str(),
+        "-t",
+        DEFAULT_IMAGE,
+        ".",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// smoke 的结论只对 LABEL 指向的提交成立，旧 image 会把别的 revision 的结果记到 HEAD 名下。
+pub(super) fn check_revision(image: &str, label: &str, revision: &str) -> Result<()> {
+    if label != revision {
+        bail!("{image} carries {REVISION_LABEL}={label:?}, not HEAD {revision}; rebuild it or unset {IMAGE_VARIABLE}");
+    }
+    Ok(())
+}

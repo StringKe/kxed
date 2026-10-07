@@ -39,13 +39,13 @@
 | 链接与布局 | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
 | 代码路径 | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查 |
 | 补丁与 feature | 根 README 的补丁表覆盖根 `[patch.crates-io]`；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
-| 指标与错误码 | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；错误码在 SPEC、RESIDENT 或 LIVECELL 有定义 |
+| 指标与错误码 | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
 | 告警与工具 | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
-| CHANGELOG | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节 |
+| CHANGELOG 与升级指南 | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
 
-破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条。
+破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交，再在紧随的文档提交里换成该提交的哈希；漏换时 `docs-check` 在 `docs/UPGRADING.md` 已无未提交改动的工作区上失败，不带 `--allow-dirty` 的 `verify-all` 要求工作区干净，因此一定会拦下。
 
 ## 测试原则
 
@@ -70,11 +70,11 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | cargo-fuzz | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；所需的 nightly 由 `fuzz/rust-toolchain.toml` 自动安装 | fuzz 命令 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
-| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static` | Docker Desktop 或 OrbStack | 相关步骤 FAIL |
+| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
-release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产；本机没有时设 `KXED_DEPLOY_DOCKER=1` 改用固定 digest 的容器运行它们。
+release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产，并总是带 `KXED_DEPLOY_DOCKER=1` 运行：本机没有的工具改用固定 digest 的容器，不输出 SKIP。容器镜像本机已有时不访问 registry。
 
 gate 的 `cluster-smokes` 默认占用 `default-process-smoke` 的 TCP 8080、9443、7900 与 UDP 9444、7901，以及另外两个 smoke 的 181xx、182xx 端口；计划含这一步时 gate 在第一步之前检查这些端口，被占用就直接失败并写出占用进程。端口被占或要同机并行跑两套 gate 时设 `KXED_SMOKE_PORT_BASE=<端口>`：三个 smoke 的 5 个进程依次占用从它开始的 5 个连续端口块，每块 5 个端口（HTTP、业务 TCP、业务 UDP、cluster、gossip）。
 
@@ -126,7 +126,7 @@ tests/deploy/static.sh
 cargo xtask perf-smoke
 ```
 
-`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 `kxed-gates --single-process` 与 N=1 的六个性能面，用同一轮里的比值对照宽松上限，输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
+`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的八个性能面，用同一轮里的比值对照宽松上限，输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 
@@ -276,12 +276,13 @@ cargo xtask reliability
 cargo xtask verify-all
 ```
 
-它依次运行六个阶段，阶段内部的失败不打断后续阶段：
+它依次运行七个阶段，阶段内部的失败不打断后续阶段：
 
 | 阶段 | 内容 |
 |---|---|
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke |
+| `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`；Docker 不可用时每步记 UNKNOWN，image 步失败时其余各步记 UNKNOWN |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
 | `fuzz` | `cargo xtask fuzz run`，每个 target `--fuzz-seconds` 秒 |
@@ -294,7 +295,7 @@ cargo xtask verify-all
 | `--fuzz-seconds <n>` | 每个 fuzz target 的运行秒数 |
 | `--allow-dirty` | 工作区有未提交改动时仍运行，记录里注明工作区不干净；不给时直接拒绝，结论不会归到错误的 revision |
 
-开跑时先把记录写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引，选中的阶段先记 `UNKNOWN`，每个阶段结束后用该阶段的结果更新记录与索引行；运行中断时，已完成阶段的结论留在记录里，结论栏写明哪些阶段未完成。每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`，附工具版本与镜像 ID；有 FAIL 或 UNKNOWN 时以非零退出。用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），不覆盖同一 revision 的完整记录，结论栏与索引行写明「局部运行」与所含阶段，退出时打印的也不是整体 PASS。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
+开跑时先把记录写成 `docs/verification/<日期>-<短 revision>-verify-all.md` 并登记到索引，选中的阶段先记 `UNKNOWN`，每个阶段结束后用该阶段的结果更新记录与索引行，完整运行的索引行以「verify-all 完整运行：」开头；运行中断时，已完成阶段的结论留在记录里，结论栏写明哪些阶段未完成。每步一行 `PASS`、`FAIL`、`UNKNOWN` 或 `SKIP`，附工具版本与镜像 ID；有 FAIL 或 UNKNOWN 时以非零退出。用 `--only` 或 `--skip` 只跑部分阶段时是局部运行：记录文件名带上所跑阶段（如 `-verify-all-rounds.md`），不覆盖同一 revision 的完整记录，结论栏与索引行写明「局部运行」与所含阶段，退出时打印的也不是整体 PASS。同一时刻只能有一个 verify-all 运行，锁文件是 `target/verify-all.lock`。
 
 定时运行用本机调度器。Linux 的 crontab，每天凌晨 3 点：
 
@@ -362,7 +363,7 @@ cargo xtask services rounds --list
 | `task-sql-pause` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
 | `task-sql-clock` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E 'binary(storage_sql) & test(/^server_clock::<postgres\|mysql>::/)'`；用例按引擎自起 faketime 库容器，在运行中跳变服务器墙钟，不读轮次的共享库；TiDB 没有 faketime 镜像，不在此轮 |
 | `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃 |
-| `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例 |
+| `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例与 FencedTable 的 claim、commit 计数用例 |
 | `auth` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | `fly` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
 | `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |

@@ -80,6 +80,25 @@ fn error_codes_are_the_match_and_const_literals_before_the_tests() {
     );
 }
 
+const WITH_CODE_SOURCE: &str = "/// ```\n/// AppErr::new(s, m).with_code(\"doc_example\")\n/// ```\nfn reject() -> AppErr {\n    AppErr::new(s, m).with_code(\"invalid_json\")\n}\n// .with_code(\"commented_out\")\nconst MESSAGE: &str = \"not a code\";\n";
+
+#[test]
+fn files_with_code_or_with_code_literals_are_sources_and_comments_are_not() {
+    assert!(codes::is_source(FAILURE_SOURCE));
+    assert!(codes::is_source(WITH_CODE_SOURCE));
+    assert_eq!(codes::codes(WITH_CODE_SOURCE), set(&["invalid_json"]));
+    let documented_only =
+        "/// fn code(&self) -> &'static str { \"busy\" }\n/// .with_code(\"x\")\n";
+    assert!(!codes::is_source(documented_only));
+    let optional = "const fn code(self) -> Option<&'static str> {\n    match self { Self::A => Some(\"403\") }\n}\n";
+    assert!(!codes::is_source(optional));
+    let in_tests = "fn f() {}\n#[cfg(test)]\nmod tests {\n    fn g() { AppErr::new(s, m).with_code(\"order_paid\"); }\n}\n";
+    assert!(!codes::is_source(in_tests));
+    let external_tests = "#[cfg(test)]\nmod tests;\nconst UNCODED: &str = \"app_error\";\nfn code(&self) -> &'static str {\n    UNCODED\n}\n";
+    assert!(codes::is_source(external_tests));
+    assert_eq!(codes::codes(external_tests), set(&["app_error"]));
+}
+
 #[test]
 fn documented_codes_and_known_identifiers_pass() {
     let produced = set(&["task_closed", "commit_unknown", "resident_busy"]);
@@ -107,7 +126,7 @@ fn undocumented_and_stale_codes_fail() {
         codes::check(&produced, &documents, &BTreeSet::new()),
         vec![
             "docs/SPEC.md:3: `task_renamed_away` is not an error code or identifier in the production sources",
-            "error code `task_panicked` is not documented in docs/SPEC.md, docs/RESIDENT.md, docs/LIVECELL.md",
+            "error code `task_panicked` is not documented in docs/SPEC.md, docs/RESIDENT.md, docs/LIVECELL.md, plugins/session/README.md",
         ]
     );
 }

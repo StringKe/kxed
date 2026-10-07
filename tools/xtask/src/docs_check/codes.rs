@@ -1,28 +1,54 @@
-//! `CallFailure::code()` 与 Livecell 错误码会出现在 HTTP 响应体里，调用方按它分支；
-//! 每个 code 都要在 SPEC、RESIDENT 或 LIVECELL 写明，文档里 `task_`、`resident_` 开头的词也不能是代码里已不存在的 code。
+//! `CallFailure::code()`、`AppErr::with_code` 与 Livecell 错误码会出现在 HTTP 响应体里，调用方按它分支；
+//! 每个 code 都要在 [`DOCUMENTS`] 之一写明，文档里 `task_`、`resident_` 开头的词也不能是代码里已不存在的 code。
+//! 来源按内容自动发现，新增的错误类型不需要登记就会被检查。
 
 use super::markdown::outline;
 use super::sources::identifier;
 use std::collections::BTreeSet;
 
-pub const CODE_SOURCES: &[&str] = &[
-    "capabilities/task/src/error/failure.rs",
-    "capabilities/task/src/error/class.rs",
-    "capabilities/resident/src/error/app_err.rs",
-    "crates/kxed/src/mailbox/dispatch_error.rs",
-    "crates/core/src/push_error.rs",
-    "crates/core/src/handler/error/mod.rs",
-    "crates/kxed/src/assembly/durable_event/emit.rs",
-    "plugins/livecell/engine/src/live/error.rs",
+pub const DOCUMENTS: &[&str] = &[
+    "docs/SPEC.md",
+    "docs/RESIDENT.md",
+    "docs/LIVECELL.md",
+    "plugins/session/README.md",
 ];
-pub const DOCUMENTS: &[&str] = &["docs/SPEC.md", "docs/RESIDENT.md", "docs/LIVECELL.md"];
 pub const PREFIXES: &[&str] = &["task_", "resident_"];
+const PRODUCERS: &[&str] = &[
+    "fn code(&self) -> &'static str",
+    "fn code(self) -> &'static str",
+    "with_code(\"",
+];
 
-/// 测试模块之前 `=> "code"` 与 `: &str = "code"` 里的字面量。
+/// 内联测试模块之前、去掉注释行的生产代码；`#[cfg(test)] mod tests;` 这类外置声明不截断。
+fn production(source: &str) -> String {
+    let mut kept = Vec::new();
+    let mut lines = source.lines().peekable();
+    while let Some(line) = lines.next() {
+        let trimmed = line.trim();
+        let inline_tests = lines
+            .peek()
+            .is_some_and(|next| next.trim().starts_with("mod ") && next.trim().ends_with('{'));
+        if trimmed == "#[cfg(test)]" && inline_tests {
+            break;
+        }
+        if !trimmed.starts_with("//") {
+            kept.push(line);
+        }
+    }
+    kept.join("\n")
+}
+
+/// 生产代码里实现了返回 `&'static str` 的 `code()`，或用字面量调用 `with_code`。
+pub fn is_source(source: &str) -> bool {
+    let production = production(source);
+    PRODUCERS.iter().any(|marker| production.contains(marker))
+}
+
+/// 生产代码里 `=> "code"`、`: &str = "code"` 与 `with_code("code")` 的字面量。
 pub fn codes(source: &str) -> BTreeSet<String> {
-    let production = source.split("#[cfg(test)]").next().unwrap_or_default();
+    let production = production(source);
     let mut codes = BTreeSet::new();
-    for marker in ["=> \"", ": &str = \""] {
+    for marker in ["=> \"", ": &str = \"", "with_code(\""] {
         for rest in production.split(marker).skip(1) {
             let code = identifier(rest);
             if !code.is_empty()

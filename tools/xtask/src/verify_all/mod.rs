@@ -1,7 +1,8 @@
-//! 发布前与定时运行的收尾入口：gate、release、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
+//! 发布前与定时运行的收尾入口：gate、release、部署 smoke、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
 //! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引，每个阶段结束后即更新，
 //! 中断时已完成阶段的结论留在记录里；有 FAIL 或 UNKNOWN 时以非零退出。
 
+mod deploy;
 mod phases;
 mod record;
 #[cfg(test)]
@@ -20,6 +21,7 @@ pub const USAGE: &str = "verify-all [--only <phase>] [--skip <phase>]... [--sql 
 pub enum Phase {
     Gate,
     Release,
+    Deploy,
     ServicesUp,
     Rounds,
     Fuzz,
@@ -27,9 +29,10 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Gate,
         Self::Release,
+        Self::Deploy,
         Self::ServicesUp,
         Self::Rounds,
         Self::Fuzz,
@@ -40,6 +43,7 @@ impl Phase {
         match self {
             Self::Gate => "gate",
             Self::Release => "release",
+            Self::Deploy => "deploy",
             Self::ServicesUp => "services-up",
             Self::Rounds => "rounds",
             Self::Fuzz => "fuzz",
