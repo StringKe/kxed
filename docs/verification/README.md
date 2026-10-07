@@ -6,6 +6,8 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-07 Linux reliability](2026-10-07-3ec6ce33-linux-reliability.md) | `3ec6ce33`，`mixed-cluster` 为 `77d0ebe4` | OrbStack Linux 特权容器 `cargo xtask reliability` 8 步全部 PASS，含 Resident R10/R11 docker 放置分区、db-outage、slow-disk 与 C6 混合负载 |
+| [2026-10-07 AWS 多机复测](2026-10-07-aws-e386.md) | `e3868034`，另列 binary 摘要 | AWS 10 台 ssh 放置下第 3.1 至 3.7 节批次、dispatch 本机拆分、Resident R0-R11 连续 3 次（含 ssh 放置的 R10 与 R11 多机分区）、S20 以外的性能面与有界资源超限，与 `cb9cede9` 对比；S4、S13、S16 下限、S12、L26 为 FAIL，`kxed-orchestrator` 被画像预检拒绝，O1-O6 为 UNKNOWN |
 | [2026-10-07 本机 e3868034 verify-all](2026-10-07-e3868034-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `e3868034` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 115，FAIL 2，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors、bench kxed-saturate run 2、bench kxed-saturate run 3 |
 | [2026-10-07 本机 de6dbb69 verify-all](2026-10-07-de6dbb69-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `de6dbb69` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 112，FAIL 3，UNKNOWN 0，SKIP 1；未通过：bench kxed-saturate run 2、bench kxed-saturate run 3、rounds seaorm tidb |
 | [2026-10-07 本机 a7edde7c perf-smoke 校准](2026-10-07-a7edde7c-perf-smoke-calibration.md) | `a7edde7c`，对照 `ba54b834` 与 `20c8bb35`、`1d758050` 的引入值 | perf-smoke 各比值上限的原始值，F1d 比值上限首次校准（80.3），`267268a6` 多数通过与 S16 复跑口径所依据的 F2 与 S16 样本；已知回退 binary 在新规则下仍判 FAIL 的反例 UNKNOWN |
