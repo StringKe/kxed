@@ -3,8 +3,9 @@ use crate::support::shape::{fingerprint, struct_body};
 use crate::support::wire::{declaration_source, default_identity, parse_identity, parse_wire_name};
 use crate::support::{add_serde_derives, event_path, parse_version, set_once};
 use proc_macro::TokenStream;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
+use syn::spanned::Spanned;
 use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct, LitStr};
 
 /// 版本从 1 起算，改动 wire 形状的人必须显式写 `version = N` 抬升，
@@ -114,11 +115,11 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error,
     };
     let event = &capability.tokens;
-    let (ev, delivery) = match parse_on_args(attr) {
+    let (ev, kind) = match parse_on_args(attr) {
         Ok(args) => args,
         Err(error) => return error.to_compile_error().into(),
     };
-    let delivery = match delivery {
+    let delivery = match kind {
         Delivery::EachProcess => quote!(#event::OnDelivery::EachProcess),
         Delivery::Once => quote!(#event::OnDelivery::Once),
         Delivery::Durable => quote!(#event::OnDelivery::Durable),
@@ -184,16 +185,26 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     } else {
         quote!(#fname(event).await)
     };
-    // 返回 `Result` 的 handler 把 `Err` 报告为 `Failed`，durable 订阅据此重试；返回 `()` 的总是 `Handled`。
+    // durable 的 `Err` 要求 `E: CallFailure`，报错落在返回类型上；其余订阅只记录 `Display`。
+    let failed = if kind == Delivery::Durable {
+        quote_spanned! {input.sig.output.span()=>
+            #event::EventOnOutcome::durable_failure(&error)
+        }
+    } else {
+        quote! {
+            #event::EventOnOutcome::Failed {
+                message: ::std::string::ToString::to_string(&error),
+                class: ::core::option::Option::None,
+            }
+        }
+    };
     let outcome = if returns_unit {
         quote! {{ #call; #event::EventOnOutcome::Handled }}
     } else {
         quote! {
             match #call {
                 ::core::result::Result::Ok(()) => #event::EventOnOutcome::Handled,
-                ::core::result::Result::Err(error) => {
-                    #event::EventOnOutcome::Failed(::std::string::ToString::to_string(&error))
-                }
+                ::core::result::Result::Err(error) => #failed,
             }
         }
     };

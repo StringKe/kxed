@@ -2,6 +2,8 @@
 //! 至少一次执行、重试与死信都由 Task 存储承担。
 
 mod emit;
+#[cfg(test)]
+mod outcome_tests;
 mod task;
 #[cfg(test)]
 mod tests;

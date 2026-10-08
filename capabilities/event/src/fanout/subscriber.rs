@@ -1,5 +1,5 @@
 use crate::{Bytes, OnDelivery};
-use kxed_core::TraceContext;
+use kxed_core::{ExecutionOrigin, TraceContext};
 use std::sync::Arc;
 use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 
@@ -11,16 +11,23 @@ pub(super) enum EventByteLease {
     Shared { _permit: Arc<OwnedSemaphorePermit> },
 }
 
+/// emit 处的 trace 上下文与执行来源；跨进程帧没有来源，按 `Application` 处理，远端只投递每进程订阅。
+#[derive(Clone, Copy)]
+pub(crate) struct Publisher {
+    pub(crate) trace: Option<TraceContext>,
+    pub(crate) origin: ExecutionOrigin,
+}
+
 pub(crate) struct EventDelivery {
     pub(super) payload: Bytes,
-    pub(super) trace: Option<TraceContext>,
+    pub(super) publisher: Publisher,
     process: Option<EventByteLease>,
     subscriber: Option<OwnedSemaphorePermit>,
 }
 
 pub(super) struct DeliveryParts {
     pub(super) payload: Bytes,
-    pub(super) trace: Option<TraceContext>,
+    pub(super) publisher: Publisher,
     pub(super) leases: (Option<EventByteLease>, Option<OwnedSemaphorePermit>),
 }
 
@@ -28,7 +35,7 @@ impl EventDelivery {
     pub(super) fn into_parts(self) -> DeliveryParts {
         DeliveryParts {
             payload: self.payload,
-            trace: self.trace,
+            publisher: self.publisher,
             leases: (self.process, self.subscriber),
         }
     }
@@ -57,7 +64,7 @@ impl EventSubscriber {
     pub(super) fn try_send(
         &self,
         payload: Bytes,
-        trace: Option<TraceContext>,
+        publisher: Publisher,
         process: Option<EventByteLease>,
     ) -> EventSendResult {
         let Some(subscriber) = reserve_bytes(&self.bytes, payload.len()) else {
@@ -66,7 +73,7 @@ impl EventSubscriber {
         self.sender
             .try_send(EventDelivery {
                 payload,
-                trace,
+                publisher,
                 process,
                 subscriber,
             })

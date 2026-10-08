@@ -29,7 +29,7 @@ fn help(name: &str) -> &'static str {
         "kxed_resident_superseded_total" => "Resident activations superseded through ResidentCtx::supersede.",
         "kxed_resident_redirect_total" => "Resident calls routed again after the placement view changed.",
         "kxed_resident_release_total" => "Resident release handshakes answered by this process, by outcome.",
-        "kxed_resident_call_from_event_total" => "Resident calls and notifies issued from an Event handler.",
+        "kxed_resident_call_from_event_total" => "Resident calls and notifies issued from a per-process Event subscriber, or from a once subscriber of an event emitted there.",
         "kxed_resident_call_retried_total" => "Framework retries of Resident calls after Unavailable or Busy.",
         "kxed_resident_call_abandoned_total" => "Resident calls dequeued after the caller stopped waiting.",
         "kxed_resident_tick_total" => "Resident tick callbacks run.",

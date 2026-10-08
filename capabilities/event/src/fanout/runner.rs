@@ -28,10 +28,14 @@ impl SubscriberRunner {
                 return Err(self.abandon_queue(1, "started no further"));
             }
             let parts = delivery.into_parts();
-            let span = handle_span(self.handler, parts.trace.as_ref());
+            let span = handle_span(self.handler, parts.publisher.trace.as_ref());
             let timer = self.metrics.start_handler(self.handler.identity);
-            let invocation =
-                invoke_event_on(self.handler, parts.payload, self.app.clone(), &self.metrics);
+            let invocation = invoke_event_on(
+                self.handler,
+                (parts.payload, parts.publisher.origin),
+                self.app.clone(),
+                &self.metrics,
+            );
             let cancelled = tokio::select! {
                 biased;
                 () = invocation.instrument(span) => false,

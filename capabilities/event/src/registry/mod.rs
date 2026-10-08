@@ -1,6 +1,6 @@
 use crate::{Bytes, EventJsonError};
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::AppCtx;
+use kxed_core::{AppCtx, FailureClass};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -55,8 +55,11 @@ pub fn event_json_from_parts(codec: &[u8; 16], body: &[u8]) -> Result<Bytes, Eve
 pub enum EventOnOutcome {
     Handled,
     DecodeRejected,
-    /// handler 返回了 `Err`；durable 订阅据此重试，其余订阅只记录。
-    Failed(String),
+    /// handler 返回了 `Err`。durable 订阅带 `CallFailure` 分类（没有记录分类的 `AppErr` 5xx 记为 `Indeterminate`），`Settled` 直接进死信、其余重试；其余订阅只记录。
+    Failed {
+        message: String,
+        class: Option<FailureClass>,
+    },
 }
 
 #[doc(hidden)]
@@ -64,8 +67,8 @@ pub type OnFut<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
 pub type OnCall = for<'a> fn(Bytes, &'a AppCtx) -> OnFut<'a>;
 
 /// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
-/// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 同样只在 emit 所在进程登记，
-/// 由 handler 名（`module_path!()::fn`）识别，失败结局按 `Failed` 报告。
+/// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 经持久 Task 执行，
+/// 由 handler 名（`module_path!()::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnDelivery {

@@ -1,5 +1,5 @@
-//! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，handler 的 `Err` 按退避重试，
-//! 显式内存模式与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
+//! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，未执行的 `Err` 按退避重试、`Settled` 直接进死信，
+//! 订阅者可以派生 Task，显式内存模式与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
 
 use kxed::prelude::*;
 use std::io::Write as _;
@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+mod derived;
 mod in_process;
 mod processes;
 
@@ -41,13 +42,16 @@ async fn mailer(event: Audited) -> std::result::Result<(), AppErr> {
         .is_ok();
     if failing {
         record("mailer-failed", event.n);
-        return Err(AppErr::internal("mailer is down"));
+        return Err(AppErr::new(
+            kxed::axum::http::StatusCode::SERVICE_UNAVAILABLE,
+            "mailer is down",
+        ));
     }
     record("mailer", event.n);
     Ok(())
 }
 
-fn record(kind: &str, n: u64) {
+pub(super) fn record(kind: &str, n: u64) {
     let path = LOG.get().expect("durable test log is configured");
     let mut file = std::fs::OpenOptions::new()
         .create(true)

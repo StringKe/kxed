@@ -114,7 +114,7 @@ impl<R: Resident> ResidentRef<R> {
         }
     }
 
-    /// `#[on]` handler 在每个进程各跑一次，从中调用 Resident 会按进程数放大。
+    /// 每进程订阅 `#[on(E)]` 在每个进程各跑一次，从中调用 Resident 会按进程数放大。
     /// 只计数不拦截：只读 call 在每个进程刷新本地缓存是合法用法，硬拦是破坏性
     /// 行为变更（`ExecutionOrigin` 是 task-local，子 spawn 也观察不到它）。
     fn record_origin(&self) {

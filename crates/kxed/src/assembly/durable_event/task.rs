@@ -1,3 +1,4 @@
+use kxed_core::FailureClass;
 use kxed_event::{durable_handler, invoke_durable, Bytes, EventOnOutcome};
 use kxed_task::{
     NormalTask, RetryPolicy, RetryableFailure, TaskCtx, TaskMode, TaskOptions, TaskOptionsError,
@@ -17,7 +18,8 @@ pub(crate) struct DurableEventDelivery {
     pub(super) payload: Vec<u8>,
 }
 
-/// 只有 handler 自己返回的 `Err` 值得重试；改名、删除或版本不符的记录重试也不会成功，直接进入死信。
+/// 只有 handler 返回的未执行或结局未知的 `Err` 值得重试；`Settled` 与改名、删除或版本不符的记录重试也不会成功，直接进入死信。
+/// 变体只追加在末尾：死信里存的是 postcard 编码的变体序号。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DurableDeliveryError {
     HandlerMissing {
@@ -32,6 +34,7 @@ pub(crate) enum DurableDeliveryError {
         handler: String,
     },
     Failed(String),
+    Settled(String),
 }
 
 impl TaskSpec for DurableEventDelivery {
@@ -79,7 +82,11 @@ pub(super) async fn deliver(
         EventOnOutcome::DecodeRejected => Err(DurableDeliveryError::Rejected {
             handler: record.handler,
         }),
-        EventOnOutcome::Failed(error) => Err(DurableDeliveryError::Failed(error)),
+        EventOnOutcome::Failed {
+            message,
+            class: Some(FailureClass::Settled),
+        } => Err(DurableDeliveryError::Settled(message)),
+        EventOnOutcome::Failed { message, .. } => Err(DurableDeliveryError::Failed(message)),
     }
 }
 

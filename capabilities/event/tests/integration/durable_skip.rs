@@ -1,5 +1,5 @@
 //! 只有 durable 订阅者的 Event：普通 emit 不进任何进程内队列，按 identity 计数被跳过的次数，
-//! durable 订阅者按 handler 名可查回。
+//! durable 订阅者按 handler 名可查回，执行时不受每进程订阅的 Task 接纳闸门约束。
 
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
@@ -29,8 +29,15 @@ fn audited_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(Audited::KIND, &event)
 }
 
+/// durable 订阅只执行一次，不在每进程订阅的 Task 接纳闸门里，可以派生 Task。
 fn audit(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
     Box::pin(async {
+        if kxed_event::in_event_handler() {
+            return EventOnOutcome::Failed {
+                message: "durable subscriber ran under the Task gate".to_owned(),
+                class: None,
+            };
+        }
         RAN.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
     })

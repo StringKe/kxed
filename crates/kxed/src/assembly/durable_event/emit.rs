@@ -97,8 +97,8 @@ impl From<EmitDurableError> for crate::AppErr {
     }
 }
 
-/// 每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task：进程崩溃、重启或换进程执行都不丢，失败按退避重试，
-/// 最终失败进死信。普通 `emit` 不执行 durable 订阅者。
+/// 每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task：进程崩溃、重启或换进程执行都不丢，`Settled` 的失败直接进死信，
+/// 其余按退避重试、最终失败进死信。普通 `emit` 不执行 durable 订阅者。
 pub trait AppCtxDurableEvents {
     /// 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`，原样重发会重复执行已接纳的订阅者。
     fn emit_durable<E: Event>(

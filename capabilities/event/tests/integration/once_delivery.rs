@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginManager;
-use kxed_core::AppCtx;
+use kxed_core::{execution_origin, within_execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
     event_json_result, postcard_from, AppCtxEvents, Bytes, Event, EventCodecReg, EventJsonError,
     EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut,
@@ -36,6 +36,30 @@ impl Event for OnlyOnce {
     const VERSION: u32 = 1;
 }
 
+#[derive(Serialize, Deserialize)]
+struct Chained(u8);
+
+impl Event for Chained {
+    const IDENTITY: &'static str = "once_delivery::Chained";
+    const KIND: &'static str = "OnceDeliveryChained";
+    const VERSION: u32 = 1;
+}
+
+static CHAINED: Mutex<Vec<(u8, ExecutionOrigin)>> = Mutex::new(Vec::new());
+
+fn chained_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
+    let event = postcard_from::<Chained>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Chained::KIND, &event)
+}
+
+fn on_chained(bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+    Box::pin(async move {
+        let event = postcard_from::<Chained>(&bytes).expect("chained payload");
+        CHAINED.lock().unwrap().push((event.0, execution_origin()));
+        EventOnOutcome::Handled
+    })
+}
+
 fn mixed_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     let event = postcard_from::<Mixed>(bytes).ok_or(EventJsonError::Decode)?;
     event_json_result(Mixed::KIND, &event)
@@ -46,21 +70,26 @@ fn only_once_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     event_json_result(OnlyOnce::KIND, &event)
 }
 
-fn counter(counter: &'static AtomicU64) -> OnFut<'static> {
-    counter.fetch_add(1, Ordering::Relaxed);
-    Box::pin(async { EventOnOutcome::Handled })
+/// 只有每进程订阅在 Task 接纳闸门里执行；once 只跑一次，可以派生 Task。
+fn counter(counter: &'static AtomicU64, gated: bool) -> OnFut<'static> {
+    Box::pin(async move {
+        let origin = execution_origin();
+        assert_eq!(origin == ExecutionOrigin::EventHandler, gated, "{origin:?}");
+        counter.fetch_add(1, Ordering::Relaxed);
+        EventOnOutcome::Handled
+    })
 }
 
 fn on_each(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
-    counter(&EACH)
+    counter(&EACH, true)
 }
 
 fn on_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
-    counter(&ONCE)
+    counter(&ONCE, false)
 }
 
 fn on_only_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
-    counter(&ONLY_ONCE)
+    counter(&ONLY_ONCE, false)
 }
 
 kxed_event::__inventory::submit! {
@@ -68,6 +97,12 @@ kxed_event::__inventory::submit! {
 }
 kxed_event::__inventory::submit! {
     EventCodecReg { identity: OnlyOnce::IDENTITY, explicit: false, source: OnlyOnce::IDENTITY, kind: OnlyOnce::KIND, version: OnlyOnce::VERSION, codec: kxed_event::__event_codec(OnlyOnce::IDENTITY), json: only_once_json }
+}
+kxed_event::__inventory::submit! {
+    EventCodecReg { identity: Chained::IDENTITY, explicit: false, source: Chained::IDENTITY, kind: Chained::KIND, version: Chained::VERSION, codec: kxed_event::__event_codec(Chained::IDENTITY), json: chained_json }
+}
+kxed_event::__inventory::submit! {
+    EventOn { identity: Chained::IDENTITY, version: Chained::VERSION, handler: "once_delivery::on_chained", delivery: OnDelivery::Once, call: on_chained }
 }
 kxed_event::__inventory::submit! {
     EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_each", delivery: OnDelivery::EachProcess, call: on_each }
@@ -155,6 +190,23 @@ async fn once_handlers_run_on_the_emitting_process_only() {
 
     assert_eq!(ONCE.load(Ordering::Relaxed), 7);
     assert_eq!(ONLY_ONCE.load(Ordering::Relaxed), 2);
+
+    // 每进程订阅里的 emit 已按进程数放大，它触发的 once 订阅沿用发布方来源，仍在 Task 接纳闸门内。
+    ctx_a.emit(Chained(1)).unwrap();
+    within_execution_origin(ExecutionOrigin::EventHandler, async {
+        ctx_a.emit(Chained(2)).unwrap();
+    })
+    .await;
+    wait_for(|| CHAINED.lock().unwrap().len() == 2).await;
+    let mut chained = CHAINED.lock().unwrap().clone();
+    chained.sort_by_key(|(n, _)| *n);
+    assert_eq!(
+        chained,
+        [
+            (1, ExecutionOrigin::Application),
+            (2, ExecutionOrigin::EventHandler)
+        ]
+    );
     for relay in [&relay_a, &relay_b] {
         let frames = relay.frames.lock().unwrap();
         assert!(
