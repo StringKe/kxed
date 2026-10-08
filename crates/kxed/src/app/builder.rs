@@ -1,5 +1,7 @@
 use super::listeners::Listeners;
-use crate::plugin::{Plugin, PluginId, PluginManager, PluginRegistry, PluginResult};
+use crate::plugin::{
+    Plugin, PluginId, PluginManager, PluginRegistry, PluginResult, ProcessLocalProbe,
+};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     AppErr, AxumRouter, CronSchedule, ListenerBinds, Router, RuntimeConfig, TaskOptions,
@@ -46,12 +48,19 @@ pub struct App {
     pub(crate) udp_idle_timeout: Option<Duration>,
     pub(crate) metrics: Option<MetricsRenderer>,
     pub(crate) plugins: PluginRegistry,
-    pub(crate) declared_plugins: Vec<PluginId>,
+    pub(crate) declared_plugins: Vec<DeclaredPlugin>,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
+}
+
+/// `declare_plugin` 的一条声明：没有实例时预检按类型执行 [`Plugin::check_type_config`]。
+#[derive(Clone, Copy)]
+pub(crate) struct DeclaredPlugin {
+    pub(crate) id: PluginId,
+    pub(crate) check: fn(&ProcessLocalProbe) -> PluginResult,
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -282,12 +291,19 @@ impl App {
         self
     }
 
-    /// 声明这个 App 会注册 `P`：预检按它认领 `P` 读取的 section，不必为预检构造要连库的 plugin 实例。
+    /// 声明这个 App 会注册 `P`：预检按它认领 `P` 读取的 section 并执行 [`Plugin::check_type_config`]，不必为预检构造要连库的实例。
     /// `start` 要求每个声明都有对应的 `plugin` 注册，否则在任何 plugin 启动前失败。
     pub fn declare_plugin<P: Plugin>(mut self) -> Self {
         let id = PluginId::of::<P>();
-        if !self.declared_plugins.contains(&id) {
-            self.declared_plugins.push(id);
+        if !self
+            .declared_plugins
+            .iter()
+            .any(|declared| declared.id == id)
+        {
+            self.declared_plugins.push(DeclaredPlugin {
+                id,
+                check: P::check_type_config,
+            });
         }
         self
     }

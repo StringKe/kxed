@@ -17,7 +17,7 @@ impl DispatchSection {
     }
 }
 
-kxed_core::config_section!(DispatchSection);
+kxed_core::config_section!(DispatchSection, cluster_consistent = ["timeout"]);
 
 impl ConfigSection for DispatchSection {
     const NAMESPACE: &'static str = "dispatch";

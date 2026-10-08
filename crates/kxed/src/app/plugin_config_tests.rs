@@ -1,6 +1,153 @@
 use super::config_check_tests::{runtime_with, start_outcome};
+use crate::plugin::{Plugin, PluginBuild, PluginResult, ProcessLocalProbe};
 use crate::App;
 use serde_json::json;
+
+#[derive(serde::Deserialize)]
+struct TypeChecked {
+    limit: u32,
+}
+
+impl kxed_core::ConfigSection for TypeChecked {
+    const NAMESPACE: &'static str = "type_checked";
+
+    fn defaults() -> serde_json::Value {
+        json!({ "limit": 1 })
+    }
+}
+
+struct TypeCheckedPlugin;
+
+impl Plugin for TypeCheckedPlugin {
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        if probe.config::<TypeChecked>()?.limit > 8 {
+            return Err("type_checked.limit must be at most 8".into());
+        }
+        Ok(())
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        self.check_config(&ctx.process_local_probe()?)
+    }
+}
+
+kxed_core::config_section!(TypeChecked, plugins = [TypeCheckedPlugin]);
+
+/// 类型级判定在只声明、只注册和两者都有时都由预检执行一次，与注册实例的 start 报同一条。
+#[tokio::test]
+async fn the_config_check_runs_type_level_checks_of_declared_plugins() {
+    let expected = "type_checked.limit must be at most 8";
+    let config = |limit: u32| runtime_with(&[("type_checked.limit", json!(limit))]);
+    let declared = App::new()
+        .runtime_config(config(1))
+        .declare_plugin::<TypeCheckedPlugin>()
+        .check_config();
+    assert!(declared.is_ok(), "{declared}");
+    let apps: [fn(App) -> App; 3] = [
+        |app| app.declare_plugin::<TypeCheckedPlugin>(),
+        |app| app.plugin(TypeCheckedPlugin),
+        |app| {
+            app.declare_plugin::<TypeCheckedPlugin>()
+                .plugin(TypeCheckedPlugin)
+        },
+    ];
+    for app in apps {
+        let report = app(App::new().runtime_config(config(9))).check_config();
+        let reported = report
+            .errors
+            .iter()
+            .filter(|error| error.contains(expected));
+        assert_eq!(reported.count(), 1, "{report}");
+    }
+    let started = start_outcome(
+        App::new()
+            .runtime_config(config(9))
+            .plugin(TypeCheckedPlugin),
+    );
+    let started = started.await.unwrap_err();
+    assert!(started.contains(expected), "{started}");
+}
+
+/// 文档写明集群内必须一致的框架键都进指纹；有声明默认值的键省略与显式写出默认值时指纹相同，取值不同时指纹不同。
+#[test]
+fn the_config_check_fingerprints_the_cluster_wide_framework_keys() {
+    let fingerprints = |overrides: &[(&str, serde_json::Value)]| {
+        App::new()
+            .runtime_config(runtime_with(overrides))
+            .check_config()
+            .cluster_consistent
+    };
+    let omitted = fingerprints(&[]);
+    for key in [
+        "dispatch.timeout",
+        "presence.single_connection",
+        "presence.max_owner_routes",
+    ] {
+        assert!(omitted.iter().any(|(path, _)| path == key), "{key}");
+    }
+    let explicit = fingerprints(&[
+        ("dispatch.timeout", json!("5s")),
+        ("presence.single_connection", json!(false)),
+        ("presence.max_owner_routes", json!(8192)),
+    ]);
+    assert_eq!(omitted, explicit);
+    for (key, value) in [
+        ("dispatch.timeout", json!("6s")),
+        ("presence.max_owner_routes", json!(4096)),
+    ] {
+        assert_ne!(omitted, fingerprints(&[(key, value)]), "{key}");
+    }
+}
+
+/// 两台进程的 cookie 密钥不同会让对方签发的 cookie 验签失败，指纹必须能比出来。
+#[cfg(feature = "session")]
+#[test]
+fn the_config_check_fingerprints_the_session_cookie_key() {
+    let key = |fill: &str| {
+        let overrides = [
+            ("session.cookie.protection.mode", json!("signed")),
+            (
+                "session.cookie.protection.key_base64",
+                json!(fill.repeat(88)),
+            ),
+        ];
+        App::new()
+            .runtime_config(runtime_with(&overrides))
+            .check_config()
+            .cluster_consistent
+            .into_iter()
+            .find(|(path, _)| path == "session.cookie.protection.key_base64")
+            .map(|(_, fingerprint)| fingerprint)
+            .expect("session.cookie.protection.key_base64 is fingerprinted")
+    };
+    assert_eq!(key("A"), key("A"));
+    assert_ne!(key("A"), key("B"));
+}
+
+/// Fly 推荐的接线只按类型声明全部 plugin，session cookie 的约束仍在预检里判定。
+#[cfg(feature = "livecell-fly")]
+#[test]
+fn a_declared_fly_account_plugin_checks_the_session_cookie() {
+    use crate::plugins::auth::AuthPlugin;
+    use crate::plugins::livecell::{FlyAccountPlugin, LivecellPlugin};
+    use crate::plugins::session::SessionPlugin;
+    let expected = "HTTP-only session cookie with path=/";
+    let reported = |key: &str, value: serde_json::Value| {
+        App::new()
+            .runtime_config(runtime_with(&[(key, value)]))
+            .declare_plugin::<SessionPlugin>()
+            .declare_plugin::<AuthPlugin>()
+            .declare_plugin::<FlyAccountPlugin>()
+            .declare_plugin::<LivecellPlugin>()
+            .check_config()
+            .errors
+            .iter()
+            .any(|error| error.contains(expected))
+    };
+    assert!(!reported("session.cookie.path", json!("/")));
+    assert!(reported("session.cookie.path", json!("/account")));
+    assert!(reported("session.cookie.http_only", json!(false)));
+}
 
 /// 预检之外的进程不受影响：出错原样交还调用方的 `?`，不退出进程。
 #[test]

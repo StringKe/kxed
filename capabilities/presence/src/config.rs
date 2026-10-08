@@ -21,10 +21,20 @@ impl Default for PresenceConfig {
     }
 }
 
-kxed_core::config_section!(PresenceConfig);
+kxed_core::config_section!(
+    PresenceConfig,
+    cluster_consistent = ["single_connection", "max_owner_routes"]
+);
 
 impl ConfigSection for PresenceConfig {
     const NAMESPACE: &'static str = "presence";
+
+    fn defaults() -> serde_json::Value {
+        serde_json::json!({
+            "single_connection": false,
+            "max_owner_routes": DEFAULT_OWNER_ROUTES,
+        })
+    }
 
     fn validate(&self) -> Result<(), ConfigError> {
         if (1..=MAX_OWNER_ROUTES).contains(&self.max_owner_routes) {

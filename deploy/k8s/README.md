@@ -1,6 +1,6 @@
 # Kubernetes 部署
 
-所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。
+所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。自有应用复用这些 overlay 前按 [改造清单](../README.md#改造清单) 在自己的 overlay 里改 image、资源名、label 与具名监听。
 
 ## 构建 image
 

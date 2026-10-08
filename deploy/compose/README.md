@@ -1,6 +1,6 @@
 # Docker Compose 部署
 
-本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。
+本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。自有应用复用这些拓扑前按 [改造清单](../README.md#改造清单) 用 override 文件改掉 image、具名监听与端口。
 
 ## 拓扑
 

@@ -1,4 +1,5 @@
 use crate::TrustedProxyMode;
+use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -48,6 +49,16 @@ impl ConfigSection for FlyAccountConfig {
         }
         Ok(())
     }
+}
+
+/// Fly 账户总是走 session 认证，AuthPlugin 的 cookie 约束对任何 FlyAccountPlugin 都成立；
+/// 只按类型声明时预检据此判定，报文与 AuthPlugin 启动时的相同。
+pub(crate) fn check_session_cookie(probe: &ProcessLocalProbe) -> PluginResult {
+    let session = probe.config::<kxed_plugin_session::SessionConfig>()?;
+    if !session.cookie.http_only || session.cookie.path != "/" {
+        return Err("authentication requires an HTTP-only session cookie with path=/".into());
+    }
+    Ok(())
 }
 
 fn invalid(message: &str) -> ConfigError {

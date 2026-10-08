@@ -1,6 +1,6 @@
 # EC2 部署
 
-这里部署同一个 `kxed-full-backend` 二进制。N=1 和 N>1 的业务代码、API 与 artifact 相同，环境文件只声明监听和私网成员拓扑；新增 EC2 只是在负载均衡器后增加执行面。示例假定 Debian 或 Ubuntu、systemd，以及私有 VPC DNS。
+这里部署同一个 `kxed-full-backend` 二进制。N=1 和 N>1 的业务代码、API 与 artifact 相同，环境文件只声明监听和私网成员拓扑；新增 EC2 只是在负载均衡器后增加执行面。示例假定 Debian 或 Ubuntu、systemd，以及私有 VPC DNS。自有应用复用这些文件前按 [改造清单](../README.md#改造清单) 改掉 binary 路径、配置目录与具名监听。
 
 ## 安装应用
 

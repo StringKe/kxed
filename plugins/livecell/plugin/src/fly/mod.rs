@@ -11,7 +11,7 @@ pub use config::FlyAccountConfig;
 pub use session::FlyAccounts;
 
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop,
+    HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_plugin_auth::{AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
@@ -35,7 +35,12 @@ impl Plugin for FlyAccountPlugin {
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
     }
 
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        config::check_session_cookie(probe)
+    }
+
     async fn start(&mut self, context: PluginRun) -> PluginResult {
+        Self::check_type_config(&context.process_local_probe()?)?;
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self

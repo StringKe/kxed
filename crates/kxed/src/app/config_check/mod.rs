@@ -111,7 +111,7 @@ impl fmt::Display for ConfigReport {
 impl App {
     /// 加载并校验配置：framework section 与本 App 注册或 `declare_plugin` 声明的 plugin 认领的 section，以及与 `start`
     /// 同一判定的 App 登记与 setter 覆盖值、App 直接登记的路由与监听、公网暴露、Livecell 转发、plugin 配置、进程内数据面和未认领 namespace。
-    /// 配置来源与 `start` 相同但不启动 plugin：plugin 在 `start` 里经 `http_transform` 与 `WsRoutes` 加入的路由，和只声明的 plugin 的 `check_config` 与进程内实现面，都留到 `start` 判定。
+    /// 配置来源与 `start` 相同但不启动 plugin：plugin 在 `start` 里经 `http_transform` 与 `WsRoutes` 加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),
@@ -151,7 +151,7 @@ impl App {
             report.errors.push(error.to_string());
         }
         let mut registered = DefaultAssembly::registered_ids(&self.plugins);
-        registered.extend(self.declared_plugins.iter().copied());
+        registered.extend(self.declared_plugins.iter().map(|declared| declared.id));
         // `config` section 的错误由 claim_sections 列出，此时按默认的 strict 判定。
         let strict = super::config_report::strict(repository).unwrap_or(true);
         report.errors.extend(super::config_report::claim_sections(

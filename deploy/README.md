@@ -138,7 +138,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 ## 打包自有应用
 
-本目录的 Compose、EC2 与 Kubernetes 资产都运行 full-backend image。自有应用照同样的布局打包后，替换 image、binary 名与配置目录即可复用这些资产。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
+本目录的 Compose、EC2 与 Kubernetes 资产都运行 full-backend image，写着它的名字、端口与具名监听。自有应用照同样的布局打包后，按下文的[改造清单](#改造清单)改掉这些取值再复用。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -185,7 +185,78 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
 - `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改为每次启动前用部署注入后的同一份环境跑一次预检。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告并以 78 退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
-- 复用 `deploy/k8s` 时改 overlay 的 `images`、容器端口与 env；复用 `deploy/ec2` 时改 unit 的 `ExecStart` 与 env preset。门禁按 full-backend 的取值检查，改动后同样运行上文的验证命令。
+
+### 改造清单
+
+full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此带着 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND`、`KXED__SERVER__UDP__LISTENERS__MAIN__BIND` 与 9443/9444 端口。没有注册同名监听的应用照抄时，预检报 `server.tcp.listeners.main is configured but no App::tcp("main") is registered` 并以 78 退出；监听名不同时把 `MAIN` 换成自己的名字（环境变量里写大写）。逐项要改的取值：
+
+| 取值 | Compose | EC2 | Kubernetes |
+|---|---|---|---|
+| image | 运行前设 `KXED_IMAGE`，删掉或改写 `build` | 不适用 | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
+| binary 路径 | image 的 `ENTRYPOINT` | `kxed.service` 的 `ExecStartPre` 与 `ExecStart`、`/opt/kxed/bin/kxed-full-backend` 链接 | image 的 `ENTRYPOINT` |
+| 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径 | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
+| 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 与 NetworkPolicy 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route` |
+| 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
+| 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |
+
+改法优先叠加，不改仓库里的原文件，升级时才能直接对比上游：
+
+- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null }`，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。
+- Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service、NetworkPolicy 与 Gateway API 路由的 9443/9444 用同样的 patch 删除：
+
+  ```yaml
+  apiVersion: kustomize.config.k8s.io/v1beta1
+  kind: Kustomization
+  resources:
+    - ../../third_party/kxed/deploy/k8s/app
+  namePrefix: my-app-
+  images:
+    - name: kxed-full-backend
+      newName: registry.example.com/my-app
+      digest: sha256:<registry 返回的 digest>
+  patches:
+    - target:
+        kind: Deployment
+        name: kxed
+      patch: |-
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: kxed
+        spec:
+          template:
+            spec:
+              containers:
+                - name: app
+                  env:
+                    - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
+                      $patch: delete
+                    - name: KXED__SERVER__UDP__LISTENERS__MAIN__BIND
+                      $patch: delete
+                  ports:
+                    - containerPort: 9443
+                      $patch: delete
+                    - containerPort: 9444
+                      $patch: delete
+  ```
+
+- EC2：复制一份 env preset 改成自己的取值，unit 的 `EnvironmentFile` 指向它。
+
+本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
+
+```bash
+# Compose：渲染合并后的模型，语法、变量与 !reset 的结果都在这里暴露
+docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml config --quiet
+# Kubernetes：渲染 overlay 并按 schema 校验
+kubectl kustomize deploy/my-app | kubeconform -strict -summary -
+# EC2：校验 unit，再用 unit 的同一份环境跑预检
+systemd-analyze verify /etc/systemd/system/my-app.service
+sudo systemd-run --quiet --pipe --wait --property=EnvironmentFile=/etc/my-app/my-app.env --setenv=KXED_CONFIG_CHECK=1 /opt/my-app/bin/my-app
+# 任一拓扑：用部署时注入的同一组变量跑应用自己的预检
+docker run --rm --env-file my-app.env -e KXED_CONFIG_CHECK=1 my-app:local
+```
+
+预检以 0 退出才说明配置、具名监听与 plugin 的组合与应用一致；Compose 与 Kubernetes 的渲染命令只检查清单本身。
 
 ## Livecell 多进程
 

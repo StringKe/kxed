@@ -181,8 +181,8 @@ impl App {
         let missing: Vec<&str> = self
             .declared_plugins
             .iter()
-            .filter(|id| !registered.contains(id))
-            .map(|id| id.name())
+            .filter(|declared| !registered.contains(&declared.id))
+            .map(|declared| declared.id.name())
             .collect();
         if missing.is_empty() {
             return Ok(());

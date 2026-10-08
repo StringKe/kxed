@@ -45,6 +45,22 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
             .to_string()
             .contains("authentication requires"));
     }
+    let accounts = accounts();
+    let without_session_guard = PluginHarness::new()
+        .config_override("session.cookie.path", "/account")
+        .plugin(SessionPlugin::new())
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(128).unwrap()),
+            accounts.clone(),
+        ))
+        .plugin(FlyAccountPlugin::new(accounts))
+        .boot()
+        .await;
+    assert!(without_session_guard
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("authentication requires"));
 }
 
 #[tokio::test]

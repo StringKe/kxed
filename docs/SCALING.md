@@ -113,7 +113,23 @@
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `#[on(E)]` 订阅者的副作用，以及调用方对跨进程结局的处理。
-6. 对每个进程用 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行列出要求全集群一致的键，逐项对比各进程的取值。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
+6. 对每个进程用部署注入后的同一份环境跑 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
+
+   ```bash
+   # EC2：在每台实例上用 unit 的 EnvironmentFile 跑预检
+   for host in app-1 app-2 app-3; do
+     ssh "$host" sudo systemd-run --quiet --pipe --wait \
+       --property=EnvironmentFile=/etc/kxed/kxed.env --setenv=KXED_CONFIG_CHECK=1 \
+       /opt/kxed/bin/kxed-full-backend | grep '^cluster_consistent:' > "fingerprint-$host.txt"
+   done
+   # Kubernetes：在运行中的 Pod 里用它自己的环境跑预检
+   for pod in $(kubectl -n kxed get pods -l app.kubernetes.io/name=kxed-full-backend -o name); do
+     kubectl -n kxed exec "$pod" -- env KXED_CONFIG_CHECK=1 /usr/local/bin/kxed-full-backend | grep '^cluster_consistent:' > "fingerprint-${pod#pod/}.txt"
+   done
+   for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" "$file"; done
+   ```
+
+   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，预检只执行它的类型级判定 `Plugin::check_type_config`，依赖实例的判定与进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
 7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益
