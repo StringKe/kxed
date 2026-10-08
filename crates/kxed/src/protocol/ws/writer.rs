@@ -1,9 +1,8 @@
+use crate::connection::validate_binary_frame;
+use crate::events::{event_json_category, event_websocket_text};
+use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;
-use crate::{
-    event_json_category, event_websocket_text, validate_binary_frame, ClientFrameReceiver,
-    ConnectionFrame,
-};
 use axum::extract::ws::Message;
 use futures_util::{Sink, SinkExt};
 use kxed_presence::ClientFrame;
@@ -79,8 +78,9 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::ConnectionTermination;
+    use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::{IDLE_LIVENESS_CHECK, PEER_UNRESPONSIVE_TIMEOUT};
-    use crate::{ClientFrameSender, ConnectionTermination};
     use axum::extract::ws::Utf8Bytes;
     use std::pin::Pin;
     use std::sync::Arc;

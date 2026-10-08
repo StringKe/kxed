@@ -1,9 +1,9 @@
 use super::write_timeout::record_write_timeout;
+use crate::connection::{create_connection, ConnCtx, ConnectionWire};
 use crate::log_window::LogWindow;
-use crate::{
-    create_connection, AppErr, ClientFrameReceiver, ConnCtx, ConnectionAdmission, ConnectionWire,
-    Reject, RequestContext, Runtime,
-};
+use crate::outbound::ClientFrameReceiver;
+use crate::runtime::{ConnectionAdmission, Runtime};
+use crate::{AppErr, Reject, RequestContext};
 use axum::http::StatusCode;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -7,7 +7,8 @@ pub(crate) use stall::render_outbound_metrics;
 #[cfg(test)]
 pub(crate) use stall::OUTBOUND_STALL_LIMIT;
 
-use crate::{AppErr, ConnectionTermination, Reject};
+use crate::connection::ConnectionTermination;
+use crate::{AppErr, Reject};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_presence::{ClientFrame, FrameRetentionLease, CONNECTION_OUTBOUND_CAPACITY};

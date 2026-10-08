@@ -1,5 +1,6 @@
 use crate::plugin::AppState;
-use crate::FabricHandle;
+use crate::runtime::wait_for_watch;
+use kxed_fabric::FabricHandle;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -25,7 +26,7 @@ pub(crate) fn spawn_placement_sampler(
             readiness.is_ready(&fabric);
             readiness.takeover_ready(&fabric, takeover_settled(&state));
             tokio::select! {
-                () = crate::wait_for_watch(&mut shutdown) => break,
+                () = wait_for_watch(&mut shutdown) => break,
                 () = tokio::time::sleep(PLACEMENT_SAMPLE_INTERVAL) => {}
             }
         }
@@ -155,7 +156,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_placement_hosting_process_without_candidates_stops_declaring_readiness() {
-        use crate::{InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
@@ -184,7 +185,7 @@ mod tests {
     /// 两次探针之间的恢复没有被 /readyz 看到，也必须重新开始窗口，否则多段短抖动会被累计成一次长 degraded。
     #[tokio::test]
     async fn a_recovery_between_probes_restarts_the_grace_window() {
-        use crate::{InternalFabricConfig, NodeCapabilities};
+        use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

@@ -1,6 +1,6 @@
 use super::handler_deadline::HandlerClock;
 use crate::protocol::write_timeout::record_write_timeout;
-use crate::HttpTimeouts;
+use crate::runtime::HttpTimeouts;
 use axum::body::{Body, HttpBody};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};

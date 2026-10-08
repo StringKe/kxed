@@ -1,4 +1,4 @@
-use crate::Runtime;
+use crate::runtime::Runtime;
 use std::sync::Arc;
 
 pub(crate) struct RuntimeViewState {

@@ -1,7 +1,6 @@
-use crate::{
-    broadcast_with_runtime, push_with_runtime, Event, HttpRequestAdmission, Reject, RequestContext,
-    Runtime, Uid,
-};
+use crate::events::{broadcast_with_runtime, push_with_runtime};
+use crate::runtime::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
+use crate::{Event, Reject, RequestContext, Uid};
 use bytes::Bytes;
 use kxed_core::PushError;
 use std::future::Future;
@@ -21,7 +20,7 @@ impl HttpRequestLabels {
     pub(crate) fn route(&self) -> &str {
         self.route
             .as_ref()
-            .map_or(crate::UNMATCHED_ROUTE, axum::extract::MatchedPath::as_str)
+            .map_or(UNMATCHED_ROUTE, axum::extract::MatchedPath::as_str)
     }
 }
 
@@ -242,9 +241,9 @@ impl Drop for HttpRequestBody {
 /// 推送依赖 facade 的连接 runtime，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
 /// 面向 uid 与 topic 的类型化投递。
 pub trait AppCtxPush {
-    /// 推给该 uid 的全部在线连接，N>1 时经 owner 进程转发并等待确认。
+    /// 推给该 uid 的全部在线连接。已知 owner 时只入队、不等确认，`Ok` 不代表远端连接或客户端已收到；只有 route 为空的收敛期才向候选扇出并最多等 1 秒确认。
     /// # Errors
-    /// `PushError::Unconfirmed` 表示帧可能已送达，调用方不能自动重发；`Rejected` 表示确定没有送达。
+    /// `PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已送达，调用方不能自动重发；`Rejected` 表示确定没有送达。
     fn push<E: Event>(
         &self,
         uid: Uid,

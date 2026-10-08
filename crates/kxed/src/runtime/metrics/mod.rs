@@ -72,7 +72,7 @@ impl Runtime {
         );
         self.render_livecell_metrics(&mut output);
         self.render_official_plugin_metrics(&mut output);
-        crate::render_dispatch_metrics(&mut output);
+        crate::mailbox::render_dispatch_metrics(&mut output);
         self.connection_push_rejects.render(
             &mut output,
             "kxed_connection_push_reject_total",

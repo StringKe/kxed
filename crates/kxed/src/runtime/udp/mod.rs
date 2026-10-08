@@ -2,7 +2,9 @@ pub(super) mod bindings;
 pub(super) mod drops;
 
 use super::types::Runtime;
-use crate::{Bytes, DatagramSender, Reject, UdpFrameSink, Uid, MAX_UDP_PAYLOAD};
+use crate::outbound::datagram::{DatagramSender, UdpFrameSink};
+use crate::protocol::MAX_UDP_PAYLOAD;
+use crate::{Bytes, Reject, Uid};
 #[cfg(test)]
 use bindings::UDP_BINDING_SHARDS;
 use bindings::{UdpBinding, UdpPeer, UDP_EXPIRY_BATCH};

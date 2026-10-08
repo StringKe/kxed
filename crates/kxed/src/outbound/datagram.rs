@@ -1,4 +1,5 @@
-use crate::{frame_send_reject, BytePermits, Reject, CONNECTION_OUTBOUND_BYTE_CAPACITY};
+use crate::outbound::{frame_send_reject, BytePermits, CONNECTION_OUTBOUND_BYTE_CAPACITY};
+use crate::Reject;
 use bytes::Bytes;
 use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
 use std::net::SocketAddr;

@@ -1,16 +1,16 @@
 use super::writer::{log_tcp_writer_result, tcp_writer};
 use super::TcpReadTimeouts;
 use super::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer, TcpService};
+use crate::connection::{ConnCtx, ConnInner, ConnectionOwnerGuard, ConnectionWire};
+use crate::outbound::ClientFrameReceiver;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
 };
 use crate::protocol::linger::linger_close;
 use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
 use crate::protocol::tls::TlsHandshake;
-use crate::{
-    wait_for_watch, ClientFrameReceiver, ConnCtx, ConnInner, ConnectionOwnerGuard,
-    ConnectionProtocol, ConnectionWire, RequestContext, Runtime, Tcp, TcpFn,
-};
+use crate::runtime::{wait_for_watch, ConnectionProtocol, Runtime, TcpFn};
+use crate::{RequestContext, Tcp};
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll};

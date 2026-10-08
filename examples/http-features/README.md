@@ -1,0 +1,86 @@
+# http-features
+
+HTTP 层的五项可选能力放在一个应用里：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS 与 HTTP/2。每项能力的合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)，配置键见 [配置参考](../../docs/CONFIGURATION.md)。
+
+## 依赖
+
+`Cargo.toml` 在 facade 上选入四个 feature：
+
+| feature | 打开的能力 |
+| --- | --- |
+| `multipart` | handler 参数 `kxed::extract::Multipart` |
+| `static-files` | `static_files.mounts[]` 配置挂载 |
+| `tls` | `server.tls.*` 进程内 TLS，加密实现是 aws-lc-rs；要用 ring 时换成 `tls-ring` |
+| `http2` | `server.http.h2.*` |
+
+SSE（`kxed::sse`）不需要 feature。feature 没编入却在配置里打开对应能力时，启动失败。
+
+## 运行
+
+配置目录是当前目录下的 `config/`，静态文件目录 `public` 也按当前目录解析，所以在示例目录里启动：
+
+```bash
+cd examples/http-features
+cargo run --locked
+```
+
+`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`。
+
+## 路由
+
+| 路由 | 能力 | 代码 |
+| --- | --- | --- |
+| `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data` | `src/feed.rs` 的 `events` |
+| `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
+| `POST /uploads` | multipart：逐字段按块读取，返回每个字段的名称、文件名与字节数 | `src/uploads.rs` |
+| `GET /assets/...` | 静态文件：带强 ETag 与 `Cache-Control`，支持条件请求 | `config/static_files.toml` |
+
+## 验证
+
+另开一个终端，先订阅房间，再发一条公告：
+
+```bash
+curl --silent --no-buffer http://127.0.0.1:8080/rooms/lobby/events &
+curl --fail -H 'content-type: application/json' -d '{"text":"maintenance at noon"}' http://127.0.0.1:8080/rooms/lobby/announce
+```
+
+订阅端收到一帧，`data` 与 WebSocket 客户端收到的 JSON 相同：
+
+```text
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+```
+
+上传、静态文件与 h2c：
+
+```bash
+curl --fail -F title=report -F file=@public/index.html http://127.0.0.1:8080/uploads; echo
+curl --fail --head http://127.0.0.1:8080/assets/index.html
+curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_version}\n' http://127.0.0.1:8080/
+```
+
+单个字段超过 64 KiB 或字段超过 8 个时，`/uploads` 返回 413，code 分别是 `upload_field_too_large` 与 `upload_too_many_fields`。整个请求体超过 `server.http.max_body_bytes`（默认 2 MiB）时，框架返回 413 并关闭连接。
+
+## TLS
+
+本机用自签证书试 TLS：
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost' -keyout /tmp/kxed-tls.key -out /tmp/kxed-tls.crt
+KXED__SERVER__TLS__ENABLED=true \
+KXED__SERVER__TLS__CERT_PATH=/tmp/kxed-tls.crt \
+KXED__SERVER__TLS__KEY_PATH=/tmp/kxed-tls.key \
+KXED__SERVER__HTTP__H2__H2C=false \
+  cargo run --locked
+curl --cacert /tmp/kxed-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
+```
+
+打开 TLS 后 HTTP 端口只接受 TLS，HTTP/2 按 ALPN 协商，最后一条命令输出 `http-features` 与 `2`。证书按 `server.tls.reload_interval`（默认 30s）轮询文件内容热加载，只有新连接使用新证书。management 端口始终明文。
+
+## 测试
+
+```bash
+cargo test --locked -p kxed-example-http-features
+```
+
+`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。

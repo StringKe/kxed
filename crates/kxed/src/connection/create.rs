@@ -1,5 +1,7 @@
 use super::{ConnCtx, ConnInner, ConnectionTermination, ConnectionWire};
-use crate::{AppCtx, ClientFrameReceiver, ClientFrameSender, RequestContext, Runtime};
+use crate::outbound::{ClientFrameReceiver, ClientFrameSender};
+use crate::runtime::Runtime;
+use crate::{AppCtx, RequestContext};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;

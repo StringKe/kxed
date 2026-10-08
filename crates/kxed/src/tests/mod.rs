@@ -2,6 +2,37 @@ use super::*;
 // 根模块的 `tokio` 是 facade 包装模块；显式取回 extern crate，`use tokio::..` 与 `#[tokio::test]` 才不与 glob 冲突。
 use ::tokio;
 
+use crate::connection::{create_connection, ConnInner, ConnectionWire};
+use crate::events::{
+    broadcast_with_runtime, event_frame, event_json_bytes, event_websocket_text, fanout_local,
+    websocket_event_frame, UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS,
+};
+use crate::limits::*;
+use crate::mailbox::{dispatch_error_from_ask, AppMailbox};
+use crate::outbound::datagram::DatagramSender;
+use crate::outbound::{CONNECTION_OUTBOUND_BYTE_CAPACITY, PROCESS_OUTBOUND_BYTE_CAPACITY};
+use crate::plugin::{Plugin, PluginError, PluginManager};
+use crate::protocol::http::serve as http_serve;
+use crate::protocol::{mount_ws_routes, new_connection, new_ws_connection, track_http_requests};
+use crate::runtime::{
+    boot_runtime, boot_runtime_with, ConnectionProtocol, ConnectionReject, FabricKernel,
+    FabricState, HttpTimeouts, Runtime, RuntimeOwner, RuntimeTask, TrackedChildTask,
+    TransportLimits, APP_SLOT, HTTP_OPERATIONS_CAPACITY,
+};
+use crate::topic::{TOPICS_PER_CONNECTION_CAPACITY, TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
+use axum::http::StatusCode;
+use kxed_fabric::{
+    AskErr, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle, MailboxHandler,
+    NodeCapabilities, TopicId, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
+    KIND_CONNECTION_PUSH,
+};
+use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use serde::Serialize;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
 mod config;
 mod config_http;
 mod config_http_extras;

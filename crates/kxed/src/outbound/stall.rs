@@ -34,13 +34,12 @@ pub(crate) fn render_outbound_metrics(output: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ClientFrameSender, ConnectionTermination};
+    use crate::connection::ConnectionTermination;
+    use crate::outbound::{ClientFrameReceiver, ClientFrameSender, PROCESS_OUTBOUND_BYTE_CAPACITY};
     use axum::extract::ws::Utf8Bytes;
     use std::sync::Arc;
 
-    fn channel(
-        process: &Arc<tokio::sync::Semaphore>,
-    ) -> (ClientFrameSender, crate::ClientFrameReceiver) {
+    fn channel(process: &Arc<tokio::sync::Semaphore>) -> (ClientFrameSender, ClientFrameReceiver) {
         ClientFrameSender::channel(process.clone(), ConnectionTermination::new())
     }
 
@@ -74,9 +73,7 @@ mod tests {
     /// 读速恰好让队首帧每次都在期限内被取出，但积压一直维持在 1MiB：只看队首帧年龄永远不会驱逐它。
     #[tokio::test(start_paused = true)]
     async fn a_reader_that_only_keeps_pace_with_a_full_backlog_is_evicted() {
-        let process = Arc::new(tokio::sync::Semaphore::new(
-            crate::PROCESS_OUTBOUND_BYTE_CAPACITY,
-        ));
+        let process = Arc::new(tokio::sync::Semaphore::new(PROCESS_OUTBOUND_BYTE_CAPACITY));
         let (sender, mut receiver) = channel(&process);
         let chunk = || Utf8Bytes::from("x".repeat(64 * 1024));
         while sender.try_send_local_websocket_text(chunk()).is_ok() {}
@@ -106,17 +103,12 @@ mod tests {
             sender.try_send_local_websocket_text(chunk()),
             Err(kxed_presence::FrameSendError::Closed)
         );
-        assert_eq!(
-            process.available_permits(),
-            crate::PROCESS_OUTBOUND_BYTE_CAPACITY
-        );
+        assert_eq!(process.available_permits(), PROCESS_OUTBOUND_BYTE_CAPACITY);
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_reader_that_empties_its_queue_is_never_evicted() {
-        let process = Arc::new(tokio::sync::Semaphore::new(
-            crate::PROCESS_OUTBOUND_BYTE_CAPACITY,
-        ));
+        let process = Arc::new(tokio::sync::Semaphore::new(PROCESS_OUTBOUND_BYTE_CAPACITY));
         let (sender, mut receiver) = channel(&process);
         let chunk = || Utf8Bytes::from("x".repeat(64 * 1024));
         for _ in 0..(OUTBOUND_STALL_LIMIT.as_secs() / 5 * 2) {

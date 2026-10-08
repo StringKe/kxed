@@ -1,9 +1,8 @@
 use super::*;
 use crate::protocol::connection::new_connection;
 use crate::protocol::test_support::EventCount;
-use crate::{
-    boot_runtime, ConnectionProtocol, InternalFabricConfig, NodeCapabilities, Runtime, TcpFn,
-};
+use crate::runtime::{boot_runtime, ConnectionProtocol, Runtime, TcpFn};
+use kxed_fabric::{FabricConfig as InternalFabricConfig, NodeCapabilities};
 use std::io::ErrorKind;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;

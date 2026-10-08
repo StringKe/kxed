@@ -202,7 +202,9 @@ impl AsRef<AppCtx> for Tcp {
 }
 
 use super::read_timeout::{record_read_timeout, ReadTimeout};
-use crate::{wait_for_watch, AppCtx, AppErr, ConnCtx, Event, Reject, RequestContext, Uid};
+use crate::connection::ConnCtx;
+use crate::runtime::wait_for_watch;
+use crate::{AppCtx, AppErr, Event, Reject, RequestContext, Uid};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
 use kxed_core::ConnectionSink;

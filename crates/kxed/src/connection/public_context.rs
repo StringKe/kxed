@@ -1,5 +1,6 @@
 use super::ConnInner;
-use crate::{AppCtx, Bytes, ClientFrame, Event, Reject, RequestContext, Uid};
+use crate::{AppCtx, Bytes, Event, Reject, RequestContext, Uid};
+use kxed_presence::ClientFrame;
 use std::sync::Arc;
 
 /// 一条 TCP 或 WebSocket 连接的写入面与上下文，由 transport 持有；应用经 `Tcp` 与 `Ws` 使用它。

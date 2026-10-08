@@ -32,7 +32,7 @@ pub(crate) fn spawn_upkeep(mut shutdown: watch::Receiver<bool>) -> Option<JoinHa
     Some(tokio::spawn(async move {
         loop {
             tokio::select! {
-                () = crate::wait_for_watch(&mut shutdown) => break,
+                () = crate::runtime::wait_for_watch(&mut shutdown) => break,
                 () = tokio::time::sleep(UPKEEP_INTERVAL) => handle.run_upkeep(),
             }
         }
@@ -61,7 +61,7 @@ pub(crate) fn render_into(output: &mut String) {
 #[cfg(test)]
 mod tests {
     use crate::runtime::boot_runtime;
-    use crate::InternalFabricConfig;
+    use kxed_fabric::FabricConfig as InternalFabricConfig;
     use std::sync::Arc;
     use std::time::Duration;
 

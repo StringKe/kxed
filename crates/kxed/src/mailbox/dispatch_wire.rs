@@ -1,6 +1,8 @@
 use super::dispatch::{dispatch_error_from_reject, DispatchError, DispatchFut, DispatchReg};
-use crate::{AppCtx, AskHandlerError, Bytes, Reject};
+use crate::serialization::{postcard_bytes_prefixed, postcard_encode};
+use crate::{AppCtx, Bytes, Reject};
 use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_fabric::AskHandlerError;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -63,7 +65,7 @@ pub fn dispatch_request_bytes(
     version: u32,
     payload: Bytes,
 ) -> std::result::Result<Bytes, Reject> {
-    crate::postcard_bytes_prefixed(
+    postcard_bytes_prefixed(
         &DispatchRequestRef {
             identity,
             version,
@@ -82,7 +84,7 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, DispatchError> {
-    let payload = crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
+    let payload = postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, &error))?;
     dispatch_request_bytes(key, identity, version, payload).map_err(dispatch_error_from_reject)
 }
@@ -120,8 +122,7 @@ pub fn dispatch_reply_bytes<T: Serialize, E: Serialize>(
     identity: &'static str,
     reply: &DispatchReply<T, E>,
 ) -> std::result::Result<Bytes, AskHandlerError> {
-    crate::postcard_encode(reply, kxed_fabric::MAX_PAYLOAD)
-        .map_err(|error| reply_error(identity, &error))
+    postcard_encode(reply, kxed_fabric::MAX_PAYLOAD).map_err(|error| reply_error(identity, &error))
 }
 
 /// 本机选路的应答编码，结局与 `dispatch_reply_bytes` 相同，只是写进复用的缓冲区。

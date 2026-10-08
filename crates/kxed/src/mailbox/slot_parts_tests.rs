@@ -1,8 +1,11 @@
 // slot 是 fabric 内核与 router 之间唯一的一层：parts 方法在这里断链，
 // router 侧全部 parts 测试都证明不了真实 wire 路径可达。
 use super::slot::HandlerSlot;
-use crate::{AskHandlerError, Bytes, Dest, Envelope, MailboxHandler, Reject};
-use kxed_fabric::{EnvelopeParts, InboundMode, ReplyParts, KIND_PLUGIN_SESSION};
+use crate::{Bytes, Reject};
+use kxed_fabric::{
+    AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler, ReplyParts,
+    KIND_PLUGIN_SESSION,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};

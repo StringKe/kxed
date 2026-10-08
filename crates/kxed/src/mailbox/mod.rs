@@ -36,15 +36,17 @@ pub(crate) use slot::HandlerSlot;
 
 use crate::events::fanout_local;
 use crate::log_window::LogWindow;
-use crate::Runtime;
-use crate::{
-    AskHandlerError, Bytes, ClientFrame, Dest, Envelope, EventService, FabricHandle,
-    MailboxHandler, NodeCapabilities, PresenceRuntime, ReceiverRejectMetrics, Reject, TopicFanout,
+use crate::runtime::{ReceiverRejectMetrics, Runtime};
+use crate::topic::TopicFanout;
+use crate::{Bytes, EventService, Reject};
+use dispatch_guard::ContainedDispatch;
+use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
+use kxed_fabric::{
+    AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, NodeCapabilities,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
-use dispatch_guard::ContainedDispatch;
-use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
+use kxed_presence::{ClientFrame, PresenceRuntime};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 

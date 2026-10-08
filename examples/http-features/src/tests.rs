@@ -1,0 +1,198 @@
+use super::uploads::MAX_FIELD_BYTES;
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::time::Duration;
+
+const EVENT_LIMIT: Duration = Duration::from_secs(55);
+
+async fn start(overrides: &[(&str, Value)]) -> Running {
+    let mut loader = ConfigLoader::testing();
+    let public = concat!(env!("CARGO_MANIFEST_DIR"), "/public");
+    for (path, value) in [
+        ("server.http.bind", json!("127.0.0.1:0")),
+        ("fabric.cluster.bind", json!("127.0.0.1:0")),
+        ("fabric.gossip.bind", json!("127.0.0.1:0")),
+        ("server.http.h2.enabled", json!(true)),
+        ("server.http.h2.h2c", json!(true)),
+        (
+            "static_files.mounts",
+            json!([{ "route": "/assets", "dir": public }]),
+        ),
+    ]
+    .into_iter()
+    .chain(overrides.iter().cloned())
+    {
+        loader = loader.with_override(path, value).expect("override");
+    }
+    super::app(loader)
+        .expect("app")
+        .start()
+        .await
+        .expect("start")
+}
+
+fn client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("client")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn static_files_are_served_over_h2c_prior_knowledge() {
+    let running = start(&[]).await;
+    let h2c = reqwest::Client::builder()
+        .no_proxy()
+        .http2_prior_knowledge()
+        .build()
+        .expect("h2c client");
+    let response = h2c
+        .get(format!("http://{}/assets/index.html", running.http_addr()))
+        .send()
+        .await
+        .expect("static file");
+    let (status, version) = (response.status(), response.version());
+    let etag = response.headers().get("etag").cloned();
+    let body = response.text().await.expect("body");
+    let http1 = client()
+        .get(format!("http://{}/", running.http_addr()))
+        .send()
+        .await
+        .expect("HTTP/1 request");
+    let http1_version = http1.version();
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(status, 200);
+    assert_eq!(version, reqwest::Version::HTTP_2);
+    assert!(etag.is_some(), "static files carry a strong ETag");
+    assert!(body.contains("kxed http-features"), "{body}");
+    assert_eq!(http1_version, reqwest::Version::HTTP_11);
+}
+
+/// 读到 `needle` 出现为止，返回读到的全部文本。
+async fn read_until(response: &mut reqwest::Response, needle: &str) -> String {
+    let mut text = String::new();
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while let Some(chunk) = response.chunk().await.expect("read chunk") {
+            text.push_str(&String::from_utf8_lossy(&chunk));
+            if text.contains(needle) {
+                return;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("stream did not reach {needle:?}: {text}"));
+    text
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn announcements_reach_the_room_event_stream() {
+    let running = start(&[]).await;
+    let base = format!("http://{}", running.http_addr());
+    let mut events = client()
+        .get(format!("{base}/rooms/lobby/events"))
+        .send()
+        .await
+        .expect("subscribe");
+    assert_eq!(events.headers()["content-type"], "text/event-stream");
+    let accepted = client()
+        .post(format!("{base}/rooms/lobby/announce"))
+        .json(&json!({ "text": "maintenance at noon" }))
+        .send()
+        .await
+        .expect("announce");
+    assert_eq!(accepted.status(), 202);
+    let text = read_until(&mut events, "maintenance at noon").await;
+    drop(events);
+    running.shutdown().await.expect("shutdown");
+    assert!(
+        text.contains(
+            r#"data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}"#
+        ),
+        "{text}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn uploads_report_each_field_and_reject_an_oversized_one() {
+    let running = start(&[]).await;
+    let url = format!("http://{}/uploads", running.http_addr());
+    let form = reqwest::multipart::Form::new()
+        .text("title", "report")
+        .part(
+            "file",
+            reqwest::multipart::Part::bytes(vec![7_u8; 2048]).file_name("a.bin"),
+        );
+    let accepted = client()
+        .post(&url)
+        .multipart(form)
+        .send()
+        .await
+        .expect("upload");
+    let accepted_status = accepted.status();
+    let received: Value = accepted.json().await.expect("upload reply");
+    let oversized = reqwest::multipart::Form::new().part(
+        "file",
+        reqwest::multipart::Part::bytes(vec![0_u8; MAX_FIELD_BYTES + 1]).file_name("big.bin"),
+    );
+    let rejected = client()
+        .post(&url)
+        .multipart(oversized)
+        .send()
+        .await
+        .expect("oversized upload");
+    let rejected_status = rejected.status();
+    let rejection: Value = rejected.json().await.expect("rejection body");
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(accepted_status, 200, "{received}");
+    assert_eq!(
+        received,
+        json!({ "fields": [
+            { "name": "title", "file_name": null, "bytes": 6 },
+            { "name": "file", "file_name": "a.bin", "bytes": 2048 }
+        ] })
+    );
+    assert_eq!(rejected_status, 413);
+    assert_eq!(rejection["error"], "upload_field_too_large");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tls_clients_negotiate_http2_through_alpn() {
+    let generated =
+        rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("certificate");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let cert = dir.path().join("tls.crt");
+    let key = dir.path().join("tls.key");
+    std::fs::write(&cert, generated.cert.pem()).expect("write certificate");
+    std::fs::write(&key, generated.signing_key.serialize_pem()).expect("write key");
+    let running = start(&[
+        ("server.http.h2.h2c", json!(false)),
+        ("server.tls.enabled", json!(true)),
+        ("server.tls.cert_path", json!(cert.display().to_string())),
+        ("server.tls.key_path", json!(key.display().to_string())),
+    ])
+    .await;
+    let addr = running.http_addr();
+    let trusted =
+        reqwest::Certificate::from_pem(generated.cert.pem().as_bytes()).expect("trust anchor");
+    let https = reqwest::Client::builder()
+        .no_proxy()
+        .tls_certs_only([trusted])
+        .resolve("localhost", addr)
+        .build()
+        .expect("HTTPS client");
+    let response = https
+        .get(format!("https://localhost:{}/", addr.port()))
+        .send()
+        .await
+        .expect("HTTPS request");
+    let version = response.version();
+    let body = response.text().await.expect("body");
+    let plaintext = client().get(format!("http://{addr}/")).send().await;
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(version, reqwest::Version::HTTP_2);
+    assert_eq!(body, "http-features\n");
+    assert!(
+        plaintext.is_err(),
+        "the HTTP listener only speaks TLS once server.tls is enabled"
+    );
+}

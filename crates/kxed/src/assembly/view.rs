@@ -3,10 +3,12 @@ use crate::plugin::{
     Plugin, PluginDeclaration, PluginLifecycle, PluginReadiness, PluginResult, PluginRun,
     PluginStopToken,
 };
-use crate::{
-    compose_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics, RuntimeComponents,
-    RuntimeSettings, TopicFanout, TransportLimits, TOPIC_MEMBERSHIPS_PER_CONNECTION,
+use crate::protocol::http::MetricsRenderer;
+use crate::runtime::{
+    compose_runtime, FabricState, ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings,
+    TransportLimits,
 };
+use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
 use kxed_event::EventService;
 use kxed_fabric::FabricHandle;
 use kxed_presence::PresenceService;

@@ -2,7 +2,7 @@ use super::stall::{self, OUTBOUND_STALL_LIMIT};
 #[cfg(test)]
 use super::ConnectionFrame;
 use super::{QueuedClientFrame, CONNECTION_OUTBOUND_BYTE_CAPACITY, CONNECTION_OUTBOUND_FAIR_SHARE};
-use crate::wait_for_watch;
+use crate::runtime::wait_for_watch;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;

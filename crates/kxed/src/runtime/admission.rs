@@ -241,7 +241,7 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::InternalFabricConfig;
+    use kxed_fabric::FabricConfig as InternalFabricConfig;
     use std::time::Duration;
 
     /// 占满 operations 预算的 scrape 不能把探针一起饿死：留给 /healthz 与 /readyz 的余量

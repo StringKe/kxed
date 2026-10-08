@@ -1,9 +1,11 @@
+use crate::outbound::datagram::{DatagramReceiver, QueuedDatagram};
 use crate::protocol::connection::log_protocol_error;
-use crate::runtime::UdpDropReason;
-use crate::{
-    wait_for_watch, AppErr, DatagramReceiver, QueuedDatagram, Runtime, Udp, UdpFn, MAX_UDP_PAYLOAD,
-    UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+use crate::protocol::MAX_UDP_PAYLOAD;
+use crate::runtime::{
+    wait_for_watch, Runtime, UdpDropReason, UdpFn, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
+    UDP_HANDLER_CAPACITY,
 };
+use crate::{AppErr, Udp};
 use bytes::Bytes;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;

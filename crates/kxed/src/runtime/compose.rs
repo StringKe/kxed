@@ -8,12 +8,13 @@ use super::source_quota::SourceQuota;
 use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime, RuntimeTask};
 use super::udp::bindings::UdpBindingRegistry;
 use crate::log_window::LogWindow;
+use crate::outbound::PROCESS_OUTBOUND_BYTE_CAPACITY;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
-use crate::{
-    EventService, FabricHandle, NodeCapabilities, PresenceRuntime, TopicFanout,
-    PROCESS_OUTBOUND_BYTE_CAPACITY,
-};
+use crate::topic::TopicFanout;
+use crate::EventService;
+use kxed_fabric::{FabricHandle, NodeCapabilities};
+use kxed_presence::PresenceRuntime;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;

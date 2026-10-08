@@ -1,4 +1,5 @@
-use crate::{AppErr, AxumRouter, Ws, WsRoute};
+use crate::runtime::WsRoute;
+use crate::{AppErr, AxumRouter, Ws};
 use axum::handler::Handler;
 use axum::routing::MethodRouter;
 use kxed_core::is_reserved_http_path;

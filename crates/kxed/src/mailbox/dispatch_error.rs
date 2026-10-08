@@ -1,7 +1,8 @@
 use super::dispatch_wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
-use crate::{AppErr, AskErr, AskHandlerError, CallFailure, Reject};
+use crate::{AppErr, CallFailure, Reject};
 use axum::http::StatusCode;
 use kxed_core::{app_err_of, FailureClass};
+use kxed_fabric::{AskErr, AskHandlerError};
 use serde::{Deserialize, Serialize};
 
 /// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。
@@ -205,6 +206,11 @@ mod tests {
             assert_eq!(app.to_string(), error.to_string(), "{error:?}");
             assert_eq!(error.class(), class, "{error:?}");
             assert_eq!(error.is_retryable(), status == 503, "{error:?}");
+            assert_eq!(
+                (CallFailure::class(&app), app.may_have_executed()),
+                (class, error.may_have_executed()),
+                "{error:?}"
+            );
             let response = axum::response::IntoResponse::into_response(AppErr::from(error));
             let retry_after = response.headers().get(axum::http::header::RETRY_AFTER);
             assert_eq!(

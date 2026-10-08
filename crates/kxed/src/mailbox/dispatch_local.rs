@@ -3,8 +3,9 @@ use super::dispatch_guard::run_local_until;
 use super::dispatch_wire::{
     encode_argument_into, encode_reply_into, varint_len, DispatchReply, DISPATCH_KEY_BYTES,
 };
-use crate::{AskHandlerError, Bytes};
+use crate::Bytes;
 use kxed_core::audit::{as_actor, current_actor, Actor};
+use kxed_fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::cell::Cell;

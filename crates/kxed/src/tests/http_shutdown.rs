@@ -57,7 +57,7 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
         router,
         runtime.clone(),
         Default::default(),
-        crate::HttpListener::Operations,
+        crate::runtime::HttpListener::Operations,
     );
     runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
         listener,
@@ -68,7 +68,7 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
             lingers: runtime.http_lingers.clone(),
             cancel: runtime.http_connection_cancel.clone(),
         },
-        runtime.http_connection_limit(crate::HttpListener::Operations),
+        runtime.http_connection_limit(crate::runtime::HttpListener::Operations),
         crate::protocol::http::ServeOptions::default(),
     )));
     addr

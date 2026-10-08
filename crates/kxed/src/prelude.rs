@@ -20,6 +20,6 @@ pub use axum::routing::{delete, get, head, options, patch, post, put};
 pub use bytes::Bytes;
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{dispatch, event, handles, on, resident, task};
-pub use kxed_macros::{Deserialize, Serialize};
+pub use kxed_macros::{CallFailure, Deserialize, Serialize};
 pub use serde::de::Deserialize;
 pub use serde::ser::Serialize;

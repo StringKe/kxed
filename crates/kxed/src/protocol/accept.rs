@@ -1,5 +1,5 @@
 use super::write_timeout::record_write_timeout;
-use crate::wait_for_watch;
+use crate::runtime::wait_for_watch;
 use socket2::{SockRef, TcpKeepalive};
 use std::fmt::Write as _;
 use std::future::Future;

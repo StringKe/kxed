@@ -1,5 +1,7 @@
-use crate::{Reject, TopicId, TopicSink};
+use crate::connection::TopicSink;
+use crate::Reject;
 use bytes::Bytes;
+use kxed_fabric::TopicId;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::fmt::Write as _;

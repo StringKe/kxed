@@ -1,6 +1,8 @@
 use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
+use crate::jobs::check_kind_collision;
 use crate::plugin::{CleanupBarrier, PluginId, PluginManager, PluginRegistry, PluginResult};
-use crate::{App, TransportLimits, MAX_APP_VERSION_BYTES};
+use crate::runtime::{TransportLimits, MAX_APP_VERSION_BYTES};
+use crate::App;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -13,7 +15,7 @@ pub(crate) struct AssemblySettings {
     pub(crate) task: kxed_task::TaskSettings,
     pub(crate) task_storage: crate::runtime::TaskStorageBackend,
     pub(crate) resident: kxed_resident::ResidentSettings,
-    pub(crate) fabric: crate::FabricHandle,
+    pub(crate) fabric: kxed_fabric::FabricHandle,
 }
 
 impl DefaultAssembly {
@@ -63,7 +65,7 @@ impl DefaultAssembly {
             return Err(format!("App::version must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
         }
         EventPlugin::validate()?;
-        crate::check_kind_collision().map_err(|error| error.to_string().into())
+        check_kind_collision().map_err(|error| error.to_string().into())
     }
 
     pub(crate) fn install(

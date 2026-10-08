@@ -1,7 +1,8 @@
 #[cfg(test)]
 use super::{record_snapshot_entry_copies, TOPIC_SNAPSHOT_COPY_PROBE};
-use crate::{ConnectionWire, TopicId, TopicSink};
+use crate::connection::{ConnectionWire, TopicSink};
 use arc_swap::ArcSwap;
+use kxed_fabric::TopicId;
 use kxed_presence::FrameSink;
 use parking_lot::Mutex;
 use std::collections::HashMap;

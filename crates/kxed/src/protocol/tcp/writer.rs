@@ -1,8 +1,9 @@
 use super::{codec, TcpEncoder};
+use crate::outbound::{BytePermits, ClientFrameReceiver, QueuedClientFrame};
 use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::tls::tcp_io::TcpWriteHalf;
-use crate::Reject;
-use crate::{AppErr, BytePermits, ClientFrameReceiver, QueuedClientFrame, MAX_TCP_PAYLOAD};
+use crate::protocol::MAX_TCP_PAYLOAD;
+use crate::{AppErr, Reject};
 use axum::http::StatusCode;
 use bytes::BytesMut;
 use std::future::Future;
@@ -213,9 +214,10 @@ pub(super) fn log_tcp_writer_result(result: std::result::Result<(), AppErr>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::connection::ConnectionTermination;
+    use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
     use crate::protocol::test_support::EventCount;
-    use crate::{ClientFrameSender, ConnectionTermination};
     use kxed_presence::ClientFrame;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;

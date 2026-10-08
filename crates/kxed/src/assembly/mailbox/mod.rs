@@ -2,7 +2,7 @@ use super::{RuntimeViewPlugin, RuntimeViewState};
 use crate::plugin::{
     Plugin, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun, PluginStop,
 };
-use crate::{FabricState, ReceiverRejectMetrics};
+use crate::runtime::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
 use kxed_fabric::{
     AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,

@@ -1,11 +1,11 @@
 //! Server-Sent Events 响应。HTTP transport 进入 drain 时先发一帧带 `retry` 的 `event: kxed.drain`，
 //! 再正常结束响应，客户端据此重连到其他实例，停机不必等 drain 切片到期后强制取消连接。
 
+use crate::connection::{create_connection, ConnCtx, ConnectionWire};
 use crate::context::operational_runtime;
-use crate::{
-    create_connection, event_websocket_text, AppCtx, ClientFrameReceiver, ConnCtx, ConnectionFrame,
-    ConnectionWire, HttpDrainSignal, Reject,
-};
+use crate::events::event_websocket_text;
+use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
+use crate::{AppCtx, HttpDrainSignal, Reject};
 use axum::response::{IntoResponse, Response};
 use futures_util::Stream;
 use kxed_presence::ClientFrame;

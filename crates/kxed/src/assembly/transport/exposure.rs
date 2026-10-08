@@ -1,4 +1,4 @@
-use crate::PluginResult;
+use crate::plugin::PluginResult;
 use std::net::SocketAddr;
 
 /// 绑定之前按配置地址判定；`0.0.0.0` 与 `[::]` 这类通配地址按非回环处理。
