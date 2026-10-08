@@ -1973,7 +1973,7 @@ use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 
 ## config-check-plugin-graph
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 新增 plugin 依赖图检查，与 `start` 用同一个图解析。下列注册错误原来预检 PASS、启动才失败，现在预检就记为 error 并以 78 退出：同一 plugin 注册两次（含与框架的 Presence、Event、Resident、Task plugin 重名）；`require` 的 plugin 未注册；`require_capability` 没有提供者，例如 `AuthPlugin::with_sessions` 而没有注册 `SessionPlugin`；同一 capability 有两个提供者；依赖成环。App 里还有只按类型声明（`App::plugins_with` 或 `App::declare_plugin`）的 plugin 时，缺依赖与缺 capability 不在预检范围，只报重复注册、重复 capability 与环。
 
@@ -1985,7 +1985,7 @@ rg -n '\.plugin\(|\.plugins\(|plugins_with|declare_plugin' -g '*.rs'
 
 ## valid-rejection
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 `Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>` 的 `Rejection` 由 `AppErr` 改为 `kxed::extract::ValidationRejection`。校验失败的 422 在 `fields` 之外多一个 `violations` 数组，每项是 `{field, rule, params, message}`，`rule` 是稳定的规则 code（`length_min`、`range_max`、`custom` 等）。注册了 `I18nPlugin` 时，`fields` 与 `violations[].message` 的文案按请求协商的语言查 Fluent key `validation-<rule>`，查不到时保留 garde 英文。
 
@@ -2018,7 +2018,7 @@ async fn signup(body: Result<Valid<Json<Signup>>, ValidationRejection>) -> Resul
 
 ## macro-private-paths
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 宏展开用到的隐藏项从 facade 根路径移进 `kxed::__private`：`key_of`、`postcard_from`、`event_json_result`、`__inventory`、`EventOn`、`EventOnOutcome`、`OnDelivery`、`EventCodecReg`、`ResidentDecl`、`validate_residents`、`resident_wire_shape`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde`、`__AppErr`、`__WireShape`、`__WireSurface` 等；`kxed::resident` 分组不再导出 `HandlesRegistered`，`kxed_resident::HandlesRegistered` 改为 `#[doc(hidden)]`。宏生成的代码不受影响。
 
@@ -2042,7 +2042,7 @@ let key = kxed::__private::key_of("reports.generate");
 
 ## task-options-max-result
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 删除 `TaskOptions::new(usize) -> Result<TaskOptions, TaskOptionsError>`，改用 builder `TaskOptions::default().with_max_result(bytes)`。结果上限缺省跟随 `#[task(max_result)]` 的声明，只有要收得更紧时才写 `with_max_result`；低于 64 或高于声明值在 `TaskOptions::validate` 与提交时报错，提交返回 `TaskSubmitError::InvalidOptions`，与 `with_timeout` 同形。
 
@@ -2069,7 +2069,7 @@ let options = TaskOptions::default();
 
 ## task-error-inherent-methods
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 `TaskSubmitError`、`TaskStatusError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、`CronScheduleError`、`CronLookupError`、`CronControlError`、`CronReadError` 删除 inherent `is_retryable()`，`TaskSubmitError` 删除 inherent `may_have_executed()`，与 Resident 一致，判定只走 `CallFailure`。调用写法与结论都不变，只是需要 trait 在作用域里。`TaskStoreError` 的存储层方法保留。
 
@@ -2081,7 +2081,7 @@ rg -n '\.is_retryable\(\)|\.may_have_executed\(\)' -g '*.rs'
 
 ## task-forbidden-origin
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 在每进程订阅 `#[on(E)]` 里提交 Task 或建 Cron 计划得到的 `TaskSubmitError::ForbiddenOrigin` 与 `CronScheduleError::ForbiddenOrigin`，code 由 `task_internal` 改为 `task_forbidden_origin`，仍为 500 与 `Settled`。文案写明在 `#[on(E)]` 订阅与由它 emit 触发的订阅里都不能提交，改法是在 `#[on(E, durable)]` 订阅或发出 Event 的一侧提交。
 
@@ -2093,7 +2093,7 @@ rg -n 'task_internal|ForbiddenOrigin' -g '*.rs' -g '*.yaml' -g '*.ts'
 
 ## emit-local-busy
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 本机有订阅者却全部拒收（队列满）、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有 once 订阅者时同理；原来 N=1 返回 `Ok`，N>1 返回 `Busy`，结局随进程数变化。没有任何订阅者时仍是 `Ok`，本机至少一个订阅者接纳时也仍是 `Ok`。
 
@@ -2105,7 +2105,7 @@ rg -n '\.emit\(' -g '*.rs'
 
 ## livecell-command-deadline
 
-引入提交：Unreleased
+引入提交：`3a3be0c5`（2026-10-09）
 
 Livecell 命令等页锁与执行共用一个截止时刻，单条命令在服务端的总耗时以 `command_timeout` 加 100 ms 为界，原来等锁与执行各有一段 `command_timeout`，最多约 2 × `command_timeout`。排在慢命令后面的命令拿到页锁时剩余时间不到 `command_timeout` 的一半就不执行（pagehide 的 Drop 除外），回 Busy 并计入 `command_lock_timeouts`，page 不摘除，浏览器以同一 `event_id` 退避重发；余量够一半的命令照常执行，执行到期才摘除 page 并回 Busy。`handle`、`handle_encoded` 与 `decode_message` 的签名不变。
 
