@@ -23,7 +23,7 @@ pub use config::S3Settings;
 pub use ctx::AppCtxObjectStore;
 pub use object_store;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
-pub use store::{ObjectStoreError, ObjectStores};
+pub use store::{ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

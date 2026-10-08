@@ -21,7 +21,7 @@ applyTo:
 | 完整 CRUD 教程 | `docs/FLY-GUIDE.md` |
 | 字段、列、Entry、Widget 和浏览器扩展 | `docs/LIVECELL-COMPONENT.md` |
 | Host SPI、HTTP/WebSocket 与 mesh | `plugins/livecell/plugin/README.md` |
-| Browser 构建与 vendor | `plugins/livecell/engine/README.md`、各层 `assets/vendor/README.md` |
+| Browser 构建与 vendor | `plugins/livecell/engine/README.md`、`plugins/livecell/engine/assets/vendor/README.md`、`plugins/livecell/sdui/assets/vendor/README.md` |
 | typed 配置 | `docs/CONFIGURATION.md` |
 
 ## 实现约束

@@ -102,7 +102,7 @@ browser runtime 属于 `kxed-livecell`。唯一入口是 `plugins/livecell/engin
 测试只通过公开 API、编译结果、真实进程行为、协议 round-trip、状态、错误、metrics 或退出结果证明合同；禁止读源码文本、注释或函数拼写断言实现存在，禁止用生成 consumer source string 代替真实 package 验证。
 
 - 新增配置进入 typed `ConfigSection`，覆盖 source precedence、错误脱敏和 fail-closed。
-- 新增 Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback（含 `start` 中途失败与被取消）、`begin_drain` 与 `drain` 两轮和 shutdown。
+- 新增 Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback（含 `start` 中途失败与被取消）、`begin_drain` 与 `drain` 两轮和 shutdown；实现 `check_config` 或 `check_type_config` 时证明同一份错误配置在 `KXED_CONFIG_CHECK` 预检与 `start` 中给出同一结论。
 - 改动 Resident 或放置逻辑时覆盖归属唯一、`activate` 从存储重建、quorum 未成立时 `Unavailable`，多进程行为用真实进程证明 crash 与 SIGSTOP；网络分区用 `kxed-resident-orchestrator` docker 放置的 R10 证明（`docs/BENCH.md` 第 3.5 节），多机 ssh 放置的分区设 `KXED_BENCH_SSH_NETFILTER=1` 运行（`benchmark/aws/README.md`），没有运行时标 `UNKNOWN`。
 - 新增不可信输入的解码入口时，同时在 `fuzz/src/lib.rs` 的 `TARGETS` 登记 fuzz target 并补种子。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`，由 `cargo xtask fuzz replay` 回放。
 - 修复一类错误时搜索全部同模式位置。
@@ -128,7 +128,7 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
 - gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
-- gate 与 release 在第一步之前按计划内步骤检查前置工具（与 `cargo xtask doctor` 同一份清单）；gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的端口，`KXED_SMOKE_PORT_BASE` 可整体挪到另一段。`code-shape` 之后是 `manifest-check`（`[workspace.dependencies]` 登记的依赖成员必须 `workspace = true` 继承，并核对 crate 依赖方向，见 `docs/LAYOUT.md` 第 1 节）与 `docs-check`；`docs-check` 的规则清单见 `CONTRIBUTING.md` 的「文档维护」，包括目录树、链接锚点、补丁表、third_party 编译期标记使用方、feature 名、代码路径、指标与错误码、告警数、前置工具表、英文版代码块一致和 CHANGELOG 到 UPGRADING 的链接。
+- gate 与 release 在第一步之前按计划内步骤检查前置工具（与 `cargo xtask doctor` 同一份清单）；gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的端口，`KXED_SMOKE_PORT_BASE` 可整体挪到另一段。`code-shape` 之后是 `manifest-check`（`[workspace.dependencies]` 登记的依赖成员必须 `workspace = true` 继承，并核对 crate 依赖方向，见 `docs/LAYOUT.md` 第 1 节）与 `docs-check`；`docs-check` 的规则清单见 `CONTRIBUTING.md` 的「文档维护」，包括目录树、链接锚点、补丁表、third_party 编译期标记使用方、feature 名、代码路径、指标与错误码、告警数、前置工具表、英文版代码块一致、CHANGELOG 到 UPGRADING 的链接、提交哈希可达与集群一致键表，扫描范围含 `.stdai/standards/`。
 - 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static、perf-smoke），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。`perf-smoke` 在本机 release 构建上按同一轮比值对照宽松上限，判据见 `docs/BENCH.md` 第 3.10 节。
 - 仓库没有托管 CI。发布前与定时运行的收尾入口是 `cargo xtask verify-all`：依次跑 gate、release、部署 smoke（按 HEAD 构建 image 后跑全部 Compose 拓扑、容器与 EC2 proxy smoke）、测试服务、真实库轮次、fuzz 与 reliability，不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记索引，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行，`--allow-dirty` 才放行并在记录里注明。
 - 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。

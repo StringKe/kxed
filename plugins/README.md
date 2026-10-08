@@ -9,14 +9,14 @@
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
-| [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用；`livecell-object-store` 以它承载上传 |
+| [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接，供各 plugin 的 `backend = "auto"` 判定 |
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | Tower Sessions 与 cookie；`session.backend` 选择进程内或 Redis，`SqlSessionStore` 存进应用数据库 |
 | [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端模板，`templates.dir` 目录加载 |
-| [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-object-store` | 页面 HTTP/WebSocket、身份、mesh、i18n 与资产路由；`livecell-object-store` 提供 S3 兼容的上传存储 |
+| [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 页面 HTTP/WebSocket、身份、mesh、i18n 与资产路由；`livecell-fly` 加入 `FlyAccountPlugin` 账户路由，`livecell-object-store` 提供 S3 兼容的上传存储 |
 
 `authz` 隐含 `auth`，`session-redis`、`security-redis` 与 `cache-redis` 隐含 `redis`，`cache-redis` 另隐含 `cache`，`auth-session` 与 `livecell-fly` 隐含 `session`。`cluster-backends` 一次编入 `redis` 与 `task-redis`，并为已选入的 session、cache、security 打开 Redis 后端。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
 
@@ -41,7 +41,7 @@ Redis plugin 建立 TLS 配置时显式传入所选 provider，不安装、也�
 | [kxed-livecell-sdui](livecell/sdui/README.md) | `livecell-sdui` | 字段、表格、分页、动作、布局、详情、导航与主题 |
 | [kxed-livecell-fly](livecell/fly/README.md) | `livecell-fly`、`livecell-fly-seaorm` | Resource、CRUD、关联、动作执行与可选 SeaORM service |
 
-依赖方向为 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。三层都不依赖 `kxed-core`、facade 或 Fabric。`kxed-plugin-livecell` 依赖 core、runtime 与可选 SDUI，不反向依赖 Fly。
+依赖方向为 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。三层都不依赖 `kxed-core`、facade 或 Fabric。host adapter `kxed-plugin-livecell` 依赖 core 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly；`fly` 提供 `FlyAccountPlugin` 账户路由，Fly 本身不依赖 adapter。
 
 facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` 隐含 `livecell`，`livecell-fly` 隐含 `livecell-sdui`。只需要 HTML 的应用可以直接依赖 runtime；写 CRUD 应用可从 [Fly 教程](../docs/FLY-GUIDE.md) 开始。
 

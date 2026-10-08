@@ -1,0 +1,130 @@
+use axum::http::StatusCode;
+use kxed_core::{call_failure_status, AppErr, CallFailure, FailureClass};
+
+#[non_exhaustive]
+#[derive(Debug, thiserror::Error)]
+pub enum ObjectStoreError {
+    #[error("object store request timed out")]
+    TimedOut,
+    /// 句柄由 `ObjectStores::new` 构造且没有 `with_signer`，属于接线错误。
+    #[error("this object store cannot sign URLs")]
+    Unsigned,
+    #[error(transparent)]
+    Store(object_store::Error),
+}
+
+impl ObjectStoreError {
+    /// 超时与 `Generic`（5xx 与连接失败重试后都归到这里）是存储暂时不可用，其余是这次请求的终局结论。
+    pub fn is_unavailable(&self) -> bool {
+        matches!(
+            self,
+            Self::TimedOut | Self::Store(object_store::Error::Generic { .. })
+        )
+    }
+
+    pub fn is_not_found(&self) -> bool {
+        matches!(self, Self::Store(object_store::Error::NotFound { .. }))
+    }
+}
+
+impl CallFailure for ObjectStoreError {
+    fn code(&self) -> &'static str {
+        if self.is_unavailable() {
+            "object_store_unavailable"
+        } else if self.is_not_found() {
+            "object_store_not_found"
+        } else {
+            "object_store_error"
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        if self.is_unavailable() {
+            FailureClass::NotExecuted
+        } else {
+            FailureClass::Settled
+        }
+    }
+}
+
+/// 响应体用固定文案：存储错误可能带 bucket 与端点。
+impl From<ObjectStoreError> for AppErr {
+    #[track_caller]
+    fn from(error: ObjectStoreError) -> Self {
+        let message = if error.is_unavailable() {
+            "object store is unavailable"
+        } else if error.is_not_found() {
+            "object not found"
+        } else {
+            return AppErr::internal(&error).with_code(error.code());
+        };
+        AppErr::new(call_failure_status(&error, StatusCode::NOT_FOUND), message)
+            .with_code(error.code())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_error(error: object_store::Error) -> ObjectStoreError {
+        ObjectStoreError::Store(error)
+    }
+
+    #[test]
+    fn errors_map_to_coded_responses_by_failure_class() {
+        let generic = store_error(object_store::Error::Generic {
+            store: "S3",
+            source: "endpoint s3.internal:9000 refused".into(),
+        });
+        let missing = store_error(object_store::Error::NotFound {
+            path: "secret-bucket/a".to_owned(),
+            source: "missing".into(),
+        });
+        let denied = store_error(object_store::Error::PermissionDenied {
+            path: "secret-bucket/a".to_owned(),
+            source: "denied".into(),
+        });
+        let cases = [
+            (
+                ObjectStoreError::TimedOut,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "object_store_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                generic,
+                StatusCode::SERVICE_UNAVAILABLE,
+                "object_store_unavailable",
+                FailureClass::NotExecuted,
+            ),
+            (
+                missing,
+                StatusCode::NOT_FOUND,
+                "object_store_not_found",
+                FailureClass::Settled,
+            ),
+            (
+                denied,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "object_store_error",
+                FailureClass::Settled,
+            ),
+            (
+                ObjectStoreError::Unsigned,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "object_store_error",
+                FailureClass::Settled,
+            ),
+        ];
+        for (error, status, code, class) in cases {
+            assert_eq!(CallFailure::code(&error), code);
+            assert_eq!(error.class(), class);
+            let response = AppErr::from(error);
+            assert_eq!(response.status(), status);
+            assert_eq!(response.code(), Some(code));
+            assert!(!response.to_string().contains("secret-bucket"));
+            assert!(!response.to_string().contains("s3.internal"));
+        }
+    }
+}

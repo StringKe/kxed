@@ -71,11 +71,11 @@ pub mod livecell {
         QueryContext, RecoverySettings, RenderContext, RenderOperation, RuntimeError, Script,
         ScriptOrder, ServerMessage, SessionCookieSettings, Slot, Style, SwitchMode, Text,
         TopicAuthorizer, TrustedProxyMode, UploadCredentials, UploadHandler, UploadLocality,
-        UploadRequest, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
-        ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE,
-        FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
-        FIELD_TOGGLE, LOCALE_COOKIE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
-        THEME_STORAGE_KEY,
+        UploadRequest, UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerProfileSource,
+        ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
+        FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
+        FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS,
+        THEME_ATTRIBUTE, THEME_STORAGE_KEY,
     };
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -91,8 +91,8 @@ pub mod livecell {
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store {
     pub use kxed_plugin_object_store::{
-        object_store, AppCtxObjectStore, ObjectStoreCapability, ObjectStoreError,
-        ObjectStorePlugin, ObjectStores, S3Settings,
+        object_store, AppCtxObjectStore, ObjectReader, ObjectStoreCapability, ObjectStoreError,
+        ObjectStorePlugin, ObjectStores, ObjectWriter, S3Settings,
     };
 }
 

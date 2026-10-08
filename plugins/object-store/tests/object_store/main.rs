@@ -1,6 +1,7 @@
 mod config;
 mod handler;
 mod lifecycle;
+mod transfer;
 
 use kxed_plugin_object_store::object_store::memory::InMemory;
 use kxed_plugin_object_store::object_store::throttle::{ThrottleConfig, ThrottledStore};

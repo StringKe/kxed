@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写；未注册 plugin 时返回 500，code `state_missing`。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节；未注册 plugin 时返回 500，code `state_missing`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -26,6 +26,58 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
     Ok(bytes.to_vec())
 }
 ```
+
+`get` 与 `put` 把整个对象放在内存里，一次请求要在 `object_store.s3.timeout` 内传完，适合头像、附件这类小对象。S3 客户端的超时覆盖一次请求从连接到读完 body，所以大对象按下面两种方式处理。
+
+### 签名 URL
+
+`signed_url(method, path, expires_in)` 签出限时 URL，浏览器或下游服务在有效期内直接向存储发请求，内容不经过本进程，也不受 `timeout` 约束。`Method::GET` 用于下载，`Method::PUT` 让客户端直传。`ObjectStorePlugin::new()` 建的 S3 句柄能签名；`ObjectStores::new` 接入的自建存储没有签名器，除非再调用 `with_signer`，否则返回 `ObjectStoreError::Unsigned`（500 `object_store_error`）。URL 本身就是授权，持有者在有效期内都能用，有效期按一次下载所需设短，S3 上限是 7 天。
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::object_store::path::Path;
+use kxed_plugin_object_store::object_store::signer::Method;
+use kxed_plugin_object_store::AppCtxObjectStore;
+use std::time::Duration;
+
+async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
+    let path = Path::from("exports/2026-10.csv");
+    let stores = ctx.object_stores()?;
+    let url = stores.signed_url(Method::GET, &path, Duration::from_secs(600)).await?;
+    Ok(url.to_string())
+}
+```
+
+### 分段读写
+
+`reader(path)` 先取元数据，之后每次 `next_chunk()` 发一个 range 请求，默认每段 8 MiB，可用 `with_chunk_size` 调整。每段单独受 `timeout` 约束，内存占用以段为上限。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
+
+`writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
+
+```rust
+use kxed_plugin_object_store::object_store::path::Path;
+use kxed_plugin_object_store::{ObjectStoreError, ObjectStores};
+
+async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
+    let mut reader = stores.reader(from).await?;
+    let mut writer = stores.writer(to).await?;
+    loop {
+        let step = match reader.next_chunk().await {
+            Ok(Some(chunk)) => writer.write(chunk).await,
+            Ok(None) => break,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = step {
+            writer.abort().await?;
+            return Err(error);
+        }
+    }
+    writer.finish().await?;
+    Ok(())
+}
+```
+
+其他操作（列举、复制、条件写）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
 
@@ -41,7 +93,7 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 | `object_store.s3.access_key_id`、`object_store.s3.secret_access_key` | 空 | `SecretString`，Debug 与报错脱敏 |
 | `object_store.s3.allow_http` | `false` | 允许 `http://` 端点，只用于本地测试存储 |
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
-| `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试 |
+| `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 

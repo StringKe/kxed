@@ -1,14 +1,20 @@
 //! [`ObjectStores`]：进程共享的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
 //! `timeout`，存储挂起时调用方得到 [`ObjectStoreError::TimedOut`]，不会无限等待。
 
+mod error;
+mod transfer;
+
+pub use error::ObjectStoreError;
+pub use transfer::{ObjectReader, ObjectWriter};
+
 use crate::S3Settings;
-use axum::http::StatusCode;
 use bytes::Bytes;
-use kxed_core::{call_failure_status, AppErr, CallFailure, ExposeSecret, FailureClass};
+use kxed_core::ExposeSecret;
 use object_store::path::Path;
-use object_store::signer::Signer;
-use object_store::{ObjectStore, ObjectStoreExt, PutPayload, PutResult};
+use object_store::signer::{Method, Signer, Url};
+use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResult};
 use std::future::Future;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -108,13 +114,50 @@ impl ObjectStores {
         self.bounded(self.store.put(path, payload.into())).await
     }
 
+    /// 整个对象读进内存，请求与读完 body 各受一次 `timeout`；大对象用 [`Self::reader`] 或 [`Self::signed_url`]。
     pub async fn get(&self, path: &Path) -> Result<Bytes, ObjectStoreError> {
         let result = self.bounded(self.store.get(path)).await?;
         self.bounded(result.bytes()).await
     }
 
+    pub async fn get_range(
+        &self,
+        path: &Path,
+        range: Range<u64>,
+    ) -> Result<Bytes, ObjectStoreError> {
+        self.bounded(self.store.get_range(path, range)).await
+    }
+
+    pub async fn head(&self, path: &Path) -> Result<ObjectMeta, ObjectStoreError> {
+        self.bounded(self.store.head(path)).await
+    }
+
     pub async fn delete(&self, path: &Path) -> Result<(), ObjectStoreError> {
         self.bounded(self.store.delete(path)).await
+    }
+
+    /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束，内存以段为上限。
+    pub async fn reader(&self, path: &Path) -> Result<ObjectReader, ObjectStoreError> {
+        let meta = self.head(path).await?;
+        Ok(ObjectReader::new(self.clone(), meta))
+    }
+
+    /// 分片上传：内容按段并发上传，[`ObjectWriter::finish`] 之后对象才可见。
+    pub async fn writer(&self, path: &Path) -> Result<ObjectWriter, ObjectStoreError> {
+        let upload = self.bounded(self.store.put_multipart(path)).await?;
+        Ok(ObjectWriter::new(self.clone(), upload))
+    }
+
+    /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。
+    pub async fn signed_url(
+        &self,
+        method: Method,
+        path: &Path,
+        expires_in: Duration,
+    ) -> Result<Url, ObjectStoreError> {
+        let signer = self.signer.as_ref().ok_or(ObjectStoreError::Unsigned)?;
+        self.bounded(signer.signed_url(method, path, expires_in))
+            .await
     }
 
     pub async fn bounded<T>(
@@ -132,124 +175,5 @@ impl ObjectStores {
         self.bounded(self.store.list_with_delimiter(None))
             .await
             .map(|_| ())
-    }
-}
-
-#[non_exhaustive]
-#[derive(Debug, thiserror::Error)]
-pub enum ObjectStoreError {
-    #[error("object store request timed out")]
-    TimedOut,
-    #[error(transparent)]
-    Store(object_store::Error),
-}
-
-impl ObjectStoreError {
-    /// 超时与 `Generic`（5xx 与连接失败重试后都归到这里）是存储暂时不可用，其余是这次请求的终局结论。
-    pub fn is_unavailable(&self) -> bool {
-        matches!(
-            self,
-            Self::TimedOut | Self::Store(object_store::Error::Generic { .. })
-        )
-    }
-
-    pub fn is_not_found(&self) -> bool {
-        matches!(self, Self::Store(object_store::Error::NotFound { .. }))
-    }
-}
-
-impl CallFailure for ObjectStoreError {
-    fn code(&self) -> &'static str {
-        if self.is_unavailable() {
-            "object_store_unavailable"
-        } else if self.is_not_found() {
-            "object_store_not_found"
-        } else {
-            "object_store_error"
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        if self.is_unavailable() {
-            FailureClass::NotExecuted
-        } else {
-            FailureClass::Settled
-        }
-    }
-}
-
-/// 响应体用固定文案：存储错误可能带 bucket 与端点。
-impl From<ObjectStoreError> for AppErr {
-    #[track_caller]
-    fn from(error: ObjectStoreError) -> Self {
-        let message = if error.is_unavailable() {
-            "object store is unavailable"
-        } else if error.is_not_found() {
-            "object not found"
-        } else {
-            return AppErr::internal(&error).with_code(error.code());
-        };
-        AppErr::new(call_failure_status(&error, StatusCode::NOT_FOUND), message)
-            .with_code(error.code())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn store_error(error: object_store::Error) -> ObjectStoreError {
-        ObjectStoreError::Store(error)
-    }
-
-    #[test]
-    fn errors_map_to_coded_responses_by_failure_class() {
-        let generic = store_error(object_store::Error::Generic {
-            store: "S3",
-            source: "endpoint s3.internal:9000 refused".into(),
-        });
-        let missing = store_error(object_store::Error::NotFound {
-            path: "secret-bucket/a".to_owned(),
-            source: "missing".into(),
-        });
-        let denied = store_error(object_store::Error::PermissionDenied {
-            path: "secret-bucket/a".to_owned(),
-            source: "denied".into(),
-        });
-        let cases = [
-            (
-                ObjectStoreError::TimedOut,
-                StatusCode::SERVICE_UNAVAILABLE,
-                "object_store_unavailable",
-                FailureClass::NotExecuted,
-            ),
-            (
-                generic,
-                StatusCode::SERVICE_UNAVAILABLE,
-                "object_store_unavailable",
-                FailureClass::NotExecuted,
-            ),
-            (
-                missing,
-                StatusCode::NOT_FOUND,
-                "object_store_not_found",
-                FailureClass::Settled,
-            ),
-            (
-                denied,
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "object_store_error",
-                FailureClass::Settled,
-            ),
-        ];
-        for (error, status, code, class) in cases {
-            assert_eq!(CallFailure::code(&error), code);
-            assert_eq!(error.class(), class);
-            let response = AppErr::from(error);
-            assert_eq!(response.status(), status);
-            assert_eq!(response.code(), Some(code));
-            assert!(!response.to_string().contains("secret-bucket"));
-            assert!(!response.to_string().contains("s3.internal"));
-        }
     }
 }
