@@ -10,10 +10,12 @@ const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// listener 任务会被记成 transport 异常退出，进程停机返回退出码 1。
 pub(super) async fn supervise(runtime: Arc<Runtime>, stop: PluginStopToken) -> PluginResult {
     loop {
+        // 先看任务再看停机信号：两次读之间开始的停机会让 listener 正常退出，反过来读会把它记成异常。
+        let healthy = transport_tasks_healthy(&runtime);
         if stop.is_cancelled() || runtime.shutdown_requested() {
             return Ok(());
         }
-        if !transport_tasks_healthy(&runtime) {
+        if !healthy {
             return Err("a transport task exited unexpectedly".into());
         }
         tokio::select! {
@@ -59,6 +61,36 @@ mod tests {
             .expect("supervisor returns");
 
         assert!(result.is_ok());
+        runtime.shutdown().await.expect("shutdown");
+    }
+
+    /// 持锁把 supervisor 卡在授权检查与任务检查之间，停机与 listener 退出都落进这段窗口。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_shutdown_that_starts_mid_check_is_not_reported_as_a_transport_failure() {
+        let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+        let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+            .await
+            .expect("runtime");
+        let listener = tokio::spawn(async {});
+        while !listener.is_finished() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let (_signal, stop) = PluginStopSignal::new();
+        let supervisor = {
+            let mut tasks = runtime.tasks.lock();
+            let supervisor = tokio::spawn(supervise(runtime.clone(), stop));
+            std::thread::sleep(Duration::from_millis(200));
+            runtime.begin_shutdown();
+            tasks.push(RuntimeTask::Plain(listener));
+            supervisor
+        };
+
+        let result = tokio::time::timeout(Duration::from_secs(5), supervisor)
+            .await
+            .expect("supervisor returns")
+            .expect("supervisor joins");
+
+        assert!(result.is_ok(), "{result:?}");
         runtime.shutdown().await.expect("shutdown");
     }
 
