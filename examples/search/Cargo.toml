@@ -10,7 +10,7 @@ name = "kxed-search"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "search"] }
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration", "search"] }
 
 [dev-dependencies]
 tempfile = { workspace = true, default-features = true }

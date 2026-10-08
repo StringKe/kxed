@@ -4,6 +4,7 @@
 mod article;
 mod catalog;
 mod handlers;
+mod migration;
 #[cfg(test)]
 mod tests;
 

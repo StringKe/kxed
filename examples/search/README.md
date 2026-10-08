@@ -33,7 +33,7 @@ App::new()
 
 `SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state。`with_sync` 告诉 relay 索引名 `articles` 对应哪个实体。`search.sync.enabled = true` 时，plugin 建 outbox 表并在后台运行 relay。
 
-`src/catalog.rs` 的 `CatalogPlugin` 依赖 `SearchPlugin`，启动时建业务表并调用 `prepare` 建索引。内存引擎的索引随进程退出消失，所以它在每次启动时用 `Search::import` 从业务表全量导入一次。数据库引擎直接查业务表，外部引擎自己持久保存索引，都不需要每次启动导入。
+`src/catalog.rs` 的 `CatalogPlugin` 依赖 `SearchPlugin`，启动时用 `src/migration.rs` 的 `Migrator` 迁移业务表（写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同），再调用 `prepare` 建索引。内存引擎的索引随进程退出消失，所以它在每次启动时用 `Search::import` 从业务表全量导入一次。数据库引擎直接查业务表，外部引擎自己持久保存索引，都不需要每次启动导入。
 
 ### 3. 写入时记录变更
 

@@ -1,8 +1,8 @@
 //! 计数器表。fence 条件写由 `FencedTable` 完成，SQLite、PostgreSQL 与 MySQL 共用同一份逻辑。
 
 use kxed::plugins::seaorm::fence::FencedTable;
-use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Expr, Table};
-use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbErr};
+use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Expr, Table, TableCreateStatement};
+use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
 
 const VALUE: &str = "value";
 const COUNTERS: FencedTable = FencedTable {
@@ -11,8 +11,9 @@ const COUNTERS: FencedTable = FencedTable {
     fence: "fence",
 };
 
-pub(crate) async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let table = Table::create()
+/// 建表语句只由启动迁移执行，`activate` 不跑 DDL。
+pub(crate) fn create_table() -> TableCreateStatement {
+    Table::create()
         .table(COUNTERS.table)
         .if_not_exists()
         .col(
@@ -23,8 +24,7 @@ pub(crate) async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
         )
         .col(ColumnDef::new(VALUE).big_integer().not_null())
         .col(ColumnDef::new(COUNTERS.fence).big_integer().not_null())
-        .to_owned();
-    db.execute(&table).await.map(|_| ())
+        .to_owned()
 }
 
 /// 激活时接管计数行，返回接管时的计数值；更新的 owner 已接管时返回 None。
@@ -57,6 +57,7 @@ pub(crate) async fn commit(
 #[cfg(test)]
 pub(crate) async fn read(db: &DatabaseConnection, id: &str) -> Result<Option<(i64, u64)>, DbErr> {
     use kxed::plugins::seaorm::sea_orm::sea_query::{ExprTrait, Query};
+    use kxed::plugins::seaorm::sea_orm::ConnectionTrait;
     let select = Query::select()
         .columns([VALUE, COUNTERS.fence])
         .from(COUNTERS.table)

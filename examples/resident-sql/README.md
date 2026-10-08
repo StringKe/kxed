@@ -18,9 +18,11 @@ curl http://127.0.0.1:8080/counters/visits
 KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run -p kxed-example-resident-sql
 ```
 
-## fence 条件写
+## 建表
 
-表 `resident_counters(id, value, fence)` 每个计数器一行。
+表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SchemaPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败，写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同。多个进程同时首次启动时迁移串行：SQLite 用 `IMMEDIATE` 事务排队写锁，PostgreSQL 先在迁移事务里取 `pg_advisory_xact_lock`，其余进程等锁释放后看到迁移已记录。
+
+## fence 条件写
 
 - `activate` 调用 `store::claim`。它在一个事务里插入缺失的行，执行 `UPDATE ... SET fence = $fence WHERE id = $id AND fence <= $fence`，再读回这一行。读回的 fence 不等于本次激活的 fence，说明更新的 owner 已经接管：本次激活调用 `ctx.supersede()` 并返回错误。同一次激活重复认领时 fence 相等，认领放行。
 - 每次增量调用 `store::commit`，执行 `UPDATE ... SET value = $value WHERE id = $id AND fence = $fence`。影响 0 行说明行已被更大的 fence 认领，本次激活调用 `ctx.supersede()` 让出，不覆盖新 owner 的计数。
@@ -31,7 +33,9 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run -p kxed-e
 
 | 情况 | 状态码 |
 | --- | --- |
-| 实体不可用、繁忙、被抢占、激活失败 | 503，调用没有写入，可以重试 |
-| 增量写入失败 | 500，可能已经落库，不要盲目重发 |
+| 实体不可用、繁忙、被抢占；激活时认领被更新的激活抢先或数据库暂不可用 | 503，调用没有写入，可以重试 |
+| 激活时其他数据库错误 | 按 DbError 分类：唯一键或外键冲突 409，记录不存在 404，连接中断 504，其他 500 |
+| 增量写入被更新的激活抢先 | 409，未写入 |
+| 增量写入出错 | 按 DbError 分类：数据库暂不可用或繁忙 503，未执行；连接中断 504 与其他错误 500 可能已经落库，不要盲目重发 |
 | 超时 | 504，可能已经执行 |
 | 中断、应答无法送达 | 502，可能已经执行 |

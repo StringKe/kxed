@@ -20,17 +20,22 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| Identity（认证身份） | `kxed::prelude::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与「声明 identity」无关 | [GUIDE 第 2 节](GUIDE.md#2-http-路由)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | `FailureClass` 的一类，全部能力共用：请求已交出但结果未知，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。Task 的 `TaskFailure::Indeterminate` 与重试策略的 `RetryableFailure::Indeterminate` 是同名变体，指 Task 远端执行的这一类结局，默认不重试 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一 | [SPEC 第 7.9 节](SPEC.md#79-event) |
+| kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一。它与跨进程信封用的声明 identity 是两个独立名字，`name` 只固定 WebSocket 上的 `kind` | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | NotExecuted | `FailureClass` 的一类，全部能力共用：调用确定没有执行（目标拒绝、容量满、停机或未送达），HTTP 一律 503，可以退避重发。Task 的 `TaskFailure::NotExecuted` 与重试策略的 `RetryableFailure::NotExecuted` 是同名变体，指 Task 远端执行确定没有运行，`RetryPolicy::fixed` 默认只重试这一类 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
+| Presence | uid 到 WebSocket 连接位置的跨进程登记：`Ws::bind(uid)` 登记、`unbind()` 撤销，`push(uid, event)` 据此找到 uid 所在进程上的全部连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
+| Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发 | [GUIDE 第 2 节](GUIDE.md#2-http-路由)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
+| topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
+| Uid | `Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
@@ -38,7 +43,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在 `tasks.queues.<name>.concurrency` 之内，名额用尽时其他队列照常执行 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
-| 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的跨进程身份，缺省 `<crate 名>::名字`，移动 module 不变，改 crate 名或类型名会变；`identity = ".."` 显式固定，改名后用 `aliases` 认领旧记录 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
+| 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的跨进程身份，缺省 `<crate 名>::名字`，移动 module 不变，改 crate 名或类型名会变；`identity = ".."` 显式固定，Task 改名后用 `aliases` 认领旧记录。`#[resident]` 的对应物是 `namespace`，缺省取类型名。与认证身份 `Identity` 无关；Event 的 `name` 只决定 WebSocket 上的 kind，改 Event 类型名时 `name` 与 `identity` 都要固定 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 事务内提交 | `TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task，事务回滚则 Task 不存在，只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开 | [FLY](FLY.md#resource-与页面) |
 | 死信（Dead） | `#[task(dead_letter)]` 的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留，可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
@@ -63,6 +68,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | psk_accept | `fabric.psk_accept`，只用于接收的第二把钥。PSK 按三阶段滚动轮换时用它让新旧两组进程互通，发送一律用 `fabric.psk` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#密钥轮换) |
 | quorum | 放置视图生效所需的指纹一致成员数（含本机），缺省由 `expected_nodes / 2 + 1` 推出，也可用 `fabric.placement.quorum` 显式给出。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
+| seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [GUIDE 第 8 节](GUIDE.md#8-跑多进程) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
@@ -96,4 +102,5 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 接管跨度 | takeover window 与离开保持期中较大者，默认 7.5 秒。新 owner 冷激活前至少要等满它或完成 release 握手 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 静默排除 | 连续 15 秒收不到某成员的放置探针、且被 quorum 个成员同时报告时，把它移出 Resident 与显式内存 Cron 的候选集 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | 离开保持期 | 不握手下界加 `lease_ttl`，默认 7.5 秒。从确认前任离开起算，等满后前任的租约一定已经失效 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
+| 视图指纹 | 每个进程每个 mesh tick 算出的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`），经 Fabric session 推送给每个成员。指纹与本机相同且 3 秒内新鲜的成员数（含本机）达到 quorum 时，放置视图才有效 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | wire 键 | 声明 identity 经 `kxed_core::key_of` 派生的 64 位键，跨进程帧与 Task 存储用它区分声明；两条声明的键相同时启动失败。宏不接受 `kind` 参数 | [crates/macros](../crates/macros/README.md#wire-键) |

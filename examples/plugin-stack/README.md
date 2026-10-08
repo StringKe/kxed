@@ -78,7 +78,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，`ensure_table` 因此先在事务内取 `pg_advisory_xact_lock` 再建表，多副本同时首次启动时只有一个会话真正建表。handler 用 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同：`notes::migrate` 在一个事务里执行迁移，SQLite 用 `IMMEDIATE` 事务排队写锁，PostgreSQL 先在事务内取 `pg_advisory_xact_lock`，多副本同时首次启动时只有一个会话真正建表，其余会话看到迁移已记录。handler 用 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
 
 | 路由 | 行为 |
 |---|---|
@@ -110,6 +110,6 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
   cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored
 ```
 
-最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 表并让 8 个连接同时执行 `ensure_table`，证明多副本首次启动不会因建表竞争失败。
+最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
 测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

@@ -1,17 +1,44 @@
-use super::store;
+use super::{schema, store};
 use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed::ConfigLoader;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-async fn database(directory: &tempfile::TempDir) -> DatabaseConnection {
-    let url = format!(
+fn sqlite_url(directory: &tempfile::TempDir, file: &str) -> String {
+    format!(
         "sqlite://{}?mode=rwc",
-        directory.path().join("counters.sqlite").display()
-    );
-    let db = Database::connect(url).await.unwrap();
-    store::ensure_table(&db).await.unwrap();
+        directory.path().join(file).display()
+    )
+}
+
+async fn database(directory: &tempfile::TempDir) -> DatabaseConnection {
+    let db = Database::connect(sqlite_url(directory, "counters.sqlite"))
+        .await
+        .unwrap();
+    schema::migrate(&db).await.unwrap();
     db
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn processes_starting_together_migrate_the_shared_database_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = sqlite_url(&directory, "shared.sqlite");
+    // 先建好文件并切到 WAL：几个连接池同时首次切 WAL 会直接 BUSY，与迁移无关。
+    let db = Database::connect(url.as_str()).await.unwrap();
+    let starts: Vec<_> = (0..4)
+        .map(|_| {
+            let url = url.clone();
+            tokio::spawn(async move {
+                let db = Database::connect(url).await.unwrap();
+                schema::migrate(&db).await
+            })
+        })
+        .collect();
+    for start in starts {
+        start.await.unwrap().unwrap();
+    }
+    schema::migrate(&db).await.unwrap();
+    assert_eq!(store::read(&db, "fresh").await.unwrap(), None);
 }
 
 const F1: u64 = (1_000 << 32) | 1;
@@ -65,10 +92,7 @@ async fn request(address: std::net::SocketAddr, method: &str, path: &str) -> (u1
 #[tokio::test(flavor = "multi_thread")]
 async fn increments_through_http_persist_with_the_activation_fence() {
     let directory = tempfile::tempdir().unwrap();
-    let url = format!(
-        "sqlite://{}?mode=rwc",
-        directory.path().join("app.sqlite").display()
-    );
+    let url = sqlite_url(&directory, "app.sqlite");
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("database.url", url.as_str()),
@@ -82,6 +106,13 @@ async fn increments_through_http_persist_with_the_activation_fence() {
     }
     let running = super::app(loader).unwrap().start().await.unwrap();
     let address = running.http_addr();
+    let observer = Database::connect(url.as_str()).await.unwrap();
+    assert_eq!(
+        store::read(&observer, "visits").await.unwrap(),
+        None,
+        "start must create the table before any activation"
+    );
+    drop(observer);
     for expected in 1..=3 {
         assert_eq!(
             request(address, "POST", "/counters/visits").await,

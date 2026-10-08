@@ -14,7 +14,7 @@ kxed-plugin-auth.workspace = true
 kxed-plugin-authz.workspace = true
 kxed-plugin-cache.workspace = true
 kxed-plugin-redis.workspace = true
-kxed-plugin-seaorm = { workspace = true, features = ["postgres", "sqlite"] }
+kxed-plugin-seaorm = { workspace = true, features = ["migration", "postgres", "sqlite"] }
 kxed-plugin-security.workspace = true
 kxed-plugin-session = { workspace = true, features = ["redis"] }
 tracing = { workspace = true, default-features = true }
