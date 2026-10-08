@@ -1795,7 +1795,7 @@ impl CallFailure for CheckoutError {
 
 ## fly-account-public-paths
 
-引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）、Unreleased
+引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）、`7bda5753`（2026-10-09）
 
 `FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）用 `register_exact` 逐条登记为精确匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。登记的只是这 9 个路径本身，不含子路径与尾斜杠形式：账户前缀下应用自己挂的路由，以及挂在账户路由之下的应用路由（例如 `/account/profile/export`），都不随之匿名，`auth.default_policy = "required"` 时仍要求登录。精确路径先于全部前缀规则生效，`auth.required_paths` 写账户前缀本身合法，账户路由照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 中某一条与某个账户路由同名；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
 
@@ -1906,7 +1906,7 @@ rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_intern
 
 ## topic-members-busy
 
-引入提交：`c558e69b`（2026-10-08）、`3a3be0c5`（2026-10-09）、Unreleased
+引入提交：`c558e69b`（2026-10-08）、`3a3be0c5`（2026-10-09）、`7bda5753`（2026-10-09）
 
 `AppCtxPresence::topic_members` 每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，即全进程 1024 个 ask 槽的 1/16：每个要问对端的查询占 min(对端数, 64) 个名额作并发窗口，没有对端的查询只读本机、不占名额、不会 `Busy`，窗口小于对端数时分批询问；剩余名额少于 min(对端数, 8) 时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503，对端多的集群里在途查询不满 64 个时也可能收到。
 
@@ -2118,7 +2118,7 @@ rg -n 'command_timeout' -g '*.toml' -g '*.rs'
 
 ## retry-policy-builders
 
-引入提交：Unreleased
+引入提交：`7bda5753`（2026-10-09）
 
 `RetryPolicy::fixed`、`exponential`、`with_attempt_timeout` 与 `with_retryable_failures` 不再返回 `Result`，与 `TaskOptions::with_timeout`、`with_max_result` 一样，越界值在 `TaskOptions::validate` 与提交时以 `TaskOptionsError` 报出：`InvalidRetryAttempts`、`RetryBackoffTooLarge`、`InvalidAttemptTimeout`、`EmptyRetryableFailures`。
 
@@ -2144,7 +2144,7 @@ let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
 
 ## cron-named
 
-引入提交：Unreleased
+引入提交：`7bda5753`（2026-10-09）
 
 `App::cron` 现在调用 `TaskService::declare_cron(T::IDENTITY, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式、payload 和 options 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
 
@@ -2171,7 +2171,7 @@ rg -n 'impl CronStore for|\.cron\(' -g '*.rs'
 
 ## fly-livecell-wiring
 
-引入提交：Unreleased
+引入提交：`7bda5753`（2026-10-09）
 
 Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
 
