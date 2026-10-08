@@ -2,17 +2,20 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-术语按读者分三节：写业务代码的人读第一节就够；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。每节里英文术语按字母序在前，中文术语按拼音序在后。
+术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+
+第一次用 kxed、跟着 [上手教程](GUIDE.md) 写单进程应用时，先读这 10 条就够：facade、Reject、CallFailure、NotExecuted、Indeterminate、Resident、topic、Uid、声明 identity、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
 ## 应用开发
+
+### 后端能力
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
 | aliases | `#[task(aliases = ["old::Name"])]`：改名后的 Task 声明领取旧 identity 下未结束的持久记录，别名与新声明同 `version` | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
-| Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
-| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`），`is_retryable()` 与 `may_have_executed()` 由分类推出；HTTP 状态码由它推导，`NotExecuted` 一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
+| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`）。`is_retryable()` 等于 `class()` 为 `NotExecuted`。`may_have_executed()` 不完全由分类决定：trait 缺省实现等于 `Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的错误按状态码分类，`Settled` 时为假；框架错误转来的 `AppErr` 保留来源的取值。HTTP 状态码由分类推导，`NotExecuted` 一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | CallRetry | 按 `FailureClass` 重发一次调用的工具：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发 | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，由内容派生 `CronScheduleId`；occurrence 是它在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
@@ -20,36 +23,42 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| Identity（认证身份） | `kxed::prelude::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与「声明 identity」无关 | [GUIDE 第 2 节](GUIDE.md#2-http-路由)，认证见 [AUTH](AUTH.md) |
+| Identity（认证身份） | `kxed::prelude::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与「声明 identity」无关 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | `FailureClass` 的一类，全部能力共用：请求已交出但结果未知，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。Task 的 `TaskFailure::Indeterminate` 与重试策略的 `RetryableFailure::Indeterminate` 是同名变体，指 Task 远端执行的这一类结局，默认不重试 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一。它与跨进程信封用的声明 identity 是两个独立名字，`name` 只固定 WebSocket 上的 `kind` | [SPEC 第 7.9 节](SPEC.md#79-event) |
-| LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
-| morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
 | NotExecuted | `FailureClass` 的一类，全部能力共用：调用确定没有执行（目标拒绝、容量满、停机或未送达），HTTP 一律 503，可以退避重发。Task 的 `TaskFailure::NotExecuted` 与重试策略的 `RetryableFailure::NotExecuted` 是同名变体，指 Task 远端执行确定没有运行，`RetryPolicy::fixed` 默认只重试这一类 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
 | Presence | uid 到 WebSocket 连接位置的跨进程登记：`Ws::bind(uid)` 登记、`unbind()` 撤销，`push(uid, event)` 据此找到 uid 所在进程上的全部连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
-| Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发 | [GUIDE 第 2 节](GUIDE.md#2-http-路由)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
+| Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
-| Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | 持久订阅 | `#[on(E, durable)]` 的订阅者：`emit_durable` 为每个持久订阅者提交一个持久 Task，至少执行一次；普通 `emit` 不执行它们 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在 `tasks.queues.<name>.concurrency` 之内，名额用尽时其他队列照常执行 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
-| 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
 | 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的跨进程身份，缺省 `<crate 名>::名字`，移动 module 不变，改 crate 名或类型名会变；`identity = ".."` 显式固定，Task 改名后用 `aliases` 认领旧记录。`#[resident]` 的对应物是 `namespace`，缺省取类型名。与认证身份 `Identity` 无关；Event 的 `name` 只决定 WebSocket 上的 kind，改 Event 类型名时 `name` 与 `identity` 都要固定 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 事务内提交 | `TaskService::submit_in` 在调用方的 sea-orm 事务里接纳 Task，事务回滚则 Task 不存在，只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开 | [FLY](FLY.md#resource-与页面) |
 | 死信（Dead） | `#[task(dead_letter)]` 的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留，可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
-| 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 形状指纹 | 宏从声明的字段 token 算出的 `u64`，经 Fabric 握手交换，发现改了形状却没抬 version 的对端；嵌套类型内部的变化捕获不到 | [SPEC 第 7.10 节](SPEC.md#710-wire-形状指纹) |
+
+### Livecell、SDUI 与 Fly
+
+| 术语 | 定义 | 主文档 |
+| --- | --- | --- |
+| Alpine CSP 子集 | Alpine CSP 构建能解析的表达式范围：单个表达式、字面量、成员访问、调用、运算与赋值，不含多语句、箭头函数、模板字符串与全局对象。服务端模板与 `.alpine()` builder 只能写这个子集 | [LIVECELL](LIVECELL.md#alpine-csp-子集) |
+| LiveError | Livecell 组件错误类型，kind 为 `Invalid`、`Forbidden`、`NotFound`、`Conflict`、`Unconfirmed`、`Unavailable`、`Internal`，决定 wire code、HTTP 状态码与日志级别 | [LIVECELL 第 5 节](LIVECELL.md#组件错误) |
+| morph | Livecell 浏览器端按服务端返回的 HTML 就地更新 DOM 的方式 | [LIVECELL](LIVECELL.md) |
+| Remount | Livecell owner 丢失 page 后，浏览器带 store 快照与表单脏值在新进程重新挂载页面 | [LIVECELL 第 8.3 节](LIVECELL.md#83-状态恢复) |
+| Viewer | Livecell 运行时交给组件与 service 的可信访问者身份，不能由表单或事件里的字段构造 | [FLY](FLY.md#resource-与页面) |
+| 派生校验 | `Validator::from_schema`：按 schema 收集渲染一遍，取回实际渲染的字段集合作为服务端校验范围 | [SDUI](SDUI.md#校验与提交面) |
+| 输入非法 | Fly 的 `ResourceErrorKind::Invalid`：改了输入才会成功，不可重试，与冲突和存储故障分开 | [FLY](FLY.md#resource-与页面) |
+| 提交面 | `Dehydrator` 产出、交给 Resource `create` 与 `update` 的数据。默认从表单派生，只含白名单字段 | [SDUI](SDUI.md#校验与提交面) |
 
 ## 部署与运维
 

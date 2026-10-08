@@ -2,7 +2,7 @@
 
 This guide builds a chat backend, `chat-backend`, from an empty directory: one binary that serves HTTP routes, WebSocket, background tasks, periodic Cron tasks and stateful room entities. Each section adds one capability to the same project, and by the end you hold a process that runs.
 
-All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are also grouped under `kxed::task`, `kxed::event` and `kxed::resident`; each module's docs list which method returns which error. Root paths such as `kxed::TaskService` keep working.
+All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error.
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
 
@@ -34,8 +34,6 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10, `auth` in section 11, and `multipart`, `static-files` and `http2` in section 12; add them when you get there.
 
-Do not set `panic = "abort"` in any `[profile.*]`. kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding; under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup.
-
 `src/main.rs`:
 
 ```rust
@@ -56,17 +54,7 @@ async fn index() -> &'static str {
 }
 ```
 
-`App::new()` is the composition root. It assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path. `App::new().version(env!("CARGO_PKG_VERSION"))` writes the application version into the readiness log `kxed ready` and the metric `kxed_build_info{app_version}`, so a rolling release can confirm which version each replica runs.
-
-`run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up; the count is exported as `kxed_log_dropped_lines_total` on `/metrics`. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
-
-With zero configuration HTTP listens on `127.0.0.1:8080`, and the internal Fabric listens on kernel-assigned ephemeral ports on the loopback address, so it holds no fixed port and several kxed applications can run on one host at the same time; only when `fabric.seeds` is configured for a cluster does Fabric default to `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them; this guide does not use them. Changing ports is covered in section 7.
-
-Once section 4 adds Task declarations, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore` now. An application without any Task declaration does not open Task storage.
-
-`/healthz`, `/readyz` and `/metrics` are reserved by the framework, and registering any of these paths makes startup fail.
-
-`kxed::Result<T>` is `Result<T, Box<dyn std::error::Error + Send + Sync>>` and is meant only for `main`; it is deliberately kept out of the prelude, so `Result` inside handlers is still the standard library one.
+`App::new()` is the composition root. It assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path. With zero configuration HTTP listens on `127.0.0.1:8080`; changing ports is covered in section 7. `/healthz`, `/readyz` and `/metrics` are reserved by the framework, and registering any of these paths makes startup fail. Process-level defaults such as the logging variables, `kxed::Result`, the listeners and the panic strategy are collected in the [appendix](#appendix-process-defaults); the first sections run without reading it.
 
 ### Verification
 
@@ -92,110 +80,7 @@ ready
 
 ## 2. HTTP routes
 
-Handlers and extractors are axum's: handlers use axum extractors and return anything that implements `IntoResponse`. The route table is `kxed::Router`, not `axum::Router`: `App::routes` hands it to the closure as `&mut`, and its methods return `&mut Router`, so calls chain, but you cannot write `Router::new().route(..)` and pass the router by value. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code.
-
-| Task | How to write it on `kxed::Router` |
-|---|---|
-| Register a route | `route(path, get(h))`, or the shorthands `get(path, h)` and `post(path, h)`; `route` takes axum's `MethodRouter` |
-| WebSocket | `ws(path, handler)`, the same as `App::ws` |
-| tower or axum middleware | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::AxumRouter` (that is, `axum::Router`), on which axum's `layer`, `route_layer` and `fallback` are called |
-| Mount a group of sub-routes | `nest_axum(prefix, axum_router)` |
-| Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
-| Response for unmatched paths | `fallback(handler)` |
-
-axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. The facade re-exports `kxed::tower_http` with the `trace`, `timeout` and `limit` layers by default; compression and static files are behind the `compression` and `static-files` features. SSE, file uploads, static files, TLS and HTTP/2 are covered in section 12. The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
-
-```rust
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::{from_fn, Next};
-use kxed::axum::response::Response;
-
-async fn no_store(request: Request, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response.headers_mut().insert(
-        kxed::axum::http::header::CACHE_CONTROL,
-        kxed::axum::http::HeaderValue::from_static("no-store"),
-    );
-    response
-}
-
-App::new().routes(|router| {
-    router
-        .route("/", get(index))
-        .nest_axum("/admin", kxed::AxumRouter::new().route("/stats", get(stats)))
-        .map_axum(|routes| routes.layer(from_fn(no_store)));
-});
-```
-
-`AppCtx` is a `FromRequestParts` extractor and can appear anywhere in the parameter list; only `Json`, which consumes the body, must come last.
-
-All handlers (HTTP, WebSocket, business TCP, business UDP, Task, Event, Resident) and `metrics_renderer` run on the same Tokio workers, and so does Fabric I/O. A future must not do blocking I/O, synchronous database queries, long lock holds or heavy CPU work within one poll; hand such work to `PluginTasks::spawn_blocking`, `tokio::task::spawn_blocking` (which `tokio::fs` also uses) or an async driver. A timeout can only cancel a future at an `.await`; it cannot preempt a poll that never yields, and a blocking handler slows down heartbeats, probes and other connections on the same worker.
-
-The two kinds of `spawn_blocking` behave differently at shutdown. `PluginTasks::spawn_blocking` runs on the framework's own bounded workers; once the shutdown budget expires the framework stops waiting for it and the process exits normally. `tokio::task::spawn_blocking` and `tokio::fs` run on Tokio's blocking pool: when stuck on a slow disk or a hung network volume, dropping the runtime of `#[kxed::tokio::main]` after `App::run()` returns keeps waiting for them, and another SIGTERM or SIGINT will not make it exit.
-
-Applications using them call `App::run_blocking()` from a synchronous `fn main()`: it runs `run()` on a multi-threaded runtime built by the facade, and after shutdown completes the runtime waits at most 10 more seconds before returning, so a stuck blocking task cannot hang the process. Applications that run business steps after startup and need `App::supervise()` build the runtime themselves with `kxed::tokio::runtime::Builder::new_multi_thread().enable_all().build()` and call `runtime.shutdown_timeout(..)` after `block_on` finishes; see [SPEC section 13](../SPEC.md#13-生命周期).
-
-| `AppCtx` method | Returns | Use |
-|---|---|---|
-| `state::<T>()` | `Option<Arc<T>>` | Typed state put into `AppState` by `App::provide` or by a Plugin through `PluginRun::provide` in `start`. The framework provides `kxed::ConfigRepository`, `kxed::TaskService` and `kxed::HttpDrainSignal` |
-| `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 500 with code `state_missing` when missing; handlers use `?` directly |
-| `config::<T>()` | `Result<Arc<T>, ConfigError>` | Parses a `ConfigSection`; defaults come from `T::defaults()`, and the result is cached by type |
-| `identity()` | `Option<Arc<Identity>>` | Identity for the primary guard of the current route; always `None` without an authentication plugin |
-| `identity_for(guard)` | `Option<Arc<Identity>>` | Identity for a given guard; one request can carry identities for several guards |
-| `request_context()` | `Option<&RequestContext>` | Request id, cancellation and request-scoped state |
-
-Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.require_state::<T>()?`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
-
-| `AppErr` constructor | HTTP status |
-|---|---|
-| `AppErr::internal(detail)` | 500 with the fixed body `internal error`; `detail` only goes to the `error`-level log `handler internal error` (fields `error`, `at` for the call site, and `suppressed`), at most once per call site every 10 seconds |
-| `AppErr::from(String)`, `AppErr::from(&str)` | Same as `internal`; the location of `?` is the rate-limited call site |
-| `AppErr::new(status, m)` | Given by `status`; to send a 500 message to the client write `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
-| `AppErr::unauthorized()`, `AppErr::forbidden()` | 401 `unauthorized`, 403 `forbidden`; `Authenticated<G>`, `ctx.grants()` and `require_*`, and the rejections of the authentication and authorization plugin middleware all use these two, and business "not signed in" and "no permission" errors use them too. The exceptions are `AuthError::Unauthorized` from a handler calling the authentication service directly, whose code is `auth_unauthorized`, and the Security layer's CSRF and WebSocket Origin 403s, which carry only the status code |
-| `AppErr::authentication_unavailable()`, `AppErr::authorization_unavailable()` | 503 `authentication_unavailable`, `authorization_unavailable`: the authentication store or the role and permission dependency failed, which is distinct from not signed in or no permission |
-| `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` give 503, `NoRoute` 404, `TooLarge` 413, `Encode` 500; the codes are `busy`, `closed`, `peer_dead`, `no_route`, `too_large`, `encode` |
-| `AppErr::from(io_error)` | 500 with the fixed body `internal error`; the original text only goes to an `error`-level log, at most once per `ErrorKind` per process every 10 seconds, with `suppressed` counting the lines left out in that window |
-| `AppErr::from(config_error)` | 500, same as above, rate-limited per `ConfigError` variant; configuration diagnostics include the source file path, and `ctx.config::<T>()?` in a handler takes this path |
-| `AppErr::from(task_error)` | Errors from Task submission, status, results and Cron, see section 4 |
-| `AppErr::from(resident_error)` | Resident call errors, see section 6 |
-
-| `AppErr` method | Effect |
-|---|---|
-| `with_code(code)` | Machine-readable error code using only `[a-z0-9_]`, written to the `error` field of the JSON response |
-| `with_retry_after(duration)` | Writes a `Retry-After` header, rounded up to seconds and at least 1 second, for any status code |
-| `with_detail(key, value)` | Extra field in the JSON response, flat alongside `error` and `message`; setting the same key again overwrites it; `error`, `message` and `fields` are reserved, and passing a reserved key panics in debug builds |
-| `with_field_error(field, message)` | Field-level error, grouped by field in the JSON response as `"fields": {"<field>": ["<message>", ..]}`; may be called several times for the same field |
-| `status()`, `code()`, `retry_after()`, `detail(key)`, `field_errors()` | Read the values above back; `field_errors()` returns `(field, message)` in insertion order |
-
-The response body takes one of two forms depending on whether a code, a detail or a field error is present:
-
-| Condition | Response |
-|---|---|
-| No code, detail or field error | `text/plain` with the message as the body |
-| A code, a detail or a field error | A flat `application/json` object, for example `{"error":"busy","message":"delivery capacity is exhausted"}`; `error` is omitted without a code and `fields` without field errors |
-| Status 503 without `with_retry_after` | Adds `Retry-After: 1` |
-| Status 401 | Adds `WWW-Authenticate: Bearer realm="kxed"` |
-
-The `m` of `AppErr::new` is sent to the client verbatim as the body, and the caller is responsible for keeping paths, addresses and internal error text out of it; the text of `AppErr::internal` and of `String` conversions never reaches the body. When a `String` used as the business error of a Resident or dispatch is converted to `AppErr` through `?`, the client likewise sees only `internal error`; business errors meant for clients use an `AppErr` with a status code or a custom error enum.
-
-Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. The exception is the 500 with the fixed body `internal error` (`AppErr::internal` and the `String`, io and configuration error conversions): it carries no code, and `CallFailure::code()` returns `app_error`. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
-
-Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError` (store unavailable or timed out 503 `object_store_unavailable`, object missing 404 `object_store_not_found`, anything else 500 `object_store_error`, all with fixed response text). SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
-
-| Error | HTTP status and code |
-|---|---|
-| No connection could be acquired or opened, or the server refused with a connection-class error (shutdown, idle disconnect, read-only node) | 503 `database_unavailable` |
-| Lock wait timeout, deadlock, serialization conflict, statement timeout, resource exhaustion, SQLite `BUSY`/`LOCKED` | 503 `database_busy` |
-| Connection lost during execution (`io`, `tls`, `protocol`, `worker_crashed`); the statement may have taken effect | 504 `database_connection_lost` |
-| Unique constraint violation, foreign key violation | 409 `database_duplicate`, `database_foreign_key` |
-| `DbErr::RecordNotFound`, `DbErr::RecordNotUpdated` | 404 `database_not_found` |
-| Any other `DbErr` | 500 `database_error` with body `internal error`; the log records only the `ErrorCause` `kind` and the database error code |
-| Session store failure or timeout | 503 `session_unavailable` |
-| Session record encode or decode failure, value not matching the requested type | 500 `session_invalid` with body `internal error` |
-
-A 503 statement definitely did not take effect: when a handler inside a transaction returns the error, the transaction rolls back with it. A handler that has already committed a write and then gets a 503 on a later statement would repeat that write on a verbatim retry, so such a handler must change the status to something other than 503 itself. `DbError::cause()` returns the same `ErrorCause` for handlers that need to branch on the database error code.
-
-Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`, and the per-field errors are in the `fields` of the response. The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature.
+Handlers and extractors are axum's: handlers use axum extractors and return anything that implements `IntoResponse`. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is a `FromRequestParts` extractor and can appear anywhere in the parameter list; only `Json`, which consumes the body, must come last. This section first gets two handlers running; the route table, middleware, `AppCtx` and `AppErr` in full are in the [routing and error reference](#routing-and-error-reference) after the verification.
 
 Create `src/web.rs`:
 
@@ -307,6 +192,107 @@ Expected output:
 {"text":"one two","bytes":7}
 400
 ```
+
+### Routing and error reference
+
+The route table is `kxed::Router`, not `axum::Router`: `App::routes` hands it to the closure as `&mut`, and its methods return `&mut Router`, so calls chain, but you cannot write `Router::new().route(..)` and pass the router by value.
+
+| Task | How to write it on `kxed::Router` |
+|---|---|
+| Register a route | `route(path, get(h))`, or the shorthands `get(path, h)` and `post(path, h)`; `route` takes axum's `MethodRouter` |
+| WebSocket | `ws(path, handler)`, the same as `App::ws` |
+| tower or axum middleware | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::AxumRouter` (that is, `axum::Router`), on which axum's `layer`, `route_layer` and `fallback` are called |
+| Mount a group of sub-routes | `nest_axum(prefix, axum_router)` |
+| Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
+| Response for unmatched paths | `fallback(handler)` |
+
+axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. The facade re-exports `kxed::tower_http` with the `trace`, `timeout` and `limit` layers by default; compression and static files are behind the `compression` and `static-files` features. SSE, file uploads, static files, TLS and HTTP/2 are covered in section 12. The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
+
+```rust
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        kxed::axum::http::header::CACHE_CONTROL,
+        kxed::axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .nest_axum("/admin", kxed::AxumRouter::new().route("/stats", get(stats)))
+        .map_axum(|routes| routes.layer(from_fn(no_store)));
+});
+```
+
+All handlers (HTTP, WebSocket, business TCP, business UDP, Task, Event, Resident) and `metrics_renderer` run on the same Tokio workers, and so does Fabric I/O. A future must not do blocking I/O, synchronous database queries, long lock holds or heavy CPU work within one poll; hand such work to `PluginTasks::spawn_blocking`, `tokio::task::spawn_blocking` (which `tokio::fs` also uses) or an async driver. A timeout can only cancel a future at an `.await`; it cannot preempt a poll that never yields, and a blocking handler slows down heartbeats, probes and other connections on the same worker. How the two kinds of `spawn_blocking` differ at shutdown is in the [appendix](#appendix-process-defaults).
+
+| `AppCtx` method | Returns | Use |
+|---|---|---|
+| `state::<T>()` | `Option<Arc<T>>` | Typed state put into `AppState` by `App::provide` or by a Plugin through `PluginRun::provide` in `start`. The framework provides `kxed::ConfigRepository`, `kxed::TaskService` and `kxed::HttpDrainSignal` |
+| `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 500 with code `state_missing` when missing; handlers use `?` directly |
+| `config::<T>()` | `Result<Arc<T>, ConfigError>` | Parses a `ConfigSection`; defaults come from `T::defaults()`, and the result is cached by type |
+| `identity()` | `Option<Arc<Identity>>` | Identity for the primary guard of the current route; always `None` without an authentication plugin |
+| `identity_for(guard)` | `Option<Arc<Identity>>` | Identity for a given guard; one request can carry identities for several guards |
+| `request_context()` | `Option<&RequestContext>` | Request id, cancellation and request-scoped state |
+
+Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.require_state::<T>()?`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
+
+| `AppErr` constructor | HTTP status |
+|---|---|
+| `AppErr::internal(detail)` | 500 with the fixed body `internal error`; `detail` only goes to the `error`-level log `handler internal error` (fields `error`, `at` for the call site, and `suppressed`), at most once per call site every 10 seconds |
+| `AppErr::from(String)`, `AppErr::from(&str)` | Same as `internal`; the location of `?` is the rate-limited call site |
+| `AppErr::new(status, m)` | Given by `status`; to send a 500 message to the client write `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, m)` |
+| `AppErr::unauthorized()`, `AppErr::forbidden()` | 401 `unauthorized`, 403 `forbidden`; `Authenticated<G>`, `ctx.grants()` and `require_*`, and the rejections of the authentication and authorization plugin middleware all use these two, and business "not signed in" and "no permission" errors use them too. The exceptions are `AuthError::Unauthorized` from a handler calling the authentication service directly, whose code is `auth_unauthorized`, and the Security layer's CSRF and WebSocket Origin 403s, which carry only the status code |
+| `AppErr::authentication_unavailable()`, `AppErr::authorization_unavailable()` | 503 `authentication_unavailable`, `authorization_unavailable`: the authentication store or the role and permission dependency failed, which is distinct from not signed in or no permission |
+| `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` give 503, `NoRoute` 404, `TooLarge` 413, `Encode` 500; the codes are `busy`, `closed`, `peer_dead`, `no_route`, `too_large`, `encode` |
+| `AppErr::from(io_error)` | 500 with the fixed body `internal error`; the original text only goes to an `error`-level log, at most once per `ErrorKind` per process every 10 seconds, with `suppressed` counting the lines left out in that window |
+| `AppErr::from(config_error)` | 500, same as above, rate-limited per `ConfigError` variant; configuration diagnostics include the source file path, and `ctx.config::<T>()?` in a handler takes this path |
+| `AppErr::from(task_error)` | Errors from Task submission, status, results and Cron, see section 4 |
+| `AppErr::from(resident_error)` | Resident call errors, see section 6 |
+
+| `AppErr` method | Effect |
+|---|---|
+| `with_code(code)` | Machine-readable error code using only `[a-z0-9_]`, written to the `error` field of the JSON response |
+| `with_retry_after(duration)` | Writes a `Retry-After` header, rounded up to seconds and at least 1 second, for any status code |
+| `with_detail(key, value)` | Extra field in the JSON response, flat alongside `error` and `message`; setting the same key again overwrites it; `error`, `message` and `fields` are reserved, and passing a reserved key panics in debug builds |
+| `with_field_error(field, message)` | Field-level error, grouped by field in the JSON response as `"fields": {"<field>": ["<message>", ..]}`; may be called several times for the same field |
+| `status()`, `code()`, `retry_after()`, `detail(key)`, `field_errors()` | Read the values above back; `field_errors()` returns `(field, message)` in insertion order |
+
+The response body takes one of two forms depending on whether a code, a detail or a field error is present:
+
+| Condition | Response |
+|---|---|
+| No code, detail or field error | `text/plain` with the message as the body |
+| A code, a detail or a field error | A flat `application/json` object, for example `{"error":"busy","message":"delivery capacity is exhausted"}`; `error` is omitted without a code and `fields` without field errors |
+| Status 503 without `with_retry_after` | Adds `Retry-After: 1` |
+| Status 401 | Adds `WWW-Authenticate: Bearer realm="kxed"` |
+
+The `m` of `AppErr::new` is sent to the client verbatim as the body, and the caller is responsible for keeping paths, addresses and internal error text out of it; the text of `AppErr::internal` and of `String` conversions never reaches the body. When a `String` used as the business error of a Resident or dispatch is converted to `AppErr` through `?`, the client likewise sees only `internal error`; business errors meant for clients use an `AppErr` with a status code or a custom error enum.
+
+Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. The exception is the 500 with the fixed body `internal error` (`AppErr::internal` and the `String`, io and configuration error conversions): it carries no code, and `CallFailure::code()` returns `app_error`. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
+
+Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError` (store unavailable or timed out 503 `object_store_unavailable`, object missing 404 `object_store_not_found`, anything else 500 `object_store_error`, all with fixed response text). SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
+
+| Error | HTTP status and code |
+|---|---|
+| No connection could be acquired or opened, or the server refused with a connection-class error (shutdown, idle disconnect, read-only node) | 503 `database_unavailable` |
+| Lock wait timeout, deadlock, serialization conflict, statement timeout, resource exhaustion, SQLite `BUSY`/`LOCKED` | 503 `database_busy` |
+| Connection lost during execution (`io`, `tls`, `protocol`, `worker_crashed`); the statement may have taken effect | 504 `database_connection_lost` |
+| Unique constraint violation, foreign key violation | 409 `database_duplicate`, `database_foreign_key` |
+| `DbErr::RecordNotFound`, `DbErr::RecordNotUpdated` | 404 `database_not_found` |
+| Any other `DbErr` | 500 `database_error` with body `internal error`; the log records only the `ErrorCause` `kind` and the database error code |
+| Session store failure or timeout | 503 `session_unavailable` |
+| Session record encode or decode failure, value not matching the requested type | 500 `session_invalid` with body `internal error` |
+
+A 503 statement definitely did not take effect: when a handler inside a transaction returns the error, the transaction rolls back with it. A handler that has already committed a write and then gets a 503 on a later statement would repeat that write on a verbatim retry, so such a handler must change the status to something other than 503 itself. `DbError::cause()` returns the same `ErrorCause` for handlers that need to branch on the database error code.
+
+Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`, and the per-field errors are in the `fields` of the response. The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature.
 
 ### Automated tests
 
@@ -520,6 +506,8 @@ Task is the only background work model in kxed: immediate, scheduled, delayed, p
 
 **Declaring is registering.** `#[task]` generates a `TaskSpec` implementation and submits a `TaskDeclaration` into inventory; at startup `TaskPlugin` registers every declaration from inventory into `TaskService`. `App` has no Task registration call and needs none.
 
+Once the first Task declaration exists, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application without any Task declaration does not open Task storage.
+
 Every parameter can be omitted. The shortest form is `#[task] struct SendEmail { .. }`, a normal Task whose output is `()` and whose error is `AppErr`.
 
 | Parameter | Values | When omitted |
@@ -554,6 +542,8 @@ The cross-process names of each kind of declaration and their defaults:
 | `#[resident]` | `namespace` | The type name | A new namespace is a new kind of entity; pin it with `namespace = "OldName"` |
 | `#[handles]` | Message name | The last segment of the message type name | It becomes a different message, and the old owner rejects it with `NotRegistered` |
 
+Before a release, run `KXED_CONFIG_CHECK=1` once with the old binary and once with the new one and compare the `identity:` part of the reports; a line that disappears or changes name is a declaration whose old durable records will no longer find a handler, so bring it back with `aliases`. The format is in the [configuration reference](../CONFIGURATION.md).
+
 The `Identity` returned by `ctx.identity()` is the authenticated identity and has nothing to do with the declaration identity here.
 
 Submissions can start from any context through the `AppCtxTasks` trait exported by the prelude:
@@ -566,7 +556,7 @@ Submissions can start from any context through the `AppCtxTasks` trait exported 
 | `ctx.schedule_cron(task, schedule, options)` | Periodic | `Result<CronHandle<T>, CronScheduleError>` |
 | `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; only exists with the `storage-sql` feature | Same as `submit` |
 
-After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
+After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. The exception is the default per-process subscriber `#[on(E)]`: calling `submit`, `submit_at`, `submit_after` or `schedule_cron` inside it returns `ForbiddenOrigin` (500 `task_internal`); `#[on(E, once)]` and `#[on(E, durable)]` are not restricted, see [Event subscriptions](#event-subscriptions) in section 6. Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
 ```rust
 impl NormalTask for Heartbeat {
@@ -793,6 +783,8 @@ The framework does not compensate for failed occurrences automatically; a busine
 The schedule id (`CronScheduleId`) is derived from the Task's `identity` and `version`, the normalized expression, the payload and the options. Calling `schedule_cron` again with the same content gives the same schedule and no duplicate triggers, so scheduling on every startup is safe. Conversely, changing the expression, payload or options makes a different schedule: in durable mode the old schedule is still in the database and fires alongside the new one.
 
 Cancel the old schedule before changing it. `App::cron` returns no handle; when a `CronHandle` is needed, call `ctx.schedule_cron(task, schedule, options)` through `Running::app()` or the `AppCtx` in a handler. `CronHandle` has `id()` and `cancel()`; after a restart, when the old handle is gone, call `TaskService::lookup_schedule::<T>(id)` with the saved id to get the handle back and then `cancel()`.
+
+When `App::cron` changes its expression, payload or options, first call `ctx.schedule_cron(task, old_schedule, old_options)` once with the old arguments in a one-off admin command to get the old schedule's handle back and `cancel()` it, then deploy the new code. Do this once and keep it out of the startup path: a cancelled schedule scheduled again with the same arguments comes back as a new generation, so every startup would revive it and cancel it again. The configuration for a one-off command is in the rustdoc example of `App::start`.
 
 At this point the full content of `src/main.rs` is:
 
@@ -1121,6 +1113,8 @@ The WebSocket in section 3 broadcasts messages directly, and the room never lear
 
 A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. With one process, `emit` returns `Ok` even when every local subscriber queue is full, and the drop is counted in `kxed_event_drop_total`; with multiple processes, when nothing local accepted it and a peer answers `Busy`, it returns 503 `busy`. That outcome only appears with multiple processes, see the [scaling guide](../SCALING.md#跨进程才出现的结局). Use `emit_durable` for events that must be delivered.
 
+A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_internal` through `?`. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
+
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
 The full content of `src/ws.rs` is:
@@ -1305,6 +1299,7 @@ The check applies the same judgement as startup to:
 - Framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`.
 - `App` registration errors and the range of setter overrides.
 - Reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, and out-of-range `TcpService::max_frame_len`.
+- `static_files.mounts` directories and prefix conflicts, and the TLS certificate and private key of a process that accepts public connections (readable, PEM, matching).
 - Exposure: a business port off loopback without `SecurityPlugin` (one declared with `App::declare_plugin` counts), `server.management.bind` or `security.trusted_proxy.policy`.
 - Unacknowledged process-local data surfaces when `fabric.seeds` is set.
 - Unclaimed namespaces under `config.strict`. The check and startup claim sections with the same set of registered plugins: a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both as unclaimed.
@@ -1399,18 +1394,36 @@ Expected output:
 
 ## 8. Running several processes
 
-Starting two processes from the same binary takes only configuration, not code changes. Running two processes on one machine needs only four things; everything else has defaults:
+Starting two processes from the same binary takes only configuration, not code changes. The multi-process concepts come in three layers. Running this section on one machine needs only the four settings of the first layer; everything else has defaults. The terms are defined in the [glossary's deployment and operations section](../GLOSSARY.md#部署与运维).
 
-| Concept | How this section sets it | When it is missing or wrong |
+First layer, the four settings two processes on one machine must have:
+
+| Setting | How this section sets it | When it is missing or wrong |
 |---|---|---|
 | `fabric.seeds` | Each process lists the other's gossip address. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed | Without it each process runs as a single process; with a wrong address the process starts as a cluster member but never reaches the other, the placement view stays degraded and room calls return `Unavailable` |
 | `fabric.placement.expected_nodes` | The number of processes in the cluster; the Resident placement quorum is derived from it | Non-empty `seeds` without it fails startup |
 | Shared Task storage | Both processes point `tasks.storage.url` at the same data source with the same `tasks.storage.namespace` | A relative path or in-memory SQLite makes `TaskPlugin` refuse to start |
-| Resident `Unavailable` | Nothing to set; room calls fail closed when quorum does not hold | In a two-process deployment, losing either process makes room calls return `Unavailable` |
+| Per-process listener addresses | Each process has its own HTTP bind and Fabric cluster bind; an application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind` | Both processes compete for one port and the one started later fails to bind |
 
-The PSK and advertise addresses needed across machines, the list of process-local acknowledgements and the full scaling steps are in the [scaling guide](../SCALING.md#扩容步骤) and the [configuration reference's minimal configuration](../CONFIGURATION.md#最少配置).
+Second layer, behavior you will see after startup that needs no configuration:
 
-Each process also needs its own HTTP and Fabric cluster listener addresses. An application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind`.
+| Behavior | What happens |
+|---|---|
+| Takeover gate | After startup a process hosting Residents answers `/readyz` with 503 and the reason line `reason: resident takeover pending`; once a full takeover span (7.5 seconds by default) passes, the gate opens, `/readyz` turns 200 and stays latched |
+| Quorum and `Unavailable` | Quorum is `expected_nodes / 2 + 1`; when fewer members than quorum agree with the local view, the placement view is degraded and room calls fail closed with 503 `Unavailable` |
+| HRW placement | Each room is active on one owner process only, and room requests sent to another process are forwarded to the owner transparently |
+| Process-local data is not shared | An in-process `HashMap`, the in-process Cache and Session each keep one copy per process; when started with seeds, data that falls back to an in-process implementation without being acknowledged in `fabric.allow_process_local` fails startup |
+
+Third layer, needed only for production, cross-machine deployment or troubleshooting:
+
+| Concept | When you need it | See |
+|---|---|---|
+| `fabric.allow_process_local` | A kind of data really should be kept per process | Below in this section, [scaling guide](../SCALING.md#进程内数据的判定) |
+| `fabric.psk` and advertise | Fabric endpoints leave loopback, bind to `0.0.0.0` or sit behind NAT | Below in this section, [configuration reference](../CONFIGURATION.md#最少配置) |
+| `ctx.fence()` | Resident state lives in external storage and late writes from the previous owner must be rejected | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
+| Redis backends and `cluster-backends` | Session, Cache and rate limiting must be shared across processes | Below in this section |
+| `fabric.detector.*` | Tuning the window from a lost process to a converged placement view | [Configuration keys](../CONFIGURATION.md#配置键) |
+| degraded reasons and the live process limit | Troubleshooting `Unavailable`, or a cluster beyond 32 live processes | [RESIDENT section 5.3](../RESIDENT.md#53-租约与-degraded), [scaling guide](../SCALING.md#扩容步骤) |
 
 Run `cargo build` once first, then open two terminals, so the two `cargo run` commands do not fight over the same target lock. Keep both terminals in the project directory, because configuration files are resolved from the working directory.
 
@@ -1552,16 +1565,15 @@ The other parameters and the return value are postcard-encoded, so their types m
 - A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
 - A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`.
 
-Declare the classes of an error enum per variant with `#[derive(kxed::CallFailure)]` instead of writing `code`, `class` and `may_have_executed` by hand: a business variant marked `#[call_failure(code = "..")]` defaults to `Settled` with `may_have_executed()` true, because the function only returns it after running; add `executed = false` to a variant rejected before any work, and write `class = not_executed` for one that can be resent. A variant marked `#[call_failure(transparent, from)]` takes the class of the inner `DispatchError` and generates `From<DispatchError>`.
+Declare the classes of an error enum per variant with `#[derive(kxed::CallFailure)]` instead of writing `code`, `class` and `may_have_executed` by hand: a business variant marked `#[call_failure(code = "..")]` defaults to `Settled` with `may_have_executed()` true, because the function only returns it after running; add `executed = false` to a variant rejected before any work, and write `class = not_executed` for one that can be resent. A variant marked `#[call_failure(transparent, from)]` takes the class of the inner `DispatchError` and generates `From<DispatchError>`. `status = 422` declares the status code used when converting into `AppErr`; once any variant writes it, the derive generates a `From<ReviewError> for AppErr` that keeps the classification, so a handler just uses `?`. `message = ".."` generates `Display` and `std::error::Error`, where `{word}` reads a named field and `{0}` a tuple field.
 
-`E = AppErr` also works: an `AppErr` converted from a framework error keeps the status code, code and class, so the 500 of `dispatch_panic` is still `Indeterminate` with `may_have_executed()` true. A business error the function builds with `AppErr::new` has no such record and is classified by status code: 500 and 4xx are `Settled` with `may_have_executed()` false. Use an error enum like the one above when callers must treat business errors as executed.
+`E = AppErr` also works: an `AppErr` converted from a framework error keeps the status code, code and class, so the 500 of `dispatch_panic` is still `Indeterminate` with `may_have_executed()` true. A business error the function builds with `AppErr::new` has no such record and is classified by status code: 500 and 4xx are `Settled` with `may_have_executed()` false. Use an error enum like the one above when callers must treat business errors as executed; with `status` added, its conversion into `AppErr` keeps that classification too.
 
 This section adds moderation to chat messages: a message containing a blocked word returns the business error `text_blocked`.
 
 Create `src/review.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 
 const BLOCKED: [&str; 2] = ["spam", "scam"];
@@ -1575,22 +1587,11 @@ pub(crate) struct Review {
 /// A business error is a settled outcome of an executed function, so a resend gives the same result; framework errors keep the `DispatchError` classification.
 #[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 pub(crate) enum ReviewError {
-    #[call_failure(code = "text_blocked")]
+    #[call_failure(code = "text_blocked", status = 422, message = "text contains {word}")]
     Blocked { word: String },
     #[call_failure(transparent, from)]
     Dispatch(DispatchError),
 }
-
-impl std::fmt::Display for ReviewError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Blocked { word } => write!(f, "text contains {word}"),
-            Self::Dispatch(error) => write!(f, "{error}"),
-        }
-    }
-}
-
-impl std::error::Error for ReviewError {}
 
 /// A read-only check: running it again has no side effects, so callers may resend it after a timeout.
 #[dispatch]
@@ -1615,15 +1616,7 @@ pub(crate) async fn check(
     ctx: AppCtx,
     Json(request): Json<ReviewRequest>,
 ) -> Result<Json<Review>, AppErr> {
-    match review(&ctx, request.text).await {
-        Ok(review) => Ok(Json(review)),
-        Err(ReviewError::Blocked { word }) => Err(AppErr::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("text contains {word}"),
-        )
-        .with_code("text_blocked")),
-        Err(ReviewError::Dispatch(error)) => Err(error.into()),
-    }
+    Ok(Json(review(&ctx, request.text).await?))
 }
 ```
 
@@ -2588,3 +2581,18 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | Look up unfixed defects and items without verification evidence | [Known issues](../KNOWN-ISSUES.md) |
 
 A runnable reference implementation is [`examples/full-backend`](../../examples/full-backend/README.md): one binary covering every capability in this guide plus business TCP, business UDP, Map and MapReduce, placement-affine settlement Tasks, and the Security, Session, Cache, SeaORM and Auth official plugins; the WebSocket uid comes from the JWT subject, and push, broadcast and heavy Task entry points require an operator JWT.
+
+## Appendix: process defaults
+
+This appendix collects process-level defaults. The earlier sections run without them; look them up when deploying, troubleshooting or changing how the process starts.
+
+| Item | Default | To change it |
+|---|---|---|
+| `kxed::Result<T>` | `Result<T, Box<dyn std::error::Error + Send + Sync>>`, meant only for `main` and the functions that assemble `App`; it is deliberately kept out of the prelude, so `Result` inside handlers is still the standard library one | Nothing to change |
+| Application version | Given by `App::version`; this guide does not set it | `App::new().version(env!("CARGO_PKG_VERSION"))` writes the version into the readiness log `kxed ready` and the metric `kxed_build_info{app_version}`, so a rolling release can confirm which version each replica runs |
+| Listener addresses | HTTP listens on `127.0.0.1:8080`; the internal Fabric listens on kernel-assigned ephemeral ports on the loopback address, so it holds no fixed port and several kxed applications can run on one host at the same time; only when `fabric.seeds` is configured for a cluster does Fabric default to `127.0.0.1:7900/tcp` and `127.0.0.1:7901/udp`. Business TCP and business UDP are named listeners that bind only after `App::tcp(name, TcpService)` or `App::udp(name, UdpService)` registers them | See section 7 |
+| Panic strategy | kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding | Do not set `panic = "abort"` in any `[profile.*]`: under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup |
+
+`run()`, `run_blocking()` and `supervise()` install process logging before startup: filtered by `RUST_LOG` (default `info`), formatted by `KXED_LOG_FORMAT` (`text` or `json`, default `text`), written to stdout without blocking through an 8192-line buffer that drops and counts new lines when it cannot keep up; the count is exported as `kxed_log_dropped_lines_total` on `/metrics`. Invalid values of either variable make `run()` return an error. If the process already installed a global `tracing` subscriber, that one is kept. To change the filter or format, write `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`; to install your own subscriber, write `.without_logging()`. Application logs use `kxed::tracing::info!(..)`; the facade re-exports tracing, so no separate dependency is needed.
+
+The two kinds of `spawn_blocking` behave differently at shutdown. `PluginTasks::spawn_blocking` runs on the framework's own bounded workers; once the shutdown budget expires the framework stops waiting for it and the process exits normally. `tokio::task::spawn_blocking` and `tokio::fs` run on Tokio's blocking pool: when stuck on a slow disk or a hung network volume, dropping the runtime of `#[kxed::tokio::main]` after `App::run()` returns keeps waiting for them, and another SIGTERM or SIGINT will not make it exit. Applications using them call `App::run_blocking()` from a synchronous `fn main()`: it runs `run()` on a multi-threaded runtime built by the facade, and after shutdown completes the runtime waits at most 10 more seconds before returning, so a stuck blocking task cannot hang the process. Applications that run business steps after startup and need `App::supervise()` build the runtime themselves with `kxed::tokio::runtime::Builder::new_multi_thread().enable_all().build()` and call `runtime.shutdown_timeout(..)` after `block_on` finishes; see [SPEC section 13](../SPEC.md#13-生命周期).

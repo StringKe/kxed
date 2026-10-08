@@ -20,22 +20,17 @@ const DEFAULTS: [(&str, &str); 2] = [
 ];
 
 #[kxed::tokio::main]
-async fn main() -> Result<(), String> {
-    let mut loader = ConfigLoader::new()
-        .with_default("search.sync.enabled", true)
-        .map_err(text)?;
+async fn main() -> kxed::Result<()> {
+    let mut loader = ConfigLoader::new().with_default("search.sync.enabled", true)?;
     for (path, value) in DEFAULTS {
-        loader = loader.with_default(path, value).map_err(text)?;
+        loader = loader.with_default(path, value)?;
     }
-    App::exit_on_config_error(app(loader))?
-        .run()
-        .await
-        .map_err(text)
+    App::exit_on_config_error(app(loader))?.run().await
 }
 
-pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
-    let repository = loader.load().map_err(text)?;
-    let runtime = RuntimeConfig::from_repository(repository).map_err(text)?;
+pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
+    let repository = loader.load()?;
+    let runtime = RuntimeConfig::from_repository(repository)?;
     let registry = SyncRegistry::new().register::<article::Article>();
     Ok(App::new()
         .runtime_config(runtime)
@@ -48,8 +43,4 @@ pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
                 .route("/articles/{id}", delete(handlers::remove))
                 .route("/articles/search", get(handlers::query));
         }))
-}
-
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }
