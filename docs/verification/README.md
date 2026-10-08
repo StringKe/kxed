@@ -6,6 +6,8 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-08 AWS 定向复测 5acc4b23](2026-10-08-aws-5acc.md) | `5acc4b23`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测 S3/S4/S5/S13/S16、单实例 B/F、HTTP 对照与 dispatch，与 `ca70bcb7`、`e3868034`、`cb9cede9` 对比：S4 N=1 升到 29,249/s（`ca70bcb7` 的 1.300 倍），S16 为 18,939/s，均仍低于下限，FAIL；S5 升到 88,676/s，S13、S3、单实例、HTTP 对照与 dispatch PASS |
+| [2026-10-08 本机 5acc4b23 verify-all](2026-10-08-5acc4b23-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `5acc4b23` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 115，FAIL 2，UNKNOWN 1，SKIP 1；未通过：release perf-smoke、bench kxed-surfaces N=1 floors、rounds task-sql-clock mysql |
 | [2026-10-08 AWS S4 与 S16 profile](2026-10-08-aws-s4-s16-profile.md) | `cb9cede9`、`ca70bcb7` 与分支 `s4fix` 的 `a5f6c6bb`，另列 binary 摘要 | c7gd.medium 本机放置同机交替与 PMU 计数：S4 下降来自多出的指令与 Graviton3 上的 L1i、L2 缺失，`with_state` 与手写中间件修复后为 `cb9cede9` 的 0.90 至 0.99 倍，ssh 放置下限 UNKNOWN；S16 从 17,604/s 升到 19,284/s，低于 21,000/s 仍 FAIL |
 | [2026-10-08 AWS 定向复测](2026-10-08-aws-ca70.md) | `ca70bcb7`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测单实例 B/F、HTTP 对照、dispatch、S3/S4/S5/S13/S16、O1-O6 与 L26，与 `e3868034`、`cb9cede9` 对比：S13 回到下限之上（323,996/s），HTTP kxed/Axum 回升到 70.4% 与 68.8%，O1-O6 与 L26 PASS；S4（22,502/s）与 S16（17,699/s）仍低于 N=1 下限，FAIL |
 | [2026-10-08 本机 ca70bcb7 verify-all](2026-10-08-ca70bcb7-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `ca70bcb7` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 117，FAIL 0，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors |
