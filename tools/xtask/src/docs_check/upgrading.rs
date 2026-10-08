@@ -13,11 +13,17 @@ const ENTRY: &str = "`<8 hex>`（YYYY-MM-DD）";
 /// 文件已无未提交改动时占位仍在，说明替换被漏掉，`committed` 为 true 时判为失败。
 const UNRELEASED: &str = "Unreleased";
 
+/// 小节数十个且按时间追加，读者靠首个小节之前的目录按主题查找，所以每个小节都要在目录里有 `(#标题)` 链接。
 pub fn check(source: &str, committed: bool) -> Vec<String> {
     let mut failures = Vec::new();
     let mut fenced = false;
     let mut open: Option<(usize, &str)> = None;
+    let mut sections = Vec::new();
+    let mut preamble = String::new();
     for (index, line) in source.lines().enumerate() {
+        if sections.is_empty() && !line.starts_with("## ") {
+            preamble.push_str(line);
+        }
         if line.trim_start().starts_with("```") {
             fenced = !fenced;
         }
@@ -25,6 +31,7 @@ pub fn check(source: &str, committed: bool) -> Vec<String> {
             continue;
         }
         if let Some(title) = line.strip_prefix("## ") {
+            sections.push((index + 1, title.trim()));
             if let Some((at, title)) = open.replace((index + 1, title.trim())) {
                 failures.push(missing(at, title));
             }
@@ -39,6 +46,12 @@ pub fn check(source: &str, committed: bool) -> Vec<String> {
     if let Some((at, title)) = open {
         failures.push(missing(at, title));
     }
+    failures.extend(
+        sections
+            .into_iter()
+            .filter(|(_, title)| !preamble.contains(&format!("(#{title})")))
+            .map(|(at, title)| format!("{UPGRADING}:{at}: section `{title}` is missing from the table of contents before the first section")),
+    );
     failures
 }
 

@@ -79,6 +79,10 @@ async fn processes_share_one_rate_limit_counter_in_redis() {
         send(&second, "/login", login).await.0,
         StatusCode::TOO_MANY_REQUESTS
     );
+    assert_eq!(
+        send(&first, "/log%69n", login).await.0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
     assert_eq!(send(&second, "/", login).await.0, StatusCode::OK);
 
     let metrics = second.require_state::<SecurityMetrics>().unwrap();

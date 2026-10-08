@@ -2,7 +2,7 @@
 
 use crate::rate::{Client, ClientKey};
 use crate::reject::too_many_requests_response;
-use crate::route_rate::covers;
+use crate::route_rate::longest_tier;
 use crate::{RateLimitConfig, SecurityMetrics, SecurityReject};
 use axum::extract::Request;
 use axum::http::header::RETRY_AFTER;
@@ -69,11 +69,8 @@ impl SharedLimits {
         })
     }
 
-    fn tier(&self, path: &str) -> Option<&Tier> {
-        self.routes
-            .iter()
-            .filter(|tier| covers(&tier.scope, path))
-            .max_by_key(|tier| tier.scope.len())
+    fn tier(&self, raw_path: &str) -> Option<&Tier> {
+        longest_tier(&self.routes, |tier| tier.scope.as_str(), raw_path)
     }
 
     /// 返回 0 表示放行，否则是需要等待的微秒数。来源 key 作 hash tag，Redis Cluster 下同一请求的各档落在同一个 slot。

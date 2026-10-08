@@ -7,7 +7,9 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use governor::clock::Clock;
 use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
+use kxed_core::canonical_path;
 use kxed_core::plugin::{PluginError, PluginResult};
+use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,16 +60,27 @@ impl RouteLimits {
         })))
     }
 
-    fn tier(&self, path: &str) -> Option<&RouteTier> {
-        self.tiers
-            .iter()
-            .filter(|tier| covers(&tier.prefix, path))
-            .max_by_key(|tier| tier.prefix.len())
+    fn tier(&self, raw_path: &str) -> Option<&RouteTier> {
+        longest_tier(&self.tiers, |tier| tier.prefix.as_str(), raw_path)
     }
 }
 
+/// 与 auth、authz 一样按解码后的路径匹配：参数路由收到的 `/api/%61dmin` 与 `/api/admin` 扣同一档。
+/// 无法唯一解码的路径退回原始路径匹配，扣减不少于不解码时。
+pub(crate) fn longest_tier<'a, T>(
+    tiers: &'a [T],
+    prefix: impl Fn(&T) -> &str,
+    raw_path: &str,
+) -> Option<&'a T> {
+    let path = canonical_path(raw_path).unwrap_or(Cow::Borrowed(raw_path));
+    tiers
+        .iter()
+        .filter(|&tier| covers(prefix(tier), &path))
+        .max_by_key(|&tier| prefix(tier).len())
+}
+
 /// `/login` 覆盖 `/login` 与 `/login/totp`，不覆盖 `/loginx`；以 `/` 结尾的前缀按目录匹配。
-pub(crate) fn covers(prefix: &str, path: &str) -> bool {
+fn covers(prefix: &str, path: &str) -> bool {
     path.strip_prefix(prefix)
         .is_some_and(|rest| rest.is_empty() || prefix.ends_with('/') || rest.starts_with('/'))
 }

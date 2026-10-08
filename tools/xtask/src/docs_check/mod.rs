@@ -18,6 +18,7 @@ mod metrics;
 mod patch_markers;
 #[cfg(test)]
 mod patch_markers_tests;
+mod patch_retirement;
 mod patches;
 #[cfg(test)]
 mod references_tests;
@@ -62,7 +63,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table or patch marker; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations"
         );
         return Ok(());
     }
@@ -83,6 +84,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &read(root, patches::MANIFEST)?,
             &read(root, patches::README)?,
         ));
+        failures.extend(patch_retirement::run(root, tracked)?);
     }
     if tracked.is_file(patch_markers::README) {
         failures.extend(patch_markers::run(root, tracked)?);

@@ -48,6 +48,10 @@ fn route_rate_limits_accept_valid_tiers_and_name_the_failing_entry() {
             json!([route("/a", 1), route("/login?x", 1)]),
             "rate_limit.routes[1].path_prefix",
         ),
+        (
+            json!([route("/log%69n", 1)]),
+            "rate_limit.routes[0].path_prefix",
+        ),
         (json!(too_many), "at most 32"),
         (
             json!([route("/login", 1), route("/login", 2)]),

@@ -17,6 +17,8 @@ async fn app(overrides: &[(&str, Value)]) -> TestApp {
         .route("/login", get(ok))
         .route("/login/totp", get(ok))
         .route("/loginx", get(ok))
+        .route("/api/{section}", get(ok))
+        .route("/api/{section}/{*rest}", get(ok))
         .route("/other", get(ok));
     secured(repository(overrides), routes, None).await
 }
@@ -97,5 +99,37 @@ async fn a_route_tier_limits_its_prefix_per_peer_on_top_of_the_global_limit() {
     }
     assert_eq!(send(&app, "/login", BOB).await.status(), StatusCode::OK);
     assert_eq!(rate_rejects(&app), 2);
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_route_tier_matches_the_decoded_path_like_auth_and_authz() {
+    let mut app = app(&[
+        ("security.trusted_proxy.rate_key_buckets", json!(65_536)),
+        (
+            "security.rate_limit.routes",
+            json!([{"path_prefix": "/api/admin", "requests_per_second": 1, "burst": 1}]),
+        ),
+    ])
+    .await;
+    assert_eq!(
+        send(&app, "/api/admin", ALICE).await.status(),
+        StatusCode::OK
+    );
+    for path in ["/api/%61dmin", "/api/admi%6E"] {
+        let limited = send(&app, path, ALICE).await;
+        assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS, "{path}");
+    }
+    assert_eq!(
+        send(&app, "/api/%61dmin", BOB).await.status(),
+        StatusCode::OK
+    );
+    let undecodable = send(&app, "/api/admin/%2e%2e", ALICE).await;
+    assert_eq!(undecodable.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        send(&app, "/api/%61dminx", ALICE).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(rate_rejects(&app), 3);
     app.manager.shutdown().await.unwrap();
 }

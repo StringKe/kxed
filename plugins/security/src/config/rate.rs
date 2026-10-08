@@ -88,13 +88,18 @@ impl RateLimitConfig {
 impl RouteRateLimitConfig {
     fn validate(&self, key: &str) -> Result<(), ConfigError> {
         let prefix = &self.path_prefix;
+        // 请求路径解码后才与前缀比较，带 `%XX` 的前缀永远匹配不到。
+        let escaped = prefix.as_bytes().windows(3).any(|window| {
+            window[0] == b'%' && window[1].is_ascii_hexdigit() && window[2].is_ascii_hexdigit()
+        });
         if !prefix.starts_with('/')
             || prefix.len() > MAX_PATH_PREFIX_BYTES
             || prefix.contains(['?', '#'])
+            || escaped
             || prefix.bytes().any(|byte| byte <= 0x20 || byte == 0x7f)
         {
             return Err(section_error(format!(
-                "{key}.path_prefix must start with `/`, be at most {MAX_PATH_PREFIX_BYTES} bytes, and contain no query, fragment, whitespace, or control characters"
+                "{key}.path_prefix must start with `/`, be at most {MAX_PATH_PREFIX_BYTES} bytes, and contain no query, fragment, percent escape, whitespace, or control characters"
             )));
         }
         ensure_rate(

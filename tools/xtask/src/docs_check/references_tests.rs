@@ -140,7 +140,7 @@ fn a_breaking_change_without_an_upgrading_anchor_fails() {
 
 #[test]
 fn every_upgrading_section_names_the_commits_that_introduced_it() {
-    let source = "# 升级指南\n\n说明。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";
+    let source = "# 升级指南\n\n说明：[a](#a)、[b](#b)、[c](#c)、[d](#d)。\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n```rust\n## not a heading\n```\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）、`fedc9876`（2026-10-06）\n\n正文。\n\n## c\n\n引入提交：`0123abcd`（2026-10-03）、Unreleased\n\n## d\n\n引入提交：Unreleased\n";
     assert_eq!(upgrading::check(source, false), Vec::<String>::new());
     assert_eq!(
         upgrading::check(source, true),
@@ -161,7 +161,20 @@ fn an_upgrading_section_without_a_well_formed_commit_line_fails() {
             "docs/UPGRADING.md:5: section `b` lists ``0123ABCD`（2026-10-03）`; write each commit as `<8 hex>`（YYYY-MM-DD） or Unreleased",
             "docs/UPGRADING.md:9: section `c` lists ``0123abcd`（2026-10）`; write each commit as `<8 hex>`（YYYY-MM-DD） or Unreleased",
             "docs/UPGRADING.md:13: section `d` has no 引入提交： paragraph",
+            "docs/UPGRADING.md:1: section `a` is missing from the table of contents before the first section",
+            "docs/UPGRADING.md:5: section `b` is missing from the table of contents before the first section",
+            "docs/UPGRADING.md:9: section `c` is missing from the table of contents before the first section",
+            "docs/UPGRADING.md:13: section `d` is missing from the table of contents before the first section",
         ]
+    );
+}
+
+#[test]
+fn every_upgrading_section_is_listed_in_the_table_of_contents() {
+    let source = "# 升级指南\n\n| 主题 | 小节 |\n|---|---|\n| x | [a](#a) |\n\n## a\n\n引入提交：`0123abcd`（2026-10-03）\n\n## b\n\n引入提交：`0123abcd`（2026-10-03）\n\n见 [b](#b)。\n";
+    assert_eq!(
+        upgrading::check(source, false),
+        ["docs/UPGRADING.md:11: section `b` is missing from the table of contents before the first section"]
     );
 }
 

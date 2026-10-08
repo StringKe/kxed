@@ -11,9 +11,11 @@ const SECTION: &str = "依赖补丁";
 const QUICK_START: &str = "快速开始";
 const PATCH_TABLE: &str = "[patch.crates-io]";
 
+/// 根 manifest 没有补丁表时 README 也不该再提补丁表，由 `patch_retirement` 扫描全部文档，本规则不再适用。
 pub(super) fn check(manifest: &str, readme: &str) -> Vec<String> {
     let expected = match root_patches(manifest) {
-        Ok(expected) => expected,
+        Ok(Some(expected)) => expected,
+        Ok(None) => return Vec::new(),
         Err(message) => return vec![format!("{MANIFEST}: {message}")],
     };
     let mut failures = Vec::new();
@@ -48,14 +50,18 @@ pub(super) fn check(manifest: &str, readme: &str) -> Vec<String> {
     failures
 }
 
-fn root_patches(manifest: &str) -> Result<BTreeSet<String>, String> {
+/// 解析失败时按有补丁表处理，错误由 [`check`] 报告一次。
+pub(super) fn has_patch_table(manifest: &str) -> bool {
+    !matches!(root_patches(manifest), Ok(None))
+}
+
+fn root_patches(manifest: &str) -> Result<Option<BTreeSet<String>>, String> {
     let table: toml::Table = manifest.parse().map_err(|error| format!("{error}"))?;
     let patches = table
         .get("patch")
         .and_then(|patch| patch.get("crates-io"))
-        .and_then(toml::Value::as_table)
-        .ok_or("has no [patch.crates-io] table")?;
-    Ok(patches.keys().cloned().collect())
+        .and_then(toml::Value::as_table);
+    Ok(patches.map(|patches| patches.keys().cloned().collect()))
 }
 
 fn fence_failures(fence: &str, expected: &BTreeSet<String>) -> Vec<String> {

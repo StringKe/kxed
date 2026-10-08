@@ -1,5 +1,5 @@
 use super::patch_markers::{check, manifest_of, references, README};
-use super::Tracked;
+use super::{patch_retirement, patches, Tracked};
 use crate::readme_consumer::PATCH_MARKER;
 use std::collections::BTreeMap;
 
@@ -76,4 +76,72 @@ fn only_a_path_reference_outside_comments_counts_and_the_nearest_manifest_owns_i
         manifest_of("plugins/seaorm/macros/src/lib.rs", &tracked).as_deref(),
         Some("plugins/seaorm/macros/Cargo.toml")
     );
+}
+
+fn documents() -> Vec<(String, String)> {
+    let guide = format!("# Guide\n\nPostgreSQL 要加补丁表。\n\n```toml\n[patch.crates-io]\n```\n\n漏抄时报 `{PATCH_MARKER}`。\n");
+    let english = "Copy the Patch table from the README.\n".to_owned();
+    vec![
+        ("docs/GUIDE.md".to_owned(), guide),
+        ("docs/en/README.md".to_owned(), english),
+    ]
+}
+
+#[test]
+fn live_patches_and_markers_may_be_mentioned_anywhere() {
+    assert_eq!(
+        patch_retirement::check(true, true, &documents()),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_retired_patch_table_or_marker_is_reported_at_every_mention() {
+    let table = patch_retirement::check(false, true, &documents());
+    let lines: Vec<&str> = table
+        .iter()
+        .map(|failure| failure.split(": mentions").next().unwrap())
+        .collect();
+    assert_eq!(
+        lines,
+        ["docs/GUIDE.md:3", "docs/GUIDE.md:6", "docs/en/README.md:1"],
+        "{table:#?}"
+    );
+    let marker = patch_retirement::check(true, false, &documents());
+    assert_eq!(marker.len(), 1, "{marker:#?}");
+    assert!(
+        marker[0].starts_with(&format!("docs/GUIDE.md:9: mentions `{PATCH_MARKER}`")),
+        "{marker:#?}"
+    );
+}
+
+#[test]
+fn the_scan_follows_the_code_and_leaves_history_and_upstream_copies_alone() {
+    let mention = "照抄 README 的补丁表 `[patch.crates-io]`。\n";
+    let files = [
+        ("Cargo.toml", "[workspace]\nmembers = []\n"),
+        (
+            "README.md",
+            "# kxed\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\n```\n",
+        ),
+        ("CHANGELOG.md", mention),
+        ("docs/UPGRADING.md", mention),
+        ("docs/verification/2026-10-01-run.md", mention),
+        ("third_party/README.md", mention),
+        ("docs/GUIDE.md", "# Guide\n\n不需要额外配置。\n"),
+    ];
+    let directory = tempfile::tempdir().unwrap();
+    for (path, content) in files {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+    let tracked = Tracked::new(files.map(|(path, _)| path.to_owned()));
+    let found = patch_retirement::run(directory.path(), &tracked).unwrap();
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with("README.md:6: mentions `[patch.crates-io]`"),
+        "{found:#?}"
+    );
+    assert_eq!(patches::check(files[0].1, files[1].1), Vec::<String>::new());
 }

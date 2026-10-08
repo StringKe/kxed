@@ -109,14 +109,13 @@
 
 **回归测试。** `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS，记录见 [2026-10-06 本机 3d7190e5](../docs/verification/2026-10-06-d841b260-perf-local.md)。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。`fuzz/Cargo.toml` 沿用根补丁表的 `[patch.crates-io]` 里同样删掉 `sqlx-core` 一项（是最后一项时删整张表），再运行 `cargo xtask fuzz lock` 重新派生并提交 `fuzz/Cargo.lock`，否则 fuzz workspace 的 path 补丁指向不存在的目录，gate 的 `fuzz-check` FAIL。文档同步：本文件以「引用编译期标记的 crate：」开头的段落保留这个开头、删掉 crate 清单（`docs-check` 要求该段存在，清单与代码里的引用一致，空清单可以通过）；根 README「依赖补丁」节删掉 `sqlx-core` 表格行、`[patch.crates-io]` 代码块与编译期标记那一段，「快速开始」与功能段落里「PostgreSQL 或 MySQL 要加补丁表」的提法一并删除；SECURITY.md 与 [发布流程](../docs/RELEASING.md#发布前提) 里 sqlx-core 的说明同步删除。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。各处修复分别核对，只修了一部分时保留副本与其余补丁。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本、`[patch.crates-io]` 条目与 `exclude`，删除 `kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 里对编译期标记的引用（`const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;`）与 `cargo xtask readme-consumer --patch-guard` 的标记检查，并把依赖升级到该版本。`fuzz/Cargo.toml` 沿用根补丁表的 `[patch.crates-io]` 里同样删掉 `sqlx-core` 一项（是最后一项时删整张表），再运行 `cargo xtask fuzz lock` 重新派生并提交 `fuzz/Cargo.lock`，否则 fuzz workspace 的 path 补丁指向不存在的目录，gate 的 `fuzz-check` FAIL。文档同步：本文件以「引用编译期标记的 crate：」开头的段落保留这个开头、删掉 crate 清单（`docs-check` 要求该段存在，清单与代码里的引用一致，空清单可以通过）；其余文档不靠清单，改完代码后运行 `cargo xtask docs-check`，补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）逐行报出仍要改的位置：根 `Cargo.toml` 没有 `[patch.crates-io]` 时，提到 `[patch.crates-io]`、「补丁表」或 patch table 的行；生产代码不再引用编译期标记时，出现标记名的行。扫描覆盖 `third_party/` 与 stdagent 生成目录以外的全部 Markdown，`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 是历史记录，不扫描；根 `CLAUDE.md`、`AGENTS.md` 改 `.stdai/standards/` 的源后用 `stdagent sync --strict` 重新生成。报告清空后再把 SECURITY.md、[发布流程](../docs/RELEASING.md#发布前提) 与根 README「依赖补丁」节里 sqlx-core 的修复说明一并删除。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。各处修复分别核对，只修了一部分时保留副本与其余补丁。
 
 ## 删除最后一个副本
 
-下面几处检查以「至少还有一个副本或补丁」为前提，删到最后一个时不改它们，gate、docs-check 或 release 会 FAIL：
+下面几处检查以「至少还有一个副本或补丁」为前提，删到最后一个时不改它们，gate 或 release 会 FAIL。docs-check 的 README 补丁表核对在根 manifest 没有补丁表时自动停用，改由补丁退场规则检查各文档：
 
 | 删除 | 会 FAIL 的检查 | 要做的改动 |
 |---|---|---|
-| 最后一个 `[patch.crates-io]` 条目（当前即 sqlx-core） | `docs-check` 的补丁表核对（`tools/xtask/src/docs_check/patches.rs`）要求根 `Cargo.toml` 有 `[patch.crates-io]`、README「依赖补丁」节有带它的 toml 代码块 | 删掉这项核对，或改为根 manifest 没有补丁表时只要求 README 也没有 |
-| 同上 | `readme-consumer --patch-guard` 证明漏抄补丁表时编译失败，标记不存在后这个证明不成立 | 删掉 `--patch-guard` 与它在发布流程第 1 步的用法 |
+| 最后一个 `[patch.crates-io]` 条目（当前即 sqlx-core） | `readme-consumer --patch-guard` 证明漏抄补丁表时编译失败，标记不存在后这个证明不成立 | 删掉 `--patch-guard` 与它在发布流程第 1 步的用法 |
 | `third_party/` 下最后一个副本 | gate `advisory` 步（`tools/xtask/src/gate/advisory/patched.rs`）与 release `package` 步（`tools/xtask/src/package/consumers.rs`）在解析不到任何 `third_party/` path 包时报错 | 两处改为没有副本时跳过，`advisory` 只审计根锁与 fuzz 锁 |
