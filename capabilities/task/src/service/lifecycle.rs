@@ -15,14 +15,6 @@ impl TaskService {
         draining: tokio_util::sync::CancellationToken,
     ) -> kxed_core::plugin::PluginResult {
         loop {
-            if stop.is_cancelled() {
-                return Ok(());
-            }
-            if draining.is_cancelled() {
-                // completion barrier 可先停止 Task，只有 Plugin drain 能授权 supervisor 退出。
-                stop.cancelled().await;
-                return Ok(());
-            }
             // 先登记 waiter 再读状态，scheduler 退出后紧接着的 Plugin stop 不能抢在检测之前。
             let done = self.inner.runtime.done_notify.notified();
             tokio::pin!(done);
@@ -40,6 +32,15 @@ impl TaskService {
                 .durable
                 .get()
                 .filter(|durable| durable.is_finished());
+            // 授权在观察之后判定：begin_drain 先于任何授权停止，读到退出时授权必然已可见。
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            if draining.is_cancelled() {
+                // completion barrier 可先停止 Task，只有 Plugin drain 能授权 supervisor 退出。
+                stop.cancelled().await;
+                return Ok(());
+            }
             if finished || durable.is_some() {
                 self.close_external();
                 // shutdown 会先停止 dispatcher，不能把主动停止误报成存储故障。

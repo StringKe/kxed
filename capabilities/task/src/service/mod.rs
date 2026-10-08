@@ -23,6 +23,8 @@ mod lifecycle;
 mod outbox;
 mod persistence;
 mod remote;
+#[cfg(test)]
+mod supervise_tests;
 use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
