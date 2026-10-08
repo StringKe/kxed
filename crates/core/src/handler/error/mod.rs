@@ -69,10 +69,15 @@ impl AppErr {
         }
     }
 
-    /// 记下 `failure` 的 `class()` 与 `may_have_executed()`，此后 `CallFailure for AppErr` 用它们而不按状态码推导，
-    /// 跨进程传输时一并保留。分类与状态码矛盾（可重试却不是 503，或不可重试却是 503）时不记录，debug 构建 panic。
+    /// 记下 `failure` 的 `class()` 与 `may_have_executed()`，此后 `CallFailure for AppErr` 用它们而不按状态码推导，跨进程传输时一并保留。
+    /// 分类与状态码矛盾时不记录，debug 构建 panic；`failure` 本身没有记录分类（`retry_class` 与 `class` 不同）时也不记录，
+    /// 结果仍按状态码判定，`AppErr::internal` 包一层再转换不会从持久重试变成死信。
     #[must_use]
     pub fn with_failure(mut self, failure: &dyn CallFailure) -> Self {
+        if failure.retry_class() != failure.class() {
+            self.failure = None;
+            return self;
+        }
         let failure = Failure {
             class: failure.class(),
             executed: failure.may_have_executed(),
@@ -253,6 +258,16 @@ impl CallFailure for AppErr {
             StatusCode::SERVICE_UNAVAILABLE => FailureClass::NotExecuted,
             StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => FailureClass::Indeterminate,
             _ => FailureClass::Settled,
+        }
+    }
+
+    /// 没有记录分类的 5xx 多是 `.map_err(AppErr::internal)?` 传出的瞬时故障，持久重试按 `Indeterminate` 处理。
+    fn retry_class(&self) -> FailureClass {
+        match self.class() {
+            FailureClass::Settled if self.failure.is_none() && self.status.is_server_error() => {
+                FailureClass::Indeterminate
+            }
+            class => class,
         }
     }
 

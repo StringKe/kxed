@@ -9,7 +9,7 @@ mod retry;
 #[cfg(feature = "validate")]
 mod validate;
 
-pub use call_failure::{app_err_of, call_failure_status, retry_class, CallFailure, FailureClass};
+pub use call_failure::{app_err_of, call_failure_status, CallFailure, FailureClass};
 pub use context::AppCtx;
 pub use error::{AppErr, AppErrCode};
 pub use guard::{Authenticated, Guard};

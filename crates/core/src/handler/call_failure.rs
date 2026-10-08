@@ -17,11 +17,24 @@ pub enum FailureClass {
 /// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task、Resident
 /// 与官方 plugin 的错误实现；`AppErr` 用转换时记下的分类，没有时按状态码。可重试的一律 503（响应层补 `Retry-After`），
 /// 可能已执行的不得是 503。业务错误枚举用 `#[derive(CallFailure)]` 按变体声明 code、分类与状态码。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not implement `CallFailure`, so its failure class is unknown",
+    label = "`{Self}` has no failure class",
+    note = "add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or convert the error into `AppErr`"
+)]
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
     fn code(&self) -> &'static str;
 
+    /// 一次调用的结局，`CallRetry`、HTTP 状态与 `AppErr` 转换按它判定。
     fn class(&self) -> FailureClass;
+
+    /// 持久重试的分类：Task 的 `NormalTask::is_retryable`、durable Event 订阅与 Fly `resource_error_of` 都按它判定。
+    /// 与 [`Self::class`] 只在没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）上不同，它们按 `Indeterminate`；
+    /// 包装其他 `CallFailure` 的实现要委托内层，`#[derive(CallFailure)]` 的 `transparent` 变体已经委托。
+    fn retry_class(&self) -> FailureClass {
+        self.class()
+    }
 
     /// 确定没有执行，原样重发可能成功。
     fn is_retryable(&self) -> bool {
@@ -62,19 +75,6 @@ pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
     AppErr::new(call_failure_status(failure, otherwise), failure.to_string())
         .with_code(failure.code())
         .with_failure(failure)
-}
-
-/// 持久重试（durable Event 订阅与 Task 业务错误）与 Fly `resource_error_of` 共用的分类：没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）
-/// 多是瞬时故障，按 `Indeterminate` 重试而不当作结局已定。
-#[doc(hidden)]
-pub fn retry_class(failure: &(dyn CallFailure + 'static)) -> FailureClass {
-    let unclassified_server_error = (failure as &(dyn std::error::Error + 'static))
-        .downcast_ref::<AppErr>()
-        .is_some_and(|app| app.recorded_class().is_none() && app.status().is_server_error());
-    match failure.class() {
-        FailureClass::Settled if unclassified_server_error => FailureClass::Indeterminate,
-        class => class,
-    }
 }
 
 impl AppErr {
@@ -128,11 +128,10 @@ mod tests {
 
     #[test]
     fn retry_class_treats_unclassified_server_errors_as_indeterminate() {
-        let class = |error: &AppErr| retry_class(error);
-        assert_eq!(
-            class(&AppErr::internal("reset")),
-            FailureClass::Indeterminate
-        );
+        let class = |error: &dyn CallFailure| error.retry_class();
+        let internal = AppErr::internal("reset");
+        assert_eq!(CallFailure::class(&internal), FailureClass::Settled);
+        assert_eq!(class(&internal), FailureClass::Indeterminate);
         assert_eq!(
             class(&AppErr::new(StatusCode::CONFLICT, "taken")),
             FailureClass::Settled
@@ -142,11 +141,25 @@ mod tests {
             FailureClass::NotExecuted
         );
         let settled = Business(FailureClass::Settled, true);
-        assert_eq!(retry_class(&settled), FailureClass::Settled);
+        assert_eq!(class(&settled), FailureClass::Settled);
         assert_eq!(
             class(&AppErr::__from_derived_failure(&settled, 500)),
             FailureClass::Settled
         );
+    }
+
+    #[test]
+    fn converting_an_unclassified_server_error_keeps_it_retryable() {
+        let internal = AppErr::internal("reset");
+        let converted = app_err_of(&internal, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(converted.recorded_class(), None);
+        assert_eq!(converted.retry_class(), FailureClass::Indeterminate);
+        assert!(!converted.may_have_executed());
+        let rejected = app_err_of(&internal, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(rejected.retry_class(), FailureClass::Settled);
+        let settled = Business(FailureClass::Settled, false);
+        let declared = AppErr::internal("reset").with_failure(&settled);
+        assert_eq!(declared.retry_class(), FailureClass::Settled);
     }
 
     #[derive(Debug)]

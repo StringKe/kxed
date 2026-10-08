@@ -83,6 +83,62 @@ fn business_errors_retry_unless_settled() {
     assert!(Ordinary::is_retryable(&"any error".to_owned()));
 }
 
+#[derive(Debug, kxed::CallFailure)]
+enum SendError {
+    #[call_failure(code = "recipient_rejected", status = 422)]
+    Rejected,
+    #[call_failure(transparent, from)]
+    App(AppErr),
+}
+
+impl std::fmt::Display for SendError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(self, formatter)
+    }
+}
+
+impl std::error::Error for SendError {}
+
+/// 同一个失败裸返回、经 `transparent` 包装或再转回 `AppErr`，Task、durable 订阅与 Fly 用的 `retry_class` 结论相同。
+#[test]
+fn wrapped_app_errors_keep_the_retry_decision() {
+    use kxed::axum::http::StatusCode;
+    use kxed::{app_err_of, CallFailure, EventOnOutcome, FailureClass};
+    let cases: [(fn() -> AppErr, FailureClass); 4] = [
+        (
+            || AppErr::internal("smtp timeout"),
+            FailureClass::Indeterminate,
+        ),
+        (
+            || AppErr::from(std::io::Error::other("reset")),
+            FailureClass::Indeterminate,
+        ),
+        (
+            || AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid"),
+            FailureClass::Settled,
+        ),
+        (
+            || AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"),
+            FailureClass::NotExecuted,
+        ),
+    ];
+    for (make, class) in cases {
+        let wrapped = SendError::from(make());
+        assert_eq!(make().retry_class(), class);
+        assert_eq!(wrapped.retry_class(), class);
+        assert_eq!(AppErr::from(SendError::from(make())).retry_class(), class);
+        let rewrapped = app_err_of(&make(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(rewrapped.retry_class(), class);
+        let retried = class != FailureClass::Settled;
+        assert_eq!(DefaultError::is_retryable(&make()), retried);
+        assert!(matches!(
+            EventOnOutcome::durable_failure(&wrapped),
+            EventOnOutcome::Failed { class: Some(durable), .. } if durable == class
+        ));
+    }
+    assert_eq!(SendError::Rejected.retry_class(), FailureClass::Settled);
+}
+
 /// 死信与优先级只改执行策略，不进入 wire 形状指纹。
 #[test]
 fn strategy_arguments_set_declaration_constants() {

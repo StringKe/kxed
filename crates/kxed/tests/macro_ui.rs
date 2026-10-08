@@ -5,6 +5,19 @@ fn macro_contract_diagnostics() {
     trybuild::TestCases::new().compile_fail("tests/ui/fail/*.rs");
 }
 
+// rustc 的实现清单与路径缩写随选入的 crate 变化，这里的快照取自 gate 的 `--all-features`；
+// 实现清单的前几项来自 auth、authz、cache，`Future` 的缩写在选入 SeaORM 后才写全路径。
+#[cfg(all(
+    feature = "auth",
+    feature = "authz",
+    feature = "cache",
+    feature = "seaorm-sqlite"
+))]
+#[test]
+fn macro_contract_diagnostics_all_features() {
+    trybuild::TestCases::new().compile_fail("tests/ui/fail_all_features/*.rs");
+}
+
 #[path = "ui/pass/dispatch_attributes.rs"]
 #[allow(clippy::let_underscore_future)]
 mod dispatch_attributes;

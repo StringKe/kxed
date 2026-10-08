@@ -34,6 +34,13 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
         }
     }
 
+    fn retry_class(&self) -> FailureClass {
+        match self {
+            Self::Activate(error) => error.retry_class(),
+            _ => self.class(),
+        }
+    }
+
     fn may_have_executed(&self) -> bool {
         match self {
             Self::Activate(error) => error.may_have_executed(),
@@ -165,6 +172,9 @@ mod tests {
             ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
         assert_eq!(business.class(), FailureClass::Settled);
         assert!(CallFailure::may_have_executed(&business));
+        let internal = ResidentCallError::Activate(AppErr::internal("database timed out"));
+        assert_eq!(internal.class(), FailureClass::Settled);
+        assert_eq!(internal.retry_class(), FailureClass::Indeterminate);
     }
 
     #[tokio::test]

@@ -1,10 +1,9 @@
 use crate::{TaskService, TaskSettings};
 use kxed_core::plugin::PluginStopSignal;
+use kxed_core::testing::EVENT_LIMIT as SCHEDULER_EXIT_LIMIT;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
-
-const SCHEDULER_EXIT_LIMIT: Duration = Duration::from_secs(30);
 
 /// 持 scheduler 锁把 supervisor 卡在授权检查与退出检查之间，begin_drain 与 barrier 停止 Task 都落进这段窗口。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

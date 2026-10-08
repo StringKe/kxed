@@ -16,8 +16,8 @@ use kxed_fabric::NodeId;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-/// 调用方预算不构成约束时使用；owner 侧仍按本机 `activate_timeout + call_timeout` 封顶。
-const PATIENT: Duration = Duration::from_secs(3_600);
+// 调用方预算不构成约束时使用；owner 侧仍按本机 `activate_timeout + call_timeout` 封顶。
+use kxed_core::testing::UNTESTED_LEASE as PATIENT;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;

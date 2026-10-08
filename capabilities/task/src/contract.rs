@@ -1,5 +1,5 @@
 use crate::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskMode};
-use kxed_core::{retry_class, CallFailure, FailureClass};
+use kxed_core::{CallFailure, FailureClass};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -72,11 +72,11 @@ pub trait NormalTask: TaskSpec {
     fn run(self, ctx: &TaskCtx) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 
     /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
-    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认与 durable Event 订阅同一口径：
-    /// `Settled` 不重试，没有 `CallFailure` 分类的错误类型一律可重试。
+    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认按 [`CallFailure::retry_class`] 判定，与 durable Event 订阅同一口径：
+    /// `Settled` 不重试，没有 `CallFailure` 的错误类型一律可重试；覆写时调用同一个方法以保持一致。
     fn is_retryable(error: &Self::Error) -> bool {
         Self::call_failure(error)
-            .is_none_or(|failure| retry_class(failure) != FailureClass::Settled)
+            .is_none_or(|failure| failure.retry_class() != FailureClass::Settled)
     }
 }
 

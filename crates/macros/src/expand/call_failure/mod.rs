@@ -71,6 +71,7 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
         .unwrap_or_default();
     let mut codes = Vec::new();
     let mut classes = Vec::new();
+    let mut retry_classes = Vec::new();
     let mut executions = Vec::new();
     let mut froms = Vec::new();
     for (variant, outcome) in &outcomes {
@@ -86,6 +87,7 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
                 let class = class_tokens(*class, core);
                 codes.push(quote!(#pattern => #code));
                 classes.push(quote!(#pattern => #class));
+                retry_classes.push(quote!(#pattern => #class));
                 executions.push(quote!(#pattern => #executed));
             }
             Outcome::Transparent { member, ty, from } => {
@@ -93,6 +95,7 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
                 let pattern = quote!(Self::#name { #member: #inner, .. });
                 codes.push(quote!(#pattern => #core::CallFailure::code(#inner)));
                 classes.push(quote!(#pattern => #core::CallFailure::class(#inner)));
+                retry_classes.push(quote!(#pattern => #core::CallFailure::retry_class(#inner)));
                 executions.push(quote!(#pattern => #core::CallFailure::may_have_executed(#inner)));
                 if mentions_type_param(ty, &input.generics) {
                     predicates.push(quote!(#ty: #core::CallFailure));
@@ -109,9 +112,10 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
             }
         }
     }
-    let (codes, classes, executions) = (
+    let (codes, classes, retry_classes, executions) = (
         match_self(&codes),
         match_self(&classes),
+        match_self(&retry_classes),
         match_self(&executions),
     );
     let conversion = app_err::generate(input, &outcomes, core, &predicates)?;
@@ -124,6 +128,10 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
 
             fn class(&self) -> #core::FailureClass {
                 #classes
+            }
+
+            fn retry_class(&self) -> #core::FailureClass {
+                #retry_classes
             }
 
             fn may_have_executed(&self) -> bool {
