@@ -6,7 +6,7 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdvance, CronStore, StoredCronSchedule, TaskAdmission, TaskStoreError,
 };
-use kxed_task::{CronHandle, CronSchedule, CronScheduleError, CronScheduleId, TaskId, TaskService};
+use kxed_task::{CronHandle, CronScheduleError, CronScheduleId, TaskId, TaskService};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -112,7 +112,7 @@ impl Process {
 
     async fn schedule(&self, sem: Sem) -> Result<CronHandle<Probe>, CronScheduleError> {
         let expression = if sem == Sem::Five { FIVE } else { SEVEN };
-        let expression = CronSchedule::parse(expression).unwrap();
+        let expression = super::cron(expression);
         self.service
             .schedule_cron(self.probe.clone(), expression, options())
             .await

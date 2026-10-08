@@ -6,6 +6,8 @@ pub use reqwest;
 
 #[cfg(unix)]
 mod cluster;
+#[cfg(unix)]
+mod freeze;
 mod http;
 mod socket;
 mod ws;

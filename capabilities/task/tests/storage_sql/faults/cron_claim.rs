@@ -1,5 +1,5 @@
 use super::FaultStore;
-use crate::cron_upgrade::{plant_pre_conversion, replant};
+use crate::cron_upgrade::{cron, plant_pre_conversion, replant};
 use crate::service_support::{options, settings, Host, Probe};
 use crate::support::{admission, DatabaseFixture};
 use chrono::Datelike;
@@ -7,7 +7,7 @@ use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdmission, CronAdvance, CronOccurrenceQuery, CronStore, TaskAdmission, TaskStoreError,
 };
-use kxed_task::{CronHandle, CronSchedule, CronScheduleError};
+use kxed_task::{CronHandle, CronScheduleError};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,7 +23,7 @@ async fn schedule(host: &Host, expression: &str) -> Result<CronHandle<Probe>, Cr
         wait: false,
         failures: 0,
     };
-    let expression = CronSchedule::parse(expression).unwrap();
+    let expression = cron(expression);
     host.service
         .schedule_cron(probe, expression, options())
         .await

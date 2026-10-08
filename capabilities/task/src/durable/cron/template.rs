@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 pub(crate) struct Template {
     format: u8,
     pub mode: TaskMode,
+    #[serde(deserialize_with = "crate::trigger::deserialize_stored")]
     pub schedule: CronSchedule,
     pub payload: Bytes,
     retry: RetryPolicy,

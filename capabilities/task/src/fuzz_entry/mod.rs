@@ -2,6 +2,7 @@
 //! postcard 接受冗长 varint，同一个值有多种字节形式，所以不变式是「重编码后能解开且编码幂等」。
 //! 入口都返回输入是否解码成功，种子测试据此确认每个 target 有合法样本。
 
+mod cron_text;
 mod seeds;
 
 use crate::codec::{decode_bounded, decode_optional_tail, encode_bounded};
@@ -16,6 +17,7 @@ use crate::storage::TaskStoreError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+pub use cron_text::cron_and_ids;
 pub use seeds::seeds;
 
 fn idempotent<T: Serialize>(value: &T, decode: impl Fn(&[u8]) -> Option<T>) -> bool {

@@ -10,6 +10,7 @@ mod crontab;
 mod zone;
 
 pub(crate) use compiled::CompiledCron;
+use crontab::Weekdays;
 use zone::CronZone;
 
 const MAX_CRON_EXPRESSION_BYTES: usize = 1024;
@@ -62,11 +63,33 @@ pub struct CronSchedule {
     zone: Option<CronZone>,
     body: usize,
     normalized: Arc<str>,
+    schedule: Schedule,
 }
 
 impl CronSchedule {
+    /// 6 与 7 字段的星期只收 `SUN`-`SAT` 名称：数字在 crontab 里 1 是周一，在 6/7 字段 cron 里 1 是周日。
     pub fn parse(expression: impl Into<Arc<str>>) -> Result<Self, TriggerError> {
-        let source = expression.into();
+        Self::parse_with(expression.into(), Weekdays::Named)
+    }
+
+    /// 读回 `normalized()` 给出的 7 字段形式，其中数字星期按引擎编号：1 是周日，7 是周六。
+    /// serde 反序列化按 `parse` 判定，读不回这样构造的含数字星期的计划；应用自己保存时存 `normalized()`，再用本函数读回。
+    pub fn parse_normalized(expression: impl Into<Arc<str>>) -> Result<Self, TriggerError> {
+        let schedule = Self::parse_stored(expression)?;
+        match schedule.source[schedule.body..].split_whitespace().count() {
+            7 => Ok(schedule),
+            fields => Err(TriggerError::CronSyntax(format!(
+                "CronSchedule::parse_normalized reads the 7-field form returned by normalized(); got {fields} fields"
+            ))),
+        }
+    }
+
+    /// 已落库模板与跨进程 admission 携带的是规范化或字面展开形式，数字星期按引擎编号解释。
+    pub(crate) fn parse_stored(expression: impl Into<Arc<str>>) -> Result<Self, TriggerError> {
+        Self::parse_with(expression.into(), Weekdays::Engine)
+    }
+
+    fn parse_with(source: Arc<str>, weekdays: Weekdays) -> Result<Self, TriggerError> {
         if source.len() > MAX_CRON_EXPRESSION_BYTES {
             return Err(TriggerError::CronTooLong {
                 bytes: source.len(),
@@ -80,8 +103,14 @@ impl CronSchedule {
             [minute, hour, day_of_month, month, day_of_week] => {
                 crontab::normalize([minute, hour, day_of_month, month, day_of_week])?
             }
-            [_, _, _, _, _, _] => format!("{expression} *"),
-            [_, _, _, _, _, _, _] => expression.to_string(),
+            [_, _, _, _, _, day_of_week] => {
+                weekdays.check(day_of_week)?;
+                format!("{expression} *")
+            }
+            [_, _, _, _, _, day_of_week, _] => {
+                weekdays.check(day_of_week)?;
+                expression.to_string()
+            }
             _ => {
                 return Err(TriggerError::CronFields {
                     fields: fields.len(),
@@ -96,12 +125,14 @@ impl CronSchedule {
                 limit: MAX_CRON_EXPRESSION_BYTES,
             });
         }
-        Schedule::from_str(&engine).map_err(|error| TriggerError::CronSyntax(error.to_string()))?;
+        let schedule = Schedule::from_str(&engine)
+            .map_err(|error| TriggerError::CronSyntax(error.to_string()))?;
         Ok(Self {
             source,
             zone,
             body,
             normalized: Arc::from(normalized),
+            schedule,
         })
     }
 
@@ -154,7 +185,7 @@ impl CronSchedule {
 
     /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
     pub(crate) fn literal_expansion(&self) -> Result<Self, TriggerError> {
-        Self::parse(self.persisted_identity().into_owned())
+        Self::parse_stored(self.persisted_identity().into_owned())
     }
 
     /// 本计划是否是某个 5 field 表达式的字面展开，且该表达式按 crontab 换算后语义不同，二者共享持久 id。
@@ -174,12 +205,8 @@ impl CronSchedule {
     }
 
     pub(crate) fn compiled(&self) -> CompiledCron {
-        let engine = match &self.zone {
-            None => &self.normalized[..],
-            Some(zone) => &self.normalized[zone::PREFIX.len() + zone.name().len() + 1..],
-        };
         CompiledCron {
-            schedule: Schedule::from_str(engine).expect("validated Cron schedule remains valid"),
+            schedule: self.schedule.clone(),
             zone: self.zone.as_ref().map(|zone| zone.time_zone().clone()),
         }
     }
@@ -209,6 +236,8 @@ impl serde::Serialize for CronSchedule {
     }
 }
 
+/// 与 [`CronSchedule::parse`] 同一判定：经 [`CronSchedule::parse_normalized`] 构造、星期含数字的计划序列化后不能由这里读回，
+/// 要按 `normalized()` 保存、用 `parse_normalized` 读回。
 impl<'de> serde::Deserialize<'de> for CronSchedule {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -217,4 +246,13 @@ impl<'de> serde::Deserialize<'de> for CronSchedule {
         let source = <String as serde::Deserialize>::deserialize(deserializer)?;
         Self::parse(source).map_err(serde::de::Error::custom)
     }
+}
+
+/// 持久模板里的计划是本 crate 写下的字面展开或 5 field 原文，按 `parse_stored` 读回。
+pub(crate) fn deserialize_stored<'de, D>(deserializer: D) -> Result<CronSchedule, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let source = <String as serde::Deserialize>::deserialize(deserializer)?;
+    CronSchedule::parse_stored(source).map_err(serde::de::Error::custom)
 }

@@ -1,6 +1,7 @@
 //! 多进程测试：同一个应用 binary 起 N 个进程组成集群，全部监听绑定 `127.0.0.1:0`，
 //! 实际端口从每个进程就绪后写出的 `server.addr_file` 读回，不预先挑选空闲端口。
 
+use super::freeze;
 use crate::AddrFile;
 use std::fs::OpenOptions;
 use std::io;
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 const READY_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL: Duration = Duration::from_millis(50);
 const EXPECTED_NODES: &str = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
+const TASKS_URL: &str = "KXED__TASKS__STORAGE__URL";
 
 pub struct TestClusterBuilder {
     binary: PathBuf,
@@ -98,13 +100,16 @@ impl TestCluster {
         Ok(())
     }
 
-    /// SIGSTOP：进程保留连接但不再响应，用来模拟卡死而不是崩溃。
+    /// SIGSTOP：进程保留连接但不再响应，用来模拟卡死而不是崩溃。Task 存储是 SQLite 文件时，Linux 上避开节点持写锁的瞬间再冻结；
+    /// 其他系统没有 `/proc/locks`，直接冻结，持锁节点会让其余节点的 Task 写入挂到 `resume`，边界见 `capabilities/task/STORAGE.md`。
+    /// 每次冻结前最多放行 200 次（每次 20ms），始终持锁时返回 `TimedOut`；Linux 上库文件不存在时返回 `NotFound`，两种情况节点都保持运行。
     pub fn stop(&self, index: usize) -> io::Result<()> {
-        self.signal(index, libc::SIGSTOP)
+        let database = freeze::sqlite_file(&self.tasks_url(), &self.node_directory(index));
+        freeze::stop_outside_write_lock(self.pid(index)?, database.as_deref())
     }
 
     pub fn resume(&self, index: usize) -> io::Result<()> {
-        self.signal(index, libc::SIGCONT)
+        freeze::send(self.pid(index)?, libc::SIGCONT)
     }
 
     /// 杀掉（若仍在运行）后重新启动，seeds 取其余在运行节点的 gossip 地址。
@@ -144,20 +149,21 @@ impl TestCluster {
         ))
     }
 
-    #[allow(unsafe_code)]
-    fn signal(&self, index: usize, signal: libc::c_int) -> io::Result<()> {
+    fn pid(&self, index: usize) -> io::Result<libc::pid_t> {
         let node = self
             .nodes
             .get(index)
             .and_then(Option::as_ref)
             .ok_or_else(|| not_running(index))?;
-        let pid = libc::pid_t::try_from(node.child.id()).map_err(io::Error::other)?;
-        // SAFETY: kill(2) 只读取参数，pid 来自本进程持有、尚未 wait 的子进程。
-        if unsafe { libc::kill(pid, signal) } == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
+        libc::pid_t::try_from(node.child.id()).map_err(io::Error::other)
+    }
+
+    fn tasks_url(&self) -> String {
+        if let Some((_, url)) = self.env.iter().rev().find(|(key, _)| key == TASKS_URL) {
+            return url.clone();
         }
+        let database = self.directory.path().join("tasks.sqlite");
+        format!("sqlite://{}?mode=rwc", database.display())
     }
 
     fn node_directory(&self, index: usize) -> PathBuf {
@@ -220,10 +226,6 @@ impl TestCluster {
 
     fn default_env(&self, seeds: String) -> Vec<(&'static str, String)> {
         let any = "127.0.0.1:0".to_owned();
-        let tasks = format!(
-            "sqlite://{}?mode=rwc",
-            self.directory.path().join("tasks.sqlite").display()
-        );
         vec![
             ("KXED__SERVER__HTTP__BIND", any.clone()),
             ("KXED__SERVER__TCP__BIND", any.clone()),
@@ -231,7 +233,7 @@ impl TestCluster {
             ("KXED__FABRIC__CLUSTER__BIND", any.clone()),
             ("KXED__FABRIC__GOSSIP__BIND", any),
             ("KXED__FABRIC__SEEDS", seeds),
-            ("KXED__TASKS__STORAGE__URL", tasks),
+            (TASKS_URL, self.tasks_url()),
         ]
     }
 }

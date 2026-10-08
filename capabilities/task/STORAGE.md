@@ -246,7 +246,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
-`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。带 `CRON_TZ=` 时区前缀的计划保存原文（format 5），id 由时区规范名加字面展开派生，不支持时区的版本读到时按损坏拒绝。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标；已有记录的模板字节不同，但触发集合、载荷与选项相同时同样返回已有代次，因此按字面判定换算的版本对 `*/2`、`1-7` 这类等价星期写法写下的 format 3 原文或 format 4 标记可继续使用。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
+`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。数字 day-of-week 的 7 field 计划只经 `CronSchedule::parse_normalized` 或旧版本节点的 admission 进入，`CronSchedule::parse` 拒绝这种写法；模板读取一律按引擎编号解释 6、7 field 的数字星期。带 `CRON_TZ=` 时区前缀的计划保存原文（format 5），id 由时区规范名加字面展开派生，不支持时区的版本读到时按损坏拒绝。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标；已有记录的模板字节不同，但触发集合、载荷与选项相同时同样返回已有代次，因此按字面判定换算的版本对 `*/2`、`1-7` 这类等价星期写法写下的 format 3 原文或 format 4 标记可继续使用。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续；唯一例外是 5 field 调用认领 format 2 旧记录时改用 crontab 语义重新起算，见 SPEC 7.5。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
@@ -413,7 +413,7 @@ sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请�
 
 PostgreSQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。不带期限的读写在连接池上等连接超时时按池的状态分类：池已满且没有空闲连接时语句没有发出，返回确定未写入的 `Overloaded`；池未满时的超时来自新建连接失败，返回 `Unavailable`。`connect` 自建池上 BEGIN 的本地期限到期按同一判据分类。后台的领取、续租、检查点、结算、清理与 Cron 扫描把两者一样按 `storage_retry_backoff` 退避。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 与 MySQL 的接纳走 group commit，不经接纳许可，队列份额见[接纳与幂等](#接纳与幂等)。
 
-租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
+租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。`kxed::testing::TestCluster::stop` 因此在 Linux 上读 `/proc/locks`，避开节点持有共享 SQLite 写锁的瞬间再冻结；其他系统直接冻结，冻结落在写锁窗口时其余节点的 Task 写入挂到 `resume`。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 审计列
 

@@ -60,7 +60,7 @@ impl TaskService {
                 return Ok(CronInsert::Present(existing));
             }
         }
-        let compiled = CronSchedule::parse(input.expression.clone())
+        let compiled = CronSchedule::parse_normalized(input.expression.clone())
             .map_err(CronScheduleError::InvalidSchedule)?
             .compiled();
         let (next_system, next_due) = initial_occurrence(&compiled).ok_or(
@@ -203,7 +203,7 @@ impl TaskService {
         {
             return None;
         }
-        let schedule = CronSchedule::parse(request.expression.as_str()).ok()?;
+        let schedule = CronSchedule::parse_normalized(request.expression.as_str()).ok()?;
         if schedule.normalized() != request.expression {
             return None;
         }

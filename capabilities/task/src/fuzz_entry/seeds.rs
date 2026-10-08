@@ -122,7 +122,20 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     );
     let mut zoned_seed = vec![1];
     zoned_seed.extend_from_slice(&zoned.encode().expect("seed template"));
-    vec![
+    let cron_texts = [
+        "*/5 * * * *",
+        "0 9 * * MON-FRI",
+        "0/30 * * * * *",
+        "0 0 12 1 JAN-JUN * 2030",
+        "CRON_TZ=Asia/Shanghai 0 9 * * 1-5",
+        "0123456789abcdef0123456789ABCDEF",
+        "0123456789abcdef0123456789abcdef:1700000000000:0",
+    ];
+    let mut seeds: Vec<(&'static str, Vec<u8>)> = cron_texts
+        .iter()
+        .map(|text| ("task_cron_and_ids", text.as_bytes().to_vec()))
+        .collect();
+    seeds.extend([
         ("task_remote_request", wire(None)),
         ("task_remote_request", wire(Some(lease))),
         ("task_control_wire", encoded(0, &control)),
@@ -142,5 +155,6 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_stored_record", envelope_seed),
         ("task_stored_record", template_seed),
         ("task_stored_record", zoned_seed),
-    ]
+    ]);
+    seeds
 }

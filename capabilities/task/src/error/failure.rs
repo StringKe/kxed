@@ -90,9 +90,46 @@ impl<E: Into<AppErr>> From<TaskFailure<E>> for AppErr {
                     FailureClass::Indeterminate => "task outcome is unknown",
                     FailureClass::Settled => "task failed",
                 };
-                AppErr::new(status, message).with_code(code)
+                let outcome = Outcome {
+                    code,
+                    class: other.failure_class(),
+                    executed: other.handler_ran(),
+                };
+                AppErr::new(status, message)
+                    .with_code(code)
+                    .with_failure(&outcome)
             }
         }
+    }
+}
+
+/// 不含业务错误的框架结局：`E` 不一定实现 `Error`，单独把分类交给 `AppErr::with_failure`。
+#[derive(Debug)]
+struct Outcome {
+    code: &'static str,
+    class: FailureClass,
+    executed: bool,
+}
+
+impl std::fmt::Display for Outcome {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.code)
+    }
+}
+
+impl std::error::Error for Outcome {}
+
+impl CallFailure for Outcome {
+    fn code(&self) -> &'static str {
+        self.code
+    }
+
+    fn class(&self) -> FailureClass {
+        self.class
+    }
+
+    fn may_have_executed(&self) -> bool {
+        self.executed
     }
 }
 
@@ -113,7 +150,11 @@ mod tests {
         assert_eq!(AppErr::from(unknown).status(), StatusCode::GATEWAY_TIMEOUT);
         let panicked: TaskFailure<AppErr> = TaskFailure::Panic;
         assert!(panicked.may_have_executed() && !panicked.is_retryable());
-        assert_eq!(AppErr::from(panicked).code(), Some("task_panicked"));
+        let app = AppErr::from(panicked);
+        assert_eq!(app.code(), Some("task_panicked"));
+        assert!(app.may_have_executed() && CallFailure::class(&app) == FailureClass::Settled);
+        let no_executor: TaskFailure<AppErr> = TaskFailure::NoExecutor;
+        assert!(!AppErr::from(no_executor).may_have_executed());
     }
 
     #[test]

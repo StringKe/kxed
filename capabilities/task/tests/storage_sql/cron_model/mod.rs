@@ -18,6 +18,15 @@ use tokio::sync::mpsc;
 
 type Trace = Vec<(Vec<usize>, usize)>;
 
+/// 7 field 写法是引擎编号的规范化形式，代表旧版本或旧节点交来的计划；调用方手写的 7 field 数字星期由 `parse` 拒绝。
+pub(crate) fn cron(expression: &str) -> CronSchedule {
+    match expression.split_whitespace().count() {
+        7 => CronSchedule::parse_normalized(expression),
+        _ => CronSchedule::parse(expression),
+    }
+    .unwrap()
+}
+
 /// 认领、取消、重建与推进两两交错；调度方以扫描读到的代次和游标推进，与调度器的存储调用相同。
 pub(crate) async fn check_legacy_claims(store: Arc<dyn TaskStore>) {
     use Call::{Advance, CancelLegacy, Read, Schedule};
@@ -93,7 +102,7 @@ impl Explorer {
             failures: 1_000 + self.plans,
         };
         let origin = self.inner.clock_unix_millis().await.unwrap();
-        let expression = CronSchedule::parse(SEVEN).unwrap();
+        let expression = CronSchedule::parse_normalized(SEVEN).unwrap();
         let current = self.hosts[0]
             .service
             .schedule_cron(probe.clone(), expression, options())

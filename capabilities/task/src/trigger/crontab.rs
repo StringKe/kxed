@@ -3,6 +3,28 @@ use std::collections::BTreeSet;
 
 const SUNDAY_ALIAS: u32 = 7;
 
+/// 6、7 字段星期的数字编号：调用方写的表达式只收名称，本 crate 写下的规范化与持久形式按引擎编号读回。
+#[derive(Clone, Copy)]
+pub(super) enum Weekdays {
+    Named,
+    Engine,
+}
+
+impl Weekdays {
+    pub(super) fn check(self, day_of_week: &str) -> Result<(), TriggerError> {
+        let numeric = day_of_week.split(',').any(|item| {
+            let base = item.split('/').next().unwrap_or(item);
+            base.bytes().any(|byte| byte.is_ascii_digit())
+        });
+        match self {
+            Self::Named if numeric => Err(TriggerError::CronSyntax(format!(
+                "6- and 7-field Cron day-of-week `{day_of_week}` must use names SUN-SAT: crontab reads 1 as Monday while 6- and 7-field cron reads 1 as Sunday; write names such as `MON-FRI`, use the 5-field form where 1 is Monday, or `CronSchedule::parse_normalized` for strings returned by `normalized()`"
+            ))),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// 5 字段按标准 crontab 解释：星期 0-7 且 0 与 7 为周日；cron crate 用 1-7 且 1 为周日，
 /// 因此数字星期换算后再交给引擎。crontab 在日与周同时受限时取 OR，引擎取 AND，这种组合直接拒绝。
 pub(super) fn normalize(fields: [&str; 5]) -> Result<String, TriggerError> {
@@ -148,6 +170,84 @@ mod tests {
             );
         }
         assert_eq!(weekdays("0 0 */2 * 1", 1).len(), 1);
+    }
+
+    #[test]
+    fn six_and_seven_field_numeric_weekdays_are_rejected() {
+        for expression in [
+            "0 0 9 * * 1-5",
+            "0 0 9 * * 1-5 *",
+            "0 0 9 * * MON,2 *",
+            "0 0 9 * * 1/2",
+            "CRON_TZ=Asia/Shanghai 0 0 9 * * 1",
+        ] {
+            assert!(
+                matches!(
+                    CronSchedule::parse(expression),
+                    Err(TriggerError::CronSyntax(_))
+                ),
+                "{expression}"
+            );
+        }
+        for expression in ["0 0 9 * * */2", "0 0 9 * * ? *", "0 0 9 1 * *"] {
+            CronSchedule::parse(expression).unwrap();
+        }
+    }
+
+    #[test]
+    fn weekday_names_and_crontab_numbers_fire_monday_through_friday_in_every_form() {
+        let monday_to_friday = [
+            Weekday::Mon,
+            Weekday::Tue,
+            Weekday::Wed,
+            Weekday::Thu,
+            Weekday::Fri,
+            Weekday::Mon,
+        ];
+        for expression in [
+            "0 9 * * 1-5",
+            "0 9 * * MON-FRI",
+            "0 0 9 * * MON-FRI",
+            "0 0 9 * * MON-FRI *",
+        ] {
+            assert_eq!(weekdays(expression, 6), monday_to_friday, "{expression}");
+        }
+    }
+
+    #[test]
+    fn normalized_forms_parse_back_with_engine_numbering() {
+        let crontab = CronSchedule::parse("0 9 * * 1-5").unwrap();
+        assert!(matches!(
+            CronSchedule::parse(crontab.normalized()),
+            Err(TriggerError::CronSyntax(_))
+        ));
+        let reloaded = CronSchedule::parse_normalized(crontab.normalized()).unwrap();
+        assert!(reloaded.same_occurrences(&crontab));
+        assert_eq!(reloaded.normalized(), crontab.normalized());
+        assert!(matches!(
+            CronSchedule::parse_normalized("0 9 * * 1-5"),
+            Err(TriggerError::CronSyntax(_))
+        ));
+        let engine = CronSchedule::parse_normalized("0 0 9 * * 1-5 *").unwrap();
+        let start = Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap();
+        let fired = engine
+            .compiled()
+            .after(&start)
+            .take(5)
+            .map(|fire| fire.weekday())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            fired,
+            [
+                Weekday::Sun,
+                Weekday::Mon,
+                Weekday::Tue,
+                Weekday::Wed,
+                Weekday::Thu
+            ]
+        );
+        let stored = CronSchedule::parse_stored("0 0 9 * * 1-5 *").unwrap();
+        assert!(stored.same_occurrences(&engine));
     }
 
     #[test]

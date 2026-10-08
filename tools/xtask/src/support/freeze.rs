@@ -12,6 +12,11 @@ const ATTEMPTS: u32 = 200;
 
 /// 冻结 `pid`，直到它不持有 `database` 及其 `-wal`、`-shm` 上的写锁。只有 Linux 有 `/proc/locks`，其他系统直接冻结。
 pub fn stop_outside_write_lock(pid: u32, database: &Path) -> Result<()> {
+    let inodes = if cfg!(target_os = "linux") {
+        watched_inodes(database)?
+    } else {
+        BTreeSet::new()
+    };
     for retried in 0..ATTEMPTS {
         send(pid, libc::SIGSTOP, "SIGSTOP")?;
         if !cfg!(target_os = "linux") {
@@ -19,7 +24,7 @@ pub fn stop_outside_write_lock(pid: u32, database: &Path) -> Result<()> {
         }
         wait_stopped(pid)?;
         let locks = std::fs::read_to_string("/proc/locks").context("could not read /proc/locks")?;
-        if !holds_write_lock(&locks, pid, &inodes(database)) {
+        if !holds_write_lock(&locks, pid, &inodes) {
             if retried > 0 {
                 println!(
                     "sigstop pid={pid} retried {retried} times until it held no write lock on {}",
@@ -37,15 +42,23 @@ pub fn stop_outside_write_lock(pid: u32, database: &Path) -> Result<()> {
     )
 }
 
-fn inodes(database: &Path) -> BTreeSet<u64> {
-    ["", "-wal", "-shm"]
+/// 一个库文件都查不到时无从判断写锁，报错而不是盲目冻结。
+fn watched_inodes(database: &Path) -> Result<BTreeSet<u64>> {
+    let inodes: BTreeSet<u64> = ["", "-wal", "-shm"]
         .iter()
         .filter_map(|suffix| {
             let mut path = database.as_os_str().to_owned();
             path.push(suffix);
             std::fs::metadata(path).ok().map(|metadata| metadata.ino())
         })
-        .collect()
+        .collect();
+    if inodes.is_empty() {
+        bail!(
+            "cannot inspect write locks: {} and its -wal, -shm files do not exist",
+            database.display()
+        );
+    }
+    Ok(inodes)
 }
 
 /// `/proc/locks` 每行形如 `8: POSIX  ADVISORY  WRITE 3326619 00:81:196048790 120 120`；`->` 行是排队等锁的请求，不算持有。

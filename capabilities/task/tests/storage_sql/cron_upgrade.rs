@@ -4,7 +4,7 @@ use super::support::DatabaseFixture;
 use chrono::{Datelike, Timelike};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{CronAdmission, CronStore, StoredCronSchedule, TaskStoreError};
-use kxed_task::{CronCancelOutcome, CronHandle, CronSchedule, CronScheduleError, CronScheduleId};
+use kxed_task::{CronCancelOutcome, CronHandle, CronScheduleError, CronScheduleId};
 use std::sync::Arc;
 
 async fn host(fixture: &DatabaseFixture) -> Host {
@@ -13,12 +13,14 @@ async fn host(fixture: &DatabaseFixture) -> Host {
     Host::with_settings(Arc::new(fixture.store.clone()), 1, disabled).await
 }
 
+pub(crate) use crate::cron_model::cron;
+
 async fn schedule(host: &Host, expression: &str) -> Result<CronHandle<Probe>, CronScheduleError> {
     let probe = Probe {
         wait: false,
         failures: 0,
     };
-    let expression = CronSchedule::parse(expression).unwrap();
+    let expression = cron(expression);
     host.service
         .schedule_cron(probe, expression, options())
         .await

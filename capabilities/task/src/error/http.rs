@@ -22,7 +22,9 @@ pub(super) fn respond(
     if error.code() == INTERNAL {
         return internal(error);
     }
-    AppErr::new(call_failure_status(error, permanent), message).with_code(error.code())
+    AppErr::new(call_failure_status(error, permanent), message)
+        .with_code(error.code())
+        .with_failure(error)
 }
 
 /// 内部错误的原文可能带存储细节，只写日志；响应体固定为 `internal error`。
