@@ -1,12 +1,10 @@
 #![cfg(unix)]
 //! `TestCluster` 用正式 binary 起多进程集群：成员互见、SIGSTOP 冻结与恢复、kill 后原位重启。
 
-use kxed::testing::TestCluster;
+use kxed::testing::{TestCluster, EVENT_LIMIT};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-const MEMBERSHIP: Duration = Duration::from_secs(30);
 
 async fn healthz(addr: SocketAddr) -> std::io::Result<String> {
     let mut stream = tokio::net::TcpStream::connect(addr).await?;
@@ -25,11 +23,11 @@ async fn nodes_form_a_cluster_freeze_resume_and_restart_in_place() {
         .await
         .expect("start cluster");
     cluster
-        .wait_live_nodes(0, 2, MEMBERSHIP)
+        .wait_live_nodes(0, 2, EVENT_LIMIT)
         .await
         .expect("node 0 sees both members");
     cluster
-        .wait_live_nodes(1, 2, MEMBERSHIP)
+        .wait_live_nodes(1, 2, EVENT_LIMIT)
         .await
         .expect("node 1 sees both members");
 

@@ -1,11 +1,18 @@
 use super::{admission, claim, Store};
+use crate::service_support::{until_async, STORAGE_SETTLE};
 use kxed_task::storage::{Inspection, TaskAdmission};
 use kxed_task::{TaskId, TaskStatus};
 use std::time::Duration;
 
-const RETENTION: Duration = Duration::from_millis(50);
+/// 保留期按存储时钟到期，取最短值后轮询可观测结果。
+const RETENTION: Duration = Duration::from_millis(1);
+/// 跨越边界的用例在保留期内就开始并发读，保留期留出跨越前的读窗口。
+const CROSSING: Duration = Duration::from_millis(50);
 const GRACE: Duration = Duration::from_secs(60);
-const SETTLE: Duration = Duration::from_secs(30);
+
+async fn until_expired(reader: &Store, id: TaskId) {
+    until_async(async || !matches!(reader.inspect(id).await.unwrap(), Inspection::Found(_))).await;
+}
 
 /// 过了保留期的终态记录读成 `Expired`，宽限期内的回收不删除它；宽限期为零的回收删除后才读成 `Absent`。
 pub async fn an_expired_record_stays_distinguishable_from_absent_until_the_grace_ends(
@@ -18,7 +25,7 @@ pub async fn an_expired_record_stays_distinguishable_from_absent_until_the_grace
     let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), RETENTION);
     assert!(finish.await.unwrap());
     let settled = store.clock_unix_millis().await.unwrap();
-    tokio::time::sleep(RETENTION * 4).await;
+    until_expired(&other, task.id).await;
     let expired = |inspection| match inspection {
         Inspection::Expired {
             expired_at_unix_millis,
@@ -49,7 +56,7 @@ pub async fn a_record_crossing_its_retention_never_reads_as_absent(store: Store,
     let task = admission();
     store.admit(task.clone()).await.unwrap();
     let lease = store.claim(claim(1)).await.unwrap()[0].lease.unwrap();
-    let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), RETENTION);
+    let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), CROSSING);
     assert!(finish.await.unwrap());
     let id = task.id;
     let readers = [store, other].into_iter().cycle().take(8).map(|reader| async move {
@@ -62,7 +69,7 @@ pub async fn a_record_crossing_its_retention_never_reads_as_absent(store: Store,
             }
         }
     });
-    tokio::time::timeout(SETTLE, futures_util::future::join_all(readers))
+    tokio::time::timeout(STORAGE_SETTLE, futures_util::future::join_all(readers))
         .await
         .expect("the record never reads as expired");
 }
@@ -78,7 +85,7 @@ pub async fn a_reused_idempotency_key_keeps_the_expired_record_until_the_grace_e
     let lease = store.claim(claim(1)).await.unwrap()[0].lease.unwrap();
     let finish = store.finish(lease, TaskStatus::Succeeded, "done".into(), RETENTION);
     assert!(finish.await.unwrap());
-    tokio::time::sleep(RETENTION * 4).await;
+    until_expired(&other, task.id).await;
     let keyed = || TaskAdmission {
         idempotency: task.idempotency,
         ..admission()

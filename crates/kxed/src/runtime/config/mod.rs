@@ -9,7 +9,7 @@ mod static_files;
 mod tasks;
 
 pub(crate) use dispatch::DispatchSection;
-pub(crate) use limits::{TransportLimits, MAX_HTTP_TIMEOUT_LIMIT};
+pub(crate) use limits::{TransportLimits, HTTP_BODY_BUDGET_UNIT, MAX_HTTP_TIMEOUT_LIMIT};
 pub use limits::{
     MAX_CONNECTION_LIMIT, MAX_HTTP_BODY_LIMIT, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_UDP_BINDING_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT,

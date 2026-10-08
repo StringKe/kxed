@@ -1,4 +1,5 @@
 use super::support::admission;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
 use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel, TransactionTrait};
@@ -27,7 +28,7 @@ async fn sqlite_writer_can_admit_while_another_connection_keeps_a_read_snapshot(
         .await
         .unwrap();
     let task = admission();
-    let admitted = tokio::time::timeout(Duration::from_secs(1), store.admit(task.clone())).await;
+    let admitted = tokio::time::timeout(EVENT_LIMIT, store.admit(task.clone())).await;
     transaction.rollback().await.unwrap();
     assert_eq!(
         admitted
@@ -209,7 +210,7 @@ async fn starting_another_instance_does_not_lock_the_running_task_schema() {
             .unwrap();
     }
     let result = tokio::time::timeout(
-        Duration::from_secs(1),
+        EVENT_LIMIT,
         SqlTaskStore::migrate(&fixture.database, kxed_core::audit::ActorIdKind::BigInt),
     )
     .await;

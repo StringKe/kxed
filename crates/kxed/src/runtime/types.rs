@@ -277,6 +277,8 @@ pub(crate) struct Runtime {
     pub(super) http_scrape_slots: Arc<tokio::sync::Semaphore>,
     pub(super) http_operations_admission_rejects: HttpRequestAdmissionRejects,
     pub(crate) process_outbound_bytes: Arc<tokio::sync::Semaphore>,
+    /// 在途请求体字节预算，单位 `HTTP_BODY_BUDGET_UNIT`。
+    pub(crate) http_body_bytes: Arc<tokio::sync::Semaphore>,
     pub(crate) topics: TopicFanout,
     pub(crate) events: Arc<EventService>,
     pub(crate) http_connections: tokio_util::task::TaskTracker,

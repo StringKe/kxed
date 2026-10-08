@@ -207,7 +207,7 @@ pub fn single_slot() -> TaskSettings {
 pub async fn result<T: TaskSpec>(
     handle: &kxed_task::TaskHandle<T>,
 ) -> Arc<TaskOutcome<T::Output, T::Error>> {
-    match tokio::time::timeout(std::time::Duration::from_secs(10), settled(handle)).await {
+    match tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(handle)).await {
         Ok(Ok(result)) => result,
         Ok(Err(error)) => panic!(
             "result read failed: {error}, status: {:?}",

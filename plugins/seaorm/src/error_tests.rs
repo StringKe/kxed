@@ -58,6 +58,19 @@ fn missing_records_are_404_and_other_errors_hide_their_text() {
     assert!(!response.to_string().contains("secret"));
 }
 
+/// 直接返回 `DbError` 与先 `?` 成 `AppErr` 的持久重试结论相同：未归类的库错误按退避重试。
+#[test]
+fn unclassified_errors_keep_the_retry_class_through_app_err() {
+    use kxed_core::FailureClass;
+    let (wrapped, response) = respond(DbErr::Custom("broken".into()));
+    assert_eq!(wrapped.class(), FailureClass::Settled);
+    assert_eq!(wrapped.retry_class(), FailureClass::Indeterminate);
+    assert_eq!(response.retry_class(), FailureClass::Indeterminate);
+    let (wrapped, response) = respond(DbErr::RecordNotFound("notes".into()));
+    assert_eq!(wrapped.retry_class(), FailureClass::Settled);
+    assert_eq!(response.retry_class(), FailureClass::Settled);
+}
+
 /// 真实 SQLite 的唯一约束与外键冲突经 `DbErr::sql_err` 识别为 409。
 #[tokio::test]
 async fn real_constraint_violations_are_409() {

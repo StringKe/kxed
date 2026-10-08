@@ -1,6 +1,7 @@
-use super::deadline::{BodyFault, BodyFaultCell};
+use super::deadline::{BodyFault, BodyFaultCell, BODY_BUDGET_EXHAUSTED};
 use super::grpc_stream::{cancelled_response, resource_exhausted_response, GrpcStream};
 use super::handler_deadline::HandlerDeadline;
+use super::long_response::EventStreamGate;
 use crate::context::{HttpRequestBody, HttpRequestGuard};
 use crate::AppErr;
 use axum::http::StatusCode;
@@ -21,6 +22,7 @@ pub(super) enum AdmittedResponse<F> {
         body_fault: Option<Arc<BodyFaultCell>>,
         deadline: HandlerDeadline,
         grpc: Option<GrpcStream>,
+        event_stream: Option<EventStreamGate>,
     },
 }
 
@@ -37,7 +39,7 @@ where
     type Output = Result<Response, Infallible>;
 
     fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
-        let (future, guard, body_fault, deadline, grpc) = match self.get_mut() {
+        let (future, guard, body_fault, deadline, grpc, event_stream) = match self.get_mut() {
             Self::Finished(response) => {
                 return Poll::Ready(Ok(response
                     .take()
@@ -49,7 +51,8 @@ where
                 body_fault,
                 deadline,
                 grpc,
-            } => (future, guard, body_fault, deadline, grpc),
+                event_stream,
+            } => (future, guard, body_fault, deadline, grpc, event_stream),
         };
         let active = guard
             .as_ref()
@@ -86,7 +89,7 @@ where
         let response = match (response, body_fault.as_ref().and_then(|fault| fault.get())) {
             (Some(response), None) => Some(match grpc.take() {
                 Some(grpc) => grpc.wrap(response),
-                None => response,
+                None => admit_event_stream(active, event_stream.take(), response),
             }),
             (Some(response), Some(fault)) => Some(body_faulted(active, response, fault)),
             (None, _) => None,
@@ -98,6 +101,24 @@ where
             Some(response) => attach_request_guard_at(response, guard, ended.into_std()),
             None => handler_panicked(guard),
         }))
+    }
+}
+
+fn admit_event_stream(
+    guard: &HttpRequestGuard,
+    gate: Option<EventStreamGate>,
+    response: Response,
+) -> Response {
+    let Some(gate) = gate else {
+        return response;
+    };
+    match gate.admit(response) {
+        Ok(response) => response,
+        Err(refused) => {
+            let (refused, rejection) = *refused;
+            guard.drop_in_handler_scope(refused, "request");
+            rejection
+        }
     }
 }
 
@@ -125,7 +146,7 @@ fn handler_timed_out<F>(
     attach_request_guard(deadline.timeout_response(), guard)
 }
 
-/// 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时与超限统一改回 408、413 并关闭连接，残留请求体不再读取。
+/// 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时、超限与预算耗尽统一改回 408、413、503 并关闭连接，残留请求体不再读取。
 /// handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
 #[cold]
 #[inline(never)]
@@ -178,6 +199,11 @@ fn body_fault_response(fault: BodyFault) -> Response {
         )
             .into_response(),
         BodyFault::MessageTooLarge => return resource_exhausted_response(),
+        BodyFault::BudgetExhausted => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, BODY_BUDGET_EXHAUSTED)
+                .with_code("request_body_budget_exhausted")
+                .into_response()
+        }
     };
     response.headers_mut().insert(
         axum::http::header::CONNECTION,

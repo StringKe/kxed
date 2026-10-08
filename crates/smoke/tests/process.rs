@@ -1,12 +1,12 @@
 #![cfg(unix)]
 
+use kxed::testing::EVENT_LIMIT;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-const STARTUP: Duration = Duration::from_secs(30);
 const SHUTDOWN: Duration = Duration::from_secs(20);
 /// 远小于 plugin 默认 12 秒的停机 deadline：只有第二个信号的强制出口能在这之内退出。
 const FORCED_EXIT: Duration = Duration::from_secs(5);
@@ -126,7 +126,7 @@ fn terminate(child: &Child) {
 }
 
 fn wait_for_log(process: &mut SmokeProcess, marker: &str) {
-    let deadline = Instant::now() + STARTUP;
+    let deadline = Instant::now() + EVENT_LIMIT;
     loop {
         if std::fs::read_to_string(&process.log).is_ok_and(|output| output.contains(marker)) {
             return;
@@ -136,7 +136,7 @@ fn wait_for_log(process: &mut SmokeProcess, marker: &str) {
         }
         assert!(
             Instant::now() < deadline,
-            "kxed-smoke did not log {marker:?} within {STARTUP:?}"
+            "kxed-smoke did not log {marker:?} within {EVENT_LIMIT:?}"
         );
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -217,7 +217,7 @@ fn start_ready(workdir: &Path, stall: Option<&str>) -> (SmokeProcess, SocketAddr
         SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         stall,
     );
-    let deadline = Instant::now() + STARTUP;
+    let deadline = Instant::now() + EVENT_LIMIT;
     let addrs = loop {
         if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
             panic!("kxed-smoke exited before readiness with {status}");
@@ -227,7 +227,7 @@ fn start_ready(workdir: &Path, stall: Option<&str>) -> (SmokeProcess, SocketAddr
         }
         assert!(
             Instant::now() < deadline,
-            "kxed-smoke wrote no address file within {STARTUP:?}"
+            "kxed-smoke wrote no address file within {EVENT_LIMIT:?}"
         );
         std::thread::sleep(Duration::from_millis(50));
     };

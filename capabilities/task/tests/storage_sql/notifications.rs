@@ -1,8 +1,8 @@
 use super::routing::ReceiverOnly;
-use super::service_support::{options, settings, settled, until, Probe, ProbeState};
+use super::service_support::{options, settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness};
 use kxed_task::{
     InstanceTrigger, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
     TaskControlFuture, TaskControlOp, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService,
@@ -38,6 +38,11 @@ impl TaskControlAdapter for Link {
     ) -> TaskControlFuture {
         LocalTaskControlAdapter.send_to(target, op, wire, deadline)
     }
+}
+
+/// 提示唤醒的工作在一个控制期限内完成，存储轮询要等满 `poll`；上界取两者的几何中点。
+fn woken(poll: Duration) -> Duration {
+    geometric_midpoint(settings().control_deadline(), poll)
 }
 
 fn host_settings(poll: Duration) -> TaskSettings {
@@ -109,7 +114,7 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
         .unwrap();
     let state = destination.require_state::<ProbeState>().unwrap();
     tokio::time::timeout(
-        Duration::from_secs(1),
+        woken(poll),
         until(|| !state.attempts.lock().unwrap().is_empty()),
     )
     .await
@@ -118,7 +123,7 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!waiting.is_finished());
     state.gate.add_permits(1);
-    let result = tokio::time::timeout(Duration::from_secs(1), waiting)
+    let result = tokio::time::timeout(woken(poll), waiting)
         .await
         .unwrap()
         .unwrap()
@@ -178,7 +183,7 @@ async fn full_claims_relay_the_admission_hint_to_the_next_process() {
         .map(|host| host.require_state::<ProbeState>().unwrap())
         .collect();
     tokio::time::timeout(
-        Duration::from_secs(1),
+        woken(poll),
         until(|| !states[2].attempts.lock().unwrap().is_empty()),
     )
     .await
@@ -224,7 +229,7 @@ async fn dropped_storage_notifications_fall_back_to_shared_state_polling() {
         )
         .await
         .unwrap();
-    let result = tokio::time::timeout(Duration::from_secs(2), settled(&task))
+    let result = tokio::time::timeout(EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

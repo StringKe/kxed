@@ -1,8 +1,9 @@
 use super::super::super::http_connections::HttpTimeouts;
 use super::super::limits::{
-    DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT, MAX_HTTP_TIMEOUT_LIMIT,
+    DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES, DEFAULT_HTTP_MAX_BODY_BYTES, DEFAULT_HTTP_MAX_IN_FLIGHT,
+    MAX_HTTP_IN_FLIGHT_BODY_LIMIT, MAX_HTTP_TIMEOUT_LIMIT,
 };
-use super::{config_error, ConfigError, ConfigSection, ServerSection};
+use super::{bounded_count, config_error, ConfigError, ConfigSection, ServerSection};
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
@@ -10,6 +11,7 @@ pub(super) struct HttpListenerSection {
     pub(super) bind: String,
     pub(super) max_in_flight: usize,
     pub(super) max_body_bytes: usize,
+    max_in_flight_body_bytes: Option<usize>,
     #[serde(with = "humantime_serde")]
     body_idle_timeout: Duration,
     #[serde(with = "humantime_serde")]
@@ -29,6 +31,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "bind": "127.0.0.1:8080",
         "max_in_flight": DEFAULT_HTTP_MAX_IN_FLIGHT,
         "max_body_bytes": DEFAULT_HTTP_MAX_BODY_BYTES,
+        "max_in_flight_body_bytes": null,
         "body_idle_timeout": "30s",
         "body_timeout": "5m",
         "write_idle_timeout": "60s",
@@ -41,6 +44,30 @@ pub(super) fn defaults() -> serde_json::Value {
 }
 
 impl HttpListenerSection {
+    /// 小于单个请求的上限时满额请求永远拿不到预算，按配置错误 fail-closed。
+    pub(super) fn in_flight_body_bytes(
+        &self,
+        max_body_bytes: usize,
+        grpc_max_message_bytes: usize,
+    ) -> Result<usize, ConfigError> {
+        let single = max_body_bytes.max(grpc_max_message_bytes);
+        let Some(configured) = self.max_in_flight_body_bytes else {
+            return Ok(DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES.max(single));
+        };
+        let budget = bounded_count(
+            "http.max_in_flight_body_bytes",
+            configured,
+            MAX_HTTP_IN_FLIGHT_BODY_LIMIT,
+        )?;
+        if budget < single {
+            return Err(config_error(
+                ServerSection::NAMESPACE,
+                "http.max_in_flight_body_bytes must not be below http.max_body_bytes or http.grpc.max_message_bytes",
+            ));
+        }
+        Ok(budget)
+    }
+
     pub(super) fn timeouts(&self) -> Result<HttpTimeouts, ConfigError> {
         for (name, timeout) in [
             ("body_idle_timeout", self.body_idle_timeout),

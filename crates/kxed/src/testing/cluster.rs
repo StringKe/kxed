@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const READY_TIMEOUT: Duration = Duration::from_secs(60);
+const READY_TIMEOUT: Duration = kxed_core::testing::EVENT_LIMIT;
 const POLL: Duration = Duration::from_millis(50);
 const EXPECTED_NODES: &str = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";
 const TASKS_URL: &str = "KXED__TASKS__STORAGE__URL";

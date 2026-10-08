@@ -16,17 +16,29 @@ pub(crate) const HTTP_PROBE_RESERVED_SLOTS: usize = 16;
 /// scrape 另占一个独立信号量：先查余量再取 permit 的两步在并发下会侵蚀探针余量。
 pub(crate) const HTTP_SCRAPE_CAPACITY: usize = HTTP_OPERATIONS_CAPACITY - HTTP_PROBE_RESERVED_SLOTS;
 
+/// SSE 与流式 gRPC 不升级连接，但响应一直持有 request permit，与 WebSocket 一样按连接计入来源配额。
 #[derive(Clone, Copy)]
 pub(crate) enum ConnectionProtocol {
-    WebSocket,
-    Tcp,
+    WebSocket = 0,
+    Tcp = 1,
+    Sse = 2,
+    GrpcStream = 3,
 }
+
+const PROTOCOLS: [ConnectionProtocol; 4] = [
+    ConnectionProtocol::WebSocket,
+    ConnectionProtocol::Tcp,
+    ConnectionProtocol::Sse,
+    ConnectionProtocol::GrpcStream,
+];
 
 impl ConnectionProtocol {
     pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::WebSocket => "websocket",
             Self::Tcp => "tcp",
+            Self::Sse => "sse",
+            Self::GrpcStream => "grpc_stream",
         }
     }
 }
@@ -51,8 +63,7 @@ pub(crate) struct HttpRequestAdmission {
 
 #[derive(Default)]
 pub(super) struct ConnectionAdmissionRejects {
-    websocket: [AtomicU64; 3],
-    tcp: [AtomicU64; 3],
+    by_protocol: [[AtomicU64; 3]; PROTOCOLS.len()],
     pub(super) http_busy: Arc<AtomicU64>,
 }
 
@@ -64,10 +75,7 @@ const REJECT_REASONS: [(ConnectionReject, &str); 3] = [
 
 impl ConnectionAdmissionRejects {
     pub(super) fn record(&self, protocol: ConnectionProtocol, reject: ConnectionReject) {
-        let counters = match protocol {
-            ConnectionProtocol::WebSocket => &self.websocket,
-            ConnectionProtocol::Tcp => &self.tcp,
-        };
+        let counters = &self.by_protocol[protocol as usize];
         let index = REJECT_REASONS
             .iter()
             .position(|(reason, _)| *reason == reject)
@@ -81,9 +89,10 @@ impl ConnectionAdmissionRejects {
             output,
             name,
             "counter",
-            "WebSocket, business TCP and HTTP connections refused at admission.",
+            "WebSocket, business TCP, SSE, streaming gRPC and HTTP connections refused at admission.",
         );
-        for (protocol, counters) in [("websocket", &self.websocket), ("tcp", &self.tcp)] {
+        for (protocol, counters) in PROTOCOLS.iter().zip(&self.by_protocol) {
+            let protocol = protocol.label();
             for ((_, reason), counter) in REJECT_REASONS.iter().zip(counters) {
                 let value = counter.load(Ordering::Relaxed);
                 let _ = writeln!(

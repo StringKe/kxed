@@ -133,6 +133,10 @@ impl ConnInner {
         Ok(())
     }
 
+    pub(crate) fn uid(&self) -> Option<Uid> {
+        self.uid.lock().clone()
+    }
+
     fn unbind(&self) -> std::result::Result<(), Reject> {
         if let Some(uid) = self.uid.lock().take() {
             self.presence.unbind_user(&uid, self.id)?;

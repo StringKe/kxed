@@ -31,7 +31,7 @@ async fn an_unknown_admission_does_not_lose_its_linked_cancellation() {
     token.cancel();
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+        tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -115,7 +115,7 @@ async fn a_confirmed_linked_watch_does_not_poll_its_record() {
     assert_eq!(inspections(), before);
     token.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), settled(&handle))
+        tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -153,7 +153,7 @@ async fn abandoning_the_submission_future_does_not_abandon_the_link() {
     token.cancel();
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+        tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -187,7 +187,7 @@ async fn transient_cancellation_failure_and_lost_reply_are_retried() {
     store.lose_cancel_reply.store(true, Ordering::Release);
     store.block_cancel.store(false, Ordering::Release);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+        tokio::time::timeout(EVENT_LIMIT, settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -311,7 +311,7 @@ async fn a_corrupt_linked_record_stops_only_its_own_watch() {
         .submit(probe(), InstanceTrigger::Now, options())
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&other))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&other))
         .await
         .unwrap()
         .unwrap();

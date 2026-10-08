@@ -59,6 +59,18 @@ pub(super) fn register_presence_routes(
             move |envelope| handler.route_tell(envelope),
         )?;
     }
+    let members = mailbox.runtime.clone();
+    router.register_ask(kxed_presence::TOPIC_MEMBERS_KIND, owner, move |envelope| {
+        let runtime = members.upgrade();
+        Box::pin(async move {
+            let runtime = runtime.ok_or(AskHandlerError::Handler(Bytes::from_static(
+                b"runtime closed",
+            )))?;
+            runtime
+                .presence
+                .answer_topic_members(&envelope.payload, &*runtime)
+        })
+    })?;
     for kind in [KIND_BROADCAST, KIND_BROADCAST_EVENT] {
         register_tell(router, kind, owner, mailbox)?;
     }

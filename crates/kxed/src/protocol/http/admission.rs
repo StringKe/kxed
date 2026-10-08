@@ -1,7 +1,8 @@
 use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
 use super::deadline::{BodyFaultCell, DeadlineBody};
-use super::grpc_stream::{GrpcDrain, MessageLimit};
+use super::grpc_stream::{admission_rejected_response, GrpcDrain, MessageLimit};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
+use super::long_response::{source_of, EventStreamGate};
 use super::trace::{http_span, inbound_request_id};
 use crate::context::{HttpRequestGuard, HttpRequestLabels};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
@@ -131,14 +132,27 @@ where
             }
         }
         let bounds = request_bounds(runtime, request.headers());
+        let source = (!operations).then(|| source_of(&request)).flatten();
+        let streaming = match bounds.message_limit {
+            None => None,
+            Some(_) => match runtime.try_admit_connection(ConnectionProtocol::GrpcStream, source) {
+                Ok(admission) => Some(admission),
+                Err(reject) => {
+                    let response = admission_rejected_response(reject);
+                    return AdmittedResponse::finished(attach_request_guard(response, guard));
+                }
+            },
+        };
         request.extensions_mut().insert(guard.request_context());
         let set_cookie = DeadlineSetCookie::default();
         request.extensions_mut().insert(set_cookie.clone());
-        let (body_fault, clock) = bound_request_body(&mut request, &bounds, shared.body_limit);
+        let budget = streaming.is_none().then_some(&runtime.http_body_bytes);
+        let (body_fault, clock) =
+            bound_request_body(&mut request, &bounds, shared.body_limit, budget);
         let deadline = HandlerDeadline::new(bounds.timeouts.handler, admitted, clock, set_cookie);
-        let grpc = bounds
-            .message_limit
-            .map(|_| shared.grpc.stream(body_fault.clone()));
+        let event_stream = (streaming.is_none() && !operations)
+            .then(|| EventStreamGate::new(runtime.clone(), source));
+        let grpc = streaming.map(|admission| shared.grpc.stream(body_fault.clone(), admission));
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
@@ -150,6 +164,7 @@ where
                 body_fault,
                 deadline,
                 grpc,
+                event_stream,
             },
             Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
         }
@@ -187,6 +202,7 @@ fn bound_request_body(
     request: &mut Request,
     bounds: &RequestBounds,
     body_limit: DefaultBodyLimit,
+    budget: Option<&Arc<tokio::sync::Semaphore>>,
 ) -> (Option<Arc<BodyFaultCell>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
         return (None, None);
@@ -199,6 +215,7 @@ fn bound_request_body(
         body,
         bounds.timeouts,
         bounds.max_body,
+        budget.cloned(),
         fault.clone(),
         clock.clone(),
     ));

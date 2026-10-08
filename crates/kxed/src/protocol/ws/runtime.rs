@@ -235,21 +235,24 @@ pub(crate) fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
 
 /// 来源超额是 429：只限这一个来源，换个来源或稍后重试即可；全局满与停机仍是 503。
 pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Response {
-    let (status, message) = match reject {
+    let (status, message, code) = match reject {
         ConnectionReject::Busy => (
             StatusCode::SERVICE_UNAVAILABLE,
             "WebSocket connection capacity is exhausted",
+            "busy",
         ),
         ConnectionReject::SourceBusy => (
             StatusCode::TOO_MANY_REQUESTS,
             "WebSocket connections from this source are exhausted",
+            "source_busy",
         ),
         ConnectionReject::Closed => (
             StatusCode::SERVICE_UNAVAILABLE,
             "application is not accepting traffic",
+            "closed",
         ),
     };
-    AppErr::new(status, message).into_response()
+    AppErr::new(status, message).with_code(code).into_response()
 }
 
 #[cfg(test)]

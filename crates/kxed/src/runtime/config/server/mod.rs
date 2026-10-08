@@ -170,14 +170,22 @@ impl TryFrom<&ServerSection> for ServerBindings {
             config.connections.max,
             MAX_CONNECTION_LIMIT,
         )?;
+        let http_max_body_bytes = bounded_count(
+            "http.max_body_bytes",
+            config.http.max_body_bytes,
+            MAX_HTTP_BODY_LIMIT,
+        )?;
+        let grpc = config
+            .http
+            .grpc
+            .limits(config.http.h2.settings()?.is_some())?;
         let limits = TransportLimits {
             http_max_in_flight,
             http_timeouts: config.http.timeouts()?,
-            http_max_body_bytes: bounded_count(
-                "http.max_body_bytes",
-                config.http.max_body_bytes,
-                MAX_HTTP_BODY_LIMIT,
-            )?,
+            http_max_body_bytes,
+            http_max_in_flight_body_bytes: config
+                .http
+                .in_flight_body_bytes(http_max_body_bytes, grpc.max_message_bytes)?,
             connections_max,
             connections_per_source: bounded_count(
                 "connections.max_per_source",
@@ -217,10 +225,7 @@ impl TryFrom<&ServerSection> for ServerBindings {
             )?,
             dispatch_timeout: DEFAULT_DISPATCH_TIMEOUT,
             dispatch_expected_nodes: 0,
-            grpc: config
-                .http
-                .grpc
-                .limits(config.http.h2.settings()?.is_some())?,
+            grpc,
             slow_poll_threshold: slow_poll_threshold(config.slow_poll_threshold)?,
         };
         Ok(Self {

@@ -47,8 +47,6 @@ pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use garde;
-#[doc(hidden)]
-pub use handler::retry_class;
 pub use handler::{
     app_err_of, call_failure_status, AppCtx, AppErr, AppErrCode, Authenticated, CallFailure,
     CallRetry, FailureClass, Guard, Retried,

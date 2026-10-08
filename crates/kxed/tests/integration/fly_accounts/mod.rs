@@ -13,9 +13,9 @@ use kxed::plugins::session::SessionPlugin;
 use kxed::{App, RuntimeConfig};
 use serde_json::{json, Value};
 
-/// 未声明的路径要求登录，Fly 账户路由自己校验会话，与 `examples/fly-tenant` 的配置一致。
+/// 账户前缀由 `FlyAccountPlugin` 登记为匿名路径，配置里不再手写，与 `examples/fly-tenant` 一致。
 fn fly_config() -> RuntimeConfig {
-    crate::transport_limits::transport_config(&[("auth.anonymous_paths", json!(["/account"]))])
+    crate::transport_limits::transport_config(&[])
 }
 use std::{
     net::SocketAddr,

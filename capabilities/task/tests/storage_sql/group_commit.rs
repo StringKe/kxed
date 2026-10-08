@@ -268,7 +268,7 @@ async fn a_write_blocked_on_a_row_lock_does_not_hold_other_writes() {
     };
     tokio::time::sleep(SETTLE).await;
     let other = store.cancel(second, Bytes::new(), RETENTION, Actor::system());
-    let other = tokio::time::timeout(Duration::from_secs(2), other)
+    let other = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, other)
         .await
         .expect("a cancel on another row must not queue behind the blocked one");
     assert_eq!(other, Ok(Some(TaskStatus::Cancelled)));

@@ -44,18 +44,7 @@ impl AuthorizationService {
             guards,
             access,
             auth,
-            paths: PathPrefixTable::new(
-                config
-                    .public_paths
-                    .iter()
-                    .map(|path| (path.as_str(), true))
-                    .chain(
-                        config
-                            .protected_paths
-                            .iter()
-                            .map(|path| (path.as_str(), false)),
-                    ),
-            ),
+            paths: config.path_rules(),
         })
     }
 

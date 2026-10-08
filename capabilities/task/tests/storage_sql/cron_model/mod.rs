@@ -181,7 +181,7 @@ async fn drive(inbox: &mut mpsc::UnboundedReceiver<Event>, prefix: &[usize]) -> 
     let mut trace = Trace::new();
     loop {
         for _ in 0..moving {
-            let event = tokio::time::timeout(Duration::from_secs(30), inbox.recv());
+            let event = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, inbox.recv());
             match event.await.unwrap().unwrap() {
                 Event::Parked(pid, resume) => parked[pid] = Some(resume),
                 Event::Finished => {}

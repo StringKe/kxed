@@ -13,6 +13,11 @@ pub const MAX_UDP_BINDING_LIMIT: usize = 262_144;
 pub const MAX_HTTP_BODY_LIMIT: usize = 1_073_741_824;
 pub(crate) const DEFAULT_HTTP_MAX_IN_FLIGHT: usize = 4_096;
 pub(super) const DEFAULT_HTTP_MAX_BODY_BYTES: usize = 2_097_152;
+/// 未配置时的下限，与进程 outbound 预算相同；`max_body_bytes` 或 gRPC 单消息上限更大时取更大者。
+pub(super) const DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES: usize = 64 * 1024 * 1024;
+pub(super) const MAX_HTTP_IN_FLIGHT_BODY_LIMIT: usize = 64 * 1024 * 1024 * 1024;
+/// 在途请求体预算的计量粒度：semaphore 以 KiB 为单位，单次取用的 `u32` 足够覆盖任意一帧。
+pub(crate) const HTTP_BODY_BUDGET_UNIT: usize = 1024;
 pub(crate) const MAX_HTTP_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub(super) const DEFAULT_CONNECTIONS: usize = 4_096;
 pub(super) const DEFAULT_CONNECTIONS_PER_SOURCE: usize = 256;
@@ -26,6 +31,8 @@ pub(crate) struct TransportLimits {
     pub(crate) http_max_in_flight: usize,
     pub(crate) http_timeouts: HttpTimeouts,
     pub(crate) http_max_body_bytes: usize,
+    /// `server.http.max_in_flight_body_bytes`：已读入、尚未随请求结束释放的请求体字节合计。
+    pub(crate) http_max_in_flight_body_bytes: usize,
     pub(crate) connections_max: usize,
     pub(crate) connections_per_source: usize,
     pub(crate) exempt_sources: Vec<ipnet::IpNet>,
@@ -48,6 +55,7 @@ impl Default for TransportLimits {
             http_max_in_flight: DEFAULT_HTTP_MAX_IN_FLIGHT,
             http_timeouts: HttpTimeouts::DEFAULT,
             http_max_body_bytes: DEFAULT_HTTP_MAX_BODY_BYTES,
+            http_max_in_flight_body_bytes: DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES,
             connections_max: DEFAULT_CONNECTIONS,
             connections_per_source: DEFAULT_CONNECTIONS_PER_SOURCE,
             exempt_sources: ["127.0.0.0/8", "::1/128"]

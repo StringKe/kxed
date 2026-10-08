@@ -129,6 +129,10 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(9);
     config.storage_poll_interval = Some(Duration::from_secs(3));
+    let retried = kxed_core::testing::geometric_midpoint(
+        config.control_deadline(),
+        config.storage_poll_interval(),
+    );
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -151,7 +155,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     })
     .await
     .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(retried, async {
         while store.fail_renewals.load(Ordering::Acquire) > 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

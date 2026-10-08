@@ -2,6 +2,7 @@ use super::super::FaultStore;
 use crate::graph_service::support::Host;
 use crate::service_support::{settings, settled, until, Probe};
 use crate::support::DatabaseFixture;
+use kxed_core::testing::geometric_midpoint;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapReduceTask, ReduceCtx, TaskMode,
     TaskOptions, TaskOutcome, TaskSpec,
@@ -62,8 +63,12 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
-    settings.storage_poll_interval = Some(Duration::from_secs(5));
-    settings.storage_lease_duration = Duration::from_secs(30);
+    settings.storage_poll_interval = Some(Duration::from_secs(20));
+    settings.storage_lease_duration = Duration::from_secs(60);
+    let hinted = geometric_midpoint(
+        settings.control_deadline(),
+        settings.storage_poll_interval(),
+    );
     let host = Host::new(store.clone(), 1, settings).await;
     host.service.register_map_reduce::<GatedGraph>().unwrap();
     let root = host
@@ -77,7 +82,7 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
         .unwrap();
     until(|| store.graph_pending_reads.load(Ordering::Acquire) > 0).await;
     host.children.gate.add_permits(4);
-    let completed = tokio::time::timeout(Duration::from_secs(2), settled(&root)).await;
+    let completed = tokio::time::timeout(hinted, settled(&root)).await;
     root.cancel().await.unwrap();
     host.service.shutdown().await.unwrap();
     assert_eq!(

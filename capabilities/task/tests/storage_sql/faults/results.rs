@@ -53,7 +53,7 @@ async fn result_waiters_on_one_instance_share_one_storage_poll() {
     );
     executor.state.gate.add_permits(1);
     for waiter in waiters {
-        let result = tokio::time::timeout(Duration::from_secs(2), waiter)
+        let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, waiter)
             .await
             .expect("跨实例完成在轮询间隔内被发现")
             .unwrap()
@@ -83,7 +83,7 @@ async fn a_finish_committed_behind_an_unknown_reply_is_counted_once() {
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

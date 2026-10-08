@@ -3,6 +3,7 @@ use super::{
 };
 use crate::service_support::{settings, settled, EVENT_LIMIT};
 use crate::support::wake_driven;
+use kxed_core::testing::geometric_midpoint;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -36,9 +37,13 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     config.running_concurrency = 4;
     config.graph_per_root_in_flight = 4;
     config.scheduling_enabled = false;
-    // 第一批要等到期后的那次 poll；补满槽位只靠短退避，上限与下一次 poll 相差 5 倍。
+    // 第一批要等到期后的那次 poll；补满其余 3 个空槽是 3 次立即再领，每次在控制期限内完成，慢路径要等 20s poll。
     config.storage_lease_duration = Duration::from_secs(60);
     config.storage_poll_interval = Some(Duration::from_secs(20));
+    let refilled = geometric_midpoint(
+        config.control_deadline() * 3,
+        config.storage_poll_interval(),
+    );
     let executor = Host::with_settings(store, 2, config).await;
     tokio::time::timeout(EVENT_LIMIT, async {
         while executor.state.attempts.lock().unwrap().is_empty() {
@@ -47,7 +52,7 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     })
     .await
     .expect("到期后的 poll 领取第一批");
-    let filled = tokio::time::timeout(Duration::from_secs(4), async {
+    let filled = tokio::time::timeout(refilled, async {
         while executor.state.attempts.lock().unwrap().len() < 4 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -78,10 +83,7 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
         config.control_deadline().as_millis() as u64 * 2,
         Ordering::Release,
     );
-    let released = kxed_core::testing::geometric_midpoint(
-        config.control_deadline() * 2,
-        config.storage_lease_duration,
-    );
+    let released = geometric_midpoint(config.control_deadline() * 2, config.storage_lease_duration);
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service

@@ -1,5 +1,7 @@
 use axum::http::Method;
-use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName};
+use kxed_core::{
+    canonical_path, is_path_rule, ConfigError, ConfigSection, GuardName, PathPrefixTable,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -92,6 +94,25 @@ impl ConfigSection for AuthorizationConfig {
         validate_policies(&self.policies)?;
         validate_grouping(&self.grouping)?;
         validate_path_rules(&self.public_paths, &self.protected_paths)
+    }
+}
+
+impl AuthorizationConfig {
+    /// 与 [`AuthorizationService::is_public_path`](crate::AuthorizationService::is_public_path) 同一判定，
+    /// 其他 plugin 的预检不必等 AuthorizationPlugin 启动。
+    pub fn is_public_path(&self, path: &str) -> bool {
+        let rules = self.path_rules();
+        canonical_path(path).is_some_and(|path| rules.lookup(&path).copied().unwrap_or(false))
+    }
+
+    /// 值为 true 表示 public；未命中任何规则的路径不是 public。
+    pub(crate) fn path_rules(&self) -> PathPrefixTable<bool> {
+        let public = self.public_paths.iter().map(|path| (path.as_str(), true));
+        let protected = self
+            .protected_paths
+            .iter()
+            .map(|path| (path.as_str(), false));
+        PathPrefixTable::new(public.chain(protected))
     }
 }
 

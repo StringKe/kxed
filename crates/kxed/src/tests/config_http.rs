@@ -109,6 +109,77 @@ fn http_body_limit_outside_its_range_fails_closed_without_echoing_the_value() {
     }
 }
 
+fn in_flight_body_bytes(repository: ConfigRepository) -> usize {
+    RuntimeConfig::from_repository(repository)
+        .unwrap()
+        .into_parts()
+        .server
+        .limits
+        .http_max_in_flight_body_bytes
+}
+
+#[test]
+fn in_flight_body_budget_layers_default_file_and_env() {
+    let loaded = |overrides: &[(&str, usize)]| {
+        let mut loader = ConfigLoader::testing();
+        for (path, value) in overrides {
+            loader = loader.with_override(path, *value).unwrap();
+        }
+        in_flight_body_bytes(loader.load().unwrap())
+    };
+    assert_eq!(loaded(&[]), 64 * 1024 * 1024);
+    // 未配置时不低于单个请求的上限，只调大 max_body_bytes 的部署不会因此启动失败。
+    assert_eq!(
+        loaded(&[("server.http.max_body_bytes", 100 * 1024 * 1024)]),
+        100 * 1024 * 1024
+    );
+
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/server.toml"),
+        "[http]\nmax_in_flight_body_bytes = 33554432\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES=16777216\n",
+    )
+    .unwrap();
+    let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
+    assert_eq!(in_flight_body_bytes(loader().load().unwrap()), 33_554_432);
+    assert_eq!(
+        in_flight_body_bytes(loader().read_dotenv(true).load().unwrap()),
+        16_777_216
+    );
+}
+
+#[test]
+fn an_in_flight_body_budget_below_one_request_fails_closed_without_echoing_the_value() {
+    let cases: [&[(&str, usize)]; 3] = [
+        &[("server.http.max_in_flight_body_bytes", 0)],
+        &[("server.http.max_in_flight_body_bytes", 2_097_151)],
+        &[
+            ("server.http.max_in_flight_body_bytes", 8_388_608),
+            ("server.http.grpc.max_message_bytes", 8_388_609),
+        ],
+    ];
+    for overrides in cases {
+        let mut loader = ConfigLoader::testing();
+        for (path, value) in overrides {
+            loader = loader.with_override(path, *value).unwrap();
+        }
+        let error = RuntimeConfig::from_repository(loader.load().unwrap())
+            .err()
+            .unwrap_or_else(|| panic!("{overrides:?} must be rejected"))
+            .to_string();
+        assert!(error.contains("http.max_in_flight_body_bytes"), "{error}");
+        for (_, value) in overrides.iter().filter(|(_, value)| *value > 0) {
+            assert!(!error.contains(&value.to_string()), "{error}");
+        }
+    }
+}
+
 fn allow_without_security(repository: ConfigRepository) -> bool {
     RuntimeConfig::from_repository(repository)
         .unwrap()

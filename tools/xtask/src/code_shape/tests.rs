@@ -205,3 +205,52 @@ fn shared_test_limits_are_defined_once() {
         1
     );
 }
+
+#[test]
+fn renamed_copies_of_shared_limits_are_rejected_in_test_directories() {
+    let lines = [
+        "const SETTLE: Duration = Duration::from_secs(30);",
+        "pub(super) const KEPT: std::time::Duration =",
+        "    std::time::Duration::from_millis(3_600_000);",
+        "const SLACK: Duration = Duration::from_secs(2);",
+        "const DERIVED: Duration = UNTESTED_LEASE;",
+    ];
+    let failures = limits::failures(Path::new("capabilities/x/tests/store/retention.rs"), &lines);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].contains(
+        ":1: SETTLE copies the value of shared test limit STORAGE_SETTLE or UNTESTED_DEADLINE"
+    ));
+    assert!(failures[1].contains(":2: KEPT copies the value of shared test limit UNTESTED_LEASE"));
+    for path in ["crates/x/src/runtime.rs", "crates/x/src/service/tests.rs"] {
+        assert!(limits::failures(Path::new(path), &lines).is_empty());
+    }
+}
+
+#[test]
+fn literal_timeouts_around_settled_waits_are_rejected_in_test_directories() {
+    let lines = [
+        "let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))",
+        "let outcome = tokio::time::timeout(std::time::Duration::from_millis(900), settled(&task))",
+        "let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))",
+        "let bounded = tokio::time::timeout(geometric_midpoint(fast, slow), settled(&task))",
+        "let probe = tokio::time::timeout(Duration::from_millis(50), task.result())",
+    ];
+    let failures = limits::failures(Path::new("capabilities/x/tests/linked.rs"), &lines);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].contains(":1: waits for a task outcome under a literal timeout"));
+    assert!(failures[1].contains(":2: waits for a task outcome under a literal timeout"));
+    assert!(limits::failures(Path::new("capabilities/x/src/linked.rs"), &lines).is_empty());
+}
+
+#[test]
+fn the_shared_limit_table_matches_the_canonical_definitions() {
+    let source =
+        std::fs::read_to_string(crate::support::workspace_root().join(limits::CANONICAL)).unwrap();
+    let lines: Vec<_> = source.lines().collect();
+    let defined: Vec<_> = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| limits::duration_const(line, lines.get(index + 1).copied()))
+        .collect();
+    assert_eq!(defined, limits::SHARED);
+}

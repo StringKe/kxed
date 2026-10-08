@@ -1,6 +1,6 @@
-use super::deadline::WriteDeadline;
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
+use super::write_deadline::WriteDeadline;
 use crate::runtime::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
 use crate::AxumRouter;
 use axum::extract::ConnectInfo;

@@ -36,7 +36,6 @@ fn every_repository_guide_parses_into_a_complete_project() {
         [
             "Cargo.toml",
             "assets/app.css",
-            "config/auth.toml",
             "config/database.toml",
             "config/security.toml",
             "src/articles.rs",

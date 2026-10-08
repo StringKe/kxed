@@ -2,6 +2,7 @@
 //! 停机时连接先发 GOAWAY，drain 切片快到期仍未结束的流以 `grpc-status: 1` 收尾并计数，不算退出错误。
 
 use super::deadline::{BodyFault, BodyFaultCell};
+use crate::runtime::{ConnectionAdmission, ConnectionReject};
 use axum::body::{Body, HttpBody};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
@@ -17,6 +18,7 @@ use tokio_util::sync::{CancellationToken, WaitForCancellationFutureOwned};
 pub(crate) const DRAIN_CANCEL_METRIC: &str = "kxed_http_grpc_stream_drain_cancel_total";
 const CANCELLED: &str = "1";
 const RESOURCE_EXHAUSTED: &str = "8";
+const UNAVAILABLE: &str = "14";
 const HEADER_LEN: usize = 5;
 
 /// Transport 在 drain 切片快到期时取消；仍在进行的流式 gRPC 以 CANCELLED 结束。
@@ -28,10 +30,15 @@ impl GrpcDrain {
         self.0.cancel();
     }
 
-    pub(super) fn stream(&self, fault: Option<Arc<BodyFaultCell>>) -> GrpcStream {
+    pub(super) fn stream(
+        &self,
+        fault: Option<Arc<BodyFaultCell>>,
+        admission: ConnectionAdmission,
+    ) -> GrpcStream {
         GrpcStream {
             cancelled: Box::pin(self.0.clone().cancelled_owned()),
             fault,
+            _admission: admission,
         }
     }
 }
@@ -41,10 +48,11 @@ pub(crate) fn register_metrics() {
     metrics::counter!(DRAIN_CANCEL_METRIC).increment(0);
 }
 
-/// 一次流式 gRPC 请求的停机截止与请求体故障。
+/// 一次流式 gRPC 请求的停机截止、请求体故障与按来源取得的连接名额；名额随响应流一起释放。
 pub(super) struct GrpcStream {
     cancelled: Pin<Box<WaitForCancellationFutureOwned>>,
     fault: Option<Arc<BodyFaultCell>>,
+    _admission: ConnectionAdmission,
 }
 
 impl GrpcStream {
@@ -81,6 +89,21 @@ pub(super) fn cancelled_response() -> Response {
 
 pub(super) fn resource_exhausted_response() -> Response {
     status_response(RESOURCE_EXHAUSTED, MESSAGE_TOO_LARGE)
+}
+
+/// 来源超额是这个客户端自己的上限，回 RESOURCE_EXHAUSTED；全局满载与停止接纳回 UNAVAILABLE，客户端可以换实例重试。
+pub(super) fn admission_rejected_response(reject: ConnectionReject) -> Response {
+    match reject {
+        ConnectionReject::SourceBusy => status_response(
+            RESOURCE_EXHAUSTED,
+            "gRPC streams from this source exceed server.connections.max_per_source",
+        ),
+        ConnectionReject::Busy => status_response(
+            UNAVAILABLE,
+            "gRPC stream capacity server.connections.max is exhausted",
+        ),
+        ConnectionReject::Closed => status_response(UNAVAILABLE, "server is not accepting traffic"),
+    }
 }
 
 const MESSAGE_TOO_LARGE: &str = "gRPC message exceeds server.http.grpc.max_message_bytes";

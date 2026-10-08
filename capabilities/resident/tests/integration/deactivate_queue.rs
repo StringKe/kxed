@@ -2,6 +2,7 @@
 //! 等收尾跑完再交回，调用方的截止时刻可能先到，没执行过的调用就被报成终局 `Timeout`。
 
 use kxed_core::plugin::AppState;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_resident::{
     DeactivateReason, Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentService,
     ResidentSettings,
@@ -84,7 +85,7 @@ async fn a_queued_call_is_answered_before_shutdown_deactivate_finishes() {
     DRAINED_RELEASE.notify_one();
     assert_eq!(running.await.unwrap(), Ok(Unit));
     DRAINED_DEACTIVATING.notified().await;
-    let queued = tokio::time::timeout(Duration::from_secs(5), queued)
+    let queued = tokio::time::timeout(EVENT_LIMIT, queued)
         .await
         .expect("排队调用必须在 deactivate 结束之前得到结论")
         .unwrap();
@@ -158,7 +159,7 @@ async fn a_queued_call_is_handed_back_before_a_stopped_deactivate_finishes() {
     STOPPED_RELEASE.notify_one();
     assert_eq!(running.await.unwrap(), Ok(Unit));
     STOPPED_DEACTIVATING.notified().await;
-    let queued = tokio::time::timeout(Duration::from_secs(5), queued)
+    let queued = tokio::time::timeout(EVENT_LIMIT, queued)
         .await
         .expect("排队调用必须在 deactivate 结束之前得到结论")
         .unwrap();

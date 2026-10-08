@@ -1,10 +1,12 @@
 use super::{admission, claim, declaration, Store};
+use crate::service_support::{until_async, UNTESTED_LEASE};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{DeadLetterScan, Inspection, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::{TaskId, TaskStatus};
 use std::time::Duration;
 
-const KEPT: Duration = Duration::from_secs(3600);
+/// 保留期按存储时钟到期，取最短值后轮询可观测结果。
+const EXPIRED: Duration = Duration::from_millis(1);
 
 fn other_type() -> StoredTaskType {
     StoredTaskType {
@@ -36,8 +38,9 @@ async fn bury(store: &Store, tasks: Vec<TaskAdmission>, retention: Duration) -> 
         let finish = store.finish(lease, TaskStatus::Dead, "dead".into(), retention);
         assert!(finish.await.unwrap());
         ids.push(task.id);
-        // 死信时刻按毫秒记录，相邻两条错开一毫秒以上，翻页顺序才可预期。
-        tokio::time::sleep(Duration::from_millis(3)).await;
+        // 死信时刻按存储时钟的毫秒记录，等存储时钟走过这一毫秒再结算下一条，翻页顺序才可预期。
+        let buried = store.clock_unix_millis().await.unwrap();
+        until_async(async || store.clock_unix_millis().await.unwrap() > buried).await;
     }
     ids
 }
@@ -54,7 +57,7 @@ fn scan(identity: Option<&str>, limit: usize) -> DeadLetterScan {
 pub async fn dead_letters_page_by_death_time_and_filter_by_identity(store: Store, other: Store) {
     let mut tasks = vec![admission(), admission(), admission()];
     tasks[1].task_type = other_type();
-    let ids = bury(&store, tasks, KEPT).await;
+    let ids = bury(&store, tasks, UNTESTED_LEASE).await;
     let first = other.list_dead(scan(None, 2)).await.unwrap();
     assert_eq!(
         first.iter().map(|letter| letter.id).collect::<Vec<_>>(),
@@ -96,7 +99,7 @@ pub async fn requeue_replaces_the_dead_letter_atomically_and_inherits_its_key(
 ) {
     let mut task = admission();
     task.idempotency = Some(*blake3::hash(task.id.to_string().as_bytes()).as_bytes());
-    let dead = bury(&store, vec![task.clone()], KEPT).await[0];
+    let dead = bury(&store, vec![task.clone()], UNTESTED_LEASE).await[0];
     let replacement = |id| TaskAdmission { id, ..task.clone() };
     let first = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
     let second = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
@@ -149,8 +152,8 @@ pub async fn purged_and_expired_dead_letters_leave_the_list_and_reach_prune(
     store: Store,
     other: Store,
 ) {
-    let kept = bury(&store, vec![admission(), admission()], KEPT).await;
-    bury(&store, vec![admission()], Duration::from_millis(50)).await;
+    let kept = bury(&store, vec![admission(), admission()], UNTESTED_LEASE).await;
+    bury(&store, vec![admission()], EXPIRED).await;
     let actor = Actor::system();
     assert_eq!(
         other
@@ -160,12 +163,11 @@ pub async fn purged_and_expired_dead_letters_leave_the_list_and_reach_prune(
         1
     );
     assert_eq!(other.purge_dead(vec![kept[0]], actor).await.unwrap(), 0);
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let listed = other.list_dead(scan(None, 64)).await.unwrap();
-    assert_eq!(
-        listed.iter().map(|letter| letter.id).collect::<Vec<_>>(),
-        [kept[1]]
-    );
+    until_async(async || {
+        let listed = other.list_dead(scan(None, 64)).await.unwrap();
+        listed.iter().map(|letter| letter.id).collect::<Vec<_>>() == [kept[1]]
+    })
+    .await;
     assert!(matches!(
         other.inspect(kept[0]).await.unwrap(),
         Inspection::Expired { .. }

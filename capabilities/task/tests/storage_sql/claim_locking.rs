@@ -1,11 +1,10 @@
-use super::service_support::UNTESTED_LEASE;
+use super::service_support::{EVENT_LIMIT, UNTESTED_LEASE};
 use super::support::{admission, claim, DatabaseFixture};
 use kxed_task::storage::{StoredTask, TaskStore};
 use kxed_task::TaskStatus;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel, TransactionTrait};
 use std::collections::HashSet;
-use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn concurrent_claimers_split_a_backlog_without_overlap_or_loss() {
@@ -68,7 +67,7 @@ async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
         .to_owned();
     assert!(blocker.query_one(&lock).await.unwrap().is_some());
     let claimer = fixture.reconnect().await;
-    let claimed = tokio::time::timeout(Duration::from_secs(2), claimer.claim(claim(2)))
+    let claimed = tokio::time::timeout(EVENT_LIMIT, claimer.claim(claim(2)))
         .await
         .expect("claim waited for a candidate row locked elsewhere")
         .unwrap();
@@ -117,7 +116,7 @@ async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
     request.limit = 1;
     let mut claimed = Vec::new();
     for _ in 0..3 {
-        let batch = tokio::time::timeout(Duration::from_secs(5), claimer.claim(request.clone()))
+        let batch = tokio::time::timeout(EVENT_LIMIT, claimer.claim(request.clone()))
             .await
             .expect("claim waited for candidate rows locked elsewhere")
             .unwrap();

@@ -116,6 +116,14 @@ impl CallFailure for DbError {
             }
         }
     }
+
+    /// 未归类的库错误与转成 `AppErr::internal` 后同一结论：持久重试按 `Indeterminate` 退避重试。
+    fn retry_class(&self) -> FailureClass {
+        match self.kind {
+            Kind::Other => FailureClass::Indeterminate,
+            _ => self.class(),
+        }
+    }
 }
 
 impl From<DbError> for AppErr {
@@ -126,7 +134,9 @@ impl From<DbError> for AppErr {
                 let cause = error.cause();
                 let code = cause.code.as_deref().unwrap_or("-");
                 let detail = format!("database error kind={} code={code}", cause.kind);
-                return AppErr::internal(detail).with_code(error.code());
+                return AppErr::internal(detail)
+                    .with_code(error.code())
+                    .with_failure(&error);
             }
             Kind::Unavailable | Kind::Busy => StatusCode::SERVICE_UNAVAILABLE,
             Kind::ConnectionLost => StatusCode::GATEWAY_TIMEOUT,

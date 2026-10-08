@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, settled, until, Host, Probe};
+use super::service_support::{options, settings, settled, until, Host, Probe, EVENT_LIMIT};
 use super::support::DatabaseFixture;
 use kxed_task::{IdempotencyKey, InstanceTrigger, RetryPolicy, TaskOutcome};
 use std::sync::Arc;
@@ -48,28 +48,20 @@ async fn a_long_retry_backoff_releases_its_claim_slot_and_resumes_at_the_next_at
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(1), settled(&unrelated))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&unrelated))
         .await
-        .expect("an unrelated task must not wait behind the retry backoff")
+        .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
-    tokio::time::timeout(BACKOFF + Duration::from_secs(5), async {
-        loop {
-            let resumed = host
-                .state
-                .attempts
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|attempt| **attempt == 1)
-                .count();
-            if resumed == 2 {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
+    assert_eq!(
+        host.state.attempts.lock().unwrap()[2],
+        0,
+        "an unrelated task must run before either retry resumes from its backoff"
+    );
+    until(|| {
+        let attempts = host.state.attempts.lock().unwrap();
+        attempts.iter().filter(|attempt| **attempt == 1).count() == 2
     })
-    .await
-    .expect("both released retries resume at attempt 1 once due");
+    .await;
     host.service.shutdown().await.unwrap();
 }

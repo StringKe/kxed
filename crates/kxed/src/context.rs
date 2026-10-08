@@ -3,6 +3,7 @@ use crate::runtime::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
 use crate::{Event, Reject, RequestContext, Uid};
 use bytes::Bytes;
 use kxed_core::PushError;
+use kxed_presence::{TopicMembers, TopicMembersError};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -283,8 +284,15 @@ pub trait AppCtxPresence {
     fn is_online(&self, uid: &Uid) -> bool;
     fn is_online_local(&self, uid: &Uid) -> bool;
     fn online_count(&self) -> usize;
-    /// 只有本进程视图：跨节点 topic fan-out 走 Fabric topic 目的地，没有集群成员表。
+    /// 只有本进程视图，按连接计数；集群级成员列表用 [`Self::topic_members`]。
     fn local_topic_member_count(&self, topic: &str) -> usize;
+    /// 集群级 topic 成员 uid（去重、按字节序，至多 `limit` 个，`limit` 取 1..=1024）。本进程部分强一致，
+    /// 远端是各 live 成员应答那一刻的视图；2 秒内没应答的成员计入 `unreachable`。runtime 不可用时返回空结果。
+    fn topic_members(
+        &self,
+        topic: &str,
+        limit: usize,
+    ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
@@ -305,6 +313,24 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         operational_runtime(self.as_ref()).map_or(0, |runtime| {
             runtime.topics.snapshot(topic).connections().len()
         })
+    }
+
+    fn topic_members(
+        &self,
+        topic: &str,
+        limit: usize,
+    ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send {
+        let runtime = operational_runtime(self.as_ref()).ok();
+        async move {
+            let Some(runtime) = runtime else {
+                return Ok(TopicMembers::default());
+            };
+            let deadline = kxed_presence::TOPIC_MEMBERS_DEADLINE;
+            runtime
+                .presence
+                .topic_members(topic, &*runtime, limit, deadline)
+                .await
+        }
     }
 }
 

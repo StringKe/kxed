@@ -22,7 +22,7 @@ impl SourceKey {
     }
 }
 
-/// WebSocket 与业务 TCP 的按来源连接配额。豁免网段（默认 loopback、反向代理网段）不计数。
+/// WebSocket、业务 TCP、SSE 与流式 gRPC 共用的按来源连接配额。豁免网段（默认 loopback、反向代理网段）不计数。
 pub(crate) struct SourceQuota {
     inner: Arc<QuotaInner>,
 }
@@ -129,6 +129,57 @@ mod tests {
         drop(held);
         assert_eq!(quota.tracked(ip("192.0.2.8")), None);
         assert!(quota.try_acquire(ip("192.0.2.8")).unwrap().is_some());
+    }
+
+    /// SSE 与流式 gRPC 经 `try_admit_connection` 占来源配额与全局名额：一个来源占满份额后，其他来源照常接纳。
+    #[tokio::test]
+    async fn long_responses_draw_on_the_source_quota_and_the_connection_limit() {
+        use crate::runtime::{ConnectionProtocol, ConnectionReject, TransportLimits};
+        let mut config = kxed_fabric::FabricConfig::with_ephemeral_ports().expect("config");
+        config.capabilities = kxed_fabric::NodeCapabilities::PUBLIC_CONNECTIONS;
+        let transport = TransportLimits {
+            connections_max: 3,
+            connections_per_source: 2,
+            exempt_sources: Vec::new(),
+            ..TransportLimits::default()
+        };
+        let runtime = super::super::boot_runtime_with(config, transport, None)
+            .await
+            .expect("runtime");
+        runtime
+            .ready
+            .store(true, std::sync::atomic::Ordering::Release);
+        let flooding = ip("192.0.2.1");
+        let held = [ConnectionProtocol::Sse, ConnectionProtocol::GrpcStream].map(|protocol| {
+            runtime
+                .try_admit_connection(protocol, Some(flooding))
+                .expect("within the source quota")
+        });
+        for protocol in [ConnectionProtocol::Sse, ConnectionProtocol::WebSocket] {
+            assert_eq!(
+                runtime.try_admit_connection(protocol, Some(flooding)).err(),
+                Some(ConnectionReject::SourceBusy)
+            );
+        }
+        let other = runtime
+            .try_admit_connection(ConnectionProtocol::Sse, Some(ip("2001:db8::1")))
+            .expect("another source keeps its share");
+        assert_eq!(
+            runtime
+                .try_admit_connection(ConnectionProtocol::GrpcStream, Some(ip("198.51.100.1")))
+                .err(),
+            Some(ConnectionReject::Busy)
+        );
+
+        let metrics = runtime.render_metrics();
+        for series in [
+            "kxed_connection_admission_reject_total{protocol=\"sse\",reason=\"source_busy\"} 1",
+            "kxed_connection_admission_reject_total{protocol=\"grpc_stream\",reason=\"busy\"} 1",
+        ] {
+            assert!(metrics.lines().any(|line| line == series), "{series}");
+        }
+        drop((held, other));
+        runtime.shutdown().await.expect("shutdown");
     }
 
     #[test]

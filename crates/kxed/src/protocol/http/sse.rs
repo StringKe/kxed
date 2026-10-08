@@ -31,6 +31,7 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Drained = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// `Sse::new(ctx, stream)` 包装业务事件流，`IntoResponse` 后即是 `text/event-stream` 响应。
+/// 流一直占着 request permit，准入层因此按来源给它记一条连接名额，同一来源超额时回 429。
 pub struct Sse<S> {
     stream: S,
     drained: Option<Drained>,

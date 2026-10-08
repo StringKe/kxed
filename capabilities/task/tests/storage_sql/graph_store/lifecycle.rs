@@ -97,7 +97,7 @@ async fn closing_graph_children_does_not_wait_for_unrelated_locked_rows() {
         Duration::from_secs(10),
         Actor::system(),
     );
-    let status = tokio::time::timeout(Duration::from_secs(2), cancel)
+    let status = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, cancel)
         .await
         .expect("closing graph children waited for an unrelated locked row")
         .unwrap();

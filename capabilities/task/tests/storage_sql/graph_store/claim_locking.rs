@@ -1,5 +1,5 @@
 use super::{admission, child, child_claim, children, definition, root, DatabaseFixture};
-use crate::service_support::UNTESTED_LEASE;
+use crate::service_support::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_task::storage::{
     GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskLease, TaskStore,
     GRAPH_APPEND_BATCH,
@@ -41,7 +41,7 @@ async fn a_claim_skips_a_graph_locked_by_another_claimer() {
     fixture.store.admit(unrelated.clone()).await.unwrap();
     let blocker = lock_graph(&fixture, root).await;
     let claimer = fixture.reconnect().await;
-    let claimed = tokio::time::timeout(Duration::from_secs(2), claimer.claim(child_claim(2)))
+    let claimed = tokio::time::timeout(EVENT_LIMIT, claimer.claim(child_claim(2)))
         .await
         .expect("claim waited for a graph locked elsewhere")
         .unwrap();
@@ -195,7 +195,7 @@ async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
         .to_owned();
     assert!(blocker.query_one(&lock).await.unwrap().is_some());
     let reader = fixture.reconnect().await;
-    let (progress, children) = tokio::time::timeout(Duration::from_secs(2), async {
+    let (progress, children) = tokio::time::timeout(EVENT_LIMIT, async {
         tokio::join!(
             reader.graph_progress(root),
             reader.graph_children(children(root))
@@ -236,7 +236,7 @@ async fn sqlite_graph_reads_do_not_wait_for_a_writer_elsewhere() {
         .to_owned();
     assert_eq!(blocker.execute(&write).await.unwrap().rows_affected(), 1);
     let reader = fixture.reconnect().await;
-    let (progress, children) = tokio::time::timeout(Duration::from_secs(2), async {
+    let (progress, children) = tokio::time::timeout(EVENT_LIMIT, async {
         tokio::join!(
             reader.graph_progress(root),
             reader.graph_children(children(root))

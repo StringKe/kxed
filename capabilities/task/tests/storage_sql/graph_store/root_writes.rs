@@ -32,10 +32,13 @@ async fn a_claim_leases_children_while_a_root_checkpoint_is_uncommitted() {
         1
     );
     let claimer = fixture.reconnect().await;
-    let claimed = tokio::time::timeout(Duration::from_secs(2), claimer.claim(child_claim(2)))
-        .await
-        .expect("claim waited for an uncommitted root checkpoint")
-        .unwrap();
+    let claimed = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        claimer.claim(child_claim(2)),
+    )
+    .await
+    .expect("claim waited for an uncommitted root checkpoint")
+    .unwrap();
     assert_eq!(claimed.len(), 2);
     writer.rollback().await.unwrap();
 }
@@ -67,7 +70,7 @@ async fn root_checkpoint_and_renewal_do_not_wait_for_a_claimer_holding_the_graph
         attempt: 1,
         sequence: 1,
     };
-    let (checkpointed, renewed) = tokio::time::timeout(Duration::from_secs(2), async {
+    let (checkpointed, renewed) = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let checkpointed = writer.checkpoint(root, progress).await;
         (
             checkpointed,

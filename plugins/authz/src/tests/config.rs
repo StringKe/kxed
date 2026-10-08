@@ -66,6 +66,23 @@ fn malformed_duplicate_and_conflicting_configuration_fails_closed() {
     assert!(error.to_string().contains("conflict"));
 }
 
+/// 预检用的配置判定与运行期的 public 前缀表同一结论：最长前缀生效，前缀按路径段匹配。
+#[test]
+fn the_config_answers_public_paths_without_starting_the_plugin() {
+    let config = ConfigLoader::testing()
+        .with_override("authorization.public_paths", ["/account"])
+        .unwrap()
+        .with_override("authorization.protected_paths", ["/account/settings"])
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<AuthorizationConfig>()
+        .unwrap();
+    assert!(config.is_public_path("/account/login"));
+    assert!(!config.is_public_path("/account/settings/profile"));
+    assert!(!config.is_public_path("/accounts"));
+}
+
 #[test]
 fn grouping_and_all_authorization_fields_are_bounded() {
     let long = "x".repeat(257);

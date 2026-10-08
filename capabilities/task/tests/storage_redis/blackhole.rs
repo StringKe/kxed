@@ -1,4 +1,5 @@
 use super::support::{admission, Fixture};
+use kxed_core::testing::STORAGE_SETTLE;
 use kxed_task::storage::TaskStore;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -6,7 +7,6 @@ use std::time::{Duration, Instant};
 const SERVER_PORT: &str = "6379";
 /// 一次存储调用在黑洞下的最长耗时：命令期限即 `connect_timeout`，再留调度余量。
 const SLACK: Duration = Duration::from_secs(2);
-const RECOVERY: Duration = Duration::from_secs(30);
 
 /// 辅助容器共享专用容器的网络命名空间，持 NET_ADMIN 丢弃服务端口的入站包；
 /// 规则只在 Linux netfilter 生效，Docker Desktop 与 OrbStack 的容器同样运行在 Linux 内核里。
@@ -49,7 +49,7 @@ pub(super) fn clients(container: &str) -> usize {
 
 /// 黑洞期间卡在握手里的连接要等规则解除后才被服务端回收；不等它们退出，后面按连接数断言的用例会把它们算进基线。
 pub(super) async fn drained(container: &str, baseline: usize) {
-    let deadline = Instant::now() + RECOVERY;
+    let deadline = Instant::now() + STORAGE_SETTLE;
     while clients(container) > baseline {
         assert!(Instant::now() < deadline, "connections never drained");
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -120,7 +120,7 @@ async fn a_blackholed_server_fails_bounded_and_recovers_without_a_new_store() {
     let restored = Instant::now();
     while store.health().await.is_err() {
         assert!(
-            restored.elapsed() < RECOVERY,
+            restored.elapsed() < STORAGE_SETTLE,
             "the same store never reconnected"
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
