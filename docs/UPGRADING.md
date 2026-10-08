@@ -222,7 +222,7 @@ rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
 
 ## csp-form-action
 
-引入提交：Unreleased
+引入提交：`9c39831c`（2026-10-08）
 
 `REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`form-action` 不回落 `default-src`，原默认值不限制表单目标。`livecell.content_security_policy` 的 script 生效值（`script-src-elem`、`script-src-attr` 的回落链）含 host 为 `*` 的来源（`https://*`、`*:443`、`wss://*/x`）时按过宽判定，启动失败并报 `livecell.content_security_policy is too permissive (script-src https://*)`。`https://*.example.com` 这类子域通配与 `host:*` 不算过宽；自定义策略缺 `form-action` 不判过宽。
 
@@ -431,7 +431,7 @@ return Err(AppErr::internal(format!("upstream failed: {error}")));
 
 ## app-err-failure-class
 
-引入提交：Unreleased
+引入提交：`effb70f4`（2026-10-08）
 
 由框架错误转来的 `AppErr`（`app_err_of` 与各 `From<..> for AppErr`）经 `AppErr::with_failure` 记下来源的 `class()` 与 `may_have_executed()`，`CallFailure for AppErr` 优先用记下的值，不再只按状态码推导。
 
@@ -743,7 +743,7 @@ let schedule = CronSchedule::parse("CRON_TZ=Asia/Shanghai 0 9 * * 1-5")?;
 
 ## cron-numeric-weekday
 
-引入提交：Unreleased
+引入提交：`81d086a5`（2026-10-08）
 
 `CronSchedule::parse`、`FromStr` 与 serde 反序列化对 6、7 字段中 day-of-week 任一逗号项在 `/` 之前含数字的写法返回 `TriggerError::CronSyntax`；`*`、`?`、`*/2` 与 `SUN`-`SAT` 名称照常接受。原因是 crontab 的 1 是周一，6、7 字段 cron 的 1 是周日，同一串数字随字段数换义。新增 `CronSchedule::parse_normalized`，读回 `normalized()` 的 7 字段引擎编号形式。`normalized()` 文本、内存计划 id、已落库计划与滚动升级期间旧节点交来的计划含义都不变。
 
