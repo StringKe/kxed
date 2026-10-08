@@ -117,6 +117,7 @@
 
 ### 变更
 
+- 已知问题删除 `saturate-l17-l49-memory`：L17 与 L49-search 在四分位判据与新驱动口径下，`ca70bcb7` 的 verify-all 3 次 PASS，AWS Linux RSS 各 1 次 PASS。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储；只有 durable 订阅者或其他 Task 声明时才打开。
 - 没有注册 TCP 或 UDP 监听时不绑定业务 TCP、UDP listener。
 - Task 持久领取一次领满一批时把接纳提示接力给下一个进程；MySQL 的接纳、开始检查点与结算合进 group commit，每批一次提交与一次 redo fsync，PostgreSQL、TiDB 与应用传入的连接池不变。
