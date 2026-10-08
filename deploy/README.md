@@ -68,6 +68,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Durable 帧版本升级 | 新 binary 能读旧版本的帧（v3 仍能读 v2 与 v1），旧 binary 读不懂新版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
 | dispatch、Task、Event 或 Resident 的 wire 形状变化 | 形状不符的对端之间调用返回 `NoRoute`，`KxedFabricWireShapeMismatch` 告警 | 整批替换，或只回退没有改消息类型的 release |
+| 类型名不变、serde 布局变化（如 `AppErr` 增减元素） | 对端不报 `NoRoute`：旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`capabilities/resident/tests/integration/wire_golden.rs` 只钉住 `AppErr`、`Uid` 与 Resident 调用和释放帧，这几种类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；dispatch 应答、Event、Presence 帧与 Task 路由的布局变化没有 golden 守卫，是否会被拦为 `UNKNOWN`，在对应 crate 补上 golden 之前按整批替换处理 |
 
 上面几项都不涉及时，回退与升级相同，可以滚动。
 
@@ -119,7 +120,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 1. 构建 image 时给 facade 打开 `tls` feature（aws-lc-rs）或 `tls-ring` feature（ring）。full-backend image 不带这两个 feature，未编入时设 `server.tls.enabled = true` 启动失败。
 2. 设 `KXED__SERVER__TLS__ENABLED=true`、`KXED__SERVER__TLS__CERT_PATH` 与 `KXED__SERVER__TLS__KEY_PATH`。默认对 HTTP 与独立 WebSocket 生效，业务 TCP 需另设 `KXED__SERVER__TLS__LISTENERS__TCP=true`。
-3. 证书与私钥以只读文件挂载。Kubernetes 用 `kubernetes.io/tls` Secret 卷整卷挂载，不用 `subPath`，否则 kubelet 不更新文件；进程每 `server.tls.reload_interval`（默认 `30s`）轮询文件，证书轮换后新连接换用新证书，不重启进程。
+3. 证书与私钥以只读文件挂载。Kubernetes 用 `kubernetes.io/tls` Secret 卷整卷挂载，不用 `subPath`，否则 kubelet 不更新文件；进程每 `server.tls.reload_interval`（默认 `30s`）轮询文件，证书轮换后新连接换用新证书，不重启进程。启动前的预检（`KXED_CONFIG_CHECK=1`）与启动用同一函数读取证书与私钥并校验配对，挂载路径写错或密钥不匹配时预检以 78 退出；证书只在运行时挂载的 image 不做构建期预检，见[打包自有应用](#打包自有应用)。
 4. management 端口始终是明文 HTTP/1，探针与 Prometheus 抓取保持 `http://`。
 5. Ingress 或 Gateway 在前面时改为 TLS passthrough 或重新加密到 Pod，否则入口仍需要自己的证书。
 
@@ -164,6 +165,7 @@ RUN apt-get update \
     && install -d -o 10001 -g 10001 -m 0700 /var/lib/my-app
 COPY --from=builder /out/my-app /usr/local/bin/my-app
 COPY config /etc/my-app
+RUN install -d /etc/my-app/environments/production
 WORKDIR /var/lib/my-app
 ENV MALLOC_ARENA_MAX=2 \
     KXED_ENV=production \
@@ -183,7 +185,8 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 - `WORKDIR` 是运行用户可写的目录：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，生产部署仍应把 `tasks.storage.url` 指向共享数据库。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
-- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。只在部署时注入的必填项（数据库 URL、cookie 密钥等）不在镜像里时，删掉这一行，改为每次启动前用部署注入后的同一份环境跑一次预检。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告并以 78 退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
+- `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录或 `.env.production` 文件，两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检以 78 失败。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出这个目录；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
+- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败。预检会读取 `static_files.mounts` 的目录和进程内 TLS 的证书与私钥。只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥等）不在镜像里时，删掉这一行，改为每次启动前用部署注入后的同一份环境跑一次预检。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告并以 78 退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
 
 ### 改造清单
@@ -194,7 +197,7 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
 |---|---|---|---|
 | image | 运行前设 `KXED_IMAGE`，删掉或改写 `build` | 不适用 | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
 | binary 路径 | image 的 `ENTRYPOINT` | `kxed.service` 的 `ExecStartPre` 与 `ExecStart`、`/opt/kxed/bin/kxed-full-backend` 链接 | image 的 `ENTRYPOINT` |
-| 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径 | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
+| 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径；`KXED_ENV=production` 要求其下有 `environments/production/` | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
 | 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 与 NetworkPolicy 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route` |
 | 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
 | 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |

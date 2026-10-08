@@ -4,7 +4,7 @@ use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
-use crate::runtime::{ListenerBinds, Runtime};
+use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime};
 use crate::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -24,19 +24,17 @@ impl TransportPlugin {
         let http_addr = self
             .http_addr
             .ok_or_else(|| PluginError::message("server.http.bind is unavailable"))?;
-        // 证书与私钥和监听在同一阶段加载：失败时走 start rollback，不留下已绑定的端口。
-        // 公开连接关闭的进程只有运维 HTTP 面，与 management 一样保持明文。
-        let settings = self.serve.tls.as_ref().filter(|_| self.public_enabled);
-        let tls = TlsAcceptors::load(settings, self.serve.h2.is_some())?;
-        let (http_listener, actual_http) = http_bind(http_addr)
-            .await
-            .map_err(bind_failed("server.http.bind".into(), http_addr))?;
+        // 证书、私钥与静态目录在绑定监听之前判定：失败时走 start rollback，不留下已绑定的端口。
+        let tls = load_tls(&self.serve, self.public_enabled)?;
         let mut router = self
             .router
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
         router.inner = static_files::mount(router.inner, &self.serve.static_mounts)?;
+        let (http_listener, actual_http) = http_bind(http_addr)
+            .await
+            .map_err(bind_failed("server.http.bind".into(), http_addr))?;
         let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
         let separate_ws = ws_addr.is_some() && !router.ws.is_empty();
         let ws_listener = if separate_ws {
@@ -148,6 +146,23 @@ impl TransportPlugin {
         }
         Ok(())
     }
+}
+
+/// 公开连接关闭的进程只有运维 HTTP 面，与 management 一样保持明文，不加载证书。
+fn load_tls(serve: &HttpServeConfig, public_enabled: bool) -> Result<TlsAcceptors, String> {
+    let settings = serve.tls.as_ref().filter(|_| public_enabled);
+    TlsAcceptors::load(settings, serve.h2.is_some())
+}
+
+/// 预检与 start 用同一组函数判定证书、私钥与静态挂载，挂载结果与证书在预检里直接丢弃。
+pub(super) fn check_serve_files(
+    router: &Router,
+    serve: &HttpServeConfig,
+    public_enabled: bool,
+) -> PluginResult {
+    load_tls(serve, public_enabled)?;
+    let _mounted = static_files::mount(router.inner.clone(), &serve.static_mounts)?;
+    Ok(())
 }
 
 /// 绑定失败时指出地址来自哪一处：服务上的显式地址、具名配置或协议默认地址。

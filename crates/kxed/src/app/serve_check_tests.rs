@@ -1,0 +1,95 @@
+use super::config_check_tests::{runtime_with, start_outcome};
+use crate::App;
+use serde_json::{json, Value};
+
+fn local(overrides: &[(&'static str, Value)]) -> Vec<(&'static str, Value)> {
+    let mut all = vec![("server.http.bind", json!("127.0.0.1:0"))];
+    all.extend(overrides.iter().cloned());
+    all
+}
+
+/// 预检与 start 对同一份文件给出同一条错误；预检不绑定端口也能报出。
+async fn both_reject(build: fn() -> App, overrides: &[(&'static str, Value)], expected: &str) {
+    let overrides = local(overrides);
+    let report = build()
+        .runtime_config(runtime_with(&overrides))
+        .check_config();
+    assert!(
+        report.errors.iter().any(|error| error.contains(expected)),
+        "{expected}: {report}"
+    );
+    let started = start_outcome(build().runtime_config(runtime_with(&overrides))).await;
+    assert!(started.unwrap_err().contains(expected), "{expected}");
+}
+
+async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
+    let overrides = local(overrides);
+    let report = build()
+        .runtime_config(runtime_with(&overrides))
+        .check_config();
+    assert!(report.is_ok(), "{report}");
+    let started = start_outcome(build().runtime_config(runtime_with(&overrides))).await;
+    assert!(started.is_ok(), "{started:?}");
+}
+
+#[cfg(feature = "static-files")]
+#[tokio::test]
+async fn the_config_check_judges_static_mounts_like_start() {
+    fn plain() -> App {
+        App::new()
+    }
+    fn routed() -> App {
+        App::new().routes(|router| {
+            router.get("/assets", || async { "app route" });
+        })
+    }
+    let missing = tempfile::tempdir().expect("tempdir").path().join("absent");
+    let mount = |dir: &std::path::Path| {
+        [(
+            "static_files.mounts",
+            json!([{ "route": "/assets", "dir": dir.display().to_string() }]),
+        )]
+    };
+    both_reject(plain, &mount(&missing), "is not a readable directory").await;
+    let present = tempfile::tempdir().expect("tempdir");
+    both_reject(
+        routed,
+        &mount(present.path()),
+        "conflicts with an application route",
+    )
+    .await;
+    both_accept(plain, &mount(present.path())).await;
+}
+
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+#[tokio::test]
+async fn the_config_check_judges_tls_files_like_start() {
+    fn plain() -> App {
+        App::new()
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let generate =
+        || rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("certificate");
+    let (served, other) = (generate(), generate());
+    let cert = dir.path().join("tls.crt");
+    let key = dir.path().join("tls.key");
+    let stray = dir.path().join("other.key");
+    std::fs::write(&cert, served.cert.pem()).expect("write cert");
+    std::fs::write(&key, served.signing_key.serialize_pem()).expect("write key");
+    std::fs::write(&stray, other.signing_key.serialize_pem()).expect("write key");
+    let tls = |cert: &std::path::Path, key: &std::path::Path| {
+        vec![
+            ("server.tls.enabled", json!(true)),
+            ("server.tls.cert_path", json!(cert.display().to_string())),
+            ("server.tls.key_path", json!(key.display().to_string())),
+        ]
+    };
+    let absent = dir.path().join("absent.crt");
+    both_reject(plain, &tls(&absent, &key), "server.tls.cert_path").await;
+    both_reject(plain, &tls(&cert, &stray), "does not match the certificate").await;
+    both_accept(plain, &tls(&cert, &key)).await;
+    // 不接公开连接的进程不加载证书，预检与 start 都不读这两个文件。
+    let mut background = tls(&absent, &absent);
+    background.push(("server.public.enabled", json!(false)));
+    both_accept(plain, &background).await;
+}

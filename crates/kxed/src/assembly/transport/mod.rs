@@ -131,16 +131,28 @@ impl TransportPlugin {
         app: &App,
         config: &RuntimeConfigParts,
     ) -> PluginResult {
-        let public_enabled = config
-            .fabric
-            .capabilities
-            .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS);
+        let public_enabled = public_enabled(config);
         check_registrations(Some(&app.router), &app.tcp, &app.udp, public_enabled)
+    }
+
+    /// `App::check_config` 的证书、私钥与静态挂载预检，与 `start` 是同一组函数，不绑定端口。
+    pub(crate) fn check_configured_serve_files(
+        app: &App,
+        config: &RuntimeConfigParts,
+    ) -> PluginResult {
+        bind::check_serve_files(&app.router, &config.server.serve, public_enabled(config))
     }
 
     fn runtime(ctx: &impl RuntimeContext) -> PluginResult<Arc<Runtime>> {
         Ok(ctx.runtime_state()?.runtime.clone())
     }
+}
+
+fn public_enabled(config: &RuntimeConfigParts) -> bool {
+    config
+        .fabric
+        .capabilities
+        .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS)
 }
 
 fn check_registrations(

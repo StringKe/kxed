@@ -110,7 +110,7 @@ impl fmt::Display for ConfigReport {
 
 impl App {
     /// 加载并校验配置：framework section 与本 App 注册或 `declare_plugin` 声明的 plugin 认领的 section，以及与 `start`
-    /// 同一判定的 App 登记与 setter 覆盖值、App 直接登记的路由与监听、公网暴露、Livecell 转发、plugin 配置、进程内数据面和未认领 namespace。
+    /// 同一判定的 App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、plugin 配置、进程内数据面和未认领 namespace。
     /// 配置来源与 `start` 相同但不启动 plugin：plugin 在 `start` 里经 `http_transform` 与 `WsRoutes` 加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
@@ -166,6 +166,7 @@ impl App {
         let assembly = [
             DefaultAssembly::validate(self),
             TransportPlugin::check_configured_registrations(self, &parts),
+            TransportPlugin::check_configured_serve_files(self, &parts),
             TransportPlugin::check_configured_exposure(self, &parts, &registered),
         ];
         report.errors.extend(

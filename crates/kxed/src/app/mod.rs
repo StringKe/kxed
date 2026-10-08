@@ -9,6 +9,11 @@ mod log_setup;
 #[cfg(test)]
 mod plugin_config_tests;
 mod running;
+#[cfg(all(
+    test,
+    any(feature = "static-files", feature = "tls", feature = "tls-ring")
+))]
+mod serve_check_tests;
 mod start;
 mod supervised;
 #[cfg(test)]

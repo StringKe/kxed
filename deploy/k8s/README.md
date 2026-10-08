@@ -181,9 +181,10 @@ Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UD
 |---|---|---|
 | `proxy-read-timeout`、`proxy-send-timeout` | 3600 秒，与 EC2 和 Compose 的 NGINX 一致 | 服务端只在连接空闲 15 秒时发 WebSocket Ping，controller 默认的 60 秒会断开空闲 WebSocket |
 | `proxy-request-buffering` | `"off"`，请求体直接流向应用 | controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接 |
+| `proxy-body-size` | `"2m"`，与 EC2 和 Compose 的 NGINX `client_max_body_size 2m` 一致 | controller 默认 1m，低于应用 `server.http.max_body_bytes`、`security.body_limit_bytes` 与 Livecell `max_upload_bytes` 的 2MiB 默认值，1MiB 到 2MiB 的上传会先被 controller 以 413 拒绝，应用日志与 `kxed_security_reject_total` 都看不到；应用调大上限时同步调大这一项 |
 | `proxy-next-upstream-tries` | `"2"`，只换一次 Pod | controller 默认对连接级错误在 Pod 间最多试 3 次，Pod 连接数满后「接入即关」时，全体 Pod 过载下每个请求会多出两轮连接 |
 
-换用其他 controller 时按它的注解设置同等超时、关闭请求体缓冲并限制重投次数。
+换用其他 controller 时按它的注解设置同等超时与请求体上限、关闭请求体缓冲并限制重投次数。Gateway API 示例的 ClientTrafficPolicy 与 BackendTrafficPolicy 没有设请求体上限；平台在 Gateway 上另设上限时，取值不低于应用的上限。
 
 ingress-nginx 到 Pod 的上游 keep-alive 空闲上限默认 60 秒，长于应用 30 秒的读头时限，controller 可能把请求写到应用正在关闭的连接上而回 502。部署前在 controller 的 ConfigMap（官方 manifest 中为 `ingress-nginx/ingress-nginx-controller`）设置 `upstream-keepalive-timeout: "20"`；这是 controller 全局项，Ingress 注解改不了，本目录的 Ingress 资源因此无法携带它。换用其他 controller 时同样把上游空闲上限设到 30 秒以下。
 
