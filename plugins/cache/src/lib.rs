@@ -5,6 +5,7 @@
 mod config;
 mod error;
 mod handle;
+mod local;
 mod plugin;
 #[cfg(feature = "redis")]
 mod redis;
@@ -14,7 +15,7 @@ use std::sync::Arc;
 
 pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use error::CacheError;
-pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES};
+pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use topology::{CacheLocality, CacheScope};
 

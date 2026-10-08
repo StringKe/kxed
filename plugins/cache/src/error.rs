@@ -11,6 +11,8 @@ pub enum CacheError {
     ValueTooLarge,
     /// key 超过 [`MAX_KEY_BYTES`](crate::MAX_KEY_BYTES)。
     KeyTooLarge,
+    /// `increment` 的 key 上存的是普通缓存值，或累加结果超出 `i64`。
+    NotACounter,
 }
 
 impl fmt::Display for CacheError {
@@ -19,6 +21,7 @@ impl fmt::Display for CacheError {
             Self::Unavailable => "cache backend is unavailable",
             Self::ValueTooLarge => "cache value exceeds the configured size limit",
             Self::KeyTooLarge => "cache key exceeds the size limit",
+            Self::NotACounter => "cache key does not hold a counter or the counter would overflow",
         })
     }
 }
@@ -32,13 +35,14 @@ impl CallFailure for CacheError {
             Self::Unavailable => "cache_unavailable",
             Self::ValueTooLarge => "cache_value_too_large",
             Self::KeyTooLarge => "cache_key_too_large",
+            Self::NotACounter => "cache_not_a_counter",
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
             Self::Unavailable => FailureClass::NotExecuted,
-            Self::ValueTooLarge | Self::KeyTooLarge => FailureClass::Settled,
+            Self::ValueTooLarge | Self::KeyTooLarge | Self::NotACounter => FailureClass::Settled,
         }
     }
 }
@@ -48,6 +52,7 @@ impl From<CacheError> for AppErr {
         let status = match error {
             CacheError::ValueTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
             CacheError::KeyTooLarge => StatusCode::BAD_REQUEST,
+            CacheError::NotACounter => StatusCode::CONFLICT,
             CacheError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
         };
         app_err_of(&error, status)
@@ -75,6 +80,11 @@ mod tests {
                 CacheError::KeyTooLarge,
                 StatusCode::BAD_REQUEST,
                 "cache_key_too_large",
+            ),
+            (
+                CacheError::NotACounter,
+                StatusCode::CONFLICT,
+                "cache_not_a_counter",
             ),
         ];
         for (error, status, code) in cases {

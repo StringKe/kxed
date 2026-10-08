@@ -29,12 +29,22 @@ Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin
 | 方法 | 行为 |
 | --- | --- |
 | `get(key)` | `Result<Option<CacheValue>, CacheError>`；未命中、过期或已失效返回 `Ok(None)` |
-| `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>` |
+| `insert(key, value)` | key 接受 `&str`、`String`、`Arc<str>`，value 接受 `&[u8]`、`Vec<u8>`、`Arc<[u8]>`；绝对期限取 `cache.time_to_live` |
+| `insert_with_ttl(key, value, ttl)` | 本条的绝对期限改为 `ttl`，替代 `cache.time_to_live`（可以比它长）；`time_to_idle` 照常生效 |
+| `insert_if_absent(key, value, ttl)` | key 不存在或已过期时写入并返回 `true`，否则不改动并返回 `false`；Redis 后端是 `SET NX PX` |
+| `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
+| `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>` |
 | `invalidate(key)` | 删除一个 key |
 | `invalidate_all()` | 清空本 cache；Redis 后端对其他进程的可见延迟见下文 |
 | `local_usage()` | 进程内后端跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
 
-`CacheError` 有三种：`Unavailable`（Redis 不可达或返回错误，原因按进程每 10 秒至多写一条 `warn`）、`ValueTooLarge`（值超过后端上限）、`KeyTooLarge`（key 超过 `MAX_KEY_BYTES` = 1024 字节）。错误文本不回显 key 与值。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据。进程内后端的方法只会返回后两种错误。
+`CacheError` 有四种：`Unavailable`（Redis 不可达或返回错误，原因按进程每 10 秒至多写一条 `warn`）、`ValueTooLarge`（值超过后端上限）、`KeyTooLarge`（key 超过 `MAX_KEY_BYTES` = 1024 字节）、`NotACounter`（`increment` 的 key 上是普通值，或结果超出 `i64`）。错误文本不回显 key 与值。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据；`insert_if_absent` 超限时不改动已有值。进程内后端的方法不会返回 `Unavailable`。
+
+逐 key 的 `ttl` 截到 1ms 与 `MAX_TTL`（同 `cache.time_to_live` 上限）之间。两种后端的条件写、计数与 `get_or_compute` 语义相同，差别只在作用范围：Redis 后端全集群一致，进程内后端只在本进程内。
+
+- 计数与普通值共用 key 空间：`get` 对计数 key 返回 `None`，`insert` 会覆盖计数，`invalidate` 与 `invalidate_all` 同样清掉计数。读当前计数用 `increment(key, 0, ttl)`。计数不参与 `time_to_idle` 续期。Redis 后端在一个 `MULTI` 里执行 `SET key 0 NX PX` 与 `INCRBY`，期限只在创建时设一次，不会留下没有期限的计数。
+- `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，但全部返回先写入的那个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
+- 跨进程互斥：`insert_if_absent(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
 
@@ -57,6 +67,8 @@ Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin
 
 ## 进程内后端
 
+每条记录在写入时定下绝对期限（`insert` 取 `cache.time_to_live`，带 `ttl` 的方法取 `ttl`），`time_to_idle` 在命中时续期且不越过这个期限，与 Redis 后端同一语义；期限经 Moka 的逐条 `Expiry` 计算，不设全局 TTL。
+
 Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写日志满时 insert 等待 maintenance 发出的就绪事件，而这一通知可能在等待者注册前发出，所有写者都在等时就没有调用方再触发 maintenance。plugin 因此在 start 时登记受管任务 `cache-maintenance`，每 300ms（与 Moka 内部的日志同步间隔相同）执行一次 pending maintenance，insert 的等待最长一个间隔；任务随 plugin stop token 结束。
 
 两轮 drain 期间 cache 照常可读写。shutdown 先 `invalidate_all`，再在退出窗口的十分之一（至少 250ms，不超过剩余 deadline）内执行 pending maintenance；退出后仍持有 `Cache` 的组件读不到旧值，payload 随 maintenance 释放。
@@ -65,7 +77,7 @@ Moka 0.12 没有后台线程，maintenance 只由 cache 调用顺带触发；写
 
 cache 的 Redis 连接、健康检查与关闭都由 `RedisPlugin` 负责。
 
-- `time_to_live` 与 `time_to_idle` 至少配置一项，两者都为 `null` 时 start 失败：共享 Redis 上不允许无界写入。写入的 `PX` 取两者中较短的一个；设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期，续期不越过写入时按 `time_to_live` 定下的绝对期限，语义与进程内后端相同。绝对期限按写入进程的墙钟计算，进程间的时钟偏差直接体现为期限偏差。
+- `time_to_live` 与 `time_to_idle` 至少配置一项，两者都为 `null` 时 start 失败：共享 Redis 上不允许无界写入。写入的 `PX` 取两者中较短的一个；设 `time_to_idle` 时每次命中用 `PEXPIRE` 续期，续期不越过写入时按 `time_to_live` 定下的绝对期限，语义与进程内后端相同。带 `ttl` 的写入以 `ttl` 代替 `time_to_live`，`PX` 取 `ttl` 与 `time_to_idle` 中较短的一个。绝对期限按写入进程的墙钟计算，进程间的时钟偏差直接体现为期限偏差。
 - 值 key 是 `kxed:cache:<prefix>:<generation>:<key>`，值前是 9 字节头：一字节标记（空值与未命中因此可以区分）加 8 字节绝对期限。读取用 `GETRANGE` 最多取头加上限再加一字节，超过本进程上限的值（别的进程按更大上限写入）按未命中处理，不整条读进内存。
 - `invalidate_all` 对 `kxed:cache:<prefix>:gen` 执行 `INCR`，不 SCAN、不用 hash tag；旧代 key 靠过期自然消失。本进程立即采用新 generation，其他进程最迟在 `cache.redis.generation_refresh` 之后读到。
 - 容量由 Redis 的 `maxmemory` 与淘汰策略承担，`max_capacity_bytes` 与 `max_entries` 不作用于 Redis 后端。

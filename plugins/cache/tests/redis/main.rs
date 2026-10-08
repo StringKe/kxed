@@ -4,6 +4,7 @@
 #![cfg(feature = "redis")]
 
 mod lifecycle;
+mod primitives;
 
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, STORAGE_SETTLE};
 use kxed_core::ProcessTopology;
@@ -83,6 +84,7 @@ async fn two_handles_share_values_and_invalidations() {
         Err(CacheError::ValueTooLarge)
     );
     a.insert("big", vec![0_u8; 64]).await.unwrap();
+    assert!(b.get("big").await.unwrap().is_some());
     assert_eq!(
         a.insert("big", vec![0_u8; 65]).await,
         Err(CacheError::ValueTooLarge)

@@ -1,11 +1,12 @@
-use crate::handle::LocalCache;
+use crate::local::{Entry, LocalBackend, LocalCache, LocalExpiry};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use std::time::Duration;
 
-/// moka 在 build 时对超过 1000 个 365 天的期限 panic，配置期先拒绝。
-const MAX_EXPIRATION: Duration = Duration::from_secs(31_536_000_000);
+/// Moka 只接受 1000 个 365 天以内的期限；配置期限与逐 key 的 `MAX_TTL` 都以此为上限。
+pub(crate) const MAX_EXPIRATION: Duration = Duration::from_secs(31_536_000_000);
 const MAX_CAPACITY_BYTES: u64 = 1_073_741_824;
 const MAX_ENTRIES: u64 = 1_048_576;
 const MAX_PREFIX_BYTES: usize = 64;
@@ -121,22 +122,21 @@ impl CacheRedisConfig {
 }
 
 impl CacheConfig {
-    pub(crate) fn build_cache(&self) -> LocalCache {
+    /// 期限全部经 [`LocalExpiry`] 计算，不设 Moka 的全局 TTL：全局 TTL 会截短 `insert_with_ttl` 给出的更长期限。
+    pub(crate) fn local_backend(&self) -> LocalBackend {
         let minimum_weight = self.max_capacity_bytes.div_ceil(self.max_entries) as u32;
-        let mut builder = LocalCache::builder()
+        let cache = LocalCache::builder()
             .max_capacity(self.max_capacity_bytes)
-            .weigher(move |key, value| {
-                let payload =
-                    u32::try_from(key.len().saturating_add(value.len())).unwrap_or(u32::MAX);
+            .weigher(move |key, entry: &Entry| {
+                let payload = u32::try_from(key.len().saturating_add(entry.payload_len()))
+                    .unwrap_or(u32::MAX);
                 payload.max(minimum_weight)
-            });
-        if let Some(duration) = self.time_to_live {
-            builder = builder.time_to_live(duration);
-        }
-        if let Some(duration) = self.time_to_idle {
-            builder = builder.time_to_idle(duration);
-        }
-        builder.build()
+            })
+            .expire_after(LocalExpiry {
+                idle: self.time_to_idle,
+            })
+            .build();
+        LocalBackend::new(Arc::new(cache), self.max_capacity_bytes, self.time_to_live)
     }
 }
 

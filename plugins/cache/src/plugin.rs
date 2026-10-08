@@ -1,4 +1,5 @@
-use crate::handle::{Backend, LocalCache};
+use crate::handle::Backend;
+use crate::local::LocalCache;
 use crate::{Cache, CacheBackendKind, CacheConfig, CacheLocality, CacheScope};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
@@ -100,16 +101,13 @@ impl Plugin for CachePlugin {
         let scope = CacheScope::evaluate(&topology, choice.locality());
         let backend = match choice {
             Choice::Memory => {
-                let cache = Arc::new(config.build_cache());
-                self.local = Some(cache.clone());
+                let local = config.local_backend();
+                self.local = Some(local.cache.clone());
                 ctx.spawn(
                     "cache-maintenance",
-                    maintain(cache.clone(), ctx.stop_token()),
+                    maintain(local.cache.clone(), ctx.stop_token()),
                 )?;
-                Backend::Local {
-                    cache,
-                    max_bytes: config.max_capacity_bytes,
-                }
+                Backend::Local(local)
             }
             #[cfg(feature = "redis")]
             Choice::Redis => {

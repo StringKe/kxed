@@ -7,6 +7,8 @@ pub struct AppConfig {
     pub demo_token_issuer: bool,
 }
 
+kxed::config_section!(AppConfig);
+
 impl ConfigSection for AppConfig {
     const NAMESPACE: &'static str = "app";
 

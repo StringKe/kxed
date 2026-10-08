@@ -16,11 +16,8 @@ fn config(bytes: u64, entries: u64) -> Result<CacheConfig, String> {
         .map_err(|error| error.to_string())
 }
 
-fn handle(config: &CacheConfig) -> Cache {
-    Cache::new(Backend::Local {
-        cache: Arc::new(config.build_cache()),
-        max_bytes: config.max_capacity_bytes,
-    })
+pub(super) fn handle(config: &CacheConfig) -> Cache {
+    Cache::new(Backend::Local(config.local_backend()))
 }
 
 #[test]
@@ -108,38 +105,6 @@ async fn keys_above_the_shared_limit_are_rejected_on_every_operation() {
     cache.insert(exact.as_str(), &b"v"[..]).await.unwrap();
     assert!(cache.get(&exact).await.unwrap().is_some());
     assert!(!CacheError::KeyTooLarge.to_string().contains("kkkk"));
-}
-
-#[tokio::test]
-async fn configured_expiration_reaches_the_matching_cache_policy() {
-    let defaults = ConfigLoader::testing()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    assert_eq!(
-        defaults.policy().time_to_live(),
-        Some(std::time::Duration::from_secs(300))
-    );
-    assert_eq!(defaults.policy().time_to_idle(), None);
-
-    let idle = ConfigLoader::testing()
-        .with_override("cache.time_to_idle", "2s")
-        .unwrap()
-        .load()
-        .unwrap()
-        .section::<CacheConfig>()
-        .unwrap()
-        .build_cache();
-    assert_eq!(
-        idle.policy().time_to_live(),
-        Some(std::time::Duration::from_secs(300))
-    );
-    assert_eq!(
-        idle.policy().time_to_idle(),
-        Some(std::time::Duration::from_secs(2))
-    );
 }
 
 #[tokio::test]

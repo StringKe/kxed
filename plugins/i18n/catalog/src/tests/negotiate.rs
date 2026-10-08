@@ -87,6 +87,73 @@ fn malformed_or_unsupported_explicit_inputs_fall_through_to_the_next_source() {
     );
 }
 
+/// 显式来源去掉首尾空白后按大小写不敏感比较；超长的账户偏好与 cookie 一样整条不用。
+#[test]
+fn explicit_inputs_are_trimmed_case_insensitive_and_bounded() {
+    let supported = [locale("en"), locale("zh-CN")];
+    let default = locale("en");
+    let cookie = |tag: &'static str| LocaleInputs {
+        cookie: Some(tag),
+        ..LocaleInputs::default()
+    };
+    assert_eq!(
+        negotiate(cookie(" zh-CN "), &supported, &default),
+        locale("zh-CN")
+    );
+    assert_eq!(
+        negotiate(cookie("ZH-cn"), &supported, &default),
+        locale("zh-CN")
+    );
+    let oversized = format!("zh-CN{}", " ".repeat(MAX_LOCALE_BYTES));
+    let viewer = LocaleInputs {
+        viewer: Some(oversized.as_str()),
+        ..LocaleInputs::default()
+    };
+    assert_eq!(negotiate(viewer, &supported, &default), default);
+}
+
+/// 权重超出 `0..=1` 的条目整条不用；分号两侧的空白不影响解析。
+#[test]
+fn out_of_range_weights_drop_the_range_and_whitespace_is_tolerated() {
+    let i18n = sample();
+    let header = |accept_language| {
+        i18n.negotiate(LocaleInputs {
+            accept_language: Some(accept_language),
+            ..LocaleInputs::default()
+        })
+        .to_string()
+    };
+    assert_eq!(header("zh-CN;q=1.5, en;q=0.1"), "en");
+    assert_eq!(header("zh-CN;q=-0.5"), "en");
+    assert_eq!(header("en;q=0.2 , zh-CN ; q=0.9"), "zh-CN");
+    assert_eq!(header(" , ;q=0.5, zh-CN"), "zh-CN");
+}
+
+/// 全部来源都用不上时回到配置的默认语言，而不是支持列表里的第一项。
+#[test]
+fn nothing_usable_yields_the_configured_default_rather_than_the_first_supported() {
+    let supported = [locale("en"), locale("zh-CN")];
+    let default = locale("zh-CN");
+    let inputs = LocaleInputs {
+        cookie: Some("de"),
+        viewer: Some("not a tag!"),
+        accept_language: Some("fr-FR, de;q=0.5"),
+    };
+    assert_eq!(negotiate(inputs, &supported, &default), default);
+}
+
+#[test]
+fn the_locale_cookie_parser_ignores_malformed_pairs() {
+    assert_eq!(crate::cookie_locale("kxed_locale"), None);
+    assert_eq!(crate::cookie_locale("kxed_locale="), Some(""));
+    assert_eq!(crate::cookie_locale("a=1;kxed_locale=zh-CN"), Some("zh-CN"));
+    assert_eq!(
+        crate::cookie_locale("KXED_LOCALE=zh-CN"),
+        None,
+        "the name is case-sensitive"
+    );
+}
+
 #[test]
 fn an_oversized_accept_language_header_is_ignored_entirely() {
     let supported = [locale("en"), locale("zh-CN")];

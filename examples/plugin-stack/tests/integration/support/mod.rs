@@ -29,7 +29,7 @@ pub fn injected_secrets_repository(environment: &str) -> ConfigRepository {
         .unwrap()
 }
 
-fn loader(environment: &str) -> ConfigLoader {
+pub fn loader(environment: &str) -> ConfigLoader {
     ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))
         .environment(environment)
@@ -38,7 +38,7 @@ fn loader(environment: &str) -> ConfigLoader {
         .read_process_environment(false)
 }
 
-fn ephemeral_binds(loader: ConfigLoader) -> ConfigLoader {
+pub fn ephemeral_binds(loader: ConfigLoader) -> ConfigLoader {
     loader
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()

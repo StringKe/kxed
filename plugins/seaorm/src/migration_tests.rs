@@ -92,6 +92,78 @@ async fn an_aborted_migration_rolls_back_its_earlier_steps() {
     assert_eq!(count(&db, tables).await, 0);
 }
 
+struct Failing;
+
+#[async_trait]
+impl MigratorTrait for Failing {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateThenFail)]
+    }
+}
+
+struct CreateThenFail;
+
+impl MigrationName for CreateThenFail {
+    fn name(&self) -> &str {
+        "m20261009_000002_create_then_fail"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateThenFail {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared("CREATE TABLE partial (id INTEGER NOT NULL)")
+            .await?;
+        Err(DbErr::Custom("injected migration failure".into()))
+    }
+}
+
+/// 失败的迁移整体回滚，IMMEDIATE 写锁随事务结束释放：同一库上的下一次迁移立即取得锁。
+#[tokio::test]
+async fn a_failed_migration_rolls_back_and_releases_the_lock() {
+    let directory = tempfile::tempdir().unwrap();
+    let db = Database::connect(sqlite_url(&directory)).await.unwrap();
+    let error = migrate_serialized::<Failing>(&db, lock())
+        .await
+        .expect_err("the injected failure must surface");
+    assert!(
+        error.to_string().contains("injected migration failure"),
+        "{error}"
+    );
+    let partial = "SELECT COUNT(*) FROM sqlite_master WHERE name = 'partial'";
+    assert_eq!(count(&db, partial).await, 0);
+
+    let other = Database::connect(sqlite_url(&directory)).await.unwrap();
+    let next = SerializedMigration::begin(&other, lock()).await.unwrap();
+    next.transaction()
+        .execute_unprepared("CREATE TABLE accounts (id INTEGER NOT NULL)")
+        .await
+        .unwrap();
+    next.abort().await.unwrap();
+}
+
+/// abort 之后锁立即可取，另一个连接池上的迁移不必等前一个连接关闭。
+#[tokio::test]
+async fn an_aborted_migration_releases_the_lock() {
+    let directory = tempfile::tempdir().unwrap();
+    let first = Database::connect(sqlite_url(&directory)).await.unwrap();
+    let second = Database::connect(sqlite_url(&directory)).await.unwrap();
+    SerializedMigration::begin(&first, lock())
+        .await
+        .unwrap()
+        .abort()
+        .await
+        .unwrap();
+    SerializedMigration::begin(&second, lock())
+        .await
+        .expect("the aborted migration released the write lock")
+        .abort()
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_lock_name_longer_than_get_lock_accepts_is_rejected() {
     let db = Database::connect("sqlite::memory:").await.unwrap();

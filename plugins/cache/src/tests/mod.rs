@@ -1,5 +1,6 @@
 use super::*;
-use crate::handle::{Backend, LocalCache};
+use crate::handle::Backend;
+use crate::local::{Entry, LocalCache};
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginError, PluginManager, PluginResult, PluginRun, PluginStop,
 };
@@ -9,11 +10,12 @@ use std::sync::Mutex;
 mod backend;
 mod config;
 mod limits;
+mod primitives;
 mod scope;
 
 fn local(cache: &Cache) -> Arc<LocalCache> {
     match cache.backend() {
-        Backend::Local { cache, .. } => cache.clone(),
+        Backend::Local(local) => local.cache.clone(),
         #[cfg(feature = "redis")]
         Backend::Redis(_) => panic!("expected the local backend"),
     }
@@ -153,7 +155,10 @@ async fn the_plugin_runs_maintenance_without_further_cache_calls() {
 
     let cache = local(&manager.app_state().require::<Cache>().unwrap());
     cache
-        .insert(Arc::from("idle"), Arc::from(&b"value"[..]))
+        .insert(
+            Arc::from("idle"),
+            Entry::value(Arc::from(&b"value"[..]), None),
+        )
         .await;
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
     while cache.entry_count() == 0 {

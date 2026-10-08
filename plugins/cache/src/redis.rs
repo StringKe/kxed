@@ -2,7 +2,9 @@
 //! 旧代 key 靠过期自然消失，不 SCAN、不用 hash tag。
 
 use crate::{CacheError, CacheValue};
-use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface};
+use kxed_plugin_redis::fred::prelude::{
+    Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
+};
 use kxed_plugin_redis::RedisPool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -119,27 +121,89 @@ impl RedisCache {
         Ok(Some(CacheValue::from(&bytes[HEADER..])))
     }
 
-    pub(crate) async fn insert(&self, key: &str, value: &[u8]) -> Result<(), CacheError> {
-        let inner = &self.inner;
+    /// `ttl` 替代 `time_to_live` 作为本条的绝对期限，`time_to_idle` 照常生效。
+    pub(crate) async fn insert(
+        &self,
+        key: &str,
+        value: &[u8],
+        ttl: Option<Duration>,
+    ) -> Result<(), CacheError> {
         let key = self.value_key(key).await?;
-        if value.len() > inner.max_value_bytes {
-            let _: i64 = inner
+        if value.len() > self.inner.max_value_bytes {
+            let _: i64 = self
+                .inner
                 .pool
                 .del(key.as_str())
                 .await
                 .map_err(|error| self.unavailable(error))?;
             return Err(CacheError::ValueTooLarge);
         }
+        self.write(&key, value, ttl, None).await.map(drop)
+    }
+
+    pub(crate) async fn insert_if_absent(
+        &self,
+        key: &str,
+        value: &[u8],
+        ttl: Duration,
+    ) -> Result<bool, CacheError> {
+        let key = self.value_key(key).await?;
+        if value.len() > self.inner.max_value_bytes {
+            return Err(CacheError::ValueTooLarge);
+        }
+        self.write(&key, value, Some(ttl), Some(SetOptions::NX))
+            .await
+    }
+
+    /// `SET NX` 未写入时服务端回 nil，其余情况回 `OK`。
+    async fn write(
+        &self,
+        key: &str,
+        value: &[u8],
+        ttl: Option<Duration>,
+        options: Option<SetOptions>,
+    ) -> Result<bool, CacheError> {
+        let mut expire = self.inner.expire;
+        if ttl.is_some() {
+            expire.live = ttl;
+        }
         let mut stored = Vec::with_capacity(value.len() + HEADER);
         stored.push(MARKER);
-        stored.extend_from_slice(&inner.expire.deadline(now_millis()).to_be_bytes());
+        stored.extend_from_slice(&expire.deadline(now_millis()).to_be_bytes());
         stored.extend_from_slice(value);
-        let expire = Some(Expiration::PX(px(inner.expire.initial())));
-        inner
+        let expiration = Some(Expiration::PX(px(expire.initial())));
+        let reply: Option<String> = self
+            .inner
             .pool
-            .set::<(), _, _>(key.as_str(), stored.as_slice(), expire, None, false)
+            .set(key, stored.as_slice(), expiration, options, false)
             .await
-            .map_err(|error| self.unavailable(error))
+            .map_err(|error| self.unavailable(error))?;
+        Ok(reply.is_some())
+    }
+
+    /// `SET NX PX` 与 `INCRBY` 在同一个 `MULTI` 里执行：期限只在计数创建时设一次，
+    /// 两条命令之间 key 不会过期，也就不会留下没有期限的计数。
+    pub(crate) async fn increment(
+        &self,
+        key: &str,
+        delta: i64,
+        ttl: Duration,
+    ) -> Result<i64, CacheError> {
+        let key = self.value_key(key).await?;
+        let transaction = self.inner.pool.multi();
+        let expiration = Some(Expiration::PX(px(millis(ttl))));
+        let executed = async {
+            transaction
+                .set::<(), _, _>(key.as_str(), 0_i64, expiration, Some(SetOptions::NX), false)
+                .await?;
+            transaction.incr_by::<(), _>(key.as_str(), delta).await?;
+            transaction.exec::<(Value, i64)>(true).await
+        };
+        match executed.await {
+            Ok((_, count)) => Ok(count),
+            Err(error) if not_a_counter(error.details()) => Err(CacheError::NotACounter),
+            Err(error) => Err(self.unavailable(error)),
+        }
     }
 
     pub(crate) async fn invalidate(&self, key: &str) -> Result<(), CacheError> {
@@ -198,6 +262,11 @@ impl RedisCache {
         }
         CacheError::Unavailable
     }
+}
+
+/// 带 9 字节头的缓存值不是整数串，`INCRBY` 回 `not an integer`；超出 i64 回 `would overflow`。
+fn not_a_counter(details: &str) -> bool {
+    details.contains("not an integer") || details.contains("overflow")
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {

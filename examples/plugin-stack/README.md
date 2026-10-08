@@ -101,6 +101,16 @@ curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
   http://127.0.0.1:18080/private/notes/1/touch
 ```
 
+## 管理命令
+
+`src/main.rs` 先把命令行参数交给 `admin::dispatch`：第一个参数是 `touch-note` 时执行管理命令并退出，其余情况启动服务进程。
+
+```bash
+cargo run --locked -p kxed-example-plugin-stack -- touch-note 1
+```
+
+`admin::touch_note` 用 `compose()` 得到与服务进程相同的路由与 plugin 组合，再调用 `App::run_command`：命令进程按同一份配置启动全部 plugin（`NotesPlugin` 照常经 `migrate_serialized` 迁移），但不领取 Task、不排程 Cron、不加入集群，提交的 `TouchNote` 写进共享 Task 存储后打印 `submitted <TaskId>` 并停机，由服务进程执行。服务进程在 `build_app` 里读 `app` section，命令进程不经过这里，所以 `src/settings.rs` 用 `kxed::config_section!(AppConfig)` 登记它，命令进程在 `config.strict` 下同样认领 `app`。入口改写的配置键见 [GUIDE 的一次性管理命令](../../docs/GUIDE.md#一次性管理命令)。
+
 ## 行为验证
 
 ```bash
@@ -112,4 +122,4 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
-测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
+测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。`admin` 测试在 test 配置上执行 `touch-note` 管理命令，证明命令进程能启动整套 plugin、提交 Task 并停机，未知参数交回 main 启动服务。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

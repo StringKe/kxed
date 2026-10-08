@@ -1,0 +1,136 @@
+//! 逐 key 期限、条件写、计数与 get_or_compute 在共享 Redis 上的全集群语义：两个句柄代表两个进程。
+
+use super::{boot, harness, prefix, remaining_millis, until_async, value_key};
+use kxed_plugin_cache::CacheError;
+use kxed_plugin_redis::fred::interfaces::KeysInterface;
+use kxed_plugin_redis::RedisPool;
+use std::time::Duration;
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn a_per_key_ttl_sets_the_server_expiry() {
+    let prefix = prefix("per-key-ttl");
+    let (mut running, cache) =
+        boot(harness(&prefix).config_override("cache.time_to_live", "1s")).await;
+    let pool = running.state::<RedisPool>().unwrap();
+    cache
+        .insert_with_ttl("long", &b"v"[..], Duration::from_secs(3_600))
+        .await
+        .unwrap();
+    let long = remaining_millis(&pool, &value_key(&prefix, "long")).await;
+    assert!(
+        long > 60_000,
+        "the per-key ttl replaces time_to_live: {long}"
+    );
+    cache
+        .insert_with_ttl("short", &b"v"[..], Duration::from_millis(50))
+        .await
+        .unwrap();
+    until_async("the per-key ttl to expire", async || {
+        cache.get("short").await.unwrap().is_none()
+    })
+    .await;
+    assert!(cache.get("long").await.unwrap().is_some());
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn insert_if_absent_admits_one_process_until_the_lease_expires() {
+    let prefix = prefix("lease");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let pool = first.state::<RedisPool>().unwrap();
+    let lease = Duration::from_secs(60);
+    assert!(a.insert_if_absent("lock", &b"a"[..], lease).await.unwrap());
+    assert!(!b.insert_if_absent("lock", &b"b"[..], lease).await.unwrap());
+    assert_eq!(b.get("lock").await.unwrap().as_deref(), Some(&b"a"[..]));
+    let ttl = remaining_millis(&pool, &value_key(&prefix, "lock")).await;
+    assert!(
+        ttl > 0 && ttl <= 60_000,
+        "the lease carries its own PX: {ttl}"
+    );
+    let _: i64 = pool
+        .pexpire(value_key(&prefix, "lock").as_str(), 1, None)
+        .await
+        .unwrap();
+    until_async(
+        "the expired lease to be taken by the other process",
+        async || b.insert_if_absent("lock", &b"b"[..], lease).await.unwrap(),
+    )
+    .await;
+    assert_eq!(a.get("lock").await.unwrap().as_deref(), Some(&b"b"[..]));
+    assert_eq!(
+        a.insert_if_absent("big", vec![0_u8; 65], lease).await,
+        Err(CacheError::ValueTooLarge)
+    );
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn increments_from_two_processes_add_up_and_keep_the_first_expiry() {
+    let prefix = prefix("counter");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let pool = first.state::<RedisPool>().unwrap();
+    let window = Duration::from_secs(60);
+    let adders = (0..32).map(|index| {
+        let cache = if index % 2 == 0 { a.clone() } else { b.clone() };
+        tokio::spawn(async move { cache.increment("hits", 1, window).await.unwrap() })
+    });
+    for adder in adders.collect::<Vec<_>>() {
+        adder.await.unwrap();
+    }
+    assert_eq!(a.increment("hits", 0, window).await, Ok(32));
+    let key = value_key(&prefix, "hits");
+    let _: i64 = pool.pexpire(key.as_str(), 5_000, None).await.unwrap();
+    assert_eq!(b.increment("hits", 1, window).await, Ok(33));
+    let kept = remaining_millis(&pool, &key).await;
+    assert!(
+        kept > 0 && kept <= 5_000,
+        "later increments keep the expiry: {kept}"
+    );
+    assert!(
+        a.get("hits").await.unwrap().is_none(),
+        "a counter is not a cache value"
+    );
+
+    a.insert("value", &b"7"[..]).await.unwrap();
+    assert_eq!(
+        b.increment("value", 1, window).await,
+        Err(CacheError::NotACounter)
+    );
+    assert_eq!(b.increment("max", i64::MAX, window).await, Ok(i64::MAX));
+    assert_eq!(
+        a.increment("max", 1, window).await,
+        Err(CacheError::NotACounter)
+    );
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn get_or_compute_returns_the_value_another_process_wrote_first() {
+    let prefix = prefix("compute");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let ttl = Duration::from_secs(60);
+    let written = a
+        .get_or_compute("k", ttl, || async {
+            Ok::<_, CacheError>(b"first".to_vec())
+        })
+        .await
+        .unwrap();
+    let read = b
+        .get_or_compute("k", ttl, || async {
+            Ok::<_, CacheError>(b"second".to_vec())
+        })
+        .await
+        .unwrap();
+    assert_eq!((&*written, &*read), (&b"first"[..], &b"first"[..]));
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}

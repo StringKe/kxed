@@ -10,7 +10,7 @@ use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
 use kxed_plugin_seaorm::{DbResultExt, SeaOrmPlugin};
 pub use migration::migrate;
-use touch::TouchNote;
+pub(crate) use touch::TouchNote;
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
