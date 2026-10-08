@@ -1,3 +1,4 @@
+use crate::ResourceErrorKind::Invalid;
 use crate::{seaorm::StoreResult, ResourceError};
 use kxed_livecell_sdui::{SortDirection, TableQuery};
 use sea_orm::{
@@ -190,12 +191,12 @@ impl CursorPlan {
         let token =
             json!({"v":1,"before":before,"position":position,"context":self.context}).to_string();
         if token.len() > 16_384 {
-            return Err(ResourceError::invalid("Cursor exceeds the supported size").into());
+            return Err(ResourceError::builtin(Invalid, "fly-error-cursor-size").into());
         }
         Ok(Some(token))
     }
 }
 
 fn invalid() -> ResourceError {
-    ResourceError::invalid("Invalid cursor for this query")
+    ResourceError::builtin(Invalid, "fly-error-cursor-query")
 }

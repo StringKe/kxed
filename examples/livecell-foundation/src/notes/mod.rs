@@ -2,6 +2,7 @@
 //! 契约，页面之间只用 URL 跳转，因此浏览器回退与换进程重挂都能重建同一页。
 
 mod actions;
+mod export;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +14,7 @@ use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, MemoryRecords, RecordSource, Rule, Schema, Table, TableQuery,
     TableState, TextColumn, TextInput, Textarea, Viewer,
 };
+use kxed::plugins::livecell::LivecellAppCtx;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
@@ -58,7 +60,10 @@ fn checked(title: &str, body: &str) -> Result<(), ResourceError> {
 
 /// 进程内共享的便签集合。四个数据操作真的改这份集合，页面因此看得到结果。
 #[derive(Clone, Default)]
-pub struct Notes(Arc<Mutex<NotesData>>);
+pub struct Notes {
+    rows: Arc<Mutex<NotesData>>,
+    app: LivecellAppCtx,
+}
 
 impl Notes {
     pub fn seed() -> Self {
@@ -74,8 +79,14 @@ impl Notes {
         notes
     }
 
+    /// 页面动作经这个句柄提交 Task；句柄在 LivecellPlugin start 之后才可用。
+    pub fn with_app(mut self, app: LivecellAppCtx) -> Self {
+        self.app = app;
+        self
+    }
+
     fn data(&self) -> std::sync::MutexGuard<'_, NotesData> {
-        self.0.lock().expect("notes data")
+        self.rows.lock().expect("notes data")
     }
 }
 
@@ -138,7 +149,7 @@ impl ResourceContract for Notes {
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
-        let rows = self.0.clone();
+        let rows = self.rows.clone();
         record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("notes data").rows.clone();
             async move {
@@ -218,7 +229,7 @@ impl ResourceContract for Notes {
     ) -> ResourceFuture<'a, bool> {
         Box::pin(async move {
             Ok(match (action, id) {
-                ("add_sample", None) => true,
+                ("add_sample" | "export", None) => true,
                 ("rename" | "append_suffix", Some(id)) => self
                     .data()
                     .rows
@@ -236,6 +247,11 @@ impl ResourceContract for Notes {
         target: &'a ActionTarget<u64>,
         data: &'a Value,
     ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.apply_action(action, target, data) })
+        Box::pin(async move {
+            match (action, target) {
+                ("export", ActionTarget::Page) => self.export().await.map(drop),
+                _ => self.apply_action(action, target, data),
+            }
+        })
     }
 }

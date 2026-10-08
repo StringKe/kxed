@@ -1,6 +1,7 @@
 use super::error::commit;
 use super::{DataScope, EntityKey, RecordKey, SeaOrmStore, StoreResult};
 use crate::ResourceError;
+use crate::ResourceErrorKind::{Denied, Invalid, NotFound};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::IntoValueTuple, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait,
@@ -25,7 +26,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             .filter(condition)
             .one(db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Record not found"))?)
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-record-not-found"))?)
     }
 
     pub async fn delete(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<()> {
@@ -83,7 +84,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             }
         };
         if affected == 0 {
-            return Err(ResourceError::not_found("Record not found").into());
+            return Err(ResourceError::builtin(NotFound, "fly-record-not-found").into());
         }
         Ok(())
     }
@@ -127,9 +128,7 @@ where
             .one(db)
             .await?;
         if found.is_none() {
-            return Err(
-                ResourceError::denied("The new record is outside the allowed scope").into(),
-            );
+            return Err(ResourceError::builtin(Denied, "fly-error-created-out-of-scope").into());
         }
         Ok(RecordKey(result.last_insert_id))
     }
@@ -164,9 +163,9 @@ where
             return Ok(());
         }
         if result.rows_affected == 0 {
-            return Err(ResourceError::not_found("Record not found").into());
+            return Err(ResourceError::builtin(NotFound, "fly-record-not-found").into());
         }
-        Err(ResourceError::denied("The updated record is outside the allowed scope").into())
+        Err(ResourceError::builtin(Denied, "fly-error-updated-out-of-scope").into())
     }
 
     pub(super) fn input(
@@ -177,7 +176,7 @@ where
     ) -> StoreResult<E::ActiveModel> {
         let data = data
             .as_object()
-            .ok_or_else(|| ResourceError::invalid("Expected a record object"))?;
+            .ok_or_else(|| ResourceError::builtin(Invalid, "fly-error-record-object"))?;
         let mut writable = Map::new();
         for (name, rule) in &self.columns {
             let allowed = if creating { rule.create } else { rule.update };

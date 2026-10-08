@@ -80,7 +80,11 @@ where
                     .zip(values)
                     .map(|((column, _), value)| {
                         self.typed_value(*column, value.clone()).map_err(|_| {
-                            crate::ResourceError::invalid("Invalid cursor value").into()
+                            crate::ResourceError::builtin(
+                                crate::ResourceErrorKind::Invalid,
+                                "fly-error-cursor-value",
+                            )
+                            .into()
                         })
                     })
                     .collect::<StoreResult<Vec<_>>>()

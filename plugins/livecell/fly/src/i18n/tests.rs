@@ -55,6 +55,32 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
 }
 
 #[test]
+fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
+    use crate::{ResourceAccess, ResourceError, ResourceErrorKind, ResourceOperation};
+    use kxed_livecell_sdui::table::RecordError;
+    let zh = Locale::parse("zh-CN").unwrap();
+    let denied = ResourceAccess::none()
+        .require(ResourceOperation::View)
+        .unwrap_err();
+    assert_eq!(denied.kind(), ResourceErrorKind::Denied);
+    assert_eq!(denied.message(), "This operation is not allowed");
+    assert_eq!(denied.message_key(), Some("fly-operation-denied"));
+    assert_eq!(denied.localized_message(&zh), "无权执行此操作");
+    assert_eq!(denied.localized_message(&Locale::en()), denied.message());
+
+    let record = RecordError::from(denied.clone());
+    assert!(record.is_denied());
+    assert_eq!(record.message(), denied.message());
+    let back = ResourceError::from(record);
+    assert_eq!(back.message_key(), Some("fly-operation-denied"));
+
+    let custom = ResourceError::denied("Only owners may edit");
+    assert_eq!(custom.message_key(), None);
+    assert_eq!(custom.localized_message(&zh), "Only owners may edit");
+    assert_eq!(RecordError::from(custom).builtin_message(), None);
+}
+
+#[test]
 fn the_seeded_builder_carries_sdui_and_fly_messages() {
     let catalog = catalog().unwrap().build();
     let zh = Locale::parse("zh-CN").unwrap();

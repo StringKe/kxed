@@ -23,6 +23,12 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
                 .requires_confirmation()
                 .modal_heading("Add a sample note")
         }),
+        ResourceAction::new("export", ActionScope::Page).configure(|action| {
+            action
+                .label("Export")
+                .requires_confirmation()
+                .modal_heading("Export notes in the background")
+        }),
     ]
 }
 

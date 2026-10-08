@@ -4,7 +4,7 @@
 mod submit;
 
 use crate::i18n;
-use crate::resource::feedback::{back_link, failure_view, header_delete};
+use crate::resource::feedback::{back_link, failure_view, header_delete, notify_error};
 use crate::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -258,7 +258,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 Ok(access) => self.access = access,
                 // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
                 Err(error) if error.is_retryable() => {
-                    context.notify(error.level(), error.message());
+                    notify_error(context, &self.locale, &error);
                     return Ok(());
                 }
                 Err(error) => {

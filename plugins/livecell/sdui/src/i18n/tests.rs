@@ -68,6 +68,22 @@ fn application_keys_resolve_against_the_page_catalog_only() {
 }
 
 #[test]
+fn record_errors_with_a_builtin_message_render_in_the_page_locale() {
+    use crate::table::RecordError;
+    let zh = Locale::parse("zh-CN").unwrap();
+    let error = RecordError::denied("Loading")
+        .with_builtin_message(BuiltinMessage::new(builtin(), "sdui-loading"));
+    let page =
+        crate::ClosureCtx::empty().localized(RenderContext::new("p", 0).with_locale(&zh, None));
+    assert_eq!(error.localized_message(&page), "加载中");
+    assert_eq!(error.message(), "Loading");
+    assert!(error.builtin_message().unwrap().defined_by(builtin()));
+    let plain = RecordError::denied("No access to orders");
+    assert_eq!(plain.localized_message(&page), "No access to orders");
+    assert_ne!(plain, error);
+}
+
+#[test]
 fn the_seeded_builder_accepts_application_messages() {
     let catalog = catalog()
         .unwrap()

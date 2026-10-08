@@ -45,6 +45,7 @@ use kxed_core::plugin::{
 use kxed_core::WsRoutes;
 use std::sync::Arc;
 
+mod app_ctx;
 mod assembly;
 mod assets;
 mod builder;
@@ -86,6 +87,7 @@ mod upload_scope;
 #[cfg(test)]
 mod warn_count;
 
+pub use app_ctx::LivecellAppCtx;
 pub use config::{
     AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
     SessionCookieSettings, SwitchMode, TrustedProxyMode,
@@ -104,6 +106,7 @@ pub struct LivecellPlugin {
     runtime: LivecellRuntime,
     layout: Layout,
     catalog: Option<Catalog>,
+    app: LivecellAppCtx,
     #[cfg(feature = "upload-object-store")]
     object_store_uploads: bool,
 }
@@ -198,6 +201,7 @@ impl Plugin for LivecellPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        self.app.install(kxed_core::AppCtx::new(ctx.app_state()));
         let runtime = ctx.require_state::<LivecellRuntime>()?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(

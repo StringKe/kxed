@@ -3,6 +3,7 @@
 use super::ListPage;
 use crate::i18n;
 use crate::resource::access::authorize;
+use crate::resource::feedback::notify_error;
 use crate::resource::{ResourceContract, ResourceOperation, ACTION_DELETE};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentOperation, EventContext, LiveError, LiveResult,
@@ -45,7 +46,7 @@ impl<R: ResourceContract> ListPage<R> {
                 );
                 context.notify("success", deleted);
             }
-            Err(error) => context.notify(error.level(), error.message()),
+            Err(error) => notify_error(context, &self.locale, &error),
         }
         true
     }

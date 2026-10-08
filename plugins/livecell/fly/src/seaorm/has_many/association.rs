@@ -1,6 +1,7 @@
 use super::{Context, HasMany};
 use crate::seaorm::{crud::key_condition, error::commit, EntityKey, StoreResult};
 use crate::ResourceError;
+use crate::ResourceErrorKind::{Conflict, Denied, NotFound};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, EntityTrait, ModelTrait, PrimaryKeyToColumn,
@@ -24,7 +25,7 @@ where
             .lock_exclusive()
             .one(&context.db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Related record not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-related-not-found"))?;
         if columns
             .iter()
             .all(|(column, value)| record.get(*column) == *value)
@@ -36,7 +37,7 @@ where
             .iter()
             .any(|(column, value)| record.get(*column) != value.as_null())
         {
-            return Err(ResourceError::conflict("Record already belongs to another owner").into());
+            return Err(ResourceError::builtin(Conflict, "fly-error-owned-elsewhere").into());
         }
         let mut available = context.scope.condition.clone();
         for (column, _) in &columns {
@@ -98,7 +99,7 @@ where
             .exec(&context.db)
             .await?;
         if result.rows_affected == 0 {
-            return Err(ResourceError::not_found("Related record not found").into());
+            return Err(ResourceError::builtin(NotFound, "fly-error-related-not-found").into());
         }
         Ok(())
     }
@@ -115,24 +116,24 @@ impl<R: EntityTrait> Context<R> {
                 .find(|(fixed, _)| fixed.json_key() == column.json_key());
             if let Some((_, fixed)) = fixed {
                 if fixed != value {
-                    return Err(
-                        ResourceError::denied("Relation conflicts with record scope").into(),
-                    );
+                    return Err(ResourceError::builtin(Denied, "fly-error-relation-scope").into());
                 }
                 continue;
             }
             if R::PrimaryKey::from_column(*column).is_some() {
-                return Err(ResourceError::denied("Relation cannot change a primary key").into());
+                return Err(
+                    ResourceError::builtin(Denied, "fly-error-relation-primary-key").into(),
+                );
             }
             if nullable && !column.def().is_null() {
-                return Err(ResourceError::denied("Relation foreign key is not nullable").into());
+                return Err(
+                    ResourceError::builtin(Denied, "fly-error-relation-not-nullable").into(),
+                );
             }
             columns.push((*column, value.clone()));
         }
         if columns.is_empty() {
-            return Err(
-                ResourceError::denied("Relation ownership is fixed by record scope").into(),
-            );
+            return Err(ResourceError::builtin(Denied, "fly-error-relation-owner-fixed").into());
         }
         Ok(columns)
     }

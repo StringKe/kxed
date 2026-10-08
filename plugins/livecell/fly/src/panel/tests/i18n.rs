@@ -3,7 +3,7 @@
 use super::{counters, Access};
 use crate::panel::Panel;
 use crate::resource::tests::{call, message, support::Notes};
-use crate::ACTION_SAVE;
+use crate::{ResourceAccess, ACTION_SAVE};
 use kxed_livecell_sdui::{I18nError, LiveErrorKind, LivecellRuntime, Locale, MountError, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -37,7 +37,10 @@ fn the_catalog_covers_each_declared_locale_or_fails() {
 }
 
 fn localized_notes() -> (LivecellRuntime, Viewer) {
-    let notes = Notes::seed();
+    localized(Notes::seed())
+}
+
+fn localized(notes: Notes) -> (LivecellRuntime, Viewer) {
     let viewer = Viewer::authenticated("alice");
     notes.require_viewer(viewer.clone());
     let runtime = LivecellRuntime::default();
@@ -92,6 +95,28 @@ async fn validation_errors_follow_the_locale_negotiated_at_mount() {
         let effects = serde_json::to_string(&rejected.effects).unwrap();
         assert!(effects.contains(expected), "{effects}");
     }
+}
+
+#[tokio::test]
+async fn built_in_access_denials_render_in_the_negotiated_locale() {
+    let notes = Notes::seed();
+    notes.set_access(ResourceAccess::default());
+    let (runtime, viewer) = localized(notes);
+    let page = runtime
+        .mount_localized("/admin/notes/1", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    let html = page.html.__rendered();
+    assert!(html.contains("无权执行此操作"), "{html}");
+    assert!(!html.contains("This operation is not allowed"), "{html}");
+    let english = runtime
+        .mount_localized("/admin/notes/1", None, viewer, None, Locale::en())
+        .await
+        .unwrap();
+    assert!(english
+        .html
+        .__rendered()
+        .contains("This operation is not allowed"));
 }
 
 #[tokio::test]

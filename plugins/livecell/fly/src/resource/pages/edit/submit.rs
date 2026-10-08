@@ -2,7 +2,7 @@
 
 use super::EditPage;
 use crate::i18n;
-use crate::resource::feedback::report_write_error;
+use crate::resource::feedback::{notify_error, report_write_error};
 use crate::resource::{ResourceContract, ResourceOperation};
 use kxed_livecell_sdui::EventContext;
 use serde_json::Value;
@@ -31,7 +31,7 @@ impl<R: ResourceContract> EditPage<R> {
                 );
                 context.notify("success", saved);
             }
-            Err(error) => report_write_error(context, &error, str::to_string),
+            Err(error) => report_write_error(context, &self.locale, &error, str::to_string),
         }
     }
 
@@ -57,7 +57,7 @@ impl<R: ResourceContract> EditPage<R> {
                 context.notify("success", deleted);
                 context.navigate(self.routes.index());
             }
-            Err(error) => context.notify(error.level(), error.message()),
+            Err(error) => notify_error(context, &self.locale, &error),
         }
     }
 }

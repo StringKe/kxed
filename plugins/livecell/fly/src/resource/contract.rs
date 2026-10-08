@@ -1,6 +1,8 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
-use super::{ActionTarget, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes};
+use super::{
+    ActionTarget, ResourceAccess, ResourceAction, ResourceError, ResourceErrorKind, ResourceRoutes,
+};
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
@@ -163,7 +165,12 @@ pub trait ResourceContract: Send + Sync + 'static {
         _target: &'a ActionTarget<Self::Id>,
         _data: &'a Value,
     ) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("This action is not allowed")) })
+        Box::pin(async {
+            Err(ResourceError::builtin(
+                ResourceErrorKind::Denied,
+                "fly-action-denied",
+            ))
+        })
     }
 
     /// 表单页每次 mount 之后调用一次，`form` 是初始值，返回值就是最终初始值。占号、写草稿、

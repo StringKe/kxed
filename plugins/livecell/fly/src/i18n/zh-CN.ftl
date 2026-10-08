@@ -36,6 +36,34 @@ fly-invalid-request = 请求无效
 fly-load-failed = 加载失败
 fly-panel-denied = 无权访问此后台
 
+## 内置数据失败：Resource 权限检查与 SeaORM service
+
+fly-error-created-out-of-scope = 新建的记录超出了允许的范围
+fly-error-updated-out-of-scope = 修改后的记录超出了允许的范围
+fly-error-record-object = 提交的数据不是一条记录
+fly-error-record-id = 记录 id 无效
+fly-error-search-unavailable = 当前列表不支持搜索
+fly-error-column-unavailable = 当前查询不能使用这一列
+fly-error-filter-value = 筛选值无效
+fly-error-field-type = 有字段的值类型不正确
+fly-error-cursor-value = 分页游标的值无效
+fly-error-cursor-size = 分页游标超出支持的长度
+fly-error-cursor-query = 分页游标与当前查询不匹配
+fly-error-owner-not-found = 所属记录不存在
+fly-error-related-not-found = 关联记录不存在
+fly-error-relation-not-found = 关联关系不存在
+fly-error-pivot-ambiguous = 有多条中间记录匹配这条关联
+fly-error-pivot-mismatch = 关联已存在，但中间字段的值不同
+fly-error-owned-elsewhere = 记录已属于其他所属记录
+fly-error-relation-scope = 关联与记录的数据范围冲突
+fly-error-relation-primary-key = 关联不能修改主键
+fly-error-relation-not-nullable = 关联外键不允许为空
+fly-error-relation-owner-fixed = 记录的数据范围已固定所属关系
+fly-error-save-conflict = 保存时与其他修改冲突，请重试。
+fly-error-save-unconfirmed = 无法确认是否已保存，请先在列表中核对再重试。
+fly-error-data-conflict = 操作与现有数据冲突
+fly-error-database-failed = 数据库操作失败
+
 ## 账户
 
 fly-account-invalid-credentials = 用户名或密码错误

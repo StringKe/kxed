@@ -5,6 +5,7 @@ use crate::seaorm::{
     EntityKey, StoreResult,
 };
 use crate::ResourceError;
+use crate::ResourceErrorKind::Invalid;
 use kxed_livecell_sdui::{SortDirection, TableQuery};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, Iterable, ModelTrait,
@@ -100,7 +101,9 @@ where
                                 self.links.related.typed_value(*column, value.clone())
                             }
                         }
-                        .map_err(|_| ResourceError::invalid("Invalid cursor value").into())
+                        .map_err(|_| {
+                            ResourceError::builtin(Invalid, "fly-error-cursor-value").into()
+                        })
                     })
                     .collect::<StoreResult<Vec<_>>>()
             })

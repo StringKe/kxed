@@ -6,6 +6,7 @@ mod selection;
 use super::{
     foreign_keys, record_key, ColumnRule, DataScope, EntityKey, HasMany, SeaOrmStore, StoreResult,
 };
+use crate::ResourceErrorKind::{Conflict, NotFound};
 use crate::{RecordAudit, ResourceError};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
@@ -88,7 +89,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
             .lock(lock)
             .one(&db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Owner record not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-owner-not-found"))?;
         let mut pair = Condition::all();
         for (source, target) in &self.links.keys {
             let value = owner.get(*source);
@@ -117,7 +118,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
             .lock(lock)
             .one(&context.db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Related record not found"))?)
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-related-not-found"))?)
     }
 
     fn bind_target(&self, context: &mut Context<R, J>, target: &R::Model) {
@@ -137,9 +138,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
             .all(&context.db)
             .await?;
         if found.len() > 1 {
-            return Err(
-                ResourceError::conflict("Multiple pivot records match this relation").into(),
-            );
+            return Err(ResourceError::builtin(Conflict, "fly-error-pivot-ambiguous").into());
         }
         if found.is_empty() {
             let mut pair = context.pair.clone();
@@ -147,7 +146,9 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
                 pair = pair.add(visible);
             }
             if J::find().filter(pair).one(&context.db).await?.is_some() {
-                return Err(ResourceError::not_found("Relation not found").into());
+                return Err(
+                    ResourceError::builtin(NotFound, "fly-error-relation-not-found").into(),
+                );
             }
         }
         Ok(found.pop())
@@ -165,7 +166,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         let link = self
             .link(&context, LockType::Share)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         context.db.commit().await?;
         Ok((target, link))
     }
@@ -182,7 +183,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         let link = self
             .link(&context, LockType::Update)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         self.links
             .related
             .delete_scoped(

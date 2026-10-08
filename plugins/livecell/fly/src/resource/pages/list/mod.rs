@@ -7,6 +7,7 @@ mod presentation;
 use presentation::tree_defaults;
 
 use crate::resource::access::{authorize, authorize_bounded, settle_row};
+use crate::resource::feedback::notify_error;
 use crate::resource::{
     actions::ActionState, records::ScopedRecords, ResourceAccess, ResourceContract, ResourceError,
     ResourceOperation, ResourcePage, ResourceRoutes,
@@ -238,7 +239,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 Ok(true) => {}
                 Ok(false) => return Ok(()),
                 Err(error) => {
-                    context.notify(error.level(), error.message());
+                    notify_error(context, &self.locale, &error);
                     return Ok(());
                 }
             }
@@ -262,9 +263,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             };
             match self.authorize_rows(context.viewer()).await {
                 Ok(()) => {}
-                Err(error) if error.is_retryable() => {
-                    context.notify(error.level(), error.message())
-                }
+                Err(error) if error.is_retryable() => notify_error(context, &self.locale, &error),
                 Err(error) => self.reject(error),
             }
             result

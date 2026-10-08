@@ -1,5 +1,6 @@
 use super::{record_key, ColumnRule, EntityKey, SeaOrmStore, StoreResult};
 use crate::ResourceError;
+use crate::ResourceErrorKind::{Denied, Invalid};
 use kxed_livecell_sdui::{
     cell_text, Record, RecordGroup, RecordPage, SortDirection, TableQuery, Viewer,
 };
@@ -83,7 +84,7 @@ where
         if !query.search().is_empty() {
             let search = self
                 .search_condition(query.search())
-                .ok_or_else(|| ResourceError::denied("Search is not available"))?;
+                .ok_or_else(|| ResourceError::builtin(Denied, "fly-error-search-unavailable"))?;
             select = select.filter(search);
         }
         for (name, value) in query.column_searches() {
@@ -142,7 +143,7 @@ where
         self.columns
             .get(name)
             .filter(|rule| allowed(rule))
-            .ok_or_else(|| ResourceError::denied("Column is not available for this query").into())
+            .ok_or_else(|| ResourceError::builtin(Denied, "fly-error-column-unavailable").into())
     }
 }
 
@@ -159,7 +160,9 @@ where
         let data = Map::from_iter([(column.json_key().to_string(), value)]);
         match self.active_model(data)?.get(column) {
             ActiveValue::Set(value) | ActiveValue::Unchanged(value) => Ok(value),
-            ActiveValue::NotSet => Err(ResourceError::invalid("Invalid filter value").into()),
+            ActiveValue::NotSet => {
+                Err(ResourceError::builtin(Invalid, "fly-error-filter-value").into())
+            }
         }
     }
 
@@ -177,7 +180,7 @@ where
         }
         // 浏览器能把任意 JSON 写进字段，类型不符是输入问题，不是数据库故障。
         let mut model = E::ActiveModel::from_json(Value::Object(data))
-            .map_err(|_| ResourceError::invalid("A field value has the wrong type"))?;
+            .map_err(|_| ResourceError::builtin(Invalid, "fly-error-field-type"))?;
         for column in missing {
             model.not_set(column);
         }

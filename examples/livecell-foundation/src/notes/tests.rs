@@ -1,6 +1,9 @@
 use super::{Notes, MAX_NOTES, MAX_TITLE_CHARS};
-use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract};
+use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
 use kxed::plugins::livecell::sdui::Viewer;
+use kxed::plugins::livecell::LivecellPlugin;
+use kxed::testing::TestApp;
+use kxed::{App, TaskOutcome};
 use serde_json::{json, Value};
 use std::future::Future;
 
@@ -109,6 +112,26 @@ fn action_authorization_requires_an_existing_record() {
             .await
             .unwrap());
     });
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn the_export_action_queues_a_task_once_livecell_has_started() {
+    let plugin = LivecellPlugin::new();
+    let notes = Notes::seed().with_app(plugin.app_ctx());
+    let viewer = Viewer::default();
+    let early = notes
+        .run_action(&viewer, "export", &ActionTarget::Page, &Value::Null)
+        .await
+        .unwrap_err();
+    assert_eq!(early.kind(), ResourceErrorKind::Failed);
+
+    let app = TestApp::start(App::new().provide(notes.clone()).plugin(plugin))
+        .await
+        .unwrap();
+    let outcome = notes.export().await.unwrap().result().await.unwrap();
+    assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(2)));
+    assert_eq!(titles(&notes).last(), Some(&json!("Export of 2 notes")));
+    app.shutdown().await.unwrap();
 }
 
 #[test]

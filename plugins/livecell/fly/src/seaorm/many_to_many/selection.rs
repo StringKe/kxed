@@ -1,6 +1,7 @@
 use super::ManyToMany;
 use crate::seaorm::{query::order, EntityKey, StoreResult};
 use crate::ResourceError;
+use crate::ResourceErrorKind::Denied;
 use kxed_livecell_sdui::{SortDirection, TableQuery};
 use sea_orm::{
     Condition, EntityTrait, IntoActiveModel, Iterable, Order, PrimaryKeyToColumn, QueryFilter,
@@ -23,7 +24,7 @@ where
             let related = self.related.search_condition(query.search());
             let pivot = self.links.related.search_condition(query.search());
             if related.is_none() && pivot.is_none() {
-                return Err(ResourceError::denied("Search is not available").into());
+                return Err(ResourceError::builtin(Denied, "fly-error-search-unavailable").into());
             }
             let condition = related
                 .into_iter()

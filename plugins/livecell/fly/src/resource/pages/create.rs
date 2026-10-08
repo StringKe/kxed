@@ -2,7 +2,7 @@
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
 use crate::i18n;
-use crate::resource::feedback::{back_link, failure_view, report_write_error};
+use crate::resource::feedback::{back_link, failure_view, notify_error, report_write_error};
 use crate::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
@@ -140,10 +140,10 @@ impl<R: ResourceContract> CreatePage<R> {
             }
             // 记录可能已经落库，留在表单上再点保存会多建一条。
             Err(error) if error.is_unconfirmed() => {
-                context.notify(error.level(), error.message());
+                notify_error(context, &self.locale, &error);
                 context.navigate(self.routes.index());
             }
-            Err(error) => report_write_error(context, &error, str::to_string),
+            Err(error) => report_write_error(context, &self.locale, &error, str::to_string),
         }
     }
 }
@@ -235,7 +235,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 Ok(()) => {}
                 // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
                 Err(error) if error.is_retryable() => {
-                    context.notify(error.level(), error.message());
+                    notify_error(context, &self.locale, &error);
                     return Ok(());
                 }
                 Err(error) => {

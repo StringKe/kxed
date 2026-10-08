@@ -103,7 +103,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 `admin::register` 使用 Fly 的 `Panel::resource` 注册这四页，统一添加导航和后台主题。`PublicDemoAccess` 只允许本示例的公开数据。`/panel` 则直接组合 SDUI 组件，两者展示通用组件库与上层应用封装的区别。
 
-`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。声明和 service 实现位于 `src/notes/actions.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
+`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。`Export` 也是页面动作，它经 `LivecellPlugin::app_ctx()` 交给 `Notes` 的 `LivecellAppCtx` 取得 `AppCtx`，提交持久 Task `ExportNotes` 后立即返回；Task 完成后列表里多一条 `Export of N notes`。`main` 用 `App::provide` 把同一份 `Notes` 放进 AppState，Task handler 从那里读取。声明和 service 实现位于 `src/notes/actions.rs` 与 `src/notes/export.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
 
 ## 关键代码
 
@@ -117,6 +117,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
+- [src/notes/export.rs](src/notes/export.rs)：页面动作经 `LivecellAppCtx` 提交持久 Task，合同见 [LIVECELL.md](../../docs/LIVECELL.md) 的「页面动作调用 kxed 能力」。
 
 组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
 
@@ -129,6 +130,6 @@ cargo clippy --locked -p kxed-example-livecell-foundation --all-targets -- -D wa
 cargo xtask code-shape
 ```
 
-单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；用户表的行归档、批量归档与汇总。浏览器交互由 `cargo xtask gate --only browser-regression` 在真实 Chrome 里逐页执行，用例在 `plugins/livecell/engine/e2e/`。
+单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；`export` 在 LivecellPlugin 启动前失败、经 `TestApp` 启动后提交的 Task 写回导出便签；用户表的行归档、批量归档与汇总。浏览器交互由 `cargo xtask gate --only browser-regression` 在真实 Chrome 里逐页执行，用例在 `plugins/livecell/engine/e2e/`。
 
 多进程行为不在这个 example 的范围内，由 [`examples/livecell-cluster`](../livecell-cluster/README.md) 与 `cargo xtask livecell-cluster-smoke` 证明。SDUI 扩展点由 [`examples/livecell-custom-field`](../livecell-custom-field/README.md) 证明。

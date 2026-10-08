@@ -1,8 +1,8 @@
 //! `LivecellPlugin` 的构造与链式配置；lifecycle 实现在 crate 根。
 
 use crate::{
-    Catalog, Layout, LiveComponent, LivecellLimits, LivecellPlugin, LivecellRuntime, MountError,
-    NotificationRenderer, TopicAuthorizer, UploadHandler,
+    Catalog, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
+    LivecellRuntime, MountError, NotificationRenderer, TopicAuthorizer, UploadHandler,
 };
 
 const DEFAULT_ENDPOINT: &str = "/_livecell";
@@ -22,6 +22,7 @@ impl LivecellPlugin {
             runtime,
             layout: Layout::new(),
             catalog: None,
+            app: LivecellAppCtx::default(),
             #[cfg(feature = "upload-object-store")]
             object_store_uploads: false,
         }
@@ -79,6 +80,12 @@ impl LivecellPlugin {
 
     pub fn runtime(&self) -> LivecellRuntime {
         self.runtime.clone()
+    }
+
+    /// 交给页面组件与 Resource service 的 `AppCtx` 句柄：start 之后才可用，页面动作经它提交 Task、
+    /// 发布 Event、调用 Resident 与 push。
+    pub fn app_ctx(&self) -> LivecellAppCtx {
+        self.app.clone()
     }
 }
 

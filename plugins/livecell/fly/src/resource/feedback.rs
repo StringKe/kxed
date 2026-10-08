@@ -4,13 +4,17 @@
 use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
 use crate::i18n::{msg, msg_with};
 use kxed_livecell_sdui::{
-    Color, EventContext, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView,
-    ViewState,
+    Closure, Color, EventContext, Link, Locale, OverlayPlacement, Popconfirm, ResultView, Schema,
+    StatusView, ViewState,
 };
 
 /// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
 pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: String) -> StatusView {
     let message = error.message().to_string();
+    let subtitle = match error.message_key() {
+        Some(key) => msg(key),
+        None => Closure::value(message.clone()),
+    };
     let title = msg(error.status_heading());
     let mut extra = Schema::new();
     match error.kind() {
@@ -18,7 +22,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
             extra = extra.components(back);
             let result = ResultView::forbidden()
                 .title(title)
-                .subtitle(message)
+                .subtitle(subtitle)
                 .extra(extra);
             StatusView::make(ViewState::Forbidden).forbidden(result)
         }
@@ -26,7 +30,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
             extra = extra.components(back);
             let result = ResultView::not_found()
                 .title(title)
-                .subtitle(message)
+                .subtitle(subtitle)
                 .extra(extra);
             StatusView::make(ViewState::NotFound).not_found(result)
         }
@@ -35,7 +39,7 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
             extra = extra.components(back);
             let result = ResultView::error()
                 .title(title)
-                .subtitle(message.clone())
+                .subtitle(subtitle)
                 .extra(extra);
             StatusView::make(ViewState::Error(message)).error(result)
         }
@@ -45,22 +49,29 @@ pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: Str
                 .components(back);
             let result = ResultView::error()
                 .title(title)
-                .subtitle(message.clone())
+                .subtitle(subtitle)
                 .extra(extra);
             StatusView::make(ViewState::Error(message)).error(result)
         }
     }
 }
 
+/// 失败通知，文案按 mount 记下的 locale 解析。
+pub(crate) fn notify_error(context: &mut EventContext<'_>, locale: &Locale, error: &ResourceError) {
+    context.notify(error.level(), error.localized_message(locale));
+}
+
 /// 写操作失败的反馈：一律发通知；输入非法且标了字段时，文案再落到 `field_path` 换算出的字段下方。
 pub(crate) fn report_write_error(
     context: &mut EventContext<'_>,
+    locale: &Locale,
     error: &ResourceError,
     field_path: impl Fn(&str) -> String,
 ) {
-    context.notify(error.level(), error.message());
+    let message = error.localized_message(locale);
+    context.notify(error.level(), message.clone());
     if let (ResourceErrorKind::Invalid, Some(field)) = (error.kind(), error.field()) {
-        context.invalidate(field_path(field), error.message());
+        context.invalidate(field_path(field), message);
     }
 }
 

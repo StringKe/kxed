@@ -2,7 +2,7 @@ mod association;
 mod crud;
 
 use super::{foreign_keys, ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
-use crate::{RecordAudit, ResourceError};
+use crate::{RecordAudit, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::LockType, DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect,
@@ -62,7 +62,9 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
             .lock(lock)
             .one(&db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Owner record not found"))?;
+            .ok_or_else(|| {
+                ResourceError::builtin(ResourceErrorKind::NotFound, "fly-error-owner-not-found")
+            })?;
         let keys = self
             .keys
             .iter()

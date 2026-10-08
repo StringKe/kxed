@@ -1,6 +1,6 @@
 use super::ManyToMany;
 use crate::seaorm::{query::record_groups, EntityKey, StoreResult};
-use crate::ResourceError;
+use crate::{ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::{record_loader, Record, RecordPage, RecordSource, TableQuery, Viewer};
 use sea_orm::{
     sea_query::{Expr, ExprTrait, JoinType, LockType},
@@ -66,9 +66,11 @@ where
             let record = self.related.project_record(model)?;
             let key = record.key().to_string();
             if !keys.insert(key.clone()) {
-                return Err(
-                    ResourceError::conflict("Multiple pivot records match this relation").into(),
-                );
+                return Err(ResourceError::builtin(
+                    ResourceErrorKind::Conflict,
+                    "fly-error-pivot-ambiguous",
+                )
+                .into());
             }
             let mut value = record.into_value();
             value

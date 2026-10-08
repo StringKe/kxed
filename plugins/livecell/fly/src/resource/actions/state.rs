@@ -1,6 +1,6 @@
 use super::{ActionScope, ResourceAction};
 use crate::resource::access::{authorize_bounded, settle_row};
-use crate::{ResourceContract, ResourceError};
+use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use futures_util::FutureExt;
 use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, Locale, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,9 +72,9 @@ impl ActionState {
         let ids = records
             .iter()
             .map(|key| {
-                let id = key
-                    .parse::<R::Id>()
-                    .map_err(|_| ResourceError::failed("Invalid record id"))?;
+                let id = key.parse::<R::Id>().map_err(|_| {
+                    ResourceError::builtin(ResourceErrorKind::Failed, "fly-error-record-id")
+                })?;
                 Ok((key, id))
             })
             .collect::<Result<Vec<_>, ResourceError>>()?;

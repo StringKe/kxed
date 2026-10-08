@@ -36,6 +36,34 @@ fly-invalid-request = Invalid request
 fly-load-failed = Unable to load
 fly-panel-denied = Panel access denied
 
+## Built-in data failures: Resource access checks and the SeaORM service
+
+fly-error-created-out-of-scope = The new record is outside the allowed scope
+fly-error-updated-out-of-scope = The updated record is outside the allowed scope
+fly-error-record-object = Expected a record object
+fly-error-record-id = Invalid record id
+fly-error-search-unavailable = Search is not available
+fly-error-column-unavailable = Column is not available for this query
+fly-error-filter-value = Invalid filter value
+fly-error-field-type = A field value has the wrong type
+fly-error-cursor-value = Invalid cursor value
+fly-error-cursor-size = Cursor exceeds the supported size
+fly-error-cursor-query = Invalid cursor for this query
+fly-error-owner-not-found = Owner record not found
+fly-error-related-not-found = Related record not found
+fly-error-relation-not-found = Relation not found
+fly-error-pivot-ambiguous = Multiple pivot records match this relation
+fly-error-pivot-mismatch = Relation already exists with different pivot values
+fly-error-owned-elsewhere = Record already belongs to another owner
+fly-error-relation-scope = Relation conflicts with record scope
+fly-error-relation-primary-key = Relation cannot change a primary key
+fly-error-relation-not-nullable = Relation foreign key is not nullable
+fly-error-relation-owner-fixed = Relation ownership is fixed by record scope
+fly-error-save-conflict = The save conflicted with another change. Try again.
+fly-error-save-unconfirmed = The save could not be confirmed. Check the list before trying again.
+fly-error-data-conflict = The operation conflicts with existing data
+fly-error-database-failed = Database operation failed
+
 ## Account
 
 fly-account-invalid-credentials = Invalid credentials

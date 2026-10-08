@@ -5,7 +5,7 @@ mod pages;
 mod upload;
 
 use kxed::plugins::livecell::sdui::notification_renderer;
-use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin};
+use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use kxed::{ConfigLoader, RuntimeConfig};
@@ -16,7 +16,6 @@ async fn main() -> kxed::Result<()> {
     pages::SAVES.store(0, std::sync::atomic::Ordering::Release);
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
-    let notes = notes::Notes::seed();
     let checklist = plan::Checklist::seed();
     let plugin = LivecellPlugin::new()
         .notification_renderer(notification_renderer())
@@ -32,7 +31,8 @@ async fn main() -> kxed::Result<()> {
         .page("/panel", panel::PanelPage::default)?
         .page("/widgets", widgets::WidgetsPage::default)?
         .page("/plan", move || checklist.page())?;
-    admin::register(&plugin.runtime(), notes)?;
+    let notes = notes::Notes::seed().with_app(plugin.app_ctx());
+    admin::register(&plugin.runtime(), notes.clone())?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
     let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
         .unwrap_or_else(|_| "127.0.0.1:18080".to_string())
@@ -41,6 +41,7 @@ async fn main() -> kxed::Result<()> {
     App::new()
         .runtime_config(App::exit_on_config_error(runtime_config())?)
         .http_bind(http_bind)
+        .provide(notes)
         .routes(|router| {
             router.route(
                 widgets::BROKEN_IMAGE,
@@ -59,7 +60,7 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
-/// 页面在 SecurityPlugin 的加固头下运行：页面 CSP 由 Livecell 自己下发，body 上限容得下上传合同。
+/// 页面在 SecurityPlugin 的加固头下运行，页面 CSP 由 Livecell 自己下发。
 /// 浏览器回归从同一个回环地址并发打开多个页面上下文，限流放宽到不会误伤这类本机流量。
 fn runtime_config() -> kxed::Result<RuntimeConfig> {
     let repository = ConfigLoader::testing()
@@ -69,10 +70,6 @@ fn runtime_config() -> kxed::Result<RuntimeConfig> {
         .with_override("server.tcp.bind", "127.0.0.1:0")?
         .with_override("server.udp.bind", "127.0.0.1:0")?
         .with_override("tasks.storage.url", "sqlite::memory:")?
-        .with_override(
-            "security.body_limit_bytes",
-            LivecellLimits::default().max_upload_bytes,
-        )?
         .with_override("security.rate_limit.requests_per_second", 10_000)?
         .with_override("security.rate_limit.burst", 20_000)?
         .load()?;

@@ -3,6 +3,8 @@
 
 use super::group::{summaries_value, RecordGroup};
 use super::PageCursors;
+use crate::i18n::BuiltinMessage;
+use crate::ClosureCtx;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -220,6 +222,7 @@ impl RecordPage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordError {
     message: String,
+    builtin: Option<BuiltinMessage>,
     retryable: bool,
     denied: bool,
 }
@@ -228,6 +231,7 @@ impl RecordError {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            builtin: None,
             retryable: true,
             denied: false,
         }
@@ -237,6 +241,7 @@ impl RecordError {
     pub fn permanent(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            builtin: None,
             retryable: false,
             denied: false,
         }
@@ -247,13 +252,32 @@ impl RecordError {
     pub fn denied(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            builtin: None,
             retryable: false,
             denied: true,
         }
     }
 
+    /// 表格改按 page locale 渲染组件库内置目录里的文案；`message` 仍是日志与 Display 用的原文。
+    pub fn with_builtin_message(mut self, message: BuiltinMessage) -> Self {
+        self.builtin = Some(message);
+        self
+    }
+
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    pub const fn builtin_message(&self) -> Option<BuiltinMessage> {
+        self.builtin
+    }
+
+    /// 表格实际渲染的文案。
+    pub fn localized_message(&self, ctx: &ClosureCtx<'_>) -> String {
+        match &self.builtin {
+            Some(message) => message.resolve(ctx),
+            None => self.message.clone(),
+        }
     }
 
     pub const fn is_retryable(&self) -> bool {

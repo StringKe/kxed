@@ -1,8 +1,9 @@
 //! Resource 操作的失败面。六类失败对应六种页面反应：找不到渲染空态，无权渲染拒绝，输入非法落到字段上，
 //! 冲突提示重试，结果未确认回列表核对，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
 
+use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
-use kxed_livecell_sdui::LiveError;
+use kxed_livecell_sdui::{LiveError, Locale};
 use std::fmt;
 
 /// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。
@@ -24,10 +25,12 @@ pub enum ResourceErrorKind {
 }
 
 /// 一次 Resource 操作的失败。`field` 指向出错的表单字段，页面把文案落到该字段下方。
+/// Fly 内置失败带目录 key，页面按 page locale 解析；应用传入的文案原样显示。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError {
     kind: ResourceErrorKind,
     message: String,
+    key: Option<&'static str>,
     field: Option<String>,
 }
 
@@ -36,6 +39,17 @@ impl ResourceError {
         Self {
             kind,
             message: message.into(),
+            key: None,
+            field: None,
+        }
+    }
+
+    /// Fly 内置文案：`message` 取英文目录，供日志与 Display 使用。
+    pub(crate) fn builtin(kind: ResourceErrorKind, key: &'static str) -> Self {
+        Self {
+            kind,
+            message: crate::i18n::text(&Locale::en(), key, &[]),
+            key: Some(key),
             field: None,
         }
     }
@@ -76,6 +90,19 @@ impl ResourceError {
 
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// Fly 内置失败的目录 key；应用自己构造的失败为 None。
+    pub const fn message_key(&self) -> Option<&'static str> {
+        self.key
+    }
+
+    /// 页面实际显示的文案：内置失败按 `locale` 取 Fly 目录，其余原样返回 `message`。
+    pub fn localized_message(&self, locale: &Locale) -> String {
+        match self.key {
+            Some(key) => crate::i18n::text(locale, key, &[]),
+            None => self.message.clone(),
+        }
     }
 
     pub fn field(&self) -> Option<&str> {
@@ -149,10 +176,16 @@ impl From<ResourceError> for LiveError {
 /// 只有 `Failed` 值得重试；`Denied` 转成表格的无权限态，其余转成 permanent。
 impl From<ResourceError> for RecordError {
     fn from(error: ResourceError) -> Self {
-        match error.kind {
+        let record = match error.kind {
             ResourceErrorKind::Failed => Self::new(error.message),
             ResourceErrorKind::Denied => Self::denied(error.message),
             _ => Self::permanent(error.message),
+        };
+        match error.key {
+            Some(key) => {
+                record.with_builtin_message(BuiltinMessage::new(crate::i18n::builtin(), key))
+            }
+            None => record,
         }
     }
 }
@@ -168,6 +201,13 @@ impl From<RecordError> for ResourceError {
         } else {
             ResourceErrorKind::Invalid
         };
-        Self::new(kind, error.message())
+        let key = error
+            .builtin_message()
+            .filter(|message| message.defined_by(crate::i18n::builtin()))
+            .map(|message| message.key());
+        Self {
+            key,
+            ..Self::new(kind, error.message())
+        }
     }
 }

@@ -3,6 +3,7 @@ use crate::seaorm::{
     crud::key_condition, error::commit, record_key, EntityKey, RecordKey, StoreResult,
 };
 use crate::ResourceError;
+use crate::ResourceErrorKind::{Conflict, NotFound};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::LockType, ActiveModelTrait, ActiveValue, EntityTrait, IntoActiveModel, Iterable,
@@ -41,10 +42,9 @@ where
                     ActiveValue::Set(value) | ActiveValue::Unchanged(value)
                         if existing.get(column) != value =>
                     {
-                        return Err(ResourceError::conflict(
-                            "Relation already exists with different pivot values",
-                        )
-                        .into());
+                        return Err(
+                            ResourceError::builtin(Conflict, "fly-error-pivot-mismatch").into()
+                        );
                     }
                     _ => {}
                 }
@@ -96,7 +96,7 @@ where
             .filter(context.pivot_scope.condition.clone())
             .one(&context.db)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         Ok(Some(key))
     }
 
@@ -136,7 +136,7 @@ where
         let link = self
             .link(&context, LockType::Update)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         self.related
             .update_scoped(&context.db, viewer, &context.related_scope, id, data)
             .await?;
@@ -167,7 +167,7 @@ where
         let link = self
             .link(&context, LockType::Update)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         self.links
             .related
             .update_scoped(
@@ -194,7 +194,7 @@ where
         let link = self
             .link(&context, LockType::Update)
             .await?
-            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+            .ok_or_else(|| ResourceError::builtin(NotFound, "fly-error-relation-not-found"))?;
         let pivots = &self.links.related;
         let condition = context.pivot_scope.condition;
         let link = record_key::<J>(&link).0;

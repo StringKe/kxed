@@ -66,6 +66,48 @@ impl Builtin {
     }
 }
 
+/// 指向某个组件库内置目录的一条文案。错误在取数时还不知道 page locale，带着它到 render 再解析。
+#[derive(Clone, Copy)]
+pub struct BuiltinMessage {
+    builtin: &'static Builtin,
+    key: &'static str,
+}
+
+impl BuiltinMessage {
+    pub const fn new(builtin: &'static Builtin, key: &'static str) -> Self {
+        Self { builtin, key }
+    }
+
+    pub const fn key(&self) -> &'static str {
+        self.key
+    }
+
+    pub fn defined_by(&self, builtin: &Builtin) -> bool {
+        std::ptr::eq(self.builtin, builtin)
+    }
+
+    pub fn resolve(&self, ctx: &crate::ClosureCtx<'_>) -> String {
+        ctx.builtin(self.builtin, self.key, &[])
+    }
+}
+
+impl PartialEq for BuiltinMessage {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.builtin, other.builtin) && self.key == other.key
+    }
+}
+
+impl Eq for BuiltinMessage {}
+
+impl std::fmt::Debug for BuiltinMessage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("BuiltinMessage")
+            .field(&self.key)
+            .finish()
+    }
+}
+
 /// FTL 源里定义的 message id，按出现顺序。term 与注释不算。
 pub fn message_keys(source: &str) -> Vec<String> {
     use fluent_syntax::ast::Entry;

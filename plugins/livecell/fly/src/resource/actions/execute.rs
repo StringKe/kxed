@@ -1,6 +1,7 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::i18n;
 use crate::resource::access::authorize_bounded;
+use crate::resource::feedback::notify_error;
 use crate::{ResourceContract, ResourceError, ResourceErrorKind};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
 use kxed_livecell_sdui::{
@@ -39,7 +40,7 @@ impl ActionState {
             }
             Ok(false) => Some(false),
             Err(error) => {
-                context.notify(error.level(), error.message());
+                notify_error(context, &self.locale, &error);
                 Some(false)
             }
         }
@@ -85,7 +86,7 @@ impl ActionState {
                 (ResourceErrorKind::Invalid, Some(field)) => modal_field(&key, field),
                 _ => modal_scope(&key),
             };
-            context.invalidate(path, error.message());
+            context.invalidate(path, error.localized_message(&self.locale));
             return Err(error);
         }
         Ok(true)

@@ -1,4 +1,4 @@
-use super::{ResourceContract, ResourceError, ResourceFuture};
+use super::{ResourceContract, ResourceError, ResourceErrorKind, ResourceFuture};
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed_livecell_sdui::Viewer;
 use std::future::Future;
@@ -37,7 +37,10 @@ impl ResourceAccess {
         if self.allows(operation) {
             Ok(self)
         } else {
-            Err(ResourceError::denied("This operation is not allowed"))
+            Err(ResourceError::builtin(
+                ResourceErrorKind::Denied,
+                "fly-operation-denied",
+            ))
         }
     }
 }

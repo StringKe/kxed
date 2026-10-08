@@ -1,4 +1,4 @@
-use crate::ResourceError;
+use crate::{ResourceError, ResourceErrorKind};
 use sea_orm::{DatabaseTransaction, DbErr};
 use std::{fmt, future::Future, time::Duration};
 
@@ -69,7 +69,7 @@ where
 pub(super) fn commit_failure(error: DbErr) -> StoreError {
     if let Some(code) = rollback_code(&error) {
         tracing::warn!(code, "Fly database commit rolled back");
-        return ResourceError::conflict("The save conflicted with another change. Try again.")
+        return ResourceError::builtin(ResourceErrorKind::Conflict, "fly-error-save-conflict")
             .into();
     }
     if error.sql_err().is_some() {
@@ -141,10 +141,7 @@ fn mysql_number(_: &(dyn sea_orm::sqlx::error::DatabaseError + 'static)) -> Opti
 }
 
 fn unconfirmed() -> StoreError {
-    ResourceError::unconfirmed(
-        "The save could not be confirmed. Check the list before trying again.",
-    )
-    .into()
+    ResourceError::builtin(ResourceErrorKind::Unconfirmed, "fly-error-save-unconfirmed").into()
 }
 
 impl From<StoreError> for ResourceError {
@@ -153,13 +150,13 @@ impl From<StoreError> for ResourceError {
             StoreError::Resource(error) => error,
             StoreError::Database(error) => {
                 if error.sql_err().is_some() {
-                    return Self::conflict("The operation conflicts with existing data");
+                    return Self::builtin(ResourceErrorKind::Conflict, "fly-error-data-conflict");
                 }
                 if matches!(error, DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated) {
-                    return Self::not_found("Record not found");
+                    return Self::builtin(ResourceErrorKind::NotFound, "fly-record-not-found");
                 }
                 tracing::error!(error = ?error, "Fly database operation failed");
-                Self::failed("Database operation failed")
+                Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed")
             }
         }
     }
