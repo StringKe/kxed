@@ -57,7 +57,7 @@ use routes::RouteRegistry;
 use session::SessionState;
 pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
 pub use stats::LivecellStats;
-pub use upload::{UploadCredentials, UploadReservation};
+pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
 
 type ComponentFactory = Arc<dyn Fn() -> Box<dyn LiveComponent> + Send + Sync>;
 

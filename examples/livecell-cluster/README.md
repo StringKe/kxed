@@ -79,11 +79,12 @@ KXED__OBJECT_STORE__S3__ENDPOINT=http://127.0.0.1:25900 \
 KXED__OBJECT_STORE__S3__ALLOW_HTTP=true \
 KXED__OBJECT_STORE__S3__ACCESS_KEY_ID=kxed-test \
 KXED__OBJECT_STORE__S3__SECRET_ACCESS_KEY="${KXED_SERVICES_S3_SECRET_KEY:?set KXED_SERVICES_S3_SECRET_KEY}" \
+KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64="${KXED_EXAMPLE_UPLOAD_KEY:?set KXED_EXAMPLE_UPLOAD_KEY to one base64 secret of at least 32 bytes}" \
 KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
   target/debug/kxed-example-livecell-cluster
 ```
 
-上面的地址是仓库根 `compose.yaml` 里 `storage` profile 的 rustfs，启动方式见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。多进程时每个进程写同一个桶与 prefix，Fabric 变量同上一节。
+上面的地址是仓库根 `compose.yaml` 里 `storage` profile 的 rustfs，启动方式见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)。多进程时每个进程写同一个桶与 prefix，并使用同一个 `KXED_EXAMPLE_UPLOAD_KEY`：用 `openssl rand -base64 32` 生成一次后共用，否则一个进程签发的上传 token 在另一个进程验不过。Fabric 变量同上一节。
 
 ## 手动确认转发与重挂
 
@@ -173,7 +174,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
   - handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。
 - `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
-- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返。
+- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返；`object-store` feature 下 `avatar` 字段用 `livecell.uploads.token_key_base64` 派生的 `UploadTokenKey` 挂 `verify_token`，只认本集群为同一租户签发的上传 token。
 
 ## 能保与不能保
 

@@ -1,5 +1,6 @@
 //! 对象存储上传：`UploadHandler` 把文件写进全集群共享的对象存储，locality 声明为 `Shared`。
-//! key 由本机生成，浏览器给的文件名只作清洗后的后缀；读取、签名与删除只接受本前缀下的 key。
+//! key 由本机生成，浏览器给的文件名只作清洗后的后缀；token 是对象 key 加绑定租户的 MAC，
+//! 读取、签名与删除只接受本前缀下、为当前 viewer 的租户签发的 token。
 
 mod config;
 #[cfg(test)]
@@ -10,7 +11,8 @@ pub use config::ObjectStoreUploadSettings;
 use bytes::Bytes;
 use kxed_core::plugin::{PluginBuild, PluginResult, PluginRun};
 use kxed_livecell::{
-    LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadedFile, Viewer,
+    LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
+    UploadedFile, Viewer,
 };
 use object_store::path::Path;
 use object_store::signer::Signer;
@@ -29,6 +31,7 @@ pub struct ObjectStoreUploads {
     signer: Option<Arc<dyn Signer>>,
     prefix: Path,
     timeout: Duration,
+    token_key: UploadTokenKey,
 }
 
 impl std::fmt::Debug for ObjectStoreUploads {
@@ -51,7 +54,8 @@ pub(crate) fn validate(ctx: &PluginBuild) -> PluginResult {
 pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
     let settings = ctx.config::<ObjectStoreUploadSettings>()?;
     let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStores>()?;
-    let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix)?
+    let key = settings.token_key().map_err(|error| error.to_string())?;
+    let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
     if let Some(signer) = stores.signer() {
         uploads = uploads.with_signer(signer.clone());
@@ -71,12 +75,18 @@ pub(crate) fn prefix_path(prefix: &str) -> Result<Path, String> {
 
 impl ObjectStoreUploads {
     /// 任意 `ObjectStore`。没有签名能力的存储调用 `signed_url` 时返回 internal 错误。
-    pub fn new(store: Arc<dyn ObjectStore>, prefix: &str) -> Result<Self, String> {
+    /// `key` 签发与校验 token，多个进程或重启前后必须用同一份 secret 构造。
+    pub fn new(
+        store: Arc<dyn ObjectStore>,
+        prefix: &str,
+        token_key: UploadTokenKey,
+    ) -> Result<Self, String> {
         Ok(Self {
             store,
             signer: None,
             prefix: prefix_path(prefix)?,
             timeout: DEFAULT_TIMEOUT,
+            token_key,
         })
     }
 
@@ -106,15 +116,21 @@ impl ObjectStoreUploads {
         .locality(UploadLocality::Shared)
     }
 
-    pub async fn get(&self, token: &str) -> LiveResult<Bytes> {
-        let path = self.locate(token)?;
+    /// `viewer` 是发起读取的可信身份，token 只对签发时同一租户的 viewer 有效。
+    pub async fn get(&self, token: &str, viewer: &Viewer) -> LiveResult<Bytes> {
+        let path = self.locate(token, viewer)?;
         let result = self.bounded(self.store.get(&path)).await?;
         self.bounded(result.bytes()).await
     }
 
-    /// 让浏览器直接从存储下载的限时 URL。
-    pub async fn signed_url(&self, token: &str, expires_in: Duration) -> LiveResult<String> {
-        let path = self.locate(token)?;
+    /// 让浏览器直接从存储下载的限时 URL，token 校验同 `get`。
+    pub async fn signed_url(
+        &self,
+        token: &str,
+        viewer: &Viewer,
+        expires_in: Duration,
+    ) -> LiveResult<String> {
+        let path = self.locate(token, viewer)?;
         let Some(signer) = &self.signer else {
             return Err(LiveError::internal("this object store cannot sign URLs"));
         };
@@ -135,15 +151,26 @@ impl ObjectStoreUploads {
         self.bounded(self.store.put_opts(&path, payload, options))
             .await?;
         Ok(UploadedFile {
-            token: path.to_string(),
+            token: self.token_key.sign(path.as_ref(), &request.viewer),
             name: request.name,
             content_type: request.content_type,
             size,
         })
     }
 
-    async fn discard(&self, file: UploadedFile, _viewer: Viewer) -> LiveResult {
-        let path = self.locate(&file.token)?;
+    /// FileUpload 的 `verify_token` 用它：字段值是浏览器可写的，只认本实例为该 viewer 租户签发的 token。
+    pub fn verify(&self, token: &str, viewer: &Viewer) -> bool {
+        self.locate(token, viewer).is_ok()
+    }
+
+    /// 可直接交给 `FileUpload::verify_token` 的 `verify`，viewer 由字段在渲染与校验时传入。
+    pub fn verifier(&self) -> impl Fn(&str, &Viewer) -> bool + Send + Sync + 'static {
+        let uploads = self.clone();
+        move |token, viewer| uploads.verify(token, viewer)
+    }
+
+    async fn discard(&self, file: UploadedFile, viewer: Viewer) -> LiveResult {
+        let path = self.locate(&file.token, &viewer)?;
         match self.bounded(self.store.delete(&path)).await {
             Err(error) if error.kind() == kxed_livecell::LiveErrorKind::NotFound => Ok(()),
             outcome => outcome,
@@ -155,11 +182,12 @@ impl ObjectStoreUploads {
         self.prefix.clone().join(sanitize(page)).join(object)
     }
 
-    /// token 来自浏览器与业务存储：必须能按对象路径规则解析（拒绝 `.`、`..` 与空段），
-    /// 且落在本前缀下，否则一律当作不存在。
-    fn locate(&self, token: &str) -> LiveResult<Path> {
+    /// token 来自浏览器与业务存储：MAC 必须是本 key 为 viewer 租户签发的，对象 key 必须能按
+    /// 路径规则解析（拒绝 `.`、`..` 与空段）且落在本前缀下，否则一律当作不存在。
+    fn locate(&self, token: &str, viewer: &Viewer) -> LiveResult<Path> {
         let outside = || LiveError::not_found("upload not found");
-        let path = Path::parse(token).map_err(|_| outside())?;
+        let reference = self.token_key.open(token, viewer).ok_or_else(outside)?;
+        let path = Path::parse(reference).map_err(|_| outside())?;
         if path
             .prefix_match(&self.prefix)
             .is_none_or(|mut rest| rest.next().is_none())

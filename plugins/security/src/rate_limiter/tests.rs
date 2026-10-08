@@ -60,6 +60,46 @@ async fn distinct_quotas_are_bounded() {
     );
 }
 
+/// 计数表满时只拒绝新主体：已跟踪的 key 照常放行或限流，不会因为别人填满表而拿到 503。
+#[test]
+fn a_full_table_rejects_only_new_keys() {
+    let limiters = super::process::Limiters::with_capacity(4);
+    let export = quota("export", 2);
+    for index in 0..4 {
+        assert_eq!(limiters.check(&export, &format!("account-{index}")), Ok(()));
+    }
+    assert_eq!(limiters.check(&export, "account-0"), Ok(()));
+    assert!(matches!(
+        limiters.check(&export, "account-0"),
+        Err(RateLimitError::Limited { .. })
+    ));
+    assert_eq!(limiters.check(&export, "account-1"), Ok(()));
+    assert_eq!(
+        limiters.check(&export, "intruder"),
+        Err(RateLimitError::Unavailable)
+    );
+}
+
+/// 满表回收按间隔节流：第一次满表立即回收已回满的 key，间隔内再满只拒绝、不再扫表。
+#[tokio::test]
+async fn full_table_sweeps_are_throttled() {
+    let limiters = super::process::Limiters::with_capacity(1);
+    let fast = RateQuota::new("fast", 1_000, 1).unwrap();
+    assert_eq!(limiters.check(&fast, "first"), Ok(()));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(
+        limiters.check(&fast, "second"),
+        Ok(()),
+        "the stale key was reclaimed"
+    );
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(
+        limiters.check(&fast, "third"),
+        Err(RateLimitError::Unavailable),
+        "a second sweep within the interval is skipped"
+    );
+}
+
 #[test]
 fn invalid_quotas_are_rejected() {
     for (name, rate, burst) in [

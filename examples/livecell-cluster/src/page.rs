@@ -2,7 +2,7 @@ use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     Action, ComponentEvent, ComponentFuture, EventContext, FileUpload, Html, LiveComponent,
     MountContext, RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
-    TextInput, Wizard,
+    TextInput, UploadTokenKey, Wizard,
 };
 
 #[derive(Default)]
@@ -11,6 +11,7 @@ pub struct ClusterPage {
     pub note: String,
     pub status: String,
     pub avatar: Option<serde_json::Value>,
+    pub token_key: Option<UploadTokenKey>,
 }
 
 impl LiveComponent for ClusterPage {
@@ -61,13 +62,26 @@ impl LiveComponent for ClusterPage {
     fn render(&self, context: RenderContext<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Livecell Cluster Demo")))
-            .child(render_cluster_form(context, &self.note))
+            .child(render_cluster_form(
+                context,
+                &self.note,
+                self.token_key.as_ref(),
+            ))
             .child(HtmlP::new().child(Html::text(&format!("Note: {}", self.note))))
             .to_html()
     }
 }
 
-pub fn render_cluster_form(context: RenderContext<'_>, note: &str) -> Html {
+pub fn render_cluster_form(
+    context: RenderContext<'_>,
+    note: &str,
+    token_key: Option<&UploadTokenKey>,
+) -> Html {
+    let mut avatar = FileUpload::make("avatar").label("Avatar").accept("image/*");
+    // 字段值由浏览器写回，只认本集群为同一租户签发的上传 token
+    if let Some(key) = token_key.cloned() {
+        avatar = avatar.verify_token(move |token, viewer| key.open(token, viewer).is_some());
+    }
     Html::fragment([
         context.render(Wizard::make("wizard").steps([
             Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),
@@ -90,7 +104,7 @@ pub fn render_cluster_form(context: RenderContext<'_>, note: &str) -> Html {
         ),
         // 非 live 字段仅在表单整批提交时传递
         context.render(TextInput::make("note").label("Note").value(note)),
-        context.render(FileUpload::make("avatar").label("Avatar").accept("image/*")),
+        context.render(avatar),
         context.render(Action::make("save").label("Save")),
     ])
 }

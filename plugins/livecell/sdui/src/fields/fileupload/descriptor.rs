@@ -2,6 +2,7 @@
 //! 因此渲染任何链接之前必须在服务端确认 token 的形状与签发前缀。判定 fail-closed：
 //! 只要有一项不成立就整条拒绝，绝不把可疑 token 拼进 href 或 src。
 
+use crate::Viewer;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -21,8 +22,8 @@ pub(super) fn rule_message(reason: &str) -> &'static str {
     }
 }
 
-/// 应用注入的 token 校验，例如验签。抽成别名是为了让持有它的结构保持可读的类型形状。
-pub(super) type TokenCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+/// 应用注入的 token 校验，例如按 viewer 的租户验签。抽成别名是为了让持有它的结构保持可读的类型形状。
+pub(super) type TokenCheck = Arc<dyn Fn(&str, &Viewer) -> bool + Send + Sync>;
 
 /// 一条通过判定的上传描述符。字段与 runtime 的 `UploadedFile` 同形，
 /// 但只有 `entries` 判定通过才能构造出来，因此持有它就意味着 token 已经过形状校验。
@@ -82,6 +83,8 @@ pub(super) struct FilePolicy {
     pub(super) max_bytes: Option<u64>,
     pub(super) images_only: bool,
     pub(super) verify: Option<TokenCheck>,
+    /// 只在设了 `verify` 时取值；缺 viewer 时 `verify` 无从判定，一律拒绝。
+    pub(super) viewer: Option<Viewer>,
 }
 
 pub(super) fn entries(
@@ -154,8 +157,14 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     {
         return rejected(label, INVALID);
     }
-    if policy.verify.as_ref().is_some_and(|verify| !verify(token)) {
-        return rejected(label, INVALID);
+    if let Some(verify) = &policy.verify {
+        if !policy
+            .viewer
+            .as_ref()
+            .is_some_and(|viewer| verify(token, viewer))
+        {
+            return rejected(label, INVALID);
+        }
     }
     if policy.images_only && !content_type.starts_with("image/") {
         return rejected(label, UNSUPPORTED);

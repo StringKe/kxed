@@ -3,6 +3,7 @@
 
 use super::{FilePanelLayout, FileUpload};
 use crate::schema::IntoClosure;
+use crate::Viewer;
 use std::sync::Arc;
 
 impl FileUpload {
@@ -128,8 +129,12 @@ impl FileUpload {
         self.sync_rule()
     }
 
-    /// 应用自己的 token 校验，例如验签。它只能收紧判定：结构检查始终先跑且不可关闭。
-    pub fn verify_token(mut self, verify: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+    /// 应用自己的 token 校验，例如按 viewer 租户验签。它只能收紧判定：结构检查始终先跑且不可关闭，
+    /// 渲染或校验时拿不到可信 viewer 的条目一律拒绝。
+    pub fn verify_token(
+        mut self,
+        verify: impl Fn(&str, &Viewer) -> bool + Send + Sync + 'static,
+    ) -> Self {
         self.limits.verify = Some(Arc::new(verify));
         self.sync_rule()
     }

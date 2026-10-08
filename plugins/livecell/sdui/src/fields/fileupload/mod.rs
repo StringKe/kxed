@@ -52,6 +52,7 @@ impl Limits {
                 .as_ref()
                 .is_some_and(|images| images.get(ctx)),
             verify: self.verify.clone(),
+            viewer: self.verify.as_ref().and(ctx.viewer()).cloned(),
         }
     }
 }

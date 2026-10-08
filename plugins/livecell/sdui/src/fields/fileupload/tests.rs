@@ -130,9 +130,9 @@ fn token_prefix_and_verify_token_only_narrow_the_policy() {
     let foreign = render(state.clone(), linked("docs").token_prefix("tenants/9/"));
     let signed = render(
         state.clone(),
-        linked("docs").verify_token(|token| token.ends_with(".png")),
+        linked("docs").verify_token(|token, _| token.ends_with(".png")),
     );
-    let unsigned = render(state, linked("docs").verify_token(|_| false));
+    let unsigned = render(state, linked("docs").verify_token(|_, _| false));
     assert!(!matching.contains("kxed-file-rejected"));
     assert!(foreign.contains("kxed-file-rejected"));
     assert!(!signed.contains("kxed-file-rejected"));
@@ -332,4 +332,16 @@ fn a_single_file_field_never_looks_past_the_first_entry() {
     );
     assert!(!html.contains("kxed-file-rejected"), "{html}");
     assert!(html.contains("href=\"/files/a/1.png\""), "{html}");
+}
+
+#[test]
+fn verify_token_sees_the_viewer_the_validator_runs_as() {
+    let field = linked("docs").verify_token(|_, viewer| viewer.tenant() == Some("7"));
+    let validator = crate::schema::Validator::new().field(&field);
+    let state = json!({"docs": [file("tenants/7/a.png", "a.png", "image/png", 1)]});
+    let tenant = Viewer::authenticated("a").with_tenant("7");
+    assert!(validator
+        .run_as(&state, &tenant, RenderOperation::Event)
+        .is_empty());
+    assert!(!validator.run(&state).is_empty());
 }

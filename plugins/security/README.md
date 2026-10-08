@@ -84,7 +84,7 @@ Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数�
 | 校验 | `name` 1..=128 bytes、不含空白与控制字符，两个数值为 `1..=1000000`，否则 `RateQuota::new` 返回 `InvalidRateQuota` |
 | 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<速率>:<burst>`，`op:` 段与 HTTP 层的档位分开；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
 | 算法 | GCRA，与 HTTP 层同一个 Lua 脚本或 governor |
-| 进程内容量 | key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key，满时先回收已回满的 key，仍满时返回 `Unavailable`；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
+| 进程内容量 | key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
 | 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`；拒绝而不是放行，与 HTTP 层同一原则 |
 

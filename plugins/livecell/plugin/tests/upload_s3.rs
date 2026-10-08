@@ -37,6 +37,10 @@ async fn upload_s3_round_trips_signs_and_discards() {
             endpoint.starts_with("http://"),
         )
         .config_override("livecell.uploads.prefix", "kxed-test")
+        .config_override(
+            "livecell.uploads.token_key_base64",
+            "a2tra2tra2tra2tra2tra2tra2tra2tra2tra2tra2s=",
+        )
         .plugin(ObjectStorePlugin::new())
         .plugin(livecell)
         .boot()
@@ -60,14 +64,17 @@ async fn upload_s3_round_trips_signs_and_discards() {
         .await
         .expect("upload through the handler");
     assert!(stored.token.starts_with("kxed-test/"), "{}", stored.token);
-    assert_eq!(uploads.get(&stored.token).await.unwrap().as_ref(), b"kxed");
+    assert_eq!(
+        uploads.get(&stored.token, &viewer).await.unwrap().as_ref(),
+        b"kxed"
+    );
     let url = uploads
-        .signed_url(&stored.token, Duration::from_secs(60))
+        .signed_url(&stored.token, &viewer, Duration::from_secs(60))
         .await
         .expect("signed URL");
     assert!(url.contains("X-Amz-Signature="), "{url}");
     discard(&runtime, stored.clone()).await;
-    let gone = uploads.get(&stored.token).await.unwrap_err();
+    let gone = uploads.get(&stored.token, &viewer).await.unwrap_err();
     assert_eq!(gone.kind(), LiveErrorKind::NotFound);
     running.shutdown().await.unwrap();
 }

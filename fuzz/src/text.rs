@@ -1,5 +1,5 @@
 //! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
-//! Cron 表达式、审计 actor id，Livecell 的 locale 协商输入，以及 Fly 记录路由的主键段。
+//! Cron 表达式、审计 actor id，Livecell 的 locale 协商输入与上传 token，以及 Fly 记录路由的主键段。
 
 use kxed_core::audit::{ActorIdKind, ActorIdValue};
 use kxed_livecell_fly::seaorm::RecordKey;
@@ -120,6 +120,36 @@ pub fn livecell_locale(data: &[u8]) -> bool {
     parsed || chosen != default
 }
 
+/// 上传 token 来自浏览器写回的字段值与业务记录，以 0 字节分出租户。只有签发结果能验过，
+/// 验过时返回的对象引用必须是 token 去掉最后一段，换一个租户必须验不过。
+pub fn livecell_upload_token(data: &[u8]) -> bool {
+    use kxed_livecell::{UploadTokenKey, Viewer};
+    let mut parts = data.splitn(2, |byte| *byte == 0);
+    let (Some(Ok(token)), tenant) = (
+        parts.next().map(std::str::from_utf8),
+        parts.next().and_then(|part| std::str::from_utf8(part).ok()),
+    ) else {
+        return false;
+    };
+    let viewer = match tenant {
+        Some(tenant) => Viewer::authenticated("fuzz").with_tenant(tenant),
+        None => Viewer::anonymous(),
+    };
+    let key = UploadTokenKey::from_secret(&[7; 32]).expect("fixed secret");
+    if let Some(reference) = key.open(token, &viewer) {
+        assert_eq!(key.sign(reference, &viewer), token);
+        return true;
+    }
+    if token.is_empty() {
+        return false;
+    }
+    let signed = key.sign(token, &viewer);
+    assert_eq!(key.open(&signed, &viewer), Some(token));
+    let other = Viewer::authenticated("fuzz").with_tenant(format!("{}x", tenant.unwrap_or("")));
+    assert_eq!(key.open(&signed, &other), None);
+    true
+}
+
 /// 首字节对 3 取余选主键类型（整数、文本、复合），其余是 Fly 记录路由的路径段。
 /// 接受的段按规范写法显示后与原文相同，再解析得到同一个键。
 pub fn fly_record_key(data: &[u8]) -> bool {
@@ -170,6 +200,17 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     for text in ["zh-cn\0\0", "\0fr-CA\0", "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1"] {
         seeds.push(("livecell_locale", text.as_bytes().to_vec()));
     }
+    let key = kxed_livecell::UploadTokenKey::from_secret(&[7; 32]).expect("fixed secret");
+    let tenant = kxed_livecell::Viewer::authenticated("fuzz").with_tenant("7");
+    let mut issued = key
+        .sign("uploads/0123456789abcdef/report.pdf", &tenant)
+        .into_bytes();
+    issued.extend_from_slice(b"\x007");
+    seeds.push(("livecell_upload_token", issued));
+    let anonymous = kxed_livecell::Viewer::anonymous();
+    let unscoped = key.sign("uploads/p/a.png", &anonymous).into_bytes();
+    seeds.push(("livecell_upload_token", unscoped));
+    seeds.push(("livecell_upload_token", b"uploads/p/forged.png\x007".to_vec()));
     for (kind, text) in [(0u8, "42"), (1, "order 7/a"), (2, "[7,\"a b\"]")] {
         let mut seed = vec![kind];
         seed.extend_from_slice(text.as_bytes());

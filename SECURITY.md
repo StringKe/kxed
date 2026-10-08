@@ -2,7 +2,7 @@
 
 ## 报告漏洞
 
-不要在公开 issue 中披露漏洞、凭据、真实 payload 或可利用细节。使用仓库托管页的 GitHub Private Vulnerability Reporting 创建私密报告，包含受影响版本、最小复现、影响、攻击前提和建议修复。维护者在同一私密线程确认接收、协调修复并发布 security advisory。
+不要在公开 issue 中披露漏洞、凭据、真实 payload 或可利用细节。使用仓库托管页的 GitHub Private Vulnerability Reporting 创建私密报告，包含所用的 kxed commit（应用 `Cargo.lock` 里 kxed 的 `source` 行 `#` 之后的值）、最小复现、影响、攻击前提和建议修复。维护者在同一私密线程确认接收、协调修复并发布 security advisory。
 
 GitHub 私密报告流程见 [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/privately-reporting-a-security-vulnerability)。
 
@@ -88,6 +88,8 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 - Trix 只能经 `csp-nonce` meta 注入 `<style>`。
 
 富文本是浏览器来的 HTML，属于不可信输入。`RichText` 的提交值经 `kxed_livecell_sdui::sanitize_html`（基于 ammonia 的白名单）清洗后才交给 handler；展示出口 `TextEntry::html()` 与 `Select::option_html()` 输出前按同一白名单再清洗一次。白名单见 [SDUI 合同](docs/SDUI.md) 的编辑器字段安全边界。
+
+`FileUpload` 字段值里的上传 token 由浏览器写回，同样不可信。官方 `ObjectStoreUploads` 签发 `<对象 key>/<MAC>` 形式的 token，MAC 是以 `livecell.uploads.token_key_base64` 派生的 BLAKE3 keyed hash，覆盖对象 key 与上传者的租户；`get`、`signed_url`、上传失败时的删除与 `verify` 都按调用方传入的可信 viewer 验证，未签名、被改动或其他租户的 token 按 404 处理。只拿到对象 key（例如预签名 URL 的路径）不足以把别人的文件挂进自己的记录。自建 `UploadHandler` 可以用 `kxed_livecell::UploadTokenKey` 获得同样的绑定。密钥泄露后要轮换，轮换会让已存的 token 全部失效，见 [Livecell 合同](docs/LIVECELL.md#8-多进程与部署)。
 
 `connect-src` 收窄到 `'self'`，CSP Level 3 下它覆盖同源的 `ws:` 与 `wss:`，页面只能连回本站。运维写更宽的 `connect-src` 不会被拒绝。与 SecurityPlugin 同装时只保留一项交叉校验：`security.body_limit_bytes` 不小于 Livecell 的 `max_upload_bytes`，见 [Livecell 合同](docs/LIVECELL.md#9-安全合同)。
 
@@ -214,4 +216,23 @@ Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。
 
 ## 发布与响应
 
-使用者应运行最新已修复 release，并在发布前执行 `cargo xtask gate`、`cargo xtask release`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark。安全修复公告必须写清受影响版本、攻击前提、修复版本、配置或部署缓解措施，以及是否需要 secret rotation 或数据复核。
+kxed 不打版本 tag，workspace 的 `version` 固定为 `0.1.0`，应用经 git 依赖固定到某个 commit（见 [README](README.md)）。版本号区分不了是否受影响，安全公告因此按 commit 表达范围，修复先以普通 commit 推送到 `main`，再发 GitHub security advisory。
+
+公告写清以下各项：
+
+| 项 | 内容 |
+|---|---|
+| 引入提交 | 引入缺陷的 `main` 上的完整 commit 哈希；定位不到时写「最早可追溯的 commit」与依据 |
+| 修复提交 | 修复所在的 `main` 上的完整 commit 哈希；修复跨多个提交时列出全部，以最后一个为准 |
+| 受影响区间 | 包含引入提交、不包含修复提交的 commit，即 `git log <引入提交>^..<修复提交>^` 的范围 |
+| 攻击前提与影响 | 需要的访问条件、能读写或破坏什么 |
+| 缓解 | 升级前可用的配置或部署缓解措施 |
+| 后续处理 | 是否需要轮换 secret、复核持久数据或作废会话，以及对应的 `CHANGELOG.md` 条目与 `docs/UPGRADING.md` 小节 |
+
+使用者按以下步骤自查与升级：
+
+1. 在应用的 `Cargo.lock` 找到 kxed 各 crate 的 `source = "git+...#<rev>"`，`<rev>` 是正在使用的 commit。
+2. 在 kxed 仓库的本地检出里 `git fetch origin main`，再运行 `git merge-base --is-ancestor <修复提交> <rev>`：退出码 0 表示 `<rev>` 已包含修复；退出码 1 时再运行 `git merge-base --is-ancestor <引入提交> <rev>`，退出码 0 表示受影响，1 表示该 rev 早于缺陷引入。
+3. 受影响时把应用 `Cargo.toml` 里所有指向本仓库的 git 依赖与 `[patch.crates-io]` 条目的 `rev` 改成修复提交或之后的 commit（没写 `rev` 时直接更新），然后运行 `cargo update -p kxed`，确认 `Cargo.lock` 里的 `<rev>` 已变化，再按公告的后续处理一栏轮换 secret 或复核数据。
+
+维护者推送修复前在本机执行 `cargo xtask gate`、`cargo xtask release`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark，结果按 revision 记入 `docs/verification/`。

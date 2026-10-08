@@ -203,6 +203,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "livecell_upload_token"
+path = "fuzz_targets/livecell_upload_token.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "presence_client_frame"
 path = "fuzz_targets/presence_client_frame.rs"
 test = false

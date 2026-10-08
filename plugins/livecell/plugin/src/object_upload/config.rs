@@ -1,7 +1,10 @@
-//! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀与单次请求上限。连接参数归
-//! `object_store.s3.*`；`LivecellPlugin::object_store_uploads` 打开后前缀非法让 build 失败。
+//! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限与 token 签名密钥。连接参数归
+//! `object_store.s3.*`；`LivecellPlugin::object_store_uploads` 打开后前缀非法或密钥缺失让 build 失败。
 
-use kxed_core::{ConfigError, ConfigSection};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_livecell::UploadTokenKey;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -14,12 +17,14 @@ pub struct ObjectStoreUploadSettings {
     /// 单次存储请求的上限，超时按存储暂不可用回 503。
     #[serde(with = "humantime_serde")]
     pub timeout: Duration,
+    /// 签发上传 token 的 secret，base64 解码后至少 32 字节；全集群与重启前后必须相同。
+    pub token_key_base64: SecretString,
 }
 
 kxed_core::config_section!(
     ObjectStoreUploadSettings,
     plugins = [crate::LivecellPlugin],
-    cluster_consistent = ["prefix"]
+    cluster_consistent = ["prefix", "token_key_base64"]
 );
 
 impl ConfigSection for ObjectStoreUploadSettings {
@@ -40,6 +45,7 @@ impl ConfigSection for ObjectStoreUploadSettings {
                     .to_string(),
             });
         }
+        self.token_key()?;
         ConfigError::ensure_duration_range(
             Self::NAMESPACE,
             "timeout",
@@ -47,5 +53,19 @@ impl ConfigSection for ObjectStoreUploadSettings {
             Duration::from_secs(1),
             Duration::from_secs(300),
         )
+    }
+}
+
+impl ObjectStoreUploadSettings {
+    /// 预检与 start 共用：密钥不合格时两处给出同一条不含密钥内容的错误。
+    pub fn token_key(&self) -> Result<UploadTokenKey, ConfigError> {
+        STANDARD
+            .decode(self.token_key_base64.expose_secret())
+            .ok()
+            .and_then(|secret| UploadTokenKey::from_secret(&secret))
+            .ok_or_else(|| ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "token_key_base64 must be valid base64 for at least 32 bytes".to_string(),
+            })
     }
 }
