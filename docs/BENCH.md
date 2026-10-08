@@ -70,6 +70,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
 | HTTP listener 连接 | 业务端口与独立 WS 端口各 `2 × server.http.max_in_flight`（默认 8192）；业务端口同时提供探针时另加 16 条探针预留；运维端口 128，其请求容量 64 中 48 给 scrape、16 留给探针；每条 HTTP/1 连接读写缓冲 16 KiB，请求行加请求头超出时 431 | `crates/kxed/src/runtime/http_connections.rs`、`crates/kxed/src/runtime/admission.rs` |
+| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes`，默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`；按 1KiB 粒度计已读入字节，持有到请求体与 handler future 释放，超出时 503；流式 gRPC 只受单条消息上限约束，不计入 | `crates/kxed/src/protocol/http/deadline.rs`、`crates/kxed/src/runtime/config/server/http.rs` |
+| SSE 与流式 gRPC 长响应 | 与 WS/TCP 共用 `server.connections.max` 与按来源的 `max_per_source`，单来源至多持有 `max_per_source` 条 | `crates/kxed/src/protocol/http/long_response.rs`、`crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
 | 每条 WS/TCP 连接 outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
 | UDP outbound | 全进程一条 256 项队列；direct reply 路径与每个地址绑定各有 retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/datagram.rs` |
@@ -103,6 +105,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | SeaORM | URL 最多 8192 bytes；pool 最多 256 connections | `plugins/seaorm/src/config.rs` |
 
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
+
+HTTP 在途请求体预算的满额拒绝与归还由 `crates/kxed/tests/integration/http_body_budget.rs` 在真实进程上证明；满额请求体超额并发下的进程内存没有 `kxed-saturate` 驱动，状态为 UNKNOWN，解除条件是加一个以 `max_body_bytes` 大小的请求体超额并发施压的驱动，按下文判据记录内存与拒绝。
 
 持久终态记录的宽限期让持久 Task 的存储占用与 Redis 内存最多升到约 2 倍。`kxed-saturate` 的 `result_ownership` 驱动使用显式内存 TaskService，不受宽限期影响；持久后端在宽限期下的存储与 Redis 内存峰值没有测量记录，状态为 UNKNOWN，解除条件是在 Redis 与 SQL 后端各跑一轮持续写入超过 2×result_ttl 的持久 Task 负载并记录峰值。
 
@@ -618,7 +622,7 @@ S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFAC
 | S4-plain | 不装鉴权的 kxed（`plain`）/ 带 session、认证复查与路径授权的 kxed，`ratio_vs_kxed`；S4 的 `jwt` 对照不判定 | 1.669 |
 | S9、S13 | 3 次 `kxed-gates` 的 B0 `host_round_trip` 中位数 / 该面 N=1 kxed 吞吐中位数 | S9 2.693、S13 0.448 |
 
-比值越大说明 kxed 越慢。上限定义在 `tools/xtask/src/perf_smoke/verdict.rs`，取本机（Mac17,6，18 vCPU）连续 3 次运行的中位数乘 1.5，S2 例外取 3 次最大值乘 1.5：S2 与 S2-16K 取引入它们时工作区（基于 `20c8bb35`）的 3 次 perf-smoke，F1d 取 `a7edde7c` 的 3 次（中位数 53.54），S4-plain、S13、S5 与 S7 取 `ce0ccf10` 工作区的 3 次（S5 的 kxed 与 axum 对照此时都用 8 KiB 读缓冲，第 3.9 节），S9 的取法见下面 S9 一条，其余取引入时 HEAD（`1d758050`）。各次原始值与负载条件见 [2026-10-07 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md) 与 [2026-10-08 校准记录](verification/2026-10-08-ce0ccf10-perf-smoke-calibration.md)。B 系列单次之间相差 30% 至 39%，所以冒烟对 B 系列也取 3 次中位数再比较，与上限的取法一致。S 系列在每次运行内部已是 3 轮中位数。
+比值越大说明 kxed 越慢。上限定义在 `tools/xtask/src/perf_smoke/verdict.rs`，取本机（Mac17,6，18 vCPU）连续 3 次运行的中位数乘 1.5，S2 例外取 3 次最大值乘 1.5：S2 与 S2-16K 取引入它们时工作区（基于 `20c8bb35`）的 3 次 perf-smoke，F1d 取 `a7edde7c` 的 3 次（中位数 53.54），S4-plain、S13、S5 与 S7 取 `ce0ccf10` 工作区的 3 次（S5 的 kxed 与 axum 对照此时都用 8 KiB 读缓冲，第 3.9 节），S9 的取法见下面 S9 一条，其余取引入时 HEAD（`1d758050`）。F1d、S4-plain、S13、S5 与 S7 各次原始值与负载条件见 [2026-10-07 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md) 与 [2026-10-08 校准记录](verification/2026-10-08-ce0ccf10-perf-smoke-calibration.md)；S9 的 3 个样本没有存档的校准记录，原始输出与负载条件为 UNKNOWN，只有下面 S9 一条记下的比值。B 系列单次之间相差 30% 至 39%，所以冒烟对 B 系列也取 3 次中位数再比较，与上限的取法一致。S 系列在每次运行内部已是 3 轮中位数。
 
 F1d 的提交受 fsync 支配，按 B0 归一会把磁盘与 CPU 混在一起，所以按同一次运行的 F1 内存 Task 归一，比值只反映 SQLite 持久路径相对内存路径的额外成本，Task 核心的变化同时作用于分子与分母。已有 12 个样本的最大值是 63.2（`ba54b834` 高负载的 verify-all），上限在它之上约 27%；守卫接入后的首次 perf-smoke 中位数为 53.98；F1d 吞吐降一半时比值约 107，会被拦下，逐段 2% 的累积回退拦不住。
 

@@ -164,7 +164,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败。
+界面文案用 Fluent（FTL）目录书写。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `KXED_CONFIG_CHECK` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -196,6 +196,8 @@ render 用 `RenderContext::t(key)` 与 `t_with(key, args)` 同步取文案，`mo
 hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那一份重算，descriptor URL、导出文件名与 `Assets::file()` 查找一起跟着变。换了本地文件 URL 就变，CDN 与浏览器的旧缓存自然失效，`immutable` 缓存头因此仍然安全。URL 不带 hash 的 `{endpoint}/runtime.js` 与 `{endpoint}/style.css` 只返回二进制内置版本，响应 `Cache-Control: no-cache`，升级后客户端重新验证；页面本身只引用带 hash 的地址。
 
 读盘只在进程启动时发生一次。页面里写死的 hash 与后续资产请求同源，改了本地文件必须重启进程才生效。
+
+`local_dir` 与 `publish_dir` 设了值却不存在或不是目录时，`LivecellPlugin::check_type_config` 与 build 用同一函数拒绝，`KXED_CONFIG_CHECK` 预检（注册实例或只声明类型都算）因此同样失败。覆盖文件不是 UTF-8、导出目录不可写这类要真正读写才知道的问题仍由 build 报出。
 
 本地覆盖目录必须全集群一致。每个进程只读自己机器上的那一份，内容不同的节点会算出不同的 hash。浏览器被负载均衡切到新节点后，会拿旧节点给的 URL 去请求，结果是 404。
 

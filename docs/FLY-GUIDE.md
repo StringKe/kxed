@@ -595,13 +595,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
 
-`auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`，否则未登录的用户连登录页都打不开。
-
-新建 `config/auth.toml`：
-
-```toml
-anonymous_paths = ["/account"]
-```
+`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它登记为匿名路径，登录与二次验证入口不用再写进 `auth.anonymous_paths`。`auth.required_paths` 覆盖了登录或二次验证入口时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户前缀还要写进 `authorization.public_paths`，缺了同样失败。
 
 登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数，`KXED_CONFIG_CHECK=1` 预检只在注册了实例时同样以 78 退出；本教程的预检只按类型声明 `LivecellPlugin`（见[接线](#接线)），这一项由 `LivecellPlugin` 的 build 判定。
 
@@ -1061,7 +1055,7 @@ fn app(runtime: RuntimeConfig) -> App {
 }
 ```
 
-预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限在 `LivecellPlugin` 的 build，其余在各 plugin 的 start。
+预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出；`livecell.assets.local_dir`、`publish_dir` 设了值却不是已存在的目录时同样以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限，`livecell.i18n.supported` 的每种语言都在 Panel 目录里，账户入口没有被 `auth.required_paths` 收紧）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限与语言目录在 `LivecellPlugin` 的 build，其余在各 plugin 的 start。
 
 `Articles` 与 `Panel` 都在 `app(runtime).run()` 之前构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 

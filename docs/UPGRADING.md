@@ -12,8 +12,8 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
 | 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
-| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
+| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-storage](#task-storage)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in) |
@@ -21,7 +21,7 @@
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[livecell-upload-token](#livecell-upload-token) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token) |
 
 ## dependency-patches
 
@@ -1641,7 +1641,7 @@ Fly 删除 `Panel::locales` 与 `Panel::supported_locales`。可协商的语言�
 
 | 改动 | 迁移 |
 |---|---|
-| `.locales([..])` 编译失败 | 删掉调用，把这些语言写进 `livecell.i18n.supported`，原来的第一项写进 `livecell.i18n.default_locale` |
+| `.locales([..])` 编译失败 | 删掉调用，把这些语言写进 `livecell.i18n.supported`，`livecell.i18n.default_locale` 保持现有值，行为不变；原本就想让第一项成为默认语言时再改 `default_locale` |
 | `supported` 里有目录缺的语言时启动失败 | 为该语言调用 `Panel::catalog(locale, ftl)`，或从 `supported` 删掉 |
 | 目录里有而 `supported` 没列的语言不参与协商 | 需要提供的语言写进 `supported` |
 
@@ -1696,4 +1696,123 @@ async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
 fn is_retryable(_error: &Self::Error) -> bool {
     true
 }
+```
+
+## long-response-quota
+
+引入提交：Unreleased
+
+SSE 与流式 gRPC 和 WebSocket、业务 TCP 共用 `server.connections.max` 与 `server.connections.max_per_source`：每条长响应占一个全局名额和一个来源名额（IPv4 按地址，IPv6 按 /64，`server.connections.exempt_sources` 网段不计来源名额），随响应体结束释放，`kxed_connections_open` 也包含它们。
+
+| 情况 | SSE | 流式 gRPC |
+|---|---|---|
+| 同一来源超过 `max_per_source`（默认 min(256, `connections.max`)） | 429，code `source_busy`，`Retry-After: 1` | `grpc-status: 8`（RESOURCE_EXHAUSTED） |
+| 全局名额满或停止接纳 | 503，code `busy` 或 `closed` | `grpc-status: 14`（UNAVAILABLE） |
+
+拒绝计入 `kxed_connection_admission_reject_total{protocol="sse"}` 与 `{protocol="grpc_stream"}`，`KxedAdmissionSaturated` 告警随之覆盖它们。受影响的是直接暴露、来源不在 `exempt_sources` 里、单个客户端或单个出口 IP 同时持有大量长流的部署。迁移：经反向代理或 L4 负载均衡接入时，确认代理网段已写进 `server.connections.exempt_sources`；单个客户端确实需要大量长流时调大 `server.connections.max_per_source`；连接数与长流合计超过 `server.connections.max` 时一并调大它。
+
+```bash
+rg -n 'Sse::(new|from_topic)|grpc\.streaming|exempt_sources|max_per_source' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改后（经代理接入）：
+
+```toml
+# config/server.toml
+[connections]
+exempt_sources = ["10.0.0.0/8"]
+```
+
+## http-body-budget
+
+引入提交：Unreleased
+
+新增进程级请求体字节预算 `server.http.max_in_flight_body_bytes`（env `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES`）：全进程已读入、请求尚未结束的请求体字节合计，按 1KiB 计量，持有到请求体与 handler 都释放为止。未设置时取 max(64MiB, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`)，超出时带请求体的新请求返回 503（code `request_body_budget_exhausted`，带 `Connection: close`），流式 gRPC 不计入。显式设置时范围 1..=64GiB，且不得小于 `max_body_bytes` 与 `grpc.max_message_bytes`（默认 4MiB），否则启动与预检失败。
+
+受影响的是并发上传合计超过 64MiB 的应用：原来全部读入内存，现在超出部分收到 503。迁移：按「并发上传数 × `max_body_bytes`」显式设置，并按 [k8s 部署的内存预算](../deploy/k8s/README.md) 核对容器内存上限；不使用 gRPC 而想把预算设到 4MiB 以下时，先调小 `grpc.max_message_bytes`。
+
+```bash
+rg -n 'max_body_bytes|max_message_bytes|body_limit_bytes' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改后（同时 32 个 8MiB 上传）：
+
+```toml
+# config/server.toml
+[http]
+max_body_bytes = 8388608
+max_in_flight_body_bytes = 268435456
+```
+
+## retry-class
+
+引入提交：Unreleased
+
+持久重试的判定改为公开方法 `CallFailure::retry_class()`，缺省等于 `class()`；`AppErr` 没有记录分类的 5xx（`AppErr::internal`、io 错误）返回 `Indeterminate`。Task 的 `NormalTask::is_retryable` 缺省实现、`#[on(E, durable)]` 与 Fly `resource_error_of` 都调用它。`#[derive(CallFailure)]` 的 `transparent` 变体与 `ResidentCallError::Activate` 委托内层的 `retry_class()`；`AppErr::with_failure` 与 `app_err_of` 遇到 `retry_class() != class()` 的来源时不记录分类，所以 `AppErr::internal` 包进 transparent 变体或经 `app_err_of` 再转换后仍按退避重试，原来首次失败即进死信。seaorm `DbError` 未归类的库错误（code `database_error`）`retry_class()` 是 `Indeterminate`，与 `?` 成 `AppErr` 后一致。doc(hidden) 的自由函数 `kxed_core::retry_class(&dyn CallFailure)` 与 trait `DurableError` 删除。
+
+| 写法 | 迁移 |
+|---|---|
+| 调用 `kxed_core::retry_class(&error)` | 改为 `error.retry_class()` |
+| 覆写 `NormalTask::is_retryable` 时用 `error.class() != FailureClass::Settled` | 改为 `error.retry_class() != FailureClass::Settled`，否则 `AppErr::internal` 判成不重试，与缺省行为不同 |
+| 手写 `CallFailure` 实现包装另一个 `CallFailure`（例如持有 `AppErr` 的变体） | 覆写 `retry_class()`，包装的变体委托内层的 `retry_class()` |
+
+```bash
+rg -n 'retry_class|DurableError|fn is_retryable|impl CallFailure for' -g '*.rs'
+```
+
+改后：
+
+```rust
+impl CallFailure for CheckoutError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::App(_) => "checkout_failed",
+            Self::SoldOut => "sold_out",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::App(error) => error.class(),
+            Self::SoldOut => FailureClass::Settled,
+        }
+    }
+
+    fn retry_class(&self) -> FailureClass {
+        match self {
+            Self::App(error) => error.retry_class(),
+            Self::SoldOut => FailureClass::Settled,
+        }
+    }
+}
+```
+
+## fly-account-public-paths
+
+引入提交：Unreleased
+
+`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把 `FlyAccounts::new` 的账户前缀登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 覆盖了登录或二次验证入口；注册了 `AuthorizationPlugin`，而这两个入口不在 `authorization.public_paths` 里。登记的匿名前缀与 `auth.required_paths` 同名时 `AuthPlugin` 启动失败。原来这类部署能启动，登录页返回 401。
+
+| 报错 | 迁移 |
+|---|---|
+| `Fly account page <path> requires identity` | 删掉覆盖账户入口的 `auth.required_paths` 规则 |
+| `Fly account page <path> is not public under AuthorizationPlugin` | 把账户前缀加进 `authorization.public_paths` |
+
+```bash
+rg -n 'anonymous_paths|required_paths|public_paths|FlyAccounts::new' -g '*.rs' -g '*.toml'
+```
+
+改前：
+
+```rust
+let config = ConfigLoader::new()
+    .with_override("auth.anonymous_paths", ["/account"])?
+    .load()?;
+```
+
+改后，删掉这条覆盖，账户前缀由 `FlyAccountPlugin` 登记；装了 `AuthorizationPlugin` 时另写：
+
+```toml
+# config/authorization.toml
+public_paths = ["/account"]
 ```

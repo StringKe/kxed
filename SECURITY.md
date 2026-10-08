@@ -67,6 +67,10 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。
 
+SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
+
+已读入的请求体合计受 `server.http.max_in_flight_body_bytes` 约束（默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`），满额时带请求体的新请求返回 503（code `request_body_budget_exhausted`）。并发上传大请求体的客户端因此不能让请求体占用的内存超出这项预算，代价是预算耗尽期间其他带请求体的请求也被拒绝，需要按来源区分时在 SecurityPlugin 或代理上限流。
+
 UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。
 
 ### Livecell

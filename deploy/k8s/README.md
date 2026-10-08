@@ -256,6 +256,7 @@ Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘�
 | Resident mailbox | `residents.capacity.mailbox_bytes` | 64MiB | CONFIGURATION Resident 节 |
 | Resident id | `residents.capacity.id_bytes` | 8MiB | 同上 |
 | Livecell 跨节点转发暂存 | `livecell.forward.stream_budget_bytes` | 64MiB × 2 | CONFIGURATION Livecell 节 |
+| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes` | 64MiB，或 `max_body_bytes`、`grpc.max_message_bytes` 中更大者 | [SPEC](../../docs/SPEC.md) 5.1 节 |
 | WS、TCP、UDP outbound | 固定，无配置键 | 64MiB | [SPEC](../../docs/SPEC.md) 连接 outbound 一节 |
 | Event subscriber 队列 | 固定，无配置键 | 64MiB | SPEC Event 一节 |
 | Presence route uid | 固定，无配置键 | 64MiB | SPEC Presence 一节 |
@@ -263,7 +264,9 @@ Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘�
 | Fabric 本机 mailbox | 固定，无配置键 | 16MiB | SPEC 背压一节 |
 | Fabric 每个远端 session 的 inbound 与 outbound | 固定，无配置键 | 各 8MiB，乘以对端数 | 同上 |
 
-`public` 不执行 Task，Task 各行可以不计；`background` 不持有公网连接，outbound、Presence 与 topic 各行可以不计。没有启用 Livecell 的应用不计 Livecell 一行。
+`public` 不执行 Task，Task 各行可以不计；`background` 不持有公网连接，HTTP 在途请求体、outbound、Presence 与 topic 各行可以不计。没有启用 Livecell 的应用不计 Livecell 一行。
+
+HTTP 在途请求体一行是 handler 已读入、请求尚未结束的请求体字节合计，超出时带请求体的新请求得到 503。没有这项预算时上界是 `server.http.max_in_flight × server.http.max_body_bytes`，默认 4096 × 2MiB = 8GiB。调大 `max_body_bytes` 接收上传时，未设置的预算随之等于单个请求的上限，只够一个满额请求同时读入；按「并发上传数 × `max_body_bytes`」设置 `max_in_flight_body_bytes`，并把它计入 `ΣB`。
 
 一个角色的 memory limit 按下式推导：
 
@@ -280,7 +283,7 @@ requests.memory = 压测稳态 RSS
 | `tasks.concurrency × W_task` | 同时执行的 Task handler 自身的工作集，框架不计量 | `W_task` 是单个 handler 的峰值内存，由应用压测得到 |
 | `1.25` | 分配器保留与碎片余量 | Linux glibc 下同时设 `MALLOC_ARENA_MAX=2`，原因见 [`deploy/README.md`](../README.md) |
 
-`app` overlay 的算例：3 副本、`maxSurge: 0`、`tasks.concurrency=256`，不启用 Livecell，假定 `W_task` 为 256KiB。Task 四项 576MiB，Resident 两项 72MiB，outbound、Event subscriber、Presence route 各 64MiB，topic 与 Fabric mailbox 各 16MiB，`ΣB` 合计 872MiB。代入得 `1.25 × (10 + 872 + 2 × 16 + 256 × 0.25)` MiB，约 1223MiB。
+`app` overlay 的算例：3 副本、`maxSurge: 0`、`tasks.concurrency=256`，不启用 Livecell，假定 `W_task` 为 256KiB。Task 四项 576MiB，Resident 两项 72MiB，HTTP 在途请求体、outbound、Event subscriber、Presence route 各 64MiB，topic 与 Fabric mailbox 各 16MiB，`ΣB` 合计 936MiB。代入得 `1.25 × (10 + 936 + 2 × 16 + 256 × 0.25)` MiB，约 1303MiB。
 
 公式结果高于可给的 limit 时，有两个办法：一是调小上表中有配置键的预算，例如 `tasks.map.total_bytes` 与 `tasks.scheduled.bytes`，让 `ΣB` 落进 limit；二是调小 `tasks.concurrency`。不要只按空闲或稳态 RSS 设 limit，预算打满的那一刻正是负载最高的时候。
 

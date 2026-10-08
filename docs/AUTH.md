@@ -138,7 +138,9 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 | `Abilities(..)` | abilities 不含 `*` 的 token | `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），不含任何角色 | 只有被 abilities 覆盖的 permission allow 生效，identity 与 role 的 allow 不生效，deny 照常；abilities 为空的 token 只能访问 public path |
 | `Revoked` | 认证记录不存在，或与身份的 guard、subject、tenant 不符 | 空 grants | 拒绝 |
 
-读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths` 与 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。
+读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，供其他 plugin 在预检里使用，不必等 `AuthPlugin` 启动。
+
+`AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)`，前缀要符合路径规则写法。`AuthPlugin::start` 把登记的前缀与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀与 `auth.required_paths` 同名时启动失败，合计仍受 64 条上限约束。
 
 | 登录策略 | 同一 subject 下的行为 |
 | --- | --- |
@@ -292,7 +294,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 默认 | 理由 |
 | --- | --- |
-| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导 |
+| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀，`FlyAccountPlugin` 据此自动登记账户前缀；`authorization.public_paths` 仍要手写 |
 | token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
 | `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |

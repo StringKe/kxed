@@ -66,7 +66,7 @@ official plugins <- optional facade features
 - 第三方 plugin 只依赖 `kxed-core` 就能同时注册 HTTP 路由（`http_transform` 加 `merge_main`）与 `Fn(Ws)` WebSocket handler，写入面实现由 host runtime 提供。
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident、facade；`kxed-task` 是 Task 语义的唯一 owner。
 - `kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）。
-- 官方 plugin 至多依赖 `kxed-core`、成熟生态库、官方 plugin 前向依赖与自带的 proc-macro 子 crate（如 `plugins/seaorm/macros`），不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livecell` 是不依赖 `kxed-core` 的独立 SDUI framework，同样不反向依赖 facade 或 Fabric。
+- 官方 plugin 至多依赖 `kxed-core`、成熟生态库、官方 plugin 前向依赖与自带的 proc-macro 子 crate（如 `plugins/seaorm/macros`），不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livecell` 是不依赖 `kxed-core` 的独立 SDUI framework，同样不反向依赖 facade 或 Fabric。`kxed-i18n`（`plugins/i18n/catalog`）是不依赖 `kxed-core` 的 Fluent 目录与语言协商 crate，`kxed-plugin-i18n` 依赖 `kxed-core` 与 `kxed-i18n`。
 - `kxed` 只做默认 assembly 与 re-export，不复制能力实现；facade feature 只选择依赖，不绕过 lifecycle。
 
 完整所有权表见 `docs/LAYOUT.md`。
@@ -113,7 +113,7 @@ browser runtime 属于 `kxed-livecell`。唯一入口是 `plugins/livecell/engin
 - 真实存储用例不用本机 sleep 等存储时钟到期，改用公开 API 立即触发（renew 1ms、保留期 1ms），再在 `STORAGE_SETTLE`（30s）内用 `until_async` 轮询可观测结果；要证明「尚未到期」时，用同保留期的独立记录作因果见证，或断言接手者此刻领不到。
 - 被测范围之外的期限用 `UNTESTED_LEASE`（1h）与 `UNTESTED_DEADLINE`（30s），`CommitUnknown` 用 `submit_idempotently` 按幂等键收敛。
 - 等待事件的守护上限统一用 `EVENT_LIMIT`（55s，低于 nextest 的 60s），不逐个调大。
-- `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `kxed_core::testing`（facade 经 `kxed::testing` 再导出）定义一次，测试 import 使用；`cargo xtask code-shape` 拒绝本地重定义与 55s 字面量副本。
+- `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `kxed_core::testing`（facade 经 `kxed::testing` 再导出）定义一次，测试 import 使用；`cargo xtask code-shape` 拒绝本地重定义与 55s 字面量副本，路径含 `tests` 目录的文件还不能写与这四个期限同值的 `const Duration`，也不能写 `timeout(Duration::from_*(..), settled(..))`。
 - 耗时上下界改为断言因果；只在区分相差 5 倍以上的两个期限时保留上界，并取两者的几何中点。
 - 不用 tokio paused time 修真实库用例：运行时空闲时会自动跳过 timer，测不到真实存储的时钟。
 

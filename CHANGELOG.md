@@ -58,6 +58,10 @@
 - `deploy/k8s` 的 forwarded-headers component 把 `NetworkPolicy/kxed-ingress` 的 8080 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace，集群内其他 Pod 不能再直连 8080 伪造 `X-Forwarded-For`；apply 前要给入口 controller 或 Envoy proxy 所在 namespace 打标签，base 的 8080 规则固定在 `spec.ingress` 下标 1。见 [k8s-http-ingress-label](docs/UPGRADING.md#k8s-http-ingress-label)。
 - 删除 Fly `Panel::locales` 与 `Panel::supported_locales`；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言，可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明。见 [fly-i18n-config](docs/UPGRADING.md#fly-i18n-config)。
 - `NormalTask::is_retryable` 的默认实现改为按 `CallFailure` 分类判定，与 `#[on(E, durable)]` 同一口径：`#[task]` 缺省的 `AppErr` 与 `#[derive(CallFailure)]` 错误枚举的 `Settled`（4xx、业务拒绝）在选入 `RetryableFailure::Business` 后不再重试，首次即结算为 `Business(E)`；503、502、504、带重试分类的框架错误和没有记录分类的 `AppErr` 5xx 仍重试；没有实现 `CallFailure` 的错误类型行为不变；`TaskSpec` 新增带默认实现的 `call_failure`。见 [task-business-retry-class](docs/UPGRADING.md#task-business-retry-class)。
+- SSE 与流式 gRPC 计入 `server.connections.max` 与 `server.connections.max_per_source`（与 WebSocket、业务 TCP 同一份来源配额，`exempt_sources` 网段不计来源名额），`kxed_connections_open` 也包含它们：同一来源超额时 SSE 返回 429（code `source_busy`，`Retry-After: 1`），流式 gRPC 返回 `RESOURCE_EXHAUSTED`；全局名额满或停止接纳时分别返回 503（code `busy` 或 `closed`）与 `UNAVAILABLE`；`kxed_connection_admission_reject_total` 新增 `protocol="sse"` 与 `protocol="grpc_stream"`。见 [long-response-quota](docs/UPGRADING.md#long-response-quota)。
+- 新增进程级请求体字节预算 `server.http.max_in_flight_body_bytes`：未设置时取 max(64MiB, `max_body_bytes`, `grpc.max_message_bytes`)，全进程已读入、请求尚未结束的请求体合计超出时，带请求体的新请求返回 503（code `request_body_budget_exhausted`，`Connection: close`）；显式设置时不得小于 `max_body_bytes` 与 `grpc.max_message_bytes`，否则启动与预检失败。见 [http-body-budget](docs/UPGRADING.md#http-body-budget)。
+- 持久重试判定改为公开方法 `CallFailure::retry_class()`（缺省等于 `class()`，`AppErr` 没有记录分类的 5xx 返回 `Indeterminate`），Task 的 `NormalTask::is_retryable` 缺省实现、`#[on(E, durable)]` 与 Fly `resource_error_of` 都调用它；`#[derive(CallFailure)]` 的 `transparent` 变体、`ResidentCallError::Activate` 委托内层，`AppErr::with_failure` 与 `app_err_of` 遇到没有记录分类的来源时不记录分类，`AppErr::internal` 包进 transparent 变体或经 `app_err_of` 再转换后仍按退避重试；seaorm `DbError` 未归类的库错误按 `Indeterminate` 重试，与转成 `AppErr` 后一致；doc(hidden) 的 `kxed_core::retry_class` 与 `DurableError` 删除。见 [retry-class](docs/UPGRADING.md#retry-class)。
+- `FlyAccountPlugin` 在预检（注册实例时）与 start 中拒绝两种配置：`auth.required_paths` 覆盖了账户的登录或二次验证入口，或注册了 `AuthorizationPlugin` 而这两个入口不在 `authorization.public_paths` 里；经 `AnonymousPaths` 登记的前缀与 `auth.required_paths` 同名时 `AuthPlugin` 启动失败。原来这类部署能启动，登录页返回 401。见 [fly-account-public-paths](docs/UPGRADING.md#fly-account-public-paths)。
 
 ### 新增
 
@@ -144,6 +148,10 @@
 - `kxed-core` 的 `testing` feature（facade 为 `kxed::testing`）导出共享测试期限 `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 与按几何中点计算区分上界的 `geometric_midpoint`；`cargo xtask code-shape` 拒绝在 `crates/core/src/testing/limits.rs` 之外重定义它们，也拒绝 `Duration::from_secs(55)` 字面量。
 - `cargo xtask perf-smoke` 增加 S9（Presence push 与 route），按同轮 B0 归一判定，上限 2.693，冒烟面由 10 个增加到 11 个。
 - `docs-check` 的补丁退场规则覆盖改名副本 `kxed-chitchat`、`kxed-fred`：副本目录删除后逐行报出仍提到 `kxed-<名>` 或 `third_party/<名>` 的文档。
+- facade feature `i18n` 让普通 HTTP 与 JSON handler 使用多语言文案，不必编入 Livecell：`I18nPlugin` 从 `i18n.dir` 加载 `<locale>/*.ftl` Fluent 目录（`i18n.dir`、`i18n.default_locale`、`i18n.supported`，三个键集群一致，目录错误时预检与 start 都失败）；handler 参数 `RequestLocale` 按 `kxed_locale` cookie、账户偏好（`prefer`）、`Accept-Language` 的顺序协商语言，用 `t` 与 `t_with` 取文案；目录与协商在不依赖 kxed runtime 的独立 crate `kxed-i18n`。示例见 examples/http-features 的 `GET /greeting`，fuzz 新增 `i18n_locale`。
+- Presence 集群级 topic 成员查询：handler 经 `AppCtxPresence::topic_members(topic, limit)` 取得 `TopicMembers { uids, truncated, unreachable }`，uid 去重并按字节序排列；本进程部分强一致，远端是各 live 成员应答那一刻的本机视图，`limit` 至多 1024，单进程应答至多一个 Fabric 帧，对端期限 2 秒。topic 名或 `limit` 越界返回 `TopicMembersError`，它实现 `CallFailure`（`Settled`），handler 里 `?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit`。wire 复用 `KIND_PRESENCE_SYNC` 的 ask 模式，不占新的 kind；直接组装 Fabric 的宿主用 `PresenceRuntime::topic_members` 与 `PresenceHandler::wrap_with_topic_members`，fuzz 新增 `presence_topic_members`。
+- `kxed_plugin_auth::AnonymousPaths`（facade `kxed::plugins::auth::AnonymousPaths`）：依赖 `AuthCapability` 的 plugin 在自己的 build 里登记必须匿名可达的路径前缀，`AuthPlugin` 在 start 时与 `auth.anonymous_paths` 合并后封存；`AuthConfig::requires_identity(path, registered)` 与 `AuthGuards::requires_identity` 同一判定，供预检使用。`FlyAccountPlugin` 据此在 build 期把账户前缀登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`。
+- `AuthorizationConfig::is_public_path(path)` 与 `AuthorizationService::is_public_path` 同一判定，其他 plugin 的预检不必等 `AuthorizationPlugin` 启动。
 
 ### 变更
 
@@ -197,6 +205,11 @@
 - `kxed-surfaces` 的 S24 每事件预算按当前回执约 70.7 KB、本机耗时约 5.2ms 重定：服务端耗时上限由 18,000us 收紧到 10,500us，回执字节上限由约 106.5 KB 收紧到 77.7 KB 至 78.0 KB。
 - 示例 livecell-foundation 经 `config/` 与 `KXED__*` 读配置，端口用 `KXED__SERVER__HTTP__BIND` 覆盖，`KXED_EXAMPLE_HTTP_BIND` 删除；`browser-regression` 随之改用 `KXED__SERVER__HTTP__BIND`。
 - 示例 result-dispatch、http-features、search、task-queues、resident-sql 的测试改用 `#[kxed::tokio::test]`，删除 dev-dependencies 里的 tokio；plugin-stack 的 `TouchNote` 改用缺省 `AppErr`。
+- `LivecellPlugin` 的 `KXED_CONFIG_CHECK` 预检范围扩大：注册了实例时判定 `livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 共用 `kxed_livecell::i18n::check_setup`）；新增的 `check_type_config` 判定 `livecell.assets.local_dir` 与 `publish_dir` 设了值时是已存在的目录，只经 `declare_plugin` 声明类型时也执行。原来这两类错误在预检 PASS 后由 build 失败。
+- durable 订阅错误类型缺少 `CallFailure` 时，编译错误由 `CallFailure` 自己的 `diagnostic::on_unimplemented` 给出，报错里不再出现内部 trait `DurableError` 与 `durable_failure` 的约束路径。
+- Fly SeaORM 数据服务的库错误（`StoreError::Database`）与 `resource_error_of(DbError::from(..))` 同一口径：拿不到连接或数据库明确回滚时是 `Failed`，其余未归类的库错误由 `Failed` 改为 `Unconfirmed`，页面提示先核对再重试；锁等待超时等瞬时拒绝例外，`DbError` 判 `Failed`，这里按 `Unconfirmed` 偏保守。
+- WebSocket upgrade 的连接准入拒绝带 code：429 `source_busy`，503 `busy` 或 `closed`，与 SSE 一致。
+- `kxed::testing::TestCluster` 等待节点就绪的上限由 60s 改为 `EVENT_LIMIT`（55s），低于 nextest 的单用例上限；`cargo xtask code-shape` 在路径含 `tests` 目录的文件里另外拒绝与共享期限同值的 `const Duration` 与 `timeout(Duration::from_*(..), settled(..))`。
 
 ### 修复
 

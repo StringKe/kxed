@@ -56,7 +56,8 @@
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
 - 只经 `App::declare_plugin` 声明、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
-- 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。
+- 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
+- `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 
 ### plugin 配置错误
@@ -72,6 +73,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 官方 plugin 的类型级判定：
 
 - `FlyAccountPlugin` 总走 session 认证，要求 session cookie 为 HTTP-only 且 `path=/`。
+- `LivecellPlugin` 要求 `livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 设了值时是已存在的目录，与 build 安装资产前的检查是同一函数。
+- `I18nPlugin` 完整加载 `i18n.dir` 下的 FTL 目录，与 start 用同一函数。
 - `TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`。
 - `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数。
 - `SeaOrmPlugin` 要求编译期登记的审计实体与 `audit.actor_id_kind` 一致。
@@ -83,7 +86,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `LivecellPlugin` 校验 endpoint、CSP、i18n、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
+- `FlyAccountPlugin` 的账户前缀由它在 build 期登记为匿名路径；`auth.required_paths` 覆盖了登录或二次验证入口，或注册了 `AuthorizationPlugin` 却没把这两个入口写进 `authorization.public_paths` 时报错。
+- `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
 
 ### 进程内数据面的集群判定
@@ -113,6 +117,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `cache.redis.prefix` | 进程读写不同的 key 空间 |
 | `audit.actor_id_type`、`audit.actor_id_length` | 审计列类型与写入值不符 |
 | `templates.dir` | 同一路由按不同模板目录渲染 |
+| `i18n.dir`、`i18n.default_locale`、`i18n.supported` | 同一请求在不同进程得到不同语言或文案 |
 | `object_store.s3.bucket`、`object_store.s3.region`、`object_store.s3.endpoint` | 一台进程写入的对象另一台读不到 |
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.token_key_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
@@ -131,6 +136,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `fabric.placement.quorum` | seeds 为空取 1，否则 `expected_nodes / 2 + 1` | 显式值是 `expected_nodes` 的严格多数派 |
 | `fabric.gossip.bind` | cluster bind 的同一 IP、端口加 1 | cluster 端口为 65535 时必须显式给出 |
 | `server.connections.max_per_source` | min(256, `server.connections.max`) | 不超过 `connections.max` |
+| `server.http.max_in_flight_body_bytes` | max(64MiB, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`) | 不小于 `max_body_bytes` 与 `grpc.max_message_bytes` |
 | `server.tcp.listeners.<name>.bind` | `server.tcp.bind` | 名字必须有同名 `App::tcp` 注册；UDP 同理 |
 | `livecell.forward.trusted_proxy`、`fly.accounts.trusted_proxy` | `inherit`，跟随 `security.trusted_proxy.policy` | 写 `disabled` 启动失败 |
 
@@ -215,6 +221,7 @@ ConfigLoader::with_default
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.body_limit_bytes` 同时存在时取较小值；装载 Livecell 时小于 `LivecellLimits::max_upload_bytes` 则启动失败，注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
+| `server.http.max_in_flight_body_bytes` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES` | 未设置时取 max(`67108864`（64MiB）, `max_body_bytes`, `grpc.max_message_bytes`)；显式设置时范围 1..=68719476736（64GiB），且不得小于 `max_body_bytes` 和 `grpc.max_message_bytes`，否则启动与预检失败。全进程已读入、请求尚未结束的请求体字节合计上限，按 1KiB 计量，持有到请求体与 handler 都释放为止；超出时带请求体的新请求返回 503（code `request_body_budget_exhausted`，带 `Connection: close`）；流式 gRPC 不计入。并发上传合计超过 64MiB 的应用按「并发上传数 × `max_body_bytes`」设置 |
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h`，不大于 `body_timeout` |
 | `server.http.body_timeout` | `KXED__SERVER__HTTP__BODY_TIMEOUT` | `5m`，范围大于 0 且不超过 `1h` |
 | `server.http.write_idle_timeout` | `KXED__SERVER__HTTP__WRITE_IDLE_TIMEOUT` | `60s`，范围大于 0 且不超过 `1h` |
@@ -234,8 +241,8 @@ ConfigLoader::with_default
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | 缺省取 `server.udp.bind`；名字规则与未注册时的处理同 TCP |
 | `server.udp.idle_timeout` | `KXED__SERVER__UDP__IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h` |
 | `server.udp.max_bindings` | `KXED__SERVER__UDP__MAX_BINDINGS` | `4096`，范围 1..=262144；UDP Presence binding 上限，当前值见 `kxed_udp_binding_limit` 与 `kxed_udp_bindings`，超限拒绝计入 `kxed_udp_binding_admission_reject_total{reason}` |
-| `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket 与业务 TCP 共用的全进程连接上限，满时 upgrade 返回 503，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
-| `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 返回 429，业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
+| `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
+| `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或 identity、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"identity"\|"version"}` |
@@ -338,9 +345,9 @@ ConfigLoader::with_default
 | `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；Fly 登录限流的来源判定。`inherit` 在 start 期解析一次，只跟随已注册的 `SecurityPlugin` 发布的取值，取值为 `forwarded_headers` 时按转发头；本进程没有注册 `SecurityPlugin` 时按连接对端，配置里残留的 `security` 段不参与判定。`peer` 只用连接对端地址；`forwarded_headers` 按 `kxed_core::forwarded_client` 取来源（`X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计 2048 bytes 预算），取不到时回落到连接对端；来源按 IPv4 地址或 IPv6 /64 计数。写 `disabled` 或其他取值启动失败 |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`）；Livecell 与 Fly 账户路由的响应在没有 CSP 时带上它，`security.headers.content_security_policy` 不覆盖它。必须是非空合法 header 值；封死 Livecell runtime 时启动失败；过宽时启动失败：script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`、`*:443`），或缺 `base-uri`、`frame-ancestors`；`img-src` 的 `data:` 不算过宽；`https://*.example.com` 这类子域通配不算过宽；自定义策略缺 `form-action` 不判过宽 |
 | `livecell.i18n.default_locale` | `KXED__LIVECELL__I18N__DEFAULT_LOCALE` | `en`；必须列在 `supported` 里 |
-| `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`） |
-| `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致 |
-| `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>` |
+| `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`），注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
+| `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致。目录不存在或不是目录时预检以 78 退出 |
+| `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>`。目录不存在或不是目录时预检以 78 退出 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串表示用内置 `/_livecell/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；`kxed_livecell_session` cookie 带 `Secure`，只在明文 HTTP 开发环境设为 `false`，与 `session.cookie.secure` 同样处理 |
 | `livecell.recovery.mode` | `KXED__LIVECELL__RECOVERY__MODE` | `auto`，可选 `true` / `false`；`auto` 跟随运行期 membership：转发器激活时一起打开，转发不激活时单独等待本进程第一次进入集群 |
@@ -442,6 +449,14 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 |---|---|
 | `templates.dir` | `templates`；相对路径按进程工作目录解析，start 时规范化；空串让配置检查失败，目录不存在或不是目录时 start 失败；集群内必须一致，框架不同步模板文件 |
 | `templates.autoreload` | `false`；`true` 要求 crate feature `autoreload`（facade `templates-autoreload`），否则 start 失败；只用于开发，渲染串行 |
+
+普通 HTTP 接口的多语言文案（facade feature `i18n`），namespace `i18n`，由 `I18nPlugin` 读取。这一段只在编入 `i18n` 时登记，三个键都是集群一致键。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；目录不存在、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
+| `i18n.default_locale` | `en`；协商失败时的语言，也是缺 key 时的回退语言 |
+| `i18n.supported` | `[]`，可写列表或逗号分隔文本；为空时取 `dir` 下全部语言，非空时必须包含 `default_locale`，其中的语言缺目录时预检与 start 都失败 |
 
 ## 资产与代理
 

@@ -36,8 +36,8 @@ workspace 里没有 `publish = false` 的 23 个 crate 一起发版，共用根 
 | 顺序 | crate |
 |---|---|
 | 0 | `kxed-chitchat`、`kxed-fred`（在 `third_party/chitchat`、`third_party/fred` 目录运行 `cargo publish`：副本不属于根 workspace，没有根锁可以 `--locked`；已改回上游版本时跳过） |
-| 1 | `kxed-core`、`kxed-macros`、`kxed-plugin-seaorm-macros` |
-| 2 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-templates`、`kxed-livecell` |
+| 1 | `kxed-core`、`kxed-macros`、`kxed-plugin-seaorm-macros`、`kxed-i18n` |
+| 2 | `kxed-fabric`、`kxed-task`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-object-store`、`kxed-plugin-templates`、`kxed-plugin-i18n`、`kxed-livecell` |
 | 3 | `kxed-event`、`kxed-presence`、`kxed-resident`、`kxed-plugin-cache`、`kxed-plugin-security`、`kxed-plugin-session`、`kxed-plugin-search`、`kxed-livecell-sdui` |
 | 4 | `kxed-plugin-auth`、`kxed-livecell-fly` |
 | 5 | `kxed-plugin-authz` |

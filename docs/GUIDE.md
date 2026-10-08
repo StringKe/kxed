@@ -591,7 +591,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::is_retryable(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)用同一套 `CallFailure` 分类：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `is_retryable`。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::is_retryable(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `is_retryable`，其余情况交回 `error.retry_class() != FailureClass::Settled`；不要用 `class()`，它把 `AppErr::internal` 当 `Settled`。
 
 ### 提交与读取结果的错误
 
@@ -1105,7 +1105,7 @@ kxed_placement_primed 1
 
 订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。单进程时本机订阅者的队列全满也返回 `Ok`，丢弃计入 `kxed_event_drop_total`；多进程时本机没有接纳、对端回 `Busy` 就返回 503 `busy`，这个结局只在多进程出现，见 [扩容指南](SCALING.md#跨进程才出现的结局)。必须送达的事件用 `emit_durable`。
 
-缺省订阅 `#[on(E)]` 里不能接纳 Task：`ctx.submit`、`submit_at`、`submit_after` 与 `schedule_cron` 编译能通过，运行时返回 `TaskSubmitError::ForbiddenOrigin` 或 `CronScheduleError::ForbiddenOrigin`，经 `?` 成为 500 `task_internal`。缺省订阅在每个进程各执行一次，在这里提交会让一次 emit 变成 N 个 Task。`#[on(E, once)]` 只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身是一条持久 Task，两者里可以提交 Task、`schedule_cron` 与 `emit_durable`，例如 durable 订阅者收到订单事件后提交发送回执的 Task。`once` 订阅沿用发出 Event 一方的来源，在缺省订阅里 emit 触发的 `once` 订阅同样返回 `ForbiddenOrigin`。durable 订阅的错误类型必须实现 `CallFailure`：4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架错误转来的 `Settled` 直接进死信；503、502、504、`AppErr::internal` 这类没有记录分类的 500（SMTP 超时经 `.map_err(AppErr::internal)?` 传出时就是它）与其他非 `Settled` 的错误按退避重试。`emit`、`resident`、`push`、`broadcast` 不受这道限制，但在缺省订阅里同样每个进程各执行一次，需要只执行一次的写在 `once` 或 `durable` 订阅里，或放到发出 Event 的一侧。完整规则见 [SPEC 第 7.9 节](SPEC.md#79-event)。
+缺省订阅 `#[on(E)]` 里不能接纳 Task：`ctx.submit`、`submit_at`、`submit_after` 与 `schedule_cron` 编译能通过，运行时返回 `TaskSubmitError::ForbiddenOrigin` 或 `CronScheduleError::ForbiddenOrigin`，经 `?` 成为 500 `task_internal`。缺省订阅在每个进程各执行一次，在这里提交会让一次 emit 变成 N 个 Task。`#[on(E, once)]` 只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身是一条持久 Task，两者里可以提交 Task、`schedule_cron` 与 `emit_durable`，例如 durable 订阅者收到订单事件后提交发送回执的 Task。`once` 订阅沿用发出 Event 一方的来源，在缺省订阅里 emit 触发的 `once` 订阅同样返回 `ForbiddenOrigin`。durable 订阅的错误类型必须实现 `CallFailure`，按 `retry_class()` 判定：4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架错误转来的 `Settled` 直接进死信；503、502、504、`AppErr::internal` 这类没有记录分类的 500（SMTP 超时经 `.map_err(AppErr::internal)?` 传出时就是它，包进 `transparent` 变体或再经 `app_err_of` 转换后仍是）与其他非 `Settled` 的错误按退避重试。`emit`、`resident`、`push`、`broadcast` 不受这道限制，但在缺省订阅里同样每个进程各执行一次，需要只执行一次的写在 `once` 或 `durable` 订阅里，或放到发出 Event 的一侧。完整规则见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
 `ChatPosted` 多了 `seq` 字段，形状变了，所以显式写 `version = 2`：滚动升级期新旧进程会拒收对方版本的这类 Event，而不是按旧字段错位解码。
 
@@ -1674,12 +1674,12 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2 | 无，runtime 停止后按无人在线返回 |
+| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2；`topic_members(topic, limit).await` 向每个 live 进程查一次，返回去重后的集群级成员 uid，`truncated` 与 `unreachable` 标明是否完整 | 无，runtime 停止后按无人在线返回；`topic_members` 的 topic 为空或超过 1024 字节、`limit` 不在 1..=1024 时返回 `TopicMembersError`（`Settled`），`?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit` |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 
-`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这三个方法，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。到 `AppErr` 的转换按分类推导状态码：
+`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这些方法和下面的 `retry_class()`，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。持久重试（Task 业务错误、durable 订阅、Fly `resource_error_of`）用默认等于 `class()` 的 `retry_class()`，两者只在没有记录分类的 `AppErr` 5xx 上不同：`AppErr::internal` 与 io 错误的 `class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`；包装其他 `CallFailure` 的手写实现要委托内层的 `retry_class()`。到 `AppErr` 的转换按分类推导状态码：
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
@@ -2306,7 +2306,7 @@ fn topic(room: &str) -> String {
 }
 ```
 
-没有新事件时每 15 秒发一行注释帧，避免代理把空闲连接断开。客户端读得慢时进程内最多缓冲 64 条，满了丢新帧并计入 `kxed_http_sse_dropped_total`。要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::sse::Event, E>`。SSE 响应不受 `server.http.handler_timeout` 约束；停机时它先发 `event: kxed.drain` 与 `retry: 1000`，再正常结束，不记为退出错误。
+没有新事件时每 15 秒发一行注释帧，避免代理把空闲连接断开。客户端读得慢时进程内最多缓冲 64 条，满了丢新帧并计入 `kxed_http_sse_dropped_total`。要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::sse::Event, E>`。SSE 响应不受 `server.http.handler_timeout` 约束；停机时它先发 `event: kxed.drain` 与 `retry: 1000`，再正常结束，不记为退出错误。每条 SSE 流与 WebSocket 一样占一个 `server.connections.max_per_source` 来源名额和一个 `server.connections.max` 全局名额，同一来源超额时返回 429（code `source_busy`，带 `Retry-After: 1`），全局满时返回 503；经代理接入时把代理网段写进 `server.connections.exempt_sources`。
 
 ### 文件上传
 
@@ -2492,7 +2492,28 @@ async fn index() -> &'static str {
 
 ### 普通 HTTP 接口的多语言文案
 
-框架没有给普通 HTTP 与 JSON handler 的 locale extractor。已经启用 `livecell` feature 的应用可以复用 Livecell 的实现，不必自己解析 `Accept-Language`：`kxed::plugins::livecell::Catalog` 从 Fluent（FTL）文本建文案目录，`Locale` 规范化语言标签，`LocaleInputs` 装三个协商输入（`kxed_locale` cookie、账户偏好与 `Accept-Language`）。协商函数是 `kxed::plugins::livecell::negotiate`：按上面的顺序从支持列表里选出 locale，都不在列表里时回到默认值，超长与非法的标签直接跳过，这条解析路径有 fuzz target `livecell_locale` 覆盖。错误响应按顶层 `error` code 映射成本地化文案，不翻译 message 原文，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。
+普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，FTL 有错或 `i18n.supported` 里的语言缺目录时启动失败。handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，都不在 `i18n.supported` 里时回到 `i18n.default_locale`；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。
+
+下面的路由按请求语言返回 404 文案：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugins::i18n::{I18nPlugin, MessageArg, RequestLocale};
+use kxed::prelude::*;
+
+async fn room(locale: RequestLocale, Path(room): Path<String>) -> Result<String, AppErr> {
+    let message = locale.t_with("room-not-found", &[("room", MessageArg::from(room))]);
+    Err(AppErr::new(StatusCode::NOT_FOUND, message).with_code("room_not_found"))
+}
+
+fn app() -> App {
+    App::new().plugin(I18nPlugin::new()).routes(|router| {
+        router.route("/rooms/{room}", get(room));
+    })
+}
+```
+
+中文目录 `locales/zh-CN/main.ftl` 写 `room-not-found = 房间 { $room } 不存在`。错误的顶层 `error` code 不随语言变化，客户端按它判断，`message` 给人看，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。完整示例见 [examples/http-features](../examples/http-features/README.md) 的 `GET /greeting`，配置键见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)。Livecell 页面另有自己的 locale 协商，见 [`LIVECELL.md`](LIVECELL.md#界面语言)。
 
 ### 验证
 
