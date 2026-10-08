@@ -340,7 +340,9 @@ S16 的回退守卫是 BENCH 第 3.9 节的每事件预算，判定值是 N=1 �
 - 每操作进程 CPU 上限 75µs，只在本机放置的 macOS arm64 上判定；它拦得住 86.6µs 以上的回退，拦不住 71.1µs 那一级。
 - 每事件回执字节上限 359 B，任何放置都判定。
 
-perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测于确认帧引入之前，S16 驱动不请求确认帧，所以基线与当前代码的每事件写出次数相同。修复后在 AWS 参考环境的复测为 UNKNOWN。
+perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测于确认帧引入之前，S16 驱动不请求确认帧，所以基线与当前代码的每事件写出次数相同。
+
+AWS c7gd.medium 上的 profile 见 [2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md#s16)。`a5f6c6bb` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
 
 ## 相对 cb9cede9 的 1 vCPU 单实例回退
 
@@ -350,7 +352,7 @@ AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻�
 | --- | ---: | --- | ---: |
 | S13 | 0.905 | `b797d009` 约 7.6%，`efe29e85` 约 2% | 1.054 |
 | 单实例 HTTP（1 连接） | 0.834 | `b61515b8` 约 3%，`cb6aa339..6c3fb552` 约 5%，`b32fb342` 约 7% | 0.886 |
-| S4 kxed | 0.882 | 分散在多个区间，约四分之三与 plain 同源 | 0.913 |
+| S4 kxed | 0.882 | 分散在多个区间，约四分之三与 plain 同源；AWS 上另有缓存缺失一层，见下文 | 0.913 |
 | dispatch | 0.93 | 未定位 | 未修改 |
 
 - `b797d009` 把 Resident 本机调用从 `#[resident]` 生成的类型化枚举改为「消息键加 postcard 消息体」，经登记表找到处理函数。每次调用多出消息与 reply 的编码、一次装箱的处理函数 future、一次 SipHash 查表和 reply 转 `Bytes` 时的共享头分配。
@@ -365,7 +367,25 @@ AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻�
 - `1b2a8ae1`：重试退避的熵在第一次退避时才计算，成功的调用少一次 blake3 key digest；本机调用的应答等待与 owner 侧 handle 期限复用已读的时刻；消息与 reply 按编码长度一次分配；处理函数表改为有序表二分。
 - `eca4d8a2`：只有一个 cookie guard 时直接等待会话认证，不分配 `join_all` 槽位。
 
-AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里只有 0.88 倍；按两环境 plain 的比例折算，AWS 每请求多约 10us，来源为 UNKNOWN。AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。修复在 AWS 上的效果、S4 与 S13 的下限判定都要在 c7gd.medium 上复测，当前为 UNKNOWN。
+AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里只有 0.88 倍。[2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md) 在 c7gd.medium 上同机交替计数，给出多出的部分：
+
+| 每请求，S4 kxed | `cb9cede9` | `ca70bcb7` |
+| --- | ---: | ---: |
+| 周期 | 85k | 122k |
+| 指令 | 146k | 164k |
+| 前端停顿周期 | 36k | 66k |
+| L1i refill | 8.0k | 10.2k |
+| L1i TLB refill | 233 | 512 |
+| L2 refill | 410 | 780 |
+| 内核周期（内核指令两边都约 32k） | 26k | 35k |
+
+- 第一层是多出的约 17k 条指令，与容器里的 12% 对应。
+- 第二层是缓存缺失：每请求经过的代码变多后超出 Graviton3 的 64 KiB L1i 与 1 MiB L2，前端停顿多约 30k 周期，内核执行同样的指令也慢约 40%。容器所在的 Apple M 系列 L1i 为 192 KiB，看不到这一层。
+- fat LTO 只收回 11%，用 1.98.1 重编 `cb9cede9` 不变慢，所以布局与编译器都不是主因。
+
+修复是 `c913f744`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `090c4331`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%，32,000/s 下限的 ssh 放置判定为 UNKNOWN。
+
+AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。
 
 ## 持久 Task 等待
 

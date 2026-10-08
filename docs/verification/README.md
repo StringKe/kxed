@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-08 AWS S4 与 S16 profile](2026-10-08-aws-s4-s16-profile.md) | `cb9cede9`、`ca70bcb7` 与分支 `s4fix` 的 `a5f6c6bb`，另列 binary 摘要 | c7gd.medium 本机放置同机交替与 PMU 计数：S4 下降来自多出的指令与 Graviton3 上的 L1i、L2 缺失，`with_state` 与手写中间件修复后为 `cb9cede9` 的 0.90 至 0.99 倍，ssh 放置下限 UNKNOWN；S16 从 17,604/s 升到 19,284/s，低于 21,000/s 仍 FAIL |
 | [2026-10-08 AWS 定向复测](2026-10-08-aws-ca70.md) | `ca70bcb7`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测单实例 B/F、HTTP 对照、dispatch、S3/S4/S5/S13/S16、O1-O6 与 L26，与 `e3868034`、`cb9cede9` 对比：S13 回到下限之上（323,996/s），HTTP kxed/Axum 回升到 70.4% 与 68.8%，O1-O6 与 L26 PASS；S4（22,502/s）与 S16（17,699/s）仍低于 N=1 下限，FAIL |
 | [2026-10-08 本机 ca70bcb7 verify-all](2026-10-08-ca70bcb7-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `ca70bcb7` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 117，FAIL 0，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors |
 | [2026-10-07 1 vCPU 容器回退二分](2026-10-07-perf-1vcpu-bisect.md) | `cb9cede9..d4e17c46` 的 38 个 revision，修复为 `b37455b4`、`72442e05`、`1b2a8ae1`、`eca4d8a2`，另列 binary 摘要 | OrbStack 容器限 1 个 CPU 二分单实例 HTTP、S4、S13 与 dispatch：S13 回退来自 `b797d009`，修复后为 `cb9cede9` 的 1.05 倍；HTTP 三级台阶中 `b32fb342` 一级已收回，kxed/Axum 0.687 升到 0.733；S4 容器内 0.88 升到 0.91 倍；AWS 复测与 S4 的 AWS 幅度为 UNKNOWN |

@@ -224,6 +224,8 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 | O4b | SIGSTOP 一个进程后立即开始持续 6s 的 tell | phi removal ≤ 10000ms，SIGSTOP 之后的负载 `ok>0` |
 | O6 | 向剩余进程发 stop 并等待退出 | ≤ 2000ms，全部退出码为 0 |
 
+表中的时限是本机放置的值。docker 与 ssh 放置在首个进程的启动通告等待与 O1、O1c、O4b 重新加入、O6 的上限上各加 5000ms 启动余量（`benchmark/src/launch/mod.rs` 的 `ISOLATED_STARTUP_ALLOWANCE`），用于容器启动、ssh 建连与网络接入，O1、O1c 与 O6 的实际上限因此是 7000ms；O2 至 O5 与 O4b 的 phi 摘除时限不加余量。实际取值写在 `ORCH_CONFIG` 的 `startup_allowance_ms`。
+
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
 全部 harness 被测进程（含 late process）由 launcher 注入同一个 harness PSK（`kxed_bench::launch::FABRIC_PSK`），O1-O6 一律在带 PSK 的加密路径上运行；用 `ConfigLoader::testing()` 的 worker 不读进程环境变量，显式覆盖 `fabric.psk`。`KXED_N=31` 的运行需要 32 个隔离实例位，未在满足该放置的环境上运行，状态为 UNKNOWN；单机共享 CPU 的运行不满足放置前提，结果不能判定 PASS 或 FAIL。
