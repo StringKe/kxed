@@ -2,11 +2,12 @@ use super::builder::CronRegistration;
 use super::{App, Running};
 use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
-use crate::{
-    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricHandle,
-    FabricKernel, Result, Runtime, RuntimeConfig, RuntimeConfigParts, RuntimeOwner, TaskSettings,
-    TransportLimits, APP_SLOT,
+use crate::runtime::{
+    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricKernel,
+    Runtime, RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
 };
+use crate::{Result, RuntimeConfig, TaskSettings};
+use kxed_fabric::FabricHandle;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::oneshot;

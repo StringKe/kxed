@@ -1,7 +1,6 @@
 use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
-use crate::{
-    plugin, AppCtx, ConfigError, ConfigRepository, ConfigSection, Result, Runtime, RuntimeOwner,
-};
+use crate::runtime::{Runtime, RuntimeOwner};
+use crate::{plugin, AppCtx, ConfigError, ConfigRepository, ConfigSection, Result};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;

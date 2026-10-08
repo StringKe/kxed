@@ -258,7 +258,7 @@ fn declared_identities() -> Vec<DeclaredIdentity> {
             explicit: task.explicit,
             aliases: task.aliases,
         });
-    let dispatches = inventory::iter::<crate::DispatchReg>
+    let dispatches = inventory::iter::<crate::mailbox::DispatchReg>
         .into_iter()
         .map(|dispatch| DeclaredIdentity {
             kind: IdentityKind::Dispatch,

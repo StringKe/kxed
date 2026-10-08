@@ -1,5 +1,5 @@
 use super::{AppState, Plugin, PluginError, PluginId, PluginResult};
-use crate::{ConfigRepository, ConfigSection};
+use crate::{ConfigRepository, ConfigSection, HttpBodyLimit};
 use std::sync::Arc;
 
 /// [`Plugin::process_local_surfaces`] 的输入：配置与本 App 注册了哪些 plugin。
@@ -8,6 +8,7 @@ use std::sync::Arc;
 pub struct ProcessLocalProbe {
     config: ConfigRepository,
     plugins: Arc<[PluginId]>,
+    http_body_limit: Option<HttpBodyLimit>,
 }
 
 /// manager 在 build 前写入的注册清单，start 阶段的 probe 据此与预检看到同一组 plugin。
@@ -18,7 +19,15 @@ impl ProcessLocalProbe {
         Self {
             config,
             plugins: plugins.into(),
+            http_body_limit: None,
         }
+    }
+
+    /// host 在预检里按 start 注入的同一个值设置，plugin 才能在预检与 start 里做同一个 body 上限判定。
+    #[must_use]
+    pub fn with_http_body_limit(mut self, limit: HttpBodyLimit) -> Self {
+        self.http_body_limit = Some(limit);
+        self
     }
 
     pub(crate) fn from_state(state: &AppState) -> PluginResult<Self> {
@@ -26,7 +35,17 @@ impl ProcessLocalProbe {
         let plugins = state
             .get::<RegisteredPlugins>()
             .map_or_else(|| Arc::from([]), |registered| registered.0.clone());
-        Ok(Self { config, plugins })
+        let http_body_limit = state.get::<HttpBodyLimit>().map(|limit| *limit);
+        Ok(Self {
+            config,
+            plugins,
+            http_body_limit,
+        })
+    }
+
+    /// 核心 HTTP 准入层的请求体上限；`None` 表示 host 没有注入，本进程没有已知的核心上限。
+    pub fn http_body_limit(&self) -> Option<HttpBodyLimit> {
+        self.http_body_limit
     }
 
     pub fn config<T>(&self) -> PluginResult<Arc<T>>

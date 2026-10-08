@@ -43,8 +43,8 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 | key | default | contract |
 | --- | --- | --- |
-| `templates.dir` | `templates` | 非空路径，相对路径按进程工作目录解析；start 时目录不存在则启动失败；多进程间必须一致 |
-| `templates.autoreload` | `false` | `true` 时每次渲染前检查目录变化并重建 `Environment`；未启用 `autoreload` feature 时 start 失败 |
+| `templates.dir` | `templates` | 非空路径，相对路径按进程工作目录解析；目录不存在时预检以 78 退出、start 失败（`TemplatesPlugin::check_type_config`）；多进程间必须一致 |
+| `templates.autoreload` | `false` | `true` 时每次渲染前检查目录变化并重建 `Environment`；未启用 `autoreload` feature 时预检以 78 退出、start 失败 |
 
 环境变量按 `KXED__TEMPLATES__DIR` 这样的双下划线分层。
 

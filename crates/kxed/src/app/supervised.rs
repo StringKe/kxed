@@ -1,7 +1,8 @@
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::{App, Running};
 use crate::logging::LogGuard;
-use crate::{Result, ShutdownSignals};
+use crate::runtime::ShutdownSignals;
+use crate::Result;
 use std::future::Future;
 use std::ops::Deref;
 use std::time::{Duration, Instant};

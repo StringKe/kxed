@@ -1,5 +1,6 @@
 use crate::plugin::{Plugin, PluginResult, PluginRun};
-use crate::{App, FabricHandle, RuntimeConfig};
+use crate::{App, RuntimeConfig};
+use kxed_fabric::FabricHandle;
 use std::time::Duration;
 
 const FAILURE: &str = "Fabric service mesh-loop (7) exited before shutdown";

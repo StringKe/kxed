@@ -5,6 +5,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 pub use kxed_livecell::elements;
+pub use kxed_livecell::i18n::negotiate;
 pub use kxed_livecell::store;
 pub use kxed_livecell::{html, script, style};
 pub use kxed_livecell::{
@@ -108,8 +109,7 @@ pub struct LivecellPlugin {
 }
 
 impl Plugin for LivecellPlugin {
-    /// 官方 HTTP 加固策略先于 Livecell 生效：CSP 与 body limit 的交叉校验必须
-    /// 读到已解析的策略，顺序反了就只能读到默认值。
+    /// Livecell 的 start 读 SecurityPlugin 发布的策略（转发头信任），必须排在它之后。
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         #[cfg(feature = "security")]
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
@@ -136,6 +136,7 @@ impl Plugin for LivecellPlugin {
         socket::validate_limits(self.runtime.config())?;
         let section = probe.config::<LivecellSection>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
+        hardening::validate_body_limits(probe, &self.runtime.config())?;
         section
             .i18n()
             .locales()
@@ -198,8 +199,6 @@ impl Plugin for LivecellPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = ctx.require_state::<LivecellRuntime>()?;
-        hardening::validate_core_body_limit(&ctx.app_state(), &runtime.config())?;
-        hardening::validate_http_hardening(&ctx.app_state(), &runtime.config())?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(
             ctx.config::<kxed_core::audit::AuditConfig>()?

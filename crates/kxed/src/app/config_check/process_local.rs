@@ -1,6 +1,7 @@
 use crate::assembly::DefaultAssembly;
 use crate::plugin::{Plugin, PluginId, ProcessLocalProbe};
-use crate::{App, RuntimeConfigParts};
+use crate::runtime::RuntimeConfigParts;
+use crate::App;
 use kxed_core::ProcessTopology;
 
 impl App {
@@ -20,7 +21,9 @@ impl App {
             .unwrap_or_default()
             .into_iter()
             .for_each(|surface| topology.allow_process_local(surface));
-        let probe = ProcessLocalProbe::new(parts.repository, registered);
+        let probe = ProcessLocalProbe::new(parts.repository, registered).with_http_body_limit(
+            kxed_core::HttpBodyLimit::new(parts.server.limits.http_max_body_bytes),
+        );
         let task =
             DefaultAssembly::task_plugin(parts.task, parts.task_storage, self.task_store.clone());
         let instances = self.plugins.ids();
