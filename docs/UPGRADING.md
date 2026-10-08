@@ -1823,7 +1823,7 @@ public_paths = ["/account"]
 
 ## resident-error-inherent-methods
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 `ResidentCallError` 删除 inherent 方法 `is_retryable()` 与 `may_have_executed()`，`ResidentError` 删除 inherent `is_retryable()`，同名调用改由 `CallFailure` trait 回答，这是唯一的判定入口。`Activate(E)` 的 `is_retryable()` 原来恒为 `false`，现在取业务错误自己的分类：业务 503 为 `true`，与 `CallRetry` 和 `?` 转成的 `AppErr` 一致。
 
@@ -1854,7 +1854,7 @@ let retry = error.is_retryable();
 
 ## normal-task-should-retry
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 `NormalTask::is_retryable(&error)` 改名为 `NormalTask::should_retry(&error)`，语义不变：返回 `false` 的业务错误即使 `RetryPolicy` 选入了 `Business` 也不重试。旧名与 `CallFailure::is_retryable()` 同名却回答不同的问题（前者是持久重试，后者是立即原样重发），覆写 Task 的方法时容易写成另一个。覆写了 `is_retryable` 的 `impl NormalTask` 编译失败，提示 trait 没有这个方法。
 
@@ -1884,7 +1884,7 @@ impl NormalTask for Charge {
 
 ## plugin-error-failure-class
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 官方 plugin 与 Task 的下列错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源分类 `Settled`：`SearchError` 的 `InvalidRequest` 与 `Engine`，`ObjectStoreError` 除不可用与未找到以外的错误，`SessionError` 的编解码错误（code `session_invalid`），`PasswordVerifyError::HashRejected`，以及 Task 的 `task_internal` 错误。HTTP 状态码与 code 不变；`retry_class()` 由 `Indeterminate` 变为 `Settled`。
 
@@ -1901,7 +1901,7 @@ rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_intern
 
 ## topic-members-busy
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 `AppCtxPresence::topic_members` 每进程在途至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个查询，满额时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503。
 
@@ -1913,7 +1913,7 @@ rg -n 'topic_members|TopicMembersError' -g '*.rs'
 
 ## config-check-required-sections
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 `KXED_CONFIG_CHECK=1` 预检对下列整段漏配的必填值改为以 78 退出，原来预检以 0 通过，到 start 或 build 才失败：注册了 `SeaOrmPlugin`（含 `App::declare_plugin` 按类型声明）时的 `database.url`；`ObjectStorePlugin::new()` 实例的 `object_store.s3.bucket`；开启 `object_store_uploads()` 的 `LivecellPlugin` 实例的 `livecell.uploads.token_key_base64`。另外 `object_store.s3.endpoint` 以 `http://` 开头而 `allow_http = false` 时，section 校验在预检与 build 就失败，报 `endpoint uses http:// but allow_http is false`，原来到 ready 探测才以笼统的 `readiness probe failed` 失败。
 
@@ -1928,7 +1928,7 @@ rg -n 'KXED_CONFIG_CHECK|allow_http|endpoint' -g 'Dockerfile*' -g '*.toml' -g '*
 
 ## i18n-shared-catalog
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 `kxed-livecell` 的 i18n 改由 `kxed-i18n` 提供：`Locale`、`Catalog`、`CatalogBuilder`、`MessageArg`、`I18nError` 与 `negotiate` 和普通 HTTP 的 `kxed-plugin-i18n` 是同一类型。
 
@@ -1947,7 +1947,7 @@ rg -n 'kxed_livecell::(Catalog|Locale|I18nError)|\.message\(|target.*kxed::livec
 
 ## task-storage-path
 
-引入提交：Unreleased
+引入提交：`c558e69b`（2026-10-08）
 
 facade 删除 `kxed::task_storage`，Task 存储协议类型只有 `kxed::task::storage` 一条路径。
 
