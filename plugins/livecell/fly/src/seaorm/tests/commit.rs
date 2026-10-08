@@ -24,6 +24,20 @@ fn a_lost_commit_reply_is_unconfirmed_rather_than_retryable() {
     assert!(!error.message().contains("connection reset"), "{error}");
 }
 
+/// 与 `resource_error_of(DbError::from(..))` 同一口径：拿不到连接是 Failed，其余未归类的库错误是 Unconfirmed。
+#[test]
+fn unclassified_database_errors_follow_the_retry_class() {
+    use crate::seaorm::StoreError;
+    use sea_orm::{ConnAcquireErr, DbErr};
+    let acquire = ResourceError::from(StoreError::Database(DbErr::ConnectionAcquire(
+        ConnAcquireErr::Timeout,
+    )));
+    assert_eq!(acquire.kind(), ResourceErrorKind::Failed);
+    let custom = ResourceError::from(StoreError::Database(DbErr::Custom("broken".into())));
+    assert_eq!(custom.kind(), ResourceErrorKind::Unconfirmed);
+    assert!(!custom.message().contains("broken"), "{custom}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_commit_stalled_past_its_deadline_is_unconfirmed() {
     let started = tokio::time::Instant::now();

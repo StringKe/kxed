@@ -20,8 +20,8 @@ mod warn_window;
 
 pub use address::{AddressError, LocalAddressing, PageAddressing};
 pub use asset::{
-    content_hash, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
-    AssetPublishReport, AssetSource, Assets, Script, ScriptOrder, Style,
+    check_asset_directory, content_hash, AssetDescriptor, AssetDescriptorSource, AssetDirError,
+    AssetOverrideReport, AssetPublishReport, AssetSource, Assets, Script, ScriptOrder, Style,
 };
 pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 pub use elements::{DomEvent, EventAction};

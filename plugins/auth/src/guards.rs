@@ -68,7 +68,8 @@ struct PathPolicy {
 }
 
 impl PathPolicy {
-    fn compile(config: &AuthConfig) -> Self {
+    /// `registered` 排在 `required_paths` 之后：同一前缀两边都有时显式配置的 required 生效。
+    fn compile<S: AsRef<str>>(config: &AuthConfig, registered: &[S]) -> Self {
         let anonymous = config
             .anonymous_paths
             .iter()
@@ -77,10 +78,26 @@ impl PathPolicy {
             .required_paths
             .iter()
             .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
+        let registered = registered
+            .iter()
+            .map(|prefix| (prefix.as_ref(), AuthPolicy::Anonymous));
         Self {
             default: config.default_policy,
-            rules: PathPrefixTable::new(anonymous.chain(required)),
+            rules: PathPrefixTable::new(anonymous.chain(required).chain(registered)),
         }
+    }
+
+    fn requires_identity(&self, path: &str) -> bool {
+        self.rules.lookup(path).copied().unwrap_or(self.default) == AuthPolicy::Required
+    }
+}
+
+impl AuthConfig {
+    /// 与 [`AuthGuards::requires_identity`] 同一判定，`registered` 是其他 plugin 经 [`AnonymousPaths`](crate::AnonymousPaths)
+    /// 登记的前缀；只读配置，供 `KXED_CONFIG_CHECK` 预检在 AuthPlugin 启动前得出与运行期相同的结论。
+    pub fn requires_identity(&self, path: &str, registered: &[&str]) -> Option<bool> {
+        canonical_path(path)
+            .map(|path| PathPolicy::compile(self, registered).requires_identity(&path))
     }
 }
 
@@ -90,6 +107,7 @@ impl AuthGuards {
         declared: BTreeSet<GuardName>,
         guards: BTreeMap<GuardName, Arc<AuthSessions>>,
         config: &AuthConfig,
+        registered: &[String],
     ) -> Self {
         Self {
             default,
@@ -101,7 +119,7 @@ impl AuthGuards {
                     .iter()
                     .map(|rule| (rule.prefix.as_str(), rule.guard.clone())),
             ),
-            policy: PathPolicy::compile(config),
+            policy: PathPolicy::compile(config, registered),
         }
     }
 
@@ -109,7 +127,7 @@ impl AuthGuards {
         &self.default
     }
 
-    /// 原始请求路径是否按 `auth.required_paths` 与 `auth.default_policy` 要求身份；
+    /// 原始请求路径是否按路径规则（含 [`AnonymousPaths`](crate::AnonymousPaths) 登记的前缀）与 `auth.default_policy` 要求身份；
     /// 与 HTTP layer 同样先 `canonical_path`，无法唯一解码的路径返回 `None`。
     pub fn requires_identity(&self, path: &str) -> Option<bool> {
         canonical_path(path).map(|path| self.requires_identity_canonical(&path))
@@ -117,12 +135,7 @@ impl AuthGuards {
 
     /// `path` 须已 canonical。
     pub(crate) fn requires_identity_canonical(&self, path: &str) -> bool {
-        self.policy
-            .rules
-            .lookup(path)
-            .copied()
-            .unwrap_or(self.policy.default)
-            == AuthPolicy::Required
+        self.policy.requires_identity(path)
     }
 
     /// 原始请求路径的 primary guard，与 HTTP layer 同样先 `canonical_path`；

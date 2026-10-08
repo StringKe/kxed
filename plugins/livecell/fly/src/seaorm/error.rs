@@ -156,8 +156,47 @@ impl From<StoreError> for ResourceError {
                     return Self::builtin(ResourceErrorKind::NotFound, "fly-record-not-found");
                 }
                 tracing::error!(error = ?error, "Fly database operation failed");
-                Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed")
+                if not_executed(&error) {
+                    return Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed");
+                }
+                Self::operation(ResourceErrorKind::Unconfirmed)
             }
         }
     }
+}
+
+/// 与 `resource_error_of(DbError::from(error))` 同一口径：拿不到连接或数据库明确回滚时确定没有执行，其余按
+/// `Indeterminate`，页面提示先核对再重试；锁等待超时等瞬时拒绝例外，`DbError` 判 `Failed`，这里偏保守。
+fn not_executed(error: &DbErr) -> bool {
+    match error {
+        DbErr::ConnectionAcquire(_) | DbErr::Conn(_) => true,
+        _ => pool_rejected(error) || rollback_code(error).is_some(),
+    }
+}
+
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+fn pool_rejected(error: &DbErr) -> bool {
+    use sea_orm::{RuntimeErr, SqlxError};
+    let (DbErr::Exec(RuntimeErr::SqlxError(error)) | DbErr::Query(RuntimeErr::SqlxError(error))) =
+        error
+    else {
+        return false;
+    };
+    matches!(
+        error.as_ref(),
+        SqlxError::PoolTimedOut | SqlxError::PoolClosed
+    )
+}
+
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
+fn pool_rejected(_: &DbErr) -> bool {
+    false
 }

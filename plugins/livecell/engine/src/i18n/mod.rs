@@ -143,6 +143,26 @@ impl From<String> for Text {
     }
 }
 
+/// [`LivecellRuntime::i18n`](crate::LivecellRuntime::i18n) 的同一判定，不消耗目录：宿主的预检与 build 都调它，两处结论一致。
+pub fn check_setup(
+    catalog: &Catalog,
+    default: &Locale,
+    supported: &[Locale],
+) -> Result<(), I18nError> {
+    if !supported.contains(default) {
+        return Err(I18nError::DefaultUnsupported(default.to_string()));
+    }
+    // 没有目录时只能有一种语言：协商出别的 locale 也没有任何文案可换。
+    let bare = catalog.is_empty() && supported.len() == 1;
+    match supported
+        .iter()
+        .find(|locale| !bare && !catalog.contains(locale))
+    {
+        Some(missing) => Err(I18nError::MissingCatalog(missing.to_string())),
+        None => Ok(()),
+    }
+}
+
 /// runtime 持有的语言设置：目录、默认 locale 与可协商的集合。
 pub(crate) struct I18nSetup {
     pub(crate) catalog: Catalog,
@@ -156,17 +176,7 @@ impl I18nSetup {
         default: Locale,
         supported: Vec<Locale>,
     ) -> Result<Self, I18nError> {
-        if !supported.contains(&default) {
-            return Err(I18nError::DefaultUnsupported(default.to_string()));
-        }
-        // 没有目录时只能有一种语言：协商出别的 locale 也没有任何文案可换。
-        let bare = catalog.is_empty() && supported.len() == 1;
-        if let Some(missing) = supported
-            .iter()
-            .find(|locale| !bare && !catalog.contains(locale))
-        {
-            return Err(I18nError::MissingCatalog(missing.to_string()));
-        }
+        check_setup(&catalog, &default, &supported)?;
         Ok(Self {
             catalog,
             default,

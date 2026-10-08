@@ -71,10 +71,9 @@ async fn main() -> kxed::Result<()> {
 /// 预检模式下这里的错误经 `App::exit_on_config_error` 打印报告并以 78 退出，不是以 1 退出的裸错误。
 fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<FlyTenantConfig>, RuntimeConfig)> {
     // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
-    // 未声明的路径默认要求登录；账户路由自己校验会话，登录与二次验证入口必须匿名可达。
+    // 未声明的路径默认要求登录；账户前缀由 FlyAccountPlugin 登记为匿名路径，这里不再列出。
     let repository = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))
-        .with_override("auth.anonymous_paths", ["/account"])?
         .load()?;
     // `database.url` 没有默认值：每个进程各开一个默认文件时，登录态、限流计数与订单会按进程分裂，而且不会报错。
     let database_config = repository.section::<DatabaseConfig>()?;

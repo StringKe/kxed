@@ -2,14 +2,14 @@ use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
 use crate::scope::ScopedAccess;
 use crate::{
-    AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator, AuthSessions, AuthStore,
-    PasswordVerifier,
+    AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator,
+    AuthSessions, AuthStore, PasswordVerifier,
 };
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{GuardName, ProcessLocalUse, ProcessTopology};
 use std::collections::BTreeMap;
@@ -120,6 +120,10 @@ impl Plugin for AuthPlugin {
         if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
         }
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.provide(AnonymousPaths::default()).map(drop)
     }
 
     fn process_local_surfaces(
@@ -250,8 +254,15 @@ impl Plugin for AuthPlugin {
             access.register(name, source, timeout);
         }
         ctx.provide(access)?;
+        let registered = ctx.require_state::<AnonymousPaths>()?.seal(&config)?;
         let default = config.default_guard.clone();
-        let guards = ctx.provide(AuthGuards::new(default, names, guards, &config))?;
+        let guards = ctx.provide(AuthGuards::new(
+            default,
+            names,
+            guards,
+            &config,
+            &registered,
+        ))?;
         let metrics = AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
             .with_store_timeouts(&guards);
         let metrics = ctx.provide(metrics)?;

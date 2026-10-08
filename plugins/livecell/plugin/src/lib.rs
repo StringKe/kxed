@@ -132,18 +132,32 @@ impl Plugin for LivecellPlugin {
         let _ = dependencies;
     }
 
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        let section = probe.config::<LivecellSection>()?;
+        assets::check(section.assets())?;
+        Ok(())
+    }
+
     /// auto 可能在运行期才打开，转发与恢复限额按「可能开启」校验。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         validate_endpoint(&self.endpoint)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = probe.config::<LivecellSection>()?;
         hardening::validate_policy(&self.endpoint, section.content_security_policy())?;
         hardening::validate_body_limits(probe, &self.runtime.config())?;
-        section
+        let (default_locale, supported) = section
             .i18n()
             .locales()
             .map_err(|error| error.to_string())?;
+        let empty = Catalog::empty();
+        kxed_livecell::i18n::check_setup(
+            self.catalog.as_ref().unwrap_or(&empty),
+            &default_locale,
+            &supported,
+        )
+        .map_err(|error| format!("livecell.i18n: {error}"))?;
         validate_cross_limits(
             &section,
             &self.runtime.config(),

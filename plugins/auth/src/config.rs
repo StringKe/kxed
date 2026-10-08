@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
-const MAX_PATH_RULES: usize = 64;
+pub(crate) const MAX_PATH_RULES: usize = 64;
 const MAX_ARGON2_CONCURRENCY: usize = 32;
 const MAX_ARGON2_MEMORY_KIB: u32 = 262_144;
 const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;

@@ -4,6 +4,7 @@
 use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
 use kxed_plugin_livecell::{
@@ -122,6 +123,35 @@ async fn an_invalid_or_uncatalogued_locale_fails_the_boot() {
         let booted = boot(&overrides).await;
         assert!(booted.is_err(), "{overrides:?}");
     }
+}
+
+/// 预检与 build 共用同一判定：部署注入目录里没有的语言时，`KXED_CONFIG_CHECK` 就要失败。
+#[test]
+fn the_config_check_rejects_a_locale_without_a_catalog() {
+    let probe = |supported: Value| {
+        let repository = ConfigLoader::testing()
+            .with_override("livecell.forward.enabled", json!("false"))
+            .unwrap()
+            .with_override("livecell.i18n.supported", supported)
+            .unwrap()
+            .load()
+            .unwrap();
+        ProcessLocalProbe::new(repository, Vec::new())
+    };
+    plugin()
+        .check_config(&probe(json!(["en", "zh-CN"])))
+        .expect("every supported locale has a catalog");
+    let error = plugin()
+        .check_config(&probe(json!("en,zh-CN,fr")))
+        .expect_err("fr has no catalog")
+        .to_string();
+    assert!(
+        error.contains("livecell.i18n") && error.contains("fr"),
+        "{error}"
+    );
+    let bare = LivecellPlugin::new().page("/hello", || Greeting).unwrap();
+    assert!(bare.check_config(&probe(json!(["en", "zh-CN"]))).is_err());
+    assert!(bare.check_config(&probe(json!(["en"]))).is_ok());
 }
 
 #[tokio::test]

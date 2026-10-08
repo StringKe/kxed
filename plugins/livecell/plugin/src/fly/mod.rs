@@ -3,6 +3,7 @@ mod call_failure;
 mod config;
 pub(crate) mod http;
 mod proxy_notice;
+mod public_paths;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -13,9 +14,10 @@ pub use config::FlyAccountConfig;
 pub use session::FlyAccounts;
 
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
+    ProcessLocalProbe,
 };
-use kxed_plugin_auth::{AuthCapability, AuthGuards};
+use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
 use std::sync::Arc;
 
@@ -37,12 +39,25 @@ impl Plugin for FlyAccountPlugin {
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
     }
 
+    /// 账户前缀只在 `FlyAccounts::new` 写一次，由这里登记为匿名可达，应用不再手写 `auth.anonymous_paths`。
+    fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
+        let paths = context
+            .require_state::<AnonymousPaths>()
+            .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
+        paths.register(&self.accounts.base)
+    }
+
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         config::check_session_cookie(probe)
     }
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
+        public_paths::check(&self.accounts, probe)
+    }
+
     async fn start(&mut self, context: PluginRun) -> PluginResult {
-        Self::check_type_config(&context.process_local_probe()?)?;
+        self.check_config(&context.process_local_probe()?)?;
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self

@@ -1,4 +1,5 @@
-use crate::{AuthGuards, AuthPlugin};
+use crate::{AnonymousPaths, AuthCapability, AuthConfig, AuthGuards, AuthPlugin};
+use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
 use std::sync::Arc;
@@ -50,4 +51,80 @@ async fn requires_identity_follows_the_http_path_policy() {
         }
         running.shutdown().await.unwrap();
     }
+}
+
+/// 挂载 `/portal` 路由的 plugin；`late` 时在 start 里登记，模拟错过封存的写法。
+struct Portal {
+    late: bool,
+}
+
+impl Plugin for Portal {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require_capability::<AuthCapability>();
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        if self.late {
+            return Ok(());
+        }
+        ctx.require_state::<AnonymousPaths>()?.register("/portal")
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        if !self.late {
+            return Ok(());
+        }
+        ctx.require_state::<AnonymousPaths>()?.register("/portal")
+    }
+}
+
+async fn boot_portal(late: bool, required: &[&str]) -> Result<RunningPluginHarness, String> {
+    PluginHarness::new()
+        .config_override("auth.default_policy", json!("required"))
+        .config_override("auth.required_paths", json!(required))
+        .plugin(AuthPlugin::new())
+        .plugin(Portal { late })
+        .boot()
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// 登记的前缀与 `auth.anonymous_paths` 同权；预检用的 `AuthConfig::requires_identity` 与运行期结论一致。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn plugin_registered_prefixes_are_anonymous_without_configuration() {
+    let mut running = boot_portal(false, &["/portal/settings"]).await.unwrap();
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    let config = running.config::<AuthConfig>().unwrap();
+    for (path, expected) in [
+        ("/portal", Some(false)),
+        ("/portal/login", Some(false)),
+        ("/portal/settings", Some(true)),
+        ("/desk", Some(true)),
+    ] {
+        assert_eq!(guards.requires_identity(path), expected, "{path}");
+        assert_eq!(
+            config.requires_identity(path, &["/portal"]),
+            expected,
+            "{path}"
+        );
+    }
+    assert_eq!(config.requires_identity("/portal/login", &[]), Some(true));
+    let late = running
+        .require_state::<AnonymousPaths>()
+        .unwrap()
+        .register("/late")
+        .expect_err("the registry is sealed once AuthPlugin starts");
+    assert!(late.to_string().contains("Plugin::build"), "{late}");
+    running.shutdown().await.unwrap();
+
+    let late = boot_portal(true, &[])
+        .await
+        .err()
+        .expect("late registration fails the boot");
+    assert!(late.contains("Plugin::build"), "{late}");
+    let conflict = boot_portal(false, &["/portal"])
+        .await
+        .err()
+        .expect("conflict with required");
+    assert!(conflict.contains("auth.required_paths"), "{conflict}");
 }

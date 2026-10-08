@@ -5,6 +5,7 @@
 #[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
+mod anonymous;
 mod cleanup;
 mod config;
 #[cfg(feature = "fuzz")]
@@ -20,6 +21,7 @@ mod scope;
 mod stateful;
 mod topology;
 
+pub use anonymous::AnonymousPaths;
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use guards::{AuthGuard, AuthGuards};
 pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};

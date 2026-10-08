@@ -14,7 +14,7 @@ mod render;
 pub(crate) use compiled::{resolve as resolve_compiled, resolve_remote, resolve_source};
 #[doc(hidden)]
 pub use compiled::{CompiledAsset, CompiledRemote};
-pub use dir::AssetDirError;
+pub use dir::{ensure_directory as check_asset_directory, AssetDirError};
 pub use local::AssetOverrideReport;
 pub use publish::AssetPublishReport;
 pub(crate) use render::HeadUrls;

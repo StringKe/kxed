@@ -129,6 +129,35 @@ fn install_fails_closed_when_a_configured_directory_is_unusable() {
     assert!(error.contains("livecell.assets.publish_dir"), "{error}");
 }
 
+/// 只做声明的应用也走这条判定：目录没挂上时 `KXED_CONFIG_CHECK` 失败，而不是预检 PASS 后 build 才失败。
+#[test]
+fn the_type_config_check_rejects_the_same_unusable_directories_as_install() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let root = TempDir::new("type-check");
+    let file = root.path().join("file");
+    std::fs::write(&file, "x").expect("plain file");
+    let check = |key: &str, value: &str| {
+        let repository = ConfigLoader::testing()
+            .with_override(key, json!(value))
+            .expect("override")
+            .load()
+            .expect("config load");
+        <crate::LivecellPlugin as Plugin>::check_type_config(&ProcessLocalProbe::new(
+            repository,
+            Vec::new(),
+        ))
+        .map_err(|error| error.to_string())
+    };
+    let absent = root.path().join("absent");
+    for key in ["livecell.assets.local_dir", "livecell.assets.publish_dir"] {
+        for dir in [absent.to_str().unwrap(), file.to_str().unwrap()] {
+            let error = check(key, dir).expect_err("an unusable directory");
+            assert!(error.contains(key) && error.contains("unusable"), "{error}");
+        }
+        check(key, root.text()).expect("an existing directory");
+    }
+}
+
 /// base_url 只改写 Layout 自己注册并导出的那些资产。组件在渲染期带进来的没有被导出到
 /// publish_dir，改了前缀就会在静态服务上 404，必须继续走 `/_livecell/assets/` fallback。
 #[test]

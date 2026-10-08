@@ -32,7 +32,7 @@ pub(super) fn io_error(path: &Path, error: &std::io::Error) -> AssetDirError {
 
 /// 目录必须已经存在：自动创建会把配置写错的路径变成一个空目录，
 /// 覆盖与导出双双静默失效。
-pub(super) fn ensure_directory(dir: &Path) -> Result<(), AssetDirError> {
+pub fn ensure_directory(dir: &Path) -> Result<(), AssetDirError> {
     match std::fs::metadata(dir) {
         Ok(metadata) if metadata.is_dir() => Ok(()),
         Ok(_) => Err(AssetDirError::NotADirectory {

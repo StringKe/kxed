@@ -1,0 +1,119 @@
+//! 账户入口的匿名可达只由 `FlyAccounts::new` 的前缀决定：默认 `required` 下不写配置也能打开登录页，
+//! 显式配置把入口重新收紧或 AuthorizationPlugin 没有公开它时，预检与启动给出同一个错误。
+
+use super::service::Directory;
+use crate::{FlyAccountPlugin, FlyAccounts};
+use axum::{body::Body, http::Request, http::StatusCode, Router};
+use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
+use kxed_plugin_auth::{AuthGuards, AuthPlugin, MemoryAuthStore};
+use kxed_plugin_session::SessionPlugin;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+fn accounts() -> Arc<FlyAccounts> {
+    Arc::new(FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap())
+}
+
+fn harness(accounts: Arc<FlyAccounts>, overrides: &[(&str, Value)]) -> PluginHarness {
+    let mut harness = PluginHarness::new().config_override("audit.actor_id_type", "varchar");
+    for (key, value) in overrides {
+        harness = harness.config_override(key, value.clone());
+    }
+    harness
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(
+                    Arc::new(MemoryAuthStore::new(64).unwrap()),
+                    accounts.clone(),
+                )
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts))
+}
+
+fn preflight(overrides: &[(&str, Value)], registered: Vec<PluginId>) -> Result<(), String> {
+    let mut loader = ConfigLoader::testing();
+    for (key, value) in overrides {
+        loader = loader.with_override(key, value.clone()).unwrap();
+    }
+    let probe = ProcessLocalProbe::new(loader.load().unwrap(), registered);
+    FlyAccountPlugin::new(accounts())
+        .check_config(&probe)
+        .map_err(|error| error.to_string())
+}
+
+async fn status(router: &Router, path: &str) -> StatusCode {
+    let request = Request::get(path).body(Body::empty()).unwrap();
+    router.clone().oneshot(request).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn the_account_prefix_is_anonymous_without_auth_configuration() {
+    let mut running = harness(accounts(), &[("auth.default_policy", json!("required"))])
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    assert_eq!(status(&router, "/account/login").await, StatusCode::OK);
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    assert_eq!(guards.requires_identity("/account/challenge"), Some(false));
+    assert_eq!(guards.requires_identity("/admin"), Some(true));
+    running.shutdown().await.unwrap();
+
+    let written = [("auth.anonymous_paths", json!(["/account"]))];
+    let mut running = harness(accounts(), &written)
+        .boot()
+        .await
+        .expect("an explicit /account entry stays valid");
+    running.shutdown().await.unwrap();
+    preflight(&written, Vec::new()).expect("the config check agrees");
+}
+
+#[tokio::test]
+async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_boot() {
+    for required in [json!(["/account"]), json!(["/account/login"])] {
+        let overrides = [("auth.required_paths", required.clone())];
+        let checked = preflight(&overrides, Vec::new()).expect_err("the config check rejects it");
+        assert!(checked.contains("auth.required_paths"), "{checked}");
+        let booted = harness(accounts(), &overrides)
+            .boot()
+            .await
+            .err()
+            .expect("the boot rejects it")
+            .to_string();
+        assert!(
+            booted.contains("auth.required_paths"),
+            "{required}: {booted}"
+        );
+    }
+}
+
+#[cfg(feature = "authz")]
+#[tokio::test]
+async fn authorization_must_list_the_account_prefix_as_public() {
+    use kxed_plugin_authz::AuthorizationPlugin;
+    let registered = || vec![PluginId::of::<AuthorizationPlugin>()];
+    let checked = preflight(&[], registered()).expect_err("authorization keeps it protected");
+    assert!(checked.contains("authorization.public_paths"), "{checked}");
+    let booted = harness(accounts(), &[])
+        .plugin(AuthorizationPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("the boot rejects it")
+        .to_string();
+    assert!(booted.contains("authorization.public_paths"), "{booted}");
+
+    let public = [("authorization.public_paths", json!(["/account"]))];
+    preflight(&public, registered()).expect("the account prefix is public");
+    let mut running = harness(accounts(), &public)
+        .plugin(AuthorizationPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    running.shutdown().await.unwrap();
+}
