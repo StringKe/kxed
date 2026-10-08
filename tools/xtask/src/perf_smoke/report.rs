@@ -46,6 +46,12 @@ pub(crate) struct Check {
 
 impl Check {
     pub(crate) fn line(&self) -> String {
+        if self.verdict == "INFO" {
+            return format!(
+                "INFO {} {}: {} ({})",
+                self.name, self.basis, self.measured, self.limit
+            );
+        }
         match self.measured.as_str() {
             "not measured" => format!("{} {} was not measured", self.verdict, self.name),
             measured => {
@@ -79,6 +85,29 @@ pub(crate) fn gate_check(ordinal: usize, run: &GateRun) -> Check {
         limit: "FAIL_CONTRACT 0 次；FAIL_RATE 多数通过".to_owned(),
         basis: "kxed-gates --single-process".to_owned(),
     }
+}
+
+/// 被复跑的面各记一行 INFO，写明首轮失败原因：最终 PASS 来自复跑时，记录里要看得出来。
+pub(crate) fn rerun_checks(first_run: &str, rerun: &[String]) -> Vec<Check> {
+    rerun
+        .iter()
+        .map(|surface| {
+            let reasons: Vec<&str> = first_run
+                .lines()
+                .filter_map(|line| line.strip_prefix("SURFACE_FAIL "))
+                .filter_map(|failure| failure.split_once(' '))
+                .filter(|(failed, _)| failed == surface)
+                .map(|(_, detail)| detail)
+                .collect();
+            Check {
+                verdict: "INFO",
+                name: format!("rerun {surface}"),
+                measured: reasons.join("; "),
+                limit: "复跑一次，以复跑结果判定".to_owned(),
+                basis: "首轮 SURFACE_FAIL".to_owned(),
+            }
+        })
+        .collect()
 }
 
 /// 预算面每一项的中位数与上限；缺行记一条 FAIL。

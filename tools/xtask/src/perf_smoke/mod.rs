@@ -100,8 +100,10 @@ pub fn run() -> Result<()> {
     }
     let (mut surfaces_ok, surfaces_out) = capture(&mut surfaces_command(&release, &SURFACES))?;
     let mut budget_out = surfaces_out.clone();
+    let mut rerun_checks = Vec::new();
     if let Some(rerun) = verdict::retriable_surfaces(&surfaces_out, &BUDGETED) {
         println!("budget or overload-recovery FAIL on the first run; rerunning {rerun:?} once to tell host load from a regression");
+        rerun_checks = report::rerun_checks(&surfaces_out, &rerun);
         let rerun: Vec<&str> = rerun.iter().map(String::as_str).collect();
         let (retry_ok, retry_out) = capture(&mut surfaces_command(&release, &rerun))?;
         surfaces_ok = retry_ok && passed(&retry_out);
@@ -120,6 +122,7 @@ pub fn run() -> Result<()> {
     ratios.extend(verdict::surfaces(&surfaces_out));
     ratios.extend(verdict::host_normalised(hosts, &surfaces_out));
     let mut checks = verdict::judge(&ratios, verdict::CEILINGS);
+    checks.extend(rerun_checks);
     println!("--- perf-smoke ---");
     checks.iter().for_each(|check| println!("{}", check.line()));
     failures

@@ -1,4 +1,4 @@
-use super::report::{budget_checks, gate_check, gate_run, GateRun};
+use super::report::{budget_checks, gate_check, gate_run, rerun_checks, GateRun};
 use super::verdict::{
     budgets, channel, gates, host_normalised, host_rate, judge, majority_passed, medians,
     retriable_surfaces, surfaces, Ratio, CEILINGS,
@@ -214,6 +214,30 @@ fn only_budget_and_overload_recovery_failures_are_worth_a_rerun_of_their_surface
         None,
         "no failure, nothing to rerun"
     );
+}
+
+#[test]
+fn a_rerun_is_recorded_with_the_first_run_failure_of_each_surface() {
+    let first = "SURFACE_FAIL S16 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\nSURFACE_FAIL S5 overload: median recovery 113518/s stayed below 80% of capacity 147232/s\nSURFACE_FAIL S5 overload: goodput 40%\n";
+    let rerun = retriable_surfaces(first, &["S16"]).expect("both failures are retriable");
+    let rows = rerun_checks(first, &rerun);
+    let lines: Vec<_> = rows
+        .iter()
+        .map(|check| (check.verdict, check.name.as_str(), check.measured.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            ("INFO", "rerun S16", "cpu_us_per_op median 75.1 exceeds the 75.0 ceiling"),
+            ("INFO", "rerun S5", "overload: median recovery 113518/s stayed below 80% of capacity 147232/s; overload: goodput 40%"),
+        ]
+    );
+    assert!(
+        rows[1].line().starts_with("INFO rerun S5 "),
+        "{}",
+        rows[1].line()
+    );
+    assert!(rerun_checks(SURFACES, &[]).is_empty());
 }
 
 #[test]

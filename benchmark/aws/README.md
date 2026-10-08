@@ -81,7 +81,7 @@
    done
    ```
 
-5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
+5. 在控制机运行 `./run.sh setup`，再运行 `./run.sh push-bin`。`setup` 写入控制机的 `~/.ssh/config`（保留原有内容），授权控制机登录自身（`orch` 的第 N+1 个实例位在控制机上），启动 NFS 导出并在测试机挂载。`push-bin` 把 `KXED_AWS_CTL_DIR` 的全部 `kxed-*` 复制到每台测试机与控制机的 `KXED_BENCH_SSH_BINARY_DIR`，逐台比对 SHA-256，输出的摘要写进验收记录，然后在全部测试机与控制机上执行一次 `sync; echo 3 | sudo tee /proc/sys/vm/drop_caches` 并打印各机的 `Cached`（[BENCH 第 3.8 节](../../docs/BENCH.md#38-实例放置与单实例基线)的测量前提）。之后每次运行时 ssh launcher 还会在首次启动某个 binary 前核对远端摘要与控制机本地文件一致，漏跑 `push-bin` 的机器会被拒绝。
 
 ## 子命令与门禁
 
@@ -102,6 +102,7 @@
 | `run.sh task <kind> <label> [args]` | `kxed-task-orchestrator`；MySQL 另采 slow log 与行锁等待 | 3.6，四种数据源各一次 |
 | `run.sh batch [tag]` | 依次运行上面除 `surfaces`、`saturate` 外的全部项，再逐个数据源 `db up`、`task`、`db down` | 3.1 至 3.7 一个完整批次；单项失败不中断，结束时列出失败项并以非零退出 |
 | `run.sh ena <label>` / `run.sh pids` | 无 | 3.8 的 PID 起点；ENA 用于解释 3.7 的大载荷结果 |
+| `run.sh drop-caches` | 无；在全部测试机与控制机上清页缓存，`push-bin` 结束时已自动执行一次 | 3.8 的测量前提；换 binary 目录做 A/B 前单独运行 |
 
 `report.sh` 把日志汇总成记录用的表格行：
 
@@ -129,9 +130,12 @@ read -rs KXED_AWS_DB_PASSWORD && export KXED_AWS_DB_PASSWORD
 ./report.sh ena /data/kxed-runlogs/ena-*.txt
 ```
 
-两个构建同机交替 A/B：把两份 binary 分别放到不同目录，逐次覆盖目录变量。
+两个构建同机交替 A/B：把两份 binary 分别放到不同目录，逐次覆盖目录变量。第二次 `push-bin` 结束时清页缓存，两份 binary 从同样的缓存状态开始；binary 已在各机上时改用 `./run.sh drop-caches`。
 
 ```bash
+for v in base head; do
+  KXED_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh push-bin
+done
 for r in 1 2 3; do
   for v in base head; do
     KXED_AWS_CTL_DIR=/data/kxed-ctl-$v KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin-$v ./run.sh single one ab-$v-$r

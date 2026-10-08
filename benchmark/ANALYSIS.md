@@ -1,18 +1,18 @@
 # 核心链路性能分析
 
-本文的多机数字截至 AWS 参考环境上最近一次运行 [2026-10-02 `cb9cede9`](../docs/verification/2026-10-02-aws-cb9c.md)，各节标注了数字所属的 revision；多机复测不随版本维护，`cb9cede9` 之后的 Fabric 加密、S16 修复与 MySQL group commit 都没有多机数据。用这些倍率做容量规划时，它们只代表所标 revision 的代码，当前 HEAD 的多机倍率与 N=1 下限见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)，状态为 UNKNOWN。
+本文是性能归因文档，各节的多机数字只代表所标 revision 的代码，不随版本刷新。AWS 参考环境上最近的完整批次与定向复测、每个门槛项的最新状态只记在 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)，容量规划以那里为准；本文不重复这些状态。
 
 每个实例独占一台 1 vCPU 主机时，HTTP、本机调用和整数计算的完成量随实例数接近线性增长。macOS 同宿主测量中出现的 HTTP 平台期，在分机放置下没有出现，也同时存在于裸 Axum 对照，属于共享宿主的限制。剩余限制来自以下几处：
 
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event；Noise 加密后大载荷的加密成本随对端数增长，16 KiB 单发布者在 N≥8 低于加密前，见下文「Event 单发布者扇出」。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
 - 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的 postcard 往返，去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，见下文「Dispatch 轻量调用」。
-- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，复测结果为 UNKNOWN。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)；MySQL 的接纳、检查点与结算已改为 group commit，N≥4 的效果同样为 UNKNOWN，见下文「SQL 连接往返与提交」。
+- SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，之后的 AWS 复测结果见下文。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)；MySQL 的接纳、检查点与结算已改为 group commit，AWS 上 N=4 与 N=10 的 MapReduce 结果与瓶颈归属见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`，机制见下文「SQL 连接往返与提交」。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
 ## 通道对照
 
-同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。表中数据按 `ef4629c9` 实测（2026-09-27），早于 Fabric 的 Noise 加密（`c37450f1`，2026-10-04），不含加密成本。加密后 1 vCPU 上的同一对照没有复测，比例为 UNKNOWN；本机多核上加密后 16 KiB 的 Fabric / TCP 降到 0.62 至 0.64（窗口 32），见 [2026-10-06 `3d7190e5` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)，容量规划不使用下表的 16 KiB 行。
+同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。表中数据按 `ef4629c9` 实测（2026-09-27），早于 Fabric 的 Noise 加密（`c37450f1`，2026-10-04），不含加密成本。加密后同一对照在 1 vCPU 上的全表见 [2026-10-07 `e3868034` 记录](../docs/verification/2026-10-07-aws-e386.md#容量与对照)，16 KiB 的成本见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `fabric-noise-large-payload`，容量规划不使用下表的 16 KiB 行。
 
 | 载荷 / 在途 | 实例数 | 裸 TCP，往返/s | Fabric，往返/s | Fabric / TCP | 裸 TCP / Fabric p50，us | 裸 TCP / Fabric p99，us | Fabric Busy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -44,7 +44,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 ## HTTP 扩容
 
-同一份客户端分别驱动完整 App 和原生 Axum，实例数、连接数、路由、返回内容、预热和测量时间相同。原生 Axum 对照没有 Fabric、Task、Event 或其他默认 capability。下表与本节的单实例比例来自 AWS 10 台分机的 [2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md)，早于 Fabric 加密；HTTP 请求不经过 Fabric 加密路径，但之后的 revision 没有多机复测，倍率不代表当前 HEAD。
+同一份客户端分别驱动完整 App 和原生 Axum，实例数、连接数、路由、返回内容、预热和测量时间相同。原生 Axum 对照没有 Fabric、Task、Event 或其他默认 capability。下表与本节的单实例比例来自 AWS 10 台分机的 [2026-09-27 `0bcf2b0d` 记录](../docs/verification/2026-09-27-aws-0bcf2b0.md)，早于 Fabric 加密；HTTP 请求不经过 Fabric 加密路径。之后各 revision 的 `--http-control` 复测结果见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)与 [已知问题](../docs/KNOWN-ISSUES.md) 的 `http-1vcpu-fixed-cost`，下表倍率只代表 `0bcf2b0d`。
 
 | 每实例连接数 | 实现 | N=1 QPS | N=10 QPS | 相对 1 实例 |
 | ---: | --- | ---: | ---: | ---: |
@@ -65,7 +65,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 |---|---|---|
 | HTTP 单实例 QPS | Axum 的约 80%；加 JWT 认证与授权后约 56% | 请求准入 semaphore、request id 与 `RequestContext`、handler 期限、panic 边界、按路由的耗时直方图，以及认证时对服务端记录的复查 |
 | 空闲 RSS | Axum 的约 2.6 倍，绝对值多约 12 MiB | Fabric membership 与 mesh、Task 存储连接池与调度器、Presence、Event 与 Resident 的预分配表、Prometheus recorder |
-| Fabric 单在途往返吞吐 | 加密前 1 vCPU 上为裸 TCP 的 0.531 倍（64 B，`ef4629c9`）；加密后 1 vCPU 上的比例 UNKNOWN | framing、信用、mailbox 与 handler 调度；加密后另加 Noise record 加密，64 B 上影响小，16 KiB 上见上文「通道对照」 |
+| Fabric 单在途往返吞吐 | 加密前 1 vCPU 上为裸 TCP 的 0.531 倍（64 B，`ef4629c9`）；加密后 `e3868034` 为 0.491 倍（[记录](../docs/verification/2026-10-07-aws-e386.md#容量与对照)） | framing、信用、mailbox 与 handler 调度；加密后另加 Noise record 加密，64 B 上影响小，16 KiB 上见上文「通道对照」 |
 
 这些成本换来的是有界准入、可观测性、停机合同和多进程能力，每一项都对应 SPEC 里的一条合同；去掉其中任何一项都要同时放弃对应的保证。它们是每个请求或每个进程的固定成本，不随实例数放大，HTTP 在分机放置下 N=10 仍接近 10 倍。需要更高单实例吞吐的路由用 `App::axum_router` 挂入时同样经过准入层；固定成本的进一步下降按热点逐项做，前提是不削弱上述合同。
 
@@ -136,7 +136,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | `#[dispatch]`，结构体参数 | 743,328、715,032 | 1.895、1.987 |
 | `#[dispatch]`，`u64` 参数 | 798,340、781,595 | 1.769、1.820 |
 
-去分配之后，本机 dispatch 为同轮 Tokio 对照的 0.78 至 0.82 倍。postcard 往返只占 0.09 至 0.12us，其余 dispatch 路径（信封长度计算、操作者作用域与 `run_local_until`）占 0.29 至 0.36us，结构体参数比 `u64` 参数多 0.13 至 0.17us。1 vCPU 测试机上的倍数没有复测，为 UNKNOWN，解除条件是在 AWS 参考环境运行同一入口。
+去分配之后，本机 dispatch 为同轮 Tokio 对照的 0.78 至 0.82 倍。postcard 往返只占 0.09 至 0.12us，其余 dispatch 路径（信封长度计算、操作者作用域与 `run_local_until`）占 0.29 至 0.36us，结构体参数比 `u64` 参数多 0.13 至 0.17us。1 vCPU 测试机上同一入口的倍数见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)的 dispatch 一行。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 
@@ -281,7 +281,7 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
 
-本节相对 `272b04a` 的 B1 约 2% 至 4%、F1d 约 7%、F3 同机 A/B 是已接受的回退，只记录、不再二分，归因里的 UNKNOWN 不登记进 BENCH 第 1.1 节。perf-smoke 的比值上限以之后的状态为基线，只拦在此之上的较大回退。`1ac493d1` 的 `try_iter` 批处理是改进而非回退，本机配对实测见上文。
+本节相对 `272b04a` 的 B1 约 2% 至 4%、F1d 约 7%、F3 同机 A/B 是已接受的回退，只记录、不再二分。之后相对 `cb9cede9` 的 F1d、F3 下降没有同机 A/B，登记在 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)，不属于这里的已接受范围。perf-smoke 的比值上限以之后的状态为基线，只拦在此之上的较大回退。`1ac493d1` 的 `try_iter` 批处理是改进而非回退，本机配对实测见上文。
 
 ## S16 Livecell 事件往返的回退
 
@@ -353,7 +353,7 @@ AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻�
 | S13 | 0.905 | `b797d009` 约 7.6%，`efe29e85` 约 2% | 1.054 |
 | 单实例 HTTP（1 连接） | 0.834 | `b61515b8` 约 3%，`cb6aa339..6c3fb552` 约 5%，`b32fb342` 约 7% | 0.886 |
 | S4 kxed | 0.882 | 分散在多个区间，约四分之三与 plain 同源；AWS 上另有缓存缺失一层，见下文 | 0.913 |
-| dispatch | 0.93 | 未定位 | 未修改 |
+| dispatch | 0.93 | 未定位；AWS 上的下降更大，见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `dispatch-1vcpu-regression` | 未修改 |
 
 - `b797d009` 把 Resident 本机调用从 `#[resident]` 生成的类型化枚举改为「消息键加 postcard 消息体」，经登记表找到处理函数。每次调用多出消息与 reply 的编码、一次装箱的处理函数 future、一次 SipHash 查表和 reply 转 `Bytes` 时的共享头分配。
 - `efe29e85` 的慢 poll 计数让每次 handler poll 多读两次时钟。容器里时钟读取占 S13 全部样本的 29%。
@@ -385,9 +385,9 @@ AWS 上 S4 在 `e3868034` 为 `cb9cede9` 的 0.68 倍，含上面四个修复的
 - 第二层是缓存缺失：每请求经过的代码变多后超出 Graviton3 的 64 KiB L1i 与 1 MiB L2，前端停顿多约 30k 周期，内核执行同样的指令也慢约 40%。容器所在的 Apple M 系列 L1i 为 192 KiB，看不到这一层。
 - fat LTO 只收回 11%，用 1.98.1 重编 `cb9cede9` 不变慢，所以布局与编译器都不是主因。
 
-修复是 `88ed7a11`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `d48d3375`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%，32,000/s 下限的 ssh 放置判定为 UNKNOWN。
+修复是 `88ed7a11`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `d48d3375`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，c7gd.medium 本机放置的吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%。再加上下一段 `c32bea97` 的公共路径修复后，`d12a3841` 的 ssh 放置达到 32,000/s 下限，余量与测量前提见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)的 S4 一行。
 
-无鉴权公共路径的增量有三处：每请求读 6 次 vDSO 时钟（`cb9cede9` 为 1 次）；`DefaultBodyLimit` 单独一层 route，每请求多 3 次分配并让 axum 多深拷贝一次下层 service；准入 service 每请求被克隆时 `CancellationToken` 的克隆与析构各加一次锁，连接每次唤醒还要 poll 停机与 goaway 两个 future。`c32bea97` 让准入只读一次时钟并复用到慢 poll、直方图与期限，body 上限并入准入层，取消 token 按需分配，连接信号只在自身被唤醒时 poll，冷路径标 `#[cold]`。修复后 S3 每请求 malloc 从 34.0 次降到 28.7 次（`cb9cede9` 30.1），S4 指令 111k 至 113k、malloc 94.8 次（`cb9cede9` 133k、157.9）；c7gd.medium 本机放置五轮交替中，S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 为 1.093 倍。剩余差距在前端停顿与 iTLB 缺失（S3 用户态 104 对 84 次/请求）。测量时刚写入磁盘的 binary 未经页缓存预读，iTLB 缺失是预读后的 3 到 4 倍，A/B 前要先清页缓存。数据见 [HTTP 公共路径记录](../docs/verification/2026-10-08-aws-http-path.md)。
+无鉴权公共路径的增量有三处：每请求读 6 次 vDSO 时钟（`cb9cede9` 为 1 次）；`DefaultBodyLimit` 单独一层 route，每请求多 3 次分配并让 axum 多深拷贝一次下层 service；准入 service 每请求被克隆时 `CancellationToken` 的克隆与析构各加一次锁，连接每次唤醒还要 poll 停机与 goaway 两个 future。`c32bea97` 让准入只读一次时钟并复用到慢 poll、直方图与期限，body 上限并入准入层，取消 token 按需分配，连接信号只在自身被唤醒时 poll，冷路径标 `#[cold]`。修复后 S3 每请求 malloc 从 34.0 次降到 28.7 次（`cb9cede9` 30.1），S4 指令 111k 至 113k、malloc 94.8 次（`cb9cede9` 133k、157.9）；c7gd.medium 本机放置五轮交替中，S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 为 1.093 倍。剩余差距在前端停顿与 iTLB 缺失（S3 用户态 104 对 84 次/请求）。测量时刚写入磁盘的 binary 未经页缓存预读，iTLB 缺失是预读后的 3 到 4 倍，A/B 前要先清页缓存；`benchmark/aws/run.sh` 的 `push-bin` 结束时清一次，见 [BENCH 第 3.8 节](../docs/BENCH.md#38-实例放置与单实例基线)。数据见 [HTTP 公共路径记录](../docs/verification/2026-10-08-aws-http-path.md)。ssh 放置的复测结果见 [2026-10-08 `d12a3841` AWS 记录](../docs/verification/2026-10-08-aws-d12a.md)；单实例 HTTP 与轻量 dispatch 相对 `cb9cede9` 剩余的差距登记在 [已知问题](../docs/KNOWN-ISSUES.md) 的 `http-1vcpu-fixed-cost` 与 `dispatch-1vcpu-regression`。
 
 AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。
 
@@ -523,7 +523,7 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 
 根因在图配额的互斥方式。领取 child 时，原 `lock_claim_roots` 对 `kxed_task_records` 里 root 的任务行执行 `SELECT id, incarnation ... WHERE namespace = ? AND id IN (...) AND (id, incarnation) IN (...) AND format_version = ? AND state IN (0, 1, 2, 3, 4, 5) FOR UPDATE SKIP LOCKED`，InnoDB 在主键上加 `X,REC_NOT_GAP`，READ COMMITTED 下持有到领取事务提交。这把锁只用于在领取者之间串行化 `max_in_flight` 与 `reorder_window` 的核对，与任务行的内容无关；但 root 的检查点 `UPDATE ... SET input`、续租与状态写入都要同一行的 X 锁，于是排在每个领取了该图 child 的事务之后。MySQL 每页只推进几十个候选键，领取事务比 PostgreSQL 长，排队更明显，与采样中「持锁方处于两条语句之间」和领取语句持锁的分布一致。
 
-修复把领取侧的配额锁移到 `kxed_task_graphs` 中这张图的记录行：按图主键 `FOR UPDATE SKIP LOCKED`，同一条语句读回图记录，再无锁读取 root 任务行判断 root 是否仍在推进。领取不再锁 root 任务行，root 的检查点、续租与结算不等待领取事务；领取者之间仍经图行互斥，打开图、接纳、封口、map 检查点与进入 reduce 写图行时与领取互斥，锁序与 fence 不变。PostgreSQL 与 TiDB 走同一算法，同样不再让 root 写入排在领取之后；SQLite 的领取仍在 group commit 写事务内完成。修复后的 MySQL N≥4 吞吐与锁等待采样为 UNKNOWN，需要在同一 AWS 环境复测。
+修复把领取侧的配额锁移到 `kxed_task_graphs` 中这张图的记录行：按图主键 `FOR UPDATE SKIP LOCKED`，同一条语句读回图记录，再无锁读取 root 任务行判断 root 是否仍在推进。领取不再锁 root 任务行，root 的检查点、续租与结算不等待领取事务；领取者之间仍经图行互斥，打开图、接纳、封口、map 检查点与进入 reduce 写图行时与领取互斥，锁序与 fence 不变。PostgreSQL 与 TiDB 走同一算法，同样不再让 root 写入排在领取之后；SQLite 的领取仍在 group commit 写事务内完成。修复与 group commit 之后，AWS `e3868034` 的 MySQL MapReduce N=4 与 N=10 行锁等待减少，吞吐仍低于 `cb9cede9`，瓶颈是否为批次通道排队为 UNKNOWN，数字与解除条件见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 
@@ -585,4 +585,4 @@ macOS 宿主上的一次 Redis N=10 MapReduce 测量中，9 个实例完成全�
 
 Task 的 512 次计算由所有实例分担。Event 纯计算的 256 个事件会在每个实例的两个监听者执行，总工作量为 `512 × N`。Event 的 callback/s、发布 Event/s 和 Task/s 表达不同成本，不能混用增长倍数。Task 还包含持久接纳、租约和结果提交，不能与 best-effort Event 的完成吞吐直接比较。
 
-性能判定同时保留完成数量、结果校验、实际执行 PID、延迟、CPU 和 RSS。只提高接纳速率、扩大缓冲或忽略丢弃，不能证明业务执行能力提高。本次结果用于固定负载回归，不给出任意业务的线性扩展保证。本文的扩容倍率都属于各自标注的 revision，最近的多机运行是 `cb9cede9`，之后没有多机复测；容量规划以 BENCH 第 1.1 节的当前状态为准。
+性能判定同时保留完成数量、结果校验、实际执行 PID、延迟、CPU 和 RSS。只提高接纳速率、扩大缓冲或忽略丢弃，不能证明业务执行能力提高。本次结果用于固定负载回归，不给出任意业务的线性扩展保证。本文的扩容倍率都属于各自标注的 revision；最近的多机运行与容量规划依据以 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)为准。

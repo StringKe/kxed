@@ -13,7 +13,8 @@ usage() {
   cat >&2 <<'EOF'
 usage: run.sh <command> [args]
   setup                         控制机 ssh 配置、自身授权、NFS 导出与测试机挂载
-  push-bin                      把 KXED_AWS_CTL_DIR 的 binary 复制到每台机器的 KXED_BENCH_SSH_BINARY_DIR 并核对 SHA-256
+  push-bin                      把 KXED_AWS_CTL_DIR 的 binary 复制到每台机器的 KXED_BENCH_SSH_BINARY_DIR，核对 SHA-256 后清页缓存
+  drop-caches                   在全部测试机与控制机上清页缓存（换 binary 目录做 A/B 前单独运行）
   db up|down <pg|mysql|redis|valkey>
   pids                          为各机设置不重叠的 PID 起点
   ena <label>                   采集各测试机 ENA allowance_exceeded 计数
@@ -110,6 +111,18 @@ cmd_push_bin() {
   bin_sums=$(cd "$KXED_AWS_CTL_DIR" && sha256sum -- "${bin_names[@]}")
   echo "$bin_sums"
   parallel push_one "${hosts[@]}" "$KXED_AWS_CTL_HOST"
+  cmd_drop_caches
+}
+
+drop_caches_one() {
+  local cached
+  cached=$(rsh "$1" "sync && echo 3 | sudo tee /proc/sys/vm/drop_caches >/dev/null && grep '^Cached:' /proc/meminfo")
+  echo "PASS: drop_caches $1 $cached"
+}
+
+# BENCH 3.8：刚写入的 binary 未经页缓存重新读入时 iTLB 缺失是读入后的 3 到 4 倍，测量前统一清一次。
+cmd_drop_caches() {
+  parallel drop_caches_one "${hosts[@]}" "$KXED_AWS_CTL_HOST"
 }
 
 wait_until() {
@@ -299,6 +312,7 @@ cmd_teardown() {
 case "${1:-}" in
 setup) cmd_setup ;;
 push-bin) cmd_push_bin ;;
+drop-caches) cmd_drop_caches ;;
 db) cmd_db "${@:2}" ;;
 pids) cmd_pids ;;
 ena) cmd_ena "${2:?label required}" ;;
