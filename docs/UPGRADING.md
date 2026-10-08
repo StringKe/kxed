@@ -785,7 +785,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 ## events
 
-引入提交：`71c66df6`（2026-10-06）、Unreleased
+引入提交：`71c66df6`（2026-10-06）、`e5eee870`（2026-10-08）
 
 `#[on(E, durable)]` 订阅者只经 `emit_durable` 或 `emit_durable_in` 执行，普通 `emit` 不执行它们；只有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
 
@@ -1032,7 +1032,7 @@ match ctx.broadcast("room", event) {
 
 ## fabric-wire
 
-引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、Unreleased
+引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、`9d8d7479`（2026-10-08）
 
 Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。`HELLO_VERSION` 为 10，旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
@@ -1129,7 +1129,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、Unreleased
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1321,7 +1321,7 @@ let entry = TextEntry::make("bio").html();
 
 ## security-auth
 
-引入提交：`8ddebcdf`（2026-10-03）、`97c6c44c`（2026-10-03）、`117eccc9`（2026-10-03）、`b6e1addf`（2026-10-05）、`ba755d21`（2026-10-08）、Unreleased
+引入提交：`8ddebcdf`（2026-10-03）、`97c6c44c`（2026-10-03）、`117eccc9`（2026-10-03）、`b6e1addf`（2026-10-05）、`ba755d21`（2026-10-08）、`aaf24461`（2026-10-08）
 
 | 改动 | 迁移 |
 |---|---|
