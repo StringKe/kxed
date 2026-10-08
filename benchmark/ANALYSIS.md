@@ -12,7 +12,7 @@
 
 ## 通道对照
 
-同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。表中数据按 `ef4629c9` 实测（2026-09-27），早于 Fabric 的 Noise 加密（`c37450f1`，2026-10-04），不含加密成本。加密后 1 vCPU 上的同一对照没有复测，比例为 UNKNOWN；本机多核上加密后 16 KiB 的 Fabric / TCP 降到 0.62 至 0.64（窗口 32），见 [2026-10-06 `d841b260` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)，容量规划不使用下表的 16 KiB 行。
+同一个 current-thread runtime 中，裸 TCP echo 与 Fabric ask 都使用 TCP_NODELAY，逐项校验完整载荷和序号。下表在 1 vCPU 测试机上运行，每组 3 轮交替执行，取中位数，吞吐只统计成功应答。表中数据按 `ef4629c9` 实测（2026-09-27），早于 Fabric 的 Noise 加密（`c37450f1`，2026-10-04），不含加密成本。加密后 1 vCPU 上的同一对照没有复测，比例为 UNKNOWN；本机多核上加密后 16 KiB 的 Fabric / TCP 降到 0.62 至 0.64（窗口 32），见 [2026-10-06 `3d7190e5` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)，容量规划不使用下表的 16 KiB 行。
 
 | 载荷 / 在途 | 实例数 | 裸 TCP，往返/s | Fabric，往返/s | Fabric / TCP | 裸 TCP / Fabric p50，us | 裸 TCP / Fabric p99，us | Fabric Busy |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -342,7 +342,7 @@ S16 的回退守卫是 BENCH 第 3.9 节的每事件预算，判定值是 N=1 �
 
 perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测于确认帧引入之前，S16 驱动不请求确认帧，所以基线与当前代码的每事件写出次数相同。
 
-AWS c7gd.medium 上的 profile 见 [2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md#s16)。`a5f6c6bb` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
+AWS c7gd.medium 上的 profile 见 [2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md#s16)。`5ee01122` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
 
 ## 相对 cb9cede9 的 1 vCPU 单实例回退
 
@@ -367,7 +367,9 @@ AWS `e3868034` 记录中 S4、S13 的 N=1 低于下限，单实例 HTTP 与轻�
 - `1b2a8ae1`：重试退避的熵在第一次退避时才计算，成功的调用少一次 blake3 key digest；本机调用的应答等待与 owner 侧 handle 期限复用已读的时刻；消息与 reply 按编码长度一次分配；处理函数表改为有序表二分。
 - `eca4d8a2`：只有一个 cookie guard 时直接等待会话认证，不分配 `join_all` 槽位。
 
-AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里只有 0.88 倍。[2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md) 在 c7gd.medium 上同机交替计数，给出多出的部分：
+[2026-10-08 AWS 记录](../docs/verification/2026-10-08-aws-ca70.md) 在 `ca70bcb7` 上复测：S13 N=1 为 323,996/s，是 `cb9cede9` 的 1.027 倍，回到 290,000/s 下限之上；单实例 HTTP 的 kxed 为 Axum 的 70.4% 与 68.8%（`e3868034` 为 66.0% 与 62.6%）；S4 与 `e3868034` 持平，原因见下文。
+
+AWS 上 S4 在 `e3868034` 为 `cb9cede9` 的 0.68 倍，含上面四个修复的 `ca70bcb7` 为 0.654 倍，容器里只有 0.88 倍。[2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md) 在 c7gd.medium 上同机交替计数，给出多出的部分：
 
 | 每请求，S4 kxed | `cb9cede9` | `ca70bcb7` |
 | --- | ---: | ---: |
@@ -383,7 +385,7 @@ AWS 上 S4 为 `cb9cede9` 的 0.68 倍，容器里只有 0.88 倍。[2026-10-08 
 - 第二层是缓存缺失：每请求经过的代码变多后超出 Graviton3 的 64 KiB L1i 与 1 MiB L2，前端停顿多约 30k 周期，内核执行同样的指令也慢约 40%。容器所在的 Apple M 系列 L1i 为 192 KiB，看不到这一层。
 - fat LTO 只收回 11%，用 1.98.1 重编 `cb9cede9` 不变慢，所以布局与编译器都不是主因。
 
-修复是 `c913f744`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `090c4331`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%，32,000/s 下限的 ssh 放置判定为 UNKNOWN。
+修复是 `88ed7a11`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `d48d3375`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%，32,000/s 下限的 ssh 放置判定为 UNKNOWN。
 
 AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。
 
@@ -401,7 +403,7 @@ AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口
 
 `cb9cede9` 的 PostgreSQL Normal N=10 比 `cde83589` 低约 15%。在加了 pg_stat_statements 与 150us netem 的专用 PostgreSQL 上与 `cde83589` 交替运行，按每 Task 的语句次数与 `xact_commit` 定位：Normal N=1 每 Task 的提交由 8.0 升到 15，其中 7.7 至 7.8 个是回池探测 `SELECT now() = statement_timestamp()`。探测之后 sqlx 还按原样 ping 一次，PostgreSQL 连接池又在每次取出前 ping 一次，每次借用连接在语句之外多付 3 个往返，原先是 2 个；回退前的 binary 能跑完 N=1 各段，回退后的 binary 5 次中 4 次在首批接纳上因拿不到连接而失败。修复保留探测，探测通过后不再 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活；Normal N=1 由 35.3 升到 56.7 至 67.5 Task/s，两项只带一项时为 44.6 至 47.1。探测仍是每次交还一个只读隐式事务，不写 WAL。
 
-MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘的专用 MySQL 上，N=1 每 Task 的 redo fsync 为改动前的 0.54 至 0.62 倍，`Com_commit` 为 0.68 倍，没有死锁；Normal N=1 吞吐为 0.65 至 0.76 倍。默认 4 条连接时只有 2 条批次通道，批内语句依次执行，而改动前的写入分散在 4 条连接上，MySQL 自身也会合并并发事务的 fsync；本机提交 fsync 不是 N=1 的限制。[`d841b260` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)中两组 binary 的 N=4、N=10 在本机都在首批接纳上失败；随后的 [`29290e3b` 记录](../docs/verification/2026-10-06-29290e3b-local.md#第-36-节kxed-task-orchestrator-mysql)在 group commit 下第一次跑完 N=1、4、10，Normal N=10 为 N=1 的 4.82 倍，admission p95 都低于 1s 期限，但用的是与其他负载共用的测试实例、只跑了一次，本机倍率不判阈值。扩容效果仍为 UNKNOWN，解除条件是在不与其他负载共用的 MySQL 上复测 `KXED_TASK_BENCH_NODES=1,4,10`。
+MySQL 的接纳、开始检查点与结算合并为 group commit。默认落盘的专用 MySQL 上，N=1 每 Task 的 redo fsync 为改动前的 0.54 至 0.62 倍，`Com_commit` 为 0.68 倍，没有死锁；Normal N=1 吞吐为 0.65 至 0.76 倍。默认 4 条连接时只有 2 条批次通道，批内语句依次执行，而改动前的写入分散在 4 条连接上，MySQL 自身也会合并并发事务的 fsync；本机提交 fsync 不是 N=1 的限制。[`3d7190e5` 记录](../docs/verification/2026-10-06-d841b260-perf-local.md)中两组 binary 的 N=4、N=10 在本机都在首批接纳上失败；随后的 [`29290e3b` 记录](../docs/verification/2026-10-06-29290e3b-local.md#第-36-节kxed-task-orchestrator-mysql)在 group commit 下第一次跑完 N=1、4、10，但用的是与其他负载共用的测试实例，本机倍率不判阈值。AWS 参考环境的专用 MySQL 上，[`e3868034` 记录](../docs/verification/2026-10-07-aws-e386.md#mysql-group-commit-后的-n1-与-n10)的 Normal N=1 与 N=10 与 `cb9cede9` 持平（N=10 为 N=1 的 5.443 倍）；MapReduce N=10 只有 N=1 的 1.929 倍，N=4 与 N=10 为 `cb9cede9` 的 0.70 与 0.74 倍，行锁等待反而减少，瓶颈是否为批次通道排队见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`。
 
 ## SQL 领取
 

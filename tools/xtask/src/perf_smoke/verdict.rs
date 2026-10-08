@@ -4,7 +4,7 @@
 use super::report::Check;
 use serde_json::Value;
 
-/// 上限取 HEAD 在本机连续 3 次运行的中位数乘 1.5；S2 单轮波动达 1.65 倍，取 3 次最大值乘 1.5。
+/// 上限取本机 3 次运行的中位数乘 1.5；S2 单轮波动达 1.65 倍，取 3 次最大值乘 1.5。
 /// 取值依据见 `docs/BENCH.md` 第 3.10 节，原始值见其中链接的校准记录。
 pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("B1", 0.0437),
@@ -16,11 +16,18 @@ pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("S1", 8.449),
     ("S2", 1.615),
     ("S3", 1.636),
-    ("S5", 1.611),
-    ("S7", 1.659),
+    ("S4-plain", 1.669),
+    ("S5", 1.579),
+    ("S7", 1.647),
     ("S10", 2.000),
+    ("S13", 0.448),
     ("S15", 4.127),
 ];
+
+/// 有多个对照实现的面，比值按「面-对照」命名，同一面的几个比值才不会互相遮蔽。
+const MULTI_CONTROL: [&str; 1] = ["S4"];
+/// 没有对照实现的面按同轮 B0 归一：B0 与面在不同进程里测，机器快慢同时作用于两边。
+const HOST_NORMALISED: [&str; 1] = ["S13"];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Ratio {
@@ -32,7 +39,6 @@ pub(crate) struct Ratio {
 /// `B0 host_round_trip` 是同一进程里裸 tokio 的往返速率；B1 至 B3 与 F1 内存 Task 速率都按它归一。
 /// F1d 受提交 fsync 支配，按同轮 F1 内存 Task 归一，比值只反映 SQLite 持久路径相对内存路径的成本。
 pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
-    let mut host = None;
     let mut memory = None;
     let mut durable = None;
     let mut rates = Vec::new();
@@ -43,7 +49,6 @@ pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
                 .find_map(|word| word.strip_prefix("rate="))
         };
         match (words.next(), words.next()) {
-            (Some("B0"), Some(value)) => host = rate(value.strip_prefix("host_round_trip=")),
             (Some(name @ ("B1" | "B2" | "B3")), Some(value)) => {
                 rates.extend(rate(Some(value)).map(|value| (name.to_owned(), value)))
             }
@@ -52,7 +57,7 @@ pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
             _ => {}
         }
     }
-    let Some(host) = host else {
+    let Some(host) = host_rate(stdout) else {
         return Vec::new();
     };
     rates.extend(memory.map(|value| ("F1".to_owned(), value)));
@@ -72,6 +77,13 @@ pub(crate) fn gates(stdout: &str) -> Vec<Ratio> {
         });
     }
     ratios
+}
+
+pub(crate) fn host_rate(stdout: &str) -> Option<f64> {
+    stdout.lines().find_map(|line| {
+        let value = line.strip_prefix("B0 host_round_trip=")?;
+        rate(value.split_whitespace().next())
+    })
 }
 
 fn rate(value: Option<&str>) -> Option<f64> {
@@ -142,18 +154,50 @@ pub(crate) fn channel(stdout: &str) -> Vec<Ratio> {
     }
 }
 
-/// 取 N=1 下对照 mode 的 `ratio_vs_kxed`；每个面只有一个对照实现。
-pub(crate) fn surfaces(stdout: &str) -> Vec<Ratio> {
+fn single_process_summaries(stdout: &str) -> impl Iterator<Item = Value> + '_ {
     stdout
         .lines()
         .filter_map(|line| line.strip_prefix("SURFACE_SUMMARY "))
         .filter_map(|json| serde_json::from_str::<Value>(json).ok())
-        .filter(|summary| summary["n"] == 1 && summary["mode"] != "kxed")
+        .filter(|summary| summary["n"] == 1)
+}
+
+/// 取 N=1 下对照 mode 的 `ratio_vs_kxed`。
+pub(crate) fn surfaces(stdout: &str) -> Vec<Ratio> {
+    single_process_summaries(stdout)
+        .filter(|summary| summary["mode"] != "kxed")
         .filter_map(|summary| {
+            let surface = summary["surface"].as_str()?;
+            let mode = summary["mode"].as_str()?;
             Some(Ratio {
-                name: summary["surface"].as_str()?.to_owned(),
+                name: if MULTI_CONTROL.contains(&surface) {
+                    format!("{surface}-{mode}")
+                } else {
+                    surface.to_owned()
+                },
                 value: summary["ratio_vs_kxed"].as_f64()?,
-                basis: format!("{} / kxed", summary["mode"].as_str()?),
+                basis: format!("{mode} / kxed"),
+            })
+        })
+        .collect()
+}
+
+/// 3 次 `kxed-gates` 的 B0 中位数除以 N=1 kxed 吞吐中位数；方向与其他比值一致，越大说明 kxed 越慢。
+pub(crate) fn host_normalised(hosts: Vec<f64>, stdout: &str) -> Vec<Ratio> {
+    let Some(host) = median(hosts) else {
+        return Vec::new();
+    };
+    single_process_summaries(stdout)
+        .filter(|summary| summary["mode"] == "kxed")
+        .filter_map(|summary| {
+            let surface = summary["surface"].as_str()?;
+            if !HOST_NORMALISED.contains(&surface) {
+                return None;
+            }
+            Some(Ratio {
+                name: surface.to_owned(),
+                value: host / summary["median_ops_per_second"].as_f64()?,
+                basis: format!("B0 host round trip / {surface} kxed"),
             })
         })
         .collect()
@@ -193,18 +237,23 @@ pub(crate) fn majority_passed(failed_runs: usize, runs: usize) -> bool {
     failed_runs * 2 < runs
 }
 
-/// 整轮失败只来自预算面时才值得复跑那几面；别的面失败复跑预算面也救不回来。
-pub(crate) fn only_budget_failures(stdout: &str, surfaces: &[&str]) -> bool {
-    let mut failures = stdout
+/// 预算与过载恢复只取一个短窗口，主机瞬时负载就能拖垮；整轮失败全来自这两类时返回要复跑的面，
+/// 有任何别的失败返回 None，复跑救不回来。
+pub(crate) fn retriable_surfaces(stdout: &str, budgeted: &[&str]) -> Option<Vec<String>> {
+    let mut surfaces = Vec::new();
+    for failure in stdout
         .lines()
         .filter_map(|line| line.strip_prefix("SURFACE_FAIL "))
-        .peekable();
-    failures.peek().is_some()
-        && failures.all(|failure| {
-            surfaces
-                .iter()
-                .any(|surface| failure.starts_with(&format!("{surface} ")))
-        })
+    {
+        let (surface, detail) = failure.split_once(' ')?;
+        if !budgeted.contains(&surface) && !detail.starts_with("overload:") {
+            return None;
+        }
+        if !surfaces.iter().any(|known| known == surface) {
+            surfaces.push(surface.to_owned());
+        }
+    }
+    (!surfaces.is_empty()).then_some(surfaces)
 }
 
 /// 每个上限都要有对应的测量；缺测量或不是有限数都判 FAIL，不能因为没测到而通过。

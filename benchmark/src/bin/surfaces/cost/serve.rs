@@ -80,5 +80,7 @@ async fn hold_kxed(mut ws: Ws) -> Result<(), AppErr> {
 }
 
 async fn hold_axum(upgrade: WebSocketUpgrade) -> Response {
-    upgrade.on_upgrade(|mut socket| async move { while let Some(Ok(_)) = socket.recv().await {} })
+    upgrade
+        .read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER)
+        .on_upgrade(|mut socket| async move { while let Some(Ok(_)) = socket.recv().await {} })
 }

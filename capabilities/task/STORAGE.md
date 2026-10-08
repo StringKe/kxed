@@ -593,7 +593,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 扩容预期
 
-共享数据源的 N=1/2/4/8/10 吞吐记录在 [2026-10-02 AWS 记录](../../docs/verification/2026-10-02-aws-cb9c.md)：N=10 相对 N=1，Normal 在 PostgreSQL 为 6.2 倍、MySQL 5.4 倍、Redis 8.6 倍、Valkey 8.3 倍；MapReduce 在 PostgreSQL 为 5.3 倍、Redis 8.2 倍、Valkey 8.0 倍，MySQL 在 N≥4 后受领取事务持有的 root 行锁限制，N=10 只有 N=1 的约 2.5 倍。这些数字来自 `cb9cede9`，当前 HEAD 没有在 AWS 上复测。MySQL 的接纳、检查点与结算之后改为 group commit，N=1 的 fsync 减少约 40%；默认落盘设置下 N≥4 的倍率为 UNKNOWN，解除条件见 [已知问题](../../docs/KNOWN-ISSUES.md)。
+共享数据源的 N=1/2/4/8/10 吞吐最近一次记录在 [2026-10-07 AWS 记录](../../docs/verification/2026-10-07-aws-e386.md#共享数据源的-task)（`e3868034`，已含 MySQL group commit）：N=10 相对 N=1，Normal 在 PostgreSQL 为 5.97 倍、MySQL 5.44 倍、Redis 8.49 倍、Valkey 8.68 倍；MapReduce 在 PostgreSQL 为 4.82 倍、Redis 7.88 倍、Valkey 8.00 倍，MySQL 只有 1.93 倍（N=4 为 1.51 倍）。MySQL MapReduce 的扩容比 group commit 之前的 `cb9cede9`（N=10 约 2.5 倍）更差，原因与规避方法见 [已知问题](../../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`。倍率只代表所标 revision，规划容量时以在自己的数据源上实测为准。
 
 ## 验证
 

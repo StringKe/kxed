@@ -200,6 +200,7 @@ impl ControlState {
 }
 
 async fn publish_axum(State(state): State<ControlState>, upgrade: WebSocketUpgrade) -> Response {
+    let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
     upgrade.on_upgrade(move |mut socket| async move {
         while let Some(Ok(Message::Binary(bytes))) = socket.recv().await {
             if bytes.len() < 12 {
@@ -221,6 +222,7 @@ async fn publish_axum(State(state): State<ControlState>, upgrade: WebSocketUpgra
 }
 
 async fn subscribe_axum(State(state): State<ControlState>, upgrade: WebSocketUpgrade) -> Response {
+    let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
     upgrade.on_upgrade(move |mut socket| async move {
         let Some(Ok(Message::Binary(bytes))) = socket.recv().await else {
             return;

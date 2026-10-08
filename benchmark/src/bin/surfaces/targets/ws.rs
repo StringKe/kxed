@@ -71,6 +71,7 @@ async fn echo_kxed(mut ws: Ws) -> Result<(), AppErr> {
 }
 
 async fn echo_axum(upgrade: WebSocketUpgrade) -> Response {
+    let upgrade = upgrade.read_buffer_size(kxed_bench::WEBSOCKET_READ_BUFFER);
     upgrade.on_upgrade(|mut socket| async move {
         while let Some(Ok(Message::Binary(bytes))) = socket.recv().await {
             if socket.send(Message::Binary(bytes)).await.is_err() {

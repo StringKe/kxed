@@ -1,7 +1,7 @@
 use super::report::{budget_checks, gate_check, gate_run, GateRun};
 use super::verdict::{
-    budgets, channel, gates, judge, majority_passed, medians, only_budget_failures, surfaces,
-    Ratio, CEILINGS,
+    budgets, channel, gates, host_normalised, host_rate, judge, majority_passed, medians,
+    retriable_surfaces, surfaces, Ratio, CEILINGS,
 };
 
 #[test]
@@ -59,6 +59,11 @@ SURFACE_SUMMARY {"median_ops_per_second":2866635.7,"mode":"tokio","n":1,"ratio_v
 SURFACE_OVERLOAD {"capacity_ops_per_second":522806.2,"surface":"S1"}
 SURFACE_SUMMARY {"median_ops_per_second":108655.6,"mode":"axum","n":1,"ratio_vs_kxed":1.007,"ratio_vs_n1":1.0,"surface":"S3"}
 SURFACE_SUMMARY {"median_ops_per_second":99.0,"mode":"axum","n":10,"ratio_vs_kxed":0.5,"ratio_vs_n1":9.0,"surface":"S3"}
+SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S4"}
+SURFACE_SUMMARY {"median_ops_per_second":131000.0,"mode":"jwt","n":1,"ratio_vs_kxed":1.092,"ratio_vs_n1":1.0,"surface":"S4"}
+SURFACE_SUMMARY {"median_ops_per_second":137700.0,"mode":"plain","n":1,"ratio_vs_kxed":1.147,"ratio_vs_n1":1.0,"surface":"S4"}
+SURFACE_SUMMARY {"median_ops_per_second":476800.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S13"}
+SURFACE_SUMMARY {"median_ops_per_second":4000000.0,"mode":"kxed","n":10,"ratio_vs_kxed":1.0,"ratio_vs_n1":8.4,"surface":"S13"}
 SURFACES PASS
 "#;
 
@@ -92,10 +97,40 @@ fn gate_rates_are_normalised_by_the_bare_tokio_round_trip_of_the_same_run() {
 #[test]
 fn surface_ratios_come_from_the_single_process_control_summary() {
     let ratios = surfaces(SURFACES);
-    assert_eq!(ratios.len(), 2);
-    assert_eq!((ratios[0].name.as_str(), ratios[0].value), ("S1", 5.483));
+    let rows: Vec<_> = ratios
+        .iter()
+        .map(|ratio| (ratio.name.as_str(), ratio.value))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("S1", 5.483),
+            ("S3", 1.007),
+            ("S4-jwt", 1.092),
+            ("S4-plain", 1.147)
+        ],
+        "S4 有两个对照，各自命名后 S4-plain 不会被 jwt 遮蔽"
+    );
     assert_eq!(ratios[0].basis, "tokio / kxed");
-    assert_eq!((ratios[1].name.as_str(), ratios[1].value), ("S3", 1.007));
+    assert_eq!(ratios[3].basis, "plain / kxed");
+    let checks = judge(&ratios, &[("S4-plain", 1.15)]);
+    assert_eq!(checks[0].measured, "1.1470");
+}
+
+#[test]
+fn surfaces_without_a_control_are_normalised_by_the_median_b0_of_the_gate_runs() {
+    let hosts = [1.343e5, 1.484e5, 1.459e5]
+        .into_iter()
+        .chain(host_rate(GATES))
+        .collect::<Vec<_>>();
+    assert_eq!(host_rate(GATES), Some(1.396e5));
+    let ratios = host_normalised(hosts, SURFACES);
+    assert_eq!(ratios.len(), 1, "只取 N=1 的 S13 kxed：{ratios:?}");
+    assert_eq!(ratios[0].name, "S13");
+    assert!((ratios[0].value - 1.459e5 / 476_800.0).abs() < 1e-12);
+    assert_eq!(ratios[0].basis, "B0 host round trip / S13 kxed");
+    assert!(host_normalised(Vec::new(), SURFACES).is_empty());
+    assert!(host_rate("B1 4.947e6 tell/s\n").is_none());
 }
 
 #[test]
@@ -160,14 +195,23 @@ SURFACE_BUDGET {"surface":"S24","key":"sort_bytes","median":1.0,"ceiling":0.5,"v
 }
 
 #[test]
-fn only_a_run_failed_by_budgeted_surfaces_alone_is_worth_a_budget_rerun() {
+fn only_budget_and_overload_recovery_failures_are_worth_a_rerun_of_their_surfaces() {
     let budget = "SURFACE_FAIL S16 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\n";
-    assert!(only_budget_failures(budget, &["S16"]));
-    let mixed = format!("{budget}SURFACE_FAIL S3 setup: refused\n");
-    assert!(!only_budget_failures(&mixed, &["S16"]));
-    assert!(!only_budget_failures("SURFACE_FAIL S160 x\n", &["S16"]));
-    assert!(
-        !only_budget_failures(SURFACES, &["S16"]),
+    let overload = "SURFACE_FAIL S5 overload: median recovery 113518/s stayed below 80% of capacity 147232/s\n";
+    assert_eq!(
+        retriable_surfaces(budget, &["S16"]),
+        Some(vec!["S16".to_owned()])
+    );
+    assert_eq!(
+        retriable_surfaces(&format!("{budget}{overload}{overload}"), &["S16"]),
+        Some(vec!["S16".to_owned(), "S5".to_owned()])
+    );
+    let mixed = format!("{overload}SURFACE_FAIL S3 setup: refused\n");
+    assert_eq!(retriable_surfaces(&mixed, &["S16"]), None);
+    assert_eq!(retriable_surfaces("SURFACE_FAIL S160 x\n", &["S16"]), None);
+    assert_eq!(
+        retriable_surfaces(SURFACES, &["S16"]),
+        None,
         "no failure, nothing to rerun"
     );
 }
@@ -212,7 +256,8 @@ fn channel_ratio_is_the_median_tcp_rate_over_the_median_fabric_rate_at_16kib() {
 #[test]
 fn every_ceiling_covers_a_metric_the_smoke_measures() {
     let measured = [
-        "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S5", "S7", "S10", "S15",
+        "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S4-plain", "S5", "S7", "S10",
+        "S13", "S15",
     ];
     let names: Vec<_> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, measured);

@@ -1,4 +1,4 @@
-//! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与八个 N=1 性能面，
+//! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与十个 N=1 性能面，
 //! 用同轮比值对照 `verdict::CEILINGS`，S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
 
 mod report;
@@ -16,7 +16,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const SURFACES: [&str; 8] = ["S1", "S2", "S3", "S5", "S7", "S10", "S15", "S16"];
+const SURFACES: [&str; 10] = [
+    "S1", "S2", "S3", "S4", "S5", "S7", "S10", "S13", "S15", "S16",
+];
 /// B 系列是单次测量，单轮波动达 30% 以上；比值取 3 次中位数，数值门槛按多数通过，与上限的定法一致。
 const GATE_RUNS: usize = 3;
 /// 没有对照实现、按每事件预算判定的面。
@@ -59,6 +61,7 @@ pub fn run() -> Result<()> {
     let mut failures = Vec::new();
     let mut gate_ratios = Vec::new();
     let mut gate_checks = Vec::new();
+    let mut hosts = Vec::new();
     let mut rate_failed_runs = 0;
     for ordinal in 1..=GATE_RUNS {
         let mut gates = bench(&release, "kxed-gates");
@@ -76,6 +79,7 @@ pub fn run() -> Result<()> {
         }
         gate_checks.push(report::gate_check(ordinal, &outcome));
         gate_ratios.extend(verdict::gates(&gates_out));
+        hosts.extend(verdict::host_rate(&gates_out));
     }
     if !verdict::majority_passed(rate_failed_runs, GATE_RUNS) {
         failures.push(format!("kxed-gates --single-process missed a rate floor in {rate_failed_runs} of {GATE_RUNS} runs"));
@@ -96,13 +100,14 @@ pub fn run() -> Result<()> {
     }
     let (mut surfaces_ok, surfaces_out) = capture(&mut surfaces_command(&release, &SURFACES))?;
     let mut budget_out = surfaces_out.clone();
-    if !verdict::budgets(&surfaces_out, &BUDGETED).is_empty() {
-        println!("budget FAIL on the first run; rerunning {BUDGETED:?} once to tell host load from a regression");
-        let (retry_ok, retry_out) = capture(&mut surfaces_command(&release, &BUDGETED))?;
-        if verdict::only_budget_failures(&surfaces_out, &BUDGETED) {
-            surfaces_ok = retry_ok && passed(&retry_out);
+    if let Some(rerun) = verdict::retriable_surfaces(&surfaces_out, &BUDGETED) {
+        println!("budget or overload-recovery FAIL on the first run; rerunning {rerun:?} once to tell host load from a regression");
+        let rerun: Vec<&str> = rerun.iter().map(String::as_str).collect();
+        let (retry_ok, retry_out) = capture(&mut surfaces_command(&release, &rerun))?;
+        surfaces_ok = retry_ok && passed(&retry_out);
+        if rerun.iter().any(|surface| BUDGETED.contains(surface)) {
+            budget_out = retry_out;
         }
-        budget_out = retry_out;
     } else {
         surfaces_ok &= passed(&surfaces_out);
     }
@@ -113,6 +118,7 @@ pub fn run() -> Result<()> {
     let mut ratios = verdict::medians(gate_ratios);
     ratios.extend(verdict::channel(&channel_out));
     ratios.extend(verdict::surfaces(&surfaces_out));
+    ratios.extend(verdict::host_normalised(hosts, &surfaces_out));
     let mut checks = verdict::judge(&ratios, verdict::CEILINGS);
     println!("--- perf-smoke ---");
     checks.iter().for_each(|check| println!("{}", check.line()));
