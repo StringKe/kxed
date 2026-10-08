@@ -86,6 +86,11 @@ impl AppErr {
         self
     }
 
+    /// [`Self::with_failure`] 记下的分类；`AppErr::new` 构造的错误没有记录，`CallFailure::class` 按状态码推导。
+    pub fn recorded_class(&self) -> Option<FailureClass> {
+        self.failure.map(|failure| failure.class)
+    }
+
     /// 字段级校验错误，JSON 响应体按字段聚合为 `fields: {field: [message, ..]}`；同一字段可多次调用。
     #[must_use]
     pub fn with_field_error(

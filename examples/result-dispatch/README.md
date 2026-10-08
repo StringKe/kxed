@@ -37,21 +37,23 @@ pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Q
 - 业务错误：函数自己返回的 `Err(E)`，由执行进程原样送回，调用方拿到的是同一个枚举值，不会变成字符串。
 - 框架错误：选路、传输、超时这类失败，框架产生 `DispatchError`，再经 `From<DispatchError>` 转成 `E`。`E = AppErr` 时直接得到带 code 的 HTTP 错误，`DispatchError` 的分类与 `may_have_executed()` 随之保留，例如 `dispatch_panic` 仍是 `Indeterminate`。
 
-`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，`CallFailure` 由 `#[derive(CallFailure)]` 按变体声明：
+`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，code、分类、状态码与文案都由 `#[derive(CallFailure)]` 按变体声明：
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, CallFailure)]
 pub(crate) enum QuoteError {
-    #[call_failure(code = "unknown_sku")]
+    #[call_failure(code = "unknown_sku", status = 404, message = "sku {0} is not in the catalog")]
     UnknownSku(String),
-    #[call_failure(code = "invalid_quantity")]
+    #[call_failure(code = "invalid_quantity", status = 422, message = "quantity must be between 1 and {max}")]
     InvalidQuantity { max: u32 },
     #[call_failure(transparent, from)]
     Dispatch(DispatchError),
 }
 ```
 
-业务变体的 `class` 缺省为 `settled`，`may_have_executed()` 为真，因为函数执行后才会返回它们；执行前就拒绝的变体写 `executed = false`，可重发的写 `class = not_executed`。`transparent` 把 code 与分类交给 `DispatchError`，`from` 同时生成 `From<DispatchError>`。`Display` 与 `std::error::Error` 仍要自己实现。
+业务变体的 `class` 缺省为 `settled`，`may_have_executed()` 为真，因为函数执行后才会返回它们；执行前就拒绝的变体写 `executed = false`，可重发的写 `class = not_executed`。`transparent` 把 code、分类、状态码与文案交给 `DispatchError`，`from` 同时生成 `From<DispatchError>`。
+
+写了 `status` 的枚举另得到 `From<QuoteError> for AppErr`：状态码取变体声明的值，`transparent` 变体用 `DispatchError` 自己的转换，`class()` 与 `may_have_executed()` 都保留，handler 返回 `AppErr` 时直接 `?`。写了 `message` 的枚举另得到 `Display` 与 `std::error::Error`，文案里的 `{max}` 取命名字段，`{0}` 取元组字段。
 
 ### 3. 按分类重发
 
@@ -81,7 +83,7 @@ pub(crate) enum QuoteError {
 
 ### 4. 返回 HTTP 响应
 
-失败时网关返回 JSON：`error` 是 code，`retry` 是上表的分类，`attempts` 是实际调用次数。业务错误映射到自己的状态码：`unknown_sku` 为 404，`invalid_quantity` 为 422。
+失败时网关返回 JSON：`error` 是 code，`retry` 是上表的分类，`attempts` 是实际调用次数。HTTP 状态码取 `AppErr::from(error).status()`：`unknown_sku` 为 404，`invalid_quantity` 为 422，框架错误按上表。
 
 ## 运行
 

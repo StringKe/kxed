@@ -28,6 +28,7 @@ help: the trait `ResidentMessage<Room>` is not implemented for `Pong`
  7 | struct Pong;
    | ^^^^^^^^^^^
    = note: add `#[kxed::handles] impl Handles<Pong> for Room { type Reply = ..; async fn handle(..) }`
+   = note: keep the `.await`: a Resident call or notify is sent only when awaited, so removing it compiles but never sends `Pong`
    = note: required for `ResidentCallFuture<'_, Room, Pong>` to implement `std::future::Future`
    = note: required for `ResidentCallFuture<'_, Room, Pong>` to implement `IntoFuture`
 help: remove the `.await`

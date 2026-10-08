@@ -46,7 +46,7 @@ async fn observe(_event: Ping) -> () {}
 #[on(Ping)]
 async fn observe_with_context(_ctx: &AppCtx, _event: Ping) {}
 
-/// 返回 `Err` 的投递记为失败结局，durable 订阅据此重试。
+/// 返回 `Err` 的投递记为失败结局，普通订阅只记日志。
 #[on(Ping)]
 async fn observe_fallibly(_event: Ping) -> std::result::Result<(), AppErr> {
     Ok(())

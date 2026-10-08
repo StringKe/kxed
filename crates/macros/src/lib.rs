@@ -57,8 +57,8 @@ pub fn derive_deserialize(item: TokenStream) -> TokenStream {
     expand::serde_derive(item, expand::SerdeDirection::Deserialize)
 }
 
-/// 按变体声明业务错误的 `CallFailure`：`#[call_failure(code = "..", class = settled)]`，`class` 缺省 `settled`，
-/// `may_have_executed` 按分类推导（`settled` 为真，可用 `executed = false` 声明执行前就拒绝）；
+/// 按变体声明业务错误的 `CallFailure`：`#[call_failure(code = "..", class = settled, status = 422, message = "..")]`；
+/// 写了 `status` 另生成保留分类的 `From<E> for AppErr`，写了 `message` 另生成 `Display` 与 `Error`；
 /// `#[call_failure(transparent, from)]` 委托唯一字段（如 `DispatchError`）并生成 `From`。
 #[proc_macro_derive(CallFailure, attributes(call_failure))]
 pub fn derive_call_failure(item: TokenStream) -> TokenStream {

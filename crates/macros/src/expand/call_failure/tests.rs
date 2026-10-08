@@ -1,7 +1,8 @@
+use super::display::positional_to_bound;
 use super::parse::parse_variant;
-use super::{Class, Outcome};
+use super::{generate, Class, Outcome};
 use quote::quote;
-use syn::{parse_quote, Variant};
+use syn::{parse_quote, DeriveInput, Variant};
 
 fn declared(variant: Variant) -> (String, Class, bool) {
     match parse_variant(&variant).expect("variant parses") {
@@ -9,6 +10,7 @@ fn declared(variant: Variant) -> (String, Class, bool) {
             code,
             class,
             executed,
+            ..
         } => (code.value(), class, executed),
         Outcome::Transparent { .. } => panic!("expected a declared outcome"),
     }
@@ -67,7 +69,31 @@ fn may_have_executed_follows_the_class_unless_a_settled_variant_says_otherwise()
 
 #[test]
 fn contradictory_or_incomplete_declarations_are_rejected() {
-    let rejected: [Variant; 8] = [
+    let rejected: [Variant; 16] = [
+        parse_quote!(
+            #[call_failure(code = "x", class = not_executed, status = 404)]
+            Resendable
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", status = 503)]
+            SettledUnavailable
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", class = indeterminate, status = 503)]
+            UnknownUnavailable
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", status = 99)]
+            TooSmall
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", status = 1000)]
+            TooLarge
+        ),
+        parse_quote!(
+            #[call_failure(transparent, status = 500)]
+            StatusThrough(u8)
+        ),
         parse_quote!(Missing),
         parse_quote!(
             #[call_failure(class = settled)]
@@ -96,6 +122,14 @@ fn contradictory_or_incomplete_declarations_are_rejected() {
         parse_quote!(
             #[call_failure(code = "x", from)]
             Plain(u8)
+        ),
+        parse_quote!(
+            #[call_failure(transparent, message = "x")]
+            MessageThrough(u8)
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", message = "a", message = "b")]
+            Twice
         ),
     ];
     for variant in rejected {
@@ -129,4 +163,119 @@ fn transparent_delegates_to_the_single_field_by_name_or_position() {
         assert_eq!(quote!(#member).to_string(), expected);
         assert_eq!(parsed, from);
     }
+}
+
+fn status_of(variant: Variant) -> (Option<u16>, bool) {
+    match parse_variant(&variant).expect("variant parses") {
+        Outcome::Declared {
+            status,
+            explicit_status,
+            ..
+        } => (status, explicit_status),
+        Outcome::Transparent { .. } => panic!("expected a declared outcome"),
+    }
+}
+
+/// 只有 `not_executed` 映射到 503，且无需声明；其余分类只用显式写下的状态码。
+#[test]
+fn status_is_declared_except_for_resendable_variants() {
+    let cases: [(Variant, Option<u16>, bool); 4] = [
+        (
+            parse_quote!(
+                #[call_failure(code = "x", status = 422)]
+                Blocked
+            ),
+            Some(422),
+            true,
+        ),
+        (
+            parse_quote!(
+                #[call_failure(code = "x", class = indeterminate, status = 504)]
+                Lost
+            ),
+            Some(504),
+            true,
+        ),
+        (
+            parse_quote!(
+                #[call_failure(code = "x", class = not_executed)]
+                Busy
+            ),
+            Some(503),
+            false,
+        ),
+        (
+            parse_quote!(
+                #[call_failure(code = "x")]
+                Plain
+            ),
+            None,
+            false,
+        ),
+    ];
+    for (variant, status, explicit) in cases {
+        assert_eq!(status_of(variant), (status, explicit));
+    }
+}
+
+fn expand(input: DeriveInput) -> syn::Result<String> {
+    generate(&input, &quote!(::kxed)).map(|tokens| tokens.to_string())
+}
+
+#[test]
+fn status_and_message_generate_conversion_and_display_only_when_declared() {
+    let bare = expand(parse_quote! {
+        enum Bare {
+            #[call_failure(code = "x")]
+            Plain,
+        }
+    })
+    .expect("expands");
+    assert!(!bare.contains("From < Bare > for :: kxed :: AppErr"));
+    assert!(!bare.contains(":: core :: fmt :: Display for Bare"));
+    let full = expand(parse_quote! {
+        enum Full {
+            #[call_failure(code = "x", status = 404, message = "missing {0}")]
+            Missing(String),
+            #[call_failure(code = "y", class = not_executed, message = "busy")]
+            Busy,
+            #[call_failure(transparent, from)]
+            Dispatch(DispatchError),
+        }
+    })
+    .expect("expands");
+    assert!(full.contains("From < Full > for :: kxed :: AppErr"));
+    assert!(full.contains("__from_derived_failure (& __failure , 404u16)"));
+    assert!(full.contains("__from_derived_failure (& __failure , 503u16)"));
+    assert!(full.contains(":: core :: fmt :: Display for Full"));
+}
+
+/// 写了一处就要求全部变体都写，避免某个变体悄悄落到缺省值。
+#[test]
+fn a_partial_status_or_message_set_is_rejected() {
+    let partial_status = expand(parse_quote! {
+        enum PartialStatus {
+            #[call_failure(code = "x", status = 404)]
+            Missing,
+            #[call_failure(code = "y")]
+            Unlabelled,
+        }
+    });
+    let partial_message = expand(parse_quote! {
+        enum PartialMessage {
+            #[call_failure(code = "x", message = "missing")]
+            Missing,
+            #[call_failure(code = "y")]
+            Unlabelled,
+        }
+    });
+    assert!(partial_status.is_err() && partial_message.is_err());
+}
+
+#[test]
+fn positional_fields_are_rewritten_to_their_bindings() {
+    assert_eq!(
+        positional_to_bound("{0} of {1:?} {{0}} {name}"),
+        "{_0} of {_1:?} {{0}} {name}"
+    );
 }

@@ -15,3 +15,15 @@ error: call_failure code must be non-empty [a-z0-9_]
    |
 16 |     #[call_failure(code = "Sold-Out")]
    |                           ^^^^^^^^^^
+
+error: 503 means certainly not executed; write class = not_executed or pick another status
+  --> tests/ui/fail/call_failure_attributes.rs:22:44
+   |
+22 |     #[call_failure(code = "gone", status = 503)]
+   |                                            ^^^
+
+error: another variant declares status, so every settled or indeterminate variant needs status = .. to convert into AppErr
+  --> tests/ui/fail/call_failure_attributes.rs:31:5
+   |
+31 |     Blocked,
+   |     ^^^^^^^

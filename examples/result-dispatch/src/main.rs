@@ -17,16 +17,15 @@ pub(crate) const QUOTE_RETRY: CallRetry = CallRetry::new(3)
     .idempotent(true);
 
 #[kxed::tokio::main]
-async fn main() -> Result<(), String> {
+async fn main() -> kxed::Result<()> {
     App::exit_on_config_error(app(ConfigLoader::new()))?
         .run()
         .await
-        .map_err(text)
 }
 
-pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
-    let repository = loader.load().map_err(text)?;
-    let runtime = RuntimeConfig::from_repository(repository).map_err(text)?;
+pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
+    let repository = loader.load()?;
+    let runtime = RuntimeConfig::from_repository(repository)?;
     Ok(App::new().runtime_config(runtime).routes(|router| {
         router.route("/quotes/{sku}/{quantity}", get(get_quote));
     }))
@@ -55,8 +54,4 @@ async fn get_quote(
         gateway_pid: std::process::id(),
         attempts: quoted.attempts,
     }))
-}
-
-fn text(error: impl std::fmt::Display) -> String {
-    error.to_string()
 }

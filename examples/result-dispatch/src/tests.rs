@@ -53,10 +53,46 @@ fn business_errors_are_settled_and_framework_errors_keep_their_class() {
         ),
     ];
     for (dispatch, status, class) in cases {
-        let error = QuoteError::from(dispatch);
+        let error = AppErr::from(QuoteError::from(dispatch));
         assert_eq!(
             (error.code(), error.status(), error.class()),
-            (dispatch.code(), status, class)
+            (Some(dispatch.code()), status, class)
+        );
+    }
+}
+
+#[test]
+fn business_errors_convert_with_their_declared_status_and_keep_the_class() {
+    let cases = [
+        (
+            QuoteError::UnknownSku("durian".into()),
+            StatusCode::NOT_FOUND,
+            "sku durian is not in the catalog",
+        ),
+        (
+            QuoteError::InvalidQuantity { max: 1000 },
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "quantity must be between 1 and 1000",
+        ),
+    ];
+    for (error, status, message) in cases {
+        let code = error.code();
+        let converted = AppErr::from(error);
+        assert_eq!(
+            (
+                converted.status(),
+                converted.code(),
+                converted.to_string(),
+                converted.class(),
+                converted.may_have_executed(),
+            ),
+            (
+                status,
+                Some(code),
+                message.to_owned(),
+                FailureClass::Settled,
+                true
+            )
         );
     }
 }

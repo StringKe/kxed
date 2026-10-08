@@ -1,7 +1,7 @@
 use super::{Class, Outcome, ATTR};
 use crate::support::set_once;
 use proc_macro2::Span;
-use syn::{Ident, LitStr, Member, Variant};
+use syn::{Ident, LitInt, LitStr, Member, Variant};
 
 pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
     let mut attrs = variant
@@ -23,6 +23,8 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
     let mut code: Option<LitStr> = None;
     let mut class: Option<Class> = None;
     let mut executed: Option<(bool, Span)> = None;
+    let mut status: Option<(u16, Span)> = None;
+    let mut message: Option<LitStr> = None;
     let mut transparent = None;
     let mut from = None;
     attr.parse_nested_meta(|meta| {
@@ -30,6 +32,13 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
             let value: LitStr = meta.value()?.parse()?;
             check_code(&value)?;
             set_once(ATTR, &mut code, value, &meta)
+        } else if meta.path.is_ident("status") {
+            let value: LitInt = meta.value()?.parse()?;
+            let parsed = parse_status(&value)?;
+            set_once(ATTR, &mut status, (parsed, value.span()), &meta)
+        } else if meta.path.is_ident("message") {
+            let value: LitStr = meta.value()?.parse()?;
+            set_once(ATTR, &mut message, value, &meta)
         } else if meta.path.is_ident("class") {
             let value: Ident = meta.value()?.parse()?;
             let parsed = parse_class(&value)?;
@@ -43,15 +52,16 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
             set_once(ATTR, &mut from, meta.path.clone(), &meta)
         } else {
             Err(meta.error(
-                "unsupported #[call_failure] argument; expected code, class, executed, transparent or from",
+                "unsupported #[call_failure] argument; expected code, class, executed, status, message, transparent or from",
             ))
         }
     })?;
     if let Some(path) = transparent {
-        if code.is_some() || class.is_some() || executed.is_some() {
+        let declared = code.is_some() || class.is_some() || executed.is_some();
+        if declared || status.is_some() || message.is_some() {
             return Err(syn::Error::new_spanned(
                 path,
-                "#[call_failure(transparent)] takes code, class and executed from the field; remove them",
+                "#[call_failure(transparent)] takes code, class, executed, status and message from the field; remove them",
             ));
         }
         return transparent_outcome(variant, from.is_some());
@@ -79,11 +89,44 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
         }
         (class, None) => class != Class::NotExecuted,
     };
+    let explicit_status = status.is_some();
+    let status = match (class, status) {
+        (Class::NotExecuted, Some((SERVICE_UNAVAILABLE, _)) | None) => Some(SERVICE_UNAVAILABLE),
+        (Class::NotExecuted, Some((_, span))) => {
+            return Err(syn::Error::new(
+                span,
+                "class = not_executed always converts to 503 so callers resend it; remove status",
+            ));
+        }
+        (_, Some((SERVICE_UNAVAILABLE, span))) => {
+            return Err(syn::Error::new(
+                span,
+                "503 means certainly not executed; write class = not_executed or pick another status",
+            ));
+        }
+        (_, status) => status.map(|(value, _)| value),
+    };
     Ok(Outcome::Declared {
         code,
         class,
         executed,
+        status,
+        explicit_status,
+        message,
     })
+}
+
+const SERVICE_UNAVAILABLE: u16 = 503;
+
+/// 范围内的数字 `StatusCode::from_u16` 都接受，展开后的转换因此不会落到兜底的 500。
+fn parse_status(value: &LitInt) -> syn::Result<u16> {
+    match value.base10_parse::<u16>() {
+        Ok(status) if (400..=599).contains(&status) => Ok(status),
+        _ => Err(syn::Error::new_spanned(
+            value,
+            "call_failure status must be a 4xx or 5xx HTTP status such as 404 or 422",
+        )),
+    }
 }
 
 fn transparent_outcome(variant: &Variant, from: bool) -> syn::Result<Outcome> {

@@ -1,6 +1,6 @@
-//! dispatch 应答与 Resident 业务错误把 `AppErr` 编进 wire，形状是
-//! `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，
-//! `failure` 是 `Option<(FailureClass, bool)>`，即转换时记下的分类与 `may_have_executed`。
+//! dispatch 应答与 Resident 业务错误把 `AppErr` 编进 wire，形状是 `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，
+//! `failure` 是 `Option<(FailureClass, bool)>`，即转换时记下的分类与 `may_have_executed`。WireShape 指纹只含类型名，
+//! 布局由 `capabilities/resident/tests/integration/wire_golden.rs` 钉住，变化须抬升 `HELLO_VERSION`。
 
 use super::{is_reserved_key, AppErr, Failure, FailureClass};
 use axum::http::StatusCode;

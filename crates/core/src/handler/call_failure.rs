@@ -16,7 +16,7 @@ pub enum FailureClass {
 
 /// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task、Resident
 /// 与官方 plugin 的错误实现；`AppErr` 用转换时记下的分类，没有时按状态码。可重试的一律 503（响应层补 `Retry-After`），
-/// 可能已执行的不得是 503。业务错误枚举用 `#[derive(CallFailure)]` 按变体声明 code 与分类。
+/// 可能已执行的不得是 503。业务错误枚举用 `#[derive(CallFailure)]` 按变体声明 code、分类与状态码。
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
     fn code(&self) -> &'static str;
@@ -64,6 +64,16 @@ pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
         .with_failure(failure)
 }
 
+impl AppErr {
+    /// `#[derive(CallFailure)]` 生成的 `From<E> for AppErr` 的展开入口：facade 根路径没有 `StatusCode`，
+    /// 宏只能传数字；数字已在展开时校验为 4xx 或 5xx，且只有 `NotExecuted` 是 503。
+    #[doc(hidden)]
+    pub fn __from_derived_failure(failure: &dyn CallFailure, status: u16) -> Self {
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        app_err_of(failure, status)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -101,5 +111,53 @@ mod tests {
             AppErr::from(Reject::Encode).status(),
             StatusCode::INTERNAL_SERVER_ERROR
         );
+    }
+
+    #[derive(Debug)]
+    struct Business(FailureClass, bool);
+
+    impl std::fmt::Display for Business {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("business outcome")
+        }
+    }
+
+    impl std::error::Error for Business {}
+
+    impl CallFailure for Business {
+        fn code(&self) -> &'static str {
+            "business_outcome"
+        }
+
+        fn class(&self) -> FailureClass {
+            self.0
+        }
+
+        fn may_have_executed(&self) -> bool {
+            self.1
+        }
+    }
+
+    #[test]
+    fn derived_conversion_keeps_the_declared_status_and_class() {
+        let cases = [
+            (Business(FailureClass::Settled, true), 422),
+            (Business(FailureClass::Settled, false), 404),
+            (Business(FailureClass::Indeterminate, true), 504),
+            (Business(FailureClass::NotExecuted, false), 503),
+        ];
+        for (failure, status) in cases {
+            let error = AppErr::__from_derived_failure(&failure, status);
+            assert_eq!(error.status().as_u16(), status);
+            assert_eq!(error.code(), Some("business_outcome"));
+            assert_eq!(error.to_string(), "business outcome");
+            assert_eq!(
+                (
+                    CallFailure::class(&error),
+                    CallFailure::may_have_executed(&error)
+                ),
+                (failure.0, failure.1)
+            );
+        }
     }
 }

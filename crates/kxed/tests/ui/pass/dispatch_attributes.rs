@@ -30,31 +30,25 @@ pub async fn through_path(_app: &kxed::AppCtx) -> std::result::Result<(), AppErr
     Ok(())
 }
 
-/// dispatch 的业务错误按变体声明结局，框架错误委托给 `DispatchError`。
+/// dispatch 的业务错误按变体声明结局、状态码与文案，框架错误委托给 `DispatchError`。
 #[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 pub enum OrderError {
-    #[call_failure(code = "order_paid")]
+    #[call_failure(code = "order_paid", status = 409, message = "order is already paid")]
     Paid,
-    #[call_failure(code = "order_locked", class = not_executed)]
+    #[call_failure(code = "order_locked", class = not_executed, message = "order is locked for {retry_secs}s")]
     Locked { retry_secs: u32 },
-    #[call_failure(code = "order_invalid", executed = false)]
+    #[call_failure(
+        code = "order_invalid",
+        executed = false,
+        status = 422,
+        message = "order is invalid: {0}"
+    )]
     Invalid(String),
+    #[call_failure(code = "order_lost", class = indeterminate, status = 504, message = "order {id} outcome is unknown")]
+    Lost { id: u64, attempt: u32 },
     #[call_failure(transparent, from)]
     Dispatch(DispatchError),
 }
-
-impl std::fmt::Display for OrderError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Paid => f.write_str("order is already paid"),
-            Self::Locked { retry_secs } => write!(f, "order is locked for {retry_secs}s"),
-            Self::Invalid(reason) => write!(f, "order is invalid: {reason}"),
-            Self::Dispatch(error) => error.fmt(f),
-        }
-    }
-}
-
-impl std::error::Error for OrderError {}
 
 #[dispatch]
 pub async fn pay(_ctx: &AppCtx, paid: bool) -> std::result::Result<u32, OrderError> {
@@ -124,6 +118,66 @@ fn derived_call_failures_follow_their_declarations() {
             (code, class, executed)
         );
     }
+}
+
+/// 生成的 `From<OrderError> for AppErr` 保留声明的状态码、code 与分类，`transparent` 变体沿用 `DispatchError` 的转换。
+#[test]
+fn derived_app_err_keeps_status_code_and_class() {
+    use kxed::{CallFailure, FailureClass};
+    let cases = [
+        (OrderError::Paid, 409, FailureClass::Settled, true),
+        (
+            OrderError::Locked { retry_secs: 3 },
+            503,
+            FailureClass::NotExecuted,
+            false,
+        ),
+        (
+            OrderError::Invalid("empty cart".into()),
+            422,
+            FailureClass::Settled,
+            false,
+        ),
+        (
+            OrderError::Lost { id: 7, attempt: 2 },
+            504,
+            FailureClass::Indeterminate,
+            true,
+        ),
+        (
+            OrderError::from(DispatchError::Timeout),
+            504,
+            FailureClass::Indeterminate,
+            true,
+        ),
+    ];
+    for (error, status, class, executed) in cases {
+        let (code, text) = (error.code(), error.to_string());
+        let converted = AppErr::from(error);
+        assert_eq!(
+            (
+                converted.status().as_u16(),
+                converted.code(),
+                converted.to_string(),
+                converted.class(),
+                converted.may_have_executed(),
+            ),
+            (status, Some(code), text, class, executed)
+        );
+    }
+    assert_eq!(
+        OrderError::Locked { retry_secs: 3 }.to_string(),
+        "order is locked for 3s"
+    );
+    assert_eq!(
+        OrderError::Invalid("empty cart".into()).to_string(),
+        "order is invalid: empty cart"
+    );
+    assert_eq!(
+        OrderError::Lost { id: 7, attempt: 2 }.to_string(),
+        "order 7 outcome is unknown"
+    );
+    assert!(std::error::Error::source(&OrderError::Paid).is_none());
 }
 
 #[test]

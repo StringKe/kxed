@@ -1,3 +1,5 @@
+mod app_err;
+mod display;
 mod parse;
 #[cfg(test)]
 mod tests;
@@ -7,7 +9,7 @@ use parse::parse_variant;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
-use syn::{Data, DeriveInput, Fields, Ident, LitStr, Member, Type};
+use syn::{Data, DeriveInput, Fields, Ident, LitStr, Member, Type, Variant};
 
 const ATTR: &str = "call_failure";
 
@@ -18,12 +20,16 @@ enum Class {
     Settled,
 }
 
-/// 变体自己声明的结局；`transparent` 把三个方法交给唯一字段的 `CallFailure`。
+/// 变体自己声明的结局；`transparent` 把 code、分类、状态码与文案都交给唯一字段。
 enum Outcome {
     Declared {
         code: LitStr,
         class: Class,
         executed: bool,
+        /// 显式写的状态码；`not_executed` 没写时也是 503。
+        status: Option<u16>,
+        explicit_status: bool,
+        message: Option<LitStr>,
     },
     Transparent {
         member: Member,
@@ -31,6 +37,8 @@ enum Outcome {
         from: bool,
     },
 }
+
+type Outcomes<'a> = [(&'a Variant, Outcome)];
 
 pub(crate) fn expand(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as DeriveInput);
@@ -72,8 +80,9 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
                 code,
                 class,
                 executed,
+                ..
             } => {
-                let pattern = wildcard(name, &variant.fields);
+                let pattern = wildcard(&quote!(Self), name, &variant.fields);
                 let class = class_tokens(*class, core);
                 codes.push(quote!(#pattern => #code));
                 classes.push(quote!(#pattern => #class));
@@ -100,14 +109,13 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
             }
         }
     }
-    let arms = |arms: &[TokenStream2]| {
-        if arms.is_empty() {
-            quote!(match *self {})
-        } else {
-            quote!(match self { #(#arms,)* })
-        }
-    };
-    let (codes, classes, executions) = (arms(&codes), arms(&classes), arms(&executions));
+    let (codes, classes, executions) = (
+        match_self(&codes),
+        match_self(&classes),
+        match_self(&executions),
+    );
+    let conversion = app_err::generate(input, &outcomes, core, &predicates)?;
+    let display = display::generate(input, &outcomes, &predicates)?;
     Ok(quote! {
         impl #impl_generics #core::CallFailure for #ident #ty_generics where #(#predicates,)* {
             fn code(&self) -> &'static str {
@@ -124,7 +132,17 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
         }
 
         #(#froms)*
+        #conversion
+        #display
     })
+}
+
+fn match_self(arms: &[TokenStream2]) -> TokenStream2 {
+    if arms.is_empty() {
+        quote!(match *self {})
+    } else {
+        quote!(match self { #(#arms,)* })
+    }
 }
 
 /// 具体类型的约束不必写：私有字段类型写进公开类型的 impl 约束会触发 `private_bounds`。
@@ -140,11 +158,12 @@ fn mentions_type_param(ty: &Type, generics: &syn::Generics) -> bool {
     !params.is_empty() && walk(quote!(#ty), &params)
 }
 
-fn wildcard(name: &Ident, fields: &Fields) -> TokenStream2 {
+/// `owner` 在 `impl From<E> for AppErr` 里必须写枚举名：那里的 `Self` 是 `AppErr`。
+fn wildcard(owner: &TokenStream2, name: &Ident, fields: &Fields) -> TokenStream2 {
     match fields {
-        Fields::Unit => quote!(Self::#name),
-        Fields::Unnamed(_) => quote!(Self::#name(..)),
-        Fields::Named(_) => quote!(Self::#name { .. }),
+        Fields::Unit => quote!(#owner::#name),
+        Fields::Unnamed(_) => quote!(#owner::#name(..)),
+        Fields::Named(_) => quote!(#owner::#name { .. }),
     }
 }
 

@@ -19,7 +19,7 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 `kxed::prelude` 里的 `#[derive(Serialize, Deserialize)]` 也由本包实现，应用不必写 `#[serde(crate = "kxed::serde")]`，其余 `#[serde(..)]` 属性照常生效。`Serialize` 支持泛型与带生命周期的类型；`Deserialize` 不支持泛型类型，编译期报错，这类类型改用 `kxed::serde::Deserialize` 加 `#[serde(crate = "kxed::serde")]`。实现方式见 [`docs/DESIGN.md`](../../docs/DESIGN.md) 的 facade 一节。
 
-`#[derive(CallFailure)]`（`kxed::CallFailure`）为错误枚举生成 `CallFailure`：每个变体写 `#[call_failure(code = "..")]`，可加 `class = not_executed | indeterminate | settled`（缺省 `settled`）与只对 `settled` 有效的 `executed = false`；`may_have_executed()` 缺省按分类推导，`settled` 为真。`#[call_failure(transparent)]` 把三个方法委托给唯一字段，加 `from` 再生成 `From<字段类型>`。展开先找直接依赖的 `kxed-core`，找不到再用 facade。属性表见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
+`#[derive(CallFailure)]`（`kxed::CallFailure`）为错误枚举生成 `CallFailure`：每个变体写 `#[call_failure(code = "..")]`，可加 `class = not_executed | indeterminate | settled`（缺省 `settled`）与只对 `settled` 有效的 `executed = false`；`may_have_executed()` 缺省按分类推导，`settled` 为真。`status = 404` 声明转成 `AppErr` 时的 4xx 或 5xx 状态码：任一变体写了它，derive 就生成 `From<E> for AppErr`（经 `app_err_of`，保留 code、`class()` 与 `may_have_executed()`），这时每个 `settled` 与 `indeterminate` 变体都要写；`not_executed` 固定为 503 不用写，其余分类写 503 编译失败。`message = "sku {0} is not in the catalog"` 声明文案：任一变体写了它，derive 就生成 `Display` 与 `std::error::Error`，这时每个非 `transparent` 变体都要写，`{name}` 取命名字段，`{0}` 取元组字段；都不写时 `Display`、`Error` 与到 `AppErr` 的转换由应用实现。`#[call_failure(transparent)]` 把 code、分类、文案、`source()` 与到 `AppErr` 的转换都委托给唯一字段，加 `from` 再生成 `From<字段类型>`。展开先找直接依赖的 `kxed-core`，找不到再用 facade。属性表见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
 
 ## 参数
 
@@ -47,9 +47,9 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 最简写法是 `#[task] struct SendEmail { .. }`。省略参数与显式写出缺省值的形状指纹相同；`aliases`、`dead_letter`、`priority`、`queue` 不进入形状指纹。
 
-`#[resident]` 的 `error` 省略时是 `AppErr`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入未登记的消息时报 E0277 `` `T` does not handle `M` ``。
+`#[resident]` 的 `error` 省略时是 `AppErr`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入未登记的消息时报 E0277 `` `T` does not handle `M` ``，补 `#[kxed::handles] impl Handles<M> for T`；同一条报错里 rustc 自带的 `help: remove the .await` 不能照做，去掉 `.await` 能编译但调用不会发出。
 
-`#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递，durable 订阅据此重试。签名不符时报 ``#[on(Event)] handler takes an optional `&AppCtx` and the event``。
+`#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递。`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`，没有实现时编译失败，E0277 指向返回类型；`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx 按退避重试。签名不符时报 ``#[on(Event)] handler takes an optional `&AppCtx` and the event``。
 
 未知参数、重复参数和非法取值都在编译期报错，报错同时给出改法，例如 map 模式缺少 `child` 时提示 `child = MyChild`。
 
