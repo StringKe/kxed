@@ -100,7 +100,7 @@ pub(crate) async fn charge_status(
     ctx: AppCtx,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppErr> {
-    let id = parse_task_id(&id)?;
+    let id = id.parse::<TaskId>()?;
     let handle = ctx
         .require_state::<TaskService>()?
         .lookup::<ChargeCard>(id)
@@ -126,13 +126,4 @@ pub(crate) async fn set_gateway(
         .online
         .store(online, Ordering::Release);
     Ok(StatusCode::NO_CONTENT)
-}
-
-pub(crate) fn parse_task_id(text: &str) -> Result<TaskId, AppErr> {
-    text.parse().map_err(|_| {
-        AppErr::new(
-            StatusCode::BAD_REQUEST,
-            "task id must be 32 hexadecimal characters",
-        )
-    })
 }

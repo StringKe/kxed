@@ -1,4 +1,5 @@
 pub mod entity;
+mod migration;
 mod touch;
 
 use crate::logged;
@@ -7,18 +8,14 @@ use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginR
 use kxed::prelude::*;
 use kxed::IdempotencyKey;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
-use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbErr,
-    TransactionTrait,
-};
-use kxed_plugin_seaorm::{DbError, SeaOrmPlugin, SqlDialect};
+use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
+use kxed_plugin_seaorm::{DbError, SeaOrmPlugin};
+pub use migration::migrate;
 use touch::TouchNote;
 
-/// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
-const SCHEMA_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)";
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
-/// 建表放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
+/// 迁移放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
 pub(crate) struct NotesPlugin;
 
 impl Plugin for NotesPlugin {
@@ -28,24 +25,11 @@ impl Plugin for NotesPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        ensure_table(&db).await.map_err(|error| {
-            tracing::error!(error = %error, "notes table creation failed");
-            PluginError::message("notes table creation failed")
+        migrate(&db).await.map_err(|error| {
+            tracing::error!(error = %error, "notes migration failed");
+            PluginError::message("notes migration failed")
         })
     }
-}
-
-/// PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，多副本同时首启时
-/// 后到者会撞上 catalog 唯一约束，因此先在事务里取 advisory lock 串行化。
-pub async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let dialect = kxed_plugin_seaorm::dialect(db).await?;
-    if dialect != SqlDialect::Postgres {
-        return db.execute(&entity::create_table(dialect)).await.map(drop);
-    }
-    let transaction = db.begin().await?;
-    transaction.execute_unprepared(SCHEMA_LOCK).await?;
-    transaction.execute(&entity::create_table(dialect)).await?;
-    transaction.commit().await
 }
 
 #[derive(Deserialize)]
@@ -119,17 +103,13 @@ pub(crate) async fn touch_note(
     visible(&db, id).await?;
     let mut options = TaskOptions::default();
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
-        let key = value
-            .to_str()
-            .ok()
-            .and_then(|value| IdempotencyKey::new(value).ok())
-            .ok_or_else(|| {
-                AppErr::new(
-                    StatusCode::BAD_REQUEST,
-                    "idempotency-key must be 1..=256 bytes of visible ASCII",
-                )
-            })?;
-        options = options.with_idempotency_key(key);
+        let value = value.to_str().map_err(|_| {
+            AppErr::new(
+                StatusCode::BAD_REQUEST,
+                "idempotency-key must be visible ASCII",
+            )
+        })?;
+        options = options.with_idempotency_key(IdempotencyKey::new(value)?);
     }
     let handle = ctx.submit(TouchNote { id }, options).await?;
     let outcome = handle.result().await?;

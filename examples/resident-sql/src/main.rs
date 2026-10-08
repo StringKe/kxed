@@ -2,12 +2,12 @@
 //! 单进程默认用 SQLite 文件；多进程把 `KXED__DATABASE__URL` 指向所有进程共享的 PostgreSQL。
 
 mod counter;
+mod schema;
 mod store;
 #[cfg(test)]
 mod tests;
 
 use counter::{Counter, Get, Increment};
-use kxed::axum::http::StatusCode;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
 
@@ -30,6 +30,7 @@ pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
     Ok(App::new()
         .runtime_config(runtime)
         .plugin(SeaOrmPlugin::new())
+        .plugin(schema::SchemaPlugin)
         .routes(|router| {
             router.route("/counters/{id}", post(increment).get(read));
         }))
@@ -37,25 +38,14 @@ pub(crate) fn app(loader: ConfigLoader) -> Result<App, String> {
 
 async fn increment(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
-    let value = counter.call(Increment).await.map_err(call_failed)?;
+    let value = counter.call(Increment).await?;
     Ok(format!("{value}\n"))
 }
 
 async fn read(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
-    let value = counter.call(Get).await.map_err(call_failed)?;
+    let value = counter.call(Get).await?;
     Ok(format!("{value}\n"))
-}
-
-fn call_failed(error: ResidentCallError<AppErr>) -> AppErr {
-    match error {
-        // 激活失败时 handler 没有运行、没有写入，退避重试即由新激活从库里重读；框架透传
-        // activate 的错误（让出时 409、库错误按 DbError 分类），这里统一改成可重试的 503。
-        ResidentCallError::Activate(_) => {
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-        }
-        other => other.into(),
-    }
 }
 
 fn text(error: impl std::fmt::Display) -> String {

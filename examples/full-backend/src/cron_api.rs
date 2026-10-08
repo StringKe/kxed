@@ -2,7 +2,6 @@
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
 use crate::access::Operator;
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{CronCancelOutcome, CronScheduleId, TaskService};
 use std::str::FromStr;
@@ -43,8 +42,7 @@ pub(super) async fn create_tick_schedule(
     _operator: Operator,
     ctx: AppCtx,
 ) -> Result<Json<ScheduleIdResponse>, AppErr> {
-    let schedule = CronSchedule::parse(TICK_EXPRESSION)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+    let schedule = CronSchedule::parse(TICK_EXPRESSION)?;
     let handle = ctx
         .schedule_cron(CronTick, schedule, TaskOptions::default())
         .await?;
@@ -64,10 +62,9 @@ pub(super) async fn cancel_schedule(
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let Ok(id) = CronScheduleId::from_str(&id) else {
-        return Err(AppErr::new(StatusCode::BAD_REQUEST, "invalid schedule id"));
-    };
-    let handle = service.lookup_schedule::<CronTick>(id).await?;
+    let handle = service
+        .lookup_schedule::<CronTick>(CronScheduleId::from_str(&id)?)
+        .await?;
     let outcome = handle.cancel().await?;
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),

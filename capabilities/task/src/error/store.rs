@@ -1,9 +1,8 @@
-//! 直接经存储句柄调用时拿到的 `TaskStoreError` 与选项校验错误，按与提交错误相同的口径分类与响应。
+//! 直接经存储句柄调用时拿到的 `TaskStoreError`，按与提交错误相同的口径分类与响应；选项校验错误的分类在 `input`。
 
-use super::class::{classify, storage_code, INTERNAL};
+use super::class::{classify, storage_code};
 use super::http::storage;
 use crate::storage::TaskStoreError;
-use crate::TaskOptionsError;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 
 impl CallFailure for TaskStoreError {
@@ -22,21 +21,12 @@ impl From<TaskStoreError> for AppErr {
     }
 }
 
-/// 选项在构造时就确定不成立，重发得到同样的结果。
-impl CallFailure for TaskOptionsError {
-    fn code(&self) -> &'static str {
-        INTERNAL
-    }
-
-    fn class(&self) -> FailureClass {
-        FailureClass::Settled
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::class::INTERNAL;
     use super::*;
     use crate::TaskId;
+    use crate::TaskOptionsError;
     use kxed_core::StatusCode;
 
     #[test]

@@ -59,11 +59,26 @@ fn submission_errors_map_to_their_http_class() {
         );
     }
     let options = check(
-        TaskOptionsError::EmptyIdempotencyKey,
+        TaskOptionsError::InvalidRetryAttempts,
         internal,
         "task_internal",
     );
     assert_eq!(options.to_string(), "internal error");
+    check(
+        E::InvalidOptions(TaskOptionsError::IdempotencyKeyTooLong),
+        StatusCode::BAD_REQUEST,
+        "task_invalid_idempotency_key",
+    );
+    check(
+        CronScheduleError::InvalidOptions(TaskOptionsError::CronPriority),
+        internal,
+        "task_internal",
+    );
+    check(
+        CronScheduleError::InvalidOptions(TaskOptionsError::EmptyAffinityKey),
+        StatusCode::BAD_REQUEST,
+        "task_invalid_affinity_key",
+    );
 }
 
 #[test]
@@ -185,6 +200,7 @@ fn every_task_error_maps_by_its_call_failure_class() {
         S::TooLarge,
         S::InvalidTrigger(TriggerError::ZeroDelay),
         S::InvalidOptions(TaskOptionsError::InvalidResultLimit),
+        S::InvalidOptions(TaskOptionsError::DeadlineNotFuture),
         S::IdempotencyConflict,
         S::AdmissionTimeout,
         S::ResultsFull,
@@ -233,6 +249,7 @@ fn every_task_error_maps_by_its_call_failure_class() {
         CronScheduleError::NoExecutor,
         CronScheduleError::TooLarge,
         CronScheduleError::InvalidSchedule(TriggerError::CronNoFuture),
+        CronScheduleError::InvalidOptions(TaskOptionsError::EmptyIdempotencyKey),
         CronScheduleError::AdmissionTimeout,
         CronScheduleError::Serialization,
         CronScheduleError::NoScheduler,

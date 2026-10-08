@@ -145,10 +145,7 @@ pub(super) async fn cancel_task(
 
 async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let Ok(id) = TaskId::from_str(id) else {
-        return Err(AppErr::new(StatusCode::BAD_REQUEST, "invalid task id"));
-    };
-    Ok(service.lookup::<SleepTask>(id).await?)
+    Ok(service.lookup::<SleepTask>(TaskId::from_str(id)?).await?)
 }
 
 const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {

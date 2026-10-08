@@ -169,7 +169,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | 错误 | 含义 | 重试 | 转成 `AppErr` |
 |---|---|---|---|
 | `Business(E)` | `handle` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_business` |
-| `Activate(E)` | `activate` 返回 `Err` | 由业务决定 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_activate` |
+| `Activate(E)` | `activate` 返回 `Err`，`handle` 没有运行 | 由业务错误的分类决定：`CallFailure::class()` 取 `E` 自己的分类，业务 503 时 `CallRetry` 重发，由新激活从存储重建 | 按 `E: Into<AppErr>` 透传；`CallFailure::code()` 为 `resident_activate` |
 | `Unavailable` | owner 不可达、视图 degraded、接管门控进行中或租约过期 | 是，框架自动重试 | 503 `resident_unavailable` |
 | `Busy` | 实例数、mailbox 深度或 id 字节预算已满，或同一实体的远端在途 call 已达上限（第 3 节）；远端 owner 的同一组预算耗尽时按原样透传，不折成 `Unavailable`；发往远端 owner 的传输层背压同样报 `Busy` | 是，框架自动重试 | 503 `resident_busy` |
 | `Superseded` | 业务调用 `ctx.supersede()` 停用本次激活时，排在 mailbox 里的调用从未进入 handler，统一收到此错误；触发 `supersede()` 的那次调用照常返回 handler 的结果 | 是，框架不自动重试，业务重新调用时由新激活从存储重建状态 | 503 `resident_superseded` |
@@ -189,6 +189,9 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `NotExecuted`（`is_retryable()` 为真） | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
 | `Indeterminate`（`may_have_executed()` 为真） | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
 | `Settled` | `Business`（`may_have_executed()` 为真）与其余确定性错误 | 结局已确定，重发得到同样结果 |
+| 取业务错误的分类 | `Activate(E)` | `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：`class()` 与 `may_have_executed()` 取 `E` 的 `CallFailure` 实现，与它透传成 `AppErr` 的状态码一致（503 为 `NotExecuted`，502、504 为 `Indeterminate`，其余为 `Settled`） |
+
+`ResidentCallError<E>` 在 `E: CallFailure` 时实现 `CallFailure`；缺省的 `AppErr` 满足，自定义错误类型要 `CallRetry` 或 `class()` 时为它实现 `CallFailure`。同名的 inherent `is_retryable()` 与 `may_have_executed()` 只描述框架结局，对 `Activate` 都为假，按业务分类判断时调用 `CallFailure::class()`。`activate` 被重发前已做过的 fencing 写不需要回滚：新激活用更大的 fence 认领同一行（第 3 节）。
 
 `kxed::CallRetry` 按这个分类重发：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，用法见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)。
 

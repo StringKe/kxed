@@ -1,10 +1,9 @@
 //! 死信运维路由。重放与清理会改写 Task 记录，三条路由都要求 `Authorization: Bearer <token>`。
 
-use super::jobs::parse_task_id;
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::{DeadLetterCursor, DeadLetterQuery, TaskService};
+use kxed::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
 use std::time::UNIX_EPOCH;
 
 /// 与 `TaskService::dead_letters` 和 `purge_dead` 的单页上限一致。
@@ -55,7 +54,7 @@ async fn list_dead(
     let after = match (params.after_ms, params.after_id) {
         (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
             dead_unix_millis,
-            id: parse_task_id(&id)?,
+            id: id.parse::<TaskId>()?,
         }),
         (None, None) => None,
         _ => return Err(bad_request("after_ms and after_id go together")),
@@ -97,7 +96,7 @@ async fn requeue_dead(
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    let id = parse_task_id(&id)?;
+    let id = id.parse::<TaskId>()?;
     let requeued = ctx.require_state::<TaskService>()?.requeue_dead(id).await?;
     Ok(Json(json!({ "task_id": requeued.to_string() })))
 }
@@ -119,7 +118,7 @@ async fn purge_dead(
     let ids = request
         .ids
         .iter()
-        .map(|id| parse_task_id(id))
+        .map(|id| id.parse::<TaskId>().map_err(AppErr::from))
         .collect::<Result<Vec<_>, _>>()?;
     let purged = ctx.require_state::<TaskService>()?.purge_dead(ids).await?;
     Ok(Json(json!({ "purged": purged })))

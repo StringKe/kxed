@@ -13,7 +13,7 @@ pub enum ResidentCallError<E> {
     /// 业务 `Resident::handle` 返回的 `Err`。
     #[error("resident handler returned an error: {0}")]
     Business(E),
-    /// 业务 `Resident::activate` 返回的 `Err`。
+    /// 业务 `Resident::activate` 返回的 `Err`，`handle` 没有运行；`CallFailure::class` 取业务错误的分类。
     #[error("resident activation returned an error: {0}")]
     Activate(E),
     /// 暂时没有可用的托管进程，或归属正在切换。重试可能成功。
@@ -57,9 +57,9 @@ pub enum ResidentCallError<E> {
 }
 
 impl<E> ResidentCallError<E> {
-    /// 确定未进入 handler，且原样重发可能成功；与映射为 503 的集合一致。
-    /// framework 自动重试只有 `Unavailable` 与 `Busy`：`Superseded` 要业务决定是否重读状态，
-    /// `Closed` 要换实例，`NotRegistered` 要等 owner 升级，原地连发都没有意义。
+    /// 框架结局里确定未进入 handler、原样重发可能成功的集合，与映射为 503 的框架结局一致；`Activate`
+    /// 不看业务错误，恒为 false，它的分类用 `CallFailure::class`。framework 自动重试只有 `Unavailable`
+    /// 与 `Busy`：`Superseded` 要业务决定是否重读状态，`Closed` 要换实例，`NotRegistered` 要等 owner 升级。
     pub fn is_retryable(&self) -> bool {
         matches!(
             self,

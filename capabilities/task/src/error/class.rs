@@ -1,11 +1,10 @@
+use super::input::options_code;
 use super::{
     MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
     TaskSubmitError,
 };
 use crate::storage::TaskStoreError;
-use crate::{
-    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId, TaskKeyError,
-};
+use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId};
 use kxed_core::{CallFailure, FailureClass};
 
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
@@ -66,10 +65,8 @@ impl CallFailure for TaskSubmitError {
             Self::IdempotencyConflict => "task_idempotency_conflict",
             Self::CancelledBeforeAdmission => "task_cancelled",
             Self::Storage(error) => storage_code(error),
-            Self::InvalidOptions(_)
-            | Self::ForbiddenOrigin
-            | Self::TransactionUnsupported
-            | Self::Serialization => INTERNAL,
+            Self::InvalidOptions(error) => options_code(error),
+            Self::ForbiddenOrigin | Self::TransactionUnsupported | Self::Serialization => INTERNAL,
         }
     }
 
@@ -103,18 +100,6 @@ impl CallFailure for MapEmitError {
             Self::Closed => FailureClass::Indeterminate,
             _ => FailureClass::Settled,
         }
-    }
-}
-
-impl CallFailure for TaskKeyError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::Empty | Self::TooLong { .. } => "task_invalid_key",
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        FailureClass::Settled
     }
 }
 
@@ -256,7 +241,8 @@ impl CallFailure for CronScheduleError {
             Self::AdmissionTimeout => "task_admission_timeout",
             Self::TooLarge => "task_too_large",
             Self::InvalidSchedule(_) => "task_invalid_trigger",
-            Self::InvalidOptions(_) | Self::ForbiddenOrigin | Self::Serialization => INTERNAL,
+            Self::InvalidOptions(error) => options_code(error),
+            Self::ForbiddenOrigin | Self::Serialization => INTERNAL,
         }
     }
 

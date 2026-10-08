@@ -4,10 +4,7 @@ use super::{
     TaskSubmitError,
 };
 use crate::storage::TaskStoreError;
-use crate::{
-    CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskKeyError,
-    TaskOptionsError,
-};
+use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
 use kxed_core::{call_failure_status, AppErr, CallFailure, StatusCode};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,7 +14,11 @@ const LOG_WINDOW: Duration = Duration::from_secs(10);
 static LOGGED: Mutex<Option<(Instant, u64)>> = Mutex::new(None);
 
 /// 状态按 `CallFailure` 分类推导：可重试的 503，其余用 `permanent`。
-fn respond(error: &dyn CallFailure, permanent: StatusCode, message: impl Into<String>) -> AppErr {
+pub(super) fn respond(
+    error: &dyn CallFailure,
+    permanent: StatusCode,
+    message: impl Into<String>,
+) -> AppErr {
     if error.code() == INTERNAL {
         return internal(error);
     }
@@ -73,20 +74,16 @@ impl From<TaskSubmitError> for AppErr {
         let permanent = match &error {
             TaskSubmitError::Storage(store) => return storage(&error, store),
             TaskSubmitError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            TaskSubmitError::InvalidTrigger(_) => StatusCode::BAD_REQUEST,
+            // 配置违规的 options code 是 `task_internal`，`respond` 改走 500。
+            TaskSubmitError::InvalidTrigger(_) | TaskSubmitError::InvalidOptions(_) => {
+                StatusCode::BAD_REQUEST
+            }
             TaskSubmitError::IdempotencyConflict | TaskSubmitError::CancelledBeforeAdmission => {
                 StatusCode::CONFLICT
             }
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())
-    }
-}
-
-/// 与提交时被拒的 `TaskSubmitError::InvalidOptions` 同一结局：500 `task_internal`，原文只进日志。
-impl From<TaskOptionsError> for AppErr {
-    fn from(error: TaskOptionsError) -> Self {
-        TaskSubmitError::InvalidOptions(error).into()
     }
 }
 
@@ -101,12 +98,6 @@ impl From<MapEmitError> for AppErr {
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())
-    }
-}
-
-impl From<TaskKeyError> for AppErr {
-    fn from(error: TaskKeyError) -> Self {
-        respond(&error, StatusCode::BAD_REQUEST, error.to_string())
     }
 }
 
@@ -175,7 +166,9 @@ impl From<CronScheduleError> for AppErr {
         let permanent = match &error {
             CronScheduleError::Storage(store) => return storage(&error, store),
             CronScheduleError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            CronScheduleError::InvalidSchedule(_) => StatusCode::BAD_REQUEST,
+            CronScheduleError::InvalidSchedule(_) | CronScheduleError::InvalidOptions(_) => {
+                StatusCode::BAD_REQUEST
+            }
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())

@@ -1,10 +1,10 @@
 use super::{ResidentCallError, ResidentError};
 use crate::ResidentIdError;
 use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
-use std::convert::Infallible;
-use std::fmt::{Debug, Display};
 
-impl<E: Debug + Display> CallFailure for ResidentCallError<E> {
+/// `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：分类取业务错误自己的 `CallFailure`，
+/// 与经 `?` 透传成 `AppErr` 的状态码同一结论（业务 503 即 `NotExecuted`，`CallRetry` 会重发）。
+impl<E: CallFailure> CallFailure for ResidentCallError<E> {
     fn code(&self) -> &'static str {
         match self {
             Self::Business(_) => "resident_business",
@@ -25,19 +25,20 @@ impl<E: Debug + Display> CallFailure for ResidentCallError<E> {
 
     /// 业务错误已执行且结局已定，是 `Settled`；`may_have_executed` 仍为 true。
     fn class(&self) -> FailureClass {
-        if ResidentCallError::is_retryable(self) {
-            FailureClass::NotExecuted
-        } else if matches!(self, Self::Business(_)) {
-            FailureClass::Settled
-        } else if ResidentCallError::may_have_executed(self) {
-            FailureClass::Indeterminate
-        } else {
-            FailureClass::Settled
+        match self {
+            Self::Business(_) => FailureClass::Settled,
+            Self::Activate(error) => error.class(),
+            _ if ResidentCallError::is_retryable(self) => FailureClass::NotExecuted,
+            _ if ResidentCallError::may_have_executed(self) => FailureClass::Indeterminate,
+            _ => FailureClass::Settled,
         }
     }
 
     fn may_have_executed(&self) -> bool {
-        ResidentCallError::may_have_executed(self)
+        match self {
+            Self::Activate(error) => error.may_have_executed(),
+            _ => ResidentCallError::may_have_executed(self),
+        }
     }
 }
 
@@ -81,8 +82,8 @@ impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
     }
 }
 
-/// 剥出框架结局，使其 `Display` 不再要求业务错误类型实现 `Display`。
-fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<Infallible>, E> {
+/// 剥出框架结局，换成 `AppErr` 参数后分类与 `Display` 不再依赖业务错误类型。
+fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<AppErr>, E> {
     Ok(match error {
         ResidentCallError::Business(error) | ResidentCallError::Activate(error) => {
             return Err(error)
@@ -141,6 +142,59 @@ mod tests {
         let app = AppErr::from(error);
         assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(app.code(), Some("resident_not_registered"));
+    }
+
+    #[test]
+    fn an_activation_failure_takes_the_class_of_the_business_error() {
+        let cases = [
+            (StatusCode::SERVICE_UNAVAILABLE, FailureClass::NotExecuted),
+            (StatusCode::GATEWAY_TIMEOUT, FailureClass::Indeterminate),
+            (StatusCode::NOT_FOUND, FailureClass::Settled),
+        ];
+        for (status, class) in cases {
+            let error = ResidentCallError::Activate(AppErr::new(status, "activate failed"));
+            assert_eq!(error.class(), class, "{status}");
+            assert_eq!(CallFailure::code(&error), "resident_activate");
+            assert_eq!(
+                CallFailure::may_have_executed(&error),
+                class == FailureClass::Indeterminate
+            );
+            assert_eq!(AppErr::from(error).status(), status);
+        }
+        let business =
+            ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+        assert_eq!(business.class(), FailureClass::Settled);
+        assert!(CallFailure::may_have_executed(&business));
+    }
+
+    #[tokio::test]
+    async fn call_retry_resends_an_activation_that_did_not_reach_the_handler() {
+        let attempts = std::cell::Cell::new(0);
+        let retried = kxed_core::CallRetry::new(3)
+            .run(|| {
+                attempts.set(attempts.get() + 1);
+                let result = match attempts.get() {
+                    1 => Err(ResidentCallError::Activate(AppErr::new(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "database unavailable",
+                    ))),
+                    _ => Ok(7),
+                };
+                std::future::ready(result)
+            })
+            .await
+            .expect("the second activation succeeds");
+        assert_eq!((retried.value, retried.attempts), (7, 2));
+        let settled = kxed_core::CallRetry::new(3)
+            .run(|| {
+                std::future::ready(Err::<(), _>(ResidentCallError::Activate(AppErr::new(
+                    StatusCode::NOT_FOUND,
+                    "no such room",
+                ))))
+            })
+            .await
+            .expect_err("a settled activation failure is not resent");
+        assert_eq!(settled.attempts, 1);
     }
 
     #[test]

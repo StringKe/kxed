@@ -18,9 +18,7 @@ pub(super) fn with_client_key(
             "idempotency-key must be visible ASCII",
         )
     })?;
-    let key = IdempotencyKey::new(value)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    Ok(options.with_idempotency_key(key))
+    Ok(options.with_idempotency_key(IdempotencyKey::new(value)?))
 }
 
 #[cfg(test)]
@@ -39,5 +37,6 @@ mod tests {
         headers.insert(IDEMPOTENCY_KEY, "x".repeat(300).parse().unwrap());
         let error = with_client_key(options, &headers).unwrap_err();
         assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(error.code(), Some("task_invalid_idempotency_key"));
     }
 }
