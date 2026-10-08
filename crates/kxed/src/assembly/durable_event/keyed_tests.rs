@@ -37,7 +37,7 @@ fn delivered(n: u64) -> Vec<Option<String>> {
         .collect()
 }
 
-fn runtime(db: &Path) -> RuntimeConfig {
+pub(super) fn runtime(db: &Path) -> RuntimeConfig {
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let mut loader = ConfigLoader::testing();
     for (path, value) in [

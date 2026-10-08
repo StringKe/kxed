@@ -7,6 +7,8 @@ mod key;
 mod keyed_tests;
 #[cfg(test)]
 mod outcome_tests;
+#[cfg(test)]
+mod resend_tests;
 mod task;
 #[cfg(test)]
 mod tests;
