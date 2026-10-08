@@ -62,6 +62,8 @@ async fn accept_loop(
     limit: HttpConnectionLimit,
     options: Arc<ServeOptions>,
 ) -> std::io::Result<()> {
+    // 未经 with_state 的 handler 在每个请求里重新转换成 Route，并重放全部 layer 闭包。
+    let router = router.with_state(());
     let probe_router = probe_only(router.clone(), limit.busy_counter());
     loop {
         let accepted = tokio::select! {
