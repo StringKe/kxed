@@ -298,6 +298,8 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 
 数据条件由 service 表达。`records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
 
+表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。用 `ObjectStoreUploads` 存附件的 Resource 要在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
+
 租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
 
 `MountReason::Initial` 只标识一次页面首次挂载，不能保证业务副作用全局唯一。需要跨页面、重试或进程重建保持唯一的操作，由 service 使用持久幂等键约束。页面重挂不授予新的记录权限。

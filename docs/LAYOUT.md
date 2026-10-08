@@ -369,17 +369,17 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/auth` | `auth`、`auth-session`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
-| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与 `AppCtxObjectStore` |
+| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL 与分段读写 |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
 | `plugins/templates` | `templates`、`templates-autoreload` | `kxed::plugins::templates` | MiniJinja 服务端模板 |
-| `plugins/livecell/plugin` | `livecell`、`livecell-object-store` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、语言协商、`mesh` 跨进程 SPI 与重挂；可选 `ObjectStoreUploads` |
+| `plugins/livecell/plugin` | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、语言协商、`mesh` 跨进程 SPI 与重挂；`fly` feature 提供 `FlyAccountPlugin` 账户路由；可选 `ObjectStoreUploads` |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析与编译期资产表（`src/asset/compiled.rs`）、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
-`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，也不保留其应用层实现。
+`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 

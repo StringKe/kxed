@@ -549,7 +549,7 @@ Back to Articles
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
@@ -592,6 +592,8 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 | `session-sqlite` | `SqlSessionStore`，cookie session 存进同一个库 |
 | `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架 |
 | `security` | `SecurityPlugin`：CSRF、WebSocket Origin、安全响应头、按来源限流，以及登录来源采信哪个地址 |
+
+本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
 
 `auth.default_policy` 默认是 `required`，登录与二次验证入口要写进 `auth.anonymous_paths`，否则未登录的用户连登录页都打不开。
 
@@ -675,7 +677,7 @@ fn error(message: impl Into<String>) -> ConfigError {
 
 账户表由 `SeaOrmAccountService::migrate` 建出，文章这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-kxed 的教程与示例只用这一种写法管理业务表：`Migrator` 列出迁移，连同 `SeaOrmAccountService::migrate` 放在同一个事务里执行，事务先取得全局唯一的迁移锁。[上手教程第 10 节](GUIDE.md#10-search全文检索) 在 Plugin 的 `start` 里用 `SeaOrmPlugin` 的连接池执行，本节在 `main` 里、`App` 之前用自建连接池执行，迁移清单与取锁方式相同。框架没有统一的迁移入口，也不替应用的 `Migrator` 取锁。
+kxed 的教程与示例只用这一种写法管理业务表：`Migrator` 列出迁移，在一个事务里执行，事务先取得全局唯一的迁移锁；有账户表时 `SeaOrmAccountService::migrate` 放进同一个事务。[上手教程第 10 节](GUIDE.md#10-search全文检索) 在 Plugin 的 `start` 里用 `SeaOrmPlugin` 的连接池执行，本节在 `main` 里、`App` 之前用自建连接池执行，迁移清单与取锁方式相同。框架没有统一的迁移入口，也不替应用的 `Migrator` 取锁。
 
 多个进程同时启动时迁移要串行：
 
@@ -981,7 +983,7 @@ pub(crate) async fn seed(accounts: &SeaOrmAccountService, store: &Store, passwor
 
 ### 接线
 
-`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。`SecurityPlugin` 的限流计数同理：多进程部署注册 `RedisPlugin` 并设 `redis.url` 让各进程共用一个计数，或在 `fabric.allow_process_local` 列出 `rate_limit` 承认按进程计数。
+`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。`SecurityPlugin` 的限流计数同理：多进程部署要共用一个计数时，`Cargo.toml` 的 features 加上 `security-redis`（它隐含 `redis`，编入 `RedisPlugin` 与限流的 Redis 后端），在 `App` 上注册 `RedisPlugin` 并设 `redis.url`；不共用时在 `fabric.allow_process_local` 列出 `rate_limit` 承认按进程计数。只加 `redis` feature 不够：限流没有编入 Redis 后端，`auto` 仍选进程内计数。
 
 `src/main.rs` 的完整内容是：
 
@@ -1062,7 +1064,7 @@ fn app(runtime: RuntimeConfig) -> App {
 }
 ```
 
-预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检判定不了取决于实例的两类问题：`Plugin::check_config`（例如 `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite），这两类由 `start` 判定。
+预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）由 `start` 判定。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 
@@ -1100,7 +1102,7 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[接线](#接线)一节启用 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ### 部署到反向代理之后
 

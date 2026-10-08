@@ -17,9 +17,9 @@ pub use kxed_livecell::{
     LocalAddressing, MountContext, MountError, MountReason, MountedPage, NotificationRecord,
     NotificationRenderer, PageAddressing, PageChrome, QueryContext, RenderContext, RenderOperation,
     RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style, TopicAuthorizer,
-    UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadedFile, Viewer,
-    ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
-    FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
+    UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey, UploadedFile,
+    Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
+    FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
     FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, PROTOCOL_VERSION, REQUIRED_CSP,
     STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };

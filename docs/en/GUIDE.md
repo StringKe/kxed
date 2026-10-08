@@ -357,7 +357,7 @@ A non-upgrade GET on the same path returns `426 Upgrade Required`. Without `serv
 
 | `Ws` method | Notes |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` means the peer has left, including a close frame, a disconnect without a close frame, RST, a liveness timeout (`TimedOut`) or an unreachable route; the handler is then cancelled at its next suspension point and can only do synchronous cleanup; at process shutdown the handler is stopped directly without a guarantee of seeing `None` first; Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings; a client that loses power or network without sending FIN is disconnected by the liveness limits listed after the table, after which `recv` ends; oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`, which the framework logs only at DEBUG when the handler passes it out with `?`, while 5xx is logged at ERROR (the level table is in `docs/SPEC.md` section 14) |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | Reads the next frame; `None` means the peer has left and a bad frame returns a 400 `Err`; details follow the table |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | Text and binary frames are both decoded as JSON; failure is 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
 | `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
@@ -369,6 +369,14 @@ A non-upgrade GET on the same path returns `426 Upgrade Required`. Without `serv
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
 | `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` directly; every entry point is in section 9, [Cross-capability calls at a glance](#cross-capability-calls-at-a-glance) |
 | `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
+
+How `recv` ends and fails:
+
+- `None` means the peer has left: a close frame, a disconnect without a close frame, RST, a liveness timeout (`TimedOut`) or an unreachable route. The handler is then cancelled at its next suspension point and can only do synchronous cleanup.
+- At process shutdown the handler is stopped directly, without a guarantee of seeing `None` first.
+- A client that loses power or network without sending FIN is disconnected by the liveness limits listed below, after which `recv` ends.
+- Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings.
+- Oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in `docs/SPEC.md` section 14.
 
 The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`:
 
@@ -468,6 +476,8 @@ Insert one step into the `App` builder chain after `.routes(...)` and before `.r
 
 An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the name written in `#[event(name = "chat.posted")]`, or the type name when none is given, `ChatPosted` here. Two Events with the same `kind` in one binary make startup fail, and the error names both declarations; giving one of them a `name` fixes it. A broadcast is delivered to every connection on the topic, including the one that sent the message.
 
+`kind` is only the name on the WebSocket. When an Event crosses processes, the envelope is matched by a different name, the declaration identity, which defaults to `<crate name>::TypeName`: renaming the Event type or the crate changes the identity, and during a rolling upgrade old and new processes drop each other's Events of that kind. When renaming an Event that is already in production, write both `name` and `identity` to pin the old values. The table in section 4 lists the default names of every kind of declaration.
+
 This section only broadcasts the Event straight to connections. Publishing an Event with `emit` and subscribing to it with `#[on]` builds on the room from section 6, see [Event subscriptions](#event-subscriptions) in section 6.
 
 ### Verification
@@ -534,6 +544,18 @@ When renaming the type or crate, put the old identity into `aliases`: unfinished
 
 On the wire, Tasks, dispatches and Resident messages are told apart by a 64-bit key derived from the identity, and the macros no longer accept `kind`. Two declarations with the same key make startup fail with both locations in the error; giving one of them an explicit `identity` fixes it.
 
+The cross-process names of each kind of declaration and their defaults:
+
+| Declaration | Cross-process name | Default | Effect of renaming the type |
+|---|---|---|---|
+| `#[task]` | `identity` | `<crate name>::TypeName` | Unfinished durable records under the old identity are no longer claimed; take them over with `aliases` |
+| `#[dispatch]` | `identity` | `<crate name>::function_name` | Old and new processes reject each other during a rolling upgrade |
+| `#[event]` | `identity`, plus the WebSocket envelope name `name` | identity as above; `name` is the type name | Old and new processes drop each other's Events of that kind; when `name` changes, clients see a new `kind` |
+| `#[resident]` | `namespace` | The type name | A new namespace is a new kind of entity; pin it with `namespace = "OldName"` |
+| `#[handles]` | Message name | The last segment of the message type name | It becomes a different message, and the old owner rejects it with `NotRegistered` |
+
+The `Identity` returned by `ctx.identity()` is the authenticated identity and has nothing to do with the declaration identity here.
+
 Submissions can start from any context through the `AppCtxTasks` trait exported by the prelude:
 
 | Method | Trigger | Returns |
@@ -597,11 +619,11 @@ The errors of submission (`submit` and friends), `status()`, `result()`, `cancel
 | 504 | `commit_unknown`, with an extra `task_id` in the response (`schedule_id` for Cron) | The storage commit outcome is unknown and the Task may have been admitted. The client queries by `task_id` instead of resubmitting directly |
 | 504 | `task_timeout` | A control operation timed out and may have taken effect |
 | 413 | `task_too_large` | The input or the declared result exceeds the configured limit |
-| 400 | `task_invalid_trigger`, `task_invalid_page` | Invalid trigger time or paging parameters |
+| 400 | `task_invalid_trigger`, `task_invalid_page`, `task_invalid_key`, `task_invalid_idempotency_key`, `task_invalid_affinity_key`, `task_invalid_deadline`, `task_invalid_id` | The trigger, page parameters, key, idempotency key, affinity key, deadline or id text supplied by the request is invalid; `IdempotencyKey::new`, `CronSchedule::parse`, `TaskId::from_str` and friends can use `?` directly in a handler |
 | 409 | `task_idempotency_conflict`, `task_cancelled` | The idempotency key is taken by a submission with different content, or the submission was cancelled beforehand |
 | 404 | `task_not_found` | The id never existed, the record was reclaimed, or the type or version does not match the declaration |
 | 410 | `task_result_expired` | The final result is past `tasks.results.ttl` while the record is still within its grace period |
-| 500 | `task_internal` | Internal errors such as storage corruption or codec failures; the body is fixed to `internal error` and the original text only goes to the log |
+| 500 | `task_internal` | Internal errors such as storage corruption, codec failures or option values fixed in code; the body is fixed to `internal error` and the original text only goes to the log |
 
 To let clients retry submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `with_idempotency_key`; repeated submissions with the same key get back the same `TaskId`.
 
@@ -1052,7 +1074,7 @@ At `N=1` the candidate set is always the local process: a room activates locally
 
 The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` (the type is not declared locally, an assembly error) gives 500.
 
-The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`. `is_retryable()` and `may_have_executed()` follow from the class and are never both true. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
+The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`, and `may_have_executed` is still true; for `Activate` the `handle` did not run, `class()` comes from the business error's own `CallFailure`, and a business 503 is resent by `CallRetry`. The inherent `is_retryable()` and `may_have_executed()` describe only framework outcomes and are both false for `Activate`; whether a business error can be resent is decided by `CallFailure::class()`. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
 
 The full file tree of the project at this point:
 
@@ -1268,9 +1290,34 @@ The default environment is `local`; `KXED_ENV` selects the environment directory
 
 The file path is the namespace: `config/server.toml` is `server`, and `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. Lists are comma-separated text in environment variables, for example `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`; lists of objects use zero-based indexes, for example `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`.
 
-Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways: sections the framework reads while loading, sections the application reads itself before `run()`, and sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared. This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds; a section a Plugin happens to read in `build` or `start` does not count. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
+Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways:
 
-Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load all configuration, validate the framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`, apply the same checks as startup to `App` registration errors and the range of setter overrides, reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, out-of-range `TcpService::max_frame_len`, exposure (a business port off loopback without `SecurityPlugin` (one declared with `App::declare_plugin` counts), `server.management.bind` or `security.trusted_proxy.policy`) and unacknowledged process-local data surfaces when `fabric.seeds` is set, check unclaimed namespaces under `config.strict`, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis. The check covers only kxed's own configuration validation inside `run()`: code the application runs before `run()` to connect to a database or run migrations still executes and is outside the check, so skip those steps during a check by calling `kxed::config_check_requested()` in `main`; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides; inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, so the check judges the same application as startup does, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线). A plugin that is only declared has no instance, so its `Plugin::check_config` and process-local surfaces are judged by `start`, not by the check. The check does not start plugins, so routes a plugin merges through `http_transform` or registers through `WsRoutes` during `start`, and their conflicts with application routes, are judged by `start`. The check and startup claim sections with the same set of registered plugins: the plugin sections compiled into the facade name the plugins that read them, so a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both the check and startup under `config.strict` as unclaimed; once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares; details are in the [configuration reference](../CONFIGURATION.md). This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report. The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values.
+- Sections the framework reads while loading.
+- Sections the application reads itself before `run()`. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`; a section a Plugin happens to read in `build` or `start` does not count either.
+- Sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared.
+
+This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `main`, which both claims `chat` and makes its errors happen before any listener binds. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../CONFIGURATION.md).
+
+Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load and validate all configuration, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis.
+
+The check applies the same judgement as startup to:
+
+- Framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`.
+- `App` registration errors and the range of setter overrides.
+- Reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, and out-of-range `TcpService::max_frame_len`.
+- Exposure: a business port off loopback without `SecurityPlugin` (one declared with `App::declare_plugin` counts), `server.management.bind` or `security.trusted_proxy.policy`.
+- Unacknowledged process-local data surfaces when `fabric.seeds` is set.
+- Unclaimed namespaces under `config.strict`. The check and startup claim sections with the same set of registered plugins: a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both as unclaimed.
+
+What the check does not cover:
+
+- Code the application runs before `run()` to connect to a database or run migrations still executes. During a check, call `kxed::config_check_requested()` in `main` and skip those steps; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides. Inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线).
+- A plugin that is only declared has no instance; the check runs its type-level `Plugin::check_type_config` (for example `FlyAccountPlugin` requires an HTTP-only session cookie with `path=/`), while `Plugin::check_config`, which depends on constructor arguments, and process-local surfaces are judged by `start`.
+- The check does not start plugins. Routes a plugin merges through `http_transform` or registers through `WsRoutes` during `start`, and their conflicts with application routes, are judged by `start`.
+
+Once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares. This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report.
+
+The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values. The key list is in [cluster-consistent keys](../CONFIGURATION.md#集群一致键) and the cross-machine comparison commands are in [scaling steps](../SCALING.md#扩容步骤). Item-by-item details are in the [configuration reference's minimal configuration](../CONFIGURATION.md#最少配置).
 
 The configuration this project uses:
 
@@ -1352,13 +1399,24 @@ Expected output:
 
 ## 8. Running several processes
 
-Starting two processes from the same binary takes only configuration, not code changes. Each process needs its own HTTP and Fabric cluster listener addresses (an application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind`), learns the other's gossip address through `fabric.seeds`, and declares the cluster size with `fabric.placement.expected_nodes`. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed.
+Starting two processes from the same binary takes only configuration, not code changes. Running two processes on one machine needs only four things; everything else has defaults:
+
+| Concept | How this section sets it | When it is missing or wrong |
+|---|---|---|
+| `fabric.seeds` | Each process lists the other's gossip address. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed | Without it each process runs as a single process; with a wrong address the process starts as a cluster member but never reaches the other, the placement view stays degraded and room calls return `Unavailable` |
+| `fabric.placement.expected_nodes` | The number of processes in the cluster; the Resident placement quorum is derived from it | Non-empty `seeds` without it fails startup |
+| Shared Task storage | Both processes point `tasks.storage.url` at the same data source with the same `tasks.storage.namespace` | A relative path or in-memory SQLite makes `TaskPlugin` refuse to start |
+| Resident `Unavailable` | Nothing to set; room calls fail closed when quorum does not hold | In a two-process deployment, losing either process makes room calls return `Unavailable` |
+
+The PSK and advertise addresses needed across machines, the list of process-local acknowledgements and the full scaling steps are in the [scaling guide](../SCALING.md#扩容步骤) and the [configuration reference's minimal configuration](../CONFIGURATION.md#最少配置).
+
+Each process also needs its own HTTP and Fabric cluster listener addresses. An application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind`.
 
 Run `cargo build` once first, then open two terminals, so the two `cargo run` commands do not fight over the same target lock. Keep both terminals in the project directory, because configuration files are resolved from the working directory.
 
 Both processes must explicitly use the same Task data source and namespace. On one machine this guide has both processes open the same SQLite file: the commands below give an absolute path with `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` and the namespace with `KXED__TASKS__STORAGE__NAMESPACE=chat`.
 
-The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite; when one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment. This one key acknowledges every in-process implementation; the allowed names are `session`, `cache`, `rate_limit`, `task_storage`, `search` and `auth`, separated by commas.
+The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite; when one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment; every name this key accepts is listed in the [scaling guide's process-local data rules](../SCALING.md#进程内数据的判定).
 
 Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. Persistence and runtime requirements for Redis/Valkey are in [Task Redis storage](../../capabilities/task/REDIS.md). The number of processes never chooses a data source for the application, and SQLite WAL files cannot live on a network file system.
 
@@ -1388,7 +1446,7 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 
 The Resident placement quorum is derived from `expected_nodes` as `expected_nodes / 2 + 1`: 2 for 2 processes, 2 for 3, 3 for 4 and 3 for 5. Non-empty `seeds` without `expected_nodes` fails startup with `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`. A two-process deployment has quorum 2 and no placement fault tolerance: with only one process running, or either process unreachable, the placement view is degraded and room calls return `Unavailable`. Scaling changes only two things, the number of processes and `expected_nodes`. Durable Cron is coordinated through the shared database and does not depend on this quorum.
 
-Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes: a missing PSK fails startup as soon as any bind or advertise address leaves loopback. When the cluster bind is a specific IP, the announced address is the bind address and advertise can be omitted; set `KXED__FABRIC__CLUSTER__ADVERTISE` and `KXED__FABRIC__GOSSIP__ADVERTISE` only when the bind is `0.0.0.0` or behind NAT. In this local guide every Fabric endpoint is on loopback, so the PSK can be omitted and the framework encrypts with the loopback default key. Fabric traffic is encrypted after a Noise handshake, and cluster ports should still be restricted to a private network; the boundaries are in [`SECURITY.md`](../../SECURITY.md).
+In this local guide every Fabric endpoint is on loopback, so no PSK is needed and the framework encrypts with the loopback default key. Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes, since a missing PSK fails startup as soon as any bind or advertise address leaves loopback; set `KXED__FABRIC__CLUSTER__ADVERTISE` and `KXED__FABRIC__GOSSIP__ADVERTISE` only when the bind is `0.0.0.0` or behind NAT. Cluster ports should be restricted to a private network; the boundaries are in [`SECURITY.md`](../../SECURITY.md).
 
 What stays the same:
 
@@ -1405,7 +1463,7 @@ What changes:
 - When the placement view is degraded or quorum does not hold, room calls return `Unavailable`. Ordinary durable Tasks and Cron keep working while the shared database is reachable.
 - In-process things are not shared. `STORE` in this guide's `src/rooms.rs` is an in-process `HashMap`: after room ownership moves, the new owner's `activate` reads the empty table of its own process. A real business must replace it with a database and write conditionally with `ctx.fence()`; see [`examples/resident-sql`](../../examples/resident-sql/README.md).
 
-  Likewise, `CachePlugin` and `SessionPlugin` fall back to in-process implementations without Redis, keeping one copy per process at N>1: a process configured with `fabric.seeds` fails to start that way. After registering `RedisPlugin` and setting `redis.url`, the default `auto` of `cache.backend` and `session.backend` selects Redis; when splitting per process is really intended, list `cache` and `session` in `fabric.allow_process_local`. A process that started alone and was joined to a cluster later only writes one warning and sets `kxed_cache_degraded` and `kxed_session_store_degraded` to 1.
+- Likewise, `CachePlugin` and `SessionPlugin` fall back to in-process implementations without Redis, keeping one copy per process at N>1: a process configured with `fabric.seeds` fails to start that way. To share them, add `cache-redis` and `session-redis` to the features in `Cargo.toml` (or add `cluster-backends` once: it compiles the Redis backends of the enabled Session, Cache and rate limiting, plus Redis Task storage), register `RedisPlugin` and set `redis.url`; the default `auto` of `cache.backend` and `session.backend` then selects Redis. When splitting per process is really intended, list `cache` and `session` in `fabric.allow_process_local`. A process that started alone and was joined to a cluster later only writes one warning and sets `kxed_cache_degraded` and `kxed_session_store_degraded` to 1.
 
 Stateful Livecell pages are the exception, but the exception takes the form of Pinned addressing plus a transparent proxy, not sticky sessions; see [`LIVECELL.md`](../LIVECELL.md) section 8.
 
@@ -1666,9 +1724,9 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 |---|---|---|
 | `NotExecuted` | 503, with `Retry-After: 1` added by the response layer | `Reject::Busy`, `Closed`, `PeerDead` (for `broadcast` only `BroadcastError::Rejected` belongs here); `task_closed`, `task_no_executor`, `task_owner_unavailable`, `task_storage_unavailable`, `task_storage_overloaded`; `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`; `dispatch_unavailable` |
 | `Indeterminate` | 504, 502 or 500, never 503 | `commit_unknown` (504), `task_timeout` (504), `resident_timeout` (504), `resident_interrupted` (502), `resident_panic` (500), `dispatch_timeout` (504), `dispatch_interrupted` (502), `push_unconfirmed` (504), `broadcast_partially_delivered` (504) |
-| `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger` (400), `encode` and `task_internal` (500) |
+| `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger`, `task_invalid_idempotency_key`, `task_invalid_affinity_key`, `task_invalid_deadline`, `task_invalid_id` (400), `encode` and `task_internal` (500) |
 
-The codes of `ResidentCallError::Business` and `Activate` are `resident_business` and `resident_activate`; `Business` belongs to `Settled`, and the HTTP response still passes through the business error's own conversion to `AppErr`. During shutdown each entry returns a closed error: Task returns `TaskSubmitError::Closed` before the startup barrier and after drain; Event returns `Reject::Closed` before the startup barrier and after `EventPlugin` drains, while `emit` still works between `begin_shutdown` and drain; after the Resident service drains or closes, `ctx.resident` returns `ResidentError::Closed`.
+The codes of `ResidentCallError::Business` and `Activate` are `resident_business` and `resident_activate`. `Business` belongs to `Settled`; for `Activate` the `handle` did not run, and its class comes from the business error's own `CallFailure` (a business 503 is `NotExecuted`, so `CallRetry` resends it). The HTTP response still passes through the business error's own conversion to `AppErr`. During shutdown each entry returns a closed error: Task returns `TaskSubmitError::Closed` before the startup barrier and after drain; Event returns `Reject::Closed` before the startup barrier and after `EventPlugin` drains, while `emit` still works between `begin_shutdown` and drain; after the Resident service drains or closes, `ctx.resident` returns `ResidentError::Closed`.
 
 ## 10. Search: full-text search
 
@@ -2229,8 +2287,8 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | Startup or the config check fails with `read by plugins this App does not register` | A plugin's section is configured but the plugin named in parentheses is not registered | Register it with `App::plugin` and declare it with `App::declare_plugin` in the config check branch; remove the section if the application does not use that plugin. Do not turn off `config.strict`, which would silently ignore the section |
 | No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
-| Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
-| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting, search or authentication storage | In-process storage keeps one copy per process in a cluster | Use a shared data source, or register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
+| Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Enable the `security` feature and register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
+| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting, search or authentication storage | In-process storage keeps one copy per process in a cluster | Use a shared data source, or enable the `cluster-backends` feature (individually `session-redis`, `cache-redis` and `security-redis`), register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
 | Startup fails with `security.trusted_proxy.policy` | SecurityPlugin is registered and the business port binds beyond loopback | Set `peer` when clients connect directly, or `forwarded_headers` when an ingress proxy overwrites `X-Forwarded-For`, see [`SECURITY.md`](../../SECURITY.md) |
 | You want to confirm configuration before a release | The report of `KXED_CONFIG_CHECK=1 cargo run` | Exit code 0 is a pass and 78 means errors; the `error:` lines list every problem, see section 7 |
 | A verification command's output differs from the expectation | The matching `kxed_*` metrics in `curl -s http://127.0.0.1:8080/metrics`, and warn and error lines in the process log at the same time | Restart the process after every code change; when an HTTP error response carries a JSON `error` field, look the code up in the tables of sections 2, 4, 6 and 9 |

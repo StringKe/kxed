@@ -32,7 +32,7 @@
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
-`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行：
+`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/`、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过：
 
 | 约定 | 判定 |
 |---|---|
@@ -47,6 +47,8 @@
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
 | CHANGELOG 与升级指南 | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
+| 提交哈希 | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
+| 集群一致键 | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交，再在紧随的文档提交里换成该提交的哈希；漏换时 `docs-check` 在 `docs/UPGRADING.md` 已无未提交改动的工作区上失败，不带 `--allow-dirty` 的 `verify-all` 要求工作区干净，因此一定会拦下。
 
@@ -129,7 +131,7 @@ tests/deploy/static.sh
 cargo xtask perf-smoke
 ```
 
-`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的八个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
+`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 

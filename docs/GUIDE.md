@@ -355,7 +355,7 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已离开，包括发 close 帧、不发 close 帧直接断开、RST，以及探活超时（`TimedOut`）或路由不可达，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答，前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束；超限、协议违规与非法 UTF-8 返回 400 的 `Err`，handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR（分级表见 `docs/SPEC.md` 第 14 节） |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | 读下一帧；`None` 表示对端已离开，坏帧返回 400 的 `Err`，细节见表后 |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
@@ -367,6 +367,14 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 | `app() -> &AppCtx` | 进程的 `AppCtx`，取 plugin 提供的 state；`Ws` 也实现 `AsRef<AppCtx>`，可以直接调用 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见第 9 节的[跨能力调用一览](#跨能力调用一览) |
 | `identity()` | HTTP upgrade 请求上认证出的身份，没有认证 plugin 时为 `None` |
+
+`recv` 的结束与错误：
+
+- `None` 表示对端已离开：发 close 帧、不发 close 帧直接断开、RST、探活超时（`TimedOut`）或路由不可达。之后 handler 在下一个挂起点被取消，只能做同步收尾。
+- 进程关停时 handler 直接被停止，不保证先看到 `None`。
+- 断电或断网而没有发 FIN 的客户端按下文的连接存活上限断开，之后 `recv` 结束。
+- Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答。前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping。
+- 超限、协议违规与非法 UTF-8 返回 400 的 `Err`。handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR，分级表见 `docs/SPEC.md` 第 14 节。
 
 框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时：
 
@@ -462,6 +470,8 @@ mod ws;
 
 Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 取 `#[event(name = "chat.posted")]` 写的名字，没写时取类型名，本例是 `ChatPosted`。整个 binary 里两个 Event 的 `kind` 相同会让启动失败，错误给出两条声明，给其中一条写 `name` 即可。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
 
+`kind` 只是 WebSocket 上的名字。Event 跨进程投递时，信封按另一个名字声明 identity 匹配，缺省是 `<crate 名>::类型名`：改 Event 的类型名或 crate 名会改变 identity，滚动升级期间新旧进程互相丢弃这类 Event。给已上线的 Event 改名时，同时写 `name` 与 `identity` 固定旧值。四类声明的缺省名字见第 4 节的对照表。
+
 本节只把 Event 直接广播给连接。用 `emit` 发布 Event、用 `#[on]` 订阅它的写法要用到第 6 节的房间，见第 6 节的 [Event 订阅](#event-订阅)。
 
 ### 验证
@@ -528,6 +538,18 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 
 wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消息，宏不再接受 `kind`。两条声明的键相同时启动失败，错误给出两处声明位置，给其中一条写显式 `identity` 即可。
 
+各类声明的跨进程名字与缺省值：
+
+| 声明 | 跨进程名字 | 缺省值 | 改类型名的后果 |
+|---|---|---|---|
+| `#[task]` | `identity` | `<crate 名>::类型名` | 旧的未结束持久记录不再被认领，用 `aliases` 接回 |
+| `#[dispatch]` | `identity` | `<crate 名>::函数名` | 滚动升级期间新旧进程互相拒绝 |
+| `#[event]` | `identity`，另有 WebSocket 信封名 `name` | identity 同上；`name` 取类型名 | 新旧进程互相丢弃这类 Event；`name` 变化时客户端看到新的 `kind` |
+| `#[resident]` | `namespace` | 类型名 | 换 namespace 等于换一类实体，用 `namespace = "旧名"` 固定 |
+| `#[handles]` | 消息名 | 消息类型名的最后一段 | 等于换一种消息，旧 owner 按 `NotRegistered` 拒绝 |
+
+`ctx.identity()` 返回的 `Identity` 是认证身份，与这里的声明 identity 无关。
+
 提交从任何上下文发起，入口是 prelude 导出的 `AppCtxTasks` trait：
 
 | 方法 | 触发 | 返回 |
@@ -589,11 +611,11 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | 504 | `commit_unknown`，响应多一个 `task_id`（Cron 为 `schedule_id`） | 存储提交结局未知，Task 可能已经接纳。客户端按 `task_id` 查询，不要直接重提交 |
 | 504 | `task_timeout` | 控制操作超时，操作可能已生效 |
 | 413 | `task_too_large` | 输入或声明的结果超过配置上限 |
-| 400 | `task_invalid_trigger`、`task_invalid_page` | 触发时间或分页参数非法 |
+| 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`、`task_invalid_id` | 请求给出的触发时间、分页参数、key、幂等键、亲和 key、截止时刻或 id 文本非法；`IdempotencyKey::new`、`CronSchedule::parse`、`TaskId::from_str` 等在 handler 里直接 `?` |
 | 409 | `task_idempotency_conflict`、`task_cancelled` | 幂等键已被内容不同的提交占用，或提交前已被取消 |
 | 404 | `task_not_found` | id 从未存在、记录已回收，或类型、版本与声明不符 |
 | 410 | `task_result_expired` | 终态结果已超过 `tasks.results.ttl`，记录仍在宽限期内 |
-| 500 | `task_internal` | 存储损坏、编解码等内部错误，响应体固定为 `internal error`，原文只写日志 |
+| 500 | `task_internal` | 存储损坏、编解码与代码里写死的配置违规等内部错误，响应体固定为 `internal error`，原文只写日志 |
 
 要让客户端安全重试提交，从请求里取一个稳定的幂等键（例如 `Idempotency-Key` 请求头）放进 `with_idempotency_key`；同一键的重复提交拿回同一个 `TaskId`。
 
@@ -1044,7 +1066,7 @@ async fn index() -> &'static str {
 
 `ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered`（本机未声明该类型，装配错误）为 500。
 
-框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`。`is_retryable()` 与 `may_have_executed()` 由分类推出，两者不会同时为真。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
+框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`，`may_have_executed` 仍为真；`Activate` 时 `handle` 没有运行，`class()` 取业务错误自己的 `CallFailure`，业务 503 时 `CallRetry` 会重发。inherent 的 `is_retryable()` 与 `may_have_executed()` 只描述框架结局，`Activate` 两者都为 false，业务错误能否重发按 `CallFailure::class()` 判断。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
 到这一步工程的完整文件树：
 
@@ -1258,9 +1280,34 @@ ConfigLoader::with_default
 
 文件路径就是 namespace：`config/server.toml` 是 `server`，`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线表示层级，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。列表在环境变量里写逗号分隔文本，例如 `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`；对象列表用从 0 开始的下标，例如 `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`。
 
-非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前；Plugin 在 `build` 或 `start` 里顺带读到的 section 不算认领。只在 handler 里用 `ctx.config::<T>()` 延迟读取的 section 不算，要在 `main` 里先读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
+非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：
 
-发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置，校验框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`，用启动时的同一判定检查 App 登记错误与 setter 覆盖值的范围、经 `App::routes`、`App::ws` 与 `App::axum_router` 直接登记的路由占用保留路径或 WebSocket 路由重复、具名监听重名与 `TcpService::max_frame_len` 越界、公网暴露（业务端口离开回环时缺 `SecurityPlugin`（`App::declare_plugin` 声明的同样计入）、`server.management.bind` 或 `security.trusted_proxy.policy`）和带 `fabric.seeds` 时未经承认的进程内数据面，并检查 `config.strict` 下未认领的 namespace，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。预检只覆盖 `run()` 内 kxed 自身的配置校验：应用在 `run()` 之前自己连库、跑迁移的代码照常执行，不在预检范围内，预检时要跳过这类步骤，在 `main` 里用 `kxed::config_check_requested()` 判断；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖；要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，判定才与启动一致，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定，预检不覆盖。预检不启动 plugin，plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由，以及它们与应用路由的同路径冲突，都由 `start` 判定。预检与启动用同一组已注册 plugin 认领 section：facade 编入的 plugin section 已登记读取它的 plugin，编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，`config.strict` 下让预检与启动都以未认领失败；应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键，细节见 [配置参考](CONFIGURATION.md)。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。
+- 框架加载期读取的 section。
+- 应用在 `run()` 之前自己读过的 section。只在 handler 里用 `ctx.config::<T>()` 延迟读取的不算，要在 `main` 里先读一次；Plugin 在 `build` 或 `start` 里顺带读到的也不算。
+- 用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。
+
+本教程在 `main` 里先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](CONFIGURATION.md)。
+
+发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置并校验，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。
+
+预检用启动时的同一判定检查这些项：
+
+- 框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`。
+- App 登记错误与 setter 覆盖值的范围。
+- 经 `App::routes`、`App::ws` 与 `App::axum_router` 直接登记的路由占用保留路径或 WebSocket 路由重复，具名监听重名，`TcpService::max_frame_len` 越界。
+- 公网暴露：业务端口离开回环时缺 `SecurityPlugin`（`App::declare_plugin` 声明的同样计入）、`server.management.bind` 或 `security.trusted_proxy.policy`。
+- 带 `fabric.seeds` 时未经承认的进程内数据面。
+- `config.strict` 下未认领的 namespace。预检与启动用同一组已注册 plugin 认领 section：编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，两边都以未认领失败。
+
+预检不覆盖的部分：
+
+- 应用在 `run()` 之前自己连库、跑迁移的代码照常执行。预检时在 `main` 里用 `kxed::config_check_requested()` 判断并跳过这类步骤；预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 bind 覆盖。要连库才能构造的 plugin 在这个函数里用 `App::declare_plugin::<P>()` 按类型声明，正式启动再用 `plugin` 注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
+- 只声明的 plugin 没有实例，预检执行它的类型级判定 `Plugin::check_type_config`（例如 `FlyAccountPlugin` 要求 HTTP-only、`path=/` 的 session cookie），依赖构造参数的 `Plugin::check_config` 与进程内实现面由 `start` 判定。
+- 预检不启动 plugin。plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由，以及它们与应用路由的同路径冲突，都由 `start` 判定。
+
+应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。
+
+报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。键清单见 [集群一致键](CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](SCALING.md#扩容步骤)。逐项细节见 [配置参考的最少配置](CONFIGURATION.md#最少配置)。
 
 这个工程用到的配置：
 
@@ -1342,11 +1389,26 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 ## 8. 跑多进程
 
-同一个 binary 起两个进程只需要配置，不改代码。每个进程要有自己的 HTTP 与 Fabric cluster 监听地址（注册了业务 TCP 或 UDP 监听的应用还要各给一个 `server.tcp.listeners.<name>.bind`、`server.udp.listeners.<name>.bind`），通过 `fabric.seeds` 互相知道对方的 gossip 地址，并用 `fabric.placement.expected_nodes` 声明集群规模。gossip 地址缺省取 cluster bind 的同一 IP、端口加 1，所以本机只需要给 cluster bind。
+同一个 binary 起两个进程只需要配置，不改代码。本机跑两个进程只需要懂四件事，其余设置都有缺省值：
+
+| 概念 | 本节怎么设 | 不设或设错的结果 |
+|---|---|---|
+| `fabric.seeds` | 每个进程写对方的 gossip 地址。gossip 地址缺省取 cluster bind 的同一 IP、端口加 1，所以本机只需要给 cluster bind | 不设时两个进程各自按单进程运行；地址写错时进程按集群启动却连不上对方，放置视图 degraded，房间调用返回 `Unavailable` |
+| `fabric.placement.expected_nodes` | 写集群里的进程数，Resident 放置的 quorum 由它推出 | `seeds` 非空却没给它时启动失败 |
+| 共享 Task 存储 | 两个进程的 `tasks.storage.url` 指向同一个数据源，`tasks.storage.namespace` 相同 | 相对路径或内存 SQLite 让 `TaskPlugin` 拒绝启动 |
+| Resident 的 `Unavailable` | 不用设，quorum 不成立时房间调用 fail closed | 两进程部署里任一进程失联，房间调用就返回 `Unavailable` |
+
+跨机部署另需的 PSK 与 advertise、按进程分裂的承认名单、完整扩容步骤见 [扩容指南](SCALING.md#扩容步骤) 与 [配置参考的最少配置](CONFIGURATION.md#最少配置)。
+
+每个进程还要有自己的 HTTP 与 Fabric cluster 监听地址。注册了业务 TCP 或 UDP 监听的应用，还要给每个进程各配一个 `server.tcp.listeners.<name>.bind`、`server.udp.listeners.<name>.bind`。
 
 先 `cargo build` 一次，再开两个终端，避免两条 `cargo run` 争同一把 target 锁。两个终端都停在项目目录里，配置文件按工作目录解析。
 
-两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。框架只看配置判断存储是否共享：配置了 `fabric.seeds` 的进程，`tasks.storage.url` 是相对路径或内存 SQLite 时，`TaskPlugin` 在 build 阶段拒绝启动；确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，环境变量写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage`。这一个键承认全部进程内实现，可选名字是 `session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth`，写多个时用逗号分隔。跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
+两个进程必须显式使用同一 Task 数据源与 namespace。本机教程让两个进程打开同一个 SQLite 文件：下面的命令用 `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` 给出绝对路径，用 `KXED__TASKS__STORAGE__NAMESPACE=chat` 给出 namespace。
+
+框架只看配置判断存储是否共享：配置了 `fabric.seeds` 的进程，`tasks.storage.url` 是相对路径或内存 SQLite 时，`TaskPlugin` 在 build 阶段拒绝启动。确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，环境变量写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage`；这个键可承认的全部名字见 [扩容指南的进程内数据的判定](SCALING.md#进程内数据的判定)。
+
+跨主机使用双方均可访问的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql`（TiDB 同样使用它）或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
 
 进程 A：
 
@@ -1374,7 +1436,7 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
 
 Resident 放置的 quorum 由 `expected_nodes` 推出：`expected_nodes / 2 + 1`，2 个进程是 2，3 个是 2，4 个是 3，5 个是 3。`seeds` 非空却没给 `expected_nodes` 时启动失败，报 `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`。两进程部署的 quorum 是 2，没有放置容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用返回 `Unavailable`。扩缩容时只改进程数与 `expected_nodes` 两处。持久 Cron 使用共享数据库协调，不依赖该 quorum。
 
-跨机部署时每个进程加同一个至少 32 字节的 `KXED__FABRIC__PSK`：任一 bind 或 advertise 离开回环时缺 PSK 会启动失败。cluster bind 写具体 IP 时宣告地址取 bind，可以不写 advertise；bind 是 `0.0.0.0` 或经过 NAT 时再设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。本机教程的 Fabric 端点都在回环上，可以不配 PSK，框架用回环默认 key 加密。Fabric 流量经 Noise 握手后加密，集群端口仍建议限制在私网里，边界见 [`SECURITY.md`](../SECURITY.md)。
+本机教程的 Fabric 端点都在回环上，不需要配 PSK，框架用回环默认 key 加密。跨机部署时每个进程加同一个至少 32 字节的 `KXED__FABRIC__PSK`，任一 bind 或 advertise 离开回环时缺 PSK 会启动失败；bind 是 `0.0.0.0` 或经过 NAT 时再设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。集群端口建议限制在私网里，边界见 [`SECURITY.md`](../SECURITY.md)。
 
 什么不变：
 
@@ -1389,7 +1451,8 @@ Resident 放置的 quorum 由 `expected_nodes` 推出：`expected_nodes / 2 + 1`
 - Cron occurrence 的接纳和游标推进在同一数据库事务内提交。并发调度不会重复创建 occurrence，其 handler 可由不同进程执行；故障接管仍要求业务副作用幂等。
 - 每个房间 `(chat.room, id)` 的归属由 HRW 决定，只有 owner 进程激活它、只有 owner 触发它的 tick。往 8081 打的房间请求会被透明地路由到 owner，业务看不到 `NodeId`。
 - 放置视图 degraded 或 quorum 不成立时，房间调用返回 `Unavailable`。普通持久 Task 与 Cron 在共享数据库仍可访问时继续处理。
-- 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写，写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。同样，`CachePlugin` 与 `SessionPlugin` 没有 Redis 时落到进程内实现，N>1 下每个进程各存一份：配置了 `fabric.seeds` 的进程这样启动会失败。注册 `RedisPlugin` 并设 `redis.url` 后，`cache.backend` 与 `session.backend` 的缺省值 `auto` 自动选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出 `cache`、`session`。单进程启动后才被加入集群的进程只写一次 warn，并把 `kxed_cache_degraded`、`kxed_session_store_degraded` 置 1。
+- 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写，写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。
+- 同样，`CachePlugin` 与 `SessionPlugin` 没有 Redis 时落到进程内实现，N>1 下每个进程各存一份：配置了 `fabric.seeds` 的进程这样启动会失败。要共享时 `Cargo.toml` 的 features 加上 `cache-redis`、`session-redis`（或一次加 `cluster-backends`：它给已启用的 Session、Cache 与限流编入 Redis 后端，并编入 Task 的 Redis 存储），注册 `RedisPlugin` 并设 `redis.url`，`cache.backend` 与 `session.backend` 的缺省值 `auto` 就自动选 Redis。确实要按进程分裂时在 `fabric.allow_process_local` 里列出 `cache`、`session`。单进程启动后才被加入集群的进程只写一次 warn，并把 `kxed_cache_degraded`、`kxed_session_store_degraded` 置 1。
 
 Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透明代理，不是 sticky session，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。
 
@@ -1650,9 +1713,9 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 |---|---|---|
 | `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`（`broadcast` 只有 `BroadcastError::Rejected` 属于这里）；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
 | `Indeterminate` | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502）、`push_unconfirmed`（504）、`broadcast_partially_delivered`（504） |
-| `Settled` | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`（400）、`encode` 与 `task_internal`（500） |
+| `Settled` | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`、`task_invalid_id`（400）、`encode` 与 `task_internal`（500） |
 
-`ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`，`Business` 归 `Settled`，HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。
+`ResidentCallError::Business` 与 `Activate` 的 code 是 `resident_business`、`resident_activate`。`Business` 归 `Settled`；`Activate` 时 `handle` 没有运行，分类取业务错误自己的 `CallFailure`（业务 503 为 `NotExecuted`，`CallRetry` 会重发）。HTTP 响应仍按业务错误自己到 `AppErr` 的转换透传。停机时各入口返回关闭错误：Task 在启动屏障前与 drain 后返回 `TaskSubmitError::Closed`；Event 在启动屏障前与 `EventPlugin` drain 后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可 `emit`；Resident service drain 或关闭后 `ctx.resident` 返回 `ResidentError::Closed`。
 
 ## 10. Search：全文检索
 
@@ -2213,8 +2276,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 启动或预检失败，错误含 `read by plugins this App does not register` | 配了某个 plugin 的 section，括号里的 plugin 却没注册 | 用 `App::plugin` 注册它，预检分支用 `App::declare_plugin` 声明；不用这个 plugin 就删掉这段配置。不要关 `config.strict`，那样这段配置会被静默忽略 |
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
-| 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |
-| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search 或认证存储 | 进程内的存储在集群里每个进程一份 | 换共享数据源，或注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出对应名字，见 [配置参考](CONFIGURATION.md) |
+| 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 启用 `security` feature 并注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |
+| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search 或认证存储 | 进程内的存储在集群里每个进程一份 | 换共享数据源，或启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，让 `backend = "auto"` 选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出对应名字，见 [配置参考](CONFIGURATION.md) |
 | 启动失败，错误含 `security.trusted_proxy.policy` | 注册了 SecurityPlugin 且业务端口绑在回环之外 | 客户端直连时设 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时设 `forwarded_headers`，见 [`SECURITY.md`](../SECURITY.md) |
 | 发布前想确认配置 | `KXED_CONFIG_CHECK=1 cargo run` 的报告 | 退出码 0 是通过，78 是有错误，`error:` 行列出全部问题，见第 7 节 |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |

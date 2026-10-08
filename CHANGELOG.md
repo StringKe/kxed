@@ -50,6 +50,9 @@
 - 认证与授权拒绝改为带 code 的 JSON（401 `unauthorized`、403 `forbidden`、503 `authentication_unavailable`、`authorization_unavailable`），所有 401 带 `WWW-Authenticate: Bearer realm="kxed"`，`RequestContext` 的提取器拒绝类型改为 `AppErr`。见 [auth-json-rejections](docs/UPGRADING.md#auth-json-rejections)。
 - `ObjectStoreError` 的响应改为带 code 的 JSON，plugin 未注册时 `object_stores()`、`render_template` 与 Session 提取器返回 500 `state_missing`。见 [object-store-errors](docs/UPGRADING.md#object-store-errors)。
 - `AppCtxPush::broadcast` 返回 `Result<(), BroadcastError>`，`PartiallyDelivered` 归 `Indeterminate` 并转成 504 `broadcast_partially_delivered`。见 [broadcast-error](docs/UPGRADING.md#broadcast-error)。
+- Task 由请求给出的值构造失败改为 400：幂等键、亲和 key 与截止时刻违规分别为 `task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`，原为 500 `task_internal`；`TriggerError` 与三种 id 解析错误新增 `CallFailure` 与到 `AppErr` 的转换（400 `task_invalid_trigger`、`task_invalid_id`）。见 [task-input-errors](docs/UPGRADING.md#task-input-errors)。
+- `ResidentCallError<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，`Activate` 的分类改取业务错误自己的分类，业务 503 为 `NotExecuted` 并由 `CallRetry` 重发。见 [resident-activate-class](docs/UPGRADING.md#resident-activate-class)。
+- Livecell 对象存储上传的 token 改为 `<对象 key>/<MAC>`，MAC 由必填配置 `livecell.uploads.token_key_base64` 派生并绑定上传者租户；`ObjectStoreUploads::get`、`signed_url` 新增 viewer 参数，`new` 新增 `UploadTokenKey` 参数，`FileUpload::verify_token` 的回调改为 `Fn(&str, &Viewer) -> bool`。见 [livecell-upload-token](docs/UPGRADING.md#livecell-upload-token)。
 
 ### 新增
 
@@ -114,8 +117,16 @@
 - `App::ws_with_protocols(path, protocols, handler)` 与 `Router::ws_with_protocols`：握手回显协商出的 `Sec-WebSocket-Protocol`，handler 经 `Ws::protocol()` 读到它，graphql-transport-ws 等要求子协议的客户端可经框架连接表接入。
 - `TaskStoreError` 与 `TaskOptionsError` 实现 `CallFailure`，`TaskStoreError` 实现到 `AppErr` 的转换，状态码与 code 同提交错误里的存储错误。
 - 文档：[升级指南](docs/UPGRADING.md)、[扩容指南](docs/SCALING.md)、[已知问题](docs/KNOWN-ISSUES.md)，以及英文版 [README](docs/en/README.md)、[GUIDE](docs/en/GUIDE.md) 与 [MODEL](docs/en/MODEL.md)。上手教程新增 Event 订阅、Result dispatch、Search 与认证各节；Fly 教程第 7 节是可运行的账户、租户与 session 接线。
+- `Plugin::check_type_config(probe)`：对插件类型任何实例都成立的只读配置判定。`App::declare_plugin::<P>()` 只声明、没有实例时，`KXED_CONFIG_CHECK=1` 预检执行它；`Plugin::check_config` 的默认实现调用它，现有实现不受影响。`FlyAccountPlugin` 用它在预检阶段判定 session cookie 必须是 HTTP-only 且 `path=/`。
+- `ObjectStores` 增加 `head`、`get_range`、`signed_url`、`reader`（`ObjectReader`，分段 range 读，带 ETag 防混读）与 `writer`（`ObjectWriter`，分片上传，`finish` 后可见），每段单独计时；`ObjectStoreError` 增加 `Unsigned`（500 `object_store_error`）。
+- `kxed_livecell::UploadTokenKey`：自建 `UploadHandler` 用它签发与校验绑定租户的上传 token；`ObjectStoreUploads` 新增 `verify(token, viewer)` 与 `verifier()`。fuzz 新增 target `livecell_upload_token`。
+- `cargo xtask docs-check` 新增两条规则：`docs/verification/` 以外文档引用的短提交哈希必须是 HEAD 可达的提交；`docs/CONFIGURATION.md`「集群一致键」表与 `config_section!` 的 `cluster_consistent` 登记一致。扫描范围加入 `.stdai/standards/`。
+- `cargo xtask perf-smoke` 增加 S4 与 S13 两个面：S4 判 plain / kxed 比值（S4-plain），S13 按同轮 B0 归一；这两项与 S5、S7 的上限按同一工作区连续 3 次的中位数乘 1.5 校准，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。benchmark 中 S5、S6、S20、S22 的 axum WebSocket 对照读缓冲改为与 kxed 相同的 8 KiB。
+- [部署指南](deploy/README.md) 新增「改造清单」：自有应用复用 Compose、EC2、Kubernetes 资产时要改的取值、叠加改法与仓库外的校验命令。
 
 ### 变更
+
+- `perf-smoke` 在首次失败全部来自 S16 预算或过载恢复时只复跑出问题的面一次，以复跑判定；本机共享主机上过载恢复的 1s 窗口间歇低于容量 80% 不再让整轮失败。
 
 - 已知问题删除 `saturate-l17-l49-memory`：L17 与 L49-search 在四分位判据与新驱动口径下，`ca70bcb7` 的 verify-all 3 次 PASS，AWS Linux RSS 各 1 次 PASS。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储；只有 durable 订阅者或其他 Task 声明时才打开。
@@ -150,6 +161,10 @@
 - 源进程的 `kxed_topic_partial_busy_total` 只在 `broadcast` 返回 `PartiallyDelivered` 时加一；本机连接与远程进程都没有接纳（返回 `Rejected`）时不再计入，例如单进程下本机唯一订阅连接队列满。目标进程 AppMailbox 的计数不变。
 - `cargo xtask docs-check` 的 Rust 示例检查覆盖 `docs/` 下全部直接子 Markdown（GUIDE、FLY-GUIDE、UPGRADING 除外）与 crate 目录 Markdown，并按 workspace 依赖核对 `docs/RELEASING.md` 的发布顺序表；guide-check 新增 `docs/LIVECELL-COMPONENT.md` 第 1 节工程。
 - 已知问题：MySQL 默认落盘设置下持久 Task 的 N≥4 扩容倍率由 [AWS `e3868034` 记录](docs/verification/2026-10-07-aws-e386.md#共享数据源的-task) 补齐证据（`innodb_flush_log_at_trx_commit=1`、`sync_binlog=1`，D3 PASS），从「缺少验证证据」移除；MapReduce N=4 与 N=10 的下降登记在 `task-mysql-group-commit-throughput`。
+- 单实例请求路径减少每请求开销，行为、状态码、指标与 task-local 作用域不变：`b37455b4` 把业务端口的 operations 路径隔离并入准入层；`72442e05` 让 `x-request-id` 与 `traceparent` 用预构造的 HeaderName；`88ed7a11` 在 accept 前对 Router 做 `with_state`；`d48d3375` 把 session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层合成一层；`eca4d8a2` 让单个 cookie guard 不再分配 `join_all` 槽位；`1b2a8ae1` 让 Resident 本机调用不再逐次计算重试熵；`5ee01122` 把 WebSocket 升级的读缓冲改为 8 KiB（原为 tungstenite 默认的 128 KiB，每连接内存随之下降），Livecell 响应只序列化一次。归属与数字见 [ANALYSIS](benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退) 与 [S16 小节](benchmark/ANALYSIS.md#s16-livecell-事件往返的回退)。
+- 已知问题 `aws-n1-floor-regression` 移出 S13 与单实例 HTTP 的 FAIL 登记：AWS `ca70bcb7` 上 S13 N=1 为 323,996/s，高于 290,000/s 下限；单实例 kxed 为 Axum 的 70.4% 与 68.8%。O1-O6 与 L26 也在该记录中 PASS，见 [2026-10-08 AWS 记录](docs/verification/2026-10-08-aws-ca70.md)。S4 仍按 ssh 放置下限登记。
+- 预检报告的 `cluster_consistent:` 新增 `dispatch.timeout`、`presence.single_connection`、`presence.max_owner_routes`、`session.cookie.protection.mode`、`session.cookie.protection.key_base64` 与 `livecell.uploads.token_key_base64`；`presence` 段声明默认值，省略与显式写出默认值的指纹相同。完整键表见 [集群一致键](docs/CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](docs/SCALING.md#扩容步骤)。
+- [SECURITY.md](SECURITY.md) 的安全公告改为按 commit 表达（引入提交、修复提交、受影响区间），并给出使用者用 `git merge-base --is-ancestor` 自查和改 rev 升级的步骤。
 
 ### 修复
 
@@ -176,3 +191,4 @@
 - `kxed-saturate` 与 `kxed-surfaces` 的若干判定改为同轮中位数，macOS 上不再因整机网络内存耗尽而间歇 FAIL。
 - `kxed-saturate` 的 L49-search 把 search 的可重试 `Unavailable` 与业务事务上暂时性的数据库错误（SQLite `SQLITE_BUSY` 等）计为有界拒绝，不再记为负载错误。
 - 测试里用时间戳拼的资源名（search、redis、auth、presence）加进程内序号，同进程并发用例不再撞名。
+- handler 用的进程内 `RateLimiter` 满表时已跟踪的 key 照常计数，只拒绝新 key；满表回收间隔不小于 1 秒，不再每次请求全表扫描。

@@ -16,7 +16,7 @@ use std::time::Instant;
 pub(super) const SURFACES: [&str; 10] = [
     "S4", "S6", "S8", "S9", "S11", "S13", "S17", "S19", "S20", "S24",
 ];
-/// `saturate-l17-l49-memory` 的解除条件是当前 revision 上各跑 3 次。
+/// 两者的内存判定曾间歇 FAIL，单次 PASS 证明不了稳定；`docs/BENCH.md` 第 1.1 节按同一 revision 3 次都 PASS 记录。
 pub(super) const SATURATE: [&str; 2] = ["L17", "L49-search"];
 const SATURATE_RUNS: usize = 3;
 

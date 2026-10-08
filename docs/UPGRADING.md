@@ -1388,3 +1388,97 @@ use kxed::PluginRoutes;
 ```rust
 use kxed::WsRoutes;
 ```
+
+## task-input-errors
+
+引入提交：Unreleased
+
+由请求给出的值构造 Task 选项失败，经 `?` 得到的状态码由 500 `task_internal` 改为 400 与稳定 code，分类 `Settled`。代码里写死的选项违规仍是 500 `task_internal`。
+
+| 来源 | 改前 | 改后 |
+|---|---|---|
+| `IdempotencyKey::new` 的空键或超长 | 500 `task_internal` | 400 `task_invalid_idempotency_key` |
+| `TaskAffinity::new` 的空键、超长或非 UTF-8 | 500 `task_internal` | 400 `task_invalid_affinity_key` |
+| 提交时截止时刻已过或早于触发时刻 | 500 `task_internal` | 400 `task_invalid_deadline` |
+| `TaskSubmitError::InvalidOptions` 与 `CronScheduleError::InvalidOptions` 包着上面三类 | 500 `task_internal` | 同上三行 |
+| `TriggerError` | 没有 `CallFailure` 与到 `AppErr` 的转换 | 400 `task_invalid_trigger` |
+| `ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` | 没有 `CallFailure` 与到 `AppErr` 的转换 | 400 `task_invalid_id` |
+
+手写的 `.map_err(|e| AppErr::new(StatusCode::BAD_REQUEST, e.to_string()))` 可以改为直接 `?`；按 500 或 `task_internal` 匹配这些错误的客户端改按新 code 分支。
+
+```bash
+rg -n 'IdempotencyKey::new|TaskAffinity::new|CronSchedule::parse|InstanceTrigger::after|TaskId::from_str|CronScheduleId::from_str|CronOccurrenceId::from_str|task_internal' -g '*.rs' -g '*.ts' -g '*.js'
+```
+
+改前：
+
+```rust
+let key = IdempotencyKey::new(header)
+    .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
+```
+
+改后：
+
+```rust
+let key = IdempotencyKey::new(header)?;
+```
+
+## resident-activate-class
+
+引入提交：Unreleased
+
+`ResidentCallError<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，原来的约束是 `E: Debug + Display`。`Activate(E)` 的 `class()` 与 `may_have_executed()` 改取业务错误自己的分类，原来固定为 `Settled`：业务 503 为 `NotExecuted`，`CallRetry` 会重发到新 owner；502、504 为 `Indeterminate`。inherent `is_retryable()`、`may_have_executed()` 只描述框架结局，对 `Activate` 仍返回 false。
+
+错误类型是 `AppErr` 时无需改动。自定义 `Resident` 错误类型要用 `CallRetry` 或 `CallFailure::class()` 时，为它实现 `CallFailure`。为把 `Activate` 改成 503 而手写的 `map_err` 可以删除，改为在 `activate` 里返回 503 的 `AppErr`。
+
+```bash
+rg -n 'ResidentCallError::Activate|CallRetry|type Error = ' -g '*.rs'
+```
+
+改前：
+
+```rust
+counter.call(Add(1)).await.map_err(|error| match error {
+    ResidentCallError::Activate(_) => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "retry"),
+    other => other.into(),
+})?;
+```
+
+改后：
+
+```rust
+// activate 认领失败时返回 AppErr::new(StatusCode::SERVICE_UNAVAILABLE, ..)
+counter.call(Add(1)).await?;
+```
+
+## livecell-upload-token
+
+引入提交：Unreleased
+
+`ObjectStoreUploads` 返回给浏览器的 token 由对象 key 改为 `<对象 key>/<64 位 hex MAC>`。MAC 由 `kxed_livecell::UploadTokenKey` 以必填配置 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，全集群一致、跨重启不变）派生，覆盖对象 key 与上传 viewer 的租户。
+
+| 改动 | 迁移 |
+|---|---|
+| 开启 `LivecellPlugin::object_store_uploads()` 时必须配置 `livecell.uploads.token_key_base64`，缺失或过短时启动失败 | 用 `openssl rand -base64 32` 生成一次，全部进程共用 |
+| `ObjectStoreUploads::get(token)`、`signed_url(token, ttl)` 改为 `get(token, viewer)`、`signed_url(token, viewer, ttl)`；未签名、被改动或其他租户的 token 返回 404 | 传入当前请求的可信 viewer |
+| `ObjectStoreUploads::new(store, prefix)` 改为 `new(store, prefix, UploadTokenKey)` | 用同一份 secret 构造 `UploadTokenKey::from_secret` |
+| `FileUpload::verify_token` 的回调由 `Fn(&str) -> bool` 改为 `Fn(&str, &Viewer) -> bool`，拿不到可信 viewer 的条目一律拒绝 | 回调加 viewer 参数；用 `ObjectStoreUploads` 时直接挂 `verify_token(uploads.verifier())` |
+| 业务记录里已存的旧 token 就是对象 key，新版本验不过 | 一次性迁移：对每条记录用 `UploadTokenKey::from_secret(&secret).unwrap().sign(&old_token, &记录所属租户的 Viewer)` 重写 token，不用重传文件 |
+
+```bash
+rg -n 'ObjectStoreUploads|verify_token|uploads\.(get|signed_url)\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let bytes = uploads.get(&record.attachment).await?;
+FileUpload::make("attachment").verify_token(|token| token.starts_with("uploads/"))
+```
+
+改后：
+
+```rust
+let bytes = uploads.get(&record.attachment, &viewer).await?;
+FileUpload::make("attachment").verify_token(uploads.verifier())
+```
