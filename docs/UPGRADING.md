@@ -1391,7 +1391,7 @@ use kxed::WsRoutes;
 
 ## task-input-errors
 
-引入提交：Unreleased
+引入提交：`2d121409`（2026-10-08）
 
 由请求给出的值构造 Task 选项失败，经 `?` 得到的状态码由 500 `task_internal` 改为 400 与稳定 code，分类 `Settled`。代码里写死的选项违规仍是 500 `task_internal`。
 
@@ -1425,7 +1425,7 @@ let key = IdempotencyKey::new(header)?;
 
 ## resident-activate-class
 
-引入提交：Unreleased
+引入提交：`2d121409`（2026-10-08）
 
 `ResidentCallError<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，原来的约束是 `E: Debug + Display`。`Activate(E)` 的 `class()` 与 `may_have_executed()` 改取业务错误自己的分类，原来固定为 `Settled`：业务 503 为 `NotExecuted`，`CallRetry` 会重发到新 owner；502、504 为 `Indeterminate`。inherent `is_retryable()`、`may_have_executed()` 只描述框架结局，对 `Activate` 仍返回 false。
 
@@ -1453,7 +1453,7 @@ counter.call(Add(1)).await?;
 
 ## livecell-upload-token
 
-引入提交：Unreleased
+引入提交：`b837eea0`（2026-10-08）
 
 `ObjectStoreUploads` 返回给浏览器的 token 由对象 key 改为 `<对象 key>/<64 位 hex MAC>`。MAC 由 `kxed_livecell::UploadTokenKey` 以必填配置 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，全集群一致、跨重启不变）派生，覆盖对象 key 与上传 viewer 的租户。
 
