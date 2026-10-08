@@ -216,9 +216,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
     let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let expression = future_once(&fixture).await;
     let retry = RetryPolicy::fixed(2, Duration::from_millis(30))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let options = options().with_retry(retry);
     let schedule = host
         .service

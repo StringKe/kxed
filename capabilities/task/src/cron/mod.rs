@@ -18,6 +18,18 @@ pub use id::{
 };
 
 pub const MAX_CRON_OCCURRENCE_PAGE: usize = 32;
+pub const MAX_CRON_SCHEDULE_PAGE: usize = 256;
+pub const MAX_CRON_NAME_BYTES: usize = 128;
+
+/// `TaskService::cron_schedules` 的一行：一条仍会触发的计划。`name` 只有 `declare_cron` 建的持久计划才有。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CronScheduleInfo {
+    pub id: CronScheduleId,
+    pub name: Option<String>,
+    pub expression: String,
+    pub next_due: Option<std::time::SystemTime>,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CronCancelOutcome {

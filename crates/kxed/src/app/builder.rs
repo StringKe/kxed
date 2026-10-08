@@ -4,10 +4,7 @@ use crate::plugin::{
 };
 use crate::protocol::http::MetricsRenderer;
 use crate::runtime::ListenerBinds;
-use crate::{
-    AppErr, AxumRouter, CronSchedule, Router, RuntimeConfig, TaskOptions, TaskService, TaskSpec,
-    TcpService, UdpService, Ws,
-};
+use crate::{AppErr, AxumRouter, Router, RuntimeConfig, TaskService, TcpService, UdpService, Ws};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::Location;
@@ -54,6 +51,7 @@ pub struct App {
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
+    pub(crate) cron_names: Vec<(&'static str, &'static str)>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
 }
@@ -93,32 +91,10 @@ impl App {
             version: None,
             provided: Vec::new(),
             crons: Vec::new(),
+            cron_names: Vec::new(),
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,
         }
-    }
-
-    /// 全部 plugin ready 之后、`start` 返回之前排一个 Cron 计划；排程失败时启动回滚并返回错误。
-    /// 计划 id 由内容派生，每次启动重复排同一计划不会多触发；改表达式、payload 或 options 是另一个计划，旧计划要经
-    /// `Running::app()` 或 handler 里的 `ctx.schedule_cron` 以旧参数取回 `CronHandle` 再 `cancel()`。
-    pub fn cron<T: TaskSpec>(
-        mut self,
-        task: T,
-        schedule: CronSchedule,
-        options: TaskOptions,
-    ) -> Self {
-        self.crons.push(Box::new(move |service: Arc<TaskService>| {
-            Box::pin(async move {
-                service
-                    .schedule_cron(task, schedule, options)
-                    .await
-                    .map(drop)
-                    .map_err(|error| {
-                        format!("Cron schedule for {} failed: {error}", T::IDENTITY).into()
-                    })
-            })
-        }));
-        self
     }
 
     /// 应用版本，写进 `kxed_build_info{app_version}` 与就绪日志，通常传 `env!("CARGO_PKG_VERSION")`。

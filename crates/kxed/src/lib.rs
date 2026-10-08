@@ -160,16 +160,17 @@ pub mod task {
         task, AfterTrigger, AppCtxTasks, AtTrigger, CancelOutcome, CancellationToken, ChildKey,
         ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle, CronLookupError,
         CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronSchedule,
-        CronScheduleError, CronScheduleId, DeadLetter, DeadLetterCursor, DeadLetterPage,
-        DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapChildOutcome, MapCtx, MapEmitError,
-        MapReduceTask, MapReport, MapTask, NormalTask, ParseCronOccurrenceIdError,
+        CronScheduleError, CronScheduleId, CronScheduleInfo, DeadLetter, DeadLetterCursor,
+        DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapChildOutcome, MapCtx,
+        MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ParseCronOccurrenceIdError,
         ParseCronScheduleIdError, ParseTaskIdError, QueueSettings, ReduceCtx, ResultReadError,
         RetryPolicy, RetryableFailure, TaskAffinity, TaskControlError, TaskCtx, TaskDeclaration,
         TaskFailure, TaskFuture, TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskMode,
         TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome, TaskPlugin, TaskPriority,
         TaskRegistrationError, TaskRegistryError, TaskResult, TaskService, TaskServiceError,
         TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec, TaskStatus, TaskStatusError,
-        TaskSubmitError, Tasks, TriggerError,
+        TaskSubmitError, Tasks, TriggerError, MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE,
+        MAX_CRON_SCHEDULE_PAGE,
     };
 }
 pub use kxed_task::task;

@@ -108,7 +108,7 @@ fn parse_args(attr: TokenStream) -> syn::Result<EventArgs> {
     Ok(args)
 }
 
-const ON_SIGNATURE: &str = "#[on(Event)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Event)` or `async fn handler(event: Event)`";
+const ON_SIGNATURE: &str = "#[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`";
 
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
@@ -172,7 +172,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
             other => {
                 return syn::Error::new_spanned(
                     other,
-                    "#[on(Event)] handler must return `()` or `Result<(), E>`",
+                    "#[on(Notice)] handler must return `()` or `Result<(), E>`",
                 )
                 .to_compile_error()
                 .into();
@@ -242,7 +242,7 @@ enum Delivery {
 
 const ON_EVENT_TYPE: &str = "#[on] takes the event type, for example #[on(Notice)]";
 
-/// `#[on(Event)]`、`#[on(Event, once)]` 或 `#[on(Event, durable)]`；字符串字面量或缺参数时给出写法，而不是 syn 的 `expected identifier`。
+/// `#[on(E)]`、`#[on(E, once)]` 或 `#[on(E, durable)]`；字符串字面量或缺参数时给出写法，而不是 syn 的 `expected identifier`。
 fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, Delivery)> {
     let parser = |input: syn::parse::ParseStream| {
         let event: syn::Path = input

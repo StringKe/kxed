@@ -43,14 +43,19 @@
 | 指标与错误码 | `metrics.rs`、`codes.rs`、`sources.rs` | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
 | 告警与工具 | `alerts.rs`、`tools.rs` | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
 | Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`GUIDE.md`、`FLY-GUIDE.md`、`UPGRADING.md` 除外）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`GUIDE.md` 与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
-| 发布顺序 | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败；「没有 `publish = false` 的 N 个 crate」一句的 N 必须等于 `crates/`、`capabilities/`、`plugins/` 下没有 `publish = false` 的 manifest 数，缺这句也失败 |
+| 发布顺序 | `releasing.rs` | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败；「没有 `publish = false` 的 N 个 crate」一句的 N 必须等于 `crates/`、`capabilities/`、`plugins/` 下没有 `publish = false` 的 manifest 数，缺这句也失败 |
 | 报错原文 | `diagnostics.rs` | `docs/verification/` 以外的 Markdown 在「首行是」「报」之后用行内代码引用的报错文本，必须能由 `tests/ui` 下 `.stderr` 快照或 Rust 源码的某一行产生：源码里的 `\"` 按 `"` 比对，`{..}` 格式参数可对应任意具体值但引文至少一半字符要逐字对上，`<path>` 这类尖括号占位符与 `...` 把引文切成几段分别核对；外部工具的输出与由多个参数拼成的报错不用这两个引导词 |
-| 副本许可证 | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
-| 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
-| 英文版 | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
-| CHANGELOG 与升级指南 | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
-| 提交哈希 | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
-| 集群一致键 | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
+| 副本许可证 | `licenses.rs` | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
+| 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
+| 英文版 | `translations.rs` | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
+| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
+| 提交哈希 | `commits.rs` | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
+| 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
+| 配置键引用 | `config_keys.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 用行内代码写的 `a.b.c`，第一段是键表里出现过的根时，必须是已登记的键：`docs/CONFIGURATION.md` 与 `crates/`、`capabilities/`、`plugins/` 下 Markdown 里表头首格含 `key` 或「键」的表格，第一列列出的键，或生产代码 `const NAMESPACE` 的取值。引用可以是已登记键的段前缀（`tasks.storage`），`<name>` 占位匹配任意一段，`*` 结尾按前缀匹配，`[..]` 下标忽略；末段是文件扩展名的不算键。与键同形的 API 名或 wire 消息名登记在该模块的 `NOT_CONFIG_KEYS` |
+| 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
+| 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
+
+`markdown.rs`（标题、代码块、行内代码与表格的解析）与 `tracked.rs`（git 跟踪的文件集合与相对路径规范化）是各规则共用的工具，不对应单独的约定。
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交，再在紧随的文档提交里换成该提交的哈希；漏换时 `docs-check` 在 `docs/UPGRADING.md` 已无未提交改动的工作区上失败，不带 `--allow-dirty` 的 `verify-all` 要求工作区干净，因此一定会拦下。
 
@@ -362,7 +367,7 @@ ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `c
 | 命令 | 启动的服务（端口） | 用途 |
 |---|---|---|
 | `docker compose up -d --wait` | `pg`（25432）、`mysql`（25306）、`redis`（25379） | Task SQL、SeaORM、auth、Fly、Search 同步、plugin-stack、session、redis 与 security-shared 轮次 |
-| `docker compose --profile task up -d --force-recreate -V task-redis task-valkey` | `task-redis`（25380）、`task-valkey`（25381） | Task 的 Redis/Valkey 轮次。套件会 SIGKILL、pause 和重启容器，每轮都用这条命令重建，拿到本轮专用的干净实例 |
+| `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` | `task-redis`（25380）、`task-valkey`（25381） | Task 的 Redis/Valkey 轮次。套件会 SIGKILL、pause 和重启容器，每轮都用这条命令重建，拿到本轮专用的干净实例 |
 | `docker compose --profile redis-cluster up -d --wait --force-recreate -V <节点>` 后 `docker compose --profile redis-cluster run --rm redis-cluster-init` | `redis-cluster-1` 至 `-6`（25391-25396），共享 `redis-cluster-net` 的 network namespace | Redis plugin 的 cluster 轮次，3 主 3 从；节点向客户端和彼此公布 `127.0.0.1:<端口>`，`redis-cluster-init` 建集群并等到每个节点 `cluster_state:ok` |
 | `docker compose --profile redis-sentinel up -d --wait --force-recreate -V <节点>` | `redis-sentinel-master`（25382）、`redis-sentinel-replica`（25383）、`redis-sentinel-1` 至 `-3`（25384-25386），共享 `redis-sentinel-net` 的 network namespace | Redis plugin 的 sentinel 轮次，主节点名 `kxed`，sentinel 报告 `127.0.0.1:<端口>` |
 | `docker compose --profile tidb up -d` | `tidb`（25400）、一次性的 `tidb-init` | TiDB 轮次，`tidb-init` 建好测试库后退出 |
@@ -393,7 +398,7 @@ cargo xtask services rounds --list
 | `task-sql-pause` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
 | `task-sql-clock` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E 'binary(storage_sql) & test(/^server_clock::<postgres\|mysql>::/)'`；用例按引擎自起 faketime 库容器，在运行中跳变服务器墙钟，不读轮次的共享库；TiDB 没有 faketime 镜像，不在此轮 |
 | `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃，以及空闲连接回收与关池的优雅关闭不等服务端回包；后两条在 MySQL 上断言连接走 TLS，是 sqlx-core TLS 补丁的回归用例（见 [third_party](third_party/README.md#sqlx-core-090)） |
-| `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例与 FencedTable 的 claim、commit 计数用例 |
+| `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres,migration --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例、FencedTable 的 claim、commit 计数用例与 `migrate_serialized` 的并发迁移用例 |
 | `auth` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | `fly` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
 | `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
@@ -408,7 +413,7 @@ cargo xtask services rounds --list
 | `cache` | redis、valkey | 在 `task-kv` 的专用实例上运行 `cargo test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1`，变量 `KXED_TEST_CACHE_REDIS_URL`；`--lib` 带上 lib 里已有 Redis pool 时自动选共享后端的用例；integration 用例各用自己的 `cache.redis.prefix` |
 | `redis-cluster` | 手工只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
 | `redis-sentinel` | 手工只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
-| `search-engines` | 手工只能 `--only` 选择，需要先启动 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync` |
+| `search-engines` | 手工只能 `--only` 选择，需要先启动 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::child_relay`；`child_relay` 是 `sync_processes` 用例拉起的子进程入口，缺变量时失败，所以轮次跳过它 |
 | benchmark 本机诊断 | `services env --bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |
 
 `task-sql` 的基础筛选另外排除 `server_clock::` 与 `faults::blackhole_release::` 两组，它们只在各自的轮次运行。`task-sql` 用 nextest 并发运行 `storage_sql` 与 lib 里读 `KXED_TEST_TASK_DATABASE_URL` 的 `storage::sql::transaction` 四组用例；行锁、会话上限、连接池、并发建索引等用例标为 ignored，只在这一轮由 `--run-ignored all` 运行，gate 里计为 ignored。变量缺失时这些用例直接失败，不打印 SKIP 后通过。

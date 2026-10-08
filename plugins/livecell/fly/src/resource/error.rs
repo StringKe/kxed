@@ -3,7 +3,7 @@
 
 use kxed_livecell_sdui::i18n::BuiltinMessage;
 use kxed_livecell_sdui::table::RecordError;
-use kxed_livecell_sdui::{LiveError, Locale};
+use kxed_livecell_sdui::{LiveError, LiveErrorKind, Locale};
 use std::fmt;
 
 /// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。
@@ -182,6 +182,26 @@ impl From<ResourceError> for LiveError {
         match error.field {
             Some(field) => live.on_field(field),
             None => live,
+        }
+    }
+}
+
+/// Resource service 里对组件 API（例如 `LivecellAppCtx::require`）直接用 `?`。
+/// 依赖故障与内部错误的原文不进通知，按 Fly 内置的「操作失败」显示。
+impl From<LiveError> for ResourceError {
+    fn from(error: LiveError) -> Self {
+        let kind = match error.kind() {
+            LiveErrorKind::Invalid => ResourceErrorKind::Invalid,
+            LiveErrorKind::Forbidden => ResourceErrorKind::Denied,
+            LiveErrorKind::NotFound => ResourceErrorKind::NotFound,
+            LiveErrorKind::Conflict => ResourceErrorKind::Conflict,
+            LiveErrorKind::Unconfirmed => ResourceErrorKind::Unconfirmed,
+            _ => return Self::operation(ResourceErrorKind::Failed),
+        };
+        let resource = Self::new(kind, error.message());
+        match error.field() {
+            Some(field) => resource.on_field(field),
+            None => resource,
         }
     }
 }

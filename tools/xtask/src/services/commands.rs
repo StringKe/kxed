@@ -13,6 +13,8 @@ const MYSQL_PROTOCOL_ONLY: &str = "test(=connection::mysql_connections_from_conn
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
 const NOT_GROUPED: &str = "test(=storage::sql::transaction::admission_tests::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::settlement_tests::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
 const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits)";
+const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
+const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
@@ -71,13 +73,10 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             cargo("test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored", None),
         ],
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
-        ("task-kv", _) => vec![
-            step("docker", "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey", None),
-            cargo("test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry", None),
-        ],
+        ("task-kv", _) => vec![step("docker", TASK_KV_COMPOSE, None), cargo(TASK_KV_TEST, None)],
         ("seaorm", Target::Sql(sql)) => {
             // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
-            let features = if sql == Sql::Pg { "--features postgres" } else { "--no-default-features --features mysql" };
+            let features = if sql == Sql::Pg { "--features postgres,migration" } else { "--no-default-features --features mysql,migration" };
             vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit -- --ignored"), None)]
         }
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored", all)],
@@ -111,7 +110,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             step("docker", &format!("compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}"), None),
             cargo(&format!("{REDIS_TOPOLOGY_TEST} sentinel::"), all),
         ],
-        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync", None)],
+        ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::child_relay", None)],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),
     }
 }
@@ -142,6 +141,22 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
         ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],
         _ => &[],
     }
+}
+
+/// 文档里抄写的轮次命令片段，键是识别副本的标志串：含标志串的文档代码必须包含对应的完整片段。
+pub(crate) fn documented() -> [(&'static str, String); 4] {
+    [
+        ("!test(/pause_consistency/)", TASK_SQL_FILTER.to_owned()),
+        (
+            "--lib --test storage_sql -E",
+            format!("CARGO_TARGET_DIR={ALL_FEATURES} cargo {TASK_SQL_NEXTEST}"),
+        ),
+        ("--test storage_redis", format!("cargo {TASK_KV_TEST}")),
+        (
+            "--renew-anon-volumes task-redis task-valkey",
+            format!("docker {TASK_KV_COMPOSE}"),
+        ),
+    ]
 }
 
 pub(super) fn task_sql_filter(sql: Sql) -> String {

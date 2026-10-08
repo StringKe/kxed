@@ -13,7 +13,8 @@ pub(super) struct StoredCronControl<T> {
     pub owner: Arc<ServiceInner>,
     pub id: CronScheduleId,
     pub incarnation: [u8; 16],
-    pub claimable: bool,
+    /// 同 id 可能换成新代次：待认领的旧记录与 `declare_cron` 的命名计划。
+    pub replaceable: bool,
     pub marker: PhantomData<T>,
 }
 
@@ -49,7 +50,7 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
             if cancelled {
                 return Ok(CronCancelOutcome::Cancelled);
             }
-            if self.claimable && self.superseded(durable).await? {
+            if self.replaceable && self.superseded(durable).await? {
                 return Ok(CronCancelOutcome::Superseded);
             }
             Ok(CronCancelOutcome::AlreadyCancelled)

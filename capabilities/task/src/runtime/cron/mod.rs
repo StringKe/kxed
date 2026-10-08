@@ -219,6 +219,19 @@ impl CronRuntime {
         self.lock().schedules.get(&id).cloned()
     }
 
+    pub fn active_of(&self, identity: &str, version: u32) -> Vec<Arc<CronRecord>> {
+        let mut records: Vec<_> = self
+            .lock()
+            .schedules
+            .values()
+            .filter(|record| record.identity == identity && record.version == version)
+            .cloned()
+            .collect();
+        records.retain(|record| record.is_active());
+        records.sort_by_key(|record| record.id);
+        records
+    }
+
     pub fn cancel(&self, expected: &Arc<CronRecord>) -> Option<CronCancelOutcome> {
         let mut state = self.lock();
         let record = state.schedules.get(&expected.id)?;

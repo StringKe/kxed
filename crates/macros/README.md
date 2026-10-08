@@ -49,7 +49,7 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 最简 Resident 写法是 `#[resident] impl Resident for Room { .. }`，只实现 `activate`。`#[resident]` 的 `error` 省略时是 `AppErr`。`#[handles]` 实现的 `HandlesRegistered` 只在 `kxed::__private` 里，facade 用户不手写它。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入未登记的消息时报 E0277 `` `T` does not handle `M` ``，补 `#[kxed::handles] impl Handles<M> for T`；同一条报错里 rustc 自带的 `help: remove the .await` 不能照做，去掉 `.await` 能编译但调用不会发出。
 
-`#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递。`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`，没有实现时编译失败，E0277 指向返回类型，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，标签是 `` `E2` has no failure class ``，note 提示给错误枚举加 `#[derive(kxed::CallFailure)]` 或改返回 `AppErr`；`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx 按退避重试。签名不符时报 ``#[on(Event)] handler takes an optional `&AppCtx` and the event``。
+`#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递。`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`，没有实现时编译失败，E0277 指向返回类型，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，标签是 `` `E2` has no failure class ``，note 提示给错误枚举加 `#[derive(kxed::CallFailure)]` 或改返回 `AppErr`；`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx 按退避重试。签名不符时报 ``#[on(Notice)] handler takes an optional `&AppCtx` and the event``，其中 `Notice` 代表事件类型。
 
 未知参数、重复参数和非法取值都在编译期报错，报错同时给出改法，例如 map 模式缺少 `child` 时提示 `child = MyChild`。
 

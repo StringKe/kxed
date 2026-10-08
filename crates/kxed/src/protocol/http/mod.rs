@@ -1,5 +1,6 @@
 mod admission;
 mod admitted;
+mod body_budget;
 pub(crate) mod compression;
 mod deadline;
 mod drive;
@@ -18,6 +19,7 @@ mod trace;
 mod write_deadline;
 
 pub(crate) use admission::track_http_requests;
+pub(crate) use body_budget::BodyBudget;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;

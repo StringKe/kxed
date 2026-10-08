@@ -179,9 +179,7 @@ async fn an_indeterminate_remote_result_is_retried_instead_of_being_lost() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let retry = kxed_task::RetryPolicy::fixed(3, Duration::from_millis(1))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Indeterminate])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Indeterminate]);
     let options = TaskOptions::default()
         .with_max_result(128)
         .with_retry(retry)

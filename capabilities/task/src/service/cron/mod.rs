@@ -1,5 +1,6 @@
 mod admit;
 mod handoff;
+mod list;
 mod stored;
 
 use super::{ServiceInner, TaskService};
@@ -7,6 +8,7 @@ use crate::codec::encode_bounded;
 use crate::cron::protocol::{CronCancelStart, CronInsert};
 use crate::cron::CronControl;
 use crate::metrics::CronCancelResult;
+use crate::registry::ErasedRunner;
 use crate::runtime::CronRecord;
 use crate::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
@@ -14,6 +16,7 @@ use crate::{
     TaskOptions, TaskSpec, TaskSubmitError, MAX_CRON_OCCURRENCE_PAGE,
 };
 use admit::CronTemplateInput;
+use bytes::Bytes;
 use std::any::TypeId;
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
@@ -29,37 +32,7 @@ impl TaskService {
         schedule: CronSchedule,
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        self.check_cron_admission()?;
-        let options = options.validate_cron_for::<T>()?;
-        let runner = self
-            .inner
-            .registry
-            .runner::<T>()
-            .ok_or(CronScheduleError::NoExecutor)?;
-        if self.inner.durable.get().is_some()
-            && runner.child_spec().is_some_and(|child| {
-                !crate::durable::graph::capacity::accepts(
-                    &self.inner.settings,
-                    T::MAX_ENCODED_INPUT_BYTES,
-                    T::MAX_ENCODED_RESULT_BYTES,
-                    &child,
-                )
-            })
-        {
-            return Err(CronScheduleError::TooLarge);
-        }
-        let payload_limit = self
-            .inner
-            .settings
-            .scheduled_bytes
-            .min(T::MAX_ENCODED_INPUT_BYTES);
-        let payload =
-            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(&task, payload_limit)))
-                .map_err(|_| CronScheduleError::Serialization)?
-                .map_err(|error| match error {
-                    postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
-                    _ => CronScheduleError::Serialization,
-                })?;
+        let (options, runner, payload) = self.prepare_cron(&task, options)?;
         if let Some(durable) = self.inner.durable.get() {
             return self
                 .schedule_stored::<T>(durable, payload, schedule, options)
@@ -86,6 +59,66 @@ impl TaskService {
         };
         self.publish_new_schedule(&record).await?;
         Ok(self.make_cron_handle(record))
+    }
+
+    /// 按名字对账的计划：同名计划的表达式、payload 或 options 变了就在同一个 id 上原子替换旧计划，不与之并存。
+    /// 显式内存模式没有可对账的持久记录，退化为 `schedule_cron`。
+    pub async fn declare_cron<T: TaskSpec>(
+        &self,
+        name: &str,
+        task: T,
+        schedule: CronSchedule,
+        options: TaskOptions,
+    ) -> Result<CronHandle<T>, CronScheduleError> {
+        if name.is_empty() || name.len() > crate::MAX_CRON_NAME_BYTES {
+            return Err(CronScheduleError::InvalidName);
+        }
+        let Some(durable) = self.inner.durable.get() else {
+            return self.schedule_cron(task, schedule, options).await;
+        };
+        let (options, _, payload) = self.prepare_cron(&task, options)?;
+        self.declare_stored::<T>(durable, name, payload, schedule, options)
+            .await
+    }
+
+    /// 两种计划入口共用的准入、选项与载荷检查，必须先于任何存储写入完成。
+    fn prepare_cron<T: TaskSpec>(
+        &self,
+        task: &T,
+        options: TaskOptions,
+    ) -> Result<(TaskOptions, Arc<dyn ErasedRunner>, Bytes), CronScheduleError> {
+        self.check_cron_admission()?;
+        let options = options.validate_cron_for::<T>()?;
+        let runner = self
+            .inner
+            .registry
+            .runner::<T>()
+            .ok_or(CronScheduleError::NoExecutor)?;
+        if self.inner.durable.get().is_some()
+            && runner.child_spec().is_some_and(|child| {
+                !crate::durable::graph::capacity::accepts(
+                    &self.inner.settings,
+                    T::MAX_ENCODED_INPUT_BYTES,
+                    T::MAX_ENCODED_RESULT_BYTES,
+                    &child,
+                )
+            })
+        {
+            return Err(CronScheduleError::TooLarge);
+        }
+        let payload_limit = self
+            .inner
+            .settings
+            .scheduled_bytes
+            .min(T::MAX_ENCODED_INPUT_BYTES);
+        let payload =
+            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(task, payload_limit)))
+                .map_err(|_| CronScheduleError::Serialization)?
+                .map_err(|error| match error {
+                    postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
+                    _ => CronScheduleError::Serialization,
+                })?;
+        Ok((options, runner, payload))
     }
 
     pub async fn lookup_schedule<T: TaskSpec>(

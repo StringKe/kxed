@@ -93,12 +93,22 @@ impl LcHeader {
         if bytes.len() > LC_HEADER_MAX {
             return Err(ForwardWireError::HeaderTooLarge);
         }
+        #[derive(Deserialize)]
+        struct Version {
+            version: u16,
+        }
+        // 先只读版本：旧节点的头可能缺新字段，整体解码失败会被误归为畸形。
+        let version = serde_json::from_slice::<Version>(bytes)
+            .map_err(|_| ForwardWireError::Malformed)?
+            .version;
+        if version != LC_VERSION {
+            return Err(ForwardWireError::VersionMismatch);
+        }
         let header: Self =
-            serde_json::from_slice(bytes).map_err(|_| ForwardWireError::HeaderTooLarge)?;
-        if header.version != LC_VERSION
-            || header
-                .viewer_fields()
-                .any(|field| field.len() > LC_VIEWER_FIELD_BYTES)
+            serde_json::from_slice(bytes).map_err(|_| ForwardWireError::Malformed)?;
+        if header
+            .viewer_fields()
+            .any(|field| field.len() > LC_VIEWER_FIELD_BYTES)
         {
             return Err(ForwardWireError::HeaderTooLarge);
         }
@@ -255,6 +265,10 @@ impl LcReply {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ForwardWireError {
     HeaderTooLarge,
+    /// 对端的 `LC_VERSION` 与本节点不同：新旧节点混跑，不是载荷问题。
+    VersionMismatch,
+    /// header 段不是本版本的 LcHeader JSON。
+    Malformed,
     ReplyTooLarge,
     Payload,
 }

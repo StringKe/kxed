@@ -49,7 +49,10 @@ pub async fn an_unversioned_write_in_flight_keeps_its_lease_through_stop(fixture
     ));
     let (signal, stop) = PluginStopSignal::new();
     let task = tokio::spawn(relay.clone().run(stop));
-    tokio::time::sleep(Duration::from_millis(150)).await;
+    crate::support::until("the managed loop to enter the hanging write", || {
+        fixture.engine.entered_hangs() == 1
+    })
+    .await;
     let now = Instant::now();
     relay.stop_by(
         now + Duration::from_millis(100),

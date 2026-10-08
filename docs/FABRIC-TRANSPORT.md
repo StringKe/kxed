@@ -144,6 +144,12 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 | `capabilities/task/src/service/control/golden.rs` | Task 控制帧：`TaskControlRequest`，状态、结果、取消三种应答的全部变体，`TaskStatus` 全部取值 |
 | `capabilities/task/src/cron/golden.rs` | Cron 准入（`CronAdmitRequest` 与 `CronAdmitReply`）、取消（`CronCancelRequest` 与 `CronCancelReply`）与 seen window 交接（`SeenHandoffRequest` 与 `SeenHandoffReply`） |
 
+Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版本号是 `kxed-plugin-livecell` 的 `LC_VERSION`，与 `HELLO_VERSION` 无关；字节变化必须抬升 `LC_VERSION`：
+
+| golden | 覆盖 |
+|---|---|
+| `plugins/livecell/plugin/src/forward/wire/tests.rs` | `LcHeader` 的 Connect 与 Fetch 两种 op，`LcRelayBody` 的 Inline Topic、Inline All、Stream 与 Retire 四种形态 |
+
 每处 golden 都把固定字节经生产解码路径解回原值。`KIND_TASK_SETTLE` 的结算唤醒帧（`capabilities/task/src/durable/signals/mod.rs` 的 `Notification`）只有缺尾字段的兼容用例，没有字节 golden，登记在 [KNOWN-ISSUES](KNOWN-ISSUES.md#缺少验证证据)；它只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。
 
 ### trace context

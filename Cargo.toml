@@ -45,6 +45,7 @@ members = [
     "examples/search",
     "examples/task-queues",
     "examples/http-features",
+    "examples/mailer",
     "tools/xtask",
     "plugins/templates",
 ]
@@ -90,6 +91,7 @@ default-members = [
     "examples/search",
     "examples/task-queues",
     "examples/http-features",
+    "examples/mailer",
 ]
 exclude = ["fuzz", "third_party/chitchat", "third_party/fred", "third_party/sqlx-core"]
 

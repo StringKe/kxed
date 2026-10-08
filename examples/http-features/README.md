@@ -13,7 +13,7 @@ HTTP 层的七项可选能力放在一个应用里：Server-Sent Events 推送�
 | `tls` | `server.tls.*` 进程内 TLS，加密实现是 aws-lc-rs；要用 ring 时换成 `tls-ring` |
 | `http2` | `server.http.h2.*` |
 | `i18n` | `I18nPlugin` 与 handler 参数 `RequestLocale`（`kxed::plugins::i18n`），不需要 Livecell，见 [plugins/i18n](../../plugins/i18n/README.md) |
-| `validate` | handler 参数 `kxed::extract::Valid<Json<T>>`；装了 `I18nPlugin` 时字段错误按 `validation-<rule>` 查目录，见 [校验文案](../../plugins/i18n/README.md#校验文案) |
+| `validate` | handler 参数 `kxed::extract::Valid<Json<T>>`；装了 `I18nPlugin` 时字段错误按 `validation-<rule>` 查目录（下划线换成连字符，例如 `validation-length-min`），见 [校验文案](../../plugins/i18n/README.md#校验文案) |
 
 SSE（`kxed::sse`）不需要 feature。feature 没编入却在配置里打开对应能力时，启动失败。
 

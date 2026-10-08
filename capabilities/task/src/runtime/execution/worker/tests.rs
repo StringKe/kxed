@@ -51,9 +51,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
 
 fn business_retry() -> RetryPolicy {
     RetryPolicy::fixed(3, Duration::from_millis(10))
-        .unwrap()
         .with_retryable_failures(&[RetryableFailure::Business])
-        .unwrap()
 }
 
 fn finish(shared: &RuntimeShared, entry: &Arc<Entry>, work: WorkItem, result: WorkerResult) {
@@ -90,7 +88,7 @@ async fn a_persisted_retry_is_not_settled_as_failed_by_a_concurrent_shutdown() {
 #[tokio::test]
 async fn the_default_fixed_policy_retries_an_attempt_that_did_not_run() {
     let shared = shared();
-    let retry = RetryPolicy::fixed(3, Duration::from_millis(10)).unwrap();
+    let retry = RetryPolicy::fixed(3, Duration::from_millis(10));
     let (entry, work) = admitted(&shared, retry).await;
     finish(&shared, &entry, work, WorkerResult::NotExecuted);
     assert!(!entry.is_terminal());
@@ -101,7 +99,7 @@ async fn the_default_fixed_policy_retries_an_attempt_that_did_not_run() {
 #[tokio::test]
 async fn the_default_fixed_policy_does_not_retry_an_unknown_outcome() {
     let shared = shared();
-    let retry = RetryPolicy::fixed(3, Duration::from_millis(10)).unwrap();
+    let retry = RetryPolicy::fixed(3, Duration::from_millis(10));
     let (entry, work) = admitted(&shared, retry).await;
     finish(&shared, &entry, work, WorkerResult::Indeterminate);
     assert_eq!(entry.status(), TaskStatus::Failed);

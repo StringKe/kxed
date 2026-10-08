@@ -68,6 +68,7 @@ pub trait AccountService: Send + Sync + 'static {
 
     fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()>;
 
+    /// 验证码计入 `challenge` 的同一份每账户失败计数：密码复核成功不能把猜码次数清零。
     fn disable_totp<'a>(
         &'a self,
         viewer: &'a Viewer,

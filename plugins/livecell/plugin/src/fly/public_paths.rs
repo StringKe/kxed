@@ -10,7 +10,7 @@ pub(super) fn check(accounts: &FlyAccounts, probe: &ProcessLocalProbe) -> Plugin
     for path in &routes {
         if auth.required_paths.contains(path) {
             return Err(format!(
-                "Fly account page {path} requires identity: remove the auth.required_paths entry that covers it"
+                "Fly account page {path} requires identity: remove the auth.required_paths entry equal to it"
             )
             .into());
         }

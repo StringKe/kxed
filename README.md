@@ -45,9 +45,7 @@ cargo generate-lockfile
 cargo run --locked
 ```
 
-另开终端访问 `http://127.0.0.1:8080/`。`/healthz`、`/readyz` 和 `/metrics` 是框架保留的运维入口；HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin 并声明 `security.trusted_proxy.policy`，见 [SECURITY.md](SECURITY.md)。`run()` 在启动前按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。上线前用 `KXED_CONFIG_CHECK=1` 运行 binary，它只校验配置、不启动，通过退出 0，否则退出 78；`run()` 之前读配置的结果要交给 `App::exit_on_config_error`，预检出错时才以 78 退出并打印报告，直接用 `?` 时以 1 退出。
-
-handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`：卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
+另开终端访问 `http://127.0.0.1:8080/`。
 
 仓库内可直接运行同一示例：
 
@@ -55,7 +53,13 @@ handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 
 cargo run --locked -p kxed-example-hello
 ```
 
-继续编写 WebSocket、后台任务和有状态实体，见 [上手教程](docs/GUIDE.md)。
+继续编写 WebSocket、后台任务和有状态实体，见 [上手教程](docs/GUIDE.md)。部署前再核对下面几项：
+
+- 运维入口：`/healthz`、`/readyz` 和 `/metrics` 由框架保留。HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin 并声明 `security.trusted_proxy.policy`，见 [SECURITY.md](SECURITY.md)。
+- 日志：`run()` 在启动前按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。
+- 配置预检：用 `KXED_CONFIG_CHECK=1` 运行 binary，它只校验配置、不启动，通过退出 0，否则退出 78。`run()` 之前读配置的结果交给 `App::exit_on_config_error`，预检出错时才以 78 退出并打印报告，直接用 `?` 时以 1 退出。
+- 阻塞 IO：handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`。卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。
+- panic 隔离：应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
 ## 功能
 
@@ -94,12 +98,15 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定，共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
 
-从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据，逐项清单见 [扩容指南](docs/SCALING.md)：
+从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据。Task 存储、Session、Cache、限流、认证记录、Search 与对象存储的进程内实现在集群里每个进程一份，配置了 `fabric.seeds` 的进程没有在 `fabric.allow_process_local` 列出它们时启动失败；每项的判据与后果见 [扩容指南](docs/SCALING.md#进程内数据的判定)：
 
 | 数据 | 跨主机时的要求 |
 |---|---|
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
-| Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，`session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值 `auto` 自动选 Redis（feature `cluster-backends` 一次编入）；session 也可以用 `SqlSessionStore` 存进共享数据库。进程内实现在集群里每个进程一份，配置了 `fabric.seeds` 的进程没有在 `fabric.allow_process_local` 列出它们时启动失败 |
+| Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，`session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值 `auto` 自动选 Redis（feature `cluster-backends` 一次编入）；session 也可以用 `SqlSessionStore` 存进共享数据库 |
+| 认证记录 | 共享 PostgreSQL、MySQL 或 TiDB 上的 `SqlAuthStore` |
+| Search | `search.engine` 选 `database` 或外部引擎，不用 `memory` |
+| 对象存储 | `ObjectStorePlugin::new()` 加 `object_store.s3.*`，不用 `ObjectStorePlugin::memory()` |
 | Livecell 上传 | `UploadHandler` 写全集群可读的共享存储，S3 兼容存储可用 feature `livecell-object-store`，部署清单见 [Livecell 多进程](deploy/README.md#livecell-多进程) |
 | Resident 与显式内存 Cron | 放置面最多 32 个活进程，超过时这两项拒绝新的激活，其余协议面照常服务，见 [产品规格第 10.2 节](docs/SPEC.md#102-n1) |
 

@@ -45,9 +45,7 @@ cargo generate-lockfile
 cargo run --locked
 ```
 
-Open `http://127.0.0.1:8080/` from another terminal. `/healthz`, `/readyz` and `/metrics` are reserved operations endpoints. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, see [SECURITY.md](../../SECURITY.md). Before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency. Before going live, run the binary with `KXED_CONFIG_CHECK=1`: it only validates configuration without starting, and exits 0 on success or 78 on failure. Pass configuration read before `run()` through `App::exit_on_config_error`: only then does a check failure exit 78 with a report, while a plain `?` exits 1.
-
-Applications whose handlers use `tokio::task::spawn_blocking` or `tokio::fs` should make `main` a synchronous function and call `App::new()...run_blocking()`: a blocking task stuck on a slow disk keeps the runtime of `#[kxed::tokio::main]` waiting after shutdown, while `run_blocking` exits after at most 10 more seconds. The application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
+Open `http://127.0.0.1:8080/` from another terminal.
 
 The same example runs inside the repository:
 
@@ -55,7 +53,13 @@ The same example runs inside the repository:
 cargo run --locked -p kxed-example-hello
 ```
 
-To continue with WebSocket, background tasks and stateful entities, see the [getting-started guide](GUIDE.md).
+To continue with WebSocket, background tasks and stateful entities, see the [getting-started guide](GUIDE.md). Before deploying, check these items:
+
+- Operations endpoints: `/healthz`, `/readyz` and `/metrics` are reserved by the framework. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, see [SECURITY.md](../../SECURITY.md).
+- Logs: before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency.
+- Configuration check: run the binary with `KXED_CONFIG_CHECK=1`. It only validates configuration without starting, and exits 0 on success or 78 on failure. Pass configuration read before `run()` through `App::exit_on_config_error`: only then does a check failure exit 78 with a report, while a plain `?` exits 1.
+- Blocking IO: applications whose handlers use `tokio::task::spawn_blocking` or `tokio::fs` should make `main` a synchronous function and call `App::new()...run_blocking()`. A blocking task stuck on a slow disk keeps the runtime of `#[kxed::tokio::main]` waiting after shutdown, while `run_blocking` exits after at most 10 more seconds.
+- Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
 ## Features
 
@@ -94,12 +98,15 @@ The default configuration uses loopback and suits a single process run directly.
 
 The default Task assembly persists tasks, Cron and graph execution state. The data source comes from `tasks.storage` or `App::task_store`, and instances sharing the database and namespace split the work automatically. The framework never switches databases by process count; business side effects are made idempotent by handlers using business keys. Configuration is in the [configuration reference](../CONFIGURATION.md), recovery semantics in the [Task storage protocol](../../capabilities/task/STORAGE.md).
 
-Going from one process to several processes across hosts also means replacing in-process data, not only setting Fabric addresses. The full checklist is in the [scaling guide](../SCALING.md):
+Going from one process to several processes across hosts also means replacing in-process data, not only setting Fabric addresses. The in-process implementations of Task storage, Session, Cache, rate limiting, authentication records, Search and object storage keep one copy per process in a cluster, and a process configured with `fabric.seeds` refuses to start unless `fabric.allow_process_local` lists them; the criteria and consequences of each item are in the [scaling guide](../SCALING.md#进程内数据的判定):
 
 | Data | Requirement across hosts |
 |---|---|
 | Task storage | Shared PostgreSQL, MySQL, TiDB, Redis or Valkey, built with the `task-postgres`, `task-mysql` or `task-redis` feature |
-| Session, Cache and rate limiting | Register `RedisPlugin` and set `redis.url`; the default `auto` of `session.backend`, `cache.backend` and `security.rate_limit.backend` then selects Redis (feature `cluster-backends` compiles them in at once); sessions can also live in a shared database through `SqlSessionStore`. The in-process implementations keep one copy per process in a cluster, and a process configured with `fabric.seeds` refuses to start unless `fabric.allow_process_local` lists them |
+| Session, Cache and rate limiting | Register `RedisPlugin` and set `redis.url`; the default `auto` of `session.backend`, `cache.backend` and `security.rate_limit.backend` then selects Redis (feature `cluster-backends` compiles them in at once); sessions can also live in a shared database through `SqlSessionStore` |
+| Authentication records | `SqlAuthStore` on shared PostgreSQL, MySQL or TiDB |
+| Search | Set `search.engine` to `database` or an external engine, not `memory` |
+| Object storage | `ObjectStorePlugin::new()` with `object_store.s3.*`, not `ObjectStorePlugin::memory()` |
 | Livecell uploads | `UploadHandler` writes to storage readable by the whole cluster; S3-compatible storage is available through feature `livecell-object-store`; the deployment checklist is in [Livecell with multiple processes](../../deploy/README.md#livecell-多进程) |
 | Resident and explicit in-memory Cron | The placement plane holds at most 32 live processes; beyond that these two refuse new activations while the other protocol surfaces keep serving, see [SPEC section 10.2](../SPEC.md#102-n1) |
 

@@ -53,7 +53,7 @@ impl TaskSpec for DurableEventDelivery {
 
 impl NormalTask for DurableEventDelivery {
     async fn run(self, ctx: &TaskCtx) -> Result<(), DurableDeliveryError> {
-        deliver(self, ctx.app().clone()).await
+        deliver(self, ctx.app().clone(), ctx.idempotency_key().cloned()).await
     }
 
     fn should_retry(error: &DurableDeliveryError) -> bool {
@@ -64,6 +64,7 @@ impl NormalTask for DurableEventDelivery {
 pub(super) async fn deliver(
     record: DurableEventDelivery,
     app: kxed_core::AppCtx,
+    key: Option<kxed_task::IdempotencyKey>,
 ) -> Result<(), DurableDeliveryError> {
     let Some(handler) = durable_handler(&record.handler) else {
         return Err(DurableDeliveryError::HandlerMissing {
@@ -77,7 +78,8 @@ pub(super) async fn deliver(
             expected: handler.version,
         });
     }
-    match invoke_durable(handler, Bytes::from(record.payload), app).await {
+    let invocation = invoke_durable(handler, Bytes::from(record.payload), app);
+    match super::key::within_delivery(key, invocation).await {
         EventOnOutcome::Handled => Ok(()),
         EventOnOutcome::DecodeRejected => Err(DurableDeliveryError::Rejected {
             handler: record.handler,
@@ -93,13 +95,13 @@ pub(super) async fn deliver(
 /// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键；退避从 500ms 起指数增长。
 pub(super) fn delivery_options(idempotency_key: String) -> Result<TaskOptions, TaskOptionsError> {
     let retry =
-        RetryPolicy::exponential(10, Duration::from_millis(500))?.with_retryable_failures(&[
+        RetryPolicy::exponential(10, Duration::from_millis(500)).with_retryable_failures(&[
             RetryableFailure::Business,
             RetryableFailure::AttemptTimeout,
             RetryableFailure::Panic,
             RetryableFailure::NotExecuted,
             RetryableFailure::Indeterminate,
-        ])?;
+        ]);
     Ok(TaskOptions::default()
         .with_retry(retry)
         .with_idempotency_key(kxed_task::IdempotencyKey::new(idempotency_key)?))

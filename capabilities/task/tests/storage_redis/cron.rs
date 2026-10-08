@@ -2,8 +2,8 @@ use super::support::{admission, declaration, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronOccurrenceQuery, CronScan, CronStore, StoredCronSchedule,
-    TaskStore, TaskStoreError,
+    CronAdmission, CronAdvance, CronList, CronOccurrenceQuery, CronScan, CronStore,
+    StoredCronSchedule, TaskStore, TaskStoreError,
 };
 use std::time::Duration;
 
@@ -97,6 +97,48 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
         fixture.store.register_cron(conflict).await,
         Err(TaskStoreError::IdempotencyConflict)
     ));
+    fixture.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn cron_list_pages_active_schedules_of_one_declaration_by_id() {
+    let fixture = Fixture::new().await;
+    let mut active = Vec::new();
+    for _ in 0..3 {
+        active.push(fixture.store.register_cron(schedule()).await.unwrap());
+    }
+    let cancelled = fixture.store.register_cron(schedule()).await.unwrap();
+    assert!(fixture
+        .store
+        .cancel_cron(
+            cancelled.admission.id,
+            cancelled.incarnation,
+            Duration::from_secs(1),
+            Actor::system()
+        )
+        .await
+        .unwrap());
+    let mut expected: Vec<_> = active.iter().map(|record| record.admission.id).collect();
+    expected.sort();
+    let list = |after, limit| CronList {
+        task_type: declaration(),
+        after,
+        limit,
+    };
+    let first = fixture.store.list_cron(list(None, 2)).await.unwrap();
+    let rest = fixture
+        .store
+        .list_cron(list(Some(first[1].admission.id), 2))
+        .await
+        .unwrap();
+    let ids: Vec<_> = first
+        .iter()
+        .chain(&rest)
+        .map(|record| record.admission.id)
+        .collect();
+    assert_eq!(ids, expected);
+    assert!(fixture.store.list_cron(list(None, 0)).await.is_err());
     fixture.close().await;
 }
 

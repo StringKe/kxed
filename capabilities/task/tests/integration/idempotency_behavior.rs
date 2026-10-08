@@ -135,7 +135,7 @@ async fn every_public_fingerprint_field_conflicts_fail_closed() {
         keyed("linked", 128).with_cancellation(linked),
     )
     .await;
-    let retry = RetryPolicy::fixed(2, Duration::ZERO).unwrap();
+    let retry = RetryPolicy::fixed(2, Duration::ZERO);
     assert_conflict(
         &service,
         CountingTask(6),
@@ -230,9 +230,7 @@ async fn retry_keeps_the_same_idempotent_root() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<FlakyTask>().unwrap();
     let retry = RetryPolicy::fixed(2, Duration::ZERO)
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let options = keyed("retry-root", 128).with_retry(retry);
     let first = service
         .submit(

@@ -134,9 +134,7 @@ fn options(key: &str) -> TaskOptions {
         .with_max_result(512)
         .with_retry(
             RetryPolicy::fixed(3, Duration::from_millis(1))
-                .unwrap()
-                .with_retryable_failures(&[RetryableFailure::Panic])
-                .unwrap(),
+                .with_retryable_failures(&[RetryableFailure::Panic]),
         )
         .with_idempotency_key(IdempotencyKey::new(key).unwrap())
 }

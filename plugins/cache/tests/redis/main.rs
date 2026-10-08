@@ -73,11 +73,10 @@ async fn two_handles_share_values_and_invalidations() {
         a.get("user:2").await.unwrap().is_none(),
         "the invalidating process sees it at once"
     );
-    tokio::time::sleep(Duration::from_millis(250)).await;
-    assert!(
-        b.get("user:2").await.unwrap().is_none(),
-        "other processes see it within generation_refresh"
-    );
+    until_async("other processes to see the new generation", async || {
+        b.get("user:2").await.unwrap().is_none()
+    })
+    .await;
 
     assert_eq!(
         a.insert("big", vec![0_u8; 65]).await,

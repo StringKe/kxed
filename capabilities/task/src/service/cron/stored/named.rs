@@ -1,0 +1,113 @@
+use crate::durable::cron::template::Template;
+use crate::durable::DurableRuntime;
+use crate::runtime::deadline_after;
+use crate::service::TaskService;
+use crate::storage::{CronAdmission, StoredTaskType, TaskStoreError};
+use crate::{CronHandle, CronSchedule, CronScheduleError, TaskOptions, TaskSpec};
+use bytes::Bytes;
+
+/// 每一轮落空都意味着另一方刚写入了新代次；连续落空说明多个版本在同时声明同名计划，交回调用方重试。
+const MAX_DECLARE_ROUNDS: usize = 8;
+
+impl TaskService {
+    /// 同名记录内容相同时原样返回；内容不同时以读到的代次与游标为条件 `replace_cron`，替换落空（被推进或被并发改写）就重读。
+    /// 已取消或不存在时 `register_cron` 新建，并发注册方先写入导致冲突时同样重读，重读后按内容决定返回或替换。
+    pub(in crate::service) async fn declare_stored<T: TaskSpec>(
+        &self,
+        durable: &DurableRuntime,
+        name: &str,
+        payload: Bytes,
+        schedule: CronSchedule,
+        options: TaskOptions,
+    ) -> Result<CronHandle<T>, CronScheduleError> {
+        if T::MODE == crate::TaskMode::Normal
+            && !self
+                .inner
+                .runtime
+                .result_pool
+                .accepts(options.result_limit())
+        {
+            return Err(CronScheduleError::TooLarge);
+        }
+        let template =
+            Template::new(T::MODE, schedule.persisted(), payload, &options).with_name(name);
+        let id = template
+            .id(T::IDENTITY, T::VERSION)
+            .map_err(CronScheduleError::Storage)?;
+        let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
+        let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
+        let task_type = StoredTaskType {
+            kind: T::KEY,
+            identity: T::IDENTITY.to_owned(),
+            version: T::VERSION,
+        };
+        let deadline = deadline_after(self.inner.settings.admission_deadline);
+        let _inflight = self.stored_cron_inflight(durable)?;
+        let unavailable = |_| CronScheduleError::Storage(TaskStoreError::Unavailable);
+        let commit_unknown = |_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id));
+        for _ in 0..MAX_DECLARE_ROUNDS {
+            let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
+                .await
+                .map_err(unavailable)?
+                .map_err(CronScheduleError::Storage)?;
+            if existing
+                .as_ref()
+                .is_some_and(|record| record.admission.task_type != task_type)
+            {
+                return Err(CronScheduleError::Storage(
+                    TaskStoreError::IdempotencyConflict,
+                ));
+            }
+            let mut previous = None;
+            if let Some(record) = existing.filter(|record| !record.cancelled) {
+                if record.admission.fingerprint == fingerprint && record.admission.input == input {
+                    return Ok(self.stored_cron_handle(record));
+                }
+                previous = Some((record.incarnation, record.next_due_unix_millis));
+            }
+            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
+                .await
+                .map_err(unavailable)?
+                .map_err(CronScheduleError::Storage)?;
+            let first = Self::first_after(&template, now)?;
+            template
+                .instance_input(id, T::IDENTITY, first)
+                .map_err(|_| CronScheduleError::TooLarge)?;
+            let admission = CronAdmission {
+                id,
+                task_type: task_type.clone(),
+                input: input.clone(),
+                fingerprint,
+                first_due_unix_millis: first,
+                actor: kxed_core::audit::current_actor(),
+            };
+            let record = match previous {
+                Some((incarnation, cursor)) => {
+                    let replace = durable.store.replace_cron(admission, incarnation, cursor);
+                    match tokio::time::timeout_at(deadline, replace)
+                        .await
+                        .map_err(commit_unknown)?
+                        .map_err(CronScheduleError::Storage)?
+                    {
+                        Some(record) => record,
+                        None => continue,
+                    }
+                }
+                None => {
+                    let register = durable.store.register_cron(admission);
+                    match tokio::time::timeout_at(deadline, register)
+                        .await
+                        .map_err(commit_unknown)?
+                    {
+                        Ok(record) => record,
+                        Err(TaskStoreError::IdempotencyConflict) => continue,
+                        Err(error) => return Err(CronScheduleError::Storage(error)),
+                    }
+                }
+            };
+            durable.signals.admitted_due(T::MODE, first);
+            return Ok(self.stored_cron_handle(record));
+        }
+        Err(CronScheduleError::AdmissionTimeout)
+    }
+}

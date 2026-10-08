@@ -887,7 +887,7 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 | 调用 | 结果 |
 | --- | --- |
 | `get()` | `LivecellPlugin` start 之后返回本进程的 `AppCtx`；start 之前（包括脱离 App 直接驱动 `LivecellRuntime` 的测试）返回 `None` |
-| `require()` | 同上，未启动时返回 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案 |
+| `require()` | 同上，未启动时返回 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案；Fly 的 Resource service 里直接写 `require()?`，`From<LiveError> for ResourceError` 把它转成内置的「操作失败」 |
 
 拿到的 `AppCtx` 与后台任务用的相同：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。`prelude` 匿名导入的 `AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents` 与 `AppCtxPush` 对它直接可用，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以 `state::<T>()` 读 `App::provide` 放入的业务 state。耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::result`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。可运行的写法见 `examples/livecell-foundation/src/notes/export.rs`：`Export` 页面动作提交 `ExportNotes` Task，Task 写回一条导出便签。
 

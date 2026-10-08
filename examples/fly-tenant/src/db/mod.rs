@@ -4,27 +4,22 @@
 mod migration;
 
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-use kxed::plugins::seaorm::sea_orm::{
-    DatabaseConnection, DbErr, SqliteTransactionMode, TransactionOptions, TransactionTrait,
-};
-use kxed::plugins::seaorm::sea_orm_migration::MigratorTrait;
-use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
+use kxed::plugins::seaorm::{DatabaseConfig, MigrationLock, SerializedMigration};
 
 pub type Db = DatabaseConnection;
 
-/// `DatabaseConfig::connect` 负责多进程同时首次切 WAL 时的 BUSY 重试。建表放进 IMMEDIATE 事务：
-/// `IF NOT EXISTS` 与迁移记录都是先读后写，延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队；
-/// 第一个进程持有写锁完成迁移，其余进程排队后看到迁移已经记录。
+/// `DatabaseConfig::connect` 负责多进程同时首次切 WAL 时的 BUSY 重试；账户表与订单表在同一个迁移事务里，
+/// 多个进程同时首启时只有取得迁移锁的进程建表。
 pub async fn open(config: &DatabaseConfig) -> Result<Db, DbErr> {
     let db = config.connect().await?;
-    let immediate = TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(immediate).await?;
-    SeaOrmAccountService::migrate(&schema).await?;
-    migration::Migrator::up(&schema, None).await?;
-    schema.commit().await?;
+    let schema =
+        SerializedMigration::begin(&db, MigrationLock::new("fly_tenant.migrations")).await?;
+    if let Err(error) = SeaOrmAccountService::migrate(schema.transaction()).await {
+        schema.abort().await?;
+        return Err(error);
+    }
+    schema.up::<migration::Migrator>().await?;
     Ok(db)
 }
 

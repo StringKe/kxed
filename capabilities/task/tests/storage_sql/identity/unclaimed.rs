@@ -1,12 +1,12 @@
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
-    DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch,
-    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore,
-    IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter,
-    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
-    TaskLeaseSnapshot, TaskStore, TaskStoreError,
+    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
+    CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
+    GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
+    GraphStore, IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule,
+    StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
+    TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_task::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use std::sync::Arc;
@@ -60,6 +60,7 @@ impl CronStore for Unclaimed {
     forward!(cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
     forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
     forward!(cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
+    forward!(list_cron(request: CronList) -> Vec<StoredCronSchedule>);
 }
 
 impl DeadLetterStore for Unclaimed {

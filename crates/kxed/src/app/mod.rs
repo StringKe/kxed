@@ -1,9 +1,11 @@
 mod addr_file;
 mod builder;
+mod command;
 mod config_check;
 #[cfg(test)]
 mod config_check_tests;
 mod config_report;
+mod cron;
 mod deferred;
 #[cfg(test)]
 mod graph_check_tests;

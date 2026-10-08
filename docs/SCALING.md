@@ -15,6 +15,7 @@
 | Session、Cache、限流 | 进程内实现 | 注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以用 `SqlSessionStore` 存进共享数据库 |
 | 认证记录 | 任意 `AuthStore` | 共享数据库上的 `SqlAuthStore`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
+| 对象存储 | `ObjectStorePlugin::memory()` 可用 | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储 |
 | Livecell 上传与资产 | 本地目录 | `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 内容全集群一致 |
 | `SecurityPlugin` | 回环上可省 | 业务端口离开回环时必须注册，这是代码改动 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
@@ -32,7 +33,7 @@
 |---|---|
 | 刷新本进程的 cache、内存索引或本机指标 | 保持 `#[on(E)]`，每个进程都要做 |
 | 只该做一次、丢了也能接受（通知类） | `#[on(E, once)]`，只在 emit 所在进程执行一次，at-most-once |
-| 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `emit_durable` 或 `emit_durable_in` 发布，经持久 Task 至少执行一次，handler 要幂等 |
+| 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `emit_durable` 或 `emit_durable_in` 发布，经持久 Task 至少执行一次，handler 用 `ctx.durable_delivery_key()` 对副作用去重；发布方要重发时用 `emit_durable_with_key` |
 
 三种投递方式的合同见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
@@ -49,6 +50,8 @@
 | Resident `Interrupted` | `resident_interrupted`，502 | `Indeterminate` | 跨进程调用期间 session 断开；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
 | Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
+| Task 远端执行结果未知 | 无 HTTP 映射，Task 结算为 `TaskFailure::Indeterminate`，计入 `kxed_task_attempt_total{outcome="indeterminate"}` | `Indeterminate` | Task 交给另一个进程执行后传输超时、应答解不开或接收端回 `Aborted`；持久任务被接收端停机打断（`Interrupted`）时先交还给其他进程，同一 attempt 交还 8 次仍未执行完也归入这里。N=1 本机执行时不出现 | `RetryPolicy` 默认不重试结果未知的 attempt；handler 幂等后在 `with_retryable_failures` 里选入 `RetryableFailure::Indeterminate`，见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) 的远端执行结局表 |
+| `topic_members` 的 `unreachable > 0` | 不是错误，`Ok(TopicMembers)` 的字段，`is_complete()` 为 false | 不适用 | 某个 live 进程在期限（缺省 2 秒）内没有给出有效应答，它名下的成员不在 `uids` 里；N=1 没有对端，不出现 | 按部分结果处理，不当作「成员已离开」；需要完整列表时退避后再查。成员数超过 `limit` 时的 `truncated` 与进程数无关，N=1 同样出现 |
 | Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
 | 显式内存 Cron 的放置 `Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence | 放置恢复后自动继续 |
 | `CronControlError::Unavailable` | `task_owner_unavailable`，503（带 `Retry-After`） | `NotExecuted` | 取消时有成员没回话：本进程已停止触发、集群未确认 | 取消幂等，原样重试；后台每 30 秒也会重跑 |
@@ -59,7 +62,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
 ## 进程内数据的判定
 
-下列六项落到进程内实现时，每个进程各存一份。框架不会悄悄把它们变成分布式状态，而是要求部署方二选一：换成共享存储，或在 `fabric.allow_process_local` 里显式承认按进程分裂。
+下表各项落到进程内实现时，每个进程各存一份。框架不会悄悄把它们变成分布式状态，而是要求部署方二选一：换成共享存储，或在 `fabric.allow_process_local` 里显式承认按进程分裂。「名字」列就是 `fabric.allow_process_local` 接受的全部取值，启动报错里的名字在这里能找到对应行。
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 共享做法 |
 |---|---|---|---|
@@ -69,6 +72,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
 | `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 共享 PostgreSQL、MySQL 或 TiDB 上的 `SqlAuthStore` |
+| `object_store` | `ObjectStorePlugin::memory()` 的进程内存存储 | 对象只在写入它的进程可读，随进程退出消失，`signed_url` 返回 `ObjectStoreError::Unsigned` | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储，见 [对象存储](../plugins/object-store/README.md) |
 
 判定时机：
 

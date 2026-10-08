@@ -2,6 +2,8 @@
 //! 代理只扣住服务端回包，不丢字节，因此被取消的 `BEGIN` 一定已送达服务端。
 
 mod fence;
+#[cfg(feature = "migration")]
+mod migration;
 mod proxy;
 #[cfg(feature = "mysql")]
 mod start_cancel;

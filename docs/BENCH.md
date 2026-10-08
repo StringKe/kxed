@@ -70,7 +70,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
 | HTTP listener 连接 | 业务端口与独立 WS 端口各 `2 × server.http.max_in_flight`（默认 8192）；业务端口同时提供探针时另加 16 条探针预留；运维端口 128，其请求容量 64 中 48 给 scrape、16 留给探针；每条 HTTP/1 连接读写缓冲 16 KiB，请求行加请求头超出时 431 | `crates/kxed/src/runtime/http_connections.rs`、`crates/kxed/src/runtime/admission.rs` |
-| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes`，默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`；按 1KiB 粒度计已读入字节，持有到请求体与 handler future 释放，超出时 503；流式 gRPC 只受单条消息上限约束，不计入 | `crates/kxed/src/protocol/http/deadline.rs`、`crates/kxed/src/runtime/config/server/http.rs` |
+| HTTP 在途请求体 | `server.http.max_in_flight_body_bytes`，默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`；按 1KiB 粒度计已读入字节，持有到请求体与 handler future 释放，超出时 503；流式 gRPC 只受单条消息上限约束，不计入；计数是一个原子量，取用失败即拒绝，不排队 | `crates/kxed/src/protocol/http/body_budget.rs`、`crates/kxed/src/protocol/http/deadline.rs`、`crates/kxed/src/runtime/config/server/http.rs` |
 | SSE 与流式 gRPC 长响应 | 与 WS/TCP 共用 `server.connections.max` 与按来源的 `max_per_source`，单来源至多持有 `max_per_source` 条 | `crates/kxed/src/protocol/http/long_response.rs`、`crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
 | 每条 WS/TCP 连接 outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
@@ -88,7 +88,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
 | 单进程持有的 Presence canonical route | `presence.max_owner_routes`，默认 8192，范围 1..=262144；也是单 owner 快照 count 的接收上限与被顶替集合的上限，集群内必须一致 | `capabilities/presence/src/config.rs`、`capabilities/presence/src/runtime/state.rs` |
 | Topic membership | 每连接 256；每进程 `server.connections.max × 16`，默认 4096 条连接时为 65536；key bytes 16MiB | `crates/kxed/src/topic/mod.rs`、`crates/kxed/src/runtime/boot.rs` |
-| 集群级 topic 成员查询 | 全部在途查询发往对端的 ask 合计至多 64 个，占全进程 1024 个 ask 槽的 1/16，不挤占 Resident、Task 与 Livecell 转发；每个查询以 `min(对端数, 64)` 个名额为并发窗口，剩余名额少于 `min(对端数, 8)` 时同步返回 `Busy`（503），在途查询数因此也至多 64；本机部分每批在连接表锁内至多取 `limit + 1` 个连接，攒够即停 | `capabilities/presence/src/members.rs`、`capabilities/presence/src/runtime/members.rs`、`crates/kxed/src/topic/members.rs` |
+| 集群级 topic 成员查询 | 全部在途查询发往对端的 ask 合计至多 64 个，占全进程 1024 个 ask 槽的 1/16，不挤占 Resident、Task 与 Livecell 转发；要问对端的查询以 `min(对端数, 64)` 个名额为并发窗口，剩余名额少于 `min(对端数, 8)` 时同步返回 `Busy`（503），要问对端的在途查询数因此也至多 64；没有对端的查询不占名额；本机部分每批在连接表锁内至多取 `limit + 1` 个连接，攒够即停 | `capabilities/presence/src/members.rs`、`capabilities/presence/src/runtime/members.rs`、`crates/kxed/src/topic/members.rs` |
 | Livecell page | 每进程 4096、每 session 32；每 page field store 1MiB，已处理 outcome 回放 128 条且 1MiB（最新一条总保留）；全局 retired 与 remount 回放各 4096 条且 64MiB；每 session 推送通道 128 条且 16MiB（空通道总接纳一条，超出改投 `livecell:realtime-lagged`）；接入节点每条 WS 回推通道排队与组装中合计 32MiB（空通道总接纳一条）；component 自身 state 不计量 | `plugins/livecell/engine/src/runtime/limits.rs`、`plugins/livecell/plugin/src/socket/channels/mod.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |
 | Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `capabilities/resident/src/settings/mod.rs` |

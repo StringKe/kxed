@@ -20,10 +20,9 @@ impl NormalTask for ExportNotes {
 impl Notes {
     /// 只排队、不等结果：导出耗时不该占住页面事件，完成后结果作为一条便签出现在列表里。
     pub(crate) async fn export(&self) -> Result<TaskHandle<ExportNotes>, ResourceError> {
-        let Some(app) = self.app.get() else {
-            return Err(ResourceError::failed("Export is not available yet"));
-        };
-        app.submit(ExportNotes, TaskOptions::default())
+        self.app
+            .require()?
+            .submit(ExportNotes, TaskOptions::default())
             .await
             .map_err(|error| {
                 tracing::warn!(%error, "note export was not queued");

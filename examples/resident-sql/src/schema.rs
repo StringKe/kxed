@@ -2,18 +2,12 @@
 
 use super::store;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
-use kxed::plugins::seaorm::sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait,
-};
+use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::SeaOrmPlugin;
-
-/// 与框架内部表不同的 advisory lock 键，两个 i32 取自 ASCII `resi` 与 `kxed`。
-const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(1919251305, 1803052388)";
+use kxed::plugins::seaorm::{migrate_serialized, MigrationLock, SeaOrmPlugin};
 
 pub(crate) struct SchemaPlugin;
 
@@ -30,21 +24,9 @@ impl Plugin for SchemaPlugin {
     }
 }
 
-/// 多个进程同时首启时迁移要串行：SQLite 由 IMMEDIATE 事务排队写锁；PostgreSQL 的
-/// `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，先在同一事务里取 advisory lock。
+/// 多个进程同时首启时只有取得锁的进程执行迁移，其余进程拿到锁时迁移已经记录。
 pub(crate) async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    let options = TransactionOptions {
-        sqlite_transaction_mode: (backend == DatabaseBackend::Sqlite)
-            .then_some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(options).await?;
-    if backend == DatabaseBackend::Postgres {
-        schema.execute_unprepared(MIGRATION_LOCK).await?;
-    }
-    Migrator::up(&schema, None).await?;
-    schema.commit().await
+    migrate_serialized::<Migrator>(db, MigrationLock::new("resident_sql.migrations")).await
 }
 
 pub(crate) struct Migrator;

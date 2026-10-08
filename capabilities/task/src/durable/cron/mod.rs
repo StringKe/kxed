@@ -10,6 +10,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use tokio::time::Instant;
 
+#[cfg(test)]
+mod named_tests;
 pub(crate) mod template;
 
 type ScheduleKey = (CronScheduleId, [u8; 16]);

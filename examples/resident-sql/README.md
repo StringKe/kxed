@@ -7,7 +7,7 @@ Resident 的状态放在 SQL 里，用 `ctx.fence()` 做条件写。归属迁移
 单进程默认使用当前目录下的 SQLite 文件 `resident-sql.sqlite`：
 
 ```bash
-cargo run -p kxed-example-resident-sql
+cargo run --locked -p kxed-example-resident-sql
 curl -X POST http://127.0.0.1:8080/counters/visits
 curl http://127.0.0.1:8080/counters/visits
 ```
@@ -15,12 +15,12 @@ curl http://127.0.0.1:8080/counters/visits
 多进程时，所有进程把 `KXED__DATABASE__URL` 指向同一个 PostgreSQL，Fabric 端口与 seeds 的设置见 `docs/GUIDE.md` 第 8 节：
 
 ```bash
-KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run -p kxed-example-resident-sql
+KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked -p kxed-example-resident-sql
 ```
 
 ## 建表
 
-表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SchemaPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败，写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同。多个进程同时首次启动时迁移串行：SQLite 用 `IMMEDIATE` 事务排队写锁，PostgreSQL 先在迁移事务里取 `pg_advisory_xact_lock`，其余进程等锁释放后看到迁移已记录。
+表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SchemaPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败。迁移经 `kxed::plugins::seaorm::migrate_serialized` 执行，多个进程同时首次启动时只有取得锁的进程迁移，其余进程拿到锁时看到迁移已记录；各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## fence 条件写
 

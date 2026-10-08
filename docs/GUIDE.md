@@ -377,7 +377,9 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 - 业务 TCP 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
 - WebSocket 对端静默消失：收不到 Pong，读空闲期限到期即断开，默认 60 秒，与平台无关。读泵只在 socket 上等待时计时，handler 收到数据帧后不再 `recv` 时读泵停在那一帧上，这时由下面的出站检查发现对端离开。
 - handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现：WebSocket 的定时 Ping 在对端已关闭或 close 握手已完成时写失败，约 30 秒内断开；业务 TCP 的 writer 空闲满 15 秒就读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。
-- 半关闭只对从不 `recv` 的只推送 handler 存在。`Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃，协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。只推送的业务 TCP 连接在客户端正常关闭（FIN）后仍占着连接槽：handler 继续推送时，客户端已关闭的 socket 以 RST 回应，下一次写或空闲检查即结束连接；一直不推送时，要等客户端 FIN_WAIT_2 socket 被回收（Linux `tcp_fin_timeout` 默认 60 秒）后，下一次 keepalive 探测换来 RST，再经最多 15 秒空闲检查，Linux 客户端合计约 75 到 90 秒。客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
+- `Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃。协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。
+- 半关闭只对从不 `recv` 的只推送 handler 存在：客户端正常关闭（FIN）后，连接仍占着连接槽。handler 继续推送时，客户端的 RST 让下一次写或空闲检查结束连接；一直不推送时，Linux 客户端约 75 到 90 秒后断开（`tcp_fin_timeout` 默认 60 秒，加 keepalive 探测与最多 15 秒空闲检查）。
+- 客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
 - 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
 - 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
 
@@ -542,7 +544,7 @@ wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消�
 
 `ctx.identity()` 返回的 `Identity` 是认证身份，与这里的声明 identity 无关。
 
-提交从任何上下文发起，入口是 prelude 导出的 `AppCtxTasks` trait：
+提交从任何上下文发起，入口是 prelude 匿名引入的扩展 trait `AppCtxTasks`（方法直接可用，具名路径 `kxed::AppCtxTasks`）：
 
 | 方法 | 触发 | 返回 |
 |---|---|---|
@@ -580,7 +582,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 
 ### 重试与错误分类
 
-默认不重试。`RetryPolicy::fixed(max_attempts, backoff)` 与 `RetryPolicy::exponential(max_attempts, initial)` 默认只重试确定没有运行过 handler 的 attempt，可能已经产生副作用的类别要用 `with_retryable_failures(&[..])` 显式选入，传入的集合整体替换默认集合。`exponential` 第 n 次重试前等 `initial × 2^(n-1)`，封顶 1 小时；两种策略都再叠加最多 25% 的抖动。
+默认不重试。`RetryPolicy::fixed(max_attempts, backoff)` 与 `RetryPolicy::exponential(max_attempts, initial)` 默认只重试确定没有运行过 handler 的 attempt，可能已经产生副作用的类别要用 `with_retryable_failures(&[..])` 显式选入，传入的集合整体替换默认集合。`exponential` 第 n 次重试前等 `initial × 2^(n-1)`，封顶 1 小时；两种策略都再叠加最多 25% 的抖动。`RetryPolicy` 的构造方法与 `TaskOptions` 的 `with_*` 一样直接返回值，越界的次数、退避与单次时限都在 `validate` 与提交时以 `TaskOptionsError` 报出。
 
 | `RetryableFailure` | 含义 | `fixed` 与 `exponential` 默认 |
 |---|---|---|
@@ -714,46 +716,31 @@ mod jobs;
 
 ### 发送事务邮件
 
-框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信写在 `#[on(E, durable)]` 订阅或 Normal Task 里：两者都经持久 Task 至少执行一次，失败按 `retry_class()` 分流。SMTP 的临时错误（4xx 回复、连接中断）返回 503，按退避重试；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。下面的片段依赖 lettre 0.11，本教程工程不引入它：
+框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信首选写在 `#[on(E, durable)]` 订阅里：durable 订阅本身是一条持久 Task，自带指数退避重试（10 次、起始 500ms）并选入 `Business`，失败按 `retry_class()` 分流，用尽或不可重试时进死信。SMTP 的临时错误（4xx 回复、连接中断）返回 503，按退避重试；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。可编译的完整写法在 [mailer 示例](../examples/mailer/README.md)：`src/mail.rs` 的 `send_receipt` 用 lettre 0.11 发出回执并按上面的规则把 SMTP 结果转成 `AppErr`，`src/tests.rs` 用一个最小 SMTP 服务端验证接受、永久拒收与临时错误三种结局。本教程工程不引入 lettre。
 
-<!-- 不编译：依赖 lettre，教程工程不引入 -->
-```rust
-use kxed::axum::http::StatusCode;
-use kxed::prelude::*;
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+用 durable 订阅发信时，`#[on(OrderPlaced, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPlaced`，见第 6 节的 [Event 订阅](#event-订阅)。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, OrderPlaced { .. })`，同一订单号重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。
 
-#[event]
-pub(crate) struct OrderPlaced {
-    order_id: u64,
-    email: String,
-}
+发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：`TaskOptions::default()` 的 `RetryPolicy` 只执行一次，SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，三件事都要写：声明 `#[task(dead_letter)]`；提交时给 `RetryPolicy::exponential` 并用 `with_retryable_failures` 选入 `NotExecuted`、`Business` 与 `AttemptTimeout`（传入的集合整体替换默认集合）；选入可能已运行的类别后必须带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。`run` 调用同一个 `send_receipt`，返回 503 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例用的就是这种写法：`SendReceipt` 声明 `dead_letter`，`queue_receipt` 按上面三点组装 `TaskOptions` 并以订单号作幂等键。
 
-fn rejected(code: &'static str) -> AppErr {
-    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "receipt cannot be delivered").with_code(code)
-}
+### 一次性管理命令
 
-#[on(OrderPlaced, durable)]
-async fn send_receipt(ctx: &AppCtx, event: OrderPlaced) -> Result<(), AppErr> {
-    let mailer = ctx.require_state::<AsyncSmtpTransport<Tokio1Executor>>()?;
-    let to: lettre::message::Mailbox =
-        event.email.parse().map_err(|_| rejected("invalid_recipient"))?;
-    let message = Message::builder()
-        .from("Shop <shop@example.com>".parse().map_err(AppErr::internal)?)
-        .to(to)
-        .message_id(Some(format!("<receipt-{}@example.com>", event.order_id)))
-        .subject(format!("Receipt for order {}", event.order_id))
-        .body(format!("Thanks for order {}.", event.order_id))
-        .map_err(AppErr::internal)?;
-    match mailer.send(message).await {
-        Ok(_) => Ok(()),
-        Err(error) if error.is_permanent() => Err(rejected("recipient_rejected")),
-        Err(error) => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-            .with_code("mail_unavailable")),
+迁移、seed、死信重放和手动提交 Task 这类命令与服务进程共用同一份配置和同一个 Task 存储，但不能像服务进程那样领取 Task、扫描 Cron、承载 Resident 或加入集群。在 main 里按命令行参数分支，命令分支调用 `App::run_command(loader, command)`：
+
+<!-- 不编译：main 的分支写法，命令体由应用定义 -->
+```rust,ignore
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let app = App::new().version(env!("CARGO_PKG_VERSION"));
+    match std::env::args().nth(1).as_deref() {
+        Some("replay-dead-letters") => app.run_command(ConfigLoader::new(), replay_dead_letters).await,
+        _ => app.run().await,
     }
 }
 ```
 
-发布方用 `emit_durable` 发出 `OrderPlaced`，见第 6 节的 [Event 订阅](#event-订阅)。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，固定的 `Message-ID` 让收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号或 Task id。
+`run_command` 在 `loader` 之上改写这些键再启动：`tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`；`fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1；Fabric 与 HTTP 绑定 `127.0.0.1:0`；不开运维端口，不写 `server.addr_file`。`App::cron` 的声明在命令进程里不排程，`App::http_bind`、`ws_bind`、`management_bind` 被忽略。`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令进程提交的 Task 与排下的 Cron 写进共享存储，由服务进程执行。
+
+`run_command` 自己加载配置，所以命令分支的 `App` 不调用 `runtime_config`。`KXED_CONFIG_CHECK=1` 时它只按改写后的配置打印预检报告并退出，不执行命令。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
 
 ### 验证
 
@@ -775,7 +762,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。按本地时间排程时在前面加时区：`"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` 是上海时间工作日 9 点，`"CRON_TZ=America/New_York 0 9 * * *"` 全年都是纽约当地 9 点，夏令时切换后不偏一小时。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只触发一次；必须每天跑的计划避开当地 01:00-03:00。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段的星期只收 `SUN`-`SAT` 名称，例如 `"0 0 9 * * MON-FRI"`；写数字时 `parse` 返回 `TriggerError::CronSyntax`，因为同一个 `1` 在 crontab 里是周一、在 6 与 7 字段的 cron 写法里是周日，给 5 字段表达式补秒字段时不会静默换成另一天。6 与 7 字段的日与周同时受限时取「且」。`normalized()` 返回的 7 字段字符串里星期是引擎编号（1 是周日），读回时用 `CronSchedule::parse_normalized`。
 
-`App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前排程，失败时启动回滚，`run()` 返回指名 Task identity 的错误。
+`App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前调用 `TaskService::declare_cron`，以 Task 的 `identity` 为计划名，失败时启动回滚，`run()` 返回指名 Task identity 的错误。同一个 Task 类型要排多个计划时用 `App::cron_named(name, task, schedule, options)` 给每个计划起名，名字 1..=128 字节，同一个 App 里重名时启动失败。
 
 两个开关决定这个进程排不排、跑不跑：
 
@@ -818,11 +805,23 @@ pub(crate) fn render_metrics() -> String {
 
 ### 更换或取消计划
 
-计划的 id（`CronScheduleId`）由 Task 的 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次 `schedule_cron` 得到同一个计划，不会重复触发，所以每次启动都排一次是安全的。反过来，改了表达式、payload 或 options 就是另一个计划：持久模式下旧计划仍在数据库里，和新计划一起触发。
+计划有两种 id。`App::cron` 与 `TaskService::declare_cron(name, task, schedule, options)` 建的是命名计划，id 由 Task 的 `identity`、`version` 与计划名派生，与内容无关：改了表达式、payload 或 options 后重新部署，启动时在同一个 id 上原子地把旧计划换成新计划，旧计划不再触发，也没有已取消的中间状态；内容没变时什么都不写，每次启动都声明一次是安全的。新计划从替换时刻之后的首个触发点起算，旧计划按旧表达式积压的 occurrence 不再补跑。新旧版本滚动部署期间，以最后一次启动的进程声明的内容为准。改了 `version` 是另一个计划名空间：旧版本的计划不再被任何进程扫描，也就不会触发。
 
-改计划之前先取消旧计划。`App::cron` 不返回 handle，需要 `CronHandle` 时用 `Running::app()` 或 handler 里的 `AppCtx` 调用 `ctx.schedule_cron(task, schedule, options)`。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。
+`ctx.schedule_cron(task, schedule, options)` 建的是内容计划，id 由 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次得到同一个计划；改了内容就是另一个计划，旧计划仍在数据库里，和新计划一起触发，要停掉旧计划就取消它。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。命名计划被替换后，替换前拿到的 handle `cancel()` 返回 `Superseded`，要取消当前计划需重新 `declare_cron` 或 `lookup_schedule`。已取消的命名计划在下次启动时由 `App::cron` 重新建立，不想再要它就删掉对应的 `App::cron`。
 
-`App::cron` 改表达式、payload 或 options 时，先在一次性管理命令里用旧参数调一次 `ctx.schedule_cron(task, old_schedule, old_options)` 取回旧计划的 handle 再 `cancel()`，然后再部署新代码。这一步只做一次，不放进每次启动的路径：已取消的计划被同样参数再排一次会以新代次复活，每次启动都会先复活再取消。一次性命令的配置组合见 `App::start` 的 rustdoc 示例。
+`TaskService::cron_schedules::<T>(after, limit)` 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`limit` 取 1..=256，每行是 `CronScheduleInfo`：`id`、`name`（命名计划才有）、`expression` 与 `next_due`。删掉 `App::cron` 后留下的命名计划、本次升级之前 `App::cron` 建的内容计划都不会被自动取消，用它找出来再 `lookup_schedule` 加 `cancel()`。下面的例子取消 `Heartbeat` 的全部内容计划，只适用于持久 Task 存储：显式内存模式下 `declare_cron` 等同 `schedule_cron`，`name` 恒为 `None`，这段代码会把 `App::cron` 建的计划一起取消。
+
+```rust
+async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
+    let service = ctx.require_state::<kxed::TaskService>()?;
+    for schedule in service.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
+        if schedule.name.is_none() {
+            service.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+        }
+    }
+    Ok(())
+}
+```
 
 到这一步 `src/main.rs` 的完整内容是：
 
@@ -1086,7 +1085,7 @@ async fn index() -> &'static str {
 }
 ```
 
-`ctx.resident::<R>(id)` 来自 prelude 导出的 `AppCtxResidents` trait，进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call(message)` 按消息类型返回该消息声明的 reply，`call(Say(..))` 直接得到 `u64`，没有需要匹配的其他 reply 分支；`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until(message, deadline)` 显式指定，`notify(message)` 只投递不等 reply。
+`ctx.resident::<R>(id)` 来自 prelude 匿名引入的扩展 trait `AppCtxResidents`（具名路径 `kxed::AppCtxResidents`），进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。`call(message)` 按消息类型返回该消息声明的 reply，`call(Say(..))` 直接得到 `u64`，没有需要匹配的其他 reply 分支；`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until(message, deadline)` 显式指定，`notify(message)` 只投递不等 reply。
 
 调用方不写重试循环。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（默认 3 次）在同一个调用 deadline 内吸收：重试次数没用完也不会为了重试而超时。
 
@@ -1150,6 +1149,8 @@ kxed_placement_primed 1
 订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。有订阅者却没有任何一方接纳时（本机订阅者队列全满，也没有对端接纳）返回 `Reject::Busy`，经 `?` 成为 503 `busy`，丢弃计入 `kxed_event_drop_total`；单进程与多进程得到同一结局，压测时就能看到过载分支。本机或任一对端接纳即返回 `Ok`，没有任何订阅者时同样是 `Ok`。必须送达的事件用 `emit_durable`。
 
 缺省订阅 `#[on(E)]` 里不能接纳 Task：`ctx.submit`、`submit_at`、`submit_after` 与 `schedule_cron` 编译能通过，运行时返回 `TaskSubmitError::ForbiddenOrigin` 或 `CronScheduleError::ForbiddenOrigin`，经 `?` 成为 500 `task_forbidden_origin`，错误文案写明 `#[on(E)]` 与由它 emit 触发的订阅都不能提交，改到 `#[on(E, durable)]` 或发出 Event 的一侧。缺省订阅在每个进程各执行一次，在这里提交会让一次 emit 变成 N 个 Task。`#[on(E, once)]` 只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身是一条持久 Task，两者里可以提交 Task、`schedule_cron` 与 `emit_durable`，例如 durable 订阅者收到订单事件后提交发送回执的 Task。`once` 订阅沿用发出 Event 一方的来源，在缺省订阅里 emit 触发的 `once` 订阅同样返回 `ForbiddenOrigin`。durable 订阅的错误类型必须实现 `CallFailure`，按 `retry_class()` 判定：4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架错误转来的 `Settled` 直接进死信；503、502、504、`AppErr::internal` 这类没有记录分类的 500（SMTP 超时经 `.map_err(AppErr::internal)?` 传出时就是它，包进 `transparent` 变体或再经 `app_err_of` 转换后仍是）与其他非 `Settled` 的错误按退避重试。`emit`、`resident`、`push`、`broadcast` 不受这道限制，但在缺省订阅里同样每个进程各执行一次，需要只执行一次的写在 `once` 或 `durable` 订阅里，或放到发出 Event 的一侧。完整规则见 [SPEC 第 7.9 节](SPEC.md#79-event)。
+
+durable 订阅至少执行一次，副作用要能去重。订阅者带上 `ctx: &AppCtx` 参数后，`ctx.durable_delivery_key()` 返回这次投递的稳定键：同一事件、同一订阅者的每次重试都相同，可以作为去重表的主键或下游服务的幂等键。发布方也可能需要重发：`emit_durable` 每次调用都是一个新事件，遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发会让已接纳的订阅者再执行一次。事件有业务上的稳定标识（如订单号）时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)`，同一 key、同一内容的重发不会重复投递，事务里对应 `emit_durable_in_with_key`。
 
 `ChatPosted` 多了 `seq` 字段，形状变了，所以显式写 `version = 2`：滚动升级期新旧进程会拒收对方版本的这类 Event，而不是按旧字段错位解码。
 
@@ -1449,7 +1450,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 | 接管门控 | 承载 Resident 的进程启动后 `/readyz` 先返回 503，原因行 `reason: resident takeover pending`，等满一个接管跨度（默认 7.5 秒）放行后变成 200 并锁存 |
 | quorum 与 `Unavailable` | quorum 取 `expected_nodes / 2 + 1`；同意本机视图的成员不足 quorum 时放置视图 degraded，房间调用 fail closed，返回 503 `Unavailable` |
 | HRW 放置 | 每个房间只在一个 owner 进程上激活，打到其他进程的房间请求透明转发给 owner |
-| 进程内数据不共享 | 进程内 `HashMap`、进程内 Cache 与 Session 各存一份；带 seeds 启动时，落到进程内实现又没有在 `fabric.allow_process_local` 承认的数据让启动失败 |
+| 进程内数据不共享 | 进程内 `HashMap`，以及落到进程内实现的 Task 存储、Session、Cache、限流、认证存储、Search 与对象存储各存一份；带 seeds 启动时，这些进程内实现没有在 `fabric.allow_process_local` 承认的让启动失败 |
 
 第三层，上线、跨机部署或排查时才需要的：
 
@@ -1515,6 +1516,7 @@ Resident 放置的 quorum 由 `expected_nodes` 推出：`expected_nodes / 2 + 1`
 - 放置视图 degraded 或 quorum 不成立时，房间调用返回 `Unavailable`。普通持久 Task 与 Cron 在共享数据库仍可访问时继续处理。
 - 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写，写法见 [`examples/resident-sql`](../examples/resident-sql/README.md)。
 - 同样，`CachePlugin` 与 `SessionPlugin` 没有 Redis 时落到进程内实现，N>1 下每个进程各存一份：配置了 `fabric.seeds` 的进程这样启动会失败。要共享时 `Cargo.toml` 的 features 加上 `cache-redis`、`session-redis`（或一次加 `cluster-backends`：它给已启用的 Session、Cache 与限流编入 Redis 后端，并编入 Task 的 Redis 存储），注册 `RedisPlugin` 并设 `redis.url`，`cache.backend` 与 `session.backend` 的缺省值 `auto` 就自动选 Redis。确实要按进程分裂时在 `fabric.allow_process_local` 里列出 `cache`、`session`。单进程启动后才被加入集群的进程只写一次 warn，并把 `kxed_cache_degraded`、`kxed_session_store_degraded` 置 1。
+- 认证存储、Search 与对象存储的进程内实现同样按这条规则判定，各项的共享做法见 [扩容指南的进程内数据的判定](SCALING.md#进程内数据的判定)。
 
 Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透明代理，不是 sticky session，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。
 
@@ -1716,12 +1718,12 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 | 入口 | 方法 | 错误类型 |
 |---|---|---|
-| `AppCtxTasks` | `submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in` | `TaskSubmitError`、`CronScheduleError` |
+| `AppCtxTasks` | `submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`；命名计划与列举经 `TaskService` 的 `declare_cron`、`cron_schedules` | `TaskSubmitError`、`CronScheduleError`、`CronReadError` |
 | `AppCtxEvents` | `emit(event)` | `Reject` |
-| `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_in(&txn, event).await` | `EmitDurableError` |
+| `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_with_key(key, event).await`、`emit_durable_in(&txn, event).await`、`emit_durable_in_with_key(&txn, key, event).await`；durable 订阅者里 `durable_delivery_key()` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2；`topic_members(topic, limit).await` 向每个 live 进程查一次，返回去重后的集群级成员 uid，`truncated` 与 `unreachable` 标明是否完整 | 无，runtime 停止后按无人在线返回；`topic_members` 的 topic 为空或超过 1024 字节、`limit` 不在 1..=1024 时返回 `TopicMembersError`（`Settled`），`?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit`；本进程全部在途查询发往对端的 ask 合计至多 64 个，剩余名额少于 min(对端数, 8) 时返回 `Busy`（`NotExecuted`），`?` 转为 503、code `presence_topic_members_busy`，可退避重试 |
+| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2；`topic_members(topic, limit).await` 向每个 live 进程查一次，返回去重后的集群级成员 uid，`truncated` 与 `unreachable` 标明是否完整 | 无，runtime 停止后按无人在线返回；`topic_members` 的 topic 为空或超过 1024 字节、`limit` 不在 1..=1024 时返回 `TopicMembersError`（`Settled`），`?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit`；本进程全部在途查询发往对端的 ask 合计至多 64 个，剩余名额少于 min(对端数, 8) 时返回 `Busy`（`NotExecuted`），`?` 转为 503、code `presence_topic_members_busy`，可退避重试；没有对端的单进程查询只读本机，不会 `Busy` |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
@@ -1783,7 +1785,7 @@ enabled = true
 - `entity` 是 SeaORM 实体 `messages`。
 - `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
 - `Migrator` 是 SeaORM 迁移框架的迁移清单。每个迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做；以后改表结构时追加新迁移，不改已发布的迁移。
-- `ArchivePlugin` 依赖 `SearchPlugin`，启动时在 `SqliteTransactionMode::Immediate` 事务里执行迁移，再调用 `prepare` 建索引。第 8 节的多个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录。迁移失败即启动失败。PostgreSQL 与 MySQL 上的串行化写法见 [Fly 教程的表与迁移](FLY-GUIDE.md#表与迁移)。
+- `ArchivePlugin` 依赖 `SearchPlugin`，启动时用 `migrate_serialized` 执行迁移，再调用 `prepare` 建索引。第 8 节的多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁，见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)。迁移失败即启动失败。
 - `archive` 在一个事务里插入消息并调用 `record` 写 outbox；`find` 组装 `SearchRequest` 并回表取行。
 
 新建 `src/archive.rs`：
@@ -1796,13 +1798,13 @@ use kxed::plugins::search::{
 };
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
-    SqliteTransactionMode, TransactionOptions, TransactionTrait,
+    TransactionTrait,
 };
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::DbResultExt;
+use kxed::plugins::seaorm::{migrate_serialized, DbResultExt, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -1874,15 +1876,8 @@ impl Plugin for ArchivePlugin {
     }
 }
 
-/// 迁移记录是先读后写，延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
 async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let immediate = TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(immediate).await?;
-    Migrator::up(&schema, None).await?;
-    schema.commit().await
+    migrate_serialized::<Migrator>(db, MigrationLock::new("chat.migrations")).await
 }
 
 pub(crate) struct Migrator;
@@ -2479,7 +2474,7 @@ pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Js
 }
 ```
 
-查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_missing_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。用户在界面上切换语言时用 `RequestLocale::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)。同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言查 `validation-<rule>` 渲染，见第 2 节的请求体校验与 [校验文案](../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](LIVECELL.md#界面语言)。
+查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_missing_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。用户在界面上切换语言时用 `RequestLocale::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)。同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言查 `validation-<rule>` 渲染（规则 code 的下划线换成连字符，例如 `validation-length-min`），见第 2 节的请求体校验与 [校验文案](../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](LIVECELL.md#界面语言)。
 
 ### HTTP/2 与 TLS
 
@@ -2645,7 +2640,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 | 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见第 8 节；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
 | 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 启用 `security` feature 并注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../SECURITY.md) |
-| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search 或认证存储 | 进程内的存储在集群里每个进程一份 | 换共享数据源，或启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，让 `backend = "auto"` 选 Redis；确实要按进程分裂时在 `fabric.allow_process_local` 里列出对应名字，见 [配置参考](CONFIGURATION.md) |
+| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search、认证存储或对象存储 | 进程内的存储在集群里每个进程一份 | 按 [扩容指南的进程内数据的判定](SCALING.md#进程内数据的判定) 换成该项的共享做法：Session、Cache 与限流启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，让 `backend = "auto"` 选 Redis；对象存储换 `ObjectStorePlugin::new()` 加 `object_store.s3.*`。确实要按进程分裂时在 `fabric.allow_process_local` 里列出报错里的名字 |
 | 启动失败，错误含 `security.trusted_proxy.policy` | 注册了 SecurityPlugin 且业务端口绑在回环之外 | 客户端直连时设 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时设 `forwarded_headers`，见 [`SECURITY.md`](../SECURITY.md) |
 | 发布前想确认配置 | `KXED_CONFIG_CHECK=1 cargo run` 的报告 | 退出码 0 是通过，78 是有错误，`error:` 行列出全部问题，见第 7 节 |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |
@@ -2662,6 +2657,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](AUTH.md) |
 | 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../examples/result-dispatch/README.md) |
 | SSE、上传、静态文件、进程内 TLS 与 HTTP/2 的独立应用与测试 | [http-features 示例](../examples/http-features/README.md) |
+| 发事务邮件，按 SMTP 结果重试或进死信 | [mailer 示例](../examples/mailer/README.md) |
 | 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../examples/search/README.md)，引擎与配置见 [Search](../plugins/search/README.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |

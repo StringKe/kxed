@@ -58,9 +58,7 @@ impl NormalTask for Verdict {
 
 fn business(attempts: u32, key: &str) -> TaskOptions {
     let retry = RetryPolicy::fixed(attempts, Duration::ZERO)
-        .unwrap()
-        .with_retryable_failures(&[RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[RetryableFailure::Business]);
     TaskOptions::default()
         .with_retry(retry)
         .with_idempotency_key(IdempotencyKey::new(key).unwrap())
@@ -122,7 +120,7 @@ async fn a_rejected_affine_attempt_is_retried_by_default_until_the_target_recove
     let service = TaskService::with_adapter(TaskSettings::default(), adapter).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let options = TaskOptions::default()
-        .with_retry(RetryPolicy::fixed(3, Duration::ZERO).unwrap())
+        .with_retry(RetryPolicy::fixed(3, Duration::ZERO))
         .with_affinity(TaskAffinity::new("kxed.room", b"room-9".to_vec()).unwrap());
     let handle = service
         .submit(EchoTask(vec![9]), InstanceTrigger::Now, options)
@@ -153,8 +151,7 @@ async fn an_unknown_remote_outcome_is_retried_only_when_selected() {
     });
     let service = TaskService::with_adapter(TaskSettings::default(), adapter).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let default_retry =
-        TaskOptions::default().with_retry(RetryPolicy::fixed(3, Duration::ZERO).unwrap());
+    let default_retry = TaskOptions::default().with_retry(RetryPolicy::fixed(3, Duration::ZERO));
     let handle = service
         .submit(EchoTask(vec![1]), InstanceTrigger::Now, default_retry)
         .await
@@ -166,9 +163,7 @@ async fn an_unknown_remote_outcome_is_retried_only_when_selected() {
     assert_eq!(calls.load(Ordering::Acquire), 1);
 
     let selected = RetryPolicy::fixed(3, Duration::ZERO)
-        .unwrap()
-        .with_retryable_failures(&[RetryableFailure::Indeterminate])
-        .unwrap();
+        .with_retryable_failures(&[RetryableFailure::Indeterminate]);
     let unkeyed = TaskOptions::default().with_retry(selected);
     assert_eq!(
         unkeyed.validate(),

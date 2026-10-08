@@ -43,7 +43,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 
 `kxed::sse::Sse::new(&ctx, stream)` 返回 SSE 响应，默认 15s keep-alive；停机进入 drain 时先发带 `retry` 的 `event: kxed.drain` 再正常结束。`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，客户端读得慢时丢帧并计 `kxed_http_sse_dropped_total`。
 
-`AppCtxDurableEvents`（prelude 已引入）的 `emit_durable(event)` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，`emit_durable_in(&txn, event)` 在 SQL Task 存储的调用方事务里接纳；普通 `emit` 不执行 durable 订阅者。
+`AppCtxDurableEvents`（prelude 已引入）的 `emit_durable(event)` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，`emit_durable_in(&txn, event)` 在 SQL Task 存储的调用方事务里接纳；`emit_durable_with_key` 与 `emit_durable_in_with_key` 带调用方给的稳定 key，同一 key 同一内容重发不重复投递；订阅者经 `durable_delivery_key()` 取本次投递的稳定键。普通 `emit` 不执行 durable 订阅者。
 
 multipart 的 handler 参数写 `kxed::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
 

@@ -267,11 +267,16 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 | Active(inc, c) | `advance_cron(inc, c)` | 条件同上，但 Task id 已有记录 | `IdempotencyConflict`，不变；调度进程把该计划排除一个租期，不中断其他计划 |
 | Active 或 Exhausted(inc) | `cancel_cron(inc)` | 无 | Cancelled(inc)，返回 `true` |
 | 待认领 Active 或 Exhausted(inc, c) | `replace_cron(inc, c)` | incarnation 与游标都未变 | 新 incarnation 与新模板，不经过 Cancelled；7 field 沿用 `c`，5 field 从认领时刻之后起算 |
+| 命名 Active 或 Exhausted(inc, c) | `declare_cron` 经 `replace_cron(inc, c)` | 模板不同，incarnation 与游标都未变 | 新 incarnation 与新模板，不经过 Cancelled，游标从替换时刻之后的首个触发点起算 |
 | Cancelled(inc) | `register_cron` | 无 | Active，新 incarnation，模板换成重建内容，游标为 `first_due` |
 
 `schedule_cron` 先读记录再决定写法。读到待认领记录时以读到的 `(inc, c)` 调用 `replace_cron`；返回 `None` 时重读，重读只可能看到三种后继：旧代次被推进，按新游标再认领；并发认领方的新代次，写法相同返回该代次，不同则冲突；已取消，按重建从现在起算。由此得到两条不变量：同一 scheduled instant 在所有代次中至多推进一次，因为新代次的起点不早于旧代次最后一次提交的游标；7 field 认领在没有取消介入时保留旧游标，停机积压不丢失。
 
-`CronHandle::cancel` 以句柄绑定的 incarnation 调用 `cancel_cron`。命中未取消的该代次返回 `Cancelled`。落空时，绑定待认领旧代次的句柄重读记录：记录未取消且已是其他代次（被认领换代，或取消后以同 id 重建）返回 `Superseded`，表示计划仍在触发；其余情况返回 `AlreadyCancelled`。绑定当前格式代次的句柄落空时总是返回 `AlreadyCancelled`。
+`declare_cron` 的命名计划在模板尾部多存一个名字（未命名模板的字节不变），id 由声明、版本与名字派生，扫描者按模板里的名字重算 id 校验记录。它同样先读后写：模板相同返回现有代次；模板不同时以读到的 `(inc, c)` 调用 `replace_cron`，返回 `None` 时重读；记录不存在或已取消时 `register_cron`，并发注册方先写入导致 `IdempotencyConflict` 时重读后改走替换。连续 8 轮落空返回 `AdmissionTimeout`。带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
+
+`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, identity, version, state = 0, id > after)` 查询；Redis/Valkey 在 Lua 里读出该声明就绪集合的全部 id 排序后取一页，代价与该声明的 Active 计划数成正比。`TaskService::cron_schedules` 用它列出计划。
+
+`CronHandle::cancel` 以句柄绑定的 incarnation 调用 `cancel_cron`。命中未取消的该代次返回 `Cancelled`。落空时，绑定待认领旧代次或命名计划的句柄重读记录：记录未取消且已是其他代次（被认领换代，或取消后以同 id 重建）返回 `Superseded`，表示计划仍在触发；其余情况返回 `AlreadyCancelled`。绑定当前格式代次的句柄落空时总是返回 `AlreadyCancelled`。
 
 取消与触发争夺同一计划行。取消提交后，后续事务不能再创建该代次的 occurrence；已经提交的 Task 保持自己的执行、取消和结果生命周期。drain 停止新的 Cron 扫描并等待已开始的存储操作；shutdown 保留计划供其他进程或后续启动继续调度。
 

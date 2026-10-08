@@ -123,13 +123,12 @@ async fn connect(prefix: &str) -> (Arc<DatabaseConnection>, Arc<Search<Elasticse
     (db, Arc::new(search))
 }
 
-/// 父进程以 `--exact sync_processes::child_relay` 重新执行本测试二进制；没有环境变量时它什么也不做。
+/// 父进程以 `--exact sync_processes::child_relay` 重新执行本测试二进制；单独运行时缺变量即失败，轮次用 `--skip` 排除它。
 #[tokio::test]
-#[ignore = "spawned by relays_survive_kill_and_stop"]
+#[ignore = "child process entry of relays_survive_kill_and_stop"]
 async fn child_relay() {
-    let Ok(prefix) = std::env::var(CHILD) else {
-        return;
-    };
+    let prefix = std::env::var(CHILD)
+        .expect("KXED_SEARCH_SYNC_CHILD_PREFIX is set by relays_survive_kill_and_stop");
     let (_db, search) = connect(&prefix).await;
     let relay = SyncRelay::new(search, Arc::new(SyncRegistry::new().register::<Item>()));
     loop {

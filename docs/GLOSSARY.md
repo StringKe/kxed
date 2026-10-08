@@ -39,7 +39,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Uid | `Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
-| 持久订阅 | `#[on(E, durable)]` 的订阅者：`emit_durable` 为每个持久订阅者提交一个持久 Task，至少执行一次；普通 `emit` 不执行它们 | [SPEC 第 7.9 节](SPEC.md#79-event) |
+| 持久订阅 | `#[on(E, durable)]` 的订阅者：`emit_durable` 为每个持久订阅者提交一个持久 Task，至少执行一次；普通 `emit` 不执行它们。订阅者用 `ctx.durable_delivery_key()` 对副作用去重，发布方用 `emit_durable_with_key` 让重发不重复投递 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在 `tasks.queues.<name>.concurrency` 之内，名额用尽时其他队列照常执行 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 声明 identity | `#[task]`、`#[dispatch]`、`#[event]` 的跨进程身份，缺省 `<crate 名>::名字`，移动 module 不变，改 crate 名或类型名会变；`identity = ".."` 显式固定，Task 改名后用 `aliases` 认领旧记录。`#[resident]` 的对应物是 `namespace`，缺省取类型名。与认证身份 `Identity` 无关；Event 的 `name` 只决定 WebSocket 上的 kind，改 Event 类型名时 `name` 与 `identity` 都要固定 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
@@ -50,7 +50,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 #### 失败分类
 
-失败判定只有 `CallFailure` 一个入口，Task 与 Resident 的提交、调用、控制错误上没有与它同名的 inherent 方法；Fabric 的 `Reject` 与存储层的 `TaskStoreError` 保留 inherent `is_retryable()`，它们的 `class()` 由这个方法推出，两处结论相同。`NotExecuted` 与 `Indeterminate` 在下表三处同名出现，按「回答什么问题」区分。Task 的业务错误要先过 `RetryPolicy` 的类别选入，再过 `should_retry`，两道闸门都放行才重试：
+失败判定只有 `CallFailure` 一个入口，Task 与 Resident 的提交、调用、控制错误上没有与它同名的 inherent 方法；Fabric 的 `Reject`（另有 const `code()`）与存储层的 `TaskStoreError` 保留 inherent `is_retryable()`，它们的 trait 方法由这些 inherent 方法推出，两处结论相同。`AppErr` 的 inherent `code()` 返回 `Option<&str>`，即响应 JSON 的 `error` 字段，含从 wire 解码的 code；`CallFailure::code` 只能返回 `'static` 字符串，没有 code 或 code 来自 wire 时为 `app_error`。`NotExecuted` 与 `Indeterminate` 在下表三处同名出现，按「回答什么问题」区分。Task 的业务错误要先过 `RetryPolicy` 的类别选入，再过 `should_retry`，两道闸门都放行才重试：
 
 | 名字 | 回答的问题 | 判定 | 使用方 |
 | --- | --- | --- | --- |

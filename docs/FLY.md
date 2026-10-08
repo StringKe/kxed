@@ -45,7 +45,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。只用 Fly 内置文案的应用也可以从 `kxed_livecell_fly::i18n::catalog()` 起步。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
 Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示。转成 `RecordError` 时 key 随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
@@ -91,7 +91,7 @@ service 必须承担以下持久化与并发合同：
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
-- `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用，确认码的失败与 `challenge` 一样按账户计数限流。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
+- `begin_totp` 验证当前密码，保存有期限的待启用密钥与恢复码；过期后 `confirm_totp` 拒绝启用并清掉待启用状态。`confirm_totp` 校验成功之前不能启用。凡是校验 TOTP 码或恢复码的入口（`challenge`、`confirm_totp`、`disable_totp`）都计入同一份每账户失败计数，超过上限返回 `RateLimited`；`disable_totp` 的密码复核成功不能清零这份计数，否则已知密码的一方每次带上正确密码就能无限次猜 6 位码。TOTP 密钥加密后落库，数据库泄露时第二因素不随之泄露。恢复码要有足够的熵（参考实现 80 bit），只保存逐条加盐的摘要，并且逐个只能使用一次。
 - 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
 
 ### 参考实现 SeaOrmAccountService
@@ -118,7 +118,7 @@ service 必须承担以下持久化与并发合同：
 | --- | --- |
 | 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一账户 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计 |
-| 二次验证 | 挑战码与 TOTP 确认码共用每账户计数，窗口内最多失败 5 次；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，同时计入账户总数 |
+| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口内最多失败 5 次，成功校验后清零；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，同时计入账户总数 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
@@ -208,7 +208,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `get()` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前返回 `None`，service 应回 `ResourceError::failed`。调用失败交给 `resource_error_of(error)`：确定没执行的回 `Failed`，结果未知（例如 Task 提交的 `CommitUnknown`）回 `Unconfirmed`，页面提示先核对再重提，不让用户重复提交。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `require()?` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前 `require()` 返回 `LiveError` 的 `Unavailable`，`From<LiveError> for ResourceError` 把它转成内置的「操作失败」，原因只进日志；`LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）保留组件文案转成对应的 `ResourceErrorKind`。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`。调用失败交给 `resource_error_of(error)`：确定没执行的回 `Failed`，结果未知（例如 Task 提交的 `CommitUnknown`）回 `Unconfirmed`，页面提示先核对再重提，不让用户重复提交。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 

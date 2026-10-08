@@ -165,8 +165,7 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, App
     let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}"))?;
     // 回写房间的 call 失败是业务错误，默认策略只重试确定未执行的 attempt，这里显式选入；Settled 分类仍首次即结算。
     let failures = [RetryableFailure::NotExecuted, RetryableFailure::Business];
-    let retry =
-        RetryPolicy::fixed(5, Duration::from_secs(1))?.with_retryable_failures(&failures)?;
+    let retry = RetryPolicy::fixed(5, Duration::from_secs(1)).with_retryable_failures(&failures);
     Ok(TaskOptions::default()
         .with_affinity(affinity)
         .with_idempotency_key(key)

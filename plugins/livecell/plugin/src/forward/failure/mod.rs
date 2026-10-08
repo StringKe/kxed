@@ -42,7 +42,13 @@ impl ForwardFailure {
             ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => {
                 ForwardOutcome::HeaderTooLarge
             }
-            ForwardFailure::Wire(_) => ForwardOutcome::TooLarge,
+            // 新旧节点混跑或对端头损坏都不是载荷过大，按 Busy 退避，滚动升级结束后自然恢复。
+            ForwardFailure::Wire(
+                ForwardWireError::VersionMismatch | ForwardWireError::Malformed,
+            ) => ForwardOutcome::Busy,
+            ForwardFailure::Wire(ForwardWireError::ReplyTooLarge | ForwardWireError::Payload) => {
+                ForwardOutcome::TooLarge
+            }
             ForwardFailure::Ask(ask) | ForwardFailure::Unsettled(ask) => match ask {
                 MeshAskError::Busy => ForwardOutcome::Busy,
                 MeshAskError::Timeout => ForwardOutcome::Timeout,
@@ -71,8 +77,14 @@ impl ForwardFailure {
 
     pub(crate) fn http_status(&self) -> u16 {
         match self {
-            ForwardFailure::Wire(ForwardWireError::HeaderTooLarge) => 503,
-            ForwardFailure::Wire(_) => 413,
+            ForwardFailure::Wire(
+                ForwardWireError::HeaderTooLarge
+                | ForwardWireError::VersionMismatch
+                | ForwardWireError::Malformed,
+            ) => 503,
+            ForwardFailure::Wire(ForwardWireError::ReplyTooLarge | ForwardWireError::Payload) => {
+                413
+            }
             ForwardFailure::Ask(_) => 503,
             // 与 owner 侧 Undelivered 同为 409：浏览器按 revision 分叉重挂，不当成执行前被拒而重发。
             ForwardFailure::Unsettled(_) => 409,
@@ -219,6 +231,8 @@ impl ForwardWireError {
     pub(crate) fn message(self) -> &'static str {
         match self {
             ForwardWireError::HeaderTooLarge => "livecell header too large",
+            ForwardWireError::VersionMismatch => "livecell wire version mismatch",
+            ForwardWireError::Malformed => "livecell header malformed",
             ForwardWireError::ReplyTooLarge => "livecell reply too large",
             ForwardWireError::Payload => "livecell payload invalid",
         }

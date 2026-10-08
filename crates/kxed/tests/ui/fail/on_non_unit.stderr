@@ -1,4 +1,4 @@
-error: #[on(Event)] handler must return `()` or `Result<(), E>`
+error: #[on(Notice)] handler must return `()` or `Result<(), E>`
  --> tests/ui/fail/on_non_unit.rs:7:37
   |
 7 | async fn observe(_event: Notice) -> bool {

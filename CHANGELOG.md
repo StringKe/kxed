@@ -59,7 +59,7 @@
 - SSE 与流式 gRPC 计入 `server.connections.max` 与 `server.connections.max_per_source`（与 WebSocket、业务 TCP 同一份来源配额，`exempt_sources` 网段不计来源名额），`kxed_connections_open` 也包含它们：同一来源超额时 SSE 返回 429（code `source_busy`，`Retry-After: 1`），流式 gRPC 返回 `RESOURCE_EXHAUSTED`；全局名额满或停止接纳时分别返回 503（code `busy` 或 `closed`）与 `UNAVAILABLE`；`kxed_connection_admission_reject_total` 新增 `protocol="sse"` 与 `protocol="grpc_stream"`。见 [long-response-quota](docs/UPGRADING.md#long-response-quota)。
 - 新增进程级请求体字节预算 `server.http.max_in_flight_body_bytes`：未设置时取 max(64MiB, `max_body_bytes`, `grpc.max_message_bytes`)，全进程已读入、请求尚未结束的请求体合计超出时，带请求体的新请求返回 503（code `request_body_budget_exhausted`，`Connection: close`）；显式设置时不得小于 `max_body_bytes` 与 `grpc.max_message_bytes`，否则启动与预检失败。见 [http-body-budget](docs/UPGRADING.md#http-body-budget)。
 - `FlyAccountPlugin` 只把它挂载的 9 个账户路由经 `AnonymousPaths::register_exact` 逐条登记为精确匿名路径，账户前缀下与账户路由之下（例如 `/account/profile/export`）应用自己挂的路由仍按认证策略要求登录；`AuthConfig::requires_identity(path, registered)` 的 `registered` 由 `&[&str]` 改为 `&[AnonymousRule]`。预检（注册实例时）与 start 拒绝两种配置：`auth.required_paths` 中某一条与某个账户路由同名，或注册了 `AuthorizationPlugin` 而 `authorization.public_paths` 没有覆盖全部账户路由；`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。见 [fly-account-public-paths](docs/UPGRADING.md#fly-account-public-paths)。
-- Presence 集群级 topic 成员查询每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，每个查询以 min(对端数, 64) 为并发窗口分批询问，剩余名额少于 min(对端数, 8) 时返回新变体 `TopicMembersError::Busy`（`NotExecuted`，503，code `presence_topic_members_busy`）；64 个名额是全进程 1024 个 ask 槽的 1/16，成员查询满额时不挤占 Resident、Task 路由与 Livecell 转发的 ask 槽。见 [topic-members-busy](docs/UPGRADING.md#topic-members-busy)。
+- Presence 集群级 topic 成员查询每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，每个要问对端的查询以 min(对端数, 64) 为并发窗口分批询问，没有对端的查询只读本机、不占名额，剩余名额少于 min(对端数, 8) 时返回新变体 `TopicMembersError::Busy`（`NotExecuted`，503，code `presence_topic_members_busy`）；64 个名额是全进程 1024 个 ask 槽的 1/16，成员查询满额时不挤占 Resident、Task 路由与 Livecell 转发的 ask 槽。见 [topic-members-busy](docs/UPGRADING.md#topic-members-busy)。
 - 注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开启 `object_store_uploads()` 的 `LivecellPlugin` 时，`database.url`、`object_store.s3.bucket`、`livecell.uploads.token_key_base64` 整段漏配让 `KXED_CONFIG_CHECK` 预检以 78 退出；`object_store.s3.endpoint` 写 `http://` 而 `allow_http = false` 时预检与 build 失败。见 [config-check-required-sections](docs/UPGRADING.md#config-check-required-sections)。
 - `kxed-livecell` 的 i18n 改由 `kxed-i18n` 提供，与 HTTP i18n plugin 同一类型；Livecell 缺 key 先回退到默认语言再回退到 `en`，缺 key 的 warn target 改为 `kxed::i18n`；`kxed_i18n::Catalog::message` 拆成 `message(locale, key)` 与 `message_with(locale, key, args)`；`Accept-Language` 按 q 值协商。见 [i18n-shared-catalog](docs/UPGRADING.md#i18n-shared-catalog)。
 - facade 删除 `kxed::task_storage`，改用 `kxed::task::storage`。见 [task-storage-path](docs/UPGRADING.md#task-storage-path)。
@@ -70,6 +70,8 @@
 - 每进程订阅 `#[on(E)]` 里提交 Task 或建 Cron 计划得到的 `ForbiddenOrigin`，code 由 `task_internal` 改为 `task_forbidden_origin`（仍为 500、`Settled`），文案写明改用 `#[on(E, once)]`、`#[on(E, durable)]` 或在发出 Event 的一侧提交。见 [task-forbidden-origin](docs/UPGRADING.md#task-forbidden-origin)。
 - 本机有订阅者却全部拒收、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有 once 订阅者时同理；原来 N=1 返回 `Ok`。见 [emit-local-busy](docs/UPGRADING.md#emit-local-busy)。
 - Livecell 命令等页锁与执行共用一个截止时刻，单条命令的服务端总耗时以 `command_timeout` 加 100 ms 为界（原来最多约 2 × `command_timeout`），排在慢命令后面、拿到页锁时余量不到一半的命令不执行，回 Busy 且不摘除 page。见 [livecell-command-deadline](docs/UPGRADING.md#livecell-command-deadline)。
+- `RetryPolicy::fixed`、`exponential`、`with_attempt_timeout` 与 `with_retryable_failures` 直接返回 `RetryPolicy`，越界的次数、退避、单次时限与空的可重试集合改在 `TaskOptions::validate` 与提交时以 `TaskOptionsError` 报出。见 [retry-policy-builders](docs/UPGRADING.md#retry-policy-builders)。
+- `App::cron` 改为以 Task identity 为名调用 `TaskService::declare_cron`，同名计划改表达式、payload 或 options 时在同一 id 上原子替换旧计划，不再与旧计划并存；同一 Task 类型的多个计划改用 `App::cron_named`，同一 Task 类型下重名时启动失败；升级前 `App::cron` 建的内容计划不会被自动取消；`CronStore` 新增必需方法 `list_cron`。见 [cron-named](docs/UPGRADING.md#cron-named)。
 
 ### 新增
 
@@ -99,7 +101,7 @@
 - Security：counter `kxed_security_forwarded_header_ignored_total` 统计 `unset` 或 `peer` 下被忽略的转发头，每进程每 60 秒至多一条 warn；`RateLimitBackendKind`；gauge `kxed_security_rate_limit_process_local_clustered`。
 - 进程内 TLS（facade feature `tls`、`tls-ring`）、HTTP/2（`http2`）、响应压缩（`compression`）、静态文件（`static-files`）与 multipart（`multipart`），配置见 [配置参考](docs/CONFIGURATION.md)。
 - `AppErr` 实现 `CallFailure`，按状态码分类（503 为 `NotExecuted`，502 与 504 为 `Indeterminate`，其余为 `Settled`），没设 code 或从 wire 解码时 `code()` 为 `app_error`；`EmitDurableError` 实现 `CallFailure`，`DurableStorageRequired` 与 `TransactionUnsupported` 转为带 code `event_durable_storage_required`、`event_transaction_unsupported` 的 500。
-- `From<TaskOptionsError> for AppErr`：handler 里对 `TaskOptions::validate`、`TaskAffinity::new`、`IdempotencyKey::new` 与 `RetryPolicy` 直接用 `?`，结果为 500 `task_internal`，原文只进日志。
+- `From<TaskOptionsError> for AppErr`：handler 里对 `IdempotencyKey::new`、`TaskAffinity::new` 与 `TaskOptions::validate` 直接用 `?`，由请求值引起的错误为 400（`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`）；重试策略、超时、结果上限等代码里写死的配置违规为 500 `task_internal`，原文只进日志。
 - `kxed::config_check_requested()` 判断预检模式，供 `run()` 之前连库、迁移的应用跳过这些步骤；facade 导出 `kxed::config_section!`。`AuthStore::is_process_local()`（默认 `false`）声明认证存储是否按进程各存一份。
 - `kxed::CallRetry` 与 `Retried` 按 `FailureClass` 重发；`kxed::codec` 再导出 tokio-util 编解码器；`kxed::tracing` 再导出 tracing；`App::cron`、`App::provide`、`App::version`、`App::run_blocking`、`App::logging`、`App::without_logging`。
 - full-backend 示例用 utoipa 6 为全部 HTTP 路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载；livecell-cluster 示例新增 `object-store` feature；`examples/resident-sql`、`examples/result-dispatch` 与 `examples/search`。
@@ -169,6 +171,13 @@
 - `#[resident]` 的 `max_call`、`max_reply` 可省，缺省各 16 KiB，与 `#[task]` 一致，最简写法是 `#[resident] impl Resident for T { .. }`。
 - `kxed-livecell` 新增 `DecodedMessage` 与 `LivecellRuntime::decode_command`、`check_command`、`handle_decoded`：命令帧只在解码时校验一次，原始字节长度同时用于请求限额与去重环计长；`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都改走这条路径，`handle`、`handle_encoded` 与 `decode_message` 的签名和结论不变。
 - `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()`：进程内存对象存储，不读 `object_store.s3.*`，用于单进程开发与测试；它是进程内数据面，集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动，`ObjectStores::is_process_local()` 报告这一点。
+- Task：`TaskService::declare_cron` 按名字对账的 Cron 计划，`TaskService::cron_schedules` 按 id 分页列出某个 Task 声明下仍会触发的计划；新增 `CronScheduleInfo`、`MAX_CRON_SCHEDULE_PAGE`、`MAX_CRON_NAME_BYTES`、`CronScheduleError::InvalidName`、`storage::CronList` 与 `App::cron_named`，facade 另外导出 `MAX_CRON_OCCURRENCE_PAGE`。
+- Event：`AppCtxDurableEvents::emit_durable_with_key(key, event)` 与 `emit_durable_in_with_key(&txn, key, event)`，同一事件类型、同一 key、同一内容在 Task 存储保留期内重发时不再投递已接纳的订阅者，同一 key 换了内容返回 `Submit(IdempotencyConflict)`，`CommitUnknown` 与 `PartiallyAdmitted` 之后可以按此安全重发；durable 订阅者经 `ctx.durable_delivery_key()` 取得本次投递的稳定键，同一事件、同一订阅者的每次重试都相同。
+- `kxed::plugins::seaorm::migrate_serialized`、`MigrationLock` 与 `SerializedMigration`（facade feature `seaorm-migration`）：多个进程同时启动时只有一个执行业务表迁移，PostgreSQL 用事务级 advisory lock，MySQL 与 TiDB 在同一连接上 `GET_LOCK`，SQLite 用 IMMEDIATE 事务；`SerializedMigration` 让账户表等前置步骤与迁移在同一个事务里提交。fly-tenant、plugin-stack、search 与 resident-sql 示例和教程改用它。
+- `App::run_command(loader, command)` 一次性管理命令入口：在服务进程的同一份配置上关闭 Task 执行、Cron 扫描、Resident 承载、公开连接与集群，`App::cron` 不排程，命令返回后停机。
+- Fly：`From<AccountError> for ResourceError`（凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`）与 `From<LiveError> for ResourceError`（公开类别保留组件文案与字段，`Unavailable` 与 `Internal` 转成内置的「操作失败」），Resource service 里对 `LivecellAppCtx::require()` 与账户操作直接用 `?`。
+- examples/mailer：用 lettre 发事务邮件，带死信的 Task 按 SMTP 结果分类重试或进死信。
+- `cargo xtask docs-check` 新增三条规则：散文里反引号写的配置键必须已登记（`config_keys`）；SCALING 的进程内数据表与 `ProcessLocalSurface::name` 逐项一致（`process_local`）；文档里抄写的 task-sql、task-kv 轮次命令与 `services/commands.rs` 逐字一致（`round_commands`）。
 
 ### 变更
 
@@ -232,6 +241,15 @@
 - HTTP 的 SSE 准入不再为每个请求克隆一份 runtime 的 `Arc`，准入时从请求守卫借用。
 - 真实 Redis cache 的 TTL 与 TTI、SQL Cron 激活等待、Cron 重启补跑、持久结果保留期与 Auth SQL 短期 session 的用例不再用本机 sleep 等存储到期，改为 `PEXPIRE` 立即触发或在 `STORAGE_SETTLE` 内轮询；`storage_sql` 与 `storage_redis` 的子进程 worker 入口标 `#[ignore]`，缺变量时失败，`services rounds` 的 task-sql 筛选排除 `process::worker::worker_entry`，task-kv 加 `--skip process::worker_entry`；几处耗时上界改为因果断言或按 `geometric_midpoint` 取值。
 - 宏诊断：`#[resident]` 用在非 `impl Resident` 块上时统一报 ``#[resident] must be applied to `impl Resident for Type { .. }` ``；`#[task]` 与 `#[dispatch]` 的 identity 报错示例分别为 `reports.generate` 与 `pricing.quote`，aliases 示例写成数组；seaorm `#[audit]` 的重复参数与未知参数报错带上参数名并列出 `id`、`behavior`。
+- Fly：`SeaOrmAccountService::disable_totp` 复核的验证码计入登录第二因素的同一份每账户失败计数，额度用完返回 `AccountError::RateLimited`（HTTP 429）；`AccountService::disable_totp` 的合同要求自定义实现照此计数。
+- Fly 推荐接线：不连库的 `LivecellPlugin` 改用 `App::plugin` 直接注册，Panel 在 `App::plugins_with` 的闭包里经 `LivecellPlugin::runtime()` 拿到的 `LivecellRuntime` 注册，上传上限、`livecell.i18n.supported` 的语言目录与 CSP 的判定回到 `KXED_CONFIG_CHECK` 预检；教程与 fly-tenant 的 `SqlAuthStore::migrate` 审计 id 类型取自 `AuditConfig::actor_id_kind()`。见 [fly-livecell-wiring](docs/UPGRADING.md#fly-livecell-wiring)。
+- `FlyAccountPlugin` 的 required_paths 报错改为 `remove the auth.required_paths entry equal to it`，与只拒同名条目的判定一致。
+- `AppCtxPresence::topic_members` 在没有对端时（单进程，或其他成员都已离开）只读本机，不占 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES` 名额，也不返回 `TopicMembersError::Busy`。
+- `#[on]` 签名与返回类型报错里的事件类型占位从 `Event` 改为 `Notice`，避免与 prelude 的 trait `Event` 同名。
+- Livecell 跨节点转发：owner 收到 `LC_VERSION` 不同的转发头时回给接入节点的错误文案改为 `livecell wire version mismatch`，头不是合法 JSON 时为 `livecell header malformed`，原来两种情况都报 `livecell header too large`；`LcHeader` 与 `LcRelayBody` 新增字节 golden。
+- HTTP 在途请求体预算（`server.http.max_in_flight_body_bytes`）的计数从 Semaphore 改为原子计数，取用失败即拒绝；配置、503 与 `request_body_budget_exhausted` 合同不变。
+- `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败。
+- 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。
 
 ### 修复
 

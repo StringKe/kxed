@@ -5,7 +5,7 @@ use crate::members::{
 };
 use bytes::Bytes;
 use futures_util::StreamExt;
-use kxed_fabric::{AskHandlerError, Dest, Uid};
+use kxed_fabric::{AskErr, AskHandlerError, Dest, NodeId, Uid};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -14,7 +14,7 @@ const INVALID_QUERY: &[u8] = b"invalid topic members query";
 
 impl PresenceRuntime {
     /// 本机成员直接读，其余 live 成员各 ask 一次，同时在途的至多为本查询拿到的窗口；没在 `deadline` 内给出有效应答的成员
-    /// 只计数，不重试。runtime 关闭后返回空结果，与在线查询一致；进程级对端 ask 预算拿不到最小窗口时不排队，返回 `Busy`。
+    /// 只计数，不重试。runtime 关闭后返回空结果，与在线查询一致；有对端而进程级 ask 预算拿不到最小窗口时不排队，返回 `Busy`。
     pub async fn topic_members(
         &self,
         topic: &str,
@@ -33,26 +33,7 @@ impl PresenceRuntime {
             .into_iter()
             .filter(|node| *node != local_id)
             .collect();
-        let available = self.member_queries.available_permits();
-        let Some(window) = ask_window(peers.len(), available) else {
-            return Err(TopicMembersError::Busy);
-        };
-        let Ok(_permits) = self.member_queries.try_acquire_many(window as u32) else {
-            return Err(TopicMembersError::Busy);
-        };
-        let query = encode_query(topic, limit);
-        let replies: Vec<_> = futures_util::stream::iter(peers)
-            .map(|node| {
-                self.fabric.ask(
-                    Dest::Node(node),
-                    TOPIC_MEMBERS_KIND,
-                    query.clone(),
-                    deadline,
-                )
-            })
-            .buffer_unordered(window)
-            .collect()
-            .await;
+        let replies = self.ask_peers(peers, topic, limit, deadline).await?;
         let (local, truncated) = self.live_local_members(topic, source, limit);
         let mut members = TopicMembers {
             truncated,
@@ -76,6 +57,36 @@ impl PresenceRuntime {
         }
         members.uids = uids;
         Ok(members)
+    }
+
+    async fn ask_peers(
+        &self,
+        peers: Vec<NodeId>,
+        topic: &str,
+        limit: usize,
+        deadline: Duration,
+    ) -> Result<Vec<Result<Bytes, AskErr>>, TopicMembersError> {
+        if peers.is_empty() {
+            return Ok(Vec::new());
+        }
+        let available = self.member_queries.available_permits();
+        let window = ask_window(peers.len(), available).ok_or(TopicMembersError::Busy)?;
+        let Ok(_permits) = self.member_queries.try_acquire_many(window as u32) else {
+            return Err(TopicMembersError::Busy);
+        };
+        let query = encode_query(topic, limit);
+        Ok(futures_util::stream::iter(peers)
+            .map(|node| {
+                self.fabric.ask(
+                    Dest::Node(node),
+                    TOPIC_MEMBERS_KIND,
+                    query.clone(),
+                    deadline,
+                )
+            })
+            .buffer_unordered(window)
+            .collect()
+            .await)
     }
 
     /// 回答对端的成员查询。越界或无法解码的查询返回 handler 错误，对端把本机计入 `unreachable`。

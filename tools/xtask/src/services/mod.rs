@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use variables::{variables, Secrets};
 
+pub(crate) use commands::documented as documented_commands;
 pub(crate) use rounds::{run_recorded, Target, IMAGE_BUILD};
 
 const USAGE: &str = "services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]";

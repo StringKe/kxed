@@ -485,7 +485,7 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做两步：注册 Panel 之前把 `panel.build_catalog()?` 交给 `LivecellPlugin::new().catalog(..)`，再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做两步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`，再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -595,9 +595,9 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
 
-`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）按精确路径登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀和账户路由的子路径都没有放开，应用挂在 `/account` 下的其他路由（包括 `/account/profile/export` 这类账户路由之下的路径）仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 覆盖了某个账户路由时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
+`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）按精确路径登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀和账户路由的子路径都没有放开，应用挂在 `/account` 下的其他路由（包括 `/account/profile/export` 这类账户路由之下的路径）仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 里有与某个账户路由同名的条目时启动失败（`/account` 这类更短的前缀只作用于应用路由，账户路由照常匿名可达）；`FlyAccountPlugin` 有实例时 `KXED_CONFIG_CHECK=1` 预检同样失败，本教程在 `plugins_with` 的闭包里构造它，这一项由启动判定。同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
 
-登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数，`KXED_CONFIG_CHECK=1` 预检只在注册了实例时同样以 78 退出；本教程的 `LivecellPlugin` 在 `plugins_with` 的闭包里构造（见[接线](#接线)），预检没有实例，这一项由 `LivecellPlugin` 的 build 判定。
+登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`KXED_CONFIG_CHECK=1` 预检与启动同样以这条错误失败。
 
 新建 `config/security.toml`：
 
@@ -669,65 +669,9 @@ fn error(message: impl Into<String>) -> ConfigError {
 
 账户表由 `SeaOrmAccountService::migrate` 建出，文章这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-kxed 的教程与示例只用这一种写法管理业务表：`Migrator` 列出迁移，在一个事务里执行，事务先取得全局唯一的迁移锁；有账户表时 `SeaOrmAccountService::migrate` 放进同一个事务。[上手教程第 10 节](GUIDE.md#10-search全文检索) 在 Plugin 的 `start` 里用 `SeaOrmPlugin` 的连接池执行，本节在 `main` 里、`App` 之前用自建连接池执行，迁移清单与取锁方式相同。框架没有统一的迁移入口，也不替应用的 `Migrator` 取锁。
+多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::SerializedMigration::begin(&db, MigrationLock::new("newsroom.migrations"))` 开启迁移事务并取得全集群一致的迁移锁；`migration.transaction()` 是这个事务，`SeaOrmAccountService::migrate` 在它上面执行，与业务表迁移一起提交或回滚；`migration.up::<Migrator>()` 执行迁移、提交并释放锁，前置步骤失败时调用 `migration.abort()`。只有业务表迁移时直接调用 `migrate_serialized::<Migrator>(&db, lock)`。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；不想在启动路径上迁移时，部署前用同一个 binary 跑一次性管理命令（`App::run_command`）。
 
-多个进程同时启动时迁移要串行：
-
-| 数据库 | 串行化方式 |
-|---|---|
-| SQLite 文件库 | 迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已记录 |
-| PostgreSQL | 在迁移事务里先执行 `SELECT pg_advisory_xact_lock(<应用自选的 64 位常量>)`，锁随事务提交或回滚释放；PostgreSQL 的 DDL 参与事务，迁移失败整体回滚 |
-| MySQL、TiDB | `GET_LOCK` 是连接级锁，经连接池直接执行时取锁与迁移可能落在不同连接上，所以要在同一个 `DatabaseTransaction` 上取锁、迁移、`RELEASE_LOCK`；DDL 会隐式提交，锁只保证串行，不保证迁移原子，迁移要写成失败后可以重跑 |
-| 不想在启动路径上迁移 | 部署前用同一个 binary 跑一次性迁移任务，应用进程启动时不再迁移 |
-
-`SqlAuthStore::migrate` 与 `SqlSessionStore::migrate` 只接受连接池，不能放进上面的事务；它们只建 `IF NOT EXISTS` 的表，在 PostgreSQL 上自己取 advisory lock，可以在多个进程里同时调用，写在迁移事务提交之后。
-
-按数据库取锁的写法如下，`M` 是应用的 `Migrator`，锁名与常量由应用自选，全集群一致：
-
-```rust
-use kxed::plugins::seaorm::sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, SqliteTransactionMode, Statement,
-    TransactionOptions, TransactionTrait,
-};
-use kxed::plugins::seaorm::sea_orm_migration::MigratorTrait;
-
-const MIGRATION_LOCK: &str = "newsroom.migrations";
-
-pub(crate) async fn migrate_serialized<M: MigratorTrait>(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    let options = TransactionOptions {
-        sqlite_transaction_mode: (backend == DatabaseBackend::Sqlite).then_some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(options).await?;
-    match backend {
-        DatabaseBackend::Postgres => {
-            schema.execute_unprepared("SELECT pg_advisory_xact_lock(7302378917745113953)").await?;
-            M::up(&schema, None).await?;
-        }
-        DatabaseBackend::MySql => {
-            let lock = |sql: &str| {
-                Statement::from_sql_and_values(DatabaseBackend::MySql, sql, [MIGRATION_LOCK.into()])
-            };
-            let locked = schema
-                .query_one_raw(lock("SELECT CAST(COALESCE(GET_LOCK(?, 60), 0) AS SIGNED) AS locked"))
-                .await?
-                .map(|row| row.try_get::<i64>("", "locked"))
-                .transpose()?;
-            if locked != Some(1) {
-                return Err(DbErr::Custom("migration lock was not acquired within 60s".to_owned()));
-            }
-            let migrated = M::up(&schema, None).await;
-            schema.query_one_raw(lock("SELECT RELEASE_LOCK(?)")).await?;
-            migrated?;
-        }
-        _ => M::up(&schema, None).await?,
-    }
-    schema.commit().await
-}
-```
-
-`SeaOrmAccountService::migrate` 接受任何连接，放进同一个事务时在 `M::up` 之前调用。下文的 `db.rs` 只面向 SQLite，所以直接写 `Immediate` 事务。
+`SqlAuthStore::migrate` 与 `SqlSessionStore::migrate` 只接受连接池，不能放进迁移事务；它们只建 `IF NOT EXISTS` 的表，在 PostgreSQL 上自己取 advisory lock，可以在多个进程里同时调用，写在迁移提交之后。
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
@@ -738,25 +682,19 @@ pub(crate) async fn migrate_serialized<M: MigratorTrait>(db: &DatabaseConnection
 ```rust
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-use kxed::plugins::seaorm::sea_orm::{
-    DatabaseConnection, DbErr, Schema, SqliteTransactionMode, TransactionOptions, TransactionTrait,
-};
+use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::seaorm::{DatabaseConfig, MigrationLock, SerializedMigration};
 
-/// 建表放进 IMMEDIATE 事务：`IF NOT EXISTS` 与迁移记录都是先读后写，
-/// 延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
 pub(crate) async fn open(config: &DatabaseConfig) -> Result<DatabaseConnection, DbErr> {
     let db = config.connect().await?;
-    let immediate = TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(immediate).await?;
-    SeaOrmAccountService::migrate(&schema).await?;
-    Migrator::up(&schema, None).await?;
-    schema.commit().await?;
+    let migration = SerializedMigration::begin(&db, MigrationLock::new("newsroom.migrations")).await?;
+    if let Err(error) = SeaOrmAccountService::migrate(migration.transaction()).await {
+        migration.abort().await?;
+        return Err(error);
+    }
+    migration.up::<Migrator>().await?;
     Ok(db)
 }
 
@@ -859,10 +797,7 @@ impl Store {
         ) else {
             return Ok(None);
         };
-        let role = self.accounts.role(user, tenant).await.map_err(|error| {
-            kxed::tracing::warn!(%error, "articles membership lookup failed");
-            ResourceError::failed("Articles are temporarily unavailable")
-        })?;
+        let role = self.accounts.role(user, tenant).await?;
         Ok(role.map(|_| tenant.to_owned()))
     }
 
@@ -987,56 +922,60 @@ mod seed;
 mod store;
 
 use config::NewsroomConfig;
-use kxed::audit::ActorIdKind;
+use kxed::audit::AuditConfig;
 use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
-use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin};
+use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin, LivecellRuntime};
 use kxed::plugins::seaorm::DatabaseConfig;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
+use kxed::ConfigRepository;
 use std::sync::Arc;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let (database_config, newsroom, runtime) = App::exit_on_config_error(load_config())?;
+    let (database_config, newsroom, runtime_config) = App::exit_on_config_error(load_config())?;
+    let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    let pages = livecell.runtime();
     App::new()
-        .runtime_config(runtime)
+        .runtime_config(runtime_config)
         .plugin(SecurityPlugin::new())
-        .plugins_with(move |_config| connect(database_config, newsroom))
+        .plugin(livecell)
+        .plugins_with(move |config| connect(config, database_config, newsroom, pages))
         .run()
         .await
 }
 
 async fn connect(
+    config: ConfigRepository,
     database_config: Arc<DatabaseConfig>,
     newsroom: Arc<NewsroomConfig>,
-) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin, LivecellPlugin)> {
+    pages: LivecellRuntime,
+) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
     let database = db::open(&database_config).await?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());
     seed::seed(&service, &store, newsroom.seed_password.expose_secret()).await?;
-    SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
+    SqlAuthStore::migrate(&database, config.section::<AuditConfig>()?.actor_id_kind()).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "newsroom").await?;
     SqlSessionStore::migrate(&database).await?;
     let sessions = SqlSessionStore::new(database).await?;
 
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/articles", service)?);
     let articles = articles::Articles::new(store);
-    let plugin = LivecellPlugin::new()
-        .layout(Layout::new().styles([style!(file: "assets/app.css")]));
     Panel::new("newsroom", "/t/{tenant}", accounts.clone())
         .tenant_parameter("tenant")
         .brand(Brand::make("Newsroom"))
         .page("/", "Dashboard", || home::Home)
         .resource(move || articles.clone())
-        .register(&plugin.runtime())?;
+        .register(&pages)?;
 
     let auth = AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions();
-    Ok((SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts), plugin))
+    Ok((SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts)))
 }
 
 fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, RuntimeConfig)> {
@@ -1048,9 +987,13 @@ fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, Runt
 }
 ```
 
-`main` 只有一条路径。`SecurityPlugin` 不连外部服务，直接用 `plugin` 注册；要连库才能构造的四个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed，按元组里的类型认领 `session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定；正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。闭包里的 plugin 在预检时没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出；`livecell.assets.local_dir`、`publish_dir` 设了值却不是已存在的目录时同样以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限，`livecell.i18n.supported` 的每种语言都在 Panel 目录里，账户路由没有被 `auth.required_paths` 收紧，`AuthPlugin::with_sessions` 有 `SessionPlugin` 提供 session）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限与语言目录在 `LivecellPlugin` 的 build，依赖图在全部 plugin build 之前，其余在各 plugin 的 start。
+`main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
 
-`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
+`load_config` 在 `run()` 之前读 `database` 与 `newsroom` 两段，读到的值交给闭包，不再读第二遍。这两段必须在这里读：`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，不读就是未认领；`newsroom` 的两个键只来自环境变量，整段缺失时框架不校验它。在这里读，缺失或取值不对时预检经 `App::exit_on_config_error` 以 78 退出。框架自己的 section 由闭包从收到的 `ConfigRepository` 读：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+
+`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
+
+`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `require()?` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用，之前 `require()` 返回的错误经 `?` 转成 `ResourceError` 的「操作失败」。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 

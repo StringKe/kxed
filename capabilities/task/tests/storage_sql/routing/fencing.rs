@@ -14,9 +14,7 @@ async fn a_request_from_the_previous_attempt_cannot_execute_under_the_same_owner
     });
     let mut source = host(Some(&fixture), 1, forward.clone()).await;
     let retry = kxed_task::RetryPolicy::fixed(2, Duration::from_millis(30))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let task = source
         .require_state::<TaskService>()
         .unwrap()

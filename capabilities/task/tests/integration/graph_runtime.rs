@@ -248,9 +248,7 @@ async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
     let retry = RetryPolicy::fixed(2, Duration::from_secs(1))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let task_options = options(512)
         .with_retry(retry)
         .with_idempotency_key(IdempotencyKey::new("graph-retry").unwrap());
@@ -281,9 +279,7 @@ async fn a_permanent_child_error_is_not_retried() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
     let retry = RetryPolicy::fixed(3, Duration::ZERO)
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let task_options = options(512)
         .with_retry(retry)
         .with_idempotency_key(IdempotencyKey::new("graph-permanent").unwrap());

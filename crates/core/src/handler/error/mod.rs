@@ -201,6 +201,8 @@ impl AppErr {
         self.status
     }
 
+    /// 响应 JSON `error` 字段的值，含从 wire 解码的 code；没有 code 时为 `None`，响应不带该字段。
+    /// 与 [`CallFailure::code`] 不同：trait 方法只能返回 `'static` code，其余一律是 `app_error`。
     pub fn code(&self) -> Option<&str> {
         self.code.as_deref()
     }

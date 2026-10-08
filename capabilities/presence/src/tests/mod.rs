@@ -16,6 +16,7 @@ mod snapshot_preemption;
 mod snapshots;
 mod support;
 mod topic_members;
+mod topic_members_wire;
 mod wire_golden;
 
 use support::{

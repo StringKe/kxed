@@ -1,32 +1,14 @@
 use super::entity;
-use kxed_plugin_seaorm::dialect;
-use kxed_plugin_seaorm::sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, DbErr, SqliteTransactionMode,
-    TransactionOptions, TransactionTrait,
-};
+use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, DbErr};
 use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugin_seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
+use kxed_plugin_seaorm::{dialect, migrate_serialized, MigrationLock};
 
-/// 与 auth、session、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
-const MIGRATION_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)";
-
-/// 多副本同时首启时迁移要串行：SQLite 由 IMMEDIATE 事务排队写锁；PostgreSQL 的
-/// `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，先在同一事务里取 advisory lock。
+/// 多副本同时首启时只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已记录。
 pub async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let backend = db.get_database_backend();
-    let options = TransactionOptions {
-        sqlite_transaction_mode: (backend == DatabaseBackend::Sqlite)
-            .then_some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(options).await?;
-    if backend == DatabaseBackend::Postgres {
-        schema.execute_unprepared(MIGRATION_LOCK).await?;
-    }
-    Migrator::up(&schema, None).await?;
-    schema.commit().await
+    migrate_serialized::<Migrator>(db, MigrationLock::new("plugin_stack.notes.migrations")).await
 }
 
 pub(crate) struct Migrator;

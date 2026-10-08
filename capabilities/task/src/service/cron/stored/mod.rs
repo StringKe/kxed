@@ -12,6 +12,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 mod control;
+mod named;
 
 impl TaskService {
     pub(in crate::service) async fn schedule_stored<T: TaskSpec>(
@@ -45,22 +46,7 @@ impl TaskService {
             version: T::VERSION,
         };
         let deadline = deadline_after(self.inner.settings.admission_deadline);
-        let _inflight = {
-            let _admission = self
-                .inner
-                .runtime
-                .admission
-                .read()
-                .unwrap_or_else(|error| error.into_inner());
-            self.check_cron_admission()?;
-            if durable.is_finished() {
-                return Err(CronScheduleError::Closed);
-            }
-            InflightGuard::new(
-                self.inner.runtime.inflight.clone(),
-                self.inner.runtime.idle.clone(),
-            )
-        };
+        let _inflight = self.stored_cron_inflight(durable)?;
         loop {
             let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
                 .await
@@ -141,6 +127,26 @@ impl TaskService {
         }
     }
 
+    fn stored_cron_inflight(
+        &self,
+        durable: &DurableRuntime,
+    ) -> Result<InflightGuard, CronScheduleError> {
+        let _admission = self
+            .inner
+            .runtime
+            .admission
+            .read()
+            .unwrap_or_else(|error| error.into_inner());
+        self.check_cron_admission()?;
+        if durable.is_finished() {
+            return Err(CronScheduleError::Closed);
+        }
+        Ok(InflightGuard::new(
+            self.inner.runtime.inflight.clone(),
+            self.inner.runtime.idle.clone(),
+        ))
+    }
+
     fn first_after(template: &Template, after: i64) -> Result<i64, CronScheduleError> {
         template
             .next_after(after)
@@ -184,8 +190,8 @@ impl TaskService {
                 owner: self.inner.clone(),
                 id: record.admission.id,
                 incarnation: record.incarnation,
-                claimable: Template::decode(&record.admission.input)
-                    .is_ok_and(|template| template.awaits_claim()),
+                replaceable: Template::decode(&record.admission.input)
+                    .is_ok_and(|template| template.awaits_claim() || template.name().is_some()),
                 marker: PhantomData,
             }),
         )

@@ -1,15 +1,15 @@
+use super::key::{current_delivery_key, idempotency_key, keyed_event_id, next_event_id};
 use super::task::{delivery_options, DurableEventDelivery};
 use crate::{AppCtx, CallFailure, Event, FailureClass, Reject, TaskService, TaskSubmitError};
 use axum::http::StatusCode;
 use kxed_event::{durable_subscribers, event_payload_limit, postcard_bytes};
 use kxed_task::storage::{TaskStoreLocality, TaskStoreScope};
-use kxed_task::{InstanceTrigger, TaskOptions, TaskOptionsError};
+use kxed_task::{IdempotencyKey, InstanceTrigger, TaskOptions, TaskOptionsError};
 use std::future::Future;
-use std::hash::{BuildHasher, RandomState};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
-/// `emit_durable` 的失败。`Submit` 原样带出 Task 接纳的错误，其中 `CommitUnknown` 需要按原事件重发。
+/// `emit_durable` 的失败。`Submit` 原样带出 Task 接纳的错误；`CommitUnknown` 与 `PartiallyAdmitted` 只有经
+/// `emit_durable_with_key` 用同一个 key 重发才不会让已接纳的订阅者再执行一次。
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum EmitDurableError {
@@ -19,7 +19,8 @@ pub enum EmitDurableError {
     TransactionUnsupported,
     Encode(Reject),
     Submit(TaskSubmitError),
-    /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；原样重发会让已接纳的再执行一次。
+    /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；经 `emit_durable_with_key` 用同一个 key 重发只补投其余订阅者，
+    /// 不带 key 的重发会让已接纳的再执行一次。
     PartiallyAdmitted {
         admitted: Vec<String>,
         error: TaskSubmitError,
@@ -100,9 +101,18 @@ impl From<EmitDurableError> for crate::AppErr {
 /// 每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task：进程崩溃、重启或换进程执行都不丢，`Settled` 的失败直接进死信，
 /// 其余按退避重试、最终失败进死信。普通 `emit` 不执行 durable 订阅者。
 pub trait AppCtxDurableEvents {
-    /// 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`，原样重发会重复执行已接纳的订阅者。
+    /// 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`。每次调用都是一个新事件，
+    /// 重发会重复执行已接纳的订阅者；需要安全重发时用 [`Self::emit_durable_with_key`]。
     fn emit_durable<E: Event>(
         &self,
+        event: E,
+    ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
+
+    /// 调用方给出事件的稳定 key（如订单号）：Task 存储保留期内同一事件类型、同一 key、同一内容的重发不再投递已接纳的订阅者，
+    /// `CommitUnknown` 与 `PartiallyAdmitted` 后照原样重发即可；同一 key 换了内容返回 `Submit(IdempotencyConflict)`。
+    fn emit_durable_with_key<E: Event>(
+        &self,
+        key: IdempotencyKey,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
 
@@ -113,6 +123,20 @@ pub trait AppCtxDurableEvents {
         transaction: &sea_orm::DatabaseTransaction,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
+
+    /// `emit_durable_in` 加稳定 key：事务 COMMIT 结果未知、整笔事务重做时，已提交的那次接纳不会再投递一次。
+    fn emit_durable_in_with_key<E: Event>(
+        &self,
+        transaction: &sea_orm::DatabaseTransaction,
+        key: IdempotencyKey,
+        event: E,
+    ) -> impl Future<Output = Result<(), EmitDurableError>> + Send;
+
+    /// 正在执行的 durable 订阅者这一次投递的稳定键：同一事件、同一订阅者的每次重试都相同，不同订阅者不同，
+    /// 订阅者用它对副作用做条件写去重。不在 durable 订阅者里（或在它 `tokio::spawn` 出去的工作里）时为 `None`。
+    fn durable_delivery_key(&self) -> Option<IdempotencyKey> {
+        current_delivery_key()
+    }
 }
 
 impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
@@ -120,18 +144,15 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
         &self,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send {
-        let prepared = prepare(self.as_ref(), &event);
-        async move {
-            let (service, deliveries) = prepared?;
-            let service: &TaskService = &service;
-            submit_each(deliveries, move |task, options| async move {
-                service
-                    .submit(task, InstanceTrigger::Now, options)
-                    .await
-                    .map(drop)
-            })
-            .await
-        }
+        admit(prepare(self.as_ref(), &event, None))
+    }
+
+    fn emit_durable_with_key<E: Event>(
+        &self,
+        key: IdempotencyKey,
+        event: E,
+    ) -> impl Future<Output = Result<(), EmitDurableError>> + Send {
+        admit(prepare(self.as_ref(), &event, Some(&key)))
     }
 
     fn emit_durable_in<E: Event>(
@@ -139,21 +160,50 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
         transaction: &sea_orm::DatabaseTransaction,
         event: E,
     ) -> impl Future<Output = Result<(), EmitDurableError>> + Send {
-        let prepared = prepare(self.as_ref(), &event);
-        async move {
-            let (service, deliveries) = prepared?;
-            let service: &TaskService = &service;
-            submit_together(deliveries, move |task, options| {
-                service.submit_in(transaction, task, InstanceTrigger::Now, options)
-            })
-            .await
-        }
+        admit_in(transaction, prepare(self.as_ref(), &event, None))
+    }
+
+    fn emit_durable_in_with_key<E: Event>(
+        &self,
+        transaction: &sea_orm::DatabaseTransaction,
+        key: IdempotencyKey,
+        event: E,
+    ) -> impl Future<Output = Result<(), EmitDurableError>> + Send {
+        admit_in(transaction, prepare(self.as_ref(), &event, Some(&key)))
     }
 }
 
-type Prepared = (Arc<TaskService>, Vec<(DurableEventDelivery, TaskOptions)>);
+pub(super) type Prepared = (Arc<TaskService>, Vec<(DurableEventDelivery, TaskOptions)>);
 
-fn prepare<E: Event>(app: &AppCtx, event: &E) -> Result<Prepared, EmitDurableError> {
+async fn admit(prepared: Result<Prepared, EmitDurableError>) -> Result<(), EmitDurableError> {
+    let (service, deliveries) = prepared?;
+    let service: &TaskService = &service;
+    submit_each(deliveries, move |task, options| async move {
+        service
+            .submit(task, InstanceTrigger::Now, options)
+            .await
+            .map(drop)
+    })
+    .await
+}
+
+async fn admit_in(
+    transaction: &sea_orm::DatabaseTransaction,
+    prepared: Result<Prepared, EmitDurableError>,
+) -> Result<(), EmitDurableError> {
+    let (service, deliveries) = prepared?;
+    let service: &TaskService = &service;
+    submit_together(deliveries, move |task, options| {
+        service.submit_in(transaction, task, InstanceTrigger::Now, options)
+    })
+    .await
+}
+
+pub(super) fn prepare<E: Event>(
+    app: &AppCtx,
+    event: &E,
+    key: Option<&IdempotencyKey>,
+) -> Result<Prepared, EmitDurableError> {
     let service = app
         .state::<TaskService>()
         .ok_or(EmitDurableError::Submit(TaskSubmitError::Closed))?;
@@ -167,7 +217,7 @@ fn prepare<E: Event>(app: &AppCtx, event: &E) -> Result<Prepared, EmitDurableErr
     if payload.len() > event_payload_limit(E::IDENTITY.len()) {
         return Err(EmitDurableError::Encode(Reject::TooLarge));
     }
-    let event_id = next_event_id();
+    let event_id = key.map_or_else(next_event_id, |key| keyed_event_id(E::IDENTITY, key));
     let deliveries = durable_subscribers(E::IDENTITY)
         .iter()
         .map(|handler| {
@@ -230,31 +280,4 @@ fn submit_error(error: TaskSubmitError) -> EmitDurableError {
         TaskSubmitError::TransactionUnsupported => EmitDurableError::TransactionUnsupported,
         error => EmitDurableError::Submit(error),
     }
-}
-
-/// 同一次 emit 的同一订阅者只接纳一次；不同 emit 的 event id 不同，各自独立投递。
-pub(super) fn idempotency_key(event_id: &[u8; 32], handler: &str) -> String {
-    let mut hasher = blake3::Hasher::new_derive_key("kxed.event.durable.delivery.v1");
-    hasher.update(event_id);
-    hasher.update(handler.as_bytes());
-    hasher.finalize().to_hex().to_string()
-}
-
-/// 进程级随机种子加单调计数：跨进程、跨重启不重复，不需要协调。
-pub(super) fn next_event_id() -> [u8; 32] {
-    static SEED: LazyLock<[u8; 32]> = LazyLock::new(|| {
-        let random = RandomState::new();
-        let mut hasher = blake3::Hasher::new_derive_key("kxed.event.durable.seed.v1");
-        hasher.update(&random.hash_one(std::process::id()).to_le_bytes());
-        hasher.update(&RandomState::new().hash_one(0_u8).to_le_bytes());
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        hasher.update(&now.as_nanos().to_le_bytes());
-        *hasher.finalize().as_bytes()
-    });
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut hasher = blake3::Hasher::new_keyed(&SEED);
-    hasher.update(&COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    *hasher.finalize().as_bytes()
 }

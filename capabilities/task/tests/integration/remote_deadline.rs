@@ -50,9 +50,7 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
     )
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let retry = RetryPolicy::none()
-        .with_attempt_timeout(Duration::from_millis(100))
-        .unwrap();
+    let retry = RetryPolicy::none().with_attempt_timeout(Duration::from_millis(100));
     let options = TaskOptions::default()
         .with_max_result(128)
         .with_retry(retry);

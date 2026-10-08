@@ -82,3 +82,15 @@ impl std::fmt::Display for AccountError {
 }
 
 impl std::error::Error for AccountError {}
+
+/// Resource service 查成员角色等账户操作直接用 `?`。限流与不可用都是重试可能成功的失败，凭据错误按无权处理。
+impl From<AccountError> for crate::ResourceError {
+    fn from(error: AccountError) -> Self {
+        use crate::ResourceErrorKind as Kind;
+        Self::operation(match error {
+            AccountError::InvalidCredentials | AccountError::Denied => Kind::Denied,
+            AccountError::Conflict => Kind::Conflict,
+            AccountError::RateLimited | AccountError::Unavailable => Kind::Failed,
+        })
+    }
+}

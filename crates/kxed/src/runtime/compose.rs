@@ -97,10 +97,10 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         process_outbound_bytes: Arc::new(tokio::sync::Semaphore::new(
             PROCESS_OUTBOUND_BYTE_CAPACITY,
         )),
-        http_body_bytes: Arc::new(tokio::sync::Semaphore::new(
+        http_body_bytes: Arc::new(crate::protocol::http::BodyBudget::new(
             limits
                 .http_max_in_flight_body_bytes
-                .div_ceil(super::config::HTTP_BODY_BUDGET_UNIT),
+                .div_ceil(super::config::HTTP_BODY_BUDGET_UNIT) as u64,
         )),
         topics: parts.topics,
         events: parts.events,

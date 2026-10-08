@@ -107,7 +107,8 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 | `auth.jwt.require_type` | `false` | 为 `true` 时要求 header `typ=JWT` |
 | `auth.jwt.tenant_claim` | `null` | identity tenant 取自的 claim；JWT 缺少该 claim 时身份没有 tenant，claim 不是非空字符串时拒绝，见 [AUTH.md](../../docs/AUTH.md#身份方式) |
 | `auth.jwt.metadata_claims` | `[]` | 最多 16 个唯一 name 与 claim mapping |
-| `auth.jwt.keys` | `[]` | 最多 32 把 key；多 key 时每把都要唯一 `kid`；`issuers` 多于一个时每把都要设置 `issuer`；可选 `guard` 覆盖 `auth.jwt.guard` |
+| `auth.jwt.keys` | `[]` | 最多 32 把 key；多 key 时每把都要唯一 `kid`；`issuers` 多于一个时每把都要设置 `issuer` |
+| `auth.jwt.keys[].guard` | `null` | 这把 key 验出的身份所属 guard，覆盖 `auth.jwt.guard` |
 
 每把 key 的 `issuer` 必须出现在 `auth.jwt.issuers` 中，该 key 只接受 `iss` 等于它的 token；只有一个 issuer 时 `issuer` 可省略。`Identity` 只由 guard 与 `sub` 确定，不含 issuer，所以不同 issuer 的 key 必须落在不同 guard（key 的 `guard`，未设置时为 `auth.jwt.guard`），否则启动失败。这样合作方签发的 `sub = "admin"` 属于合作方 guard，不会得到内部 guard 中 `admin` 的身份与授权；同一 issuer 的轮换 key 可以共用 guard。
 

@@ -3,6 +3,7 @@ mod actions;
 mod authorization;
 mod bulk;
 mod derived;
+mod errors;
 mod pages;
 mod projection;
 mod relations;

@@ -1,4 +1,4 @@
-use super::{TaskOptionsError, MAX_RETRY_ATTEMPTS, MAX_RETRY_BACKOFF};
+use super::MAX_RETRY_BACKOFF;
 use crate::TaskId;
 use std::time::Duration;
 
@@ -26,35 +26,26 @@ impl RetryPolicy {
     }
 
     /// 默认只重试确定没有运行过 handler 的 attempt；可能已经产生副作用的失败类别
-    /// 必须经 `with_retryable_failures` 显式选入。
-    pub fn fixed(max_attempts: u32, backoff: Duration) -> Result<Self, TaskOptionsError> {
-        if !(1..=MAX_RETRY_ATTEMPTS).contains(&max_attempts) {
-            return Err(TaskOptionsError::InvalidRetryAttempts);
-        }
-        if backoff > MAX_RETRY_BACKOFF {
-            return Err(TaskOptionsError::RetryBackoffTooLarge);
-        }
-        Ok(Self {
+    /// 必须经 `with_retryable_failures` 显式选入。越界值与 `TaskOptions` 的其他选项一样在 `validate` 与提交时报错。
+    pub const fn fixed(max_attempts: u32, backoff: Duration) -> Self {
+        Self {
             max_attempts,
             backoff,
             attempt_timeout: None,
             retryable: RetryableFailure::NotExecuted.bit(),
-        })
+        }
     }
 
     /// 第 n 次重试前等待 `initial × 2^(n-1)`，封顶 `MAX_RETRY_BACKOFF`，再叠加与 `fixed` 相同的抖动。
-    pub fn exponential(max_attempts: u32, initial: Duration) -> Result<Self, TaskOptionsError> {
-        let mut policy = Self::fixed(max_attempts, initial)?;
+    pub const fn exponential(max_attempts: u32, initial: Duration) -> Self {
+        let mut policy = Self::fixed(max_attempts, initial);
         policy.retryable |= EXPONENTIAL;
-        Ok(policy)
+        policy
     }
 
-    pub fn with_attempt_timeout(mut self, timeout: Duration) -> Result<Self, TaskOptionsError> {
-        if timeout.is_zero() || timeout > super::MAX_ATTEMPT_TIMEOUT {
-            return Err(TaskOptionsError::InvalidAttemptTimeout);
-        }
+    pub const fn with_attempt_timeout(mut self, timeout: Duration) -> Self {
         self.attempt_timeout = Some(timeout);
-        Ok(self)
+        self
     }
 
     pub const fn max_attempts(self) -> u32 {
@@ -99,19 +90,11 @@ impl RetryPolicy {
         self.attempt_timeout
     }
 
-    pub fn with_retryable_failures(
-        mut self,
-        failures: &[RetryableFailure],
-    ) -> Result<Self, TaskOptionsError> {
-        if failures.len() > RetryableFailure::COUNT {
-            return Err(TaskOptionsError::TooManyRetryableFailures);
-        }
+    /// 传入的集合整体替换默认集合；`max_attempts > 1` 时空集合在 `validate` 与提交时报 `EmptyRetryableFailures`。
+    pub fn with_retryable_failures(mut self, failures: &[RetryableFailure]) -> Self {
         let set = failures.iter().fold(0, |set, failure| set | failure.bit());
         self.retryable = (self.retryable & EXPONENTIAL) | set;
-        if self.max_attempts > 1 && set == 0 {
-            return Err(TaskOptionsError::EmptyRetryableFailures);
-        }
-        Ok(self)
+        self
     }
 
     pub const fn retries(self, failure: RetryableFailure) -> bool {
@@ -159,8 +142,6 @@ pub enum RetryableFailure {
 }
 
 impl RetryableFailure {
-    const COUNT: usize = 6;
-
     pub(super) const fn bit(self) -> u8 {
         match self {
             Self::Business => 1,

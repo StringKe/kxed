@@ -43,7 +43,7 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `DatabaseConfig::connect` 建连接池，在同一个 `IMMEDIATE` 事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator::up` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，第一个进程持有写锁完成迁移，其余进程排队后看到迁移已经记录。
+- 启动时用 `DatabaseConfig::connect` 建连接池，`SerializedMigration` 取得迁移锁后在同一个事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。
 - 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 
@@ -82,7 +82,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 `security` 是 `SecurityPlugin` 的配置，`config/security.toml` 只把 `trusted_proxy.policy` 设为 `peer`；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
-后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `Panel::build_catalog()` 交给 `LivecellPlugin::catalog`，`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
+后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`，`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
 配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用用 `RuntimeConfig::load()` 按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
 
@@ -96,11 +96,11 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService`、`SqlAuthStore` 与 `SqlSessionStore` 直接接 PostgreSQL 或 MySQL 连接（feature 换成 `auth-postgres`、`session-postgres` 等），`src/db/mod.rs` 里 SQLite 专用的 `IMMEDIATE` 事务要换成按数据库取迁移锁的写法，见 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAccountService`、`SqlAuthStore` 与 `SqlSessionStore` 直接接 PostgreSQL 或 MySQL 连接（feature 换成 `auth-postgres`、`session-postgres` 等），`src/db/mod.rs` 的 `SerializedMigration` 不用改，它按数据库选取迁移锁，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`（审计 id 类型取 `audit.actor_id_type`）、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`KXED_CONFIG_CHECK=1` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；要连库的 Session、Auth 与 Fly 账户 plugin 在 `App::plugins_with` 的闭包里构造，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。

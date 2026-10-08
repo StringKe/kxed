@@ -206,8 +206,7 @@ async fn retry_attempts_start_at_zero_and_attempt_timeout_is_bounded() {
     service.register_normal::<FlakyTask>().unwrap();
     service.register_normal::<TimeoutTask>().unwrap();
     let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
-        .and_then(|retry| retry.with_retryable_failures(&[RetryableFailure::Business]))
-        .unwrap();
+        .with_retryable_failures(&[RetryableFailure::Business]);
     let flaky = service
         .submit(
             FlakyTask { fail_before: 2 },
@@ -229,10 +228,8 @@ async fn retry_attempts_start_at_zero_and_attempt_timeout_is_bounded() {
 
     TIMEOUT_STARTS.store(0, Ordering::Release);
     let retry = RetryPolicy::fixed(2, Duration::ZERO)
-        .unwrap()
         .with_attempt_timeout(Duration::from_secs(2))
-        .and_then(|retry| retry.with_retryable_failures(&[RetryableFailure::AttemptTimeout]))
-        .unwrap();
+        .with_retryable_failures(&[RetryableFailure::AttemptTimeout]);
     let timed = service
         .submit(
             TimeoutTask,

@@ -57,7 +57,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出；等待窗口为其后的 plugin 留出四分之一总窗口（至少 1s，且不超过剩余预算的一半），划分见 [STORAGE.md](STORAGE.md)。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
-`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`with_max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline` 与 `with_timeout` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
+`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`with_max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline`、`with_timeout`、`with_max_result` 与 `RetryPolicy` 的 `fixed`、`exponential`、`with_attempt_timeout`、`with_retryable_failures` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
 
 `kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明 identity 的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
@@ -154,7 +154,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage`、`submit_in` |
 | `control/` | handle 的 `status`、`result`、`cancel` 与远端控制 |
-| `cron/` | `schedule_cron`、`lookup_schedule` 与 Cron 控制 |
+| `cron/` | `schedule_cron`、`declare_cron`、`cron_schedules`、`lookup_schedule` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 

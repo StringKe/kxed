@@ -31,7 +31,7 @@ async fn deliver_status(status: u16) -> Result<(), DurableDeliveryError> {
         payload: postcard::to_allocvec(&DurableOutcome { status }).expect("encode"),
     };
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
-    deliver(record, app).await
+    deliver(record, app, None).await
 }
 
 #[tokio::test]

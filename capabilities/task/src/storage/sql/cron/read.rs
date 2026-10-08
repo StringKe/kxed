@@ -1,5 +1,5 @@
 use super::{
-    record, CronDue, CronOccurrenceQuery, CronScan, SqlTaskStore, StoredCronOccurrence,
+    record, CronDue, CronList, CronOccurrenceQuery, CronScan, SqlTaskStore, StoredCronOccurrence,
     StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
 };
 use crate::storage::sql::condition::{declared, excluded_rows};
@@ -69,6 +69,29 @@ impl SqlTaskStore {
             }
         }
         Ok(CronDue::new(now, schedules).with_corrupt(corrupt))
+    }
+
+    pub(super) async fn list_cron_records(
+        &self,
+        request: CronList,
+    ) -> Result<Vec<StoredCronSchedule>, TaskStoreError> {
+        request.validate()?;
+        let mut query = self
+            .select_cron()
+            .cond_where(declared(vec![request.task_type]))
+            .and_where(Expr::col("state").eq(0_i64))
+            .order_by("id", Order::Asc)
+            .to_owned();
+        if let Some(after) = request.after {
+            query.and_where(Expr::col("id").gt(after.to_string()));
+        }
+        self.database
+            .query_all_raw(self.limited(&query, request.limit as u64))
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .into_iter()
+            .map(|row| record::decode(row, self.audit))
+            .collect()
     }
 
     pub(super) fn retained_cron_task(&self) -> SelectStatement {

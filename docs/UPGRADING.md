@@ -15,7 +15,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
@@ -23,7 +23,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring) |
 
 ## dependency-patches
 
@@ -164,7 +164,8 @@ AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), validator)
 改后，换成共享数据库上的 `SqlAuthStore`：
 
 ```rust
-SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
+// id 类型取自 audit.actor_id_type，与审计列和账户主键一致
+SqlAuthStore::migrate(&database, config.section::<AuditConfig>()?.actor_id_kind()).await?;
 let store = SqlAuthStore::new(database.clone(), "app").await?;
 AuthPlugin::new().with_store(Arc::new(store), validator)
 ```
@@ -1794,13 +1795,13 @@ impl CallFailure for CheckoutError {
 
 ## fly-account-public-paths
 
-引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）
+引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）、Unreleased
 
 `FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）用 `register_exact` 逐条登记为精确匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。登记的只是这 9 个路径本身，不含子路径与尾斜杠形式：账户前缀下应用自己挂的路由，以及挂在账户路由之下的应用路由（例如 `/account/profile/export`），都不随之匿名，`auth.default_policy = "required"` 时仍要求登录。精确路径先于全部前缀规则生效，`auth.required_paths` 写账户前缀本身合法，账户路由照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 中某一条与某个账户路由同名；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
 
 | 报错 | 迁移 |
 |---|---|
-| `Fly account page <path> requires identity` | 删掉覆盖该账户路由的 `auth.required_paths` 规则 |
+| `Fly account page <path> requires identity` | 删掉 `auth.required_paths` 里与该账户路由同名的条目 |
 | `Fly account page <path> is not public under AuthorizationPlugin: add <路径列表> to authorization.public_paths` | 把账户前缀加进 `authorization.public_paths`；前缀下另挂了不该公开的应用路由时，逐条列出报错里的账户路由 |
 | `Fly account home <home> must not be under the account base <base>` | 把登录后的首页移到账户前缀之外 |
 | 账户前缀下或账户路由之下的应用路由在未登录时返回 401 或跳转登录 | 需要匿名访问的应用路由自己写进 `auth.anonymous_paths` |
@@ -1905,9 +1906,9 @@ rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_intern
 
 ## topic-members-busy
 
-引入提交：`c558e69b`（2026-10-08）、`3a3be0c5`（2026-10-09）
+引入提交：`c558e69b`（2026-10-08）、`3a3be0c5`（2026-10-09）、Unreleased
 
-`AppCtxPresence::topic_members` 每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，即全进程 1024 个 ask 槽的 1/16：每个查询占 min(对端数, 64) 个名额作并发窗口（没有对端时占 1 个），窗口小于对端数时分批询问；剩余名额少于 min(对端数, 8) 时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503，对端多的集群里在途查询不满 64 个时也可能收到。
+`AppCtxPresence::topic_members` 每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，即全进程 1024 个 ask 槽的 1/16：每个要问对端的查询占 min(对端数, 64) 个名额作并发窗口，没有对端的查询只读本机、不占名额、不会 `Busy`，窗口小于对端数时分批询问；剩余名额少于 min(对端数, 8) 时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503，对端多的集群里在途查询不满 64 个时也可能收到。
 
 迁移：房间页等高频入口不要每个请求都查成员，缓存结果或改为按需查询；收到 `Busy` 时按 503 退避重试。
 
@@ -1987,7 +1988,7 @@ rg -n '\.plugin\(|\.plugins\(|plugins_with|declare_plugin' -g '*.rs'
 
 引入提交：`3a3be0c5`（2026-10-09）
 
-`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>` 的 `Rejection` 由 `AppErr` 改为 `kxed::extract::ValidationRejection`。校验失败的 422 在 `fields` 之外多一个 `violations` 数组，每项是 `{field, rule, params, message}`，`rule` 是稳定的规则 code（`length_min`、`range_max`、`custom` 等）。注册了 `I18nPlugin` 时，`fields` 与 `violations[].message` 的文案按请求协商的语言查 Fluent key `validation-<rule>`，查不到时保留 garde 英文。
+`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>` 的 `Rejection` 由 `AppErr` 改为 `kxed::extract::ValidationRejection`。校验失败的 422 在 `fields` 之外多一个 `violations` 数组，每项是 `{field, rule, params, message}`，`rule` 是稳定的规则 code（`length_min`、`range_max`、`custom` 等）。注册了 `I18nPlugin` 时，`fields` 与 `violations[].message` 的文案按请求协商的语言查 Fluent key：`validation-` 加规则 code，规则 code 里的下划线换成连字符，例如 `length_min` 查 `validation-length-min`，查不到时保留 garde 英文。规则与 key 的对照见 [I18n 的校验文案](../plugins/i18n/README.md#校验文案)。
 
 | 写法 | 迁移 |
 |---|---|
@@ -2113,4 +2114,93 @@ Livecell 命令等页锁与执行共用一个截止时刻，单条命令在服�
 
 ```bash
 rg -n 'command_timeout' -g '*.toml' -g '*.rs'
+```
+
+## retry-policy-builders
+
+引入提交：Unreleased
+
+`RetryPolicy::fixed`、`exponential`、`with_attempt_timeout` 与 `with_retryable_failures` 不再返回 `Result`，与 `TaskOptions::with_timeout`、`with_max_result` 一样，越界值在 `TaskOptions::validate` 与提交时以 `TaskOptionsError` 报出：`InvalidRetryAttempts`、`RetryBackoffTooLarge`、`InvalidAttemptTimeout`、`EmptyRetryableFailures`。
+
+```bash
+rg -nU 'RetryPolicy::(fixed|exponential)\([^;]*?\)\?|with_retryable_failures\([^;]*?\)\?|with_attempt_timeout\([^;]*?\)\?' -g '*.rs'
+```
+
+改前：
+
+```rust
+let retry = RetryPolicy::fixed(3, Duration::from_secs(1))?
+    .with_retryable_failures(&[RetryableFailure::Business])?;
+```
+
+改后：
+
+```rust
+let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
+    .with_retryable_failures(&[RetryableFailure::Business]);
+```
+
+原先断言构造报错的测试改为断言 `TaskOptions::default().with_retry(policy).validate()` 的结果。
+
+## cron-named
+
+引入提交：Unreleased
+
+`App::cron` 现在调用 `TaskService::declare_cron(T::IDENTITY, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式、payload 和 options 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
+
+迁移分三项：
+
+1. 同一 Task 类型在一个 App 里登记多次的，改为 `App::cron_named(name, ..)`，名字 1..=128 字节，同一 Task 类型下不能重复，否则 `start` 失败。
+2. 升级前 `App::cron` 用内容 id 建的计划仍在数据库里，会与新的命名计划一起触发。全部进程升级后用一次性管理命令（`App::run_command`）清理没有名字的计划。这一步只适用于持久 Task 存储：显式内存模式的计划随进程退出消失，没有遗留记录，而且该模式下 `cron_schedules` 每行的 `name` 恒为 `None`，照下面的写法会取消 `App::cron` 刚建的计划。handler 里用 `schedule_cron` 建、仍需要的内容计划不要取消：
+
+   ```rust
+   for schedule in tasks.cron_schedules::<Report>(None, 256).await? {
+       if schedule.name.is_none() {
+           tasks.lookup_schedule::<Report>(schedule.id).await?.cancel().await?;
+       }
+   }
+   ```
+
+3. 滚动升级期间旧二进制仍按内容 id 排程，两条记录并存，直到第 2 步完成。旧二进制扫到命名记录时 id 校验不符，按损坏跳过，每个租期写一次 `Cron schedule skipped` error，不会误触发。
+
+自定义 `CronStore` 实现要补 `list_cron(CronList) -> Vec<StoredCronSchedule>`：按 id 升序返回该声明下 state 为 Active 的记录，从 `after` 之后开始，`limit` 取 1..=256。
+
+```bash
+rg -n 'impl CronStore for|\.cron\(' -g '*.rs'
+```
+
+## fly-livecell-wiring
+
+引入提交：Unreleased
+
+Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
+
+```bash
+rg -n 'plugins_with|LivecellPlugin::new|ActorIdKind::BigInt' -g '*.rs'
+```
+
+改前：
+
+```rust
+App::new()
+    .plugins_with(move |config| async move {
+        let panel = connect_panel(&config).await?;
+        let livecell = LivecellPlugin::new().catalog(panel.build_catalog()?);
+        panel.register(&livecell.runtime())?;
+        Ok((livecell, sessions, auth, accounts))
+    })
+```
+
+改后：
+
+```rust
+let livecell = LivecellPlugin::new().catalog(fly::i18n::catalog()?.build());
+let runtime = livecell.runtime();
+App::new()
+    .plugin(livecell)
+    .plugins_with(move |config| async move {
+        let panel = connect_panel(&config).await?;
+        panel.register(&runtime)?;
+        Ok((sessions, auth, accounts))
+    })
 ```

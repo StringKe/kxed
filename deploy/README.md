@@ -55,7 +55,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 2. 把 Task 存储、业务库与 Search 同步表恢复到同一时间点。Task 与业务数据取自不同时间点时，业务事务与它提交的 Task 可能只恢复了一边。
 3. 用原来的 `tasks.storage.namespace` 启动，namespace 不同的进程看不到恢复的数据。
 
-恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发，接管时最多补 `tasks.cron.catch_up_limit` 个，超出的跳过；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
+恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发，接管时最多补 `TaskSettings::cron_catch_up_limit`（默认 32，没有配置键）个，超出的跳过；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
 
 ### 回退到上一版 binary
 

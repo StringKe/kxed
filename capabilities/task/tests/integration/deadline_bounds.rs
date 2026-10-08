@@ -31,15 +31,24 @@ async fn execution_and_attempt_timeouts_accept_24h_and_reject_zero_or_longer() {
 
     let over = MAX_ATTEMPT_TIMEOUT + Duration::from_nanos(1);
     assert_eq!(MAX_ATTEMPT_TIMEOUT, Duration::from_secs(24 * 60 * 60));
-    let retry = RetryPolicy::fixed(2, Duration::ZERO).unwrap();
-    let accepted = retry.with_attempt_timeout(MAX_ATTEMPT_TIMEOUT).unwrap();
+    let retry = RetryPolicy::fixed(2, Duration::ZERO);
+    let accepted = retry.with_attempt_timeout(MAX_ATTEMPT_TIMEOUT);
     assert_eq!(accepted.attempt_timeout(), Some(MAX_ATTEMPT_TIMEOUT));
+    assert_eq!(options(128).with_retry(accepted).validate(), Ok(()));
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
     for invalid in [Duration::ZERO, over] {
+        let rejected_options = options(128).with_retry(retry.with_attempt_timeout(invalid));
         assert_eq!(
-            retry.with_attempt_timeout(invalid).unwrap_err(),
-            TaskOptionsError::InvalidAttemptTimeout
+            rejected_options.validate(),
+            Err(TaskOptionsError::InvalidAttemptTimeout)
         );
+        let result = service
+            .submit(EchoTask(vec![0]), InstanceTrigger::Now, rejected_options)
+            .await;
+        assert_eq!(rejected(result), TaskOptionsError::InvalidAttemptTimeout);
     }
+    service.shutdown().await.unwrap();
 }
 
 fn rejected(result: Result<impl Sized, TaskSubmitError>) -> TaskOptionsError {

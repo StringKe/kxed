@@ -1,4 +1,4 @@
-use kxed_core::{audit::ActorIdKind, testing::PluginHarness, ExposeSecret};
+use kxed_core::{audit::AuditConfig, testing::PluginHarness, ConfigLoader, ExposeSecret};
 use kxed_plugin_auth::{
     sea_orm::{ConnectOptions, Database},
     AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
@@ -20,7 +20,8 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).sqlx_logging(false);
     let database = Database::connect(options).await?;
-    SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
+    let audit = ConfigLoader::testing().load()?.section::<AuditConfig>()?;
+    SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer").await?);
     let cookies = MokaStore::new(16, 16);
     let mut running = PluginHarness::new()

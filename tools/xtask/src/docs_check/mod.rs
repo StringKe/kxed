@@ -8,6 +8,9 @@ mod codes;
 mod commits;
 #[cfg(test)]
 mod commits_tests;
+mod config_keys;
+#[cfg(test)]
+mod config_keys_tests;
 mod curl;
 mod diagnostics;
 mod features;
@@ -21,11 +24,17 @@ mod patch_markers;
 mod patch_markers_tests;
 mod patch_retirement;
 mod patches;
+mod process_local;
+#[cfg(test)]
+mod process_local_tests;
 #[cfg(test)]
 mod references_tests;
 mod releasing;
 #[cfg(test)]
 mod releasing_tests;
+mod round_commands;
+#[cfg(test)]
+mod round_commands_tests;
 mod slug;
 mod snippets;
 #[cfg(test)]
@@ -36,6 +45,7 @@ mod sources_tests;
 #[cfg(test)]
 mod tests;
 mod tools;
+mod tracked;
 mod translations;
 #[cfg(test)]
 mod translations_tests;
@@ -45,17 +55,9 @@ use crate::support;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::process::Command;
+pub use tracked::{join, Tracked};
 
 const LAYOUT: &str = "docs/LAYOUT.md";
-/// stdagent 生成物由 `.stdai/standards/` 渲染，只查源；`.stdai/help/` 与上游副本的文档不归本仓库维护。
-const SKIPPED_PREFIXES: &[&str] = &[
-    "third_party/",
-    ".agents/",
-    ".claude/",
-    ".codex/",
-    ".stdai/help/",
-];
 
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
@@ -64,7 +66,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table, patch marker or removed renamed copy; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations; quoted error texts are produced by a tests/ui snapshot or a Rust source line"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table, patch marker or removed renamed copy; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations; config keys quoted in prose are listed in a key table or are a ConfigSection namespace; the docs/SCALING.md process-local table matches ProcessLocalSurface; copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs; quoted error texts are produced by a tests/ui snapshot or a Rust source line"
         );
         return Ok(());
     }
@@ -115,6 +117,14 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(cluster_keys::CONFIGURATION) {
         failures.extend(cluster_keys(root, tracked)?);
     }
+    if tracked.is_file(process_local::SCALING) && tracked.is_file(process_local::TOPOLOGY) {
+        let scaling = read(root, process_local::SCALING)?;
+        failures.extend(process_local::check(
+            &scaling,
+            &read(root, process_local::TOPOLOGY)?,
+        ));
+    }
+    failures.extend(config_keys::run(root, tracked)?);
     Ok(failures)
 }
 
@@ -137,8 +147,15 @@ fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result
     let mut anchors = links::Anchors::default();
     let mut hashes = Vec::new();
     let errors = diagnostics::haystack(root, tracked)?;
+    let rounds = crate::services::documented_commands();
     for document in tracked.markdown() {
         let source = read(root, document)?;
+        if !patch_retirement::HISTORY
+            .iter()
+            .any(|history| document.starts_with(history))
+        {
+            failures.extend(round_commands::check(document, &source, &rounds));
+        }
         if !commits::skipped(document) {
             let found = commits::candidates(&source).into_iter();
             hashes.extend(found.map(|(line, hash)| (document.to_owned(), line, hash)));
@@ -229,122 +246,4 @@ fn error_codes(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
 pub fn read(root: &Path, relative: &str) -> Result<String> {
     std::fs::read_to_string(root.join(relative))
         .with_context(|| format!("could not read {relative}"))
-}
-
-/// git 视角下的文件集合：只认已跟踪或未忽略的文件，`target/` 等本地产物不算存在。
-pub struct Tracked {
-    files: BTreeSet<String>,
-    dirs: BTreeSet<String>,
-}
-
-impl Tracked {
-    pub fn new(files: impl IntoIterator<Item = String>) -> Self {
-        let files: BTreeSet<String> = files.into_iter().collect();
-        let mut dirs = BTreeSet::from([String::new()]);
-        for file in &files {
-            let mut current = file.as_str();
-            while let Some((parent, _)) = current.rsplit_once('/') {
-                dirs.insert(parent.to_string());
-                current = parent;
-            }
-        }
-        Self { files, dirs }
-    }
-
-    fn from_git(root: &Path) -> Result<Self> {
-        let output = support::output(
-            Command::new("git")
-                .args([
-                    "ls-files",
-                    "--cached",
-                    "--others",
-                    "--exclude-standard",
-                    "-z",
-                ])
-                .current_dir(root),
-        )?;
-        let mut files = Vec::new();
-        for name in output
-            .stdout
-            .split(|byte| *byte == 0)
-            .filter(|name| !name.is_empty())
-        {
-            let name = std::str::from_utf8(name).context("git returned a non-UTF-8 path")?;
-            if root.join(name).is_file() {
-                files.push(name.to_string());
-            }
-        }
-        Ok(Self::new(files))
-    }
-
-    pub fn is_file(&self, path: &str) -> bool {
-        self.files.contains(path)
-    }
-
-    pub fn is_dir(&self, path: &str) -> bool {
-        self.dirs.contains(path.trim_end_matches('/'))
-    }
-
-    /// `dir` 的直接子目录名（不含隐藏目录）；`dir` 为空串表示仓库根。
-    pub fn child_dirs(&self, dir: &str) -> Vec<String> {
-        children(self.dirs.iter(), dir)
-            .filter(|name| !name.starts_with('.'))
-            .collect()
-    }
-
-    pub fn files(&self) -> impl Iterator<Item = &str> {
-        self.files.iter().map(String::as_str)
-    }
-
-    /// `dir` 下直接文件的文件名。
-    pub fn files_in(&self, dir: &str) -> Vec<String> {
-        children(self.files.iter(), dir).collect()
-    }
-
-    pub fn rust_files(&self, dir: &str) -> Vec<String> {
-        children(self.files.iter(), dir)
-            .filter(|name| name.ends_with(".rs"))
-            .collect()
-    }
-
-    fn markdown(&self) -> impl Iterator<Item = &str> {
-        self.files
-            .iter()
-            .map(String::as_str)
-            .filter(|path| path.ends_with(".md"))
-            .filter(|path| {
-                !SKIPPED_PREFIXES
-                    .iter()
-                    .any(|prefix| path.starts_with(prefix))
-            })
-    }
-}
-
-fn children<'a>(
-    paths: impl Iterator<Item = &'a String> + 'a,
-    dir: &'a str,
-) -> impl Iterator<Item = String> + 'a {
-    paths.filter_map(move |path| {
-        let rest = if dir.is_empty() {
-            path.as_str()
-        } else {
-            path.strip_prefix(dir)?.strip_prefix('/')?
-        };
-        (!rest.is_empty() && !rest.contains('/')).then(|| rest.to_string())
-    })
-}
-
-/// 把 `base` 目录下的相对路径规范成仓库相对路径；越过仓库根返回 None。
-pub fn join(base: &str, relative: &str) -> Option<String> {
-    let mut parts: Vec<&str> = base.split('/').filter(|part| !part.is_empty()).collect();
-    for part in relative.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            other => parts.push(other),
-        }
-    }
-    Some(parts.join("/"))
 }

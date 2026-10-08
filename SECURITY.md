@@ -109,7 +109,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 |---|---|---|
 | 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数；只按账户计数时，任何人对已知用户名连错几次就能把它锁住 | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计 |
 | 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
-| 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码与第二因素共用每账户失败计数 | 600 s |
+| 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自 typed section `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`） |
 | 恢复码 | 足够的熵，只存逐条加盐摘要，每条只能用一次 | 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`，每条用独立 16 字节盐做 HMAC-SHA256 |
 

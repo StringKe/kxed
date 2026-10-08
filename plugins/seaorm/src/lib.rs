@@ -15,6 +15,8 @@ mod error;
 pub mod fence;
 mod health;
 mod memory;
+#[cfg(feature = "migration")]
+mod migration;
 mod plugin;
 mod release;
 
@@ -24,6 +26,9 @@ pub use dialect::dialect;
 pub use error::{DbError, DbResultExt};
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
+#[cfg(feature = "migration")]
+#[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
+pub use migration::{migrate_serialized, MigrationLock, SerializedMigration};
 pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;
@@ -51,6 +56,8 @@ mod journal_tests;
 mod limit_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod log_tests;
+#[cfg(all(test, feature = "sqlite", feature = "migration"))]
+mod migration_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod release_tests;
 #[cfg(all(test, feature = "sqlite"))]

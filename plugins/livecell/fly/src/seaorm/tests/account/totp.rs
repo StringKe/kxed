@@ -198,3 +198,33 @@ pub(super) async fn disable_requires_a_code(db: &DatabaseConnection) {
         AccountError::Conflict
     );
 }
+
+/// 每次带正确密码会清零复核计数，停用时的验证码仍计入登录第二因素的同一份失败计数。
+pub(super) async fn disable_rate_limit(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let dave = Fixture::viewer(fixture.dave);
+    let right = current_code(DAVE_SECRET);
+    for _ in 0..MAX_CHALLENGE_FAILURES {
+        assert_eq!(
+            accounts
+                .disable_totp(&dave, PASSWORD, wrong_code(&right))
+                .await
+                .unwrap_err(),
+            AccountError::InvalidCredentials
+        );
+    }
+    assert_eq!(
+        accounts
+            .disable_totp(&dave, PASSWORD, &right)
+            .await
+            .unwrap_err(),
+        AccountError::RateLimited
+    );
+    let challenged = challenge(accounts, "dave").await;
+    assert_eq!(
+        accounts.challenge(&challenged, &right).await.unwrap_err(),
+        AccountError::RateLimited
+    );
+    assert!(accounts.profile(&dave).await.unwrap().totp_enabled);
+}

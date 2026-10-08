@@ -1,5 +1,7 @@
-use super::emit::{idempotency_key, next_event_id, submit_each, submit_together, EmitDurableError};
+use super::emit::{submit_each, submit_together, EmitDurableError};
+use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
+use kxed_task::IdempotencyKey;
 use kxed_task::NormalTask;
 
 fn record(handler: &str) -> DurableEventDelivery {
@@ -14,7 +16,7 @@ fn record(handler: &str) -> DurableEventDelivery {
 #[tokio::test]
 async fn a_record_whose_handler_is_gone_fails_without_retrying() {
     let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
-    let error = deliver(record("tests::renamed"), app)
+    let error = deliver(record("tests::renamed"), app, None)
         .await
         .expect_err("no durable handler carries this name");
     assert_eq!(
@@ -159,4 +161,14 @@ fn the_idempotency_key_is_fixed_per_event_and_handler() {
     assert_eq!(key.len(), 64);
     assert_ne!(key, idempotency_key(&first, "app::mail"));
     assert_ne!(key, idempotency_key(&second, "app::audit"));
+}
+
+#[test]
+fn a_caller_key_fixes_the_event_id_within_one_event_type() {
+    let order = IdempotencyKey::new("order-42").expect("key");
+    let again = keyed_event_id("app::OrderPaid", &order);
+    assert_eq!(again, keyed_event_id("app::OrderPaid", &order));
+    assert_ne!(again, keyed_event_id("app::OrderShipped", &order));
+    let other = IdempotencyKey::new("order-43").expect("key");
+    assert_ne!(again, keyed_event_id("app::OrderPaid", &other));
 }

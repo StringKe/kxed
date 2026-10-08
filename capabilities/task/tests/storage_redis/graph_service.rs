@@ -58,9 +58,7 @@ async fn map_and_map_reduce_complete_with_one_slot_and_one_connection() {
                 .with_idempotency_key(kxed_task::IdempotencyKey::new("batch-retry").unwrap())
                 .with_retry(
                     RetryPolicy::fixed(2, Duration::from_millis(10))
-                        .unwrap()
-                        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-                        .unwrap(),
+                        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
                 ),
         )
         .await

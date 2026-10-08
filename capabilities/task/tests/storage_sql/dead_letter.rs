@@ -77,9 +77,7 @@ fn exhausting(key: &str) -> kxed_task::TaskOptions {
         .with_idempotency_key(IdempotencyKey::new(key).unwrap())
         .with_retry(
             RetryPolicy::fixed(2, Duration::from_millis(10))
-                .unwrap()
-                .with_retryable_failures(&[RetryableFailure::Business])
-                .unwrap(),
+                .with_retryable_failures(&[RetryableFailure::Business]),
         )
 }
 

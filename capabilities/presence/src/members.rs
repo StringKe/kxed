@@ -17,16 +17,16 @@ pub const MAX_TOPIC_NAME_BYTES: usize = 1024;
 pub const TOPIC_MEMBERS_DEADLINE: Duration = Duration::from_secs(2);
 /// 应答要装进一个 Fabric 帧，给 postcard 的长度前缀与 `truncated` 留出余量。
 const REPLY_BYTE_BUDGET: usize = MAX_PAYLOAD - 64;
-/// 成员查询发往对端的在途 ask 总数上限，也是在途查询数上限（每个查询至少占 1 个名额）。
+/// 成员查询发往对端的在途 ask 总数上限，也是有对端时的在途查询数上限；没有对端的查询只读本机，不占名额。
 /// ask 槽是全进程共用的 `ASK_SLOTS` 张表，这里至多占 1/16，Resident、Task 与 Livecell 转发不会因成员查询拿不到槽。
 pub const MAX_CONCURRENT_TOPIC_MEMBER_QUERIES: usize = 64;
 const _: () = assert!(MAX_CONCURRENT_TOPIC_MEMBER_QUERIES * 16 <= kxed_fabric::ASK_SLOTS);
 /// 单个查询至少要拿到的并发窗口：成员上限 32 时至多 31 个对端，最坏 4 批，按默认期限约 8 秒。
 const MIN_ASK_WINDOW: usize = 8;
 
-/// 查询的对端 ask 并发窗口：能拿到的名额不足 `min(对端数, MIN_ASK_WINDOW)` 时返回 `None`（Busy）。
+/// 查询的对端 ask 并发窗口：能拿到的名额不足 `min(对端数, MIN_ASK_WINDOW)` 时返回 `None`（Busy），没有对端时为 0。
 pub(crate) fn ask_window(peers: usize, available: usize) -> Option<usize> {
-    let wanted = peers.clamp(1, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES);
+    let wanted = peers.min(MAX_CONCURRENT_TOPIC_MEMBER_QUERIES);
     let window = wanted.min(available);
     (window >= wanted.min(MIN_ASK_WINDOW)).then_some(window)
 }

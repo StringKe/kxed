@@ -62,9 +62,7 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
         .with_idempotency_key(IdempotencyKey::new("retry").unwrap())
         .with_retry(
             RetryPolicy::fixed(2, Duration::from_millis(900))
-                .unwrap()
-                .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-                .unwrap(),
+                .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
         );
     let task = first
         .service

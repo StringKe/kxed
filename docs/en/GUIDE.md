@@ -377,9 +377,9 @@ Besides the read-idle deadlines, the connection liveness limits below hold wheth
 - A business TCP peer that silently disappears with no unacknowledged outbound data is disconnected by TCP keepalive within about 60 seconds on every platform.
 - A WebSocket peer that silently disappears sends no Pong, so the read-idle deadline disconnects it, 60 seconds by default on every platform. The read pump only counts time while waiting on the socket; when a handler stops calling `recv` after a data frame, the pump stops on that frame, and the outbound check below detects the departure instead.
 - When the handler only pushes and no longer calls `recv`, the outbound writer detects the departure: the periodic WebSocket Ping fails to write once the peer has closed or the close handshake has completed, disconnecting within about 30 seconds; the business TCP writer reads any pending socket error (RST or keepalive timeout) after 15 idle seconds and disconnects within 15 seconds of the error appearing.
-- Half-close only exists for push-only handlers that never call `recv`. `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped, so a protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first.
-
-  A push-only business TCP connection still holds its connection slot after the client closes normally (FIN): if the handler keeps pushing, the closed client socket answers with RST and the next write or idle check ends the connection; if it never pushes, the next keepalive probe gets an RST only after the client's FIN_WAIT_2 socket is reclaimed (Linux `tcp_fin_timeout` defaults to 60 seconds), followed by at most 15 seconds of idle check, about 75 to 90 seconds in total for Linux clients. A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
+- `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped. A protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first.
+- Half-close only exists for push-only handlers that never call `recv`: after the client closes normally (FIN), the connection still holds its slot. If the handler keeps pushing, the client's RST lets the next write or idle check end the connection; if it never pushes, Linux clients are disconnected after about 75 to 90 seconds (`tcp_fin_timeout` defaults to 60 seconds, plus the keepalive probe and at most 15 seconds of idle check).
+- A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
 - When the framework cannot write to the socket within 60 seconds (the peer is gone or no longer reads), every platform closes the connection; a client that is online but never reads is disconnected as well.
 - When data is already in the kernel send buffer but the peer stops acknowledging, Linux and Android disconnect within 60 seconds through `TCP_USER_TIMEOUT`; other platforms (including macOS) wait for the next write to trigger the previous item or for the kernel retransmission timeout, usually several minutes.
 
@@ -546,7 +546,7 @@ Before a release, run `KXED_CONFIG_CHECK=1` once with the old binary and once wi
 
 The `Identity` returned by `ctx.identity()` is the authenticated identity and has nothing to do with the declaration identity here.
 
-Submissions can start from any context through the `AppCtxTasks` trait exported by the prelude:
+Submissions can start from any context through the extension trait `AppCtxTasks`, which the prelude imports anonymously (its methods are available; the named path is `kxed::AppCtxTasks`):
 
 | Method | Trigger | Returns |
 |---|---|---|
@@ -586,7 +586,7 @@ The variants of `TaskOutcome` match the final states: `Succeeded(O)`, `Failed(Ta
 
 ### Retries and error classes
 
-There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and `RetryPolicy::exponential(max_attempts, initial)` by default retry only attempts that certainly never ran the handler; classes that may already have produced side effects must be opted in with `with_retryable_failures(&[..])`, and the set passed in replaces the default set entirely. `exponential` waits `initial × 2^(n-1)` before the n-th retry, capped at 1 hour; both policies add up to 25% jitter.
+There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and `RetryPolicy::exponential(max_attempts, initial)` by default retry only attempts that certainly never ran the handler; classes that may already have produced side effects must be opted in with `with_retryable_failures(&[..])`, and the set passed in replaces the default set entirely. `exponential` waits `initial × 2^(n-1)` before the n-th retry, capped at 1 hour; both policies add up to 25% jitter. Like the `with_*` methods of `TaskOptions`, the `RetryPolicy` constructors return the value directly, and out-of-range attempts, backoff and attempt timeouts are reported as `TaskOptionsError` by `validate` and at submission.
 
 | `RetryableFailure` | Meaning | Default for `fixed` and `exponential` |
 |---|---|---|
@@ -720,46 +720,31 @@ This example uses the default durable assembly: a successful submission means th
 
 ### Sending transactional mail
 
-The framework ships no mail client; receipts and notifications are sent by the application with a mature SMTP library (for example lettre) or a mail service SDK, see the scope in [SPEC section 1.1](../SPEC.md#11-能力边界). Send from a `#[on(E, durable)]` subscriber or a Normal Task: both run at least once through a durable Task, and failures are routed by `retry_class()`. Temporary SMTP errors (4xx replies, dropped connections) return 503 and are retried with backoff; an invalid address or a permanent rejection by the server (5xx replies) returns a 4xx, which is `Settled` and goes straight to the dead letters without another send. Build the mail client in main and put it into AppState with `App::provide(mailer)`. The snippet below depends on lettre 0.11, which the guide project does not use:
+The framework ships no mail client; receipts and notifications are sent by the application with a mature SMTP library (for example lettre) or a mail service SDK, see the scope in [SPEC section 1.1](../SPEC.md#11-能力边界). Prefer sending from a `#[on(E, durable)]` subscriber: a durable subscription is itself a durable Task with built-in exponential backoff retries (10 attempts, starting at 500ms) that opt in `Business`; failures are routed by `retry_class()`, and exhausted or non-retryable deliveries go to the dead letters. Temporary SMTP errors (4xx replies, dropped connections) return 503 and are retried with backoff; an invalid address or a permanent rejection by the server (5xx replies) returns a 4xx, which is `Settled` and goes straight to the dead letters without another send. Build the mail client in main and put it into AppState with `App::provide(mailer)`. The complete compiled version lives in the [mailer example](../../examples/mailer/README.md): `send_receipt` in `src/mail.rs` sends the receipt with lettre 0.11 and maps the SMTP result to `AppErr` by the rules above, and `src/tests.rs` runs a minimal SMTP server to verify the accepted, permanently rejected and temporarily failed outcomes. The guide project does not use lettre.
 
-<!-- not compiled: depends on lettre, which the guide project does not use -->
-```rust
-use kxed::axum::http::StatusCode;
-use kxed::prelude::*;
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+When mail goes through a durable subscription, the `#[on(OrderPlaced, durable)]` handler takes the mailer from `ctx` and calls `send_receipt`, and the publisher sends `OrderPlaced` with `emit_durable`, see [Event subscriptions](#event-subscriptions) in section 6. To resend safely after `CommitUnknown`, the publisher uses `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, OrderPlaced { .. })`, and resending the same order number does not deliver twice. At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, so build a fixed `Message-ID` from `ctx.durable_delivery_key()` and the receiving side can recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number.
 
-#[event]
-pub(crate) struct OrderPlaced {
-    order_id: u64,
-    email: String,
-}
+Mail can also be sent from a Normal Task, but a Normal Task neither retries nor dead-letters by default: the `RetryPolicy` of `TaskOptions::default()` runs once, so a single SMTP 503 settles as `Failed(Business)` and the mail is never sent. To get the same outcomes as the durable subscription, write all three: declare `#[task(dead_letter)]`; submit with `RetryPolicy::exponential` and opt in `NotExecuted`, `Business` and `AttemptTimeout` with `with_retryable_failures` (the set passed in replaces the default set); after opting in classes that may already have run, `with_idempotency_key` is required, otherwise the submission returns `RetryRequiresIdempotency`. `run` calls the same `send_receipt`: errors returning 503 are retried by `retry_class()`, and a 4xx goes to the dead letters on the first attempt. The mailer example uses exactly this form: `SendReceipt` declares `dead_letter`, and `queue_receipt` builds the `TaskOptions` from the three points above with the order number as the idempotency key.
 
-fn rejected(code: &'static str) -> AppErr {
-    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "receipt cannot be delivered").with_code(code)
-}
+### One-off admin commands
 
-#[on(OrderPlaced, durable)]
-async fn send_receipt(ctx: &AppCtx, event: OrderPlaced) -> Result<(), AppErr> {
-    let mailer = ctx.require_state::<AsyncSmtpTransport<Tokio1Executor>>()?;
-    let to: lettre::message::Mailbox =
-        event.email.parse().map_err(|_| rejected("invalid_recipient"))?;
-    let message = Message::builder()
-        .from("Shop <shop@example.com>".parse().map_err(AppErr::internal)?)
-        .to(to)
-        .message_id(Some(format!("<receipt-{}@example.com>", event.order_id)))
-        .subject(format!("Receipt for order {}", event.order_id))
-        .body(format!("Thanks for order {}.", event.order_id))
-        .map_err(AppErr::internal)?;
-    match mailer.send(message).await {
-        Ok(_) => Ok(()),
-        Err(error) if error.is_permanent() => Err(rejected("recipient_rejected")),
-        Err(error) => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-            .with_code("mail_unavailable")),
+Commands such as migrations, seeds, dead letter replay and manual Task submission share the configuration and the Task storage of the service processes, but must not claim Tasks, scan Crons, host Residents or join the cluster the way a service process does. Branch on the command line in main and call `App::run_command(loader, command)` in the command branch:
+
+<!-- not compiled: the branch in main; the command body is defined by the application -->
+```rust,ignore
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let app = App::new().version(env!("CARGO_PKG_VERSION"));
+    match std::env::args().nth(1).as_deref() {
+        Some("replay-dead-letters") => app.run_command(ConfigLoader::new(), replay_dead_letters).await,
+        _ => app.run().await,
     }
 }
 ```
 
-The publisher sends `OrderPlaced` with `emit_durable`, see [Event subscriptions](#event-subscriptions) in section 6. At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, and the fixed `Message-ID` lets the receiving side recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number or the Task id.
+`run_command` overrides these keys on top of `loader` before starting: `tasks.execution.enabled`, `tasks.scheduling.enabled`, `residents.hosting.enabled` and `server.public.enabled` become `false`; `fabric.seeds` is emptied and `fabric.placement.expected_nodes` and `quorum` become 1; Fabric and HTTP bind `127.0.0.1:0`; no management listener is opened and `server.addr_file` is not written. `App::cron` declarations are not scheduled in the command process, and `App::http_bind`, `ws_bind` and `management_bind` are ignored. `command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. Tasks submitted and Crons scheduled by the command land in the shared storage and are executed by the service processes.
+
+`run_command` loads its own configuration, so the `App` of the command branch does not call `runtime_config`. With `KXED_CONFIG_CHECK=1` it prints the check report for the overridden configuration and exits without running the command. Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
 
 ### Verification
 
@@ -781,7 +766,7 @@ Cron is the fourth Task trigger, not a separate mechanism: every due occurrence 
 
 Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. To schedule in local time, prefix a zone: `"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` is 9:00 Shanghai time on weekdays, and `"CRON_TZ=America/New_York 0 9 * * *"` stays at 9:00 New York time across daylight saving changes. A local time skipped when clocks spring forward does not fire that day, and a local time repeated when clocks fall back fires once; keep plans that must run daily out of 01:00-03:00 local time. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields accept weekday names `SUN`-`SAT` only, for example `"0 0 9 * * MON-FRI"`; a number makes `parse` return `TriggerError::CronSyntax`, because the same `1` is Monday in crontab and Sunday in six- and seven-field cron, so adding a seconds field to a five-field expression cannot silently move it to another day. In six and seven fields both restrictions combine with "and". The seven-field string returned by `normalized()` uses engine numbering for weekdays (1 is Sunday); read it back with `CronSchedule::parse_normalized`.
 
-`App::cron(task, schedule, options)` registers a schedule at assembly time. It is scheduled after every plugin is ready and before startup completes; on failure startup rolls back and `run()` returns an error naming the Task identity.
+`App::cron(task, schedule, options)` registers a schedule at assembly time. After every plugin is ready and before startup completes it calls `TaskService::declare_cron` with the Task's `identity` as the schedule name; on failure startup rolls back and `run()` returns an error naming the Task identity. To run several schedules of the same Task type, name each one with `App::cron_named(name, task, schedule, options)`; names are 1..=128 bytes, and a duplicate name in one App fails startup.
 
 Two switches decide whether this process schedules and whether it executes:
 
@@ -824,11 +809,23 @@ The framework does not compensate for failed occurrences automatically; a busine
 
 ### Changing or cancelling a schedule
 
-The schedule id (`CronScheduleId`) is derived from the Task's `identity` and `version`, the normalized expression, the payload and the options. Calling `schedule_cron` again with the same content gives the same schedule and no duplicate triggers, so scheduling on every startup is safe. Conversely, changing the expression, payload or options makes a different schedule: in durable mode the old schedule is still in the database and fires alongside the new one.
+Schedules have two kinds of id. `App::cron` and `TaskService::declare_cron(name, task, schedule, options)` create named schedules, whose id is derived from the Task's `identity`, `version` and the schedule name, independent of the content: after you change the expression, payload or options and redeploy, startup atomically replaces the old schedule with the new one under the same id, the old schedule stops firing, and there is no cancelled intermediate state; when the content is unchanged nothing is written, so declaring on every startup is safe. The new schedule starts from the first trigger after the replacement, and occurrences the old expression had backlogged are not caught up. During a rolling deployment of old and new versions, the content declared by the most recently started process wins. A changed `version` is a separate schedule namespace: schedules of the old version are no longer scanned by any process, so they never fire.
 
-Cancel the old schedule before changing it. `App::cron` returns no handle; when a `CronHandle` is needed, call `ctx.schedule_cron(task, schedule, options)` through `Running::app()` or the `AppCtx` in a handler. `CronHandle` has `id()` and `cancel()`; after a restart, when the old handle is gone, call `TaskService::lookup_schedule::<T>(id)` with the saved id to get the handle back and then `cancel()`.
+`ctx.schedule_cron(task, schedule, options)` creates content schedules, whose id is derived from `identity`, `version`, the normalized expression, the payload and the options. Calling it again with the same content gives the same schedule; changed content makes a different schedule, the old one is still in the database and fires alongside the new one, so cancel it to stop it. `CronHandle` has `id()` and `cancel()`; after a restart, when the old handle is gone, call `TaskService::lookup_schedule::<T>(id)` with the saved id to get the handle back and then `cancel()`. After a named schedule is replaced, `cancel()` on a handle obtained before the replacement returns `Superseded`; to cancel the current schedule, call `declare_cron` or `lookup_schedule` again. A cancelled named schedule is recreated by `App::cron` on the next startup; remove the `App::cron` line when the schedule is no longer wanted.
 
-When `App::cron` changes its expression, payload or options, first call `ctx.schedule_cron(task, old_schedule, old_options)` once with the old arguments in a one-off admin command to get the old schedule's handle back and `cancel()` it, then deploy the new code. Do this once and keep it out of the startup path: a cancelled schedule scheduled again with the same arguments comes back as a new generation, so every startup would revive it and cancel it again. The configuration for a one-off command is in the rustdoc example of `App::start`.
+`TaskService::cron_schedules::<T>(after, limit)` lists the schedules under `T`'s current declaration that will still fire, paged in ascending id order with `limit` in 1..=256; each row is a `CronScheduleInfo` with `id`, `name` (named schedules only), `expression` and `next_due`. A named schedule left behind after its `App::cron` line is removed, and the content schedules that `App::cron` created before this upgrade, are not cancelled automatically; find them with it, then `lookup_schedule` and `cancel()`. The example below cancels every content schedule of `Heartbeat`, and applies only to durable Task storage: in explicit in-memory mode `declare_cron` is the same as `schedule_cron` and `name` is always `None`, so this code would also cancel the schedule `App::cron` created.
+
+```rust
+async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
+    let service = ctx.require_state::<kxed::TaskService>()?;
+    for schedule in service.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
+        if schedule.name.is_none() {
+            service.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+        }
+    }
+    Ok(())
+}
+```
 
 At this point the full content of `src/main.rs` is:
 
@@ -1092,7 +1089,7 @@ async fn index() -> &'static str {
 }
 ```
 
-`ctx.resident::<R>(id)` comes from the `AppCtxResidents` trait exported by the prelude and returns `ResidentError::Closed` when the process has no Resident service or the service has drained or closed. `ResidentRef` has no lifetime and can be cloned and held across awaits. `call(message)` returns the reply declared for that message type, so `call(Say(..))` yields a `u64` directly with no other reply variants to match; `call` uses `residents.call_timeout` (default `5s`) as its deadline, `call_until(message, deadline)` sets one explicitly, and `notify(message)` delivers without waiting for a reply.
+`ctx.resident::<R>(id)` comes from the extension trait `AppCtxResidents`, which the prelude imports anonymously (named path `kxed::AppCtxResidents`), and returns `ResidentError::Closed` when the process has no Resident service or the service has drained or closed. `ResidentRef` has no lifetime and can be cloned and held across awaits. `call(message)` returns the reply declared for that message type, so `call(Say(..))` yields a `u64` directly with no other reply variants to match; `call` uses `residents.call_timeout` (default `5s`) as its deadline, `call_until(message, deadline)` sets one explicitly, and `notify(message)` delivers without waiting for a reply.
 
 Callers write no retry loops. `Unavailable` and `Busy` during membership changes are absorbed by `residents.call_retry` (default 3 attempts) within the same call deadline; retries never extend the call past its deadline.
 
@@ -1158,6 +1155,8 @@ The WebSocket in section 3 broadcasts messages directly, and the room never lear
 A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. When there are subscribers but none of them accepted the event (every local subscriber queue is full and no peer accepted it), it returns `Reject::Busy`, which becomes 503 `busy` through `?`, and the drop is counted in `kxed_event_drop_total`. One process and many processes get the same outcome, so a load test on one process already exercises the overload branch. It returns `Ok` as soon as this process or any peer accepted the event, and also when there are no subscribers at all. Use `emit_durable` for events that must be delivered.
 
 A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_forbidden_origin` through `?`; the error text says that neither `#[on(E)]` nor a subscriber triggered by its emit may submit, and points to `#[on(E, durable)]` and the emitting side. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
+
+A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service. The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form.
 
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
@@ -1457,7 +1456,7 @@ Second layer, behavior you will see after startup that needs no configuration:
 | Takeover gate | After startup a process hosting Residents answers `/readyz` with 503 and the reason line `reason: resident takeover pending`; once a full takeover span (7.5 seconds by default) passes, the gate opens, `/readyz` turns 200 and stays latched |
 | Quorum and `Unavailable` | Quorum is `expected_nodes / 2 + 1`; when fewer members than quorum agree with the local view, the placement view is degraded and room calls fail closed with 503 `Unavailable` |
 | HRW placement | Each room is active on one owner process only, and room requests sent to another process are forwarded to the owner transparently |
-| Process-local data is not shared | An in-process `HashMap`, the in-process Cache and Session each keep one copy per process; when started with seeds, data that falls back to an in-process implementation without being acknowledged in `fabric.allow_process_local` fails startup |
+| Process-local data is not shared | An in-process `HashMap`, and Task storage, Session, Cache, rate limiting, authentication storage, Search and object storage that fall back to in-process implementations, each keep one copy per process; when started with seeds, any of these in-process implementations not acknowledged in `fabric.allow_process_local` fails startup |
 
 Third layer, needed only for production, cross-machine deployment or troubleshooting:
 
@@ -1524,6 +1523,7 @@ What changes:
 - In-process things are not shared. `STORE` in this guide's `src/rooms.rs` is an in-process `HashMap`: after room ownership moves, the new owner's `activate` reads the empty table of its own process. A real business must replace it with a database and write conditionally with `ctx.fence()`; see [`examples/resident-sql`](../../examples/resident-sql/README.md).
 
 - Likewise, `CachePlugin` and `SessionPlugin` fall back to in-process implementations without Redis, keeping one copy per process at N>1: a process configured with `fabric.seeds` fails to start that way. To share them, add `cache-redis` and `session-redis` to the features in `Cargo.toml` (or add `cluster-backends` once: it compiles the Redis backends of the enabled Session, Cache and rate limiting, plus Redis Task storage), register `RedisPlugin` and set `redis.url`; the default `auto` of `cache.backend` and `session.backend` then selects Redis. When splitting per process is really intended, list `cache` and `session` in `fabric.allow_process_local`. A process that started alone and was joined to a cluster later only writes one warning and sets `kxed_cache_degraded` and `kxed_session_store_degraded` to 1.
+- The in-process implementations of authentication storage, Search and object storage follow the same rule; the shared option for each is in the [scaling guide's process-local data rules](../SCALING.md#进程内数据的判定).
 
 Stateful Livecell pages are the exception, but the exception takes the form of Pinned addressing plus a transparent proxy, not sticky sessions; see [`LIVECELL.md`](../LIVECELL.md) section 8.
 
@@ -1725,12 +1725,12 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 
 | Entry | Methods | Error types |
 |---|---|---|
-| `AppCtxTasks` | `submit`, `submit_at`, `submit_after`, `schedule_cron`, `submit_in` | `TaskSubmitError`, `CronScheduleError` |
+| `AppCtxTasks` | `submit`, `submit_at`, `submit_after`, `schedule_cron`, `submit_in`; named schedules and listing go through `declare_cron` and `cron_schedules` on `TaskService` | `TaskSubmitError`, `CronScheduleError`, `CronReadError` |
 | `AppCtxEvents` | `emit(event)` | `Reject` |
-| `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_in(&txn, event).await` | `EmitDurableError` |
+| `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_with_key(key, event).await`, `emit_durable_in(&txn, event).await`, `emit_durable_in_with_key(&txn, key, event).await`; `durable_delivery_key()` inside a durable subscriber | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`, then `ResidentRef::call`, `call_until`, `notify` | `ResidentError`, `ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit`; all in-flight queries of this process share at most 64 peer asks, and when fewer than min(peer count, 8) remain it returns `Busy` (`NotExecuted`), which `?` converts to 503 with code `presence_topic_members_busy`, retry with backoff |
+| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit`; all in-flight queries of this process share at most 64 peer asks, and when fewer than min(peer count, 8) remain it returns `Busy` (`NotExecuted`), which `?` converts to 503 with code `presence_topic_members_busy`, retry with backoff; a single-process query has no peers to ask, reads only this process and is never `Busy` |
 | `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
@@ -1792,7 +1792,7 @@ The archive module has five parts:
 - `entity` is the SeaORM entity `messages`.
 - `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
 - `Migrator` is the migration list of the SeaORM migration framework. Every migration has a unique name, executed migrations are recorded in the `seaql_migrations` table and are not repeated on restart; later schema changes append a new migration instead of editing a released one.
-- `ArchivePlugin` depends on `SearchPlugin`, runs the migrations at startup in a `SqliteTransactionMode::Immediate` transaction and then calls `prepare` to create the index. When the processes of section 8 start at the same time, the first one holds the write lock and completes the migration, and the others queue and then see it recorded. A failed migration fails startup. Serializing migrations on PostgreSQL and MySQL is described in [Tables and migrations of the Fly guide](../FLY-GUIDE.md#表与迁移).
+- `ArchivePlugin` depends on `SearchPlugin`, runs the migrations at startup with `migrate_serialized` and then calls `prepare` to create the index. When the processes of section 8 start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock, see [Business table migrations of the SeaORM plugin](../../plugins/seaorm/README.md#业务表迁移). A failed migration fails startup.
 - `archive` inserts a message and calls `record` to write the outbox in one transaction; `find` builds a `SearchRequest` and reads the rows back.
 
 Create `src/archive.rs`:
@@ -1805,13 +1805,13 @@ use kxed::plugins::search::{
 };
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
-    SqliteTransactionMode, TransactionOptions, TransactionTrait,
+    TransactionTrait,
 };
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::DbResultExt;
+use kxed::plugins::seaorm::{migrate_serialized, DbResultExt, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -1883,15 +1883,8 @@ impl Plugin for ArchivePlugin {
     }
 }
 
-/// 迁移记录是先读后写，延迟事务升级写锁时 SQLite 直接返回 BUSY 而不排队。
 async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let immediate = TransactionOptions {
-        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-        ..TransactionOptions::default()
-    };
-    let schema = db.begin_with_options(immediate).await?;
-    Migrator::up(&schema, None).await?;
-    schema.commit().await
+    migrate_serialized::<Migrator>(db, MigrationLock::new("chat.migrations")).await
 }
 
 pub(crate) struct Migrator;
@@ -2488,7 +2481,7 @@ pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Js
 }
 ```
 
-A key that is missing is looked up in the default locale and then in `en`; when neither has it, the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of an error response does not change with the language, so clients branch on it and only `message` carries localized text; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). When users switch language in the UI, `RequestLocale::switch_cookie` writes the `kxed_locale` cookie; the complete example is `POST /locale` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). With `validate` enabled as well, the field errors of `Valid<..>` are rendered in the negotiated language from `validation-<rule>`, see request body validation in section 2 and [the validation messages section](../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
+A key that is missing is looked up in the default locale and then in `en`; when neither has it, the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of an error response does not change with the language, so clients branch on it and only `message` carries localized text; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). When users switch language in the UI, `RequestLocale::switch_cookie` writes the `kxed_locale` cookie; the complete example is `POST /locale` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). With `validate` enabled as well, the field errors of `Valid<..>` are rendered in the negotiated language from `validation-<rule>` (underscores in the rule code become hyphens, for example `validation-length-min`), see request body validation in section 2 and [the validation messages section](../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
 
 ### HTTP/2 and TLS
 
@@ -2654,7 +2647,7 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
 | Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Enable the `security` feature and register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
-| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting, search or authentication storage | In-process storage keeps one copy per process in a cluster | Use a shared data source, or enable the `cluster-backends` feature (individually `session-redis`, `cache-redis` and `security-redis`), register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; when splitting per process is really intended, list the matching names in `fabric.allow_process_local`, see the [configuration reference](../CONFIGURATION.md) |
+| Startup with `fabric.seeds` fails, naming Task storage, cache, session, rate limiting, search, authentication storage or object storage | In-process storage keeps one copy per process in a cluster | Switch that item to its shared option from the [scaling guide's process-local data rules](../SCALING.md#进程内数据的判定): for Session, Cache and rate limiting enable the `cluster-backends` feature (individually `session-redis`, `cache-redis` and `security-redis`), register `RedisPlugin` and set `redis.url` so that `backend = "auto"` selects Redis; for object storage use `ObjectStorePlugin::new()` with `object_store.s3.*`. When splitting per process is really intended, list the name from the error in `fabric.allow_process_local` |
 | Startup fails with `security.trusted_proxy.policy` | SecurityPlugin is registered and the business port binds beyond loopback | Set `peer` when clients connect directly, or `forwarded_headers` when an ingress proxy overwrites `X-Forwarded-For`, see [`SECURITY.md`](../../SECURITY.md) |
 | You want to confirm configuration before a release | The report of `KXED_CONFIG_CHECK=1 cargo run` | Exit code 0 is a pass and 78 means errors; the `error:` lines list every problem, see section 7 |
 | A verification command's output differs from the expectation | The matching `kxed_*` metrics in `curl -s http://127.0.0.1:8080/metrics`, and warn and error lines in the process log at the same time | Restart the process after every code change; when an HTTP error response carries a JSON `error` field, look the code up in the tables of sections 2, 4, 6 and 9 |
@@ -2673,6 +2666,7 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | Browser cookie login, JWT, revocable tokens and session boundaries, and shared authentication storage across processes | [`AUTH.md`](../AUTH.md) |
 | Deploy gateways and workers separately and resend dispatch calls by error code | [result-dispatch example](../../examples/result-dispatch/README.md) |
 | A standalone application and tests for SSE, uploads, static files, in-process TLS and HTTP/2 | [http-features example](../../examples/http-features/README.md) |
+| Send transactional mail, retrying or dead-lettering by SMTP result | [mailer example](../../examples/mailer/README.md) |
 | Switch to an external search engine, sync the index after deletes, and import everything | [search example](../../examples/search/README.md); engines and configuration in [Search](../../plugins/search/README.md) |
 | Understand what the framework provides, where its boundaries are, and how Task and Event lifecycles differ | [`MODEL.md`](MODEL.md) is the mental model, and [`SPEC.md`](../SPEC.md) the product behaviour item by item |
 | Write CRUD and relation pages | [Fly tutorial](../FLY-GUIDE.md) and [Fly contract](../FLY.md) |

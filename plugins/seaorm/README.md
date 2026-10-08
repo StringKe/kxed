@@ -98,7 +98,34 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 ## 业务表迁移
 
-开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。多个进程同时启动时，PostgreSQL 与 MySQL 由应用用 advisory lock 或部署前的一次性迁移任务串行化；SQLite 文件库可以把迁移放进 `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁，其余进程排队后看到迁移已完成。用法示例见 `examples/fly-tenant/src/db/`。
+开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
+
+多个进程同时启动时用 `migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations"))` 串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
+
+| 后端 | 方式 | 边界 |
+|---|---|---|
+| PostgreSQL | 迁移事务里先 `SET LOCAL lock_timeout`，再 `pg_advisory_xact_lock(hashtextextended(<锁名>, 0))` | 锁随事务提交或回滚释放；DDL 参与事务，迁移失败整体回滚 |
+| MySQL、TiDB | 在迁移事务的同一条连接上 `GET_LOCK(<锁名>, <秒>)`，迁移后在这条连接上先结束事务再 `RELEASE_LOCK` | DDL 隐式提交，锁只保证串行、不保证原子，迁移要写成失败后可以重跑；TiDB 把等待上限限制在 1s 到 3600s |
+| SQLite | `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁 | 排队上限是连接的 `busy_timeout`（sqlx 默认 5s），不受 `MigrationLock::wait` 约束 |
+
+迁移之前要在同一事务里执行的步骤（例如账户表迁移）用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
+
+<!-- 不编译：SeaOrmAccountService 属于 kxed-livecell-fly，Migrator 由应用定义 -->
+```rust,ignore
+use kxed_plugin_seaorm::{DatabaseConnection, MigrationLock, SerializedMigration};
+use kxed_plugin_seaorm::sea_orm::DbErr;
+
+async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let migration = SerializedMigration::begin(db, MigrationLock::new("newsroom.migrations")).await?;
+    if let Err(error) = SeaOrmAccountService::migrate(migration.transaction()).await {
+        migration.abort().await?;
+        return Err(error);
+    }
+    migration.up::<Migrator>().await
+}
+```
+
+用法示例见 `examples/resident-sql/src/schema.rs`。
 
 ## 审计实体
 
@@ -160,6 +187,6 @@ pub enum Relation {}
 
 ### 本地验证
 
-SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行；`--lib` 带上归还检查、探测、启动取消与语句期限的真实库用例。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite,migration` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行；`--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-seaorm --open` 生成。

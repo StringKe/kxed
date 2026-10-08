@@ -25,6 +25,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     totp::expired_enrollment(db).await;
     totp::confirmation_rate_limit(db).await;
     totp::disable_requires_a_code(db).await;
+    totp::disable_rate_limit(db).await;
     limits::pair(db).await;
     limits::source_spray(db).await;
     limits::many_sources(db).await;

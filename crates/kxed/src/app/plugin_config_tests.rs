@@ -149,6 +149,40 @@ fn a_declared_fly_account_plugin_checks_the_session_cookie() {
     assert!(reported("session.cookie.http_only", json!(false)));
 }
 
+/// Fly 推荐接线：不连库的 LivecellPlugin 直接注册，连库的 plugin 放进 `plugins_with`。
+/// 上传上限的实例级判定因此回到预检，与 start 报同一条，预检也不执行闭包。
+#[cfg(feature = "livecell")]
+#[tokio::test]
+async fn a_livecell_plugin_registered_beside_deferred_plugins_is_checked_by_the_config_check() {
+    use crate::plugins::livecell::LivecellPlugin;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let expected = "server.http.max_body_bytes is below the Livecell max_upload_bytes";
+    let built = Arc::new(AtomicBool::new(false));
+    let app = |built: Arc<AtomicBool>| {
+        let overrides = [
+            ("server.http.bind", json!("127.0.0.1:0")),
+            ("server.http.max_body_bytes", json!(1024)),
+        ];
+        App::new()
+            .runtime_config(runtime_with(&overrides))
+            .plugin(LivecellPlugin::new())
+            .plugins_with(move |_config| async move {
+                built.store(true, Ordering::SeqCst);
+                Ok((TypeCheckedPlugin,))
+            })
+    };
+    let report = app(built.clone()).check_config();
+    assert!(
+        report.errors.iter().any(|error| error.contains(expected)),
+        "{report}"
+    );
+    assert!(!built.load(Ordering::SeqCst));
+    let started = start_outcome(app(built.clone())).await.unwrap_err();
+    assert!(started.contains(expected), "{started}");
+    assert!(built.load(Ordering::SeqCst));
+}
+
 /// 预检之外的进程不受影响：出错原样交还调用方的 `?`，不退出进程。
 #[test]
 fn a_config_error_outside_the_check_is_returned_unchanged() {

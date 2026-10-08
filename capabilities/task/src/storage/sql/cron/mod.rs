@@ -1,6 +1,6 @@
 use super::{SqlTaskStore, TaskStoreError, FORMAT};
 use crate::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
     StoredCronOccurrence, StoredCronSchedule,
 };
 use crate::{CronScheduleId, TaskFuture};
@@ -133,5 +133,12 @@ impl CronStore for SqlTaskStore {
         query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
         self.background(move |store| async move { store.read_cron_occurrences(query).await })
+    }
+
+    fn list_cron(
+        &self,
+        request: CronList,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        self.background(move |store| async move { store.list_cron_records(request).await })
     }
 }

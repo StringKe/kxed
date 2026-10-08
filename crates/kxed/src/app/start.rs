@@ -22,39 +22,9 @@ pub(super) enum Startup {
 }
 
 impl App {
-    /// 启动全部 plugin 与监听，ready 后返回 [`Running`]；不注册停机信号，停机由调用方 `shutdown`。
+    /// 启动全部 plugin 与监听，ready 后返回 [`Running`]；不注册停机信号，停机由调用方 `shutdown`。一次性管理命令用 [`App::run_command`]。
     /// # Errors
     /// 配置非法、监听绑定失败、任一 plugin 启动失败或 Cron 排程失败时，先对已启动的 plugin 收尾再返回错误。
-    /// ```no_run
-    /// use kxed::prelude::*;
-    /// use kxed::{ConfigLoader, RuntimeConfig};
-    ///
-    /// // 一次性管理命令沿用部署的同一份配置：不领取 Task、不扫描 Cron、不承载 Resident，
-    /// // 不加入集群，监听只开在回环的内核分配端口，与同机运行的服务进程不抢端口。
-    /// async fn admin_command() -> kxed::Result<()> {
-    ///     let mut loader = ConfigLoader::new();
-    ///     for (key, value) in [
-    ///         ("tasks.execution.enabled", "false"),
-    ///         ("tasks.scheduling.enabled", "false"),
-    ///         ("residents.hosting.enabled", "false"),
-    ///         ("server.public.enabled", "false"),
-    ///         ("fabric.seeds", ""),
-    ///         ("fabric.cluster.bind", "127.0.0.1:0"),
-    ///         ("fabric.gossip.bind", "127.0.0.1:0"),
-    ///         ("server.management.bind", "127.0.0.1:0"),
-    ///     ] {
-    ///         loader = loader.with_override(key, value)?;
-    ///     }
-    ///     let config = RuntimeConfig::from_repository(loader.load()?)?;
-    ///     let running = App::new()
-    ///         .runtime_config(config)
-    ///         .http_bind("127.0.0.1:0".parse()?)
-    ///         .start()
-    ///         .await?;
-    ///     let _ctx = running.app(); // 在这里调用 TaskService 等运行期 state
-    ///     running.shutdown().await
-    /// }
-    /// ```
     pub async fn start(self) -> Result<Running> {
         // 调用方丢弃这个 future 时 sender 随之丢弃，启动任务据此中止并对已启动 plugin 走有界收尾。
         let (_abort, aborted) = oneshot::channel();

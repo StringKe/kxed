@@ -22,9 +22,7 @@ async fn a_long_retry_backoff_releases_its_claim_slot_and_resumes_at_the_next_at
             .with_idempotency_key(IdempotencyKey::new(key).unwrap())
             .with_retry(
                 RetryPolicy::fixed(3, BACKOFF)
-                    .unwrap()
-                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-                    .unwrap(),
+                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
             );
         let failing = Probe {
             wait: false,

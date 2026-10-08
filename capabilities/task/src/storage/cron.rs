@@ -2,7 +2,10 @@ use super::{
     StoredTaskType, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
     MAX_STORE_DECLARATIONS,
 };
-use crate::{CronOccurrenceId, CronScheduleId, TaskFuture, TaskId, MAX_CRON_OCCURRENCE_PAGE};
+use crate::{
+    CronOccurrenceId, CronScheduleId, TaskFuture, TaskId, MAX_CRON_OCCURRENCE_PAGE,
+    MAX_CRON_SCHEDULE_PAGE,
+};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use std::time::Duration;
@@ -140,6 +143,23 @@ impl CronOccurrenceQuery {
     }
 }
 
+/// 一类声明下仍会触发（未取消、未耗尽）的计划，按 id 升序分页。
+#[derive(Clone)]
+pub struct CronList {
+    pub task_type: StoredTaskType,
+    pub after: Option<CronScheduleId>,
+    pub limit: usize,
+}
+
+impl CronList {
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&self.limit) || !self.task_type.is_valid() {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        Ok(())
+    }
+}
+
 /// `finish`、`cancel`、`cancel_cron` 与 Cron advance 的保留期规则：至少 1ms，按毫秒取整。
 pub fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
@@ -182,4 +202,8 @@ pub trait CronStore: Send + Sync + 'static {
         &self,
         query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>>;
+    fn list_cron(
+        &self,
+        request: CronList,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>>;
 }

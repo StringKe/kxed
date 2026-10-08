@@ -1,14 +1,14 @@
 use super::*;
-use crate::members::{decode_query, decode_reply, encode_query, encode_reply};
+use crate::members::{decode_reply, encode_query};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 
 /// 宿主侧 topic 表的替身：按 topic 记录本进程加入的 uid，含尚未摘除的 termination 连接。
 #[derive(Default)]
-struct Rooms(Mutex<HashMap<String, Vec<Uid>>>);
+pub(super) struct Rooms(Mutex<HashMap<String, Vec<Uid>>>);
 
 impl Rooms {
-    fn join(&self, topic: &str, uid: &Uid) {
+    pub(super) fn join(&self, topic: &str, uid: &Uid) {
         self.0
             .lock()
             .entry(topic.to_owned())
@@ -25,11 +25,11 @@ impl TopicMemberSource for Rooms {
     }
 }
 
-fn uid(name: &str) -> Uid {
+pub(super) fn uid(name: &str) -> Uid {
     Uid(Bytes::copy_from_slice(name.as_bytes()))
 }
 
-fn bind(presence: &PresenceRuntime, uid: &Uid) -> (ConnId, mpsc::Receiver<ClientFrame>) {
+pub(super) fn bind(presence: &PresenceRuntime, uid: &Uid) -> (ConnId, mpsc::Receiver<ClientFrame>) {
     let id = presence.conns.alloc();
     let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
     presence.bind_user(uid.clone(), id, sender).expect("bind");
@@ -183,20 +183,49 @@ async fn invalid_queries_and_a_closed_runtime_answer_without_members() {
     fabric.shutdown().await;
 }
 
+/// 单进程没有对端可问，查询只读本机，进程级名额被占满也不会 `Busy`，也不占名额。
 #[tokio::test]
-async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
+async fn a_query_without_peers_is_never_busy() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let rooms = Rooms::default();
     let gina = uid("gina");
     let _gina = bind(&presence, &gina);
     rooms.join("lobby", &gina);
+    let budget = crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES;
     let held = presence
+        .member_queries
+        .try_acquire_many(budget as u32)
+        .expect("every permit is free");
+    let members = presence
+        .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
+        .await
+        .expect("a query without peers takes no permit");
+    assert_eq!(members.uids, vec![gina]);
+    assert!(members.is_complete());
+    drop(held);
+    assert_eq!(presence.member_queries.available_permits(), budget);
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
+    let (a_fabric, a_presence, _a_mailbox) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, b_mailbox) = boot_network_presence(b_config).await;
+    wait_pair_ready(&a_fabric, &b_fabric).await;
+    let rooms = Arc::new(Rooms::default());
+    b_mailbox.serve_topic_members(rooms.clone());
+    let held = a_presence
         .member_queries
         .try_acquire_many(crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as u32)
         .expect("every permit is free");
-    let busy = presence
-        .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
+    let busy = a_presence
+        .topic_members("lobby", rooms.as_ref(), 5, TOPIC_MEMBERS_DEADLINE)
         .await;
     assert_eq!(busy, Err(TopicMembersError::Busy));
     let response = kxed_core::AppErr::from(TopicMembersError::Busy);
@@ -211,20 +240,15 @@ async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
     );
 
     drop(held);
-    let budget = crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES;
-    let held = presence
-        .member_queries
-        .try_acquire_many(budget as u32 - 1)
-        .expect("free permits");
-    let members = presence
-        .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
+    let members = a_presence
+        .topic_members("lobby", rooms.as_ref(), 5, TOPIC_MEMBERS_DEADLINE)
         .await
-        .expect("one free permit admits a query without peers");
-    assert_eq!(members.uids, vec![gina]);
-    drop(held);
-    assert_eq!(presence.member_queries.available_permits(), budget);
-    presence.shutdown().await.unwrap();
-    fabric.shutdown().await;
+        .expect("a free permit admits the retry");
+    assert!(members.is_complete(), "{members:?}");
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
 }
 
 #[test]
@@ -232,8 +256,8 @@ fn a_query_takes_one_ask_permit_per_peer_up_to_the_process_budget() {
     use crate::members::{ask_window, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as BUDGET};
     // (对端数, 剩余名额) -> 窗口；31 个对端是 32 个成员上限下的最大值。
     for (peers, available, window) in [
-        (0, 1, Some(1)),
-        (0, 0, None),
+        (0, BUDGET, Some(0)),
+        (0, 0, Some(0)),
         (16, BUDGET, Some(16)),
         (31, BUDGET, Some(31)),
         (100, BUDGET, Some(BUDGET)),
@@ -248,96 +272,4 @@ fn a_query_takes_one_ask_permit_per_peer_up_to_the_process_budget() {
             "{peers} peers, {available} free"
         );
     }
-}
-
-fn members_ask(payload: Bytes) -> Envelope {
-    Envelope {
-        id: 1,
-        corr: 0,
-        kind: TOPIC_MEMBERS_KIND,
-        dest: Dest::Local,
-        payload,
-        want_ack: false,
-        source: None,
-        source_generation: None,
-        route_applied: false,
-        trace: None,
-    }
-}
-
-#[tokio::test]
-async fn presence_handler_answers_member_asks_only_with_a_source() {
-    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
-    let rooms = Arc::new(Rooms::default());
-    let frank = uid("frank");
-    let _frank = bind(&presence, &frank);
-    rooms.join("lobby", &frank);
-    let query = encode_query("lobby", 5);
-
-    let serving =
-        PresenceHandler::wrap_with_topic_members(presence.clone(), CountingHandler::new(), rooms);
-    serving
-        .admit(InboundMode::RemoteAsk, &members_ask(query.clone()))
-        .expect("an ask is admitted");
-    let reply = serving
-        .on_ask(members_ask(query.clone()))
-        .await
-        .expect("reply");
-    assert_eq!(decode_reply(&reply, 5).expect("reply").uids, vec![frank]);
-
-    let silent = PresenceHandler::wrap(presence.clone(), CountingHandler::new());
-    let refused = silent.admit(InboundMode::RemoteAsk, &members_ask(query.clone()));
-    assert_eq!(refused, Err(Reject::NoRoute));
-    assert!(silent.on_ask(members_ask(query)).await.is_err());
-    presence.shutdown().await.unwrap();
-    fabric.shutdown().await;
-}
-
-#[test]
-fn replies_stay_within_one_fabric_frame_and_round_trip() {
-    let query = encode_query("lobby", 7);
-    let decoded = decode_query(&query).expect("query");
-    assert_eq!((decoded.topic.as_str(), decoded.limit), ("lobby", 7));
-    let mut trailing = query.to_vec();
-    trailing.push(0);
-    assert!(decode_query(&trailing).is_none());
-
-    let large: Vec<Uid> = (0..4u8)
-        .map(|index| Uid(Bytes::from(vec![index; MAX_PAYLOAD / 3])))
-        .collect();
-    let reply = encode_reply(large, false);
-    assert!(reply.len() <= MAX_PAYLOAD, "{}", reply.len());
-    let decoded = decode_reply(&reply, MAX_TOPIC_MEMBERS).expect("reply");
-    assert_eq!(decoded.uids.len(), 2);
-    assert!(decoded.truncated);
-
-    let small = encode_reply(vec![uid("a"), uid("b")], false);
-    assert!(
-        decode_reply(&small, 1).is_none(),
-        "a reply above the asked limit is rejected"
-    );
-}
-
-#[test]
-fn invalid_queries_convert_into_settled_400_responses_with_question_mark() {
-    fn handler(topic: &str, limit: usize) -> Result<(), kxed_core::AppErr> {
-        crate::members::validate(topic, limit)?;
-        Ok(())
-    }
-    for (topic, limit, code) in [
-        ("", 1, "presence_invalid_topic"),
-        ("lobby", 0, "presence_invalid_limit"),
-        ("lobby", MAX_TOPIC_MEMBERS + 1, "presence_invalid_limit"),
-    ] {
-        let response = handler(topic, limit).expect_err("invalid query");
-        assert_eq!(response.status(), kxed_core::StatusCode::BAD_REQUEST);
-        assert_eq!(response.code(), Some(code));
-        assert_eq!(
-            kxed_core::CallFailure::class(&response),
-            kxed_core::FailureClass::Settled
-        );
-        assert!(!kxed_core::CallFailure::may_have_executed(&response));
-    }
-    assert!(handler("lobby", MAX_TOPIC_MEMBERS).is_ok());
 }

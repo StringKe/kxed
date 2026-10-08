@@ -1,4 +1,6 @@
-use crate::cron::identity::{derive_schedule_id_parts, occurrence_key, stored_occurrence_task_id};
+use crate::cron::identity::{
+    derive_named_schedule_id, derive_schedule_id_parts, occurrence_key, stored_occurrence_task_id,
+};
 use crate::durable::envelope::Envelope;
 use crate::storage::{StoredCronSchedule, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES};
 use crate::{
@@ -21,6 +23,9 @@ pub(crate) struct Template {
     affinity: Option<TaskAffinity>,
     result_limit: usize,
     timeout: Option<Duration>,
+    /// 尾字段：未命名模板一个字节都不追加，已落库的模板与内容派生的 id 因此不变。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
 impl Template {
@@ -40,7 +45,17 @@ impl Template {
             affinity: options.affinity().cloned(),
             result_limit: options.result_limit(),
             timeout: options.timeout(),
+            name: None,
         }
+    }
+
+    pub fn with_name(mut self, name: &str) -> Self {
+        self.name = Some(name.to_owned());
+        self
+    }
+
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
@@ -66,6 +81,7 @@ impl Template {
             affinity: self.affinity.clone(),
             result_limit: self.result_limit,
             timeout: self.timeout,
+            name: self.name.clone(),
         };
         legacy.encode().map(Some)
     }
@@ -84,11 +100,20 @@ impl Template {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
         }
-        let template: Self =
-            postcard::from_bytes(input).map_err(|_| TaskStoreError::CorruptRecord)?;
+        // 未命名模板不写 `name` 的 Option 标记，只补这一个零字节，其余截断仍按损坏拒绝。
+        let template: Self = postcard::from_bytes(input)
+            .or_else(|_| postcard::from_bytes(&[input, &[0_u8][..]].concat()))
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
         let expected = format_of(&template.schedule);
         let engine = |format: u8| format == ENGINE_FORMAT || format == ENGINE_CLAIMED_FORMAT;
         if template.format != expected && !(engine(template.format) && engine(expected)) {
+            return Err(TaskStoreError::CorruptRecord);
+        }
+        if template
+            .name
+            .as_ref()
+            .is_some_and(|name| name.is_empty() || name.len() > crate::MAX_CRON_NAME_BYTES)
+        {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -107,6 +132,7 @@ impl Template {
             && self.affinity == stored.affinity
             && self.result_limit == stored.result_limit
             && self.timeout == stored.timeout
+            && self.name == stored.name
             && self.schedule.same_occurrences(&stored.schedule)
     }
 
@@ -132,6 +158,9 @@ impl Template {
     }
 
     pub fn id(&self, identity: &str, version: u32) -> Result<CronScheduleId, TaskStoreError> {
+        if let Some(name) = &self.name {
+            return Ok(derive_named_schedule_id(identity, version, name));
+        }
         Ok(derive_schedule_id_parts(
             identity,
             version,

@@ -1,6 +1,6 @@
 use super::{cron_record, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
     StoredCronOccurrence, StoredCronSchedule, TaskStoreError,
 };
 use crate::{CronOccurrenceId, CronScheduleId, TaskFuture};
@@ -177,6 +177,28 @@ impl CronStore for RedisTaskStore {
                 after = next;
             }
             Ok(occurrences)
+        })
+    }
+
+    fn list_cron(
+        &self,
+        request: CronList,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        Box::pin(async move {
+            request.validate()?;
+            let after = request
+                .after
+                .map_or(json!(false), |after| json!(after.to_string()));
+            let value = self
+                .eval(
+                    &scripts::CRON,
+                    "list",
+                    json!({"declaration": record::declaration(&request.task_type), "after": after, "limit": request.limit}),
+                    &[],
+                )
+                .await?;
+            let records: Vec<Value> = value.convert().map_err(record::corrupt)?;
+            records.into_iter().map(cron_record::decode).collect()
         })
     }
 }

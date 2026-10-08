@@ -167,6 +167,7 @@ impl SeaOrmAccountService {
         txn.commit().await.map_err(unavailable)
     }
 
+    /// 密码复核成功会清零复核计数，所以验证码另占第二因素的失败计数，带着正确密码也不能无限次猜码。
     pub(super) async fn remove_totp(
         &self,
         viewer: &Viewer,
@@ -180,6 +181,12 @@ impl SeaOrmAccountService {
             .await?
             .totp_secret
             .ok_or(AccountError::Conflict)?;
+        if !reserve_challenge(&self.db, id, None)
+            .await
+            .map_err(unavailable)?
+        {
+            return Err(AccountError::RateLimited);
+        }
         let secret = self.open_secret(id, &sealed)?;
         if !consume_code(&self.db, id, &secret, code).await? {
             return Err(AccountError::InvalidCredentials);
@@ -197,6 +204,7 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?;
         delete_codes(&txn, id, None).await?;
-        txn.commit().await.map_err(unavailable)
+        txn.commit().await.map_err(unavailable)?;
+        release_challenge(&self.db, id).await.map_err(unavailable)
     }
 }

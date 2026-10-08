@@ -1,9 +1,9 @@
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore, DeadLetterScan,
-    DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery,
-    GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore, Inspection,
+    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
+    DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch,
+    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore, Inspection,
     StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph, StoredGraphChild,
     StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore,
     TaskStoreError,
@@ -130,6 +130,12 @@ impl CronStore for GateStore {
         query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
         self.inner.cron_occurrences(query)
+    }
+    fn list_cron(
+        &self,
+        request: CronList,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        self.inner.list_cron(request)
     }
 }
 

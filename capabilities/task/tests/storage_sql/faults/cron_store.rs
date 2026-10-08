@@ -2,7 +2,7 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
     StoredCronOccurrence, StoredCronSchedule, TaskStore, TaskStoreError,
 };
 use kxed_task::{CronScheduleId, TaskFuture};
@@ -124,5 +124,11 @@ impl CronStore for FaultStore {
         query: CronOccurrenceQuery,
     ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
         self.inner.cron_occurrences(query)
+    }
+    fn list_cron(
+        &self,
+        request: CronList,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        self.inner.list_cron(request)
     }
 }

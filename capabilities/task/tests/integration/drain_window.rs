@@ -103,9 +103,7 @@ async fn a_retry_scheduled_before_drain_still_runs_during_drain() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<FlakyTask>().unwrap();
     let retry = RetryPolicy::fixed(2, Duration::from_millis(300))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let handle = service
         .submit(
             FlakyTask { fail_before: 1 },
@@ -134,9 +132,7 @@ async fn a_retry_due_after_the_window_is_cancelled_when_the_drain_starts() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<FlakyTask>().unwrap();
     let retry = RetryPolicy::fixed(2, Duration::from_secs(30))
-        .unwrap()
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-        .unwrap();
+        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
     let handle = service
         .submit(
             FlakyTask { fail_before: 1 },

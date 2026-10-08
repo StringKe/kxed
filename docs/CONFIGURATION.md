@@ -56,7 +56,8 @@
 下面这些只在 `start` 判定，预检 PASS 不代表它们没问题：
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
-- 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
+- 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
+- `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 section 框架不校验，由读取它的 plugin 判定。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
@@ -80,7 +81,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `I18nPlugin` 完整加载 `i18n.dir` 下的 FTL 目录，与 start 用同一函数。
 - `TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`。
 - `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数。
-- `SeaOrmPlugin` 读取 `database` section，`database.url` 整段没配也失败；要求编译期登记的审计实体与 `audit.actor_id_kind` 一致。
+- `SeaOrmPlugin` 读取 `database` section，`database.url` 整段没配也失败；要求编译期登记的审计实体与 `audit.actor_id_type` 一致。
 - `AuthorizationPlugin` 编译 `authorization.policies` 与 `grouping`；策略名到未声明 guard 的判定要看 `AuthPlugin` 实例，留在 start。
 
 官方 plugin 的实例级判定：
@@ -105,7 +106,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### run() 之前读配置的应用
 
-预检只执行 `run()` 内的判定，`run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型认领 section、做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。`main` 因此只有一条路径，不需要按 `kxed::config_check_requested()` 分支。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
+预检只执行 `run()` 内的判定，`run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型认领 section、做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。`main` 因此只有一条路径，不需要按 `kxed::config_check_requested()` 分支。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。有两类 section 仍要在 `run()` 之前读一次，读到的值交给闭包：owner plugin 不注册的 section（例如应用自己连库时不注册 `SeaOrmPlugin`，`database` 不读就是未认领），以及可能整段缺失的应用 section（键只来自环境变量时，没有任何取值的 section 预检不校验，缺失要到闭包里才报）。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
 
 ### 集群一致键
 

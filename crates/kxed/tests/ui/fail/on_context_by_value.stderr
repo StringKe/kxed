@@ -1,10 +1,10 @@
-error: #[on(Event)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Event)` or `async fn handler(event: Event)`
+error: #[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`
  --> tests/ui/fail/on_context_by_value.rs:8:26
   |
 8 | async fn observe(_event: Notice, _ctx: AppCtx) {}
   |                          ^^^^^^
 
-error: #[on(Event)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Event)` or `async fn handler(event: Event)`
+error: #[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`
   --> tests/ui/fail/on_context_by_value.rs:12:29
    |
 12 | async fn task_context(_ctx: &TaskCtx, _event: Notice) {}

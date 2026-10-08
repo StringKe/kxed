@@ -1,0 +1,202 @@
+//! 多进程同时启动时串行执行业务表迁移，各后端的取锁方式与边界见 `README.md` 的「业务表迁移」。
+
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
+    SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait,
+};
+use sea_orm_migration::MigratorTrait;
+use std::borrow::Cow;
+use std::time::Duration;
+
+/// MySQL 与 TiDB 的 `GET_LOCK` 只接受不超过 64 个字符的锁名。
+const MAX_LOCK_NAME: usize = 64;
+const DEFAULT_WAIT: Duration = Duration::from_secs(60);
+
+/// 全集群一致的迁移锁：名字同时是 MySQL/TiDB 的 `GET_LOCK` 锁名与 PostgreSQL advisory lock 键的来源。
+#[derive(Clone, Debug)]
+pub struct MigrationLock {
+    name: Cow<'static, str>,
+    wait: Duration,
+}
+
+impl MigrationLock {
+    /// 等待上限默认 60s。名字为空或超过 64 个字符时 [`SerializedMigration::begin`] 返回错误。
+    pub fn new(name: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            name: name.into(),
+            wait: DEFAULT_WAIT,
+        }
+    }
+
+    /// 取锁的等待上限。SQLite 排队写锁的上限来自连接的 `busy_timeout`，不受这个值约束。
+    pub fn wait(mut self, wait: Duration) -> Self {
+        self.wait = wait;
+        self
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+}
+
+/// 持有迁移锁的事务。用 [`Self::transaction`] 在迁移前执行同一事务里的前置步骤，
+/// 再以 [`Self::up`] 完成迁移；中途放弃时调用 [`Self::abort`]，否则 MySQL 的锁留在归还连接池的连接上。
+pub struct SerializedMigration {
+    transaction: DatabaseTransaction,
+    held: Option<Cow<'static, str>>,
+}
+
+/// 按 `lock` 串行执行 `M` 的全部待执行迁移，等价于 `SerializedMigration::begin` 后直接 `up::<M>()`。
+/// # Errors
+/// 锁名非法、取锁超时、迁移失败、提交失败或后端不是 PostgreSQL、MySQL、TiDB、SQLite 时返回错误。
+pub async fn migrate_serialized<M: MigratorTrait>(
+    db: &DatabaseConnection,
+    lock: MigrationLock,
+) -> Result<(), DbErr> {
+    SerializedMigration::begin(db, lock).await?.up::<M>().await
+}
+
+impl SerializedMigration {
+    /// 开启迁移事务并取得锁；返回时其他进程的同名迁移在锁外等待。
+    /// # Errors
+    /// 锁名非法、`lock.wait` 内没有取得锁或后端不受支持时返回错误，事务随之回滚。
+    pub async fn begin(db: &DatabaseConnection, lock: MigrationLock) -> Result<Self, DbErr> {
+        if lock.name.is_empty() || lock.name.chars().count() > MAX_LOCK_NAME {
+            return Err(DbErr::Custom(format!(
+                "migration lock name must be 1..={MAX_LOCK_NAME} characters"
+            )));
+        }
+        let backend = db.get_database_backend();
+        let options = TransactionOptions {
+            sqlite_transaction_mode: (backend == DbBackend::Sqlite)
+                .then_some(SqliteTransactionMode::Immediate),
+            ..TransactionOptions::default()
+        };
+        let transaction = db.begin_with_options(options).await?;
+        let held = match backend {
+            DbBackend::Postgres => {
+                postgres_lock(&transaction, &lock).await?;
+                None
+            }
+            DbBackend::MySql => {
+                mysql_lock(&transaction, &lock).await?;
+                Some(lock.name)
+            }
+            DbBackend::Sqlite => None,
+            other => {
+                return Err(DbErr::BackendNotSupported {
+                    db: other.as_str(),
+                    ctx: "kxed serialized migration",
+                })
+            }
+        };
+        Ok(Self { transaction, held })
+    }
+
+    /// 迁移事务本身：在 `up` 之前执行的步骤（例如账户表迁移）与迁移一起提交或回滚。
+    pub fn transaction(&self) -> &DatabaseTransaction {
+        &self.transaction
+    }
+
+    /// 执行 `M` 的全部待执行迁移，成功后提交并释放锁；失败时回滚并释放锁。
+    /// # Errors
+    /// 迁移、提交或释放锁失败时返回错误；迁移失败优先返回迁移的错误。
+    pub async fn up<M: MigratorTrait>(self) -> Result<(), DbErr> {
+        let migrated = M::up(&self.transaction, None).await;
+        self.finish(migrated).await
+    }
+
+    /// 回滚迁移事务并释放锁。
+    /// # Errors
+    /// 回滚或释放锁失败时返回错误。
+    pub async fn abort(self) -> Result<(), DbErr> {
+        let Self { transaction, held } = self;
+        let Some(name) = held else {
+            return transaction.rollback().await;
+        };
+        transaction.execute_unprepared("ROLLBACK").await?;
+        let released = mysql_release(&transaction, &name).await;
+        transaction.rollback().await?;
+        released
+    }
+
+    async fn finish(self, migrated: Result<(), DbErr>) -> Result<(), DbErr> {
+        let Self { transaction, held } = self;
+        let Some(name) = held else {
+            return match migrated {
+                Ok(()) => transaction.commit().await,
+                Err(error) => {
+                    hand_back(transaction).await;
+                    Err(error)
+                }
+            };
+        };
+        // `GET_LOCK` 属于连接：先在同一连接上结束事务再释放锁，否则下一个进程会在提交前看到未完成的迁移。
+        let end = if migrated.is_ok() {
+            "COMMIT"
+        } else {
+            "ROLLBACK"
+        };
+        let ended = transaction.execute_unprepared(end).await.map(drop);
+        let released = mysql_release(&transaction, &name).await;
+        hand_back(transaction).await;
+        migrated.and(ended).and(released)
+    }
+}
+
+/// 事务已在服务端结束或迁移已经失败时，回滚只为交还连接，它的失败不覆盖调用方拿到的结果。
+async fn hand_back(transaction: DatabaseTransaction) {
+    if let Err(error) = transaction.rollback().await {
+        tracing::warn!(error = %error, "migration transaction rollback failed");
+    }
+}
+
+async fn postgres_lock(
+    transaction: &DatabaseTransaction,
+    lock: &MigrationLock,
+) -> Result<(), DbErr> {
+    // 0 表示不限时，至少取 1ms；PostgreSQL 的上限是 i32::MAX 毫秒。
+    let millis = lock
+        .wait
+        .as_millis()
+        .clamp(1, u128::from(i32::MAX.unsigned_abs()));
+    let bounded = format!("SET LOCAL lock_timeout = '{millis}ms'");
+    transaction.execute_unprepared(&bounded).await?;
+    let acquire = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        [lock.name.to_string().into()],
+    );
+    transaction.query_one_raw(acquire).await?;
+    transaction
+        .execute_unprepared("SET LOCAL lock_timeout = DEFAULT")
+        .await
+        .map(drop)
+}
+
+async fn mysql_lock(transaction: &DatabaseTransaction, lock: &MigrationLock) -> Result<(), DbErr> {
+    let seconds = i64::try_from(lock.wait.as_secs().max(1)).unwrap_or(i64::MAX);
+    let acquire = Statement::from_sql_and_values(
+        DbBackend::MySql,
+        "SELECT CAST(COALESCE(GET_LOCK(?, ?), 0) AS SIGNED) AS locked",
+        [lock.name.to_string().into(), seconds.into()],
+    );
+    let locked = transaction
+        .query_one_raw(acquire)
+        .await?
+        .map(|row| row.try_get::<i64>("", "locked"))
+        .transpose()?;
+    if locked == Some(1) {
+        return Ok(());
+    }
+    Err(DbErr::Custom(format!(
+        "migration lock {} was not acquired within {seconds}s",
+        lock.name
+    )))
+}
+
+async fn mysql_release(transaction: &DatabaseTransaction, name: &str) -> Result<(), DbErr> {
+    let release =
+        Statement::from_sql_and_values(DbBackend::MySql, "SELECT RELEASE_LOCK(?)", [name.into()]);
+    transaction.query_one_raw(release).await.map(drop)
+}

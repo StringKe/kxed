@@ -16,7 +16,7 @@ pub(super) const DEFAULT_HTTP_MAX_BODY_BYTES: usize = 2_097_152;
 /// 未配置时的下限，与进程 outbound 预算相同；`max_body_bytes` 或 gRPC 单消息上限更大时取更大者。
 pub(super) const DEFAULT_HTTP_IN_FLIGHT_BODY_BYTES: usize = 64 * 1024 * 1024;
 pub(super) const MAX_HTTP_IN_FLIGHT_BODY_LIMIT: usize = 64 * 1024 * 1024 * 1024;
-/// 在途请求体预算的计量粒度：semaphore 以 KiB 为单位，单次取用的 `u32` 足够覆盖任意一帧。
+/// 在途请求体预算的计量粒度：按 KiB 计数，不逐字节更新共享计数。
 pub(crate) const HTTP_BODY_BUDGET_UNIT: usize = 1024;
 pub(crate) const MAX_HTTP_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub(super) const DEFAULT_CONNECTIONS: usize = 4_096;

@@ -145,9 +145,7 @@ pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
         .with_idempotency_key(kxed_task::IdempotencyKey::new(key).unwrap())
         .with_retry(
             kxed_task::RetryPolicy::fixed(2, backoff)
-                .unwrap()
-                .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-                .unwrap(),
+                .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
         )
 }
 

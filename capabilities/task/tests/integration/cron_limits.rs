@@ -123,9 +123,7 @@ async fn relative_timeout_and_retry_apply_per_occurrence() {
             schedule(),
             options(128).with_retry(
                 RetryPolicy::fixed(2, Duration::ZERO)
-                    .unwrap()
-                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business])
-                    .unwrap(),
+                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
             ),
         )
         .await

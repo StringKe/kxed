@@ -6,6 +6,7 @@ pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeCo
     let base = [
         ("fabric.cluster.bind", serde_json::json!("127.0.0.1:0")),
         ("fabric.gossip.bind", serde_json::json!("127.0.0.1:0")),
+        ("server.http.bind", serde_json::json!("127.0.0.1:0")),
         ("tasks.storage.url", serde_json::json!("sqlite::memory:")),
     ];
     for (path, value) in base.iter().chain(overrides) {

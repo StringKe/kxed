@@ -16,7 +16,7 @@ cargo xtask help
 | `doctor [--for gate\|release\|fuzz\|services]...` | 检查前置工具与 smoke 端口，缺什么一次报全并给出安装命令；工具清单与贡献指南「前置工具」表一致，由 `docs-check` 核对 |
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `manifest-check` | 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承 |
-| `docs-check` | 文档门禁：目录树、链接锚点、代码路径、依赖补丁与补丁退场、feature 名、指标与错误码、告警数、前置工具表、英文版代码块与 CHANGELOG 到 UPGRADING 的链接；每条约定对应 `src/docs_check/` 下的规则模块，约定、模块与判定的索引见 [贡献指南](../../CONTRIBUTING.md#文档维护) |
+| `docs-check` | 文档门禁，每条约定对应 `src/docs_check/` 下的一个规则模块，约定、模块与判定的完整索引见 [贡献指南](../../CONTRIBUTING.md#文档维护) |
 | `config-check <package> [--env <environment>]` | 构建目标 binary 后以 `KXED_CONFIG_CHECK=1` 运行它，只校验配置不启动，退出码 0 或 78 原样透传；应用在 `run()` 之前读配置时要把结果交给 `App::exit_on_config_error`，否则读配置出错以 1 退出 |
 | `perf-smoke` | 本机 release 构建上的短时性能冒烟，按同一轮比值对照宽松上限，判据见 [BENCH 第 3.10 节](../../docs/BENCH.md#310-perf-smoke) |
 | `fuzz <list\|lock\|check\|run\|replay\|cmin>` | fuzz workspace 的锁派生、锁核对与运行，见 [贡献指南](../../CONTRIBUTING.md#fuzz) |

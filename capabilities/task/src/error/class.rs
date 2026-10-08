@@ -195,7 +195,7 @@ impl CallFailure for CronScheduleError {
             Self::InvalidSchedule(_) => "task_invalid_trigger",
             Self::InvalidOptions(error) => options_code(error),
             Self::ForbiddenOrigin => FORBIDDEN_ORIGIN,
-            Self::Serialization => INTERNAL,
+            Self::Serialization | Self::InvalidName => INTERNAL,
         }
     }
 

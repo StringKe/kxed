@@ -73,3 +73,20 @@ async fn a_failed_cron_schedule_rolls_back_startup() {
         .unwrap();
     running.shutdown().await.unwrap();
 }
+
+/// 同名计划会互相替换，同一 Task 类型下重名在启动前就失败，不让后一个静默覆盖前一个。
+#[tokio::test]
+async fn a_cron_name_declared_twice_for_one_task_fails_startup() {
+    let error = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .cron_named("nightly", Beat, every_second(), TaskOptions::default())
+        .cron_named("nightly", Beat, every_second(), TaskOptions::default())
+        .start()
+        .await
+        .err()
+        .expect("a repeated Cron name must fail startup");
+    assert!(
+        error.to_string().contains("Cron schedule name nightly"),
+        "{error}"
+    );
+}

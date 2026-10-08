@@ -269,6 +269,7 @@ fn every_task_error_maps_by_its_call_failure_class() {
         CronScheduleError::AdmissionTimeout,
         CronScheduleError::Serialization,
         CronScheduleError::NoScheduler,
+        CronScheduleError::InvalidName,
     ];
     schedule.extend(stores().into_iter().map(CronScheduleError::Storage));
     classified(schedule);

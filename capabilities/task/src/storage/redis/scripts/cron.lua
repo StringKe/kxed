@@ -88,6 +88,21 @@ if op == 'occurrences' then
     return {records, last, done and 1 or 0}
 end
 
+if op == 'list' then
+    -- 就绪集合只含仍会触发的计划；按 id 排序以与 SQL 的分页游标一致，代价是读出该声明的全部 id。
+    local ids = redis.call('ZRANGE', base .. ':cron-ready:' .. request.declaration, 0, -1)
+    table.sort(ids)
+    local records = {}
+    for _, id in ipairs(ids) do
+        if not request.after or id > request.after then
+            local record = load(cron_key(id))
+            if record and record.state == 0 then table.insert(records, cron_reply(record)) end
+            if #records >= request.limit then break end
+        end
+    end
+    return records
+end
+
 local record = load(cron_key(request.id))
 if not record or record.incarnation ~= request.incarnation then return false end
 

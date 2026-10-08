@@ -25,6 +25,20 @@ pub(crate) fn derive_schedule_id_parts(
     CronScheduleId::from_bytes(bytes)
 }
 
+/// `declare_cron` 的计划按名字对账：id 与内容无关，改表达式、payload 或 options 时落到同一个 id 上原子替换。
+pub(crate) fn derive_named_schedule_id(identity: &str, version: u32, name: &str) -> CronScheduleId {
+    let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.named.v1");
+    hasher.update(&(identity.len() as u64).to_be_bytes());
+    hasher.update(identity.as_bytes());
+    hasher.update(&version.to_be_bytes());
+    hasher.update(&(name.len() as u64).to_be_bytes());
+    hasher.update(name.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest.as_bytes()[..16]);
+    CronScheduleId::from_bytes(bytes)
+}
+
 pub(crate) fn occurrence_task_id(id: CronOccurrenceId) -> TaskId {
     let digest = blake3::derive_key(
         "kxed.task.cron.occurrence.task-id.v1",
@@ -77,10 +91,21 @@ pub(crate) fn occurrence_key(
 
 #[cfg(test)]
 mod tests {
-    use super::derive_schedule_id_parts;
+    use super::{derive_named_schedule_id, derive_schedule_id_parts};
     use crate::TaskOptions;
 
     const IDENTITY: &str = "test.cron-identity.probe";
+
+    #[test]
+    fn a_named_id_depends_only_on_identity_version_and_name() {
+        let named = derive_named_schedule_id(IDENTITY, 1, "nightly");
+        assert_eq!(named, derive_named_schedule_id(IDENTITY, 1, "nightly"));
+        assert_ne!(named, derive_named_schedule_id(IDENTITY, 2, "nightly"));
+        assert_ne!(named, derive_named_schedule_id(IDENTITY, 1, "hourly"));
+        let content =
+            derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"", &TaskOptions::default());
+        assert_ne!(named, content);
+    }
 
     #[test]
     fn different_declaration_version_derives_a_different_id() {

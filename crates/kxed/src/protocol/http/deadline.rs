@@ -1,3 +1,4 @@
+use super::body_budget::BodyBudget;
 use super::handler_deadline::HandlerClock;
 use crate::runtime::{HttpTimeouts, HTTP_BODY_BUDGET_UNIT};
 use axum::body::{Body, HttpBody};
@@ -6,11 +7,10 @@ use http_body::{Frame, SizeHint};
 use std::future::Future;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Sleep;
 
 pub(super) const BODY_BUDGET_EXHAUSTED: &str =
@@ -28,12 +28,13 @@ pub(crate) enum BodyFault {
     BudgetExhausted = 4,
 }
 
-/// 读入的字节在 extractor 缓冲后由 handler 持有，预算 permit 因此挂在这个共享单元上，
+/// 读入的字节在 extractor 缓冲后由 handler 持有，预算单位因此挂在这个共享单元上，
 /// 直到请求体与准入层都释放它，而不是随请求体流读完就归还。
 #[derive(Default)]
 pub(crate) struct BodyFaultCell {
     fault: AtomicU8,
-    retained: parking_lot::Mutex<Option<OwnedSemaphorePermit>>,
+    budget: OnceLock<Arc<BodyBudget>>,
+    retained: AtomicU64,
 }
 
 impl BodyFaultCell {
@@ -53,11 +54,16 @@ impl BodyFaultCell {
         }
     }
 
-    fn retain(&self, permit: OwnedSemaphorePermit) {
-        let mut retained = self.retained.lock();
-        match retained.as_mut() {
-            Some(held) => held.merge(permit),
-            None => *retained = Some(permit),
+    fn retain(&self, budget: &Arc<BodyBudget>, units: u64) {
+        self.budget.get_or_init(|| budget.clone());
+        self.retained.fetch_add(units, Ordering::AcqRel);
+    }
+}
+
+impl Drop for BodyFaultCell {
+    fn drop(&mut self) {
+        if let Some(budget) = self.budget.get() {
+            budget.release(*self.retained.get_mut());
         }
     }
 }
@@ -71,7 +77,7 @@ pub(crate) struct DeadlineBody {
     max_bytes: u64,
     received: u64,
     /// 流式 gRPC 不计累计字节，没有预算。
-    budget: Option<Arc<Semaphore>>,
+    budget: Option<Arc<BodyBudget>>,
     reserved_units: u64,
     idle: Option<Pin<Box<Sleep>>>,
     total: Option<Pin<Box<Sleep>>>,
@@ -84,7 +90,7 @@ impl DeadlineBody {
         inner: Body,
         timeouts: HttpTimeouts,
         max_bytes: usize,
-        budget: Option<Arc<Semaphore>>,
+        budget: Option<Arc<BodyBudget>>,
         fault: Arc<BodyFaultCell>,
         clock: Arc<HandlerClock>,
     ) -> Self {
@@ -111,17 +117,13 @@ impl DeadlineBody {
         if needed <= self.reserved_units {
             return true;
         }
-        let Ok(more) = u32::try_from(needed - self.reserved_units) else {
+        let more = needed - self.reserved_units;
+        if !budget.try_reserve(more) {
             return false;
-        };
-        match budget.clone().try_acquire_many_owned(more) {
-            Ok(permit) => {
-                self.fault.retain(permit);
-                self.reserved_units = needed;
-                true
-            }
-            Err(_) => false,
         }
+        self.fault.retain(budget, more);
+        self.reserved_units = needed;
+        true
     }
 
     fn fail(&mut self, fault: BodyFault) -> Poll<Option<Result<Frame<Bytes>, axum::Error>>> {
@@ -216,7 +218,7 @@ mod tests {
     /// 已读入的请求体在释放前一直占着进程预算，下一个请求体拿不到超出的部分；释放后预算全部归还。
     #[tokio::test]
     async fn request_bodies_share_one_process_budget_until_released() {
-        let budget = Arc::new(Semaphore::new(3));
+        let budget = Arc::new(BodyBudget::new(3));
         let body = |fault: &Arc<BodyFaultCell>| {
             let chunks = (0..2).map(|_| Ok::<_, io::Error>(vec![0_u8; HTTP_BODY_BUDGET_UNIT]));
             Body::new(DeadlineBody::new(
@@ -234,7 +236,7 @@ mod tests {
             read.expect("within the budget").len(),
             2 * HTTP_BODY_BUDGET_UNIT
         );
-        assert_eq!(budget.available_permits(), 1);
+        assert_eq!(budget.in_use(), 2);
 
         let second = Arc::new(BodyFaultCell::default());
         assert!(axum::body::to_bytes(body(&second), usize::MAX)
@@ -243,6 +245,6 @@ mod tests {
         assert_eq!(second.get(), Some(BodyFault::BudgetExhausted));
 
         drop((first, second));
-        assert_eq!(budget.available_permits(), 3);
+        assert_eq!(budget.in_use(), 0);
     }
 }

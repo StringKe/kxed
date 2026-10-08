@@ -202,7 +202,7 @@ fn bound_request_body(
     request: &mut Request,
     bounds: &RequestBounds,
     body_limit: DefaultBodyLimit,
-    budget: Option<&Arc<tokio::sync::Semaphore>>,
+    budget: Option<&Arc<super::BodyBudget>>,
 ) -> (Option<Arc<BodyFaultCell>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
         return (None, None);
