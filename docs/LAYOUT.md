@@ -154,7 +154,7 @@ fuzz/                      cargo-fuzz 的 nightly 独立 workspace，不是根 w
   tests/                   校验每个 target 至少有一个被接受的种子，并为 fuzz run 写出种子
   dict/                    按 target 名存放的 libFuzzer 字典
   regressions/             按 target 存放的崩溃样本，cargo xtask fuzz replay 逐个回放
-third_party/               `[patch.crates-io]` 引用的打补丁上游 crate，不是 workspace 成员
+third_party/               打补丁的上游 crate 副本，不是 workspace 成员：sqlx-core 经根 `[patch.crates-io]` 替换，chitchat、fred 改名为 kxed-chitchat、kxed-fred 作 path 依赖
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 ```
 

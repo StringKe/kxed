@@ -32,16 +32,17 @@
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
-`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/`、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过：
+`cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/`、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests.rs`、`references_tests.rs` 是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
 
-| 约定 | 判定 |
-|---|---|
-| 链接与布局 | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
-| 代码路径 | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查 |
-| 补丁与 feature | 根 README 的补丁表覆盖根 `[patch.crates-io]`；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
-| 指标与错误码 | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
-| 告警与工具 | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
-| Rust 示例 | `docs/` 下的直接子 Markdown（`GUIDE.md`、`FLY-GUIDE.md`、`UPGRADING.md` 除外）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`GUIDE.md` 与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
+| 约定 | 规则模块 | 判定 |
+|---|---|---|
+| 链接与布局 | `links.rs`、`slug.rs`、`layout.rs` | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
+| 代码路径 | `code_paths.rs` | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查 |
+| 补丁与 feature | `patches.rs`、`patch_markers.rs`、`features.rs` | 根 README 的补丁表覆盖根 `[patch.crates-io]`（根 manifest 没有补丁表时不检查）；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
+| 补丁退场 | `patch_retirement.rs` | 根 `Cargo.toml` 删掉最后一个 crates.io 补丁项后，仍含该模块 `PATCH_TERMS` 所列写法的行失败；生产代码不再引用编译期标记后，仍出现标记名的行失败；本行不含这些写法，退场后照样成立；`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 是历史记录，不扫描。删除流程见 [`third_party/README.md`](third_party/README.md) |
+| 指标与错误码 | `metrics.rs`、`codes.rs`、`sources.rs` | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
+| 告警与工具 | `alerts.rs`、`tools.rs` | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
+| Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`GUIDE.md`、`FLY-GUIDE.md`、`UPGRADING.md` 除外）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`GUIDE.md` 与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
 | 发布顺序 | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败 |
 | 副本许可证 | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
@@ -230,7 +231,7 @@ cargo xtask fuzz cmin --target T
 3. 按需加 `fuzz/dict/<target>.dict`（存在即传 `-dict=`）与 `[package.metadata.kxed-fuzz.max-len]` 下的 `<target> = <正整数>`（默认 4096）。
 4. 改完 `fuzz/Cargo.toml` 后运行 `cargo xtask fuzz lock`，并在所有根锁变动之后再派生最后一次。
 
-被测入口由各 crate 的 `fuzz` feature 打开的 `#[doc(hidden)] pub mod fuzz_entry` 提供，签名为 `fn(&[u8]) -> bool`。postcard 接受冗长 varint，同一个值有多种字节编码，postcard 解码 target 用「重编码后再解码得到同值」判定，不用「重编码与原输入逐字节相等」。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`。依赖拉进 sqlx-core 或 chitchat 时 `fuzz/Cargo.toml` 要镜像根 manifest 对应的 `[patch.crates-io]` 项，路径改成 `../third_party/<crate>`。
+被测入口由各 crate 的 `fuzz` feature 打开的 `#[doc(hidden)] pub mod fuzz_entry` 提供，签名为 `fn(&[u8]) -> bool`。postcard 接受冗长 varint，同一个值有多种字节编码，postcard 解码 target 用「重编码后再解码得到同值」判定，不用「重编码与原输入逐字节相等」。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`。依赖拉进 sqlx-core 时 `fuzz/Cargo.toml` 要镜像根 manifest 的 `[patch.crates-io]` 项，路径改成 `../third_party/sqlx-core`；`kxed-chitchat` 与 `kxed-fred` 是根 `[workspace.dependencies]` 里改名的 path 依赖，fuzz 经被测 crate 的依赖自动解析到副本，不需要补丁项。
 
 改动解码入口或 fuzz target 时，用 `cargo xtask fuzz run --target <name>` 在本机跑改动涉及的 target（默认 60 秒）；全部 target 的每轮运行由 `verify-all` 的 `fuzz` 阶段完成，每个 target `--fuzz-seconds` 秒（默认 60）。发布前另跑两项，结果按 revision 写进 `docs/verification/` 并登记索引：
 

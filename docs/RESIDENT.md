@@ -42,7 +42,7 @@ impl Handles<Score> for Room {
 
 `ResidentRef::call(Score(3)).await` 直接得到 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。`call` 与 `call_until` 返回 `ResidentCallFuture`，`notify` 返回 `ResidentNotifyFuture`，两者都是普通 `Future`，`.await` 之后才发出调用，可以直接交给 `tokio::time::timeout`、`join!` 或 `tokio::spawn`（future 借用 `ResidentRef`，spawn 前先 clone 进 `async move`）。消息与 reply 需 `Serialize + DeserializeOwned`。
 
-能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesRegistered<M>` 都只由 `#[handles]` 实现，不要手写。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`；旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
+能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesRegistered<M>` 都只由 `#[handles]` 实现，不要手写。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`。这条报错末尾 rustc 自带的 `help: remove the .await` 不能照做：去掉 `.await` 能编译，但调用 future 没有被 await，调用不会发出，写成 `let _ =` 时连 `must_use` 警告也没有；正确的改法是补 `#[kxed::handles]`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|
@@ -164,7 +164,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 接收侧在业务解码、冷激活和投递前独立检查本机声明的 `MAX_ENCODED_CALL_BYTES`，`call` 与 `notify` 使用同一上限。超过声明的 call 返回 `TooLarge`；notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。发送侧已编码成功不替代接收侧检查。
 
-框架只对 Task 提交做 `#[on]` handler 的 origin 闸门（见 [`SPEC.md`](SPEC.md) 第 7 节），不拦截 `ResidentRef` 调用：`emit` 在每个进程各触发一次本地 fanout，`#[on]` handler 里的 `call`/`call_until`/`notify` 会随之放大 N 次，需要单点执行的副作用必须由发出 Event 的业务路径直接调用而不是从 handler 里调用；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，供运维观察这类放大，不改变调用结果。
+框架只对 Task 提交做每进程订阅 `#[on(E)]` 的 origin 闸门（见 [`SPEC.md`](SPEC.md) 第 7 节），不拦截 `ResidentRef` 调用：`emit` 在每个进程各触发一次本地 fanout，每进程订阅里的 `call`/`call_until`/`notify` 会随之放大 N 次，需要单点执行的副作用必须写在 `once`、`durable` 订阅里或由发出 Event 的业务路径直接调用；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，供运维观察这类放大，不改变调用结果。
 
 | 错误 | 含义 | 重试 | 转成 `AppErr` |
 |---|---|---|---|
@@ -425,7 +425,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满，或本机冷激活时实例数、id 字节预算、握手占位已满；接收侧丢弃不回传给发送方，发送方的 `Ok` 只表示传输层已收下 |
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
 | `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
-| `kxed_resident_call_from_event_total` | counter | 在 `ExecutionOrigin::EventHandler` 下发起的 `call`/`call_until`/`notify` 次数，见第 4 节 |
+| `kxed_resident_call_from_event_total` | counter | 在每进程 Event 订阅（`ExecutionOrigin::EventHandler`）里发起的 `call`/`call_until`/`notify` 次数，也包括每进程订阅里 `emit` 触发的 `once` 订阅；其余 `once` 与全部 `durable` 订阅不计，见第 4 节 |
 | `kxed_resident_call_abandoned_total` | counter | Call 出队时调用方已放弃等待（本地调用方截止时间已过，或远端 owner 的入站等待已到期），因此没有交给 handler 的次数，记在 owner 进程；见第 4 节 |
 | `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数，tick 结束后计数 |
 | `kxed_resident_tick_inflight` | gauge | 本机正在执行的 tick 数；tick 持续不归零而 `kxed_resident_tick_total` 不再增长，说明有 tick 卡住并挡住了对应实体的调用，见第 3.1 节 |

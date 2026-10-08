@@ -15,3 +15,4 @@ mod panic_boundary;
 mod service_drop;
 mod tick_control;
 mod wire;
+mod wire_golden;

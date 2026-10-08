@@ -21,22 +21,17 @@ fn start_failure(error: &PluginError) -> &PluginError {
 }
 
 #[tokio::test]
-async fn a_refused_connection_reports_the_driver_cause_without_a_rollback_error() {
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let mut manager = manager(&format!("redis://alice:super-secret@127.0.0.1:{port}"), &[]);
+async fn an_unreachable_server_reports_the_driver_cause_without_a_rollback_error() {
+    // 端口 0 不能被监听，连接必然失败（Linux 为 refused，macOS 为 AddrNotAvailable）；释放过的临时端口可能被本机其他进程重新占用。
+    let mut manager = manager("redis://alice:super-secret@127.0.0.1:0", &[]);
     let error = manager.boot().await.unwrap_err();
     let source = start_failure(&error);
     assert!(matches!(source, PluginError::Message(_)), "{error}");
     let message = source.to_string();
     assert!(
-        message.starts_with("redis connection failed: "),
+        message.starts_with("redis connection failed: IO Error: "),
         "{message}"
     );
-    assert!(message.contains("refused"), "{message}");
     assert!(!message.contains("super-secret"), "{message}");
 }
 

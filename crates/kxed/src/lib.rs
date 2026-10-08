@@ -97,8 +97,8 @@ pub use kxed_core::access;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{
-    config_schema_error, config_section, Authenticated, CallFailure, CallRetry, ConfigError,
-    ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, ConnectionSink,
+    app_err_of, config_schema_error, config_section, Authenticated, CallFailure, CallRetry,
+    ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, ConnectionSink,
     EnvironmentSource, ExposeSecret, FailureClass, Guard, GuardName, GuardNameError,
     HttpDrainSignal, Identity, IdentityError, IdentitySet, IdentitySetError, PushError,
     RequestContext, Retried, Secret, SecretString, WsRoutes,
@@ -178,27 +178,15 @@ pub use task::*;
 /// # Errors
 /// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
 /// ```no_run
-/// use kxed::axum::http::StatusCode;
 /// use kxed::prelude::*;
 ///
 /// #[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 /// enum ReviewError {
-///     #[call_failure(code = "text_blocked")]
+///     #[call_failure(code = "text_blocked", status = 422, message = "text contains {0}")]
 ///     Blocked(String),
 ///     #[call_failure(transparent, from)]
 ///     Dispatch(DispatchError),
 /// }
-///
-/// impl std::fmt::Display for ReviewError {
-///     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-///         match self {
-///             Self::Blocked(word) => write!(f, "text contains {word}"),
-///             Self::Dispatch(error) => write!(f, "{error}"),
-///         }
-///     }
-/// }
-///
-/// impl std::error::Error for ReviewError {}
 ///
 /// #[dispatch]
 /// async fn review(_ctx: &AppCtx, text: String) -> Result<usize, ReviewError> {
@@ -209,10 +197,7 @@ pub use task::*;
 /// }
 ///
 /// async fn check(ctx: &AppCtx, text: String) -> Result<usize, AppErr> {
-///     review(ctx, text).await.map_err(|error| match error {
-///         ReviewError::Blocked(word) => AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, format!("text contains {word}")).with_code("text_blocked"),
-///         ReviewError::Dispatch(error) => AppErr::from(error),
-///     })
+///     Ok(review(ctx, text).await?)
 /// }
 /// # fn main() {}
 /// ```

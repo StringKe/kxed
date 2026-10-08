@@ -240,7 +240,7 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`RecordError` 的文案原样显示给最终用户，表格不记录日志；数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志。组件库自己产生的错误可以用 `with_builtin_message(BuiltinMessage::new(builtin, key))` 带上内置目录 key，表格在 render 时按 page locale 显示 `localized_message(ctx)`，`message()` 仍是给日志用的原文；Fly 把内置的 `ResourceError` 转成 `RecordError` 时用这条路径。数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组、展开行数据和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。`RecordError::denied` 是永久错误的一种，表格只渲染 `data-state="denied"` 的无权限行（`denied_heading` 加错误文案），不再显示空态或错误行。
 
 表体按状态区分四种行，都带 `data-state`：尚未取回任何一页时渲染 `skeleton_rows` 行骨架（`loading`，第一行带 `loading_label` 读屏提示），取数成功但没有记录时渲染空态（`empty`），可重试错误渲染错误行（`error`），无权限渲染 `denied`。已有数据时重新取数不清空表体，只在滚动区上叠一层半透明遮罩，旧数据保持可读：浏览器在请求往返期间给触发控件（翻页、排序、导航时是页面根）写 `data-kxed-busy="true"`，服务端在 `Loading` 状态下带着上一页渲染时给外层写 `aria-busy="true"`，两者都触发遮罩。
 

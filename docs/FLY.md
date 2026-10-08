@@ -47,6 +47,8 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。`Panel::locales(["zh-CN", "en"])` 声明 Panel 提供的语言，第一项是默认语言，不设时只有 `en`；`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 按这些语言组装 SDUI、Fly 内置文案与应用文案，某种语言既没有内置目录也没有应用 FTL 时返回 `I18nError::MissingCatalog`。产出的目录交给 `LivecellPlugin::catalog`，`livecell.i18n.supported` 与 `default_locale` 写同一组语言。只用 Fly 内置文案的应用也可以从 `kxed_livecell_fly::i18n::catalog()` 起步。
 
+Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示。转成 `RecordError` 时 key 随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
+
 ## 账户与会话
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)。
@@ -175,7 +177,7 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 拒权只由列表级 `access` 判定。
 
-页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路，`Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。文案取自 `ResourceError::message`，不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
+页面状态由 SDUI 反馈组件呈现，四种状态互不冒充。页面进入终局失败后，主体换成 `StatusView`：`Denied` 是 `ViewState::Forbidden` 的 403 `ResultView`，`NotFound`（详情或编辑页的记录不存在）是 `ViewState::NotFound` 的 404 `ResultView`，只给回到列表的出路、不给重试，`Invalid` 是标题为 `Invalid request` 的错误 `ResultView`，同样只给回到列表的出路，`Conflict` 与首次进入时的 `Failed` 是带 `Try again` 的错误 `ResultView`，重试链接重新进入当前地址；详情、新建与编辑页另给出回到列表的 `Back to <plural_label>`。副标题取自 `ResourceError::localized_message`（Fly 内置失败按 page locale 解析，应用文案原样显示，见上文「界面语言」），不能带 SQL 或内部细节。列表首次使用时（取数成功、没有记录、没有搜索与用户筛选、位于第一页）渲染 `EmptyState`，有新建权限时带新建入口。搜索或筛选后为空、取数失败与 service 拒绝仍在表格内呈现，工具条与筛选保持可用，筛选为空时空行给出 `Clear filters`。Panel 在事件中失去权限后，内容区换成 403 `ResultView`。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 
@@ -205,6 +207,8 @@ fn actions() -> Vec<ResourceAction> {
 `run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内，带字段的 `Invalid` 显示在弹窗里对应字段下方。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
+
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `get()` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前返回 `None`，service 应回 `ResourceError::failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 

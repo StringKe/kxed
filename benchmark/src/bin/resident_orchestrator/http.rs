@@ -203,11 +203,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_refused_connection_is_unreachable() {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .await
-            .unwrap()
-            .local_addr()
-            .unwrap();
+        // 端口 0 不能被监听，连接必然失败；释放过的临时端口可能被本机其他进程重新占用。
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
         assert_eq!(increment(addr, "room").await, Outcome::Unreachable);
     }
 }

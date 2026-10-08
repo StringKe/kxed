@@ -6,6 +6,23 @@
 
 搜索式在应用仓库根目录运行，`-g '*.rs'` 只查 Rust 源码，`-g '*.toml'` 查 Cargo 与配置文件，部署清单按需加 `-g '*.yaml' -g '*.env'`。
 
+下表按主题列出全部小节，`docs-check` 要求每个小节都在表里：
+
+| 主题 | 小节 |
+|---|---|
+| 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
+| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 宏与 Plugin API | [macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-retry](#task-retry)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
+| Event | [events](#events)、[emit-durable-in](#emit-durable-in) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
+| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class) |
+| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[livecell-upload-token](#livecell-upload-token) |
+
 ## dependency-patches
 
 引入提交：`a866bd46`（2026-10-03）、`4d5d30a2`（2026-10-06）、`19f3aa6c`（2026-10-06）
@@ -768,7 +785,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 ## events
 
-引入提交：`71c66df6`（2026-10-06）
+引入提交：`71c66df6`（2026-10-06）、Unreleased
 
 `#[on(E, durable)]` 订阅者只经 `emit_durable` 或 `emit_durable_in` 执行，普通 `emit` 不执行它们；只有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
 
@@ -798,6 +815,28 @@ async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
     Ok(())
 }
 ```
+
+`#[on(E, durable)]` 返回 `Result<(), E2>` 时要求 `E2: CallFailure`：`String`、`anyhow::Error`、`Box<dyn Error>` 编译失败，报错位置在返回类型上，改成 `AppErr` 或 `#[derive(CallFailure)]` 的错误枚举。
+
+`AppErr` 没有记录分类时，4xx 是 `Settled`，不再重试、直接进 `kxed.event.durable` 死信；5xx 按退避重试，`AppErr::internal(..)`、io 错误与 `String` 转来的 500 也重试。确定不可恢复的失败如果以 `AppErr::internal` 返回，会重试满 10 次才进死信，改成 4xx 或 `#[derive(CallFailure)]` 的 `Settled` 变体。
+
+```bash
+rg -n 'AppErr::internal' -g '*.rs'
+```
+
+改前：
+
+```rust
+return Err(AppErr::internal("order was deleted"));
+```
+
+改后：
+
+```rust
+return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "order was deleted"));
+```
+
+`once` 与 `durable` 订阅里的 `ctx.submit`、`schedule_cron` 不再返回 `ForbiddenOrigin`，只有每进程订阅 `#[on(E)]` 与由它里面的 `emit` 触发的 `once` 订阅仍返回它。原先为了绕开限制在发出 Event 一侧提交的 Task，可以改成在 durable 订阅里派生（outbox 写法）。`kxed_resident_call_from_event_total` 只统计这两种订阅里发起的 Resident 调用。
 
 ## emit-durable-in
 
@@ -993,9 +1032,9 @@ match ctx.broadcast("room", event) {
 
 ## fabric-wire
 
-引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）
+引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、Unreleased
 
-Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。`HELLO_VERSION` 为 9，旧版本进程在 preamble 阶段被拒；TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。`HELLO_VERSION` 为 10，旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -1090,7 +1129,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、Unreleased
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1103,6 +1142,7 @@ backend_timeout = "500ms"
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
 | `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
 | 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
+| `static_files.mounts[*].dir` 不是可读目录、挂载前缀与 App 直接登记的路由冲突，或公开连接进程的 `server.tls.cert_path`、`key_path` 不可读、不是 PEM、不配对 | 改正目录、前缀或证书；证书只在运行时挂载的 image 不在构建期预检，改在启动前带上证书预检，见 [打包自有应用](../deploy/README.md#打包自有应用) |
 
 `start` 的 section 认领随之改为同一规则：只认领框架加载期读取的、应用在 `run()` 之前读过的，以及没有 owner 或 owner 已注册的已登记 section，并在任何 plugin 启动之前检查未认领。配了 `security`、`session` 等 section 却没注册 `SecurityPlugin`、`SessionPlugin` 时，即使别的 plugin 启动时顺带读过这段配置，`config.strict` 下启动也失败；用 `kxed::config_section!` 登记的应用 section 即使 `main` 没读也会在启动时校验并认领。第三方 plugin 的 section 要用 `config_section!(T, plugins = [MyPlugin])` 登记，只在 start 里读取已不算认领；有进程内实现的第三方 plugin 实现 `Plugin::process_local_surfaces`，start 里用 `ProcessTopology::check_process_local` 判定。
 
@@ -1281,13 +1321,15 @@ let entry = TextEntry::make("bio").html();
 
 ## security-auth
 
-引入提交：`8ddebcdf`（2026-10-03）、`97c6c44c`（2026-10-03）、`117eccc9`（2026-10-03）、`b6e1addf`（2026-10-05）
+引入提交：`8ddebcdf`（2026-10-03）、`97c6c44c`（2026-10-03）、`117eccc9`（2026-10-03）、`b6e1addf`（2026-10-05）、`ba755d21`（2026-10-08）、Unreleased
 
 | 改动 | 迁移 |
 |---|---|
 | `security.request_timeout_ms` 与 `SecurityReject::Timeout` 删除，handler 期限由 `server.http.handler_timeout`（默认 30s，到期 504）约束 | 把配置值换算到 `server.http.handler_timeout` |
 | CSRF 与 WebSocket Origin 校验默认开启；`Origin` 与 `Sec-Fetch-Site` 都缺失且带 `Cookie` 的写请求返回 403 | 带 cookie 发写请求的脚本补发同源 `Origin`；部署入口保留原始 `Host` |
 | 注册 SecurityPlugin 后 extractor 的请求体上限跟随 `security.body_limit_bytes` | 按需调大 |
+| `security.body_limit_bytes` 默认值由 1MiB 放宽为 2MiB，与 `server.http.max_body_bytes` 和 Livecell 默认上传上限相同；仓库的 NGINX 模板 `client_max_body_size` 同步为 `2m` | 要保持原上限时在 `security` 段写 `body_limit_bytes = 1048576`，入口代理同步改回 `1m`；同时装 LivecellPlugin 时这个值不能小于 `max_upload_bytes` |
+| `security.rate_limit.routes` 的分档改按解码后的路径匹配（与 auth、authz 同用 `canonical_path`），`/api/%61dmin` 与 `/api/admin` 扣同一档；`path_prefix` 含 `%XX` 百分号转义时启动失败 | 前缀改写成解码后的文本，例如 `/log%69n` 改为 `/login` |
 | `SecurityPlugin` 用 `SecurityPlugin::new()` 构造，start 读取 framework state `ProcessTopology` | 直接用 `PluginManager` 的宿主提供 `ProcessTopology::single_process()` |
 | 公开连接的 HTTP 或 WebSocket 绑定非回环地址时，没有 SecurityPlugin（且未设 `server.http.allow_without_security`）或没有 `server.management.bind` 都启动失败 | 注册 SecurityPlugin 并配置 management 端口 |
 | `auth.default_policy` 默认 `required` | 公开入口写进 `auth.anonymous_paths`，Fly 应用写账户前缀 `/account` |
@@ -1295,7 +1337,7 @@ let entry = TextEntry::make("bio").html();
 | `auth.stateful.token_lifetime` 默认 `7d`；HMAC key 至少 32、48、64 字节；受限 token 只拿 grants 与 abilities 的交集 | 需要更长有效期时显式调大 |
 
 ```bash
-rg -n 'request_timeout_ms|with_validator|SecurityPlugin\b|default_policy' -g '*.rs' -g '*.toml'
+rg -n 'request_timeout_ms|with_validator|SecurityPlugin\b|default_policy|body_limit_bytes|path_prefix' -g '*.rs' -g '*.toml'
 ```
 
 改前：
