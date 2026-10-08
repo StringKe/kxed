@@ -35,7 +35,10 @@ async fn jump(server: &FakeClockDatabase, store: &SqlTaskStore, offset_seconds: 
     let before = store.clock().await.unwrap();
     let moved = server.jump_to(offset_seconds) * 1_000 / 2;
     until_async(async || {
-        let now = store.clock().await.unwrap();
+        let now = store
+            .clock()
+            .await
+            .expect("the server keeps serving across the clock jump");
         if moved > 0 {
             now - before >= moved
         } else {

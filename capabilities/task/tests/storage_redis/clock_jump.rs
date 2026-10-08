@@ -64,8 +64,9 @@ impl FakeClockServer {
         server
     }
 
+    /// 先写临时文件再 rename：libfaketime 每次取时间都重读偏移文件，读到截断后的空文件会让服务器进程 exit。
     fn jump_to(&self, offset: Duration) {
-        let line = format!("echo +{} > /var/lib/faketime/offset", offset.as_secs());
+        let line = format!("echo +{} > /var/lib/faketime/offset.next && mv /var/lib/faketime/offset.next /var/lib/faketime/offset", offset.as_secs());
         docker(&["exec", &self.name, "sh", "-c", &line]);
     }
 }

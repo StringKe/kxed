@@ -95,8 +95,9 @@ impl FakeClockDatabase {
     }
 
     /// 偏移是相对真实墙钟的绝对值，返回相对上一次偏移的跳变秒数；只接受带符号的纯秒数，写成 `+400s` 时 libfaketime 报 invalid time offset。
+    /// 先写临时文件再 rename：libfaketime 每次取时间都重读偏移文件，读到截断后的空文件会让 mysqld 整个 exit。
     pub fn jump_to(&self, offset_seconds: i64) -> i64 {
-        let line = format!("echo {offset_seconds:+} > /var/lib/faketime/offset");
+        let line = format!("echo {offset_seconds:+} > /var/lib/faketime/offset.next && mv /var/lib/faketime/offset.next /var/lib/faketime/offset");
         docker(&["exec", &self.name, "sh", "-c", &line]);
         offset_seconds - self.offset.swap(offset_seconds, Ordering::AcqRel)
     }

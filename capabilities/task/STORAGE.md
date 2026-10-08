@@ -476,7 +476,7 @@ SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里�
 
 租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，SQL 语句不把进程本机时间用于租约有效性判断。持有者只按本机单调时钟记本地期限，因此租约协议依赖存储时钟单调、不跳变。存储时钟（数据库服务器，或 Redis/Valkey 主节点的 `TIME`）向前跳过剩余租期时，全部在跑的租约同时过期，其他进程以新 generation 接管并按接管计一次 attempt；原 owner 的 handler 继续运行到下一次续租返回 Lost，重叠至多约三分之一个租期，它的终态提交被 fence 拒绝，重复执行仍在至少一次语义之内，但每次跳变消耗一次接管额度，多次跳变可使任务结算为 `Lost`。时钟向后跳会让崩溃 owner 的租约晚同样时长才被回收。存储主机与主从切换目标须由 NTP 以 slew 方式同步，不做 step 校时；跳变由 `kxed_task_storage_clock_jump_total{direction}` 与 `kxed_task_storage_clock_offset_seconds` 暴露，采样方式见 [TaskService 接入](#taskservice-接入)一节的存储时钟说明。数据库时钟写成无关联标量子查询，每条语句只求值一次。PostgreSQL 的时钟来自 VOLATILE 函数 `clock_timestamp()`，只有写成这种子查询才能界定索引范围。
 
-存储时钟跳变的行为由 `server_clock` 用例在真实服务器上证明：用例起一个带 libfaketime 的专用 PostgreSQL 或 MySQL 容器，运行中改写偏移文件让服务器墙钟跳变，单调时钟不受影响。
+存储时钟跳变的行为由 `server_clock` 用例在真实服务器上证明：用例起一个带 libfaketime 的专用 PostgreSQL 或 MySQL 容器，运行中改写偏移文件让服务器墙钟跳变，单调时钟不受影响。偏移文件经临时文件加 rename 原子替换：libfaketime 每次取时间都重读该文件，读到截断后的空文件会让数据库进程直接退出。
 
 | 用例 | 跳变 | 断言 |
 | --- | --- | --- |
