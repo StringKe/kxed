@@ -65,6 +65,13 @@ async fn accept_loop(
     // 未经 with_state 的 handler 在每个请求里重新转换成 Route，并重放全部 layer 闭包。
     let router = router.with_state(());
     let probe_router = probe_only(router.clone(), limit.busy_counter());
+    // 连接只等这一个收口 token：drain 的 goaway 是它的父 token；本循环只在停机时退出，
+    // 退出或被 abort 时 guard 取消它。
+    let closing = options
+        .goaway
+        .as_ref()
+        .map_or_else(CancellationToken::new, CancellationToken::child_token);
+    let _closing_on_exit = closing.clone().drop_guard();
     loop {
         let accepted = tokio::select! {
             biased;
@@ -86,8 +93,7 @@ async fn accept_loop(
                 };
                 let connection = Connection {
                     service: TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(router)),
-                    shutdown: shutdown.clone(),
-                    goaway: options.goaway.clone(),
+                    closing: closing.clone(),
                     scope: scope.clone(),
                     timeouts: (limit.header_read_timeout(), limit.write_idle_timeout()),
                 };

@@ -41,7 +41,17 @@ pub fn timed<R>(surface: &'static str, poll: impl FnOnce() -> R) -> R {
     result
 }
 
+/// 调用方自己读了 poll 前后的时刻并要复用结束时刻时用它，判定与 [`timed`] 相同。
+#[inline]
+pub fn observe(surface: &'static str, elapsed: Duration) {
+    let threshold = THRESHOLD_NANOS.load(Ordering::Relaxed);
+    if threshold != 0 && elapsed.as_nanos() > u128::from(threshold) {
+        record(surface, elapsed, Duration::from_nanos(threshold));
+    }
+}
+
 #[cold]
+#[inline(never)]
 fn record(surface: &'static str, elapsed: Duration, threshold: Duration) {
     metrics::counter!(SLOW_POLL_METRIC, "surface" => surface).increment(1);
     if let Some(suppressed) = WARNINGS.admit(surface, Instant::now()) {

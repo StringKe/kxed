@@ -10,6 +10,7 @@ use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use tokio::time::Instant;
 
 pub(super) enum AdmittedResponse<F> {
     Finished(Option<Response>),
@@ -53,64 +54,86 @@ where
             .as_ref()
             .expect("HTTP response polled after completion");
         if grpc.as_mut().is_some_and(|grpc| grpc.cancelled(context)) {
-            active.drop_in_handler_scope(future.take(), "request");
-            let guard = guard.take().expect("HTTP request guard is present");
-            return Poll::Ready(Ok(attach_request_guard(cancelled_response(), guard)));
+            return Poll::Ready(Ok(grpc_cancelled(future, guard)));
         }
         let running = future
             .as_mut()
             .expect("HTTP response polled after completion");
         deadline.begin_poll();
+        // 慢 poll 判定、耗时直方图与 handler 期限共用 poll 结束这一次时钟读取。
+        let began = (!kxed_core::slow_poll_threshold().is_zero()).then(Instant::now);
         // hyper 不捕获 handler panic：不收口会中止整条连接，客户端只看到断连。
         let polled = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            active.within_request(|| {
-                kxed_core::within_handler(|| {
-                    kxed_core::timed_poll("http", || running.as_mut().poll(context))
-                })
-            })
+            active.within_request(|| kxed_core::within_handler(|| running.as_mut().poll(context)))
         }));
+        let ended = Instant::now();
+        if let Some(began) = began {
+            kxed_core::observe_poll("http", ended.saturating_duration_since(began));
+        }
         let response = match polled {
             Ok(Poll::Pending) => {
-                if !deadline.expired(context) {
+                if !deadline.expired(context, ended) {
                     return Poll::Pending;
                 }
-                active.handler_timed_out();
-                active.drop_in_handler_scope(future.take(), "request");
-                let guard = guard.take().expect("HTTP request guard is present");
-                return Poll::Ready(Ok(attach_request_guard(deadline.timeout_response(), guard)));
+                return Poll::Ready(Ok(handler_timed_out(future, guard, deadline)));
             }
             Ok(Poll::Ready(Ok(response))) => Some(response),
             Ok(Poll::Ready(Err(never))) => match never {},
             Err(_) => None,
         };
         active.drop_in_handler_scope(future.take(), "request");
-        // 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时与超限统一改回 408、413 并关闭连接，残留请求体不再读取。
-        // handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
-        let fault = body_fault.as_ref().and_then(|fault| fault.get());
-        let response = match (response, fault) {
-            (Some(response), Some(BodyFault::TooLarge))
-                if response.status() == StatusCode::PAYLOAD_TOO_LARGE =>
-            {
-                Some(response)
-            }
-            (Some(response), Some(fault)) => {
-                active.drop_in_handler_scope(response, "request");
-                Some(body_fault_response(fault))
-            }
+        let response = match (response, body_fault.as_ref().and_then(|fault| fault.get())) {
             (Some(response), None) => Some(match grpc.take() {
                 Some(grpc) => grpc.wrap(response),
                 None => response,
             }),
+            (Some(response), Some(fault)) => Some(body_faulted(active, response, fault)),
             (None, _) => None,
         };
         let guard = guard
             .take()
             .expect("HTTP request guard is present until completion");
         Poll::Ready(Ok(match response {
-            Some(response) => attach_request_guard(response, guard),
+            Some(response) => attach_request_guard_at(response, guard, ended.into_std()),
             None => handler_panicked(guard),
         }))
     }
+}
+
+#[cold]
+#[inline(never)]
+fn grpc_cancelled<F>(
+    future: &mut Option<Pin<Box<F>>>,
+    guard: &mut Option<HttpRequestGuard>,
+) -> Response {
+    let guard = guard.take().expect("HTTP request guard is present");
+    guard.drop_in_handler_scope(future.take(), "request");
+    attach_request_guard(cancelled_response(), guard)
+}
+
+#[cold]
+#[inline(never)]
+fn handler_timed_out<F>(
+    future: &mut Option<Pin<Box<F>>>,
+    guard: &mut Option<HttpRequestGuard>,
+    deadline: &HandlerDeadline,
+) -> Response {
+    let guard = guard.take().expect("HTTP request guard is present");
+    guard.handler_timed_out();
+    guard.drop_in_handler_scope(future.take(), "request");
+    attach_request_guard(deadline.timeout_response(), guard)
+}
+
+/// 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时与超限统一改回 408、413 并关闭连接，残留请求体不再读取。
+/// handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
+#[cold]
+#[inline(never)]
+fn body_faulted(guard: &HttpRequestGuard, response: Response, fault: BodyFault) -> Response {
+    if fault == BodyFault::TooLarge && response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        return response;
+    }
+    guard.drop_in_handler_scope(response, "request");
+    body_fault_response(fault)
 }
 
 /// 响应产生前被丢弃说明连接已断（客户端离开或停机取消），这类请求不进任何状态码类别，单独计数。
@@ -129,6 +152,8 @@ impl<F> Drop for AdmittedResponse<F> {
     }
 }
 
+#[cold]
+#[inline(never)]
 pub(super) fn handler_panicked(guard: HttpRequestGuard) -> Response {
     guard.handler_panicked("request");
     attach_request_guard(
@@ -137,6 +162,8 @@ pub(super) fn handler_panicked(guard: HttpRequestGuard) -> Response {
     )
 }
 
+#[cold]
+#[inline(never)]
 fn body_fault_response(fault: BodyFault) -> Response {
     let mut response = match fault {
         BodyFault::TimedOut => (
@@ -158,9 +185,22 @@ fn body_fault_response(fault: BodyFault) -> Response {
     response
 }
 
-pub(super) fn attach_request_guard(mut response: Response, guard: HttpRequestGuard) -> Response {
+/// 框架直接给出的响应（拒绝、超时、panic）在这里读结束时刻；handler 正常返回的路径沿用 poll 结束的时刻。
+pub(super) fn attach_request_guard(response: Response, guard: HttpRequestGuard) -> Response {
+    attach_request_guard_at(response, guard, std::time::Instant::now())
+}
+
+fn attach_request_guard_at(
+    mut response: Response,
+    guard: HttpRequestGuard,
+    ended: std::time::Instant,
+) -> Response {
     let code = response.extensions().get::<kxed_core::AppErrCode>();
-    guard.record_response(response.status(), code.map(kxed_core::AppErrCode::as_str));
+    guard.record_response(
+        response.status(),
+        code.map(kxed_core::AppErrCode::as_str),
+        ended,
+    );
     let request_id = axum::http::HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
     response

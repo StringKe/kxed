@@ -44,9 +44,11 @@ impl HttpRequestGuard {
         request_id: Arc<str>,
         span: tracing::Span,
         labels: HttpRequestLabels,
+        started: std::time::Instant,
     ) -> Self {
         runtime.connections_added(1);
-        let request = RequestContext::cancellable(request_id, runtime.plugin_state.clone());
+        let request =
+            RequestContext::cancellable_since(request_id, runtime.plugin_state.clone(), started);
         Self {
             #[cfg(feature = "otel")]
             otel_active: crate::telemetry::http_metrics::request_started(&labels.method),
@@ -54,7 +56,7 @@ impl HttpRequestGuard {
             request,
             span,
             labels,
-            started: std::time::Instant::now(),
+            started,
             _admission: admission,
         }
     }
@@ -63,26 +65,29 @@ impl HttpRequestGuard {
         self.request.clone()
     }
 
-    pub(crate) fn is_accepting(&self) -> bool {
-        self.runtime.is_accepting()
-    }
-
     pub(crate) fn request_id(&self) -> &str {
         self.request.request_id()
     }
 
+    #[cold]
+    #[inline(never)]
     pub(crate) fn handler_panicked(&self, handler: &'static str) {
         let _entered = self.span.enter();
         self.runtime
             .handler_panicked("http", handler, Some(self.request_id()));
     }
 
-    /// 响应头产生时调用一次：计入状态码类别与耗时直方图，5xx 每个路由按窗口抽样写 warn。
-    /// 日志只带 `AppErr` 的 code，不带 message：message 由业务填写，可能含用户数据。
-    pub(crate) fn record_response(&self, status: axum::http::StatusCode, code: Option<&str>) {
+    /// 响应头产生时调用一次，`ended` 是 handler 返回响应头的时刻：计入状态码类别与耗时直方图，
+    /// 5xx 每个路由按窗口抽样写 warn。日志只带 `AppErr` 的 code，不带 message：message 由业务填写，可能含用户数据。
+    pub(crate) fn record_response(
+        &self,
+        status: axum::http::StatusCode,
+        code: Option<&str>,
+        ended: std::time::Instant,
+    ) {
         self.runtime.record_http_response(status);
         let route = self.labels.route();
-        let elapsed = self.started.elapsed();
+        let elapsed = ended.saturating_duration_since(self.started);
         self.runtime
             .http_latency
             .record(&self.labels.method, route, status, elapsed);
@@ -97,14 +102,21 @@ impl HttpRequestGuard {
                 elapsed,
             );
         }
-        if !status.is_server_error() {
-            return;
+        if status.is_server_error() {
+            self.server_error(status, code, ended);
         }
-        if let Some(suppressed) = self
-            .runtime
-            .http_error_log
-            .admit(route, std::time::Instant::now())
-        {
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn server_error(
+        &self,
+        status: axum::http::StatusCode,
+        code: Option<&str>,
+        ended: std::time::Instant,
+    ) {
+        let route = self.labels.route();
+        if let Some(suppressed) = self.runtime.http_error_log.admit(route, ended) {
             let _entered = self.span.enter();
             tracing::warn!(
                 category = "http",
@@ -119,6 +131,8 @@ impl HttpRequestGuard {
         }
     }
 
+    #[cold]
+    #[inline(never)]
     pub(crate) fn handler_timed_out(&self) {
         self.runtime
             .http_handler_timeouts

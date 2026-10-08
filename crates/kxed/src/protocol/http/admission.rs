@@ -2,7 +2,7 @@ use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse};
 use super::deadline::{BodyFaultCell, DeadlineBody};
 use super::grpc_stream::{GrpcDrain, MessageLimit};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
-use super::trace::{http_span, inbound_request_id, trace_parent};
+use super::trace::{http_span, inbound_request_id};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
 use crate::{
     AppErr, AxumRouter, ConnectionProtocol, ConnectionReject, HttpListener, HttpRequestGuard,
@@ -22,7 +22,7 @@ use tower_service::Service;
 
 /// 准入、request context 与 panic 收口直接写成 tower service：`from_fn` 每个请求都要克隆并装箱
 /// 下游 service、再装箱两层 future，这里只为下游 future 装箱一次。
-/// `DefaultBodyLimit` 在最外层，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
+/// `DefaultBodyLimit` 由准入层写入，SecurityPlugin 与路由在内层覆盖它；准入层字节计数对全部路由生效，取较小值。
 pub(crate) fn track_http_requests(
     router: AxumRouter,
     runtime: Arc<Runtime>,
@@ -34,21 +34,16 @@ pub(crate) fn track_http_requests(
         .limits
         .http_max_body_bytes
         .max(runtime.limits.grpc.max_message_bytes);
-    router
-        .layer(DefaultBodyLimit::max(max_body))
-        .layer(HttpAdmissionLayer {
-            runtime,
-            grpc,
-            isolate_operations: matches!(listener, HttpListener::Business),
-        })
+    router.layer(HttpAdmissionLayer(Arc::new(Admission {
+        runtime,
+        grpc,
+        isolate_operations: matches!(listener, HttpListener::Business),
+        body_limit: DefaultBodyLimit::max(max_body),
+    })))
 }
 
 #[derive(Clone)]
-struct HttpAdmissionLayer {
-    runtime: Arc<Runtime>,
-    grpc: GrpcDrain,
-    isolate_operations: bool,
-}
+struct HttpAdmissionLayer(Arc<Admission>);
 
 impl<S> Layer<S> for HttpAdmissionLayer {
     type Service = HttpAdmission<S>;
@@ -56,21 +51,27 @@ impl<S> Layer<S> for HttpAdmissionLayer {
     fn layer(&self, inner: S) -> Self::Service {
         HttpAdmission {
             inner,
-            runtime: self.runtime.clone(),
-            grpc: self.grpc.clone(),
-            isolate_operations: self.isolate_operations,
+            admission: self.0.clone(),
         }
     }
 }
 
+/// axum 每个请求克隆一次 route service：共享部分放进一个 Arc，克隆只增一次引用计数；
+/// `GrpcDrain` 里的 `CancellationToken` 克隆与析构各要加一次锁。
 #[derive(Clone)]
 struct HttpAdmission<S> {
     inner: S,
+    admission: Arc<Admission>,
+}
+
+struct Admission {
     runtime: Arc<Runtime>,
     grpc: GrpcDrain,
     /// 只承载业务路由的端口在准入之前对 operations 路径回 404：慢读的 GET /metrics 不能耗尽与
     /// management 端口共享的 operations 信号量，让那边的 /readyz 直接 503。
     isolate_operations: bool,
+    /// 单独一层 `DefaultBodyLimit` 每个请求要多装箱一次 route future；空请求体用不到这个上限，只给带 body 的请求写入。
+    body_limit: DefaultBodyLimit,
 }
 
 impl<S> Service<Request> for HttpAdmission<S>
@@ -86,23 +87,27 @@ where
     }
 
     fn call(&mut self, mut request: Request) -> Self::Future {
+        let shared = &*self.admission;
+        let runtime = &shared.runtime;
         let path = request.uri().path();
         let operations = is_operations_path(path);
-        if operations && self.isolate_operations {
-            return AdmittedResponse::finished(StatusCode::NOT_FOUND.into_response());
+        if operations && shared.isolate_operations {
+            return AdmittedResponse::finished(operations_not_found());
         }
         let admission = if path == "/metrics" {
-            self.runtime.try_admit_metrics_scrape()
+            runtime.try_admit_metrics_scrape()
         } else if operations {
-            self.runtime.try_admit_http_operations()
+            runtime.try_admit_http_operations()
         } else {
-            self.runtime.try_admit_http_request()
+            runtime.try_admit_http_request()
         };
         let Ok(admission) = admission else {
             return AdmittedResponse::finished(http_request_admission_rejection());
         };
+        // 准入时刻只读一次时钟：request context、耗时直方图与 handler 期限共用这个起点。
+        let admitted = tokio::time::Instant::now();
         let request_id =
-            inbound_request_id(request.headers()).unwrap_or_else(|| self.runtime.next_request_id());
+            inbound_request_id(request.headers()).unwrap_or_else(|| runtime.next_request_id());
         let labels = HttpRequestLabels {
             method: request.method().clone(),
             route: request.extensions().get::<MatchedPath>().cloned(),
@@ -111,36 +116,30 @@ where
             &request_id,
             labels.method.as_str(),
             labels.route(),
-            trace_parent(request.headers()),
+            request.headers(),
         );
-        let guard =
-            HttpRequestGuard::new(self.runtime.clone(), admission, request_id, span, labels);
-        if !operations && !guard.is_accepting() {
-            let response = AppErr::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "application is not accepting traffic",
-            )
-            .into_response();
-            return AdmittedResponse::finished(attach_request_guard(response, guard));
+        let guard = HttpRequestGuard::new(
+            runtime.clone(),
+            admission,
+            request_id,
+            span,
+            labels,
+            admitted.into_std(),
+        );
+        if !operations {
+            if let Some(response) = shared.reject_admitted(&request) {
+                return AdmittedResponse::finished(attach_request_guard(response, guard));
+            }
         }
-        if !operations
-            && is_websocket_upgrade(request.headers())
-            && self
-                .runtime
-                .connection_slots_exhausted(ConnectionProtocol::WebSocket)
-        {
-            let response = websocket_admission_rejection(ConnectionReject::Busy);
-            return AdmittedResponse::finished(attach_request_guard(response, guard));
-        }
-        let bounds = request_bounds(&self.runtime, request.headers());
+        let bounds = request_bounds(runtime, request.headers());
         request.extensions_mut().insert(guard.request_context());
         let set_cookie = DeadlineSetCookie::default();
         request.extensions_mut().insert(set_cookie.clone());
-        let (body_fault, clock) = bound_request_body(&mut request, &bounds);
-        let deadline = HandlerDeadline::new(bounds.timeouts.handler, clock, set_cookie);
+        let (body_fault, clock) = bound_request_body(&mut request, &bounds, shared.body_limit);
+        let deadline = HandlerDeadline::new(bounds.timeouts.handler, admitted, clock, set_cookie);
         let grpc = bounds
             .message_limit
-            .map(|_| self.grpc.stream(body_fault.clone()));
+            .map(|_| shared.grpc.stream(body_fault.clone()));
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {
             guard.within_request(|| kxed_core::within_handler(|| inner.call(request)))
@@ -158,6 +157,25 @@ where
     }
 }
 
+impl Admission {
+    /// 停机与 WebSocket 连接槽耗尽时，已经计入准入的业务请求直接收口。连接槽先按余量判断，
+    /// 绝大多数请求不必为 upgrade 再查一次请求头。
+    fn reject_admitted(&self, request: &Request) -> Option<Response> {
+        if !self.runtime.is_accepting() {
+            return Some(not_accepting_traffic());
+        }
+        if self.runtime.connection_slots_may_be_exhausted()
+            && is_websocket_upgrade(request.headers())
+            && self
+                .runtime
+                .connection_slots_exhausted(ConnectionProtocol::WebSocket)
+        {
+            return Some(websocket_admission_rejection(ConnectionReject::Busy));
+        }
+        None
+    }
+}
+
 struct RequestBounds {
     max_body: usize,
     timeouts: HttpTimeouts,
@@ -169,10 +187,12 @@ struct RequestBounds {
 fn bound_request_body(
     request: &mut Request,
     bounds: &RequestBounds,
+    body_limit: DefaultBodyLimit,
 ) -> (Option<Arc<BodyFaultCell>>, Option<Arc<HandlerClock>>) {
     if request.body().is_end_stream() {
         return (None, None);
     }
+    body_limit.apply(request);
     let fault = Arc::new(BodyFaultCell::default());
     let clock = HandlerClock::new();
     let body = std::mem::take(request.body_mut());
@@ -218,12 +238,30 @@ fn request_bounds(runtime: &Runtime, headers: &axum::http::HeaderMap) -> Request
     }
 }
 
+#[cold]
+#[inline(never)]
 fn http_request_admission_rejection() -> Response {
     AppErr::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "application is not accepting HTTP requests",
     )
     .into_response()
+}
+
+#[cold]
+#[inline(never)]
+fn not_accepting_traffic() -> Response {
+    AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "application is not accepting traffic",
+    )
+    .into_response()
+}
+
+#[cold]
+#[inline(never)]
+fn operations_not_found() -> Response {
+    StatusCode::NOT_FOUND.into_response()
 }
 
 fn is_operations_path(path: &str) -> bool {

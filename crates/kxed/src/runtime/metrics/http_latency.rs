@@ -28,6 +28,18 @@ struct ClassHistogram {
     count: AtomicU64,
 }
 
+impl ClassHistogram {
+    fn observe(&self, elapsed: Duration) {
+        let seconds = elapsed.as_secs_f64();
+        if let Some(bucket) = BOUNDS.iter().position(|bound| seconds <= *bound) {
+            self.buckets[bucket].fetch_add(1, Ordering::Relaxed);
+        }
+        let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
+        self.sum_nanos.fetch_add(nanos, Ordering::Relaxed);
+        self.count.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 #[derive(Default)]
 struct RouteHistogram([ClassHistogram; 5]);
 
@@ -64,19 +76,24 @@ impl HttpLatency {
         elapsed: Duration,
     ) {
         let method = method_index(method);
-        let series = self.series_for(method, route);
-        let histogram = series.0[method].get_or_init(Box::default);
         let class = usize::from(status.as_u16() / 100).clamp(1, 5) - 1;
-        let class = &histogram.0[class];
-        let seconds = elapsed.as_secs_f64();
-        if let Some(bucket) = BOUNDS.iter().position(|bound| seconds <= *bound) {
-            class.buckets[bucket].fetch_add(1, Ordering::Relaxed);
+        // 已登记的 (method, route) 在读锁内直接计数，不克隆 Arc。
+        if let Some(histogram) = self
+            .series
+            .read()
+            .routes
+            .get(route)
+            .and_then(|found| found.0[method].get())
+        {
+            histogram.0[class].observe(elapsed);
+            return;
         }
-        let nanos = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
-        class.sum_nanos.fetch_add(nanos, Ordering::Relaxed);
-        class.count.fetch_add(1, Ordering::Relaxed);
+        let series = self.series_for(method, route);
+        series.0[method].get_or_init(Box::default).0[class].observe(elapsed);
     }
 
+    #[cold]
+    #[inline(never)]
     fn series_for(&self, method: usize, route: &str) -> Arc<RouteSeries> {
         let known = |series: &Series| {
             series
@@ -85,9 +102,6 @@ impl HttpLatency {
                 .filter(|found| found.0[method].get().is_some())
                 .cloned()
         };
-        if let Some(found) = known(&self.series.read()) {
-            return found;
-        }
         let mut series = self.series.write();
         if let Some(found) = known(&series) {
             return found;

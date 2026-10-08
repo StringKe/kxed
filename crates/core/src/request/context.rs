@@ -1,5 +1,6 @@
 use super::{Identity, IdentitySet, IdentitySetError};
 use crate::plugin::AppState;
+use parking_lot::Mutex;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -11,9 +12,15 @@ struct RequestContextInner {
     request_id: Arc<str>,
     started_at: Instant,
     deadline: Option<Instant>,
-    cancellation: Option<CancellationToken>,
+    cancellation: Option<Mutex<Cancellation>>,
     state: AppState,
     identities: OnceLock<IdentitySet>,
+}
+
+/// 多数请求没有人取 token：第一次 `cancellation()` 才分配，之前的 `cancel()` 只记下结果。
+struct Cancellation {
+    token: Option<CancellationToken>,
+    cancelled: bool,
 }
 
 impl RequestContext {
@@ -23,7 +30,27 @@ impl RequestContext {
 
     /// 创建由 custom host 在 request 结束时显式取消的 context。
     pub fn cancellable(request_id: impl Into<Arc<str>>, state: AppState) -> Self {
-        Self::with_options(request_id, state, None, Some(CancellationToken::new()))
+        Self::cancellable_since(request_id, state, Instant::now())
+    }
+
+    /// host 已在准入时读过时钟，起点直接沿用，不再单独读一次。
+    #[doc(hidden)]
+    pub fn cancellable_since(
+        request_id: impl Into<Arc<str>>,
+        state: AppState,
+        started_at: Instant,
+    ) -> Self {
+        Self(Arc::new(RequestContextInner {
+            request_id: request_id.into(),
+            started_at,
+            deadline: None,
+            cancellation: Some(Mutex::new(Cancellation {
+                token: None,
+                cancelled: false,
+            })),
+            state,
+            identities: OnceLock::new(),
+        }))
     }
 
     /// 创建带绝对 deadline 的 context。
@@ -60,7 +87,12 @@ impl RequestContext {
             request_id: request_id.into(),
             started_at: Instant::now(),
             deadline,
-            cancellation,
+            cancellation: cancellation.map(|token| {
+                Mutex::new(Cancellation {
+                    token: Some(token),
+                    cancelled: false,
+                })
+            }),
             state,
             identities: OnceLock::new(),
         }))
@@ -79,7 +111,16 @@ impl RequestContext {
     }
 
     pub fn cancellation(&self) -> Option<CancellationToken> {
-        self.0.cancellation.clone()
+        let mut cancellation = self.0.cancellation.as_ref()?.lock();
+        let cancelled = cancellation.cancelled;
+        let token = cancellation.token.get_or_insert_with(|| {
+            let token = CancellationToken::new();
+            if cancelled {
+                token.cancel();
+            }
+            token
+        });
+        Some(token.clone())
     }
 
     pub fn app_state(&self) -> AppState {
@@ -139,8 +180,13 @@ impl RequestContext {
 
     /// 通知 request-scoped work 停止；重复调用保持幂等。
     pub fn cancel(&self) {
-        if let Some(cancellation) = &self.0.cancellation {
-            cancellation.cancel();
+        let Some(cancellation) = &self.0.cancellation else {
+            return;
+        };
+        let mut cancellation = cancellation.lock();
+        cancellation.cancelled = true;
+        if let Some(token) = &cancellation.token {
+            token.cancel();
         }
     }
 }
@@ -201,6 +247,24 @@ mod tests {
             RequestContext::with_deadline("deadline", AppState::default(), deadline);
         assert_eq!(deadline_only.deadline(), Some(deadline));
         assert!(deadline_only.cancellation().is_none());
+    }
+
+    #[test]
+    fn a_cancellable_context_hands_out_one_token_that_follows_cancel_in_either_order() {
+        let early = RequestContext::cancellable("early", AppState::default());
+        early.cancel();
+        assert!(early.cancellation().unwrap().is_cancelled());
+
+        let late = RequestContext::cancellable("late", AppState::default());
+        let token = late.cancellation().unwrap();
+        assert!(!token.is_cancelled());
+        late.cancel();
+        assert!(token.is_cancelled());
+        assert!(late.cancellation().unwrap().is_cancelled());
+
+        assert!(RequestContext::new("plain", AppState::default())
+            .cancellation()
+            .is_none());
     }
 
     #[test]

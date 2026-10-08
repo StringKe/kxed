@@ -85,12 +85,13 @@ pub(crate) struct HandlerDeadline {
 impl HandlerDeadline {
     pub(crate) fn new(
         budget: Duration,
+        started: Instant,
         clock: Option<Arc<HandlerClock>>,
         set_cookie: DeadlineSetCookie,
     ) -> Self {
         Self {
             budget,
-            started: Instant::now(),
+            started,
             clock,
             sleep: None,
             set_cookie,
@@ -103,14 +104,14 @@ impl HandlerDeadline {
         }
     }
 
-    /// handler 本轮返回 Pending 之后调用；到期返回 true，否则登记唤醒。
-    pub(crate) fn expired(&mut self, context: &mut Context<'_>) -> bool {
+    /// handler 本轮返回 Pending 之后调用，`now` 是这次 poll 结束的时刻；到期返回 true，否则登记唤醒。
+    pub(crate) fn expired(&mut self, context: &mut Context<'_>, now: Instant) -> bool {
         let paused = self.clock.as_ref().map_or(Duration::ZERO, |clock| {
             clock.end_poll();
             clock.paused()
         });
         let deadline = self.started + self.budget + paused;
-        if Instant::now() >= deadline {
+        if now >= deadline {
             return true;
         }
         let sleep = self
@@ -123,6 +124,8 @@ impl HandlerDeadline {
     }
 
     /// 504 表示 handler 可能已经执行；连接随之关闭，残留请求体不再读取。
+    #[cold]
+    #[inline(never)]
     pub(crate) fn timeout_response(&self) -> Response {
         let mut response = AppErr::new(
             StatusCode::GATEWAY_TIMEOUT,

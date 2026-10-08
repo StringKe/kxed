@@ -214,6 +214,11 @@ impl Runtime {
         })
     }
 
+    /// 只读余量、不回收也不计数，供热路径先排除余量充足的绝大多数情况。
+    pub(crate) fn connection_slots_may_be_exhausted(&self) -> bool {
+        self.connection_slots.available_permits() == 0
+    }
+
     /// 只看余量不占槽：upgrade 在进用户 pipeline 前据此提前拒绝，占槽仍由 `try_admit_connection` 完成。
     pub(crate) fn connection_slots_exhausted(&self, protocol: ConnectionProtocol) -> bool {
         let exhausted = self.connection_slots.available_permits() == 0

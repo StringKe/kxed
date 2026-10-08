@@ -56,12 +56,13 @@ pub(crate) fn trace_parent(headers: &HeaderMap) -> Option<TraceParent> {
 }
 
 /// 每个 HTTP 请求一个 span，handler 的 poll、响应体与析构都在其中，日志自动带上 `request_id`。
+/// span 被过滤掉时 `traceparent` 无处可记，不再解析。
 #[cfg(not(feature = "otel"))]
 pub(crate) fn http_span(
     request_id: &str,
     method: &str,
     route: &str,
-    trace: Option<TraceParent>,
+    headers: &HeaderMap,
 ) -> tracing::Span {
     let span = tracing::info_span!(
         "http_request",
@@ -71,7 +72,9 @@ pub(crate) fn http_span(
         trace_id = tracing::field::Empty,
         parent_id = tracing::field::Empty,
     );
-    record_trace_parent(&span, trace);
+    if !span.is_disabled() {
+        record_trace_parent(&span, trace_parent(headers));
+    }
     span
 }
 
@@ -82,8 +85,9 @@ pub(crate) fn http_span(
     request_id: &str,
     method: &str,
     route: &str,
-    trace: Option<TraceParent>,
+    headers: &HeaderMap,
 ) -> tracing::Span {
+    let trace = trace_parent(headers);
     let span = tracing::info_span!(
         "http_request",
         request_id,
