@@ -84,7 +84,7 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
     for (id, expected) in [(normal, 42), (delayed, 43)] {
         let handle = service.lookup::<FacadeTask>(id).await.unwrap();
         assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), handle.result())
+            tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.result())
                 .await
                 .unwrap()
                 .unwrap()
@@ -94,7 +94,7 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
     }
     let graph = service.lookup::<FacadeReduce>(graph).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), graph.result())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, graph.result())
             .await
             .unwrap()
             .unwrap()
@@ -105,7 +105,7 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         .lookup_schedule::<FacadeMap>(schedule)
         .await
         .unwrap();
-    let occurrence = tokio::time::timeout(Duration::from_secs(5), async {
+    let occurrence = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let page = schedule
                 .occurrences(CronOccurrenceCursor::Start, 1)
@@ -119,10 +119,13 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
     })
     .await
     .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), occurrence.handle().result())
-        .await
-        .unwrap()
-        .unwrap();
+    let outcome = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        occurrence.handle().result(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert!(
         matches!(outcome.as_ref(), TaskOutcome::Succeeded(report) if report.accepted == 1 && report.succeeded == 1)
     );

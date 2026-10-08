@@ -90,14 +90,46 @@ fn documents() -> Vec<(String, String)> {
 #[test]
 fn live_patches_and_markers_may_be_mentioned_anywhere() {
     assert_eq!(
-        patch_retirement::check(true, true, &documents()),
+        patch_retirement::check(true, true, &[], &documents()),
         Vec::<String>::new()
     );
 }
 
 #[test]
+fn a_removed_renamed_copy_is_reported_at_every_mention() {
+    let documents = vec![
+        (
+            "docs/RELEASING.md".to_owned(),
+            "| 0 | `kxed-fred`（在 `third_party/fred` 目录发布） |\n上游 fred 10.2 已修复。\n"
+                .to_owned(),
+        ),
+        (
+            "crates/fabric/README.md".to_owned(),
+            "`kxed-chitchat` 是 path 依赖。\n".to_owned(),
+        ),
+    ];
+    assert_eq!(
+        patch_retirement::check(true, true, &[], &documents),
+        Vec::<String>::new()
+    );
+    let found = patch_retirement::check(true, true, &["fred"], &documents);
+    let mentions: Vec<&str> = found
+        .iter()
+        .map(|failure| failure.split(" but ").next().unwrap())
+        .collect();
+    assert_eq!(
+        mentions,
+        [
+            "docs/RELEASING.md:1: mentions `kxed-fred`",
+            "docs/RELEASING.md:1: mentions `third_party/fred`"
+        ],
+        "{found:#?}"
+    );
+}
+
+#[test]
 fn a_retired_patch_table_or_marker_is_reported_at_every_mention() {
-    let table = patch_retirement::check(false, true, &documents());
+    let table = patch_retirement::check(false, true, &[], &documents());
     let lines: Vec<&str> = table
         .iter()
         .map(|failure| failure.split(": mentions").next().unwrap())
@@ -107,7 +139,7 @@ fn a_retired_patch_table_or_marker_is_reported_at_every_mention() {
         ["docs/GUIDE.md:3", "docs/GUIDE.md:6", "docs/en/README.md:1"],
         "{table:#?}"
     );
-    let marker = patch_retirement::check(true, false, &documents());
+    let marker = patch_retirement::check(true, false, &[], &documents());
     assert_eq!(marker.len(), 1, "{marker:#?}");
     assert!(
         marker[0].starts_with(&format!("docs/GUIDE.md:9: mentions `{PATCH_MARKER}`")),

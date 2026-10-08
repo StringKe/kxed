@@ -97,7 +97,7 @@ async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
     let fabric = FabricHandle::boot(config, CountingHandler::new())
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.session_count() != 1 || fabric.live_nodes().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

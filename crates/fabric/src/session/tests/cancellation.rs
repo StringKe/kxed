@@ -166,7 +166,7 @@ async fn cancel_frame_before_request_frame_prevents_handler_execution() {
     ));
     input.write_contiguous(&cancel).await.unwrap();
     input.write_contiguous(&ask).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while session.credit_return.pending() == 0 {
             tokio::task::yield_now().await;
         }

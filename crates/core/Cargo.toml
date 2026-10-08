@@ -49,6 +49,7 @@ libc = { workspace = true, default-features = true }
 
 [dev-dependencies]
 http-body = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["test-util"] }
 

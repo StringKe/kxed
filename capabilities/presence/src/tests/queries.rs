@@ -111,7 +111,7 @@ async fn peer_sees_a_remote_bind_and_its_unbind() {
 }
 
 async fn wait_until(condition: impl Fn() -> bool) -> Result<(), tokio::time::error::Elapsed> {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !condition() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

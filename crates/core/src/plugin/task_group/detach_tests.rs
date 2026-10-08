@@ -34,7 +34,7 @@ async fn shutdown_aborts_work_still_running_in_its_caller() {
     let caller = tokio::spawn(work);
     tokio::task::yield_now().await;
     let _ = manager.shutdown().await;
-    let outcome = tokio::time::timeout(Duration::from_secs(5), caller)
+    let outcome = tokio::time::timeout(crate::testing::EVENT_LIMIT, caller)
         .await
         .unwrap()
         .unwrap();
@@ -93,7 +93,7 @@ async fn a_sibling_panic_still_hands_the_unfinished_work_over() {
     };
     assert!(AssertUnwindSafe(joined).catch_unwind().await.is_err());
     open.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, async {
         while !finished.load(Ordering::Acquire) {
             tokio::task::yield_now().await;
         }

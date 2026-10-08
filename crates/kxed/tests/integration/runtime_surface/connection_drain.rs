@@ -89,7 +89,7 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
         .connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP connect");
-    let returned = tokio::time::timeout(Duration::from_secs(10), returned_rx)
+    let returned = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, returned_rx)
         .await
         .expect("writer never stalled")
         .expect("handler dropped the signal");

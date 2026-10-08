@@ -164,6 +164,62 @@ fn rejects_management_peers_wider_than_scraper_namespaces() {
     assert!(error.contains("kxed.io/metrics-scraper=true"), "{error}");
 }
 
+fn forwarded_headers_policy(rules: Vec<JsonValue>) -> Vec<Value> {
+    let mut documents = policy(rules);
+    let env =
+        json!([{"name": "KXED__SECURITY__TRUSTED_PROXY__POLICY", "value": "forwarded_headers"}]);
+    let deployment = json!({
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "metadata": {"name": "kxed-public"},
+        "spec": {"template": {"spec": {"containers": [{"name": "app", "env": env}]}}}
+    });
+    documents.push(serde_yaml_ng::to_value(deployment).unwrap());
+    documents
+}
+
+fn http_rule(from: Option<JsonValue>) -> JsonValue {
+    let mut rule = json!({"ports": [port(8080, "TCP")]});
+    if let Some(from) = from {
+        rule["from"] = from;
+    }
+    rule
+}
+
+#[test]
+fn forwarded_headers_restricts_http_to_labeled_ingress_namespaces() {
+    let streams = json!({"ports": [port(9443, "TCP"), port(9444, "UDP")]});
+    let labeled = json!([{"namespaceSelector": {"matchLabels": {"kxed.io/http-ingress": "true"}}}]);
+    let rules = |http| vec![fabric_rule(), http, streams.clone(), management_rule()];
+    validate(&forwarded_headers_policy(rules(http_rule(Some(
+        labeled.clone(),
+    )))))
+    .unwrap();
+    validate(&policy(rules(http_rule(None)))).unwrap();
+    let wide = [
+        None,
+        Some(json!([{"namespaceSelector": {}}])),
+        Some(json!([{"ipBlock": {"cidr": "0.0.0.0/0"}}])),
+        Some(
+            json!([{"namespaceSelector": {"matchLabels": {"kxed.io/http-ingress": "true"}}, "podSelector": {}}]),
+        ),
+    ];
+    for from in wide {
+        let error = validate(&forwarded_headers_policy(rules(http_rule(from))))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("kxed.io/http-ingress=true"), "{error}");
+    }
+    let shared = validate(&forwarded_headers_policy(vec![
+        fabric_rule(),
+        public_rule(),
+        management_rule(),
+    ]))
+    .unwrap_err()
+    .to_string();
+    assert!(shared.contains("kxed.io/http-ingress=true"), "{shared}");
+}
+
 /// Kubernetes 把不写 ports 的 ingress rule 当作放行全部端口。
 #[test]
 fn rejects_a_rule_without_ports() {

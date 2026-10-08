@@ -71,7 +71,7 @@ async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
     a_presence
         .bind_user(uid.clone(), a_presence.conns.alloc(), sender)
         .expect("bind on the owner");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while c_fabric.presence().get_owner(&uid, owner).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -81,14 +81,14 @@ async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
     let resync_before = resync_requests(&c_presence);
     c_mailbox.drop_next_sync_entry_for(uid);
     // 下一次周期全量在 5 秒内到来，丢掉它的 Entry 让这一轮 End 不完整。
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !c_mailbox.sync_entry_dropped() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("the periodic snapshot never carried the Entry");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while metric(&a_presence, "kxed_presence_sync_failing_peers") != 0
             || metric(
                 &a_presence,
@@ -145,7 +145,7 @@ async fn a_snapshot_refused_for_clock_lead_is_not_reported_as_incomplete() {
             &format!("kxed_presence_sync_failure_total{{reason=\"{reason}\"}}"),
         )
     };
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while failures("no_route") == 0 && failures("incomplete") == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -182,7 +182,7 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
         .unwrap();
     until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;
     store.fail_renewals.store(2, Ordering::Release);
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while store.fail_renewals.load(Ordering::Acquire) == 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

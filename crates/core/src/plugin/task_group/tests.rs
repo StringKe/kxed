@@ -200,7 +200,7 @@ async fn a_full_process_blocking_queue_rejects_new_work_and_recovers_after_drain
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
     for task in accepted {
-        tokio::time::timeout(Duration::from_secs(10), task)
+        tokio::time::timeout(crate::testing::EVENT_LIMIT, task)
             .await
             .unwrap()
             .unwrap();
@@ -208,7 +208,7 @@ async fn a_full_process_blocking_queue_rejects_new_work_and_recovers_after_drain
     assert!(!rejected_ran);
     let recovered = second.spawn_blocking("after-drain", || 7).unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), recovered)
+        tokio::time::timeout(crate::testing::EVENT_LIMIT, recovered)
             .await
             .unwrap()
             .unwrap(),
@@ -229,7 +229,7 @@ async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
             Ok(())
         })
         .expect("a 256-byte name is admitted");
-    tokio::time::timeout(Duration::from_secs(5), done_rx)
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, done_rx)
         .await
         .unwrap()
         .unwrap();
@@ -237,7 +237,7 @@ async fn managed_task_names_accept_exactly_256_bytes_and_reject_longer() {
         .spawn_blocking(exact, || 1)
         .expect("a 256-byte blocking name is admitted");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), blocking)
+        tokio::time::timeout(crate::testing::EVENT_LIMIT, blocking)
             .await
             .unwrap()
             .unwrap(),
@@ -286,7 +286,7 @@ async fn a_detachable_dropped_midway_finishes_in_the_group_and_shutdown_waits_fo
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert!(!shutdown.is_finished());
     open.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), shutdown)
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, shutdown)
         .await
         .unwrap()
         .unwrap()

@@ -13,10 +13,10 @@ path = "src/main.rs"
 kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2"] }
 
 [dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
 rcgen = "0.14"
 reqwest = { workspace = true, features = ["rustls", "http2", "multipart"] }
 tempfile = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

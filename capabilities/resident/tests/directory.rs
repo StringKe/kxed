@@ -98,7 +98,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     );
     assert_eq!(placement.epoch(), before);
     fabric.set_resident_hosting(false);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while placement.epoch() <= before {
             placement
                 .changed()
@@ -120,7 +120,7 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     // 订阅循环自己持有 service：关闭信号只能来自 drain 与 shutdown，不能等 service 被 drop。
     manager.begin_shutdown();
     manager.shutdown().await.unwrap();
-    let closed = tokio::time::timeout(Duration::from_secs(1), async {
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if let Err(error) = placement.changed().await {
                 return error;

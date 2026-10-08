@@ -233,7 +233,7 @@ async fn terminal_retention_uses_database_time() {
         )
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fixture.store.get(task.id).await.unwrap().is_some() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -275,7 +275,7 @@ async fn a_finish_past_its_caller_deadline_still_commits() {
         .await
         .is_err());
     blocker.rollback().await.unwrap();
-    tokio::time::timeout(Duration::from_secs(4), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !fixture
             .store
             .inspect(task.id)

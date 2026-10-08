@@ -14,7 +14,7 @@ async fn writer_exits_when_close_races_the_idle_park() {
             closer.close(CloseReason::Shutdown);
         });
         racer.await.expect("close task");
-        tokio::time::timeout(Duration::from_secs(1), task)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, task)
             .await
             .expect("writer never observed close")
             .expect("writer task");

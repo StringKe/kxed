@@ -8,8 +8,11 @@ mod egress;
 mod tests;
 
 const FABRIC_PORTS: [i64; 2] = [7900, 7901];
+const HTTP_PORT: i64 = 8080;
 const SCRAPER_LABEL: &str = "kxed.io/metrics-scraper";
+const HTTP_INGRESS_LABEL: &str = "kxed.io/http-ingress";
 const APP_NAME: &str = "kxed-full-backend";
+const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
 
 pub(super) fn validate(documents: &[Value]) -> Result<()> {
     validate_ingress(documents)?;
@@ -24,6 +27,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
         "NetworkPolicy/kxed-ingress ingress",
     )?;
     let (mut fabric, mut management) = (false, false);
+    let forwarded = trusts_forwarded_headers(documents);
     for rule in ingress {
         let ports = rule_ports(rule, "kxed-ingress")?;
         contract(
@@ -62,6 +66,12 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
                 !FABRIC_PORTS.into_iter().any(covers),
                 "Fabric ports must not share an ingress rule with other ports",
             )?;
+            if forwarded && covers(HTTP_PORT) {
+                contract(
+                    !peers.is_empty() && peers.iter().all(http_ingress_namespace),
+                    "with trusted_proxy.policy=forwarded_headers port 8080 must only accept namespaces labeled kxed.io/http-ingress=true",
+                )?;
+            }
         }
     }
     contract(
@@ -104,7 +114,32 @@ fn same_app(peer: &Value) -> bool {
 }
 
 fn scraper_namespace(peer: &Value) -> bool {
+    labeled_namespace(peer, SCRAPER_LABEL)
+}
+
+/// 直连 Pod 的来源能自己写 X-Forwarded-For 最右项，信任该头时 8080 只能来自入口代理所在的 namespace。
+fn http_ingress_namespace(peer: &Value) -> bool {
+    labeled_namespace(peer, HTTP_INGRESS_LABEL)
+}
+
+fn labeled_namespace(peer: &Value, label: &str) -> bool {
     peer.get("podSelector").is_none()
         && peer.get("ipBlock").is_none()
-        && text(peer, &["namespaceSelector", "matchLabels", SCRAPER_LABEL]) == Some("true")
+        && text(peer, &["namespaceSelector", "matchLabels", label]) == Some("true")
+}
+
+fn trusts_forwarded_headers(documents: &[Value]) -> bool {
+    helpers::resources(documents, "Deployment")
+        .into_iter()
+        .filter_map(|deployment| {
+            helpers::at(deployment, &["spec", "template", "spec", "containers"])
+        })
+        .filter_map(Value::as_sequence)
+        .flatten()
+        .filter_map(|container| container.get("env").and_then(Value::as_sequence))
+        .flatten()
+        .any(|entry| {
+            text(entry, &["name"]) == Some(TRUSTED_PROXY_KEY)
+                && text(entry, &["value"]) == Some("forwarded_headers")
+        })
 }

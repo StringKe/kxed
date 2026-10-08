@@ -49,7 +49,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
 
     let http = running.http_addr();
     let blocked = tokio::spawn(http_get(http, "/blocked"));
-    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, entered.notified())
         .await
         .expect("blocking request did not enter handler");
 
@@ -98,7 +98,7 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
 
     let http = running.http_addr();
     let blocked = tokio::spawn(http_get(http, "/blocked-admission"));
-    tokio::time::timeout(Duration::from_secs(2), entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, entered.notified())
         .await
         .expect("streaming request did not enter");
 
@@ -165,7 +165,7 @@ async fn full_outbound_queue_and_retained_context_do_not_keep_writer_alive() {
         tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
             .await
             .expect("retained context client");
-    let retained = tokio::time::timeout(Duration::from_secs(2), retained_rx)
+    let retained = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, retained_rx)
         .await
         .expect("outbound queue did not fill")
         .expect("handler did not retain context");

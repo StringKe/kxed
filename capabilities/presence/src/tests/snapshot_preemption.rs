@@ -17,7 +17,7 @@ impl Pair {
         b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
         b_config.placement_quorum = 2;
         let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             while a_fabric.live_node_generation(b_fabric.local_id())
                 != Some(b_fabric.local_generation())
             {
@@ -92,7 +92,7 @@ async fn a_newer_snapshot_entry_closes_the_local_single_login_connection() {
         "a winning Entry did not move the canonical route"
     );
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, stale_receiver.recv())
             .await
             .expect("the superseded connection was never closed"),
         None

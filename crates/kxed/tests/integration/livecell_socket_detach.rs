@@ -80,7 +80,7 @@ async fn a_websocket_terminated_mid_event_does_not_make_the_http_replay_run_the_
     connect["kind"] = json!("connect");
     connect["calls"] = json!([]);
     ws_send(&mut socket, &connect).await;
-    let connected = tokio::time::timeout(Duration::from_secs(5), socket.next())
+    let connected = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("connect ack");
     assert!(
@@ -93,7 +93,7 @@ async fn a_websocket_terminated_mid_event_does_not_make_the_http_replay_run_the_
 
     let command = event(&mounted, 0, "once", "go", json!({}));
     ws_send(&mut socket, &command).await;
-    tokio::time::timeout(Duration::from_secs(5), gate.entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, gate.entered.notified())
         .await
         .expect("the event reached the component");
     // RST 让服务端 writer 的下一次空闲探活写失败，从而终止整条连接任务。
@@ -104,7 +104,7 @@ async fn a_websocket_terminated_mid_event_does_not_make_the_http_replay_run_the_
         .set_linger(Some(Duration::ZERO))
         .unwrap();
     drop(socket);
-    tokio::time::timeout(Duration::from_secs(45), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while open_connections(running.http).await != baseline {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }

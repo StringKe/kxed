@@ -1,13 +1,10 @@
 use super::jobs::{ChargeCard, ExportReport};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::testing::TestApp;
+use kxed::testing::{TestApp, EVENT_LIMIT};
 use kxed::{TaskId, TaskService, TaskSpec, TaskStatus};
-use std::time::Duration;
 
 const TOKEN: &str = "operator-secret-token";
-/// 等待事件的统一守护上限，低于 nextest 的 60s。
-const EVENT_LIMIT: Duration = Duration::from_secs(55);
 
 async fn start() -> TestApp {
     let mut loader = ConfigLoader::testing();
@@ -76,7 +73,7 @@ fn empty_or_short_admin_tokens_refuse_to_build_the_app() {
 }
 
 /// 网关下线时扣款进入死信；运维路由要求 token，列出死信后重放成新 Task，旧 id 查不到。
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     let app = start().await;
     gateway(&app, "down").await;
@@ -118,7 +115,7 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
 }
 
 /// 清理让死信立即离开列表；报表走 `reports` 队列，单次提交可以抬升优先级。
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn purged_dead_letters_leave_the_list_and_reports_run_in_their_queue() {
     let app = start().await;
     gateway(&app, "down").await;

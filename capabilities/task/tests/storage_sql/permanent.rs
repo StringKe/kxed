@@ -47,7 +47,7 @@ async fn a_permanent_error_settles_without_a_retry_checkpoint() {
         .submit(Fatal, InstanceTrigger::Now, options)
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

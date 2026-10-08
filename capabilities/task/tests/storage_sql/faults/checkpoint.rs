@@ -155,7 +155,7 @@ async fn an_attempt_interrupted_by_shutdown_returns_to_queued() {
 }
 
 async fn terminal(fixture: &DatabaseFixture, id: TaskId) -> TaskStatus {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let record = fixture.store.inspect(id).await.unwrap().found().unwrap();
             if record.status.is_terminal() {

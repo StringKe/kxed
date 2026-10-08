@@ -219,7 +219,7 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
 }
 
 async fn waiting_children(handles: &[TaskHandle<Fold>], host: &GraphHost) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         'poll: loop {
             tokio::time::sleep(Duration::from_millis(5)).await;
             if host.children.attempts.lock().unwrap().len() != 2 * handles.len() {

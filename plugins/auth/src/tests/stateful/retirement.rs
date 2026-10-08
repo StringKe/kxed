@@ -22,7 +22,7 @@ async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
         let (admin, session) = (fixture.admin.clone(), fixture.session.clone());
         async move { admin.cycle_session(&session).await }
     });
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while gate.entered.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -78,7 +78,7 @@ async fn a_retirement_retry_abandoned_at_shutdown_counts_as_a_cookie_store_failu
     fixture.delete_down.store(true, Ordering::SeqCst);
     let revokes = gate.revokes.load(Ordering::SeqCst);
     fixture.admin.cycle_session(&fixture.session).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while gate.revokes.load(Ordering::SeqCst) == revokes {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -102,7 +102,7 @@ async fn a_store_timeout_inside_the_retirement_retry_counts_as_background() {
         down.store(true, Ordering::SeqCst);
     }
     fixture.admin.cycle_session(&fixture.session).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while metrics.store_timeouts("user", "background") == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -161,7 +161,7 @@ async fn a_retirement_retry_leaves_a_record_already_rebound_to_another_cookie_id
         .as_secs() as i64;
     assert!(store.rebind(&record, &old, "elsewhere", now).await.unwrap());
     let revokes = gate.revokes.load(Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fixture.admin.idle_retry_slots() < RETRY_LIMIT {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

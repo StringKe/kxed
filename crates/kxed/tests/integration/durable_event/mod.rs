@@ -12,7 +12,7 @@ mod derived;
 mod in_process;
 mod processes;
 
-pub(super) const EVENT_LIMIT: Duration = Duration::from_secs(55);
+pub(super) use kxed_core::testing::EVENT_LIMIT;
 static LOG: OnceLock<PathBuf> = OnceLock::new();
 static MAILER_FAILURES: AtomicU64 = AtomicU64::new(0);
 static PARK_LEDGER: AtomicBool = AtomicBool::new(false);

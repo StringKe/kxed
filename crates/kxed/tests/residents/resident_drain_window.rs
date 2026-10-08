@@ -244,9 +244,12 @@ async fn an_active_resident_keeps_serving_remote_callers_until_resident_drain() 
                 .await
         }
     });
-    tokio::time::timeout(Duration::from_secs(5), window.hold_started.notified())
-        .await
-        .expect("the held call reached its handler");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        window.hold_started.notified(),
+    )
+    .await
+    .expect("the held call reached its handler");
 
     let shutdown = tokio::spawn(app.shutdown());
     let entered = tokio::time::timeout(Duration::from_secs(5), window.drain_entered.notified())

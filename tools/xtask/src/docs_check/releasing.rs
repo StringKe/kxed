@@ -1,6 +1,6 @@
 //! `docs/RELEASING.md` 的补传顺序表按 manifest 重算：每个可发布 crate 排在它全部 workspace 依赖
 //! （normal、optional、dev 与 build，含 target 专属段）所在行的下一行，没有 workspace 依赖的排第 1 行。
-//! 第 0 行是 `third_party/` 的补丁副本，不在 workspace 里，不参与比对。
+//! 第 0 行是 `third_party/` 的补丁副本，不在 workspace 里，不参与比对；副本删掉后的残留由 `patch_retirement` 报出。
 
 use super::{read, Tracked};
 use anyhow::Result;

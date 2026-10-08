@@ -16,7 +16,7 @@ async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
 }
 
 async fn until(mut done: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !done() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

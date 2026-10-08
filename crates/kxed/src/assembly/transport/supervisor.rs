@@ -57,9 +57,12 @@ mod tests {
         runtime.begin_shutdown();
         let (_signal, stop) = PluginStopSignal::new();
 
-        let result = tokio::time::timeout(Duration::from_secs(5), supervise(runtime.clone(), stop))
-            .await
-            .expect("supervisor returns");
+        let result = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            supervise(runtime.clone(), stop),
+        )
+        .await
+        .expect("supervisor returns");
 
         assert!(result.is_ok());
         runtime.shutdown().await.expect("shutdown");
@@ -86,7 +89,7 @@ mod tests {
             supervisor
         };
 
-        let result = tokio::time::timeout(Duration::from_secs(5), supervisor)
+        let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, supervisor)
             .await
             .expect("supervisor returns")
             .expect("supervisor joins");
@@ -100,10 +103,13 @@ mod tests {
         let runtime = runtime_with_finished_task().await;
         let (_signal, stop) = PluginStopSignal::new();
 
-        let result = tokio::time::timeout(Duration::from_secs(5), supervise(runtime.clone(), stop))
-            .await
-            .expect("supervisor returns")
-            .expect_err("a finished transport task is a failure");
+        let result = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            supervise(runtime.clone(), stop),
+        )
+        .await
+        .expect("supervisor returns")
+        .expect_err("a finished transport task is a failure");
 
         assert!(result.to_string().contains("exited unexpectedly"));
         runtime.shutdown().await.expect("shutdown");

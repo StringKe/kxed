@@ -14,7 +14,6 @@ kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seao
 
 [dev-dependencies]
 tempfile = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "net", "io-util"] }
 
 [lints]
 workspace = true

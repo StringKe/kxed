@@ -45,7 +45,7 @@ async fn open_get(addr: SocketAddr, path: &str) -> tokio::net::TcpStream {
 
 async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
     let mut buffer = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut chunk = [0_u8; 1024];
         loop {
             let read = client.read(&mut chunk).await.expect("HTTP read");
@@ -86,7 +86,7 @@ fn metric_value(text: &str, name: &str) -> u64 {
 }
 
 async fn wait_for_in_flight(addr: SocketAddr, expected: u64) {
-    let observed = tokio::time::timeout(Duration::from_secs(5), async {
+    let observed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let metrics = scrape(addr).await;
             let value = metric_value(&metrics, "kxed_http_requests_in_flight");
@@ -105,7 +105,7 @@ async fn wait_for_in_flight(addr: SocketAddr, expected: u64) {
 }
 
 async fn wait_for_counter(counter: &'static AtomicUsize, target: usize) {
-    let reached = tokio::time::timeout(Duration::from_secs(5), async {
+    let reached = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while counter.load(Ordering::Acquire) < target {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

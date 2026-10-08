@@ -41,7 +41,7 @@ async fn fault_recovery(signal: &str) {
         first.signal(signal);
     }
     let second = Worker::start(&fixture, directory.path(), 2).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -99,7 +99,7 @@ async fn extra_processes_claim_pending_work_without_changing_the_task_api() {
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let mut executors = HashSet::new();
     for task in tasks {
-        let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
             .await
             .unwrap()
             .unwrap();

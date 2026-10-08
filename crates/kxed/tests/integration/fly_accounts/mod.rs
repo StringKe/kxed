@@ -23,7 +23,6 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
-    time::Duration,
 };
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 
@@ -74,7 +73,7 @@ async fn connect(address: SocketAddr, browser: &mut Browser) -> (Socket, Value) 
         .send(Message::Text(frame.to_string().into()))
         .await
         .unwrap();
-    let response = tokio::time::timeout(Duration::from_secs(5), socket.next())
+    let response = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .unwrap()
         .unwrap()
@@ -90,7 +89,7 @@ async fn connect(address: SocketAddr, browser: &mut Browser) -> (Socket, Value) 
 /// 撤销后的连接只允许先回 unauthorized 回执再关闭，不能带回任何应用数据。
 async fn closed_as_unauthorized(socket: &mut Socket) {
     loop {
-        let frame = tokio::time::timeout(Duration::from_secs(5), socket.next())
+        let frame = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
             .await
             .expect("revoked connection closes");
         match frame {
@@ -143,7 +142,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .send(Message::Text(command.to_string().into()))
         .await
         .unwrap();
-    let response = tokio::time::timeout(Duration::from_secs(5), command_socket.next())
+    let response = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, command_socket.next())
         .await
         .unwrap()
         .unwrap()

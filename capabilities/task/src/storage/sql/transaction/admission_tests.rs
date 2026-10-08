@@ -41,7 +41,7 @@ async fn an_admission_abandoned_inside_its_transaction_returns_the_admission_per
         "the permit must stay with the statement the abandoned admission left running"
     );
     lock.rollback().await.unwrap();
-    let returned = tokio::time::timeout(Duration::from_secs(2), async {
+    let returned = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while gate.available_permits() != config.max_connections as usize - 1 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

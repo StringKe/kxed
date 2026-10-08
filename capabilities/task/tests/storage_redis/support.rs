@@ -103,7 +103,7 @@ pub fn claim(owner: u8) -> TaskClaim {
 }
 
 pub async fn until(mut ready: impl AsyncFnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !ready().await {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

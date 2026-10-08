@@ -113,7 +113,7 @@ async fn an_emit_waiting_for_the_root_lock_sees_a_takeover_committed_meanwhile()
         .to_owned();
     assert_eq!(blocker.execute(&takeover).await.unwrap().rows_affected(), 1);
     blocker.commit().await.unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), emit)
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, emit)
         .await
         .expect("emit stayed blocked after the root lock was released")
         .unwrap()
@@ -156,7 +156,7 @@ async fn an_emit_past_its_caller_deadline_still_commits() {
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
         .and_where(Expr::col("root_id").eq(root.id.to_string()))
         .to_owned();
-    tokio::time::timeout(Duration::from_secs(4), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let row = fixture.database.query_one(&linked).await.unwrap().unwrap();
             if row.try_get_by_index::<i64>(0).unwrap() == 1 {

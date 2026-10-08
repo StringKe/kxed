@@ -35,7 +35,7 @@ async fn b4b_ask_completes_after_tell_fill() {
         }
         b.pause_all_peers(false);
     };
-    let (got, _) = tokio::time::timeout(Duration::from_secs(3), async {
+    let (got, _) = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         tokio::join!(ask_fut, fill)
     })
     .await

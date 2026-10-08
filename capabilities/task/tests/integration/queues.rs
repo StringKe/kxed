@@ -5,7 +5,6 @@ use kxed_task::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 use tokio::sync::Semaphore;
 
 static RUNNING: AtomicUsize = AtomicUsize::new(0);
@@ -60,7 +59,7 @@ async fn a_saturated_queue_holds_its_tasks_without_blocking_other_queues() {
         .submit(EchoTask(vec![7]), InstanceTrigger::Now, options(64))
         .await
         .unwrap();
-    let echoed = tokio::time::timeout(Duration::from_secs(5), echo.result())
+    let echoed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, echo.result())
         .await
         .unwrap()
         .unwrap();
@@ -68,7 +67,7 @@ async fn a_saturated_queue_holds_its_tasks_without_blocking_other_queues() {
     assert_eq!(RUNNING.load(Ordering::Acquire), 1);
     RELEASE.add_permits(reports.len());
     for report in &reports {
-        let outcome = tokio::time::timeout(Duration::from_secs(5), report.result());
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, report.result());
         assert_eq!(
             outcome.await.unwrap().unwrap().as_ref(),
             &TaskOutcome::Succeeded(())

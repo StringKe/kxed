@@ -116,7 +116,7 @@ mod tests {
         assert_eq!(*active.borrow(), 1);
         cancel.cancel();
         tracker.close();
-        tokio::time::timeout(Duration::from_secs(5), tracker.wait())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, tracker.wait())
             .await
             .expect("a cancelled stream leaves the tracker");
         assert_eq!(*active.borrow(), 0);

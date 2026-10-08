@@ -62,7 +62,7 @@ async fn a_peer_cannot_push_the_presence_clock_beyond_the_admitted_lead() {
         .bind_user(uid.clone(), connection, sender)
         .expect("bind after the forged frames");
     assert!(b_fabric.presence().get_owner(&uid, b).is_some());
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while a_fabric.presence().get_owner(&uid, b).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -74,7 +74,7 @@ async fn a_peer_cannot_push_the_presence_clock_beyond_the_admitted_lead() {
         b_fabric.presence().get(&uid).is_none(),
         "the local Evict was dropped by the revision gate"
     );
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while a_fabric.presence().get(&uid).is_some() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -99,7 +99,7 @@ fn metric(presence: &PresenceRuntime, series: &str) -> u64 {
 }
 
 async fn eventually(what: &str, mut ready: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !ready() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

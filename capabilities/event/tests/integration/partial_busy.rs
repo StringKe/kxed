@@ -88,7 +88,7 @@ async fn emit_reports_busy_only_when_nothing_accepted_the_event() {
             "the paused peer never ran out of Event credit"
         );
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while HANDLED.load(Ordering::Relaxed) < emitted {
             tokio::task::yield_now().await;
         }
@@ -178,7 +178,7 @@ async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
     let fabric = FabricHandle::boot(config, CountingHandler::new())
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.session_count() != 1 || fabric.live_nodes().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -194,7 +194,7 @@ async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
     let service = manager.app_state().require::<EventService>().unwrap();
 
     peer.emergency_stop();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.session_count() != 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -216,7 +216,7 @@ async fn emit_reports_peer_dead_when_the_only_peer_lost_its_session() {
         counter(&after, "kxed_fabric_tell_busy_total{dest=\"topic\"}"),
         0
     );
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while SEEN.load(Ordering::Relaxed) < 1 {
             tokio::task::yield_now().await;
         }

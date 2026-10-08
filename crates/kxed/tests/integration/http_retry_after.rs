@@ -2,7 +2,6 @@
 
 use kxed::prelude::*;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Notify;
 
@@ -73,7 +72,7 @@ async fn an_exhausted_request_slot_rejection_tells_clients_when_to_retry() {
         .await
         .expect("start");
     let holder = tokio::spawn(head_of(running.http, "/hold"));
-    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, entered.notified())
         .await
         .expect("the holding request took the only request slot");
 

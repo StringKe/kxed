@@ -204,7 +204,7 @@ async fn websocket_stays_on_http1_when_h2c_is_enabled() {
         .send(tokio_tungstenite::tungstenite::Message::text("ping"))
         .await
         .expect("send");
-    let echoed = tokio::time::timeout(Duration::from_secs(5), socket.next())
+    let echoed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("echo in time");
     drop(socket);

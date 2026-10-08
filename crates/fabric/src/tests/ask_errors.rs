@@ -176,7 +176,7 @@ impl MailboxHandler for PanicOnAbandon {
 }
 
 async fn wait_dropped(dropped: &std::sync::atomic::AtomicBool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !dropped.load(std::sync::atomic::Ordering::Acquire) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

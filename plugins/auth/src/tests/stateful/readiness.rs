@@ -133,7 +133,7 @@ async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
         .await
         .unwrap();
     store.down.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(6), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -87,7 +87,7 @@ async fn send_probe_get(addr: SocketAddr, path: &str) -> tokio::net::TcpStream {
 
 pub(super) async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
     let mut buffer = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut chunk = [0_u8; 512];
         loop {
             let read = tokio::io::AsyncReadExt::read(client, &mut chunk)
@@ -122,7 +122,7 @@ async fn probe_socket_is_released(client: &mut tokio::net::TcpStream) -> bool {
 }
 
 async fn wait_for_counter(counter: &'static std::sync::atomic::AtomicUsize, target: usize) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while counter.load(Ordering::Acquire) < target {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -132,7 +132,7 @@ async fn wait_for_counter(counter: &'static std::sync::atomic::AtomicUsize, targ
 }
 
 async fn wait_for_metrics_line(runtime: &Arc<Runtime>, line: &str) {
-    let found = tokio::time::timeout(Duration::from_secs(5), async {
+    let found = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !runtime.render_metrics().contains(line) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

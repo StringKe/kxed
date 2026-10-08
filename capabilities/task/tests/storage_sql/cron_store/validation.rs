@@ -198,7 +198,7 @@ async fn an_advance_past_its_caller_deadline_still_commits() {
         .await
         .is_err());
     blocker.rollback().await.unwrap();
-    tokio::time::timeout(Duration::from_secs(4), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fixture
             .store
             .cron_occurrences(occurrences(&record))

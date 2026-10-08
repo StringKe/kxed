@@ -23,7 +23,7 @@ impl MailboxHandler for PanicOnBoom {
 }
 
 async fn wait_delivered(handler: &PanicOnBoom) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handler.0.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -117,7 +117,7 @@ async fn tell_route_rejections_are_counted_by_reason() {
             Ok(())
         );
     }
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handle.metrics().inbound_drop_total() < 6 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

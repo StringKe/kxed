@@ -89,7 +89,7 @@ mod tests {
     /// 归还连接由 sqlx 的后台任务完成，读池统计前要等它回到空闲队列。
     async fn idle(database: &DatabaseConnection) {
         let pool = database.get_sqlite_connection_pool();
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             while pool.num_idle() == 0 {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -137,9 +137,11 @@ mod tests {
         let mut store = SqlTaskStore::new(database.clone(), "kxed", ActorIdKind::BigInt)
             .await
             .unwrap();
-        store.begin_limit = Some(Duration::from_millis(100));
+        let begin_limit = Duration::from_millis(100);
+        store.begin_limit = Some(begin_limit);
         let held = database.begin().await.unwrap();
-        let begun = tokio::time::timeout(Duration::from_secs(5), store.begin_transaction()).await;
+        let bound = kxed_core::testing::geometric_midpoint(begin_limit, Duration::from_secs(30));
+        let begun = tokio::time::timeout(bound, store.begin_transaction()).await;
         assert!(matches!(begun, Ok(Err(TaskStoreError::Overloaded))));
         held.rollback().await.unwrap();
         store.begin_limit = None;

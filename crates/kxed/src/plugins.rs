@@ -81,7 +81,7 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
-        FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
+        resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
     };
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]

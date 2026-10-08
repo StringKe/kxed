@@ -224,7 +224,7 @@ async fn manager_stops_and_joins_plugin_owned_services() {
         })
         .unwrap();
     manager.boot().await.unwrap();
-    tokio::time::timeout(Duration::from_secs(1), entered_rx)
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, entered_rx)
         .await
         .unwrap()
         .unwrap();

@@ -46,7 +46,7 @@ async fn recover(pause: Pause, signal: &str) {
         first.signal(signal);
     }
     let second = Worker::start(&fixture, directory.path(), 2).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap_or_else(|error| {
             panic!(
@@ -123,7 +123,7 @@ async fn a_mapper_that_keeps_killing_its_owner_settles_lost_after_bounded_takeov
     let mapped = format!("map:{}", task.id());
     for host in 1..=3 {
         let mut owner = Worker::start(&fixture, directory.path(), host).await;
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             while !owner.log().contains(&mapped) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -133,7 +133,7 @@ async fn a_mapper_that_keeps_killing_its_owner_settles_lost_after_bounded_takeov
         owner.signal("-KILL");
     }
     let last = Worker::start(&fixture, directory.path(), 4).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -158,7 +158,7 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     .await;
     let second = Worker::start(&fixture, directory.path(), 2).await;
     until(|| second.log().contains("finished:")).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

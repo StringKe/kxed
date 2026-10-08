@@ -100,7 +100,7 @@ async fn flood(
             tokio::spawn(async move { store.admit(task).await })
         })
         .collect::<Vec<JoinHandle<_>>>();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !admissions.iter().any(JoinHandle::is_finished) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

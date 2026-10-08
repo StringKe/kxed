@@ -140,7 +140,7 @@ async fn an_open_stream_is_cancelled_on_shutdown_without_an_exit_error() {
     assert_eq!(first.as_deref(), Some(&b"ping"[..]));
 
     let shutdown = tokio::spawn(running.shutdown());
-    let ended = tokio::time::timeout(Duration::from_secs(55), echoed.message())
+    let ended = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, echoed.message())
         .await
         .expect("the stream ends during shutdown")
         .expect_err("the stream ends with a status");

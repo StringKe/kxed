@@ -135,12 +135,8 @@ pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     }
 }
 
-/// 存储端到期用公开 API 立即触发后，轮询可观测条件的共享上限；到期按存储时钟判断，不能用本机 sleep 等。
-pub const STORAGE_SETTLE: Duration = Duration::from_secs(30);
-/// 被测范围之外的租约取大常量，慢库上的提交延迟不会让它到期。
-pub const UNTESTED_LEASE: Duration = Duration::from_secs(3600);
-/// 等待事件的守护上限，低于 nextest 单用例 60s 的上限。
-pub const EVENT_LIMIT: Duration = Duration::from_secs(55);
+pub use kxed_core::testing::{EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_LEASE};
+
 pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(STORAGE_SETTLE, async {
         while !ready().await {
@@ -152,7 +148,7 @@ pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
 }
 
 pub async fn until(mut ready: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !ready() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

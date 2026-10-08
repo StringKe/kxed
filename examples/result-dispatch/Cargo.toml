@@ -14,7 +14,6 @@ kxed.workspace = true
 
 [dev-dependencies]
 tempfile = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
 
 [lints]
 workspace = true

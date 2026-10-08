@@ -158,7 +158,7 @@ async fn only_well_formed_placement_probes_skip_a_full_inbound_byte_budget() {
             .await
             .unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handler.0.lock().is_empty() {
             tokio::task::yield_now().await;
         }
@@ -224,7 +224,7 @@ async fn remote_ask_credit_returns_only_after_its_reply_leaves_the_queue() {
     for corr in 1..=u128::from(INITIAL_CREDIT) {
         input.write_contiguous(&ask_frame(corr)).await.unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while harness.reply_rx.len() < INITIAL_CREDIT as usize {
             tokio::task::yield_now().await;
         }

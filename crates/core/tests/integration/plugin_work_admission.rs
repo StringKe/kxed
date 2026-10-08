@@ -1,8 +1,8 @@
 use kxed_core::plugin::{
     Plugin, PluginHealth, PluginManager, PluginResult, PluginRun, PluginStop, PluginTasks,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 struct Worker;
 
@@ -20,18 +20,12 @@ async fn runs_work(tasks: &PluginTasks) -> bool {
         let _ = done.send(());
         PluginResult::Ok(())
     });
-    spawned.is_ok()
-        && tokio::time::timeout(Duration::from_secs(1), finished)
-            .await
-            .is_ok()
+    spawned.is_ok() && tokio::time::timeout(EVENT_LIMIT, finished).await.is_ok()
 }
 
 async fn runs_blocking(tasks: &PluginTasks) -> bool {
     match tasks.spawn_blocking("probe-blocking", || 7) {
-        Ok(work) => matches!(
-            tokio::time::timeout(Duration::from_secs(1), work).await,
-            Ok(Ok(7))
-        ),
+        Ok(work) => matches!(tokio::time::timeout(EVENT_LIMIT, work).await, Ok(Ok(7))),
         Err(_) => false,
     }
 }

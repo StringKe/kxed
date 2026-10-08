@@ -62,7 +62,7 @@ async fn abrupt_client_departure_ends_recv_without_error() {
             stream.set_zero_linger().expect("zero linger");
         }
         drop(stream);
-        let outcome = tokio::time::timeout(Duration::from_secs(5), observed.recv())
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.recv())
             .await
             .expect("WebSocket handler finished")
             .expect("outcome");
@@ -76,7 +76,7 @@ async fn abrupt_client_departure_ends_recv_without_error() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     stream.set_zero_linger().expect("zero linger");
     drop(stream);
-    let outcome = tokio::time::timeout(Duration::from_secs(5), observed.recv())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.recv())
         .await
         .expect("TCP handler finished")
         .expect("outcome");
@@ -197,7 +197,7 @@ async fn a_push_only_handler_is_released_after_its_peer_leaves() {
     drop(tcp);
     let mut seen = Vec::new();
     while seen.len() < 2 {
-        let protocol = tokio::time::timeout(Duration::from_secs(50), observed.recv())
+        let protocol = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.recv())
             .await
             .unwrap_or_else(|_| {
                 panic!("push-only handlers still held after 50s: released {seen:?}")

@@ -111,7 +111,7 @@ async fn sql_claims_execute_locally_without_a_second_dispatch() {
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -153,7 +153,7 @@ async fn affine_execution_uses_the_remote_host_and_cannot_replay_a_terminal_leas
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
             .await
             .unwrap()
             .unwrap()

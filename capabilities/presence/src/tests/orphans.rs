@@ -1,5 +1,5 @@
 async fn wait_owner(fabric: &FabricHandle, uid: &Uid, owner: Option<NodeId>, context: &str) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while fabric.presence().get(uid).map(|entry| entry.node) != owner {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -66,7 +66,7 @@ async fn orphan_reclaim_only_rechecks_uids_displaced_from_a_live_local_connectio
     )
     .await;
     // route 写入与记入候选集合在同一次 apply 内先后发生，等候选落定再复查。
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !a_presence.displaced.lock().contains(&contested) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -116,7 +116,7 @@ async fn orphan_reclaim_only_rechecks_uids_displaced_from_a_live_local_connectio
         .await
         .expect("push to the reclaimed connection");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, stale_receiver.recv())
             .await
             .unwrap(),
         Some(pushed)

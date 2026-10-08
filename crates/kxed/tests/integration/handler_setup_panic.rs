@@ -61,7 +61,7 @@ fn setup_fuse(protocol: &str) {
 }
 
 async fn panic_event(events: &Arc<Mutex<Vec<Fields>>>, protocol: &str) -> Fields {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let found = events
                 .lock()
@@ -146,10 +146,11 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
     let udp_panic = panic_event(&events, "udp").await;
     udp.send_to(b"ping", udp_target).await.expect("send ping");
     let mut echo = [0_u8; 16];
-    let (length, _) = tokio::time::timeout(Duration::from_secs(5), udp.recv_from(&mut echo))
-        .await
-        .expect("the UDP receive loop must keep serving after a setup panic")
-        .expect("echo");
+    let (length, _) =
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, udp.recv_from(&mut echo))
+            .await
+            .expect("the UDP receive loop must keep serving after a setup panic")
+            .expect("echo");
 
     drop(
         tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))

@@ -1,9 +1,7 @@
 use crate::support::Fixture;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugin_templates::{Templates, TemplatesPlugin};
 use std::time::{Duration, Instant};
-
-/// 文件事件经 FSEvents 或 inotify 异步送达，按守护上限轮询而不是固定等待。
-const EVENT_LIMIT: Duration = Duration::from_secs(55);
 
 #[tokio::test]
 async fn autoreload_picks_up_edited_and_new_templates() {

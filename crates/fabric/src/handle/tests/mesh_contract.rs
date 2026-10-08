@@ -31,7 +31,7 @@ async fn tcp_eof_replaces_only_the_session_while_membership_stays_live() {
     let initial_dials = smaller.inner.dial_attempts.load(Ordering::Relaxed);
 
     old_larger.close(CloseReason::Shutdown);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !old_smaller.is_closed() {
             tokio::task::yield_now().await;
         }
@@ -41,7 +41,7 @@ async fn tcp_eof_replaces_only_the_session_while_membership_stays_live() {
     assert_eq!(smaller.live_nodes(), expected);
     assert_eq!(larger.live_nodes(), expected);
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             assert_eq!(smaller.live_nodes(), expected);
             assert_eq!(larger.live_nodes(), expected);
@@ -212,7 +212,7 @@ async fn an_inbound_peer_outside_membership_is_rejected_and_counted() {
         .await
         .expect_err("the responder must refuse a peer outside its membership");
     assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !handle
             .render_metrics()
             .contains("kxed_fabric_accept_peer_reject_total 1")

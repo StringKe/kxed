@@ -1,7 +1,7 @@
 use super::*;
 
 pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let pushed = app
                 .push(Uid(Bytes::from_static(uid)), Notice { value: 9 })
@@ -18,10 +18,13 @@ pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
 
 pub(super) async fn read_tcp_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     let mut length = [0_u8; 4];
-    tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
-        .await
-        .expect("tcp frame timeout")
-        .expect("tcp frame length");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        stream.read_exact(&mut length),
+    )
+    .await
+    .expect("tcp frame timeout")
+    .expect("tcp frame length");
     let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
     stream.read_exact(&mut body).await.expect("tcp frame body");
     body
@@ -36,10 +39,13 @@ pub(super) fn big_endian_frame(payload: &[u8]) -> Vec<u8> {
 
 pub(super) async fn read_big_endian_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     let mut length = [0_u8; 4];
-    tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
-        .await
-        .expect("custom TCP frame timeout")
-        .expect("custom TCP frame length");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        stream.read_exact(&mut length),
+    )
+    .await
+    .expect("custom TCP frame timeout")
+    .expect("custom TCP frame length");
     let mut body = vec![0_u8; u32::from_be_bytes(length) as usize];
     stream
         .read_exact(&mut body)
@@ -50,14 +56,14 @@ pub(super) async fn read_big_endian_frame(stream: &mut tokio::net::TcpStream) ->
 
 pub(super) async fn assert_tcp_eof(stream: &mut tokio::net::TcpStream) {
     let mut byte = [0_u8; 1];
-    let read = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut byte))
+    let read = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stream.read(&mut byte))
         .await
         .expect("TCP connection was not closed");
     assert!(matches!(read, Ok(0) | Err(_)), "TCP stream remained open");
 }
 
 pub(super) async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut buffer = [0_u8; 64 * 1024];
         loop {
             match stream.read(&mut buffer).await {
@@ -72,10 +78,13 @@ pub(super) async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) 
 
 pub(super) async fn read_udp(socket: &tokio::net::UdpSocket) -> Vec<u8> {
     let mut buffer = [0_u8; 1024];
-    let (length, _) = tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
-        .await
-        .expect("udp timeout")
-        .expect("udp receive");
+    let (length, _) = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        socket.recv_from(&mut buffer),
+    )
+    .await
+    .expect("udp timeout")
+    .expect("udp receive");
     buffer[..length].to_vec()
 }
 

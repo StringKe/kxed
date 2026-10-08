@@ -4,7 +4,6 @@ use futures_util::StreamExt;
 use kxed::axum::body::Body;
 use kxed::prelude::*;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn get(addr: SocketAddr, path: &str) -> String {
@@ -16,9 +15,12 @@ async fn get(addr: SocketAddr, path: &str) -> String {
         .expect("HTTP request");
     let mut response = Vec::new();
     // 流式响应体中途失败时服务端只能断开连接，读到的是没有结束块的截断响应。
-    let _ = tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut response))
-        .await
-        .expect("HTTP response in time");
+    let _ = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        stream.read_to_end(&mut response),
+    )
+    .await
+    .expect("HTTP response in time");
     String::from_utf8_lossy(&response).into_owned()
 }
 

@@ -12,7 +12,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 async fn wait_for(mut condition: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !condition() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -66,7 +66,7 @@ async fn a_rejecting_peer_cannot_cancel_cleanup_on_a_recovering_peer() {
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), source_receiver.recv())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, source_receiver.recv())
             .await
             .unwrap(),
         Some(before)

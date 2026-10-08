@@ -246,7 +246,7 @@ async fn concurrent_binds_on_one_node_all_reach_the_peer_without_a_snapshot() {
             receivers.extend(worker.await.unwrap());
         }
         let expected = receivers.len();
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             while b_fabric.presence().owner_entries(owner).len() != expected {
                 tokio::time::sleep(Duration::from_millis(2)).await;
             }

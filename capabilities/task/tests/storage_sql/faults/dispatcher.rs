@@ -30,7 +30,7 @@ async fn first_rejection(service: &TaskService) -> TaskSubmitError {
             }
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), rejection)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, rejection)
         .await
         .unwrap()
 }
@@ -113,7 +113,7 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
         .submit(probe(false), InstanceTrigger::Now, options())
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -158,7 +158,7 @@ async fn a_corrupt_queued_row_is_isolated_while_later_tasks_still_run() {
             .submit(probe(false), InstanceTrigger::Now, options())
             .await
             .unwrap();
-        let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
             .await
             .unwrap()
             .unwrap();
@@ -203,7 +203,7 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
     store.claim_overshoot.store(2, Ordering::Release);
     host.state.gate.add_permits(1);
     for handle in std::iter::once(&blocker).chain(&queued) {
-        let outcome = tokio::time::timeout(Duration::from_secs(10), settled(handle))
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(handle))
             .await
             .unwrap()
             .unwrap();

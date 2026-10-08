@@ -7,7 +7,7 @@ use kxed::sse::{Event as SseEvent, KeepAlive, Sse, DRAIN_EVENT};
 use std::convert::Infallible;
 use std::time::Duration;
 
-const LIMIT: Duration = Duration::from_secs(55);
+use kxed_core::testing::EVENT_LIMIT as LIMIT;
 
 #[event]
 pub struct Headline {

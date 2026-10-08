@@ -35,7 +35,7 @@ async fn all_protocol_surfaces_and_shutdown() {
 
     ONCE_HITS.store(0, Ordering::SeqCst);
     app.emit(OnceEvent).expect("emit once");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while ONCE_HITS.load(Ordering::SeqCst) != 1 {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }
@@ -47,7 +47,7 @@ async fn all_protocol_surfaces_and_shutdown() {
 
     PANIC_EVENT_HITS.store(0, Ordering::Release);
     app.emit(PanicThenContinue).expect("first panic event");
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 1 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -55,7 +55,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     .await
     .expect("panicking Event handler did not run");
     app.emit(PanicThenContinue).expect("second panic event");
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -156,7 +156,7 @@ async fn all_protocol_surfaces_and_shutdown() {
 
     let http = running.http;
     running.shutdown().await.expect("shutdown");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if tokio::net::TcpStream::connect(http).await.is_err() {
                 break;

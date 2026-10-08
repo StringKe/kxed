@@ -86,7 +86,7 @@ async fn segmented_task_transport_has_local_and_remote_parity() {
             Bytes::from_static(b"tell body"),
         )
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while remote_handler.tells.lock().is_empty() {
             tokio::task::yield_now().await;
         }
@@ -263,7 +263,7 @@ async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
     session
         .enqueue_wire(KIND_TASK_EXECUTE, encode_wire(Frame::Tell(parts)))
         .expect("injected frame enqueued");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while receiver.inner.metrics.inbound_drop_total() == 0 {
             tokio::task::yield_now().await;
         }

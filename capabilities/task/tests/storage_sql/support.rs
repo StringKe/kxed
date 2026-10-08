@@ -151,8 +151,7 @@ pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
         )
 }
 
-/// 被测范围之外的期限取大常量，慢库上的提交延迟不会触发它。
-pub const UNTESTED_DEADLINE: Duration = Duration::from_secs(30);
+pub use kxed_core::testing::UNTESTED_DEADLINE;
 /// idle poll 长于用例寿命时只有唤醒和短退避能推进；时限只防挂起，不用耗时预算区分唤醒与轮询。
 pub const NO_IDLE_POLL: Duration = Duration::from_secs(1_200);
 
@@ -190,7 +189,7 @@ pub async fn submit_idempotently<T: kxed_task::TaskSpec + Clone>(
 
 /// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled。退避长于存储重试间隔时租约随即交还。
 pub async fn retry_checkpoint(store: &dyn kxed_task::storage::TaskStore, id: TaskId) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let record = store.get(id).await.unwrap().unwrap();
             if record.status == kxed_task::TaskStatus::Scheduled {

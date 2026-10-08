@@ -8,7 +8,6 @@ use kxed_task::{
 };
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::sync::Arc;
-use std::time::Duration;
 
 struct Outbox {
     service: TaskService,
@@ -85,7 +84,7 @@ async fn a_committed_transaction_runs_the_task_once_with_the_business_write() {
     );
     transaction.execute_unprepared(&insert).await.unwrap();
     transaction.commit().await.unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
         .await
         .unwrap()
         .unwrap();

@@ -80,7 +80,7 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     let app = running.app().clone();
 
     app.emit(emit_exact).expect("满额 Event emit");
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while EVENT_HITS.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

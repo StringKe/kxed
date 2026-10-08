@@ -38,7 +38,7 @@ async fn transient_renewal_failures_are_retried_without_abandoning_the_attempt()
     assert_eq!(record.status, TaskStatus::Running);
     assert!(record.lease.is_some());
     host.state.gate.add_permits(1);
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -80,7 +80,7 @@ async fn a_running_task_does_not_inspect_its_record_between_renewals() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(inspections(), before);
     host.state.gate.add_permits(1);
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -144,7 +144,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     store.fail_renewals.store(2, Ordering::Release);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while store.fail_renewals.load(Ordering::Acquire) == 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -159,7 +159,7 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     .await
     .expect("续租未确认后必须短退避重试，不能等待 3 秒 idle poll");
     host.state.gate.add_permits(1);
-    let outcome = tokio::time::timeout(Duration::from_secs(2), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

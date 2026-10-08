@@ -1,4 +1,6 @@
-use super::service_support::{options, settings, settled, until, Host, Probe, UNTESTED_LEASE};
+use super::service_support::{
+    options, settings, settled, until, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use chrono::{Datelike, Timelike};
 use kxed_task::storage::{CronStore, TaskStore, TaskStoreError};
@@ -33,7 +35,7 @@ pub(super) async fn wait_occurrences<T: TaskSpec>(
     handle: &CronHandle<T>,
     count: usize,
 ) -> Vec<CronOccurrence<T>> {
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
                 Ok(records) if records.len() >= count => return records,
@@ -100,7 +102,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         vec![first, first + 1_000, first + 2_000]
     );
     for occurrence in records.iter().take(3) {
-        let outcome = tokio::time::timeout(Duration::from_secs(5), settled(occurrence.handle()))
+        let outcome = tokio::time::timeout(EVENT_LIMIT, settled(occurrence.handle()))
             .await
             .unwrap()
             .unwrap();
@@ -193,7 +195,7 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     right.state.gate.add_permits(16);
     for occurrence in accepted.iter().chain(&new_records) {
         assert!(matches!(
-            tokio::time::timeout(Duration::from_secs(5), settled(occurrence.handle()))
+            tokio::time::timeout(EVENT_LIMIT, settled(occurrence.handle()))
                 .await
                 .unwrap()
                 .unwrap()
@@ -232,7 +234,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
         .await
         .unwrap();
     let occurrences = wait_occurrences(&schedule, 1).await;
-    let result = tokio::time::timeout(Duration::from_secs(5), settled(occurrences[0].handle()))
+    let result = tokio::time::timeout(EVENT_LIMIT, settled(occurrences[0].handle()))
         .await
         .unwrap()
         .unwrap();

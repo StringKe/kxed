@@ -2,7 +2,6 @@ use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::{event, on, App, AppCtx, AppCtxEvents, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::{Mutex, Notify};
 
 static SERIAL: Mutex<()> = Mutex::const_new(());
@@ -113,7 +112,7 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
         .unwrap();
     let ctx = running.app().clone();
     ctx.emit(LifecycleEvent { held: true }).unwrap();
-    tokio::time::timeout(Duration::from_secs(2), ENTERED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ENTERED.notified())
         .await
         .unwrap();
     running.shutdown().await.unwrap();

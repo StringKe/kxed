@@ -114,7 +114,7 @@ pub(super) async fn dispatch_runtime_with_capability(
 }
 
 pub(super) async fn wait_for_dispatch_mesh(left: &FabricHandle, right: &FabricHandle) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if left.chitchat_live() == 2
                 && right.chitchat_live() == 2
@@ -293,7 +293,7 @@ async fn an_idle_caller_runs_dispatch_locally_and_a_busy_one_routes_to_the_idle_
     )
     .await;
     wait_for_dispatch_mesh(&caller.fabric, &peer.fabric).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while caller.fabric.eligible_task_load_snapshot().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

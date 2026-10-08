@@ -91,10 +91,13 @@ async fn aof_restart_preserves_tasks_results_and_cron_cursor() {
         .unwrap()
         .success());
     use fred::interfaces::ClientLike;
-    tokio::time::timeout(Duration::from_secs(10), fixture.client.wait_for_connect())
-        .await
-        .unwrap()
-        .unwrap();
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        fixture.client.wait_for_connect(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     let recovered = fixture.reconnect().await;
     assert_eq!(
         recovered

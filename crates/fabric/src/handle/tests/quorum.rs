@@ -140,7 +140,7 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
     second.set_resident_hosting(true);
     assert!(!first.placement_agreement().holds());
 
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             let a = first.placement_agreement();
             let b = second.placement_agreement();
@@ -157,7 +157,7 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
 
     // 一方退出后另一方失去 quorum：视图指纹自然变化，对端不再一致。
     second.shutdown().await;
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if first.resident_hosts().degraded_reason() == Some(DegradedReason::Quorum) {
                 break;

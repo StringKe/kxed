@@ -2,7 +2,7 @@ use crate::{
     AuthAudit, AuthError, AuthFuture, AuthGuard, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -126,7 +126,7 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     assert!(running.state::<AuthSessions>().is_some());
     assert!(running.status::<AuthPlugin>().unwrap().ready);
     store.fail.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -134,7 +134,7 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     .await
     .unwrap();
     store.fail.store(false, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -159,7 +159,7 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
         .boot()
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while store.cleanups.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -189,7 +189,7 @@ async fn failed_cleanup_retries_before_the_next_interval() {
         .await
         .unwrap();
     store.fail.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(7), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -219,7 +219,7 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
         .await
         .unwrap();
     store.fail.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -284,7 +284,7 @@ async fn each_guard_cleans_up_on_its_own_interval() {
         .boot()
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while user.cleanups.load(Ordering::SeqCst) < 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -294,7 +294,7 @@ async fn each_guard_cleans_up_on_its_own_interval() {
     assert_eq!(admin.cleanups.load(Ordering::SeqCst), 0);
 
     user.fail.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

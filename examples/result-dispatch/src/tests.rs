@@ -2,10 +2,10 @@ use super::error::QuoteError;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::serde_json::Value;
+use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
+use kxed::tokio::net::TcpStream;
 use kxed::{CallRetry, FailureClass};
 use std::sync::atomic::{AtomicU32, Ordering};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 #[test]
 fn business_errors_are_settled_and_framework_errors_keep_their_class() {
@@ -121,7 +121,7 @@ async fn attempts_until(idempotent: bool, failure: QuoteError, failures: u32) ->
     (result.is_ok(), attempts)
 }
 
-#[tokio::test]
+#[kxed::tokio::test]
 async fn the_gateway_resends_only_what_the_class_allows() {
     let unavailable = QuoteError::from(DispatchError::Unavailable);
     let timeout = QuoteError::from(DispatchError::Timeout);
@@ -154,7 +154,7 @@ async fn get(address: std::net::SocketAddr, path: &str) -> (u16, Value) {
     )
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn one_process_executes_locally_and_returns_business_errors_unchanged() {
     let mut loader = ConfigLoader::testing();
     for path in [

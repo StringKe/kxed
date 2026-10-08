@@ -156,7 +156,7 @@ async fn start(fabric: &FabricHandle, relay: &Relay) -> PluginManager {
 }
 
 async fn wait_for(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !predicate() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

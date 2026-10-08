@@ -81,7 +81,7 @@ async fn arm_fault(service: &TaskService, fault: &SchedulerFault) {
         )
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), fault.fired.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, fault.fired.notified())
         .await
         .unwrap();
 }
@@ -128,7 +128,7 @@ async fn a_dead_scheduler_cannot_accept_another_root() {
 #[tokio::test]
 async fn a_root_whose_scheduler_failed_does_not_wait_forever_for_its_result() {
     let (service, running) = failed_service(99_011).await;
-    let settled = tokio::time::timeout(Duration::from_secs(3), running.result()).await;
+    let settled = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result()).await;
     let status = running.status().await;
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;
     let settled = settled.expect("result stayed pending after the scheduler failed");
@@ -145,11 +145,11 @@ async fn a_dead_scheduler_publishes_lost_without_replaying_business() {
         .submit(TrackedTask, InstanceTrigger::Now, options(128))
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), TRACKED_STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, TRACKED_STARTED.notified())
         .await
         .unwrap();
     arm_fault(&service, &fault).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(3), running.result())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
         .await
         .expect("result stayed pending after the scheduler failed");
     let late = running.cancel().await;
@@ -176,7 +176,7 @@ async fn results_published_before_the_fault_survive_and_stay_readable() {
     let before = done.result().await;
     let running = running_gate(&service, 99_015).await;
     arm_fault(&service, &fault).await;
-    let lost = tokio::time::timeout(Duration::from_secs(3), running.result())
+    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
         .await
         .expect("result stayed pending after the scheduler failed");
     let after = done.result().await;
@@ -199,7 +199,7 @@ async fn a_dead_scheduler_still_expires_results_and_returns_quota() {
     let (service, fault) = faulty_service(settings);
     let running = running_gate(&service, 99_016).await;
     arm_fault(&service, &fault).await;
-    let lost = tokio::time::timeout(Duration::from_secs(3), running.result())
+    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
         .await
         .expect("result stayed pending after the scheduler failed");
     let published = gauge(&service.render_metrics(), "kxed_task_results_items");
@@ -320,7 +320,7 @@ async fn a_task_stuck_in_promotion_is_settled_when_the_owner_fails() {
     let entered = wait_for_gauge(&service, "kxed_task_ready_items", 2).await;
     let phase = stuck.status().await;
     arm_fault(&service, &fault).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(3), stuck.result())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stuck.result())
         .await
         .expect("a Task stuck in promotion never settled after the owner failed");
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;

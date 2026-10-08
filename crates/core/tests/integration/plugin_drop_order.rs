@@ -1,9 +1,9 @@
 use kxed_core::plugin::{
     Plugin, PluginActivation, PluginDeclaration, PluginManager, PluginResult, PluginRun, PluginStop,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::Notify;
 
 struct Pool {
@@ -63,7 +63,7 @@ async fn dropping_a_running_manager_drains_dependents_before_stopping_their_depe
         .unwrap();
     manager.boot().await.unwrap();
     drop(manager);
-    tokio::time::timeout(Duration::from_secs(5), drained.notified())
+    tokio::time::timeout(EVENT_LIMIT, drained.notified())
         .await
         .expect("background shutdown never drained the dependent plugin");
     assert!(

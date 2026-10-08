@@ -93,7 +93,7 @@ async fn a_peer_that_never_sends_a_frame_is_closed_at_the_first_frame_deadline()
         read_idle: Duration::from_secs(60),
     };
     let mut tcp = connection_with(&runtime, Box::new(StallingPeer(Some(&[3, 0]))), timeouts);
-    let received = tokio::time::timeout(Duration::from_secs(5), receive(&mut tcp)).await;
+    let received = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receive(&mut tcp)).await;
     assert_eq!(received.expect("first-frame deadline"), Ok(None));
     assert!(tcp.ctx.inner.termination.is_requested());
     runtime.shutdown().await.expect("shutdown");
@@ -109,7 +109,7 @@ async fn a_peer_that_goes_silent_after_a_frame_is_closed_at_the_read_idle_deadli
     let peer = StallingPeer(Some(&[1, 0, 0, 0, b'x']));
     let mut tcp = connection_with(&runtime, Box::new(peer), timeouts);
     assert_eq!(receive(&mut tcp).await, Ok(Some(Bytes::from_static(b"x"))));
-    let received = tokio::time::timeout(Duration::from_secs(5), receive(&mut tcp)).await;
+    let received = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receive(&mut tcp)).await;
     assert_eq!(received.expect("read-idle deadline"), Ok(None));
     assert!(tcp.ctx.inner.termination.is_requested());
     runtime.shutdown().await.expect("shutdown");
@@ -245,7 +245,7 @@ async fn a_connection_refused_by_admission_never_builds_a_codec() {
         runtime.clone(),
     );
     let _client = tokio::net::TcpStream::connect(address).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !runtime
             .render_metrics()
             .contains("kxed_connection_admission_reject_total{protocol=\"tcp\",reason=\"busy\"} 1")
@@ -282,20 +282,20 @@ async fn a_tcp_moved_into_a_spawned_task_stops_reading_once_the_connection_close
     let address = listener.local_addr().unwrap();
     let accept = spawn_tcp_accept(listener, service(handler, None), None, runtime.clone());
     let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
-    let (ctx, reading) = tokio::time::timeout(Duration::from_secs(5), handed.recv())
+    let (ctx, reading) = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handed.recv())
         .await
         .expect("the handler hands over its spawned recv")
         .expect("handler is running");
 
     ctx.close().expect("close");
 
-    let received = tokio::time::timeout(Duration::from_secs(5), reading)
+    let received = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, reading)
         .await
         .expect("recv in the spawned task returns once the connection terminates")
         .expect("the spawned task finishes");
     assert_eq!(received, Ok(None));
     let mut buffer = [0u8; 1];
-    let read = tokio::time::timeout(Duration::from_secs(5), client.read(&mut buffer))
+    let read = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, client.read(&mut buffer))
         .await
         .expect("the peer reads EOF")
         .expect("read");

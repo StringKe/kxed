@@ -1,9 +1,7 @@
 use super::uploads::MAX_FIELD_BYTES;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use std::time::Duration;
-
-const EVENT_LIMIT: Duration = Duration::from_secs(55);
+use kxed::testing::EVENT_LIMIT;
 
 async fn start(overrides: &[(&str, Value)]) -> Running {
     let mut loader = ConfigLoader::testing();
@@ -38,7 +36,7 @@ fn client() -> reqwest::Client {
         .expect("client")
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn static_files_are_served_over_h2c_prior_knowledge() {
     let running = start(&[]).await;
     let h2c = reqwest::Client::builder()
@@ -71,7 +69,7 @@ async fn static_files_are_served_over_h2c_prior_knowledge() {
 /// 读到 `needle` 出现为止，返回读到的全部文本。
 async fn read_until(response: &mut reqwest::Response, needle: &str) -> String {
     let mut text = String::new();
-    tokio::time::timeout(EVENT_LIMIT, async {
+    kxed::tokio::time::timeout(EVENT_LIMIT, async {
         while let Some(chunk) = response.chunk().await.expect("read chunk") {
             text.push_str(&String::from_utf8_lossy(&chunk));
             if text.contains(needle) {
@@ -84,7 +82,7 @@ async fn read_until(response: &mut reqwest::Response, needle: &str) -> String {
     text
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn announcements_reach_the_room_event_stream() {
     let running = start(&[]).await;
     let base = format!("http://{}", running.http_addr());
@@ -112,7 +110,7 @@ async fn announcements_reach_the_room_event_stream() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn uploads_report_each_field_and_reject_an_oversized_one() {
     let running = start(&[]).await;
     let url = format!("http://{}/uploads", running.http_addr());
@@ -155,7 +153,7 @@ async fn uploads_report_each_field_and_reject_an_oversized_one() {
     assert_eq!(rejection["error"], "upload_field_too_large");
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tls_clients_negotiate_http2_through_alpn() {
     let generated =
         rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("certificate");

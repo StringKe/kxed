@@ -4,7 +4,6 @@ use kxed_task::{
     TaskSettings, TaskSpec,
 };
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 async fn cancel_with_ready_work<T: TaskSpec<Output = u64, Error = String>>(
     id: u64,
@@ -12,7 +11,7 @@ async fn cancel_with_ready_work<T: TaskSpec<Output = u64, Error = String>>(
     cancellation: CancellationToken,
 ) {
     let observed = observed(id);
-    tokio::time::timeout(Duration::from_secs(1), observed.started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
         .unwrap();
     observed.release.notify_one();

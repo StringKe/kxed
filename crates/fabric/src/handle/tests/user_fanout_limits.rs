@@ -180,7 +180,7 @@ async fn stalled_acked_pushes(count: usize) -> StalledPushes {
             acked_push(&source, format!("acked-{index}")).await
         }));
     }
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while source.metrics().ack_inflight.load(Ordering::Acquire) < count as u64 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

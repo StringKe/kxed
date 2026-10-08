@@ -1,10 +1,10 @@
 use kxed::serde_json::{json, Value};
+use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
+use kxed::tokio::net::TcpStream;
 use kxed::ConfigLoader;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 async fn request(
     address: SocketAddr,
@@ -54,7 +54,7 @@ async fn search_until(address: SocketAddr, path: &str, expected: &[&str]) -> Val
             Instant::now() < deadline,
             "{path} returned {results}, expected {expected:?}"
         );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        kxed::tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -134,12 +134,12 @@ async fn index_sync_and_query(engine: &str) {
     restarted.shutdown().await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn the_memory_engine_syncs_changes_and_rebuilds_from_the_table_on_start() {
     index_sync_and_query("memory").await;
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn switching_to_the_database_engine_needs_only_configuration() {
     index_sync_and_query("database").await;
 }

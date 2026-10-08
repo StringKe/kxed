@@ -213,7 +213,7 @@ async fn wait_handled(target: u64) {
 }
 
 async fn wait_metric(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !predicate() {
             tokio::task::yield_now().await;
         }

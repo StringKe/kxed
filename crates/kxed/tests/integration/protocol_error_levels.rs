@@ -106,7 +106,7 @@ fn record_hook_payloads() {
 }
 
 async fn wait_for(events: &Arc<Mutex<Vec<Captured>>>, expected: &[(&str, &str)]) -> Captured {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let found = events.lock().unwrap().iter().find_map(|event| {
                 expected

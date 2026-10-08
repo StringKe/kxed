@@ -7,7 +7,6 @@ use kxed_event::{
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Duration;
 
 static HANDLED: AtomicU64 = AtomicU64::new(0);
 static LAST_VALUE: AtomicU64 = AtomicU64::new(0);
@@ -151,7 +150,7 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     longer.push(0);
     let longer = encode_event_frame(Probe::IDENTITY, Probe::VERSION, &Bytes::from(longer)).unwrap();
     service.accept(Probe::IDENTITY, longer).unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while service.metrics().decode_reject_total < 1 {
             tokio::task::yield_now().await;
         }
@@ -184,7 +183,7 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
 }
 
 async fn wait_handled(target: u64) {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while HANDLED.load(Ordering::Relaxed) < target {
             tokio::task::yield_now().await;
         }

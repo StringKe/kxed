@@ -75,7 +75,7 @@ async fn assert_dropped(receiver: &mut Box<dyn Socket>, label: &str) {
 }
 
 async fn assert_delivered(receiver: &mut Box<dyn Socket>) {
-    let outcome = tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receiver.recv())
         .await
         .expect("the sealed datagram arrives")
         .unwrap();
@@ -177,7 +177,7 @@ async fn a_recv_dropped_mid_decode_keeps_content_paired_with_its_sender() {
     }
     second.send(target, bad_cluster_v1()).await.unwrap();
     while received.len() < 2 {
-        let outcome = tokio::time::timeout(Duration::from_secs(3), receiver.recv())
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receiver.recv())
             .await
             .expect("sealed datagrams arrive")
             .unwrap();
@@ -212,7 +212,7 @@ async fn a_send_dropped_mid_encode_does_not_leak_into_the_next_send() {
     }
     expected.push(bad_cluster_v1());
     for envelope in expected {
-        let outcome = tokio::time::timeout(Duration::from_secs(3), receiver.recv())
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receiver.recv())
             .await
             .expect("sealed datagram arrives")
             .unwrap();

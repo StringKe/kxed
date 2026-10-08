@@ -57,7 +57,7 @@ async fn local_worker_keeps_fifo_while_the_producer_races_the_drain() {
             Err(other) => panic!("unexpected local Tell reject: {other:?}"),
         }
     }
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handler.0.lock().len() < seq as usize {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -84,7 +84,7 @@ fn fill(handle: &FabricHandle, first: u32, payload: usize) -> u32 {
 }
 
 async fn drained(handler: &Recording, total: u32) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handler.0.lock().len() < total as usize {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

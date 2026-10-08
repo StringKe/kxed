@@ -98,7 +98,7 @@ async fn a_remote_preemption_closes_the_old_sink_outside_presence_locks() {
         .bind_user(uid.clone(), a_presence.conns.alloc(), old)
         .unwrap();
     let a = a_fabric.local_id();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while b_fabric.presence().get_owner(&uid, a).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -110,7 +110,7 @@ async fn a_remote_preemption_closes_the_old_sink_outside_presence_locks() {
     b_presence
         .bind_user(uid.clone(), b_presence.conns.alloc(), sender)
         .unwrap();
-    let observed = tokio::time::timeout(Duration::from_secs(10), async {
+    let observed = tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if let Some(completed) = *outcome.lock() {
                 return completed;

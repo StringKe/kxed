@@ -16,11 +16,15 @@ mod snapshot_preemption;
 mod snapshots;
 mod support;
 
-use support::{boot_network_presence, boot_network_presence_without_reconcile, wait_pair_ready};
+use support::{
+    before_full_sync, boot_network_presence, boot_network_presence_without_reconcile,
+    wait_pair_ready,
+};
 
 use super::*;
 use crate::types::{Evict, Put, SyncFrame, PRESENCE_TOPIC};
 use bytes::Bytes;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_fabric::{
     AckErr, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricConfig, FabricHandle,
     InboundMode, MailboxHandler, NodeId, Reject, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,

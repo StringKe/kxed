@@ -148,7 +148,7 @@ async fn all_succeed(service: &TaskService, plans: Vec<MapPlan>) {
         );
     }
     for handle in handles {
-        let outcome = tokio::time::timeout(Duration::from_secs(5), handle.result())
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.result())
             .await
             .unwrap()
             .unwrap();

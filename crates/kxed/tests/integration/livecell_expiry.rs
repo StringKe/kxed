@@ -58,7 +58,7 @@ async fn plugin_managed_sweep_expires_an_unconnected_page() {
         .await
         .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while drops.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -92,7 +92,7 @@ async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
         .await
         .unwrap();
     let mounted = Mounted::parse(&get(running.http, "/expiring").await);
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while drops.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

@@ -59,7 +59,7 @@ async fn an_upgraded_connection_releases_its_lingering_close_before_shutdown_ret
         .expect("upgrade request");
     let response = read_until(&mut client, "\r\n\r\n").await;
     assert!(response.starts_with("HTTP/1.1 101"), "{response}");
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while UPGRADED.load(Ordering::Acquire) < 1 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

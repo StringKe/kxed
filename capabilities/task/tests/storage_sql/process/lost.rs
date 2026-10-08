@@ -33,7 +33,7 @@ async fn exhaust_takeovers(fixture: &DatabaseFixture) -> TaskHandle<ProcessTask>
     let started = format!("started:{}", task.id());
     for host in 1..=3 {
         let mut owner = Worker::start(fixture, directory.path(), host).await;
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             while !owner.log().contains(&started) {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
@@ -58,7 +58,7 @@ async fn a_task_that_keeps_killing_its_owner_settles_lost_after_bounded_takeover
     .await
     .unwrap();
     last.register_normal::<ProcessTask>().unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

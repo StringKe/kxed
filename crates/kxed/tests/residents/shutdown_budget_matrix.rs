@@ -132,7 +132,7 @@ async fn start(phases: &[Phase]) -> Running {
 }
 
 async fn entered(phase: Phase, before: usize) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while ENTERED[phase as usize].load(Ordering::Acquire) == before {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -150,7 +150,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
             let mut client = TcpStream::connect(addr).await.expect("connect");
             let request = format!("GET /events HTTP/1.1\r\nHost: {addr}\r\n\r\n");
             client.write_all(request.as_bytes()).await.expect("request");
-            tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
                 let mut received = Vec::new();
                 let mut chunk = [0_u8; 512];
                 while !String::from_utf8_lossy(&received).contains("data: ready") {

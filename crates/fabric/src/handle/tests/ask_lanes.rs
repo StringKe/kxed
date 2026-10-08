@@ -40,7 +40,7 @@ fn hold(caller: &FabricHandle, peer: NodeId, kind: u16, count: usize) {
 }
 
 async fn settle_at(handler: &HoldingHandler, running: usize) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handler.0.load(Ordering::Acquire) < running as u64 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

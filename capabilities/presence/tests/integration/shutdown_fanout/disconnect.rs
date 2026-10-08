@@ -51,7 +51,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(1), source_receiver.recv())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, source_receiver.recv())
             .await
             .unwrap(),
         Some(before)

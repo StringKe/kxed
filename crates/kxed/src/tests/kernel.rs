@@ -83,7 +83,7 @@ async fn dropped_running_stops_plugins_before_fabric_kernel() {
     let fabric = receiver.await.expect("Fabric handle");
     drop(running);
 
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.is_running() {
             tokio::task::yield_now().await;
         }
@@ -101,7 +101,7 @@ async fn cancelled_start_shuts_down_started_plugins_before_fabric_kernel() {
     start.abort();
     assert!(start.await.is_err_and(|error| error.is_cancelled()));
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.is_running() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

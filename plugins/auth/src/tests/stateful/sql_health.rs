@@ -174,7 +174,7 @@ async fn a_saturated_pool_keeps_readiness_while_the_probe_connection_answers() {
         .await
         .unwrap();
     let started = AuthMetrics::store_pool_exhausted();
-    tokio::time::timeout(Duration::from_secs(20), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while AuthMetrics::store_pool_exhausted() < started + 2 {
             assert!(
                 running.status::<AuthPlugin>().unwrap().ready,
@@ -203,7 +203,7 @@ async fn a_saturated_pool_over_a_broken_store_still_degrades() {
         .acquire()
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(15), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -313,7 +313,7 @@ async fn a_recheck_cut_by_the_deadline_succeeds_once_the_store_recovers() {
         !TRAP_ARMED.load(Ordering::SeqCst),
         "the recheck never reached the probe connection"
     );
-    let recovered = tokio::time::timeout(Duration::from_secs(5), async {
+    let recovered = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while store.health().await.is_err() {}
     })
     .await;

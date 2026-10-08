@@ -74,7 +74,7 @@ async fn a_full_process_blocking_queue_reports_busy_and_recovers() {
         .collect::<Vec<_>>();
     // 每个 worker 都已取走一个任务并停在闸门上之后，队列不会再腾出空位，「已满」才是稳定状态。
     let workers = blocking_workers();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while started.load(Ordering::SeqCst) < workers {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -109,7 +109,7 @@ async fn a_full_process_blocking_queue_reports_busy_and_recovers() {
     *gate.0.lock().unwrap() = true;
     gate.1.notify_all();
     for task in held {
-        tokio::time::timeout(Duration::from_secs(10), task)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, task)
             .await
             .unwrap()
             .unwrap();

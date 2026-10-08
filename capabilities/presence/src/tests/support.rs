@@ -53,7 +53,7 @@ impl NetworkMailbox {
     /// 断言窗口从这里起算才不会撞上周期全量。
     pub(super) async fn align_to_next_sync_from(&self, owner: NodeId) -> u64 {
         let seen = self.sync_begins_from(owner);
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             while self.sync_begins_from(owner) == seen {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -177,13 +177,21 @@ pub(super) async fn wait_pair_ready(a: &FabricHandle, b: &FabricHandle) {
             && from.outbound_credit(to.local_id()) > 0
             && from.peer_accepting(to.local_id())
     };
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !ready(a, b) || !ready(b, a) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
     .expect("Fabric pair did not converge");
+}
+
+/// 增量投递与 reconcile tick 的修复必须早于周期全量才算成立，上界取两个周期的几何中点。
+pub(super) fn before_full_sync() -> Duration {
+    kxed_core::testing::geometric_midpoint(
+        crate::types::RECONCILE_INTERVAL,
+        crate::types::FULL_SYNC_INTERVAL,
+    )
 }
 
 async fn boot_with(

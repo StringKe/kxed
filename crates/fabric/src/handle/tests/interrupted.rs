@@ -34,7 +34,7 @@ async fn peer_closing_mid_flight_reports_interrupted() {
             .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handler.started.load(Ordering::Acquire) != 1 {
             tokio::task::yield_now().await;
         }
@@ -42,7 +42,7 @@ async fn peer_closing_mid_flight_reports_interrupted() {
     .await
     .expect("handler never started");
     receiver.shutdown().await;
-    let result = tokio::time::timeout(Duration::from_secs(5), task)
+    let result = tokio::time::timeout(EVENT_LIMIT, task)
         .await
         .expect("ask did not settle after the peer closed")
         .expect("ask task panicked");

@@ -64,6 +64,19 @@ pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
         .with_failure(failure)
 }
 
+/// 持久重试（durable Event 订阅与 Task 业务错误）与 Fly `resource_error_of` 共用的分类：没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）
+/// 多是瞬时故障，按 `Indeterminate` 重试而不当作结局已定。
+#[doc(hidden)]
+pub fn retry_class(failure: &(dyn CallFailure + 'static)) -> FailureClass {
+    let unclassified_server_error = (failure as &(dyn std::error::Error + 'static))
+        .downcast_ref::<AppErr>()
+        .is_some_and(|app| app.recorded_class().is_none() && app.status().is_server_error());
+    match failure.class() {
+        FailureClass::Settled if unclassified_server_error => FailureClass::Indeterminate,
+        class => class,
+    }
+}
+
 impl AppErr {
     /// `#[derive(CallFailure)]` 生成的 `From<E> for AppErr` 的展开入口：facade 根路径没有 `StatusCode`，
     /// 宏只能传数字；数字已在展开时校验为 4xx 或 5xx，且只有 `NotExecuted` 是 503。
@@ -110,6 +123,29 @@ mod tests {
         assert_eq!(
             AppErr::from(Reject::Encode).status(),
             StatusCode::INTERNAL_SERVER_ERROR
+        );
+    }
+
+    #[test]
+    fn retry_class_treats_unclassified_server_errors_as_indeterminate() {
+        let class = |error: &AppErr| retry_class(error);
+        assert_eq!(
+            class(&AppErr::internal("reset")),
+            FailureClass::Indeterminate
+        );
+        assert_eq!(
+            class(&AppErr::new(StatusCode::CONFLICT, "taken")),
+            FailureClass::Settled
+        );
+        assert_eq!(
+            class(&AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy")),
+            FailureClass::NotExecuted
+        );
+        let settled = Business(FailureClass::Settled, true);
+        assert_eq!(retry_class(&settled), FailureClass::Settled);
+        assert_eq!(
+            class(&AppErr::__from_derived_failure(&settled, 500)),
+            FailureClass::Settled
         );
     }
 

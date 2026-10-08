@@ -195,7 +195,7 @@ async fn shutdown_keeps_a_started_reducer_when_the_graph_result_in_hand_is_not_c
 }
 
 async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while store.inspect(id).await.unwrap().found().unwrap().status != TaskStatus::Succeeded {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

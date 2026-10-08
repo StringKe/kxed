@@ -53,7 +53,7 @@ async fn returned(gate: &Semaphore) -> bool {
             tokio::task::yield_now().await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(2), wait)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, wait)
         .await
         .is_ok()
 }

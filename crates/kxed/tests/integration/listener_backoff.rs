@@ -104,7 +104,7 @@ async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
     drop(exhausted);
     // 内核可能在 EMFILE 时丢弃积压的那条连接，合同是 listener 之后仍接受新连接。
     let mut clients = vec![starved];
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while accepted.load(Ordering::Acquire) == 0 {
             if let Ok(client) = tokio::net::TcpStream::connect(tcp).await {
                 clients.push(client);

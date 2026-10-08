@@ -108,7 +108,7 @@ async fn a_peer_on_the_previous_key_is_counted_on_the_accept_slot() {
     let pair = [previous, rotated];
     assert_full_mesh_without_rejects(&pair, "mixed").await;
     let metrics = pair[1].metrics();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while metrics.keys.gossip_accepted(KeySlot::Accept) == 0 {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

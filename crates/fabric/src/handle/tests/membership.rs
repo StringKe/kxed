@@ -18,7 +18,7 @@ async fn connection_count_is_published_in_membership() {
         .await
         .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if second
                 .inner
@@ -36,7 +36,7 @@ async fn connection_count_is_published_in_membership() {
     .expect("initial conn_count did not reach the peer membership view");
 
     first.set_connection_count(9);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if second
                 .inner
@@ -113,7 +113,7 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
     assert_eq!(second.session_count(), 0);
 
     available.store(true, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if first.chitchat_live() == 2
                 && second.chitchat_live() == 2

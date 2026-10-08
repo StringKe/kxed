@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-const LIMIT: Duration = Duration::from_secs(55);
+use kxed_core::testing::EVENT_LIMIT as LIMIT;
 const NODE: &str = "otel_propagation::node";
 const TRACE_ID: &str = "4bf92f3577b34da6a3ce929d0e0e4736";
 

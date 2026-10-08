@@ -17,9 +17,10 @@ async fn a_fabric_task_failure_resolves_terminal_failure() {
     assert!(quiet.is_err(), "a healthy App reported a terminal failure");
 
     running.runtime.fabric.inject_task_failure(FAILURE);
-    let failures = tokio::time::timeout(Duration::from_secs(2), running.terminal_failure())
-        .await
-        .expect("a Fabric task failure must resolve terminal_failure");
+    let failures =
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.terminal_failure())
+            .await
+            .expect("a Fabric task failure must resolve terminal_failure");
     assert_eq!(failures, vec![("fabric", vec![FAILURE.to_string()])]);
     let shutdown = running.shutdown().await;
     assert!(
@@ -173,7 +174,7 @@ async fn app_run_exits_with_an_error_after_a_fabric_task_fails() {
         .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
         .plugin(FailFabricAfterReady)
         .run();
-    let result = tokio::time::timeout(Duration::from_secs(10), run)
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, run)
         .await
         .expect("App::run must stop instead of serving 503 forever");
     let error = result.expect_err("a Fabric task failure must fail the process");

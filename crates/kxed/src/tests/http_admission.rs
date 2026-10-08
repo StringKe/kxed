@@ -145,7 +145,7 @@ async fn a_route_with_protocols_echoes_the_negotiated_subprotocol_to_client_and_
             .contains("sec-websocket-protocol: graphql-transport-ws"),
         "{response}"
     );
-    let handler_saw = tokio::time::timeout(Duration::from_secs(10), negotiated.recv())
+    let handler_saw = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, negotiated.recv())
         .await
         .expect("handler runs");
     assert_eq!(
@@ -162,7 +162,7 @@ async fn a_route_with_protocols_echoes_the_negotiated_subprotocol_to_client_and_
             .contains("sec-websocket-protocol"),
         "{unmatched}"
     );
-    let handler_saw = tokio::time::timeout(Duration::from_secs(10), negotiated.recv())
+    let handler_saw = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, negotiated.recv())
         .await
         .expect("handler runs");
     assert_eq!(handler_saw.flatten(), None);

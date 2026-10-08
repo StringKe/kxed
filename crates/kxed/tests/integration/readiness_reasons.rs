@@ -4,7 +4,6 @@ use crate::transport_limits::{http_get, transport_config};
 use kxed::plugin::{Plugin, PluginHealth, PluginResult, PluginRun, PluginStop};
 use kxed::prelude::*;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::Notify;
 
 #[derive(Clone, Default)]
@@ -69,7 +68,7 @@ async fn readyz_lists_why_the_process_is_not_ready() {
 
     let http = running.http;
     let shutdown = tokio::spawn(running.shutdown());
-    tokio::time::timeout(Duration::from_secs(5), probe.draining.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, probe.draining.notified())
         .await
         .expect("begin_drain started");
     let draining = http_get(http, "/readyz", "").await;

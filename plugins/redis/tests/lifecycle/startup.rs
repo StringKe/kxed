@@ -2,7 +2,6 @@ use crate::server::FakeRedis;
 use crate::{eventually, manager, POOL_SIZE};
 use kxed_core::plugin::{PluginError, PluginPhase};
 use kxed_plugin_redis::fred::prelude::{Builder, ClientLike, Config, ReconnectPolicy};
-use std::time::Duration;
 
 const SLOW_SERVER: [(&str, &str); 2] = [
     ("redis.connection_timeout", "30s"),
@@ -60,7 +59,7 @@ async fn a_client_without_fail_fast_reconnects_past_a_handshake_closed_by_the_pe
         .set_policy(ReconnectPolicy::new_constant(0, 20))
         .build()
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), client.init())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, client.init())
         .await
         .expect("init retries the closed handshake")
         .unwrap();

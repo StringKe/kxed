@@ -74,7 +74,7 @@ pub async fn connect(url: &str) -> DatabaseConnection {
 }
 
 pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             match handle.result().await {
                 Err(ResultReadError::Storage(

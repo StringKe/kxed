@@ -11,8 +11,8 @@
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
 | [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接，供各 plugin 的 `backend = "auto"` 判定 |
-| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration |
-| [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择 | SeaORM 业务数据的检索、分析与索引写入同步 |
+| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型 |
+| [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense` | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | Tower Sessions 与 cookie；`session.backend` 选择进程内或 Redis，`SqlSessionStore` 存进应用数据库 |
 | [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端模板，`templates.dir` 目录加载 |

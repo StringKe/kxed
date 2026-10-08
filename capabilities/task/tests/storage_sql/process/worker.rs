@@ -139,7 +139,7 @@ impl Worker {
             host,
             directory: directory.to_owned(),
         };
-        tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             while !worker.directory.join(format!("{host}.ready")).exists() {
                 assert!(
                     worker.child.try_wait().unwrap().is_none(),

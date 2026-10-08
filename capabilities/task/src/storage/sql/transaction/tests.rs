@@ -110,7 +110,7 @@ async fn an_abandoned_lease_write_keeps_the_writer_until_sqlite_finishes_it() {
         "the writer must stay held while SQLite still runs the abandoned statement"
     );
     locked.rollback().await.unwrap();
-    let writer = tokio::time::timeout(Duration::from_secs(2), group.serial_writer()).await;
+    let writer = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, group.serial_writer()).await;
     assert!(writer.is_ok());
     drop(writer);
     other.close().await.unwrap();
@@ -161,7 +161,7 @@ async fn an_abandoned_cron_advance_keeps_the_writer_until_sqlite_rolls_it_back()
         "the writer must stay held until the abandoned transaction is rolled back"
     );
     locked.rollback().await.unwrap();
-    let writer = tokio::time::timeout(Duration::from_secs(2), group.serial_writer()).await;
+    let writer = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, group.serial_writer()).await;
     assert!(writer.is_ok());
     drop(writer);
     other.close().await.unwrap();

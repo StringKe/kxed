@@ -108,6 +108,8 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 
 失败转成 `AppErr`：缺 token、长度不对或不一致是 403，code `csrf_token`；session store 不可用或系统随机源失败是 `CsrfError::Unavailable`，503，code `csrf_unavailable`。路由所在应用没有注册 SessionPlugin 时两个 extractor 返回 500。
 
+跨源前端经 CORS 发 `X-CSRF-Token` 时，`SecurityPlugin` 的预检响应必须列出这个头。`security.cors.allow_headers` 默认包含 `x-csrf-token`；自定义这个列表时写出的值整体替换默认列表，必须保留 `x-csrf-token`，否则浏览器在预检阶段拦下带 token 的写请求，见 [Security 配置](../security/README.md)。
+
 ```rust
 use kxed_core::AppErr;
 use kxed_plugin_session::{verify_csrf, CsrfToken, RequireCsrfHeader, Session};

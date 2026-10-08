@@ -197,7 +197,7 @@ mod tests {
         }
 
         signal.cancel();
-        let finished = tokio::time::timeout(Duration::from_secs(5), sampler)
+        let finished = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, sampler)
             .await
             .expect("sampler stops on the plugin stop token")
             .expect("sampler task joins");

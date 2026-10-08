@@ -255,7 +255,6 @@ pub(crate) fn websocket_admission_rejection(reject: ConnectionReject) -> Respons
 #[cfg(test)]
 mod tests {
     use super::alongside;
-    use std::time::Duration;
 
     #[tokio::test]
     async fn a_read_pump_flooded_with_control_frames_does_not_starve_the_handler() {
@@ -269,7 +268,7 @@ mod tests {
                 tokio::task::consume_budget().await;
             }
         };
-        tokio::time::timeout(Duration::from_secs(5), alongside(handler, flooded))
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, alongside(handler, flooded))
             .await
             .expect("the handler finishes while the pump always has work");
     }

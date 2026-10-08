@@ -33,7 +33,7 @@ async fn abandon_pending_request(runtime: &Arc<Runtime>, panic_on_drop: bool) {
     tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
         .await
         .expect("request");
-    tokio::time::timeout(Duration::from_secs(5), observed.recv())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.recv())
         .await
         .expect("handler entered")
         .expect("handler entered");
@@ -42,7 +42,7 @@ async fn abandon_pending_request(runtime: &Arc<Runtime>, panic_on_drop: bool) {
 }
 
 async fn wait_for_metrics_line(runtime: &Arc<Runtime>, line: &str) {
-    let found = tokio::time::timeout(Duration::from_secs(5), async {
+    let found = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !runtime.render_metrics().contains(line) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

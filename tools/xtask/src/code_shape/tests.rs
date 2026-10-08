@@ -1,5 +1,5 @@
 use super::{audit_path, is_owned, is_source_file, validate_args};
-use crate::code_shape::comments;
+use crate::code_shape::{comments, limits};
 use std::path::Path;
 use tempfile::tempdir;
 
@@ -184,4 +184,24 @@ fn lua_long_comments_include_delimited_body_lines() {
         3
     )
     .is_empty());
+}
+
+#[test]
+fn shared_test_limits_are_defined_once() {
+    let copy = format!("pub(super) {} EVENT_LIMIT: Duration = LIMIT;", "const");
+    let literal = format!("let limit = Duration::from_secs({});", 55);
+    let derived = format!("{} EVENT_LIMIT_SECS: u64 = 1;", "const");
+    let lines = [copy.as_str(), literal.as_str(), derived.as_str()];
+    let failures = limits::failures(Path::new("crates/x/tests/wait.rs"), &lines);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].contains(":1: redefines shared test limit EVENT_LIMIT"));
+    assert!(failures[1].contains(":2: copies the EVENT_LIMIT value"));
+    for path in ["crates/core/src/testing/limits.rs", "crates/x/README.toml"] {
+        assert!(limits::failures(Path::new(path), &lines).is_empty());
+    }
+    let storage = format!("{} STORAGE_SETTLE : Duration = LIMIT;", "const");
+    assert_eq!(
+        limits::failures(Path::new("a.rs"), &[storage.as_str()]).len(),
+        1
+    );
 }

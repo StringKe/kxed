@@ -30,7 +30,7 @@ async fn topic_tell_keeps_dest_on_peer() {
         Bytes::from_static(b"x"),
     )
     .unwrap();
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if cap
                 .got
@@ -84,7 +84,7 @@ async fn topic_tell_with_builds_the_frame_only_when_a_peer_can_receive_it() {
         })
         .unwrap();
     assert_eq!(built, 1);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while capture.got.lock().unwrap().is_empty() {
             tokio::task::yield_now().await;
         }
@@ -113,7 +113,7 @@ async fn tagged_event_preserves_full_payload_over_tcp() {
             Bytes::from(vec![7_u8; crate::MAX_PAYLOAD]),
         )
         .expect("tagged Event at payload boundary");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while capture.got.lock().unwrap().is_empty() {
             tokio::task::yield_now().await;
         }
@@ -150,7 +150,7 @@ async fn tag_on_a_non_event_kind_is_rejected_before_the_peer_session() {
     sender
         .tell(peer, crate::types::KIND_EVENT, Bytes::from_static(b"after"))
         .expect("session stays open");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while capture.got.lock().unwrap().is_empty() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

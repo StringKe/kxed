@@ -14,7 +14,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
     a_presence
         .bind_user(uid.clone(), stale, stale_sender)
         .expect("old owner bind");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while b_fabric
             .presence()
             .get_owner(&uid, a_fabric.local_id())
@@ -47,7 +47,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
         b_fabric.presence().get(&uid).map(|entry| entry.node),
         Some(b_fabric.local_id())
     );
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while a_fabric
             .presence()
             .get_owner(&uid, b_fabric.local_id())
@@ -65,7 +65,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
         .await
         .expect("push from the process that used to own the uid");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), fresh_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, fresh_receiver.recv())
             .await
             .unwrap(),
         Some(pushed)
@@ -98,7 +98,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
     a_presence
         .bind_user(uid.clone(), stale, stale_sender)
         .expect("old owner bind");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !owner_on(&b_fabric, &uid, a_fabric.local_id()) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -110,7 +110,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
     b_presence
         .bind_user(uid.clone(), fresh, fresh_sender)
         .expect("preempting bind");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !owner_on(&a_fabric, &uid, b_fabric.local_id()) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -121,7 +121,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
     b_presence
         .unbind_user(&uid, fresh)
         .expect("preemptor leaves");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !owner_on(&b_fabric, &uid, a_fabric.local_id()) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -134,7 +134,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
         .await
         .expect("push to the remaining connection");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, stale_receiver.recv())
             .await
             .unwrap(),
         Some(pushed)
@@ -202,7 +202,7 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
     a_presence
         .bind_user(uid.clone(), old, old_sender)
         .expect("old connection bind");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while b_fabric
             .presence()
             .get_owner(&uid, a_fabric.local_id())
@@ -222,7 +222,7 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
 
     // 抢占指令走既有 KIND_PRESENCE_PUT 广播，旧连接所在进程收到后主动关闭它。
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(10), old_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, old_receiver.recv())
             .await
             .expect("old connection was never closed"),
         None
@@ -235,7 +235,7 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
         .await
         .expect("push to the surviving connection");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), fresh_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, fresh_receiver.recv())
             .await
             .unwrap(),
         Some(pushed)

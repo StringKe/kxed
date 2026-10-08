@@ -19,7 +19,7 @@ async fn race_remote_put_into_local_bind(remote_wins: bool) -> RaceOutcome {
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while a_fabric.live_node_generation(b_fabric.local_id())
             != Some(b_fabric.local_generation())
         {

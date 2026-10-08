@@ -14,7 +14,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
 
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if c_fabric
                 .presence()
@@ -35,7 +35,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
         .await
         .expect("route from the late-join snapshot");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, receiver.recv())
             .await
             .unwrap(),
         Some(pushed)
@@ -48,7 +48,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     a_presence
         .bind_user(second_uid.clone(), second_connection, second_sender)
         .expect("ordinary bind broadcast");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while c_fabric
             .presence()
             .get_owner(&second_uid, a_fabric.local_id())
@@ -68,7 +68,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     a_presence
         .unbind_user(&second_uid, second_connection)
         .expect("ordinary unbind broadcast");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(before_full_sync(), async {
         while c_fabric
             .presence()
             .get_owner(&second_uid, a_fabric.local_id())
@@ -84,7 +84,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
     a_presence
         .unbind_user(&uid, connection)
         .expect("unbind with deliberately dropped event");
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if c_fabric
                 .presence()
@@ -143,7 +143,7 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
     a_presence
         .bind_user(uid.clone(), connection, sender)
         .expect("bind user");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while b_fabric.presence().get(&uid).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -184,7 +184,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     };
     let (b_fabric, b_presence, b_mailbox) = boot_network_presence(seeded()).await;
     let (c_fabric, c_presence, _) = boot_network_presence(seeded()).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while [&a_fabric, &b_fabric, &c_fabric]
             .iter()
             .any(|fabric| fabric.session_count() != 2)
@@ -205,7 +205,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     let missed = loop {
         // B 在负载下来不及归还信用时会和 C 一起漏投，这时给 B 发 recovery 是正确行为；
         // 每次 bind 前等 A->B 信用回到半窗以上，保证只有暂停的 C 会漏投。
-        tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             while a_fabric.outbound_credit(b_node) <= kxed_fabric::INITIAL_CREDIT / 2 {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
@@ -226,7 +226,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
             "the paused peer never ran out of credit"
         );
     };
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while b_fabric.presence().get_owner(&missed, owner).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -234,7 +234,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     .await
     .expect("the running peer did not accept the partially delivered Put");
     c_fabric.pause_peer(owner, false);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(before_full_sync(), async {
         while c_fabric.presence().get_owner(&missed, owner).is_none() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -287,7 +287,7 @@ async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
     // 丢掉的正是 Put 没送到的那条 Entry，C 只能靠下一份完整快照拿到它。
     c_mailbox.drop_next_sync_entry_for(missed);
     c_fabric.pause_peer(owner, false);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(before_full_sync(), async {
         while c_fabric.presence().owner_count(owner) != receivers.len() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

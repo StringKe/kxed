@@ -1,3 +1,4 @@
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStoreError};
 use sea_orm::{ConnectionTrait, DbBackend, Statement, TransactionTrait};
 use std::time::Duration;
@@ -68,7 +69,7 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
     tokio::time::sleep(disconnect_window).await;
     assert!(!format_index_valid(&database).await);
     writer.rollback().await.unwrap();
-    let completed = tokio::time::timeout(Duration::from_secs(10), async {
+    let completed = tokio::time::timeout(EVENT_LIMIT, async {
         while !format_index_valid(&database).await {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -154,7 +155,7 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
         built
     });
     let index = "FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = 'kxed_task_other_format'";
-    let started = tokio::time::timeout(Duration::from_secs(10), async {
+    let started = tokio::time::timeout(EVENT_LIMIT, async {
         while scalar(&database, &format!("SELECT COUNT(*) AS value {index}")).await == 0 {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

@@ -30,7 +30,7 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Scheduled);
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let recovered = second.service.lookup::<Probe>(id).await.unwrap();
-    let result = tokio::time::timeout(Duration::from_secs(5), settled(&recovered))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&recovered))
         .await
         .unwrap()
         .unwrap();
@@ -78,7 +78,7 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
         )
         .await
         .unwrap();
-    let due = tokio::time::timeout(Duration::from_secs(5), async {
+    let due = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let record = fixture.store.get(task.id()).await.unwrap().unwrap();
             if record.status == TaskStatus::Scheduled {
@@ -102,7 +102,7 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(second.state.attempts.lock().unwrap().is_empty());
-    let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -139,7 +139,7 @@ async fn shutdown_interrupting_a_running_attempt_hands_the_same_attempt_to_the_n
     first.service.shutdown().await.unwrap();
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     second.state.gate.add_permits(1);
-    let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -230,7 +230,7 @@ async fn idempotency_is_shared_between_admitting_instances_and_survives_completi
     );
     let (one, two) = (one.unwrap(), two.unwrap());
     assert_eq!(one.id(), two.id());
-    let result = tokio::time::timeout(Duration::from_secs(5), settled(&one))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&one))
         .await
         .unwrap()
         .unwrap();
@@ -292,7 +292,7 @@ async fn durable_completion_releases_local_result_capacity_before_database_reten
             .await
             .unwrap();
         assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), settled(&task))
+            tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
                 .await
                 .unwrap()
                 .unwrap()

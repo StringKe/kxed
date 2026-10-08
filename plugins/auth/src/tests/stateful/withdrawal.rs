@@ -163,7 +163,7 @@ async fn a_login_dropped_after_binding_the_cookie_leaves_no_authenticated_sessio
     login.abort();
     let _ = login.await;
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while is_authenticated(&reopened(&session, &cookies))
             .await
             .unwrap()
@@ -260,7 +260,7 @@ async fn a_withdrawal_cancelled_midway_still_revokes_the_record() {
     let _ = issue.await;
     store.revoke_release.notify_one();
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while live_records(&store, "alice").await > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

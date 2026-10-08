@@ -6,7 +6,6 @@ use kxed_event::{
 use kxed_fabric::{tcp_pair, CountingHandler};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
 
 static RECEIVED_AT: AtomicUsize = AtomicUsize::new(0);
 
@@ -79,7 +78,7 @@ async fn a_remote_event_does_not_keep_the_read_buffer_alive() {
         )
         .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while RECEIVED_AT.load(Ordering::Acquire) == 0 {
             tokio::task::yield_now().await;
         }

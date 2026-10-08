@@ -45,7 +45,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     let seed = old.gossip_advertise().expect("old node gossip").to_string();
     let caller = dispatch_runtime(1_200, Some(seed)).await;
     wait_for_dispatch_mesh(&caller.fabric, &old).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while caller.fabric.eligible_task_load_snapshot().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

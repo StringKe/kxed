@@ -193,7 +193,7 @@ async fn submit_and_expect_success(service: &TaskService, value: u32) {
         )
         .await
         .expect("submit accepted");
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&handle))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
         .await
         .unwrap()
         .expect("result available");
@@ -283,7 +283,7 @@ async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
     assert!(!SCHEDULING_ONLY_RAN_LOCALLY.load(Ordering::Acquire));
 
     let (_fabric, _seed, executor) = start_remote_executor(Vec::new(), store).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&handle))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
         .await
         .unwrap()
         .unwrap();

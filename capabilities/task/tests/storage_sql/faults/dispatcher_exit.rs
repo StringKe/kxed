@@ -82,7 +82,7 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
         .await;
     assert_eq!(late.err(), Some(TaskSubmitError::Closed));
     store.block_cancel.store(false, Ordering::Release);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let record = fixture
                 .store

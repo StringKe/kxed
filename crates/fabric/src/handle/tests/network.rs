@@ -15,7 +15,7 @@ async fn inbound_desync_drop_is_counted() {
         .grant_test_credit(64);
 
     let mut accepted = 0;
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while accepted < 320 {
             match a.tell(Dest::Node(peer), 40, Bytes::from_static(b"over-credit")) {
                 Ok(()) => accepted += 1,
@@ -50,7 +50,7 @@ async fn a_failed_inbound_handshake_is_counted() {
         .await
         .unwrap();
     drop(stream);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !handle
             .render_metrics()
             .contains("kxed_fabric_accept_handshake_failed_total 1")

@@ -127,7 +127,7 @@ async fn committed_direct_assembly_delivers_events_after_activation() {
     manager.register(EventPlugin::default()).unwrap();
     manager.boot().await.unwrap();
     let emitted = AppCtx::new(manager.app_state()).emit(LifecycleEvent { held: false });
-    let handled = tokio::time::timeout(Duration::from_secs(2), async {
+    let handled = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let count = HANDLED.load(Ordering::Acquire);
             if count > 0 {
@@ -166,7 +166,7 @@ async fn event_shutdown_waits_for_a_cancelled_handler_to_release_its_resources()
     let service = manager.app_state().require::<EventService>().unwrap();
     let app = AppCtx::new(manager.app_state());
     app.emit(LifecycleEvent { held: true }).unwrap();
-    tokio::time::timeout(Duration::from_secs(2), ENTERED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ENTERED.notified())
         .await
         .unwrap();
     assert!(service.metrics().inflight_bytes > 0);

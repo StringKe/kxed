@@ -17,7 +17,7 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
         .expect("UDP client");
     let target = running.udp_addr("main").expect("UDP listener");
 
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while UDP_HANDLER_HITS.load(Ordering::Acquire) < 256 {
             for _ in 0..64 {
                 client.send_to(b"load", target).await.expect("UDP load");
@@ -33,7 +33,7 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
             .await
             .expect("UDP overflow");
     }
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
             if metric_value(&metrics, "kxed_udp_drop_total{reason=\"handler_capacity\"}") > 0 {
@@ -76,19 +76,23 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         .await
         .expect("UDP boundary request");
     let mut buffer = vec![0_u8; 65_536];
-    let (marker_len, _) =
-        tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
-            .await
-            .expect("UDP boundary marker timeout")
-            .expect("UDP boundary marker");
+    let (marker_len, _) = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        client.recv_from(&mut buffer),
+    )
+    .await
+    .expect("UDP boundary marker timeout")
+    .expect("UDP boundary marker");
     assert_eq!(&buffer[..marker_len], b"ok");
     #[cfg(target_os = "linux")]
     {
-        let (payload_len, _) =
-            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
-                .await
-                .expect("UDP max payload timeout")
-                .expect("UDP max payload");
+        let (payload_len, _) = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            client.recv_from(&mut buffer),
+        )
+        .await
+        .expect("UDP max payload timeout")
+        .expect("UDP max payload");
         assert_eq!(payload_len, MAX_UDP_PAYLOAD);
         assert!(buffer[..payload_len].iter().all(|byte| *byte == 7));
     }
@@ -105,11 +109,13 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         .expect("typed UDP push at portable maximum");
     #[cfg(target_os = "linux")]
     {
-        let (payload_len, _) =
-            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
-                .await
-                .expect("typed UDP max payload timeout")
-                .expect("typed UDP max payload");
+        let (payload_len, _) = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            client.recv_from(&mut buffer),
+        )
+        .await
+        .expect("typed UDP max payload timeout")
+        .expect("typed UDP max payload");
         assert_eq!(payload_len, MAX_UDP_PAYLOAD);
         let pushed: UdpPushBoundary = postcard::from_bytes(&buffer[..payload_len]).unwrap();
         assert_eq!(pushed.payload, vec![8_u8; MAX_UDP_PAYLOAD - 3]);
@@ -163,11 +169,13 @@ async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
     #[cfg(target_os = "linux")]
     {
         let mut buffer = vec![0_u8; 65_536];
-        let (length, _) =
-            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
-                .await
-                .expect("bound reply timeout")
-                .expect("bound reply");
+        let (length, _) = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            client.recv_from(&mut buffer),
+        )
+        .await
+        .expect("bound reply timeout")
+        .expect("bound reply");
         assert_eq!(length, MAX_UDP_PAYLOAD);
     }
     tokio::time::sleep(Duration::from_millis(100)).await;

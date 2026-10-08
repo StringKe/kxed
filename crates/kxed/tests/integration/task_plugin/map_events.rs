@@ -49,7 +49,7 @@ async fn a_mapper_publishes_events_and_admits_children_on_the_same_context() {
         matches!(outcome.as_ref(), TaskOutcome::Succeeded(report) if report.succeeded == 1),
         "{outcome:?}"
     );
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while PLANNED.load(Ordering::SeqCst) != 5 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

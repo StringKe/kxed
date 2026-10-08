@@ -84,7 +84,7 @@ fn exhausted_accept() {
         drop(exhausted);
         // 内核可能在 EMFILE 时丢弃积压的那条连接，合同是 listener 之后仍接受新连接。
         let mut clients = vec![starved];
-        tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::time::timeout(EVENT_LIMIT, async {
             while handle.inner.accepted_connections.load(Ordering::Relaxed) == 0 {
                 if let Ok(client) = tokio::net::TcpStream::connect(addr).await {
                     clients.push(client);

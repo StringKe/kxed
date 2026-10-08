@@ -199,7 +199,7 @@ async fn websocket_upgrades_over_tls_on_the_http_port() {
         .send(tokio_tungstenite::tungstenite::Message::text("ping"))
         .await
         .expect("send");
-    let echoed = tokio::time::timeout(Duration::from_secs(5), socket.next())
+    let echoed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("echo in time");
     drop(socket);

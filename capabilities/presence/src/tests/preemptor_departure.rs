@@ -86,7 +86,7 @@ async fn assert_reclaimed(
         .await
         .expect("push to the remaining connection");
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
+        tokio::time::timeout(EVENT_LIMIT, stale_receiver.recv())
             .await
             .unwrap(),
         Some(pushed)

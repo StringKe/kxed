@@ -42,7 +42,7 @@ fn metric(presence: &PresenceRuntime, series: &str) -> u64 {
 }
 
 async fn wait_for(presence: &PresenceRuntime, series: &str, done: impl Fn(u64) -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !done(metric(presence, series)) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -64,7 +64,7 @@ async fn a_peer_rejecting_snapshot_sync_is_counted_by_reason_until_it_recovers()
     let fabric = FabricHandle::boot(config, CountingHandler::new())
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.session_count() != 1 || fabric.live_nodes().len() != 2 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -40,7 +40,7 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
         tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
             .await
             .expect("TCP connect");
-    tokio::time::timeout(Duration::from_secs(2), started_rx)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, started_rx)
         .await
         .expect("writer did not saturate")
         .expect("handler stopped before saturation");
@@ -116,7 +116,7 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
     let _client = tokio::net::TcpStream::connect(running.tcp_addr("main").expect("TCP listener"))
         .await
         .expect("TCP panic probe");
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
             if metric_value(&metrics, "kxed_handler_panic_total") == 1 {

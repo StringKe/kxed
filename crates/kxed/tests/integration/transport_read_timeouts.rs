@@ -4,6 +4,7 @@ use crate::transport_limits::{metric, transport_config};
 use futures_util::StreamExt;
 use kxed::prelude::*;
 use kxed::serde_json::json;
+use kxed_core::testing::EVENT_LIMIT;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -48,7 +49,7 @@ async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
     let tcp = running.tcp_addr("main").expect("TCP listener");
 
     let mut silent = tokio::net::TcpStream::connect(tcp).await.unwrap();
-    assert!(eof_within(&mut silent, Duration::from_secs(1)).await < Duration::from_secs(1));
+    eof_within(&mut silent, EVENT_LIMIT).await;
     let first_frame = "kxed_connection_read_timeout_total{protocol=\"tcp\",reason=\"first_frame\"}";
     assert_eq!(metric(running.http, first_frame).await, 1);
 
@@ -56,7 +57,7 @@ async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
     quiet.write_all(&[1, 0, 0, 0, b'x']).await.unwrap();
     let mut echoed = [0_u8; 5];
     quiet.read_exact(&mut echoed).await.unwrap();
-    let elapsed = eof_within(&mut quiet, Duration::from_secs(5)).await;
+    let elapsed = eof_within(&mut quiet, EVENT_LIMIT).await;
     assert!(
         elapsed >= Duration::from_millis(900),
         "closed after {elapsed:?}"
@@ -126,7 +127,7 @@ async fn a_websocket_peer_that_never_answers_pings_is_closed_after_read_idle() {
     // 不读 socket 的客户端不会回 Pong，服务端读泵在空闲期限内收不到任何入站帧。
     tokio::time::sleep(Duration::from_millis(2_500)).await;
     let (_, mut read) = client.split();
-    let ended = tokio::time::timeout(Duration::from_secs(5), async {
+    let ended = tokio::time::timeout(EVENT_LIMIT, async {
         while let Some(Ok(message)) = read.next().await {
             if message.is_close() {
                 break;

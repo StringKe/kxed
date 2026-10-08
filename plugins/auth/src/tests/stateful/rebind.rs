@@ -57,7 +57,7 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
         let (admin, session) = (admin.clone(), session.clone());
         async move { admin.cycle_session(&session).await }
     });
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while gate.entered.load(Ordering::SeqCst) < 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -71,7 +71,7 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
     let current = session.id().unwrap();
     assert_ne!(current, old);
     let records = SessionRecords::new(cookies.clone());
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while records.load(&old).await.unwrap().is_some() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -148,7 +148,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
     assert_ne!(current, old);
     let stale = user.authenticate_session(&open(old, &cookies)).await;
     assert!(stale.unwrap().is_some());
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while user_gate.revokes.load(Ordering::SeqCst) == revokes {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -158,7 +158,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
 
     user_gate.down.store(false, Ordering::SeqCst);
     delete_down.store(false, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while user
             .authenticate_session(&open(old, &cookies))
             .await
@@ -189,7 +189,7 @@ async fn a_failed_save_after_a_failed_rebind_still_retires_the_old_id() {
     let revokes = gate.revokes.load(Ordering::SeqCst);
     let cycled = fixture.admin.cycle_session(&fixture.session).await;
     assert_eq!(cycled, Err(AuthError::Unavailable));
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while gate.revokes.load(Ordering::SeqCst) == revokes {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -200,7 +200,7 @@ async fn a_failed_save_after_a_failed_rebind_still_retires_the_old_id() {
     for down in [&gate.down, &fixture.delete_down, &fixture.save_down] {
         down.store(false, Ordering::SeqCst);
     }
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while user
             .authenticate_session(&open(old, &fixture.cookies))
             .await

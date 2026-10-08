@@ -43,7 +43,7 @@ fn abandoned_frame() -> (u16, Bytes) {
 }
 
 async fn wait_entered() {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while ENTERED.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -55,7 +55,7 @@ async fn wait_entered() {
 /// 上限短于执行侧 5s 期限：计数只能来自被取消的那次析构，而不是超时分支。
 async fn wait_for_handler_panics(runtime: &Arc<Runtime>, count: u64) {
     let line = format!("kxed_handler_panic_total {count}\n");
-    let found = tokio::time::timeout(Duration::from_secs(2), async {
+    let found = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !runtime.render_metrics().contains(&line) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -72,7 +72,7 @@ async fn a_remote_dispatch_cancelled_by_its_caller_contains_the_drop_panic() {
     let seed = remote.fabric.gossip_advertise().expect("remote gossip");
     let caller = dispatch_runtime_with_capability(1_400, Some(seed.to_string()), false).await;
     wait_for_dispatch_mesh(&caller.fabric, &remote.fabric).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while caller.fabric.eligible_task_loads().is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

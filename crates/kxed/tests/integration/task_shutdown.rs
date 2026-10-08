@@ -93,7 +93,7 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
         .submit(UsesService, TaskOptions::new(128).unwrap())
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while observed.completed_calls.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

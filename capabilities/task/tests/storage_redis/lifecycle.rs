@@ -65,7 +65,7 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
             assert!(manager.ready().await.is_err());
         } else {
             manager.ready().await.unwrap();
-            let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+            let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
                 .await
                 .unwrap()
                 .unwrap();

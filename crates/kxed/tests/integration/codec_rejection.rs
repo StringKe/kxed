@@ -31,7 +31,7 @@ async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
 }
 
 async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let length = stream.read_u32_le().await.unwrap() as usize;
         let mut body = vec![0; length];
         stream.read_exact(&mut body).await.unwrap();
@@ -95,10 +95,11 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .await
         .unwrap();
     let mut packet = [0; 64];
-    let (length, _) = tokio::time::timeout(Duration::from_secs(2), udp.recv_from(&mut packet))
-        .await
-        .unwrap()
-        .unwrap();
+    let (length, _) =
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, udp.recv_from(&mut packet))
+            .await
+            .unwrap()
+            .unwrap();
     stream.shutdown().await.unwrap();
     running.shutdown().await.unwrap();
     assert!(

@@ -180,7 +180,7 @@ pub use task::*;
 /// ```no_run
 /// use kxed::prelude::*;
 ///
-/// #[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
+/// #[derive(Debug, Serialize, Deserialize, CallFailure)]
 /// enum ReviewError {
 ///     #[call_failure(code = "text_blocked", status = 422, message = "text contains {0}")]
 ///     Blocked(String),

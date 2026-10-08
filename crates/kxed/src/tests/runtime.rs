@@ -66,7 +66,7 @@ async fn completed_child_tasks_remove_themselves_from_the_registry() {
     for _ in 0..1_000 {
         assert!(runtime.track_child_task(async {}, "runtime", "test"));
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if runtime.child_tasks_are_empty() {
                 break;
@@ -121,7 +121,7 @@ async fn completion_hint_reaps_handle_before_retrying_admission() {
         .try_acquire_many_owned((runtime.connection_capacity - 1) as u32)
         .expect("reserve remaining connection slots");
 
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let finished = runtime
                 .child_tasks
@@ -185,7 +185,7 @@ async fn runtime_failure_lowers_readiness_and_is_returned_by_shutdown() {
         .push(RuntimeTask::Plain(tokio::spawn(async {
             panic!("intentional runtime failure")
         })));
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while !runtime.tasks.lock().iter().any(RuntimeTask::is_finished) {
             tokio::task::yield_now().await;
         }

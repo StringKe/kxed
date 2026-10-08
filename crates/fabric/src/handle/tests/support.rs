@@ -1,8 +1,6 @@
 use super::*;
 
-/// 等某个事件发生的守护上限，取 nextest 默认 profile 的 slow-timeout 总上限（60s）之内：
-/// 通过的运行在毫秒级完成，只有真失败才等满，慢机器上不再逐个调大。
-pub(super) const EVENT_LIMIT: Duration = Duration::from_secs(55);
+pub(super) use kxed_core::testing::EVENT_LIMIT;
 
 pub(super) async fn connect_direct(
     left: &FabricHandle,
@@ -114,7 +112,7 @@ pub(super) async fn boot_controlled_pair(cluster: &str) -> (FabricHandle, Fabric
 
 pub(super) async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle) {
     let expected = vec![smaller.local_id(), larger.local_id()];
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         loop {
             if smaller.live_nodes() == expected
                 && larger.live_nodes() == expected
@@ -139,7 +137,7 @@ pub(super) fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc
 }
 
 pub(super) async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handler.tells.load(Ordering::Relaxed) < expected {
             tokio::task::yield_now().await;
         }

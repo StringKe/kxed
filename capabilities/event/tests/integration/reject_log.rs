@@ -48,7 +48,7 @@ async fn remote_reject_bursts_log_once_per_identity_and_kind() {
         let undecodable = encode_event_frame(identity, version, &invalid_body).unwrap();
         service.accept(identity, undecodable).unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while service.metrics().decode_reject_total < BURST {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

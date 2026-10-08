@@ -128,7 +128,7 @@ async fn shutdown_drops_remote_work_and_rejects_later_admissions() {
     let executor = service.clone();
     let running =
         tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
-    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
         .await
         .unwrap();
     // 入站准入不排队：运行位被占时立即 Busy，停机后的新请求得到 Closed。
@@ -172,7 +172,7 @@ async fn shutdown_drops_remote_work_and_rejects_later_admissions() {
     detached_service.register_normal::<PendingTask>().unwrap();
     let executor = detached_service.clone();
     let caller = tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
-    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
         .await
         .unwrap();
     caller.abort();
@@ -193,7 +193,7 @@ async fn plugin_drain_stops_remote_work_before_business_resources_close() {
     let executor = service.clone();
     let running =
         tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
-    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
         .await
         .unwrap();
 
@@ -220,7 +220,7 @@ async fn plugin_drain_stops_local_work_before_business_resources_close() {
         )
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
         .await
         .unwrap();
 
@@ -260,7 +260,7 @@ async fn zero_budget_cleanup_joins_local_and_remote_handlers_before_resource_shu
                 let _ = handle.result().await;
             }
         });
-        tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
             .await
             .unwrap();
         let cleanup = manager.shutdown().await;
@@ -295,7 +295,7 @@ async fn a_timed_out_plugin_drain_leaves_budget_for_later_plugins() {
         )
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
         .await
         .unwrap();
 

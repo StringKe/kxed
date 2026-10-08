@@ -64,9 +64,12 @@ async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
         .as_mut()
         .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
         .is_pending());
-    tokio::time::timeout(Duration::from_secs(1), OBSERVED[1].started.notified())
-        .await
-        .unwrap();
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        OBSERVED[1].started.notified(),
+    )
+    .await
+    .unwrap();
     // 暂停 poll 调用方，App 继续使用真实时钟运行，避免混用暂停时钟和进程退出 deadline。
     tokio::time::sleep(Duration::from_millis(5_100)).await;
     OBSERVED[1].release.notify_one();
@@ -95,7 +98,7 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
         .as_mut()
         .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
         .is_pending());
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.queue_depth() == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -103,7 +106,7 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
     .await
     .expect("dispatch execution must be advertised");
     drop(call);
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fabric.queue_depth() != 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

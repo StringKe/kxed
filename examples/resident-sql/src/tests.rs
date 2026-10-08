@@ -1,8 +1,8 @@
 use super::{schema, store};
 use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
+use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
+use kxed::tokio::net::TcpStream;
 use kxed::ConfigLoader;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
 
 fn sqlite_url(directory: &tempfile::TempDir, file: &str) -> String {
     format!(
@@ -19,7 +19,7 @@ async fn database(directory: &tempfile::TempDir) -> DatabaseConnection {
     db
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn processes_starting_together_migrate_the_shared_database_once() {
     let directory = tempfile::tempdir().unwrap();
     let url = sqlite_url(&directory, "shared.sqlite");
@@ -28,7 +28,7 @@ async fn processes_starting_together_migrate_the_shared_database_once() {
     let starts: Vec<_> = (0..4)
         .map(|_| {
             let url = url.clone();
-            tokio::spawn(async move {
+            kxed::tokio::spawn(async move {
                 let db = Database::connect(url).await.unwrap();
                 schema::migrate(&db).await
             })
@@ -44,7 +44,7 @@ async fn processes_starting_together_migrate_the_shared_database_once() {
 const F1: u64 = (1_000 << 32) | 1;
 const F2: u64 = (1_001 << 32) | 1;
 
-#[tokio::test]
+#[kxed::tokio::test]
 async fn a_newer_fence_takes_over_and_the_predecessor_write_is_rejected() {
     let directory = tempfile::tempdir().unwrap();
     let db = database(&directory).await;
@@ -89,7 +89,7 @@ async fn request(address: std::net::SocketAddr, method: &str, path: &str) -> (u1
     (status, body)
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[kxed::tokio::test(flavor = "multi_thread")]
 async fn increments_through_http_persist_with_the_activation_fence() {
     let directory = tempfile::tempdir().unwrap();
     let url = sqlite_url(&directory, "app.sqlite");

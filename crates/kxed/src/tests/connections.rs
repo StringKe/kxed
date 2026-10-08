@@ -61,7 +61,7 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
             ClientFrame::event([0; 16], Bytes::from(vec![1_u8; MAX_UDP_PAYLOAD])),
         )
         .expect("typed UDP push at portable maximum");
-    let pushed = tokio::time::timeout(Duration::from_secs(1), udp_receiver.recv())
+    let pushed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, udp_receiver.recv())
         .await
         .expect("typed UDP push relay timeout")
         .expect("typed UDP push relay");

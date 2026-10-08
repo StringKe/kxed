@@ -29,7 +29,7 @@ pub fn run() -> Result<()> {
     let stdout = File::create(&log)?;
     let mut process = Command::new(&binary)
         .current_dir(temporary.path())
-        .env("KXED_EXAMPLE_HTTP_BIND", format!("127.0.0.1:{port}"))
+        .env("KXED__SERVER__HTTP__BIND", format!("127.0.0.1:{port}"))
         .stdout(Stdio::from(stdout.try_clone()?))
         .stderr(Stdio::from(stdout))
         .spawn()

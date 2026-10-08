@@ -31,7 +31,7 @@ async fn tell_and_ask_allocate_distinct_nonzero_envelope_ids() {
             .await
             .unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while recorder.0.lock().len() < 16 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

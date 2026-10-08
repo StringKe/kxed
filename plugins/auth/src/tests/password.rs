@@ -1,11 +1,9 @@
 use crate::{AuthPlugin, PasswordVerifier, PasswordVerifyError};
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
 use kxed_core::plugin::{PluginManager, PluginPhase};
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ConfigLoader, SecretString};
 use std::time::Duration;
-
-/// 等待某个事件发生的守护上限：只在事件永远不发生时触发，取 nextest `slow-timeout` 总上限 60s 之内的同一个值，不按机器负载逐个调大。
-const EVENT_LIMIT: Duration = Duration::from_secs(55);
 
 #[tokio::test]
 async fn argon2_verification_is_correct_and_bounded() {

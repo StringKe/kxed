@@ -48,11 +48,14 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
     assert_eq!(queried.id(), repeated.id());
     let records = wait_occurrences(&queried, 1).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
-            .await
-            .unwrap()
-            .unwrap()
-            .as_ref(),
+        tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            settled(records[0].handle())
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .as_ref(),
         &TaskOutcome::Succeeded((1, 0))
     );
     assert_eq!(host.state.finished.load(Ordering::Acquire), 1);
@@ -123,11 +126,14 @@ async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
         .store(3_600_000, Ordering::Release);
     let records = wait_occurrences(&schedule, 1).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
-            .await
-            .unwrap()
-            .unwrap()
-            .as_ref(),
+        tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            settled(records[0].handle())
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .as_ref(),
         &TaskOutcome::Succeeded((1, 0))
     );
     host.service.shutdown().await.unwrap();
@@ -186,11 +192,14 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
         .unwrap();
     let records = wait_occurrences(&schedule, 1).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
-            .await
-            .unwrap()
-            .unwrap()
-            .as_ref(),
+        tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            settled(records[0].handle())
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .as_ref(),
         &TaskOutcome::Succeeded((1, 0))
     );
     assert!(!store.lose_cron_advance_reply.load(Ordering::Acquire));

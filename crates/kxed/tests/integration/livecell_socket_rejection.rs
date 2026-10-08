@@ -8,7 +8,6 @@ use kxed::plugins::livecell::{
 };
 use kxed::{App, Running, RuntimeConfig};
 use serde_json::{json, Value};
-use std::time::Duration;
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
@@ -64,7 +63,7 @@ async fn open(running: &Running, mounted: &Mounted, revision: u64) -> (Socket, O
 }
 
 async fn next(socket: &mut Socket) -> Option<Value> {
-    match tokio::time::timeout(Duration::from_secs(5), socket.next())
+    match tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("frame or close")
     {

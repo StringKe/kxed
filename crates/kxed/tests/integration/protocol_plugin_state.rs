@@ -4,7 +4,6 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::prelude::*;
 use std::sync::OnceLock;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const TCP_PEER: &[u8] = b"state-tcp-peer";
@@ -66,10 +65,13 @@ async fn udp(packet: Udp) -> Result<(), AppErr> {
 
 async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     let mut length = [0_u8; 4];
-    tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
-        .await
-        .expect("TCP frame timeout")
-        .expect("TCP frame length");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        stream.read_exact(&mut length),
+    )
+    .await
+    .expect("TCP frame timeout")
+    .expect("TCP frame length");
     let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
     stream.read_exact(&mut body).await.expect("TCP frame body");
     body
@@ -77,10 +79,13 @@ async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
 
 async fn read_datagram(socket: &tokio::net::UdpSocket) -> Vec<u8> {
     let mut buffer = [0_u8; 256];
-    let (length, _) = tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
-        .await
-        .expect("UDP timeout")
-        .expect("UDP receive");
+    let (length, _) = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        socket.recv_from(&mut buffer),
+    )
+    .await
+    .expect("UDP timeout")
+    .expect("UDP receive");
     buffer[..length].to_vec()
 }
 

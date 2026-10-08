@@ -26,7 +26,7 @@ async fn a_cancelled_shutdown_reports_the_forced_stop_to_later_calls() {
             .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(EVENT_LIMIT, started.notified())
         .await
         .expect("local inbound handler did not start");
 
@@ -48,7 +48,7 @@ async fn a_cancelled_shutdown_reports_the_forced_stop_to_later_calls() {
             .shutdown_by(Instant::now() + Duration::from_secs(1))
             .await
     );
-    let result = tokio::time::timeout(Duration::from_secs(1), ask)
+    let result = tokio::time::timeout(EVENT_LIMIT, ask)
         .await
         .expect("local ask caller remained detached")
         .expect("local ask caller panicked");
@@ -89,7 +89,7 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
             })
         })
         .collect::<Vec<_>>();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handler.0.load(Ordering::Acquire) < running {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -106,7 +106,7 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
     let mut outcomes = Vec::new();
     for ask in asks {
         outcomes.push(
-            tokio::time::timeout(Duration::from_secs(5), ask)
+            tokio::time::timeout(EVENT_LIMIT, ask)
                 .await
                 .expect("the caller was not settled")
                 .unwrap(),
@@ -126,7 +126,7 @@ async fn queued_remote_asks_settle_closed_when_shutdown_overruns() {
 }
 
 async fn wait_inbound_busy(handle: &FabricHandle) {
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while tokio::time::timeout(Duration::from_millis(5), handle.inner.inbound.wait_idle())
             .await
             .is_ok()
@@ -163,7 +163,7 @@ async fn a_remote_ask_waiting_for_a_global_slot_settles_closed_after_shutdown_be
 
     callee.begin_shutdown();
     drop(all_slots);
-    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+    let outcome = tokio::time::timeout(EVENT_LIMIT, ask)
         .await
         .expect("the caller was not settled")
         .unwrap();
@@ -195,7 +195,7 @@ async fn a_queued_local_ask_settles_closed_after_shutdown_begins() {
 
     handle.begin_shutdown();
     drop(all_slots);
-    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+    let outcome = tokio::time::timeout(EVENT_LIMIT, ask)
         .await
         .expect("the caller was not settled")
         .unwrap();
@@ -230,11 +230,11 @@ async fn a_spawned_but_unpolled_local_ask_settles_closed_on_shutdown() {
 
     handle.inner.local_ask_tasks.close();
     drop(all_slots);
-    tokio::time::timeout(Duration::from_secs(5), handle.inner.inbound.wait_idle())
+    tokio::time::timeout(EVENT_LIMIT, handle.inner.inbound.wait_idle())
         .await
         .expect("the spawned ask task never released its inbound lease");
     handle.shutdown().await;
-    let outcome = tokio::time::timeout(Duration::from_secs(5), ask)
+    let outcome = tokio::time::timeout(EVENT_LIMIT, ask)
         .await
         .expect("the caller was not settled")
         .unwrap();

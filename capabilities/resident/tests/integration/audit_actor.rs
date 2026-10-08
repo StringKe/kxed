@@ -57,7 +57,7 @@ async fn callbacks_run_as_the_resident_actor_not_the_caller() {
     .await;
     assert_eq!(reply, Ok(Touch));
     assert_eq!(recorder.stop().await, Ok(true));
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while service.active() != 0 {
             tokio::task::yield_now().await;
         }

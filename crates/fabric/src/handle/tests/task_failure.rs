@@ -36,7 +36,7 @@ async fn a_session_failure_fires_the_signal_for_every_subscriber() {
     tokio::task::yield_now().await;
     let hook = session_failure_hook(&handle.inner);
     hook("Fabric session reader panicked".into());
-    tokio::time::timeout(Duration::from_secs(1), waiting)
+    tokio::time::timeout(EVENT_LIMIT, waiting)
         .await
         .expect("subscriber waiting before the failure was not woken")
         .expect("subscriber task");

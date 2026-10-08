@@ -50,7 +50,7 @@ async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
 }
 
 async fn next_json(socket: &mut WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>) -> Value {
-    let message = tokio::time::timeout(Duration::from_secs(1), socket.next())
+    let message = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("WebSocket message timeout")
         .expect("WebSocket stream ended")
@@ -65,7 +65,7 @@ fn assert_wire(json: Value, kind: &str, body: Value) {
 }
 
 async fn wait_for_hits(counter: &AtomicUsize, expected: usize) {
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while counter.load(Ordering::SeqCst) != expected {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

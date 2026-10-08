@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 
@@ -246,7 +245,7 @@ pub(super) async fn try_send(socket: &mut Socket, frame: &Value) -> bool {
 
 /// 下一条文本帧；连接关闭或收到非文本帧时为 `None`。
 pub(super) async fn next(socket: &mut Socket) -> Option<Value> {
-    match tokio::time::timeout(Duration::from_secs(5), socket.next())
+    match tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("frame or close")
     {

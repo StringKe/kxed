@@ -42,7 +42,7 @@ async fn killed_cron_executor_recovers_the_same_occurrence_without_recreating_it
     until(|| first.log().contains(&format!("started:{}", task.id()))).await;
     first.signal("-KILL");
     let second = Worker::start(&fixture, directory.path(), 2).await;
-    let result = tokio::time::timeout(Duration::from_secs(10), settled(task))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(task))
         .await
         .unwrap()
         .unwrap();
@@ -103,7 +103,7 @@ async fn another_process_triggers_a_stopped_schedulers_plan_without_duplicates_o
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let occurrences = wait_occurrences(&plan, 1).await;
     let task = occurrences[0].handle();
-    let result = tokio::time::timeout(Duration::from_secs(10), settled(task))
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(task))
         .await
         .unwrap()
         .unwrap();
@@ -150,10 +150,13 @@ async fn multiple_processes_trigger_shared_schedules_once_and_distribute_their_t
     for schedule in schedules {
         let records = wait_occurrences(&schedule, 1).await;
         assert_eq!(records.len(), 1);
-        let result = tokio::time::timeout(Duration::from_secs(10), settled(records[0].handle()))
-            .await
-            .unwrap()
-            .unwrap();
+        let result = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            settled(records[0].handle()),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         let TaskOutcome::Succeeded(host) = result.as_ref() else {
             panic!("{result:?}");
         };

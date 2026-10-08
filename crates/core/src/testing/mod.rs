@@ -1,10 +1,14 @@
 mod error;
+mod limits;
 mod log_capture;
 mod request_scope;
 mod running;
 mod ws_mount;
 
 pub use error::PluginHarnessError;
+pub use limits::{
+    geometric_midpoint, EVENT_LIMIT, STORAGE_SETTLE, UNTESTED_DEADLINE, UNTESTED_LEASE,
+};
 pub use log_capture::pin_callsite_interest;
 pub use running::RunningPluginHarness;
 

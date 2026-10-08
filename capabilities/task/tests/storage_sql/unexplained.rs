@@ -47,7 +47,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
         })
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while fixture.store.get(id).await.unwrap().unwrap().status != TaskStatus::Failed {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
@@ -61,7 +61,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
     );
     // 计数在结算提交之后才加，读到 Failed 时可能还没加上。
     let settled = "kxed_task_unexplained_total{outcome=\"settled\"}";
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while counter(&host.service.render_metrics(), settled) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

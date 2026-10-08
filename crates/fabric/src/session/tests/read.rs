@@ -78,7 +78,7 @@ async fn an_invalid_length_prefix_closes_the_session_as_a_protocol_error() {
         let task = tokio::spawn(reader(session.clone(), output, handler, ask_handlers));
         input.write_contiguous(&length.to_le_bytes()).await.unwrap();
 
-        tokio::time::timeout(Duration::from_secs(1), task)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, task)
             .await
             .expect("the reader stops on an invalid length prefix")
             .unwrap();
@@ -125,10 +125,13 @@ async fn a_remote_ask_after_the_inbound_tracker_closes_is_rejected_as_closed() {
         .await
         .unwrap();
 
-    let queued = tokio::time::timeout(Duration::from_secs(1), harness.reply_rx.recv_async())
-        .await
-        .expect("the ask was answered")
-        .expect("reply queue open");
+    let queued = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        harness.reply_rx.recv_async(),
+    )
+    .await
+    .expect("the ask was answered")
+    .expect("reply queue open");
     let rest = read_frame_from_slice(queued.release().segment(0)).unwrap();
     assert!(matches!(
         decode_rest(rest),
@@ -171,7 +174,7 @@ async fn an_ack_batch_from_another_session_is_counted_and_leaves_its_ack_pending
         .await
         .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while session.metrics.foreign_settle.load(Ordering::Relaxed) == 0 {
             tokio::task::yield_now().await;
         }
@@ -255,10 +258,13 @@ async fn an_admission_panic_drops_only_that_frame_and_keeps_the_session() {
         .await
         .unwrap();
 
-    let queued = tokio::time::timeout(Duration::from_secs(1), harness.reply_rx.recv_async())
-        .await
-        .expect("the ask was answered")
-        .expect("reply queue open");
+    let queued = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        harness.reply_rx.recv_async(),
+    )
+    .await
+    .expect("the ask was answered")
+    .expect("reply queue open");
     let wire = queued.release();
     let frame: Vec<u8> = (0..crate::codec::WIRE_SEGMENTS)
         .flat_map(|index| wire.segment(index).to_vec())
@@ -273,7 +279,7 @@ async fn an_admission_panic_drops_only_that_frame_and_keeps_the_session() {
         .write_contiguous(&plain_frame(40, false))
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while handler.told.load(Ordering::SeqCst) == 0 {
             tokio::task::yield_now().await;
         }

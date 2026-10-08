@@ -63,7 +63,7 @@ async fn completed_background_tasks_release_registry_capacity() {
             },
         ));
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while completed.load(Ordering::Acquire) < (FABRIC_TASK_SLOTS - baseline) as u64 {
             tokio::task::yield_now().await;
         }
@@ -89,7 +89,7 @@ async fn dropping_last_public_handle_releases_owned_tasks() {
     assert!(inner.upgrade().is_some());
     drop(clone);
 
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while inner.upgrade().is_some() {
             tokio::task::yield_now().await;
         }
@@ -109,7 +109,7 @@ async fn owned_task_panic_lowers_readiness_and_is_reported() {
         "test-panic",
         async { panic!("{PANIC_SENTINEL}") },
     ));
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handle.task_failures().is_empty() {
             tokio::task::yield_now().await;
         }
@@ -136,7 +136,7 @@ async fn completed_session_ask_tasks_remove_themselves_from_registry() {
         .get(&sender.local_id())
         .unwrap()
         .clone();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while session.task_count() < 3 {
             tokio::task::yield_now().await;
         }
@@ -158,7 +158,7 @@ async fn completed_session_ask_tasks_remove_themselves_from_registry() {
     while let Some(result) = asks.join_next().await {
         assert_eq!(result.unwrap(), Ok(Bytes::new()));
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while session.task_count() != baseline {
             tokio::task::yield_now().await;
         }
@@ -283,7 +283,7 @@ async fn deadline_shutdown_forces_and_joins_inbound_session_tasks() {
             .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(EVENT_LIMIT, started.notified())
         .await
         .expect("remote inbound handler did not start");
 
@@ -296,7 +296,7 @@ async fn deadline_shutdown_forces_and_joins_inbound_session_tasks() {
     assert!(session.upgrade().is_none());
 
     sender.shutdown().await;
-    let result = tokio::time::timeout(Duration::from_secs(1), ask)
+    let result = tokio::time::timeout(EVENT_LIMIT, ask)
         .await
         .expect("remote ask caller remained detached")
         .expect("remote ask caller panicked");
@@ -321,7 +321,7 @@ async fn deadline_shutdown_joins_network_tasks_and_releases_sockets() {
             .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(EVENT_LIMIT, started.notified())
         .await
         .expect("local inbound handler did not start");
 

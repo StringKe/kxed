@@ -59,7 +59,7 @@ async fn shutdown_cancels_a_pending_tick_before_deactivation() {
     let service = Arc::new(ResidentService::new(settings(), state).unwrap());
     let resident = service.of::<WaitingTick>(ResidentId::new("waiting").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
-    tokio::time::timeout(Duration::from_secs(2), observed.started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
         .unwrap();
 
@@ -82,7 +82,7 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
         service.of::<WaitingTick>(id.clone()).call(Unit).await,
         Ok(Unit)
     );
-    tokio::time::timeout(Duration::from_secs(2), observed.started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
         .unwrap();
 

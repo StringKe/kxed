@@ -161,7 +161,7 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
     let owner = a_fabric.local_id();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while c_fabric.session_count() != 1 || c_mailbox.sync_begins() == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -197,7 +197,7 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
             .expect("bind while the peer is slow");
         receivers.push(receiver);
     }
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while c_mailbox.sync_begins() == initial_begins {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -214,7 +214,7 @@ async fn a_long_snapshot_round_does_not_hold_back_the_stale_route_sweep() {
     a_fabric
         .presence()
         .defer_owner_sync(peer, a_presence.next_sequence());
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while a_fabric.presence().get(&stale).is_some() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -247,7 +247,7 @@ async fn mutations_newer_than_a_snapshot_do_not_void_it() {
     let (c_fabric, c_presence, _) = boot_network_presence_without_reconcile(c_config).await;
     let owner = a_fabric.local_id();
     let generation = a_fabric.local_generation();
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while c_fabric.live_node_generation(owner) != Some(generation) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -54,7 +54,7 @@ async fn a_local_admission_panic_is_contained_like_a_remote_one() {
         2
     );
     handle.tell(Dest::Local, 40, Bytes::new()).unwrap();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while handler.told.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
@@ -114,7 +114,7 @@ async fn an_inbound_hello_from_another_version_is_counted_separately() {
         .write_all(&[b'K', b'X', b'E', b'N', crate::HELLO_VERSION + 1])
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !handle
             .render_metrics()
             .contains("kxed_fabric_hello_version_mismatch_total 1")

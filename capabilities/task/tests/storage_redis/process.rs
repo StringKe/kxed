@@ -111,7 +111,7 @@ async fn killed_and_paused_workers_lose_their_lease_and_replacement_returns_the_
         worker.signal(signal);
         let replacement = Host::new(Arc::new(fixture.reconnect().await), 2).await;
         replacement.state.gate.add_permits(1);
-        let outcome = tokio::time::timeout(Duration::from_secs(8), settled(&task))
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
             .await
             .unwrap()
             .unwrap();

@@ -22,7 +22,7 @@ async fn handed_off(
     let recovered = crate::service_support::Host::new(Arc::new(fixture.store.clone()), 3).await;
     recovered.state.gate.add_permits(1);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), settled(task))
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(task))
             .await
             .unwrap()
             .unwrap()

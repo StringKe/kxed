@@ -56,7 +56,7 @@ async fn closing_the_session_releases_a_reader_blocked_on_the_ack_queue() {
     };
     tokio::task::yield_now().await;
     session.close(CloseReason::Shutdown);
-    let result = tokio::time::timeout(Duration::from_secs(1), blocked)
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, blocked)
         .await
         .expect("close woke the blocked ack");
     assert_eq!(result.unwrap(), Err(()));
@@ -132,7 +132,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
     for id in 1..=u128::from(INITIAL_CREDIT) {
         input.write_contiguous(&acked_tell_frame(id)).await.unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while ack_rx.len() < INITIAL_CREDIT as usize {
             tokio::task::yield_now().await;
         }
@@ -146,7 +146,7 @@ async fn acked_tell_credit_is_written_only_after_its_ack() {
     );
 
     let (session, writes, writer_task) = start_writer(harness);
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while credit_after_acks(&writes.lock().plain())
             .last()
             .is_none_or(|&(_, credited)| credited < INITIAL_CREDIT)

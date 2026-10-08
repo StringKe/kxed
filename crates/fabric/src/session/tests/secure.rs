@@ -100,7 +100,7 @@ async fn a_tampered_record_closes_the_session_before_the_handler_sees_it() {
         .write_all(&[tampered, records[1].clone()].concat())
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), task)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, task)
         .await
         .expect("the reader stops on a tampered record")
         .unwrap();

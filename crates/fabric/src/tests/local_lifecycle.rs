@@ -38,7 +38,7 @@ async fn local_pending_ask_handler_is_dropped_before_shutdown_returns() {
             .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, started.notified())
         .await
         .expect("local handler did not start");
 
@@ -58,13 +58,13 @@ async fn remote_pending_ask_handler_is_dropped_before_shutdown_returns() {
             .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
             .await
     });
-    tokio::time::timeout(Duration::from_secs(1), started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, started.notified())
         .await
         .expect("remote handler did not start");
 
     receiver.shutdown().await;
     assert!(dropped.load(std::sync::atomic::Ordering::Acquire));
-    let result = tokio::time::timeout(Duration::from_secs(2), ask)
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ask)
         .await
         .expect("remote ask did not finish")
         .unwrap();

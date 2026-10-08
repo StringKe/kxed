@@ -78,6 +78,10 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
         config.control_deadline().as_millis() as u64 * 2,
         Ordering::Release,
     );
+    let released = kxed_core::testing::geometric_midpoint(
+        config.control_deadline() * 2,
+        config.storage_lease_duration,
+    );
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
@@ -91,7 +95,7 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(released, settled(&task))
         .await
         .expect("超时领取拿到的租约必须释放，不能等 30 秒租期结束")
         .unwrap();
@@ -131,7 +135,7 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

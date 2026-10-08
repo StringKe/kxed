@@ -43,7 +43,7 @@ pub(super) struct RemoteCaller {
 
 impl RemoteCaller {
     pub(super) async fn expect_cut_at_receiver_limit(self, case: &str) {
-        let reply = tokio::time::timeout(Duration::from_secs(5), self.ask)
+        let reply = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, self.ask)
             .await
             .expect("the executing process answers the held ask")
             .expect("ask task joins");

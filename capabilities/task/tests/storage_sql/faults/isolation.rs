@@ -12,7 +12,7 @@ use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// 同一声明的两个发布：新版本只收窄了输入上限，旧版本注册的 Cron 模板在新进程里无法解释。
 #[derive(Clone, Serialize, Deserialize)]
@@ -74,10 +74,13 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
         .await
         .unwrap();
     for occurrence in wait_occurrences(&healthy, 2).await.iter().take(2) {
-        let outcome = tokio::time::timeout(Duration::from_secs(5), settled(occurrence.handle()))
-            .await
-            .unwrap()
-            .unwrap();
+        let outcome = tokio::time::timeout(
+            kxed_core::testing::EVENT_LIMIT,
+            settled(occurrence.handle()),
+        )
+        .await
+        .unwrap()
+        .unwrap();
         assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((2, 0)));
     }
     let incarnation = fixture
@@ -244,12 +247,12 @@ async fn retried_after_its_lease<T: TaskSpec>(
         )
         .await
         .unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&other))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&other))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(task))
         .await
         .unwrap()
         .unwrap();

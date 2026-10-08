@@ -125,7 +125,7 @@ async fn run_with_failed_observations(during_execution: bool) {
         until(|| faulty.fail_observations.load(Ordering::Acquire) == 0).await;
         state.gate.add_permits(1);
     }
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -167,7 +167,7 @@ async fn a_running_remote_handler_observes_its_lease_at_the_renewal_cadence() {
     tokio::time::sleep(settings().storage_lease_duration).await;
     let observed = faulty.observations.load(Ordering::Acquire) - before;
     state.gate.add_permits(1);
-    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -253,7 +253,7 @@ async fn run_against_unreadable_lease(
         .await
         .unwrap();
     // 8 次交还按 20ms 倍增共延后约 5.1s。
-    let outcome = tokio::time::timeout(Duration::from_secs(20), settled(&task))
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
         .await
         .unwrap()
         .unwrap();

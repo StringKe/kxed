@@ -2,9 +2,9 @@ use futures_util::FutureExt;
 use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PluginStop,
 };
+use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tokio::sync::Notify;
 
 struct DropSignal(Arc<AtomicBool>);
@@ -54,12 +54,12 @@ async fn cancelled_cleanup_keeps_tasks_owned_until_a_resumed_shutdown_joins_them
         })
         .unwrap();
     manager.boot().await.unwrap();
-    tokio::time::timeout(Duration::from_secs(1), entered.notified())
+    tokio::time::timeout(EVENT_LIMIT, entered.notified())
         .await
         .unwrap();
 
     assert!(manager.shutdown().now_or_never().is_none());
-    let resumed = tokio::time::timeout(Duration::from_secs(1), manager.shutdown())
+    let resumed = tokio::time::timeout(EVENT_LIMIT, manager.shutdown())
         .await
         .unwrap();
     assert!(
@@ -122,7 +122,7 @@ async fn a_resumed_shutdown_restarts_cleanup_and_runs_completed_hooks_again() {
         .unwrap();
     manager.register(CountingDependent(log.clone())).unwrap();
     manager.boot().await.unwrap();
-    tokio::time::timeout(Duration::from_secs(1), entered.notified())
+    tokio::time::timeout(EVENT_LIMIT, entered.notified())
         .await
         .unwrap();
 
@@ -131,7 +131,7 @@ async fn a_resumed_shutdown_restarts_cleanup_and_runs_completed_hooks_again() {
         *log.lock().unwrap(),
         ["dependent.begin_drain", "dependent.drain"]
     );
-    tokio::time::timeout(Duration::from_secs(1), manager.shutdown())
+    tokio::time::timeout(EVENT_LIMIT, manager.shutdown())
         .await
         .unwrap()
         .unwrap();

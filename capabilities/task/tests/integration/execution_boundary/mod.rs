@@ -76,7 +76,7 @@ async fn an_expired_inbound_request_never_starts_an_immediately_ready_handler() 
 
 async fn wake_after_deadline(id: u64) {
     let observed = observed(id);
-    tokio::time::timeout(Duration::from_secs(1), observed.started.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.started.notified())
         .await
         .unwrap();
     // 先使业务 future 可恢复，再推进到期时间，两者在 executor 下一次 poll 时同时就绪。

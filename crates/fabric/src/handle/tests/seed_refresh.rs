@@ -59,7 +59,7 @@ async fn failed_seed_lookups_are_counted() {
         ))
     })
     .await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while isolated
             .inner
             .metrics
@@ -168,7 +168,7 @@ async fn seed_refresh_stops_once_membership_has_a_peer() {
     let attempts = Arc::new(AtomicUsize::new(0));
     let seed = first.gossip_advertise().unwrap();
     let second = boot_with_counted_lookup("seed.invalid:7901", vec![seed], attempts.clone()).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while first.session_count() != 1
             || second.session_count() != 1
             || second.inner.members.load().is_empty()
@@ -214,7 +214,7 @@ async fn an_isolated_process_sends_one_seed_syn_per_resolved_seed() {
         .collect();
     let attempts = Arc::new(AtomicUsize::new(0));
     let isolated = boot_with_counted_lookup("pods.invalid:7901", addresses, attempts.clone()).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while attempts.load(Ordering::SeqCst) < 20 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

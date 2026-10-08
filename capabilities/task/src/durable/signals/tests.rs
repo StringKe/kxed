@@ -48,7 +48,7 @@ async fn notifications_batch_at_capacity_without_blocking_local_completion_or_ec
     let recorder = Arc::new(Recorder::default());
     let stop = CancellationToken::new();
     let forwarding = tokio::spawn(forward(receiver, recorder.clone(), stop.clone()));
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while recorder.0.lock().unwrap().is_empty() {
             tokio::task::yield_now().await;
         }

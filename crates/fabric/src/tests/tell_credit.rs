@@ -11,7 +11,7 @@ async fn credit_coalescing_restores_the_full_window() {
     for _ in 0..97 {
         a.tell(Dest::Node(peer), 40, small()).unwrap();
     }
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while a.outbound_credit(peer) != INITIAL_CREDIT {
             tokio::time::sleep(Duration::from_millis(1)).await;
         }

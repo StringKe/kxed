@@ -13,7 +13,7 @@ use support::actor::{
 use support::durable::{durable, settled};
 
 async fn first_occurrence<T: TaskSpec>(handle: &kxed_task::CronHandle<T>) -> CronOccurrence<T> {
-    tokio::time::timeout(Duration::from_secs(8), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
                 Ok(mut records) if !records.is_empty() => return records.remove(0),

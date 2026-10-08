@@ -51,7 +51,7 @@ async fn event_handler_panic_payload_stays_off_the_process_hook_and_logs_its_loc
     let service = manager.app_state().require::<EventService>().unwrap();
 
     service.emit(ScopedPanicEvent { fuse: true }).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while service.metrics().panic_total == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

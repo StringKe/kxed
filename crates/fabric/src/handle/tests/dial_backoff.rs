@@ -4,7 +4,7 @@ use crate::handle::mesh::MESH_TICK;
 use crate::metrics::WARN_INTERVAL;
 
 async fn wait_until(label: &str, condition: impl Fn() -> bool) {
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !condition() {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

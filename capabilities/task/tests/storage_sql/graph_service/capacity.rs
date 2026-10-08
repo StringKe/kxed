@@ -156,7 +156,7 @@ async fn a_draining_process_hands_back_a_root_it_cannot_hold_without_waiting_a_l
     let mut settings = bounded(256 * 1024);
     settings.storage_lease_duration = Duration::from_secs(30);
     let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let lease = fixture
                 .store
@@ -208,7 +208,7 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
     let lease_duration = settings.storage_lease_duration;
     let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
     let mut claims: Vec<(u64, Instant)> = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while claims.len() < 2 {
             if let Some(lease) = fixture
                 .store

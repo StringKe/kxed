@@ -41,7 +41,7 @@ async fn ping_behind_an_untaken_data_frame_is_answered_after_recv() {
     assert!(early.is_err(), "the pong waits behind the untaken frame");
 
     release.notify_one();
-    let answered = tokio::time::timeout(Duration::from_secs(5), socket.next())
+    let answered = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("pong after the handler takes the frame")
         .expect("open stream")

@@ -97,7 +97,7 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
     assert!(created.is_err(), "{created:?}");
     proxy.swallow.store(false, Ordering::SeqCst);
     let key = format!("kxed:session:{id}");
-    let exists = tokio::time::timeout(Duration::from_secs(30), async {
+    let exists = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if let Ok(exists) = pool.exists::<i64, _>(key.as_str()).await {
                 return exists;

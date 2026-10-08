@@ -143,7 +143,7 @@ async fn cron_occurrences_receive_execution_host_context() {
         )
         .await
         .unwrap();
-    let occurrence = tokio::time::timeout(Duration::from_secs(3), async {
+    let occurrence = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if let Some(occurrence) = cron
                 .occurrences(CronOccurrenceCursor::Start, 1)

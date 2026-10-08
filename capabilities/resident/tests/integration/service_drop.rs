@@ -66,7 +66,7 @@ async fn dropping_the_last_service_owner_revokes_ownership_and_stops_idle_actors
         ownership.is_lost(),
         "the dropped service still owns its resident"
     );
-    tokio::time::timeout(Duration::from_secs(1), observed.changed.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, observed.changed.notified())
         .await
         .unwrap();
     assert!(observed.deactivated.load(Ordering::Acquire));

@@ -52,7 +52,7 @@ async fn ws_send(socket: &mut WsSocket, frame: &Value) {
 }
 
 async fn ws_next(socket: &mut WsSocket) -> Option<Value> {
-    match tokio::time::timeout(Duration::from_secs(10), socket.next())
+    match tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("frame before timeout")
         .expect("socket open")

@@ -40,6 +40,7 @@ serde_json = { workspace = true, default-features = true }
 socket2 = { version = "0.6", features = ["all"] }
 
 [dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
 proptest = { workspace = true, default-features = true }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "time", "net", "test-util"] }
