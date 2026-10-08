@@ -12,6 +12,9 @@ pub mod card;
 pub mod display;
 pub mod feedback;
 pub mod fields;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use notification::fuzz as fuzz_entry;
 pub mod i18n;
 pub mod infolist;
 pub mod json_view;

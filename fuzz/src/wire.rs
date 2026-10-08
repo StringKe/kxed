@@ -73,6 +73,16 @@ pub fn app_err_wire(data: &[u8]) -> bool {
     let again = decode_bounded::<AppErr>(&first).expect("re-encoded error decodes");
     assert_eq!(again.status(), error.status());
     assert_eq!(again.code(), error.code());
+    assert_eq!(
+        (
+            kxed_core::CallFailure::class(&again),
+            kxed_core::CallFailure::may_have_executed(&again)
+        ),
+        (
+            kxed_core::CallFailure::class(&error),
+            kxed_core::CallFailure::may_have_executed(&error)
+        )
+    );
     assert_eq!(encode_bounded(&again, WIRE_MAX_PAYLOAD).ok(), Some(first));
     true
 }

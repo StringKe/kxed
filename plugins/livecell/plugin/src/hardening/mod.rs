@@ -8,20 +8,23 @@ pub(super) use csp::validate_policy;
 
 use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::HeaderValue;
-use kxed_core::plugin::{AppState, PluginResult};
-use kxed_core::HttpBodyLimit;
+#[cfg(feature = "security")]
+use kxed_core::plugin::AppState;
+use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_livecell::LivecellLimits;
 use tower_http::set_header::SetResponseHeaderLayer;
 
-/// 核心 body 上限对全部路由生效，transport 在 plugin 启动前已经固定，这里只能拒绝启动，
-/// 不能替运维放大它。host 没有注入上限时本进程没有可校验的核心约束。
-pub(super) fn validate_core_body_limit(state: &AppState, limits: &LivecellLimits) -> PluginResult {
-    match state.get::<HttpBodyLimit>() {
-        Some(limit) if limit.max_body_bytes() < limits.max_upload_bytes => {
-            Err(CORE_BODY_LIMIT_ERROR.into())
-        }
-        _ => Ok(()),
+/// 上传端点同时受核心 body 上限与 SecurityPlugin 的 body 上限约束，两者都只由配置决定，
+/// 预检与 build 走同一判定。transport 已固定的上限这里只能拒绝启动，不能替运维放大。
+pub(super) fn validate_body_limits(
+    probe: &ProcessLocalProbe,
+    limits: &LivecellLimits,
+) -> PluginResult {
+    let core = probe.http_body_limit();
+    if core.is_some_and(|limit| limit.max_body_bytes() < limits.max_upload_bytes) {
+        return Err(CORE_BODY_LIMIT_ERROR.into());
     }
+    validate_security_body_limit(probe, limits)
 }
 
 /// Livecell 与 Fly 账户路由自带的 CSP 头。只在响应还没有 CSP 时写入，handler 自己设的值优先；
@@ -40,12 +43,17 @@ pub(crate) fn csp_layer(
 const CORE_BODY_LIMIT_ERROR: &str = "server.http.max_body_bytes is below the Livecell max_upload_bytes: raise server.http.max_body_bytes to at least LivecellLimits::max_upload_bytes or lower the Livecell upload limit";
 
 /// 全站 CSP 不覆盖路由自带的值，Livecell 路由下发 `livecell.content_security_policy`，
-/// 因此这里只剩 SecurityPlugin 的 body 上限需要与上传限额交叉校验。
+/// 因此只剩 SecurityPlugin 的 body 上限要与上传限额交叉校验。SecurityPlugin 原样发布
+/// `security` section，所以已注册时按 section 判定与 start 期读到的策略一致。
 #[cfg(feature = "security")]
-pub(super) fn validate_http_hardening(state: &AppState, limits: &LivecellLimits) -> PluginResult {
-    let Some(config) = security_policy(state) else {
+fn validate_security_body_limit(
+    probe: &ProcessLocalProbe,
+    limits: &LivecellLimits,
+) -> PluginResult {
+    if !probe.registered::<kxed_plugin_security::SecurityPlugin>() {
         return Ok(());
-    };
+    }
+    let config = probe.config::<kxed_plugin_security::SecurityConfig>()?;
     if config.body_limit_bytes < limits.max_upload_bytes {
         return Err(body_limit_error(config.body_limit_bytes, limits.max_upload_bytes).into());
     }
@@ -63,7 +71,10 @@ pub(crate) fn security_policy(
 
 /// SecurityPlugin 未编译进本 binary 时没有可校验的加固策略。
 #[cfg(not(feature = "security"))]
-pub(super) fn validate_http_hardening(_state: &AppState, _limits: &LivecellLimits) -> PluginResult {
+fn validate_security_body_limit(
+    _probe: &ProcessLocalProbe,
+    _limits: &LivecellLimits,
+) -> PluginResult {
     Ok(())
 }
 

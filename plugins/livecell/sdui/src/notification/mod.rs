@@ -3,6 +3,9 @@
 
 mod builder;
 mod duration;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz;
 mod payload;
 #[cfg(test)]
 mod payload_tests;

@@ -106,7 +106,7 @@ fn too_wide(policy: &str) -> Option<Vec<String>> {
             continue;
         };
         for source in value.split_whitespace().map(str::to_ascii_lowercase) {
-            if WIDE_SCRIPT_SOURCES.contains(&source.as_str()) {
+            if WIDE_SCRIPT_SOURCES.contains(&source.as_str()) || any_host(&source) {
                 push_unique(&mut wide, format!("{name} {source}"));
             }
         }
@@ -117,6 +117,12 @@ fn too_wide(policy: &str) -> Option<Vec<String>> {
         }
     }
     (!wide.is_empty()).then_some(wide)
+}
+
+/// host 为 `*` 的 host-source（`https://*`、`*:443`、`wss://*/x`）放行任意 host，与 scheme-source 等价；`*.example.com` 只放行子域。
+fn any_host(source: &str) -> bool {
+    let rest = source.split_once("://").map_or(source, |(_, rest)| rest);
+    rest.split([':', '/']).next() == Some("*")
 }
 
 fn push_unique(entries: &mut Vec<String>, entry: String) {
@@ -204,6 +210,33 @@ mod tests {
         );
         // img-src 的 data: 不让脚本执行，不算过宽。
         assert!(too_wide(REQUIRED_CSP).is_none());
+    }
+
+    #[test]
+    fn a_wildcard_host_source_is_reported_and_a_subdomain_wildcard_is_not() {
+        let base = "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+        for source in [
+            "https://*",
+            "HTTP://*:8080",
+            "wss://*/scripts/",
+            "*:443",
+            "*/x",
+        ] {
+            let policy = format!("{base}; script-src 'self' {source}");
+            assert_eq!(
+                too_wide(&policy),
+                Some(vec![format!("script-src {}", source.to_ascii_lowercase())]),
+                "{policy}"
+            );
+        }
+        for source in [
+            "https://*.example.com",
+            "https://cdn.example.com:*",
+            "'self'",
+        ] {
+            let policy = format!("{base}; script-src 'self' {source}");
+            assert_eq!(too_wide(&policy), None, "{policy}");
+        }
     }
 
     #[test]

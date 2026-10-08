@@ -189,7 +189,9 @@ pub fn canonical_path(data: &[u8]) -> bool {
     let segments: Vec<&str> = path[1..].split('/').collect();
     let (last, inner) = segments.split_last().expect("split yields one segment");
     assert!(!matches!(*last, "." | ".."));
-    assert!(inner.iter().all(|segment| !matches!(*segment, "" | "." | "..")));
+    assert!(inner
+        .iter()
+        .all(|segment| !matches!(*segment, "" | "." | "..")));
     if !path.contains('%') {
         assert_eq!(kxed_core::canonical_path(&path).as_deref(), Some(&*path));
     }
@@ -281,6 +283,9 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("canonical_path", b"/a/b%20c".to_vec()),
         ("canonical_path", b"/static/app.js".to_vec()),
         ("forwarded_headers", forwarded),
-        ("forwarded_headers", b"\x02for=192.0.2.1;proto=https\n".to_vec()),
+        (
+            "forwarded_headers",
+            b"\x02for=192.0.2.1;proto=https\n".to_vec(),
+        ),
     ]
 }

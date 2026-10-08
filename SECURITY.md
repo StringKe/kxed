@@ -74,10 +74,12 @@ UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使�
 Livecell 页面与 Fly 账户路由的响应带 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：
 
 ```text
-default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-这个 header 以「响应没有时才补」的方式下发，Security 的全站 CSP 不覆盖它，API 路由仍带全站 CSP。build 期两类页面策略都启动失败：封死 Livecell runtime 的策略；过宽的策略，即 script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`。`img-src` 的 `data:` 不算过宽。
+这个 header 以「响应没有时才补」的方式下发，Security 的全站 CSP 不覆盖它，API 路由仍带全站 CSP。build 期两类页面策略都启动失败：封死 Livecell runtime 的策略；过宽的策略，即 script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`、`*:443`），或缺 `base-uri`、`frame-ancestors`。`img-src` 的 `data:` 与 `https://*.example.com` 这类子域通配不算过宽。
+
+`form-action` 不回落 `default-src`，默认值因此单独写 `'self'`：注入页面的 `<form action="https://...">` 不能把用户填写的数据提交到站外。运维自定义的策略缺 `form-action` 时不判过宽，表单提交不受 CSP 限制。
 
 `script-src` 只需 `'self'`：vendor 的 Alpine 是 CSP 构建（3.17.4），不经 `Function` 或 `AsyncFunction` 求值字符串，页面脚本全部同源加载，首屏主题也由同源 `plugins/livecell/engine/assets/theme.js` 写入。在 `script-src 'self'` 下，runtime、Alpine CSP 构建与 Morph 实测没有 CSP 违规。模板表达式只能用 Alpine CSP 子集，防线仍是服务端类型化 HTML 统一转义，组件不拼接未转义的用户输入。
 
@@ -192,12 +194,12 @@ Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i json
 
 `aes-gcm`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
 
-依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，任何 vulnerability 都是 FAIL：
+依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，都带 `--deny warnings`：vulnerability、unmaintained、unsound 与 yanked 一律判 FAIL。
 
 ```bash
-cargo audit --file Cargo.lock
-cargo audit --file fuzz/Cargo.lock
-cargo audit --file target/advisory/third-party.lock
+cargo audit --deny warnings --file Cargo.lock
+cargo audit --deny warnings --file fuzz/Cargo.lock
+cargo audit --deny warnings --file target/advisory/third-party.lock
 ```
 
 第三份锁文件由 `advisory` 步合成：`third_party/` 的补丁副本以 path 包进入依赖图，锁文件里没有 registry source，`cargo audit` 审计根锁时会跳过它们。这一步用 `cargo metadata --all-features` 找出 manifest 位于 `third_party/` 下的 path 包（根与 fuzz 两个 workspace），按上游名与版本写成 crates.io 来源的 `target/advisory/third-party.lock` 交给 `cargo audit`；一个补丁包都没解析到时 FAIL，避免审计空集合。RustSec 若针对补丁所基于的上游版本发布 advisory，这一步 FAIL，处置是升级到上游修复版并删除补丁，不开 ignore。
@@ -206,13 +208,18 @@ cargo audit --file target/advisory/third-party.lock
 
 这道门禁是 `cargo xtask gate` 的 `advisory` 步，在本机运行。依赖与镜像升级由维护者在本机按 advisory 结果处理。
 
-三份锁的 `cargo audit` 都带 `--deny warnings`，unmaintained、unsound 与 yanked 也判 FAIL。
-
 供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 与 fred 副本改名为 `kxed-chitchat`、`kxed-fred` 作 path 依赖，下游不会解析到上游原版；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，依赖它的 crate 在编译期引用，下游漏抄 `[patch.crates-io]` 时编译失败而不是静默用上游原版；chitchat 与 fred 副本带 `#![forbid(unsafe_code)]`。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
 
 Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。密码学原语来自 ring 0.17（AES-256-GCM、SHA-256、随机数）与 curve25519-dalek 4.1.3（X25519）。snow 0.10 只开 `use-aes-gcm` 时编译失败（缺 `KeyInit` 导入），因此额外编入 chacha20poly1305、sha2 与 blake2，运行时不选用它们。
 
-不可信输入的解码入口有 fuzz target，入口与运行方式见 [贡献指南](CONTRIBUTING.md)。macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90）。Linux 使用 ASan。
+不可信输入的解码入口有 fuzz target，入口与运行方式见 [贡献指南](CONTRIBUTING.md#fuzz)。fuzz 分两档执行：
+
+| 档 | 运行 | 覆盖 | 证据 |
+|---|---|---|---|
+| 每轮 | `cargo xtask verify-all` 的 `fuzz` 阶段，本机每个 target 运行 `--fuzz-seconds` 秒（默认 60） | 断言失败、panic、超时与内存超限 | verify-all 记录的 `fuzz` 行 |
+| 发布前 | 本机 `cargo xtask fuzz run --seconds 1200`；Linux 上 `cargo xtask fuzz run --seconds 60`，此时 xtask 以 `-s address` 构建，macOS 主机在 OrbStack Linux 容器里运行 | 长时间运行的深层路径；ASan 另查依赖 unsafe 代码的越界与释放后使用 | 按 revision 写进 `docs/verification/` 并登记索引 |
+
+macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90），所以 verify-all 在 macOS 上的 fuzz 阶段不含 ASan。工作区 `unsafe_code = deny`，只有带 `#[allow(unsafe_code)]` 的 FFI 调用点例外，ASan 主要覆盖依赖里的 unsafe 代码。某个 revision 没有发布前这两份记录时，它的长时间 fuzz 与 ASan 结论是 `UNKNOWN`，verify-all 的每轮运行不能代替。
 
 ## 发布与响应
 

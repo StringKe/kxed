@@ -7,7 +7,7 @@ import { build } from 'vite-plus'
 // runtime 从当前源码在内存里打包，不读 assets/runtime.js，测的永远是本次改动。
 const ENGINE = fileURLToPath(new URL('../../../', import.meta.url))
 const ORIGIN = 'http://kxed.test'
-export const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+export const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 let runtime = null
 

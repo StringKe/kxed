@@ -30,7 +30,7 @@ kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
 kxed-livecell = { path = "../plugins/livecell/engine" }
 kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
-kxed-livecell-sdui = { path = "../plugins/livecell/sdui" }
+kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
 kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
 kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
@@ -231,6 +231,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "sdui_notification_payload"
+path = "fuzz_targets/sdui_notification_payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "sdui_query_text"
 path = "fuzz_targets/sdui_query_text.rs"
 test = false
@@ -261,6 +268,13 @@ bench = false
 [[bin]]
 name = "task_control_wire"
 path = "fuzz_targets/task_control_wire.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "task_cron_and_ids"
+path = "fuzz_targets/task_cron_and_ids.rs"
 test = false
 doc = false
 bench = false

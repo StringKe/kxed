@@ -8,6 +8,9 @@ description = "Schema layer for the kxed Server-Driven UI framework"
 documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
+[features]
+fuzz = []
+
 [dependencies]
 ammonia = "4.2.1"
 blake3.workspace = true

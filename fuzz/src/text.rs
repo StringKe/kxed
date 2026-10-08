@@ -72,7 +72,8 @@ pub fn config_values(data: &[u8]) -> bool {
             CronSchedule::parse(schedule.as_str()).ok(),
             Some(schedule.clone())
         );
-        CronSchedule::parse(schedule.normalized()).expect("the normalized expression parses");
+        CronSchedule::parse_normalized(schedule.normalized())
+            .expect("the normalized expression parses");
         accepted = true;
     }
     for kind in [
@@ -191,13 +192,20 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "0123456789abcdef0123456789abcdef:1700000000000:2",
         "*/5 * * * *",
         "0 0 9 * * MON-FRI *",
+        "0 9 * * 1-5",
+        "0 10 * * 1-7",
+        "0 0 9 * * 1-5 *",
         "CRON_TZ=America/New_York 0 30 2 * * SUN",
         "42",
         "67e55044-10b1-426f-9247-bb680e5fe0c8",
     ] {
         seeds.push(("config_values", text.as_bytes().to_vec()));
     }
-    for text in ["zh-cn\0\0", "\0fr-CA\0", "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1"] {
+    for text in [
+        "zh-cn\0\0",
+        "\0fr-CA\0",
+        "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1",
+    ] {
         seeds.push(("livecell_locale", text.as_bytes().to_vec()));
     }
     let key = kxed_livecell::UploadTokenKey::from_secret(&[7; 32]).expect("fixed secret");
@@ -210,7 +218,10 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let anonymous = kxed_livecell::Viewer::anonymous();
     let unscoped = key.sign("uploads/p/a.png", &anonymous).into_bytes();
     seeds.push(("livecell_upload_token", unscoped));
-    seeds.push(("livecell_upload_token", b"uploads/p/forged.png\x007".to_vec()));
+    seeds.push((
+        "livecell_upload_token",
+        b"uploads/p/forged.png\x007".to_vec(),
+    ));
     for (kind, text) in [(0u8, "42"), (1, "order 7/a"), (2, "[7,\"a b\"]")] {
         let mut seed = vec![kind];
         seed.extend_from_slice(text.as_bytes());

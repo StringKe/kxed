@@ -136,7 +136,7 @@ fn is_class_token(value: &str) -> bool {
         })
 }
 
-fn parse(message: &str) -> Option<Map<String, Value>> {
+pub(super) fn parse(message: &str) -> Option<Map<String, Value>> {
     let Value::Object(object) = serde_json::from_str::<Value>(message).ok()? else {
         return None;
     };

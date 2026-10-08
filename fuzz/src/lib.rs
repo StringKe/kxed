@@ -55,11 +55,16 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("presence_client_frame", wire::presence_client_frame),
     ("resident_wire", wire::resident_wire),
     ("sdui_markdown", sdui::sdui_markdown),
+    (
+        "sdui_notification_payload",
+        kxed_livecell_sdui::fuzz_entry::notification_payload,
+    ),
     ("sdui_query_text", text::sdui_query_text),
     ("sdui_rich_text", sdui::sdui_rich_text),
     ("sdui_table_cursor", sdui::sdui_table_cursor),
     ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
+    ("task_cron_and_ids", kxed_task::fuzz_entry::cron_and_ids),
     ("task_remote_request", kxed_task::fuzz_entry::remote_request),
     ("task_stored_record", kxed_task::fuzz_entry::stored_record),
     ("tcp_length_prefix", edge::tcp_length_prefix),
@@ -71,6 +76,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(kxed_task::fuzz_entry::seeds());
     seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_fly::seaorm::fuzz_entry::seeds());
+    seeds.extend(kxed_livecell_sdui::fuzz_entry::seeds());
     seeds.extend(wire::seeds());
     seeds.extend(text::seeds());
     seeds.extend(edge::seeds());

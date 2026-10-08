@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url)
 const AXE = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8')
 
 // 与 kxed_livecell::REQUIRED_CSP 逐字一致：foundation 示例经 SecurityPlugin 下发它，页面在这条策略下不得有任何违规。
-export const REQUIRED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+export const REQUIRED_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 export const MODES = [
   { name: 'light', colorScheme: 'light', viewport: { width: 1280, height: 800 } },
