@@ -225,10 +225,10 @@ mod tests {
         );
     }
 
-    /// 临时端口释放后会被并行用例的 `bind(0)` 拿走；预留区间在临时端口范围之外，本进程也不会再发出它。
+    /// 端口 0 不能被监听，连接必然失败；释放过的端口可能被本机任何进程（含容器端口转发）重新占用。
     #[test]
     fn a_closed_port_is_unreachable() {
-        let port = crate::support::ports::Ports::new().unwrap().tcp().unwrap();
+        let port = 0;
         assert_eq!(
             exchange(port, "GET", "/", None).outcome,
             Outcome::Unreachable
