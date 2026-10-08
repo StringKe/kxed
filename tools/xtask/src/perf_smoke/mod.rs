@@ -1,4 +1,4 @@
-//! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与十一个 N=1 性能面，
+//! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与十二个 N=1 性能面，
 //! 用同轮比值对照 `verdict::CEILINGS`，S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
 
 mod report;
@@ -16,8 +16,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-const SURFACES: [&str; 11] = [
-    "S1", "S2", "S3", "S4", "S5", "S7", "S9", "S10", "S13", "S15", "S16",
+const SURFACES: [&str; 12] = [
+    "S1", "S2", "S3", "S4", "S5", "S7", "S9", "S10", "S13", "S15", "S16", "S25",
 ];
 /// B 系列是单次测量，单轮波动达 30% 以上；比值取 3 次中位数，数值门槛按多数通过，与上限的定法一致。
 const GATE_RUNS: usize = 3;

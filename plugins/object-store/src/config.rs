@@ -1,5 +1,5 @@
 //! `object_store.s3.*`：S3 兼容存储的连接参数。凭据字段是 `SecretString`，
-//! Debug 与报错都不回显；注册 [`ObjectStorePlugin`](crate::ObjectStorePlugin) 后缺 bucket 让 build 失败。
+//! Debug 与报错都不回显；注册 [`ObjectStorePlugin`](crate::ObjectStorePlugin) 后缺 bucket 让预检与 build 同样失败。
 
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
@@ -50,6 +50,15 @@ impl ConfigSection for S3Settings {
         }
         if self.region.trim().is_empty() {
             return Err(invalid("region is required"));
+        }
+        let plain_http = self
+            .endpoint
+            .get(..7)
+            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("http://"));
+        if plain_http && !self.allow_http {
+            return Err(invalid(
+                "endpoint uses http:// but allow_http is false: set object_store.s3.allow_http = true or use an https:// endpoint",
+            ));
         }
         ConfigError::ensure_duration_range(
             Self::NAMESPACE,

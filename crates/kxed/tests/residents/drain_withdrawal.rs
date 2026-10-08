@@ -105,7 +105,7 @@ struct Peer {
 }
 
 /// 与 facade kernel 相同的接线：intake 判定读 PluginReadiness 的 draining，begin_shutdown 即关闭。
-async fn start_peer(store: Arc<kxed::task_storage::SqlTaskStore>) -> Peer {
+async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
     let (manager, service) = storage::receiver(store).await;
     let readiness = manager.readiness();
     let probe = Arc::new(Probe::default());

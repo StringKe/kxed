@@ -70,9 +70,19 @@ pub(crate) fn validate_wire_name(
     if valid {
         return Ok(());
     }
+    let example = match attribute {
+        "task" => "reports.generate",
+        "dispatch" => "pricing.quote",
+        "handles" => "room.score",
+        _ => "orders.created",
+    };
+    let example = match field {
+        "aliases" => format!("aliases = [\"{example}\"]"),
+        _ => format!("{field} = \"{example}\""),
+    };
     Err(syn::Error::new_spanned(
         literal,
-        format!("#[{attribute}] {field} must be 1..={MAX_WIRE_NAME_BYTES} visible ASCII characters without spaces, for example {field} = \"orders.created\""),
+        format!("#[{attribute}] {field} must be 1..={MAX_WIRE_NAME_BYTES} visible ASCII characters without spaces, for example {example}"),
     ))
 }
 

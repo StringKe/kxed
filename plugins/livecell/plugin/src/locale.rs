@@ -7,11 +7,9 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
-use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, Viewer, LOCALE_COOKIE};
+use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
+use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, Viewer};
 use std::sync::Arc;
-
-/// 一年：语言是长期偏好，不随会话结束。
-const LOCALE_COOKIE_MAX_AGE: u64 = 365 * 24 * 60 * 60;
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap, viewer: &Viewer) -> Locale {
     let preferred = viewer.preferred_locale();
@@ -35,9 +33,7 @@ fn cookie(headers: &HeaderMap) -> Option<&str> {
         .get_all(COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
-        .flat_map(|header| header.split(';'))
-        .filter_map(|part| part.trim().split_once('='))
-        .find_map(|(name, value)| (name == LOCALE_COOKIE).then_some(value))
+        .find_map(cookie_locale)
 }
 
 #[derive(serde::Deserialize)]
@@ -77,11 +73,7 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     if !state.runtime.supported_locales().contains(&locale) {
         return StatusCode::UNPROCESSABLE_ENTITY.into_response();
     }
-    let secure = if state.secure { "; Secure" } else { "" };
-    let cookie = format!(
-        "{LOCALE_COOKIE}={locale}; Path=/; Max-Age={LOCALE_COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax{secure}"
-    );
-    let Ok(cookie) = HeaderValue::from_str(&cookie) else {
+    let Ok(cookie) = HeaderValue::from_str(&locale_set_cookie(&locale, state.secure)) else {
         return StatusCode::UNPROCESSABLE_ENTITY.into_response();
     };
     let body = Switched {

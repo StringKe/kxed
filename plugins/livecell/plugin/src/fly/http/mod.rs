@@ -15,6 +15,24 @@ use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
 
+/// 未登录用户必须能打开的账户页面。
+const ENTRY_PAGES: [&str; 2] = ["login", "challenge"];
+
+const SESSION_ACTIONS: [&str; 7] = [
+    "logout",
+    "profile",
+    "password",
+    "tenant",
+    "totp-start",
+    "totp-confirm",
+    "totp-disable",
+];
+
+/// 账户路由的唯一清单：路由表与匿名登记都从这里取，前缀下应用自己挂的路由不随之放开。
+pub(super) fn routes() -> impl Iterator<Item = &'static str> {
+    ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
+}
+
 pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
     let mut router = Router::new()
         .route(
@@ -26,15 +44,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             get(pages::challenge).post(actions::challenge),
         )
         .route(&accounts.path("profile"), get(pages::profile));
-    for action in [
-        "logout",
-        "profile",
-        "password",
-        "tenant",
-        "totp-start",
-        "totp-confirm",
-        "totp-disable",
-    ] {
+    for action in SESSION_ACTIONS {
         router = router.route(
             &accounts.path(action),
             axum::routing::post(

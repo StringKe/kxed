@@ -4,7 +4,7 @@
 use kxed::plugins::livecell::sdui::{
     ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,
 };
-use serde_json::Value;
+use kxed::serde_json::Value;
 
 /// 近七天的营收走势，单位是元。刷新动作把它左移一位，图表因此换一段真实取值。
 pub const TREND: [f64; 7] = [820.0, 940.0, 610.0, 1180.0, 1330.0, 1010.0, 1380.0];

@@ -151,7 +151,7 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
         },
     ];
     for candidate in cases {
-        let bounded = runtime
+        let (bounded, encoded) = runtime
             .inner
             .finalize_command_response(candidate, 2)
             .unwrap();
@@ -160,7 +160,7 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
         assert!(bounded.effects.is_empty());
         assert!(bounded.assets.is_empty());
         assert!(bounded.dispatches.is_empty());
-        runtime.encode_response(&bounded).unwrap();
+        assert_eq!(runtime.encode_response(&bounded).unwrap(), encoded);
     }
 }
 

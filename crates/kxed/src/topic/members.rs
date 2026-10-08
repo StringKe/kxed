@@ -6,21 +6,30 @@ use std::collections::HashSet;
 impl kxed_presence::TopicMemberSource for Runtime {
     fn local_topic_members(&self, topic: &str, limit: usize) -> Vec<Uid> {
         let snapshot = self.topics.snapshot(topic);
-        // 先在锁内只取 Weak：最后一个强引用在锁内释放会让 ConnInner::drop 重入同一把锁。
-        let members: Vec<_> = {
-            let connections = self.connections.lock();
-            snapshot
-                .connections()
-                .keys()
-                .filter_map(|id| connections.get(id).cloned())
-                .collect()
-        };
+        let mut ids = snapshot.connections().keys();
         let mut seen = HashSet::new();
+        let mut members = Vec::new();
+        // 连接表锁与连接建立、关闭共用：每批只取还差的个数，攒够 limit 个 uid 就停，大 topic 不在锁内整表扫描。
+        while members.len() < limit {
+            let wanted = limit - members.len();
+            // 锁内只取 Weak：最后一个强引用在锁内释放会让 ConnInner::drop 重入同一把锁。
+            let batch: Vec<_> = {
+                let connections = self.connections.lock();
+                ids.by_ref()
+                    .filter_map(|id| connections.get(id).cloned())
+                    .take(wanted)
+                    .collect()
+            };
+            if batch.is_empty() {
+                break;
+            }
+            members.extend(
+                batch
+                    .into_iter()
+                    .filter_map(|connection| connection.upgrade()?.uid())
+                    .filter(|uid| seen.insert(uid.clone())),
+            );
+        }
         members
-            .into_iter()
-            .filter_map(|connection| connection.upgrade()?.uid())
-            .filter(|uid| seen.insert(uid.clone()))
-            .take(limit)
-            .collect()
     }
 }

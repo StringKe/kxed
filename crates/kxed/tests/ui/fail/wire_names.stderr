@@ -28,19 +28,19 @@ error: #[event] identity must be 1..=256 visible ASCII characters without spaces
 15 | #[event(identity = "orders created")]
    |                    ^^^^^^^^^^^^^^^^
 
-error: #[task] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "orders.created"
+error: #[task] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "reports.generate"
   --> tests/ui/fail/wire_names.rs:18:98
    |
 18 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "")]
    |                                                                                                  ^^
 
-error: #[task] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "orders.created"
+error: #[task] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "reports.generate"
   --> tests/ui/fail/wire_names.rs:21:98
    |
 21 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "task id")]
    |                                                                                                  ^^^^^^^^^
 
-error: #[dispatch] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "orders.created"
+error: #[dispatch] identity must be 1..=256 visible ASCII characters without spaces, for example identity = "pricing.quote"
   --> tests/ui/fail/wire_names.rs:24:23
    |
 24 | #[dispatch(identity = "dispatch id")]

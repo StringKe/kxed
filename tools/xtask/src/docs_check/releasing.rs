@@ -1,4 +1,4 @@
-//! `docs/RELEASING.md` 的补传顺序表按 manifest 重算：每个可发布 crate 排在它全部 workspace 依赖
+//! `docs/RELEASING.md` 的可发布 crate 数与补传顺序表按 manifest 重算：每个可发布 crate 排在它全部 workspace 依赖
 //! （normal、optional、dev 与 build，含 target 专属段）所在行的下一行，没有 workspace 依赖的排第 1 行。
 //! 第 0 行是 `third_party/` 的补丁副本，不在 workspace 里，不参与比对；副本删掉后的残留由 `patch_retirement` 报出。
 
@@ -11,10 +11,15 @@ use toml::{Table, Value};
 pub(super) const RELEASING: &str = "docs/RELEASING.md";
 const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
 const SECTIONS: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
+const COUNT_PREFIX: &str = "没有 `publish = false` 的 ";
+const COUNT_SUFFIX: &str = " 个 crate";
 
 type Graph = BTreeMap<String, BTreeSet<String>>;
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    if !tracked.is_file(RELEASING) {
+        return Ok(Vec::new());
+    }
     let mut manifests = Vec::new();
     for path in tracked.files().filter(|path| is_crate_manifest(path)) {
         manifests.push((path.to_owned(), read(root, path)?));
@@ -39,6 +44,16 @@ pub(super) fn check(releasing: &str, manifests: &[(String, String)]) -> Vec<Stri
     }
     let listed = rows(releasing);
     let mut failures = Vec::new();
+    match stated_count(releasing) {
+        Some((line, count)) if count != expected.len() => failures.push(format!(
+            "{RELEASING}:{line}: states {count} publishable crates but the workspace has {}",
+            expected.len()
+        )),
+        Some(_) => {}
+        None => failures.push(format!(
+            "{RELEASING}: missing the publishable crate count sentence `{COUNT_PREFIX}N{COUNT_SUFFIX}`"
+        )),
+    }
     for (name, row) in &expected {
         match listed.get(name.as_str()) {
             Some((line, found)) if found != row => failures.push(format!(
@@ -137,6 +152,15 @@ fn layer(
     path.pop();
     memo.insert(name.to_owned(), row);
     Ok(row)
+}
+
+/// 「没有 `publish = false` 的 N 个 crate」里的 （行号, N）。
+fn stated_count(releasing: &str) -> Option<(usize, usize)> {
+    releasing.lines().enumerate().find_map(|(index, line)| {
+        let rest = line.split_once(COUNT_PREFIX)?.1;
+        let count = rest.split_once(COUNT_SUFFIX)?.0.trim().parse().ok()?;
+        Some((index + 1, count))
+    })
 }
 
 /// 「| 顺序 | crate |」表里每个反引号 crate 名 -> （行号, 顺序）。

@@ -16,7 +16,7 @@ impl RuntimeInner {
     pub(super) fn text<'a>(&'a self, locale: &'a Locale) -> TextScope<'a> {
         TextScope {
             locale,
-            catalog: self.i18n.get().map(|setup| &setup.catalog),
+            catalog: self.i18n.get().map(I18nSetup::catalog),
         }
     }
 
@@ -30,7 +30,7 @@ impl RuntimeInner {
 
 impl LivecellRuntime {
     /// 装入文案目录与可协商的 locale 集合，只能调用一次。`default` 必须在 `supported` 里，
-    /// 目录非空时 `supported` 的每一项都要有目录。
+    /// 目录非空时 `supported` 的每一项都要有目录；目录查不到的 key 先回退到 `default`，再查 `en`。
     pub fn i18n(
         &self,
         catalog: Catalog,
@@ -48,7 +48,7 @@ impl LivecellRuntime {
         self.inner
             .i18n
             .get()
-            .map(|setup| setup.default.clone())
+            .map(|setup| setup.default_locale().clone())
             .unwrap_or_default()
     }
 
@@ -56,12 +56,12 @@ impl LivecellRuntime {
         self.inner
             .i18n
             .get()
-            .map(|setup| setup.supported.clone())
+            .map(|setup| setup.supported().to_vec())
             .unwrap_or_else(|| vec![Locale::en()])
     }
 
     pub fn catalog(&self) -> Option<&Catalog> {
-        self.inner.i18n.get().map(|setup| &setup.catalog)
+        self.inner.i18n.get().map(I18nSetup::catalog)
     }
 
     pub fn negotiate_locale(&self, inputs: LocaleInputs<'_>) -> Locale {

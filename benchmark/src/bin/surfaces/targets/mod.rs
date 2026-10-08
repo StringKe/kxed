@@ -176,6 +176,13 @@ pub(crate) const ALL: &[Surface] = &[
         clients: 16,
         setup: |mode| Box::pin(livecell::fly::setup(mode)),
     },
+    Surface {
+        id: "S25",
+        name: "HTTP POST 4KiB JSON body keep-alive",
+        modes: &["kxed", "axum"],
+        clients: 16,
+        setup: |mode| Box::pin(http::setup_body(mode)),
+    },
 ];
 
 pub(crate) fn find(id: &str) -> Option<&'static Surface> {

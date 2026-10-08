@@ -17,6 +17,8 @@ pub const MAX_TOPIC_NAME_BYTES: usize = 1024;
 pub const TOPIC_MEMBERS_DEADLINE: Duration = Duration::from_secs(2);
 /// 应答要装进一个 Fabric 帧，给 postcard 的长度前缀与 `truncated` 留出余量。
 const REPLY_BYTE_BUDGET: usize = MAX_PAYLOAD - 64;
+/// 每个在途查询向每个对端各占一个 ask 槽；64 个在途查询至多占每 session 1024 个槽的 1/16，Resident 与 Task 的 ask 仍有余量。
+pub const MAX_CONCURRENT_TOPIC_MEMBER_QUERIES: usize = 64;
 
 /// 宿主提供本进程的 topic 成员：在 `topic` 里至少有一条连接的 uid，最多返回 `limit` 个。
 /// Presence 会再按本机连接表剔除 termination 窗口里的 uid。
@@ -48,6 +50,8 @@ pub enum TopicMembersError {
     InvalidTopic,
     #[error("limit must be between 1 and {MAX_TOPIC_MEMBERS}")]
     InvalidLimit,
+    #[error("{MAX_CONCURRENT_TOPIC_MEMBER_QUERIES} topic member queries are already in flight")]
+    Busy,
 }
 
 impl CallFailure for TopicMembersError {
@@ -55,18 +59,28 @@ impl CallFailure for TopicMembersError {
         match self {
             Self::InvalidTopic => "presence_invalid_topic",
             Self::InvalidLimit => "presence_invalid_limit",
+            Self::Busy => "presence_topic_members_busy",
         }
     }
 
     fn class(&self) -> FailureClass {
-        FailureClass::Settled
+        match self {
+            Self::InvalidTopic | Self::InvalidLimit => FailureClass::Settled,
+            Self::Busy => FailureClass::NotExecuted,
+        }
     }
 }
 
-/// 与 `CronReadError::InvalidLimit` 同一口径：调用方给的参数非法，400。
+/// 参数非法与 `CronReadError::InvalidLimit` 同一口径为 400；满额时查询没有发出，503 可重试。
 impl From<TopicMembersError> for AppErr {
     fn from(error: TopicMembersError) -> Self {
-        app_err_of(&error, StatusCode::BAD_REQUEST)
+        let status = match error {
+            TopicMembersError::InvalidTopic | TopicMembersError::InvalidLimit => {
+                StatusCode::BAD_REQUEST
+            }
+            TopicMembersError::Busy => StatusCode::SERVICE_UNAVAILABLE,
+        };
+        app_err_of(&error, status)
     }
 }
 

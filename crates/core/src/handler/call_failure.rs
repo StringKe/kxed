@@ -29,14 +29,14 @@ pub trait CallFailure: std::error::Error {
     /// 一次调用的结局，`CallRetry`、HTTP 状态与 `AppErr` 转换按它判定。
     fn class(&self) -> FailureClass;
 
-    /// 持久重试的分类：Task 的 `NormalTask::is_retryable`、durable Event 订阅与 Fly `resource_error_of` 都按它判定。
+    /// 持久重试的分类：Task 的 `NormalTask::should_retry`、durable Event 订阅与 Fly `resource_error_of` 都按它判定。
     /// 与 [`Self::class`] 只在没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）上不同，它们按 `Indeterminate`；
     /// 包装其他 `CallFailure` 的实现要委托内层，`#[derive(CallFailure)]` 的 `transparent` 变体已经委托。
     fn retry_class(&self) -> FailureClass {
         self.class()
     }
 
-    /// 确定没有执行，原样重发可能成功。
+    /// 确定没有执行，原样立即重发可能成功（`CallRetry` 与 HTTP 503 的口径）；持久重试改用 [`Self::retry_class`]。
     fn is_retryable(&self) -> bool {
         self.class() == FailureClass::NotExecuted
     }

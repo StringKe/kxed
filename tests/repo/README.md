@@ -23,7 +23,7 @@ cargo xtask default-process-smoke
 
 - [`fly-consumer`](fixtures/fly-consumer) 直接依赖 `kxed-livecell-fly`，用自定义只读 service 挂载列表与详情页面，验证 Fly archive 能独立使用 SDUI 与 runtime，页面内容、记录链接和样式均可用。
 - [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) 直接依赖 Fly 的 `seaorm-sqlite` feature，用独立模型和数据表挂载列表与编辑页面，经 Livecell 事件调用标准 CRUD，验证跨租户查询与归属列篡改被拒绝，并执行一对多与多对多关联的列表、创建、关联、解除、pivot 查询与更新。
-- [`task-redis-consumer`](fixtures/task-redis-consumer) 验证 `kxed::task_storage::RedisTaskStore` 与 `kxed_task::storage::RedisTaskStore` 满足 `TaskStore`、`RedisTaskStoreConfig::validate` 接受 Valkey URL、`TaskPlugin::with_redis_storage` 可用，以及 `tasks.storage.url` 设为 Redis URL 时 `ConfigLoader` 加 `RuntimeConfig::from_repository` 能成功加载，不连接真实 Redis。
+- [`task-redis-consumer`](fixtures/task-redis-consumer) 验证 `kxed::task::storage::RedisTaskStore` 与 `kxed_task::storage::RedisTaskStore` 满足 `TaskStore`、`RedisTaskStoreConfig::validate` 接受 Valkey URL、`TaskPlugin::with_redis_storage` 可用，以及 `tasks.storage.url` 设为 Redis URL 时 `ConfigLoader` 加 `RuntimeConfig::from_repository` 能成功加载，不连接真实 Redis。
 
 这些门禁验证真实 lifecycle 和 API 行为，不解析或断言 Rust 源代码文本。
 

@@ -190,13 +190,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "livecell_locale"
-path = "fuzz_targets/livecell_locale.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "livecell_relay_markup"
 path = "fuzz_targets/livecell_relay_markup.rs"
 test = false

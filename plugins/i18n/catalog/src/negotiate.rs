@@ -1,9 +1,6 @@
 use crate::{Locale, MAX_LOCALE_BYTES};
-use fluent_langneg::{accepted_languages, negotiate_languages, NegotiationStrategy};
+use fluent_langneg::{negotiate_languages, NegotiationStrategy};
 use unic_langid::LanguageIdentifier;
-
-/// 用户显式选择语言时写入的 cookie 名，与 Livecell 的语言切换共用同一个名字。
-pub const LOCALE_COOKIE: &str = "kxed_locale";
 
 /// `Accept-Language` 超出这个长度就整条不用：浏览器真实发送的远小于它，超长只可能是构造的。
 pub const MAX_ACCEPT_LANGUAGE_BYTES: usize = 1024;
@@ -33,12 +30,33 @@ pub fn negotiate(inputs: LocaleInputs<'_>, supported: &[Locale], default: &Local
         .accept_language
         .filter(|header| header.len() <= MAX_ACCEPT_LANGUAGE_BYTES)
     {
-        let requested = accepted_languages::parse(header);
-        if let Some(found) = best(&requested, &available) {
+        if let Some(found) = best(&accepted(header), &available) {
             return found;
         }
     }
     default.clone()
+}
+
+/// 按 q 值从高到低排列的语言范围，同权重保持请求头里的顺序；`q=0` 表示不接受，q 值写错的条目整条不用。
+/// `fluent_langneg::accepted_languages::parse` 只按出现顺序、忽略权重，所以在这里排序。
+fn accepted(header: &str) -> Vec<LanguageIdentifier> {
+    let mut ranges: Vec<(f32, LanguageIdentifier)> = header
+        .split(',')
+        .filter_map(|range| {
+            let mut parts = range.split(';');
+            let tag = parts.next()?.trim().parse::<LanguageIdentifier>().ok()?;
+            let weight = match parts.find_map(|part| {
+                let part = part.trim();
+                part.strip_prefix("q=").or_else(|| part.strip_prefix("Q="))
+            }) {
+                Some(value) => value.trim().parse::<f32>().ok()?,
+                None => 1.0,
+            };
+            (weight > 0.0 && weight <= 1.0).then_some((weight, tag))
+        })
+        .collect();
+    ranges.sort_by(|left, right| right.0.total_cmp(&left.0));
+    ranges.into_iter().map(|(_, tag)| tag).collect()
 }
 
 fn best(requested: &[LanguageIdentifier], available: &[LanguageIdentifier]) -> Option<Locale> {

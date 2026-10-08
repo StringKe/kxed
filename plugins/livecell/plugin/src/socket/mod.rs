@@ -25,7 +25,7 @@ mod rejection;
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
 pub(crate) use forward_slot::ForwardSlot;
-use frames::{decode_frame_bytes, send};
+use frames::{decode_frame_bytes, send, send_bytes};
 pub(crate) use frames::{frame_bytes, validate_limits};
 pub(crate) use rejection::{Echo, Echoed};
 
@@ -196,8 +196,8 @@ async fn connected_loop(
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
                 let kind = message.kind;
-                let response = match crate::handle_detached(runtime.as_ref(), commands, message, &viewer).await {
-                    Ok(response) => response,
+                let encoded = match crate::handle_detached(runtime.as_ref(), commands, message, &viewer).await {
+                    Ok(encoded) => encoded,
                     Err(error) => match echo.rejection(kind, &error) {
                         Some(body) => {
                             if chunks::send_body(&socket, runtime.as_ref(), &body).await?.is_break() {
@@ -208,6 +208,7 @@ async fn connected_loop(
                         None => return Err(runtime_app_error(error)),
                     },
                 };
+                let response = &encoded.response;
                 revision = response.revision;
                 if response.page != page {
                     runtime
@@ -216,7 +217,7 @@ async fn connected_loop(
                     lease.page.clone_from(&response.page);
                 }
                 page = response.page.clone();
-                if send(&socket, runtime.as_ref(), &response).await?.is_break() {
+                if send_bytes(&socket, runtime.as_ref(), encoded.bytes).await?.is_break() {
                     return Ok(());
                 }
             }

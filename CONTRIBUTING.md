@@ -43,7 +43,8 @@
 | 指标与错误码 | `metrics.rs`、`codes.rs`、`sources.rs` | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
 | 告警与工具 | `alerts.rs`、`tools.rs` | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
 | Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`GUIDE.md`、`FLY-GUIDE.md`、`UPGRADING.md` 除外）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`GUIDE.md` 与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
-| 发布顺序 | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败 |
+| 发布顺序 | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败；「没有 `publish = false` 的 N 个 crate」一句的 N 必须等于 `crates/`、`capabilities/`、`plugins/` 下没有 `publish = false` 的 manifest 数，缺这句也失败 |
+| 报错原文 | `diagnostics.rs` | `docs/verification/` 以外的 Markdown 在「首行是」「报」之后用行内代码引用的报错文本，必须能由 `tests/ui` 下 `.stderr` 快照或 Rust 源码的某一行产生：源码里的 `\"` 按 `"` 比对，`{..}` 格式参数可对应任意具体值但引文至少一半字符要逐字对上，`<path>` 这类尖括号占位符与 `...` 把引文切成几段分别核对；外部工具的输出与由多个参数拼成的报错不用这两个引导词 |
 | 副本许可证 | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
 | 示例 curl | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
@@ -119,7 +120,7 @@ cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`RUSTUP_TOOLCHAIN` 或 mise 等工具把 rustc 换成其他版本时，这一步失败并写出实际版本。
 
-gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-core`、`kxed-macros`、`kxed-livecell` 不依赖其他成员，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-core`、`kxed-macros`、`kxed-i18n` 不依赖其他成员，`kxed-livecell` 只依赖 `kxed-i18n`，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
@@ -239,6 +240,23 @@ cargo xtask fuzz cmin --target T
 2. ASan fuzz：在 Linux 上运行 `cargo xtask fuzz run --seconds 60`，xtask 在 Linux 上自动以 `-s address` 构建。macOS 主机在 OrbStack Linux 容器里运行，容器内需要 `fuzz/rust-toolchain.toml` 的 nightly 与 cargo-fuzz，记录写明容器镜像与 `uname -a`。
 
 没有这两份记录的 revision，长时间 fuzz 与 ASan 结论是 `UNKNOWN`，见 [`SECURITY.md`](SECURITY.md)。
+
+### 宏诊断快照
+
+宏与 `diagnostic::on_unimplemented` 的编译报错由 trybuild 快照固定，改动报错文案、宏参数或公开错误类型后要重新生成 `.stderr`，再逐条读 diff 确认只有预期的变化：
+
+| 目录 | 内容 | 由哪个 feature 组合编译 |
+| --- | --- | --- |
+| `crates/kxed/tests/ui/fail/` | 与 feature 无关的宏报错 | default 与 `--all-features` 都编译，两者输出必须相同 |
+| `crates/kxed/tests/ui/fail_all_features/` | rustc 的实现清单或路径缩写随选入 crate 变化的报错 | 只在 auth、authz、cache、seaorm-sqlite 同时选入时编译，快照取自 `--all-features` |
+| `plugins/seaorm/tests/ui/fail/` | `#[audit]` 的报错 | `kxed-plugin-seaorm` 自己的测试 |
+
+```bash
+TRYBUILD=overwrite CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed --all-features --test macro_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
+```
+
+第一条同时刷新 `fail/` 与 `fail_all_features/`。只在 default features 下运行 `macro_ui` 时 `fail_all_features/` 不编译，要到 gate 的 all-features `test` 步才会发现快照过期。某个 `fail/` 用例在两种组合下输出不同时，把它移到 `fail_all_features/`。文档引用的报错原文以快照为准。
 
 ### README consumer
 

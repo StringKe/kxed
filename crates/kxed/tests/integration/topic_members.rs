@@ -136,6 +136,10 @@ async fn topic_members_merge_this_process_and_every_live_peer() {
         Err(kxed::TopicMembersError::InvalidTopic)
     );
 
+    let _alice_again = join_as(&running, b"alice").await;
+    let deduplicated = app.topic_members(ROOM, 2).await.expect("query");
+    assert_eq!(deduplicated.uids.len(), 2, "{deduplicated:?}");
+    assert!(deduplicated.truncated, "{deduplicated:?}");
     let app_node = *peer
         .live_nodes()
         .iter()

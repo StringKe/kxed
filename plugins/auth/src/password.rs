@@ -187,13 +187,38 @@ impl From<PasswordVerifyError> for kxed_core::AppErr {
     fn from(error: PasswordVerifyError) -> Self {
         use kxed_core::{CallFailure, StatusCode};
         match error {
-            PasswordVerifyError::HashRejected => {
-                kxed_core::AppErr::internal(error).with_code(error.code())
-            }
+            PasswordVerifyError::HashRejected => kxed_core::AppErr::internal(error)
+                .with_code(error.code())
+                .with_failure(&error),
             PasswordVerifyError::InputTooLong => {
                 kxed_core::app_err_of(&error, StatusCode::BAD_REQUEST)
             }
             _ => kxed_core::app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
+        }
+    }
+}
+
+#[cfg(test)]
+mod conversion_tests {
+    use super::PasswordVerifyError;
+    use kxed_core::{AppErr, CallFailure};
+
+    #[test]
+    fn converted_errors_keep_the_persistent_retry_class() {
+        for error in [
+            PasswordVerifyError::InputTooLong,
+            PasswordVerifyError::HashRejected,
+            PasswordVerifyError::Busy,
+            PasswordVerifyError::Unavailable,
+        ] {
+            let verify = || -> Result<(), AppErr> { Err(error)? };
+            let converted = verify().unwrap_err();
+            assert_eq!(converted.retry_class(), error.retry_class(), "{error:?}");
+            assert_eq!(
+                converted.may_have_executed(),
+                error.may_have_executed(),
+                "{error:?}"
+            );
         }
     }
 }

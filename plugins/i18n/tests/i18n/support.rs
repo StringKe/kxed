@@ -1,4 +1,8 @@
+use kxed_core::check_registered_sections;
+use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
+use kxed_core::ConfigLoader;
+use kxed_plugin_i18n::I18nPlugin;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
@@ -44,4 +48,35 @@ impl Fixture {
 
 pub fn harness_for(dir: &Path) -> PluginHarness {
     PluginHarness::new().config_override("i18n.dir", dir.to_str().unwrap())
+}
+
+/// `KXED_CONFIG_CHECK` 对这个 plugin 做的两步：读取已认领的 section，再调注册实例的 `check_config`。
+pub fn preflight(dir: &Path, supported: &[&str]) -> Result<(), String> {
+    let config = ConfigLoader::testing()
+        .with_override("i18n.dir", dir.to_str().unwrap())
+        .and_then(|loader| loader.with_override("i18n.supported", supported))
+        .and_then(|loader| loader.load())
+        .unwrap();
+    let registered = vec![PluginId::of::<I18nPlugin>()];
+    if let Some(error) = check_registered_sections(&config, &registered)
+        .into_iter()
+        .next()
+    {
+        return Err(error.to_string());
+    }
+    I18nPlugin::new()
+        .check_config(&ProcessLocalProbe::new(config, registered))
+        .map_err(|error| error.to_string())
+}
+
+/// 同一份配置交给 harness 启动，返回启动失败的错误文本。
+pub async fn boot_error(dir: &Path, supported: &[&str]) -> String {
+    harness_for(dir)
+        .config_override("i18n.supported", supported)
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("start fails closed")
+        .to_string()
 }

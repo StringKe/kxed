@@ -45,6 +45,7 @@ pub use authorize::{
     NavigationDecisionFuture,
 };
 pub use delivery::EffectDelivery;
+pub use dispatch::EncodedResponse;
 pub use limits::LivecellLimits;
 use model::navigation_target;
 pub(crate) use model::opaque_token;
@@ -157,7 +158,7 @@ struct ProcessedOutcome {
     payload: serde_json::Value,
     updates: Vec<crate::ComponentUpdate>,
     calls: Vec<crate::ComponentCall>,
-    outcome: ServerMessage,
+    outcome: Arc<ServerMessage>,
 }
 
 #[cfg(test)]

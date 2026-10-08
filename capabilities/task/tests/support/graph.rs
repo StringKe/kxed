@@ -14,7 +14,7 @@ pub enum ChildBehavior {
     Gate(u64, u8),
     FailFirst(u8),
     Panic,
-    /// 返回 `GraphChild::is_retryable` 判为永久的错误。
+    /// 返回 `GraphChild::should_retry` 判为永久的错误。
     Permanent,
 }
 
@@ -58,7 +58,7 @@ impl NormalTask for GraphChild {
         }
     }
 
-    fn is_retryable(error: &String) -> bool {
+    fn should_retry(error: &String) -> bool {
         error != "permanent"
     }
 }

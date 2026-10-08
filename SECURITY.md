@@ -212,7 +212,7 @@ cargo audit --deny warnings --file target/advisory/third-party.lock
 
 这道门禁是 `cargo xtask gate` 的 `advisory` 步，在本机运行。依赖与镜像升级由维护者在本机按 advisory 结果处理。
 
-供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 与 fred 副本改名为 `kxed-chitchat`、`kxed-fred` 作 path 依赖，下游不会解析到上游原版；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，依赖它的 crate 在编译期引用，下游漏抄 `[patch.crates-io]` 时编译失败而不是静默用上游原版；chitchat 与 fred 副本带 `#![forbid(unsafe_code)]`。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
+供应链的其余两项：license 由 `cargo xtask release` 的 `license` 步用 `cargo deny check licenses` 按根 `deny.toml` 判定；`third_party/` 里 chitchat、fred 与 sqlx-core 的补丁所基于的上游 `.crate` SHA-256、核对方法与删除条件记录在 [`third_party/README.md`](third_party/README.md)。chitchat 与 fred 副本改名为 `kxed-chitchat`、`kxed-fred` 作 path 依赖，下游不会解析到上游原版；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，依赖它的 crate 在编译期引用，下游漏抄 `[patch.crates-io]` 时编译失败而不是静默用上游原版；chitchat、fred 与 sqlx-core 三个副本的 crate 根都带 `#![forbid(unsafe_code)]`。chitchat 0.13.0（发布包 SHA-256 `473eddded9fefd4df26abdf2aebd8b0c352fc5cb77fe12b4d3cf2f84fcc686bb`）的补丁修复了多字节字符开头的 gossip key 让 chitchat panic 的问题，持有 PSK 的对端可以触发它。
 
 Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。密码学原语来自 ring 0.17（AES-256-GCM、SHA-256、随机数）与 curve25519-dalek 4.1.3（X25519）。snow 0.10 只开 `use-aes-gcm` 时编译失败（缺 `KeyInit` 导入），因此额外编入 chacha20poly1305、sha2 与 blake2，运行时不选用它们。
 
@@ -223,7 +223,7 @@ Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。
 | 每轮 | `cargo xtask verify-all` 的 `fuzz` 阶段，本机每个 target 运行 `--fuzz-seconds` 秒（默认 60） | 断言失败、panic、超时与内存超限 | verify-all 记录的 `fuzz` 行 |
 | 发布前 | 本机 `cargo xtask fuzz run --seconds 1200`；Linux 上 `cargo xtask fuzz run --seconds 60`，此时 xtask 以 `-s address` 构建，macOS 主机在 OrbStack Linux 容器里运行 | 长时间运行的深层路径；ASan 另查依赖 unsafe 代码的越界与释放后使用 | 按 revision 写进 `docs/verification/` 并登记索引 |
 
-macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90），所以 verify-all 在 macOS 上的 fuzz 阶段不含 ASan。工作区 `unsafe_code = deny`。库与 facade 的生产代码没有 unsafe；例外是 `kxed::testing`（`testing` feature）、xtask 与 benchmark 的 libc FFI 调用（`kill`、`getrlimit`/`setrlimit`、`getrusage` 等），以及测试里实现 `GlobalAlloc` 的计数分配器。测试与 benchmark 里有一部分文件用 `#![allow(unsafe_code)]` 整文件放开，其余位置只放开单个 item。ASan 主要覆盖依赖里的 unsafe 代码。某个 revision 没有发布前这两份记录时，它的长时间 fuzz 与 ASan 结论是 `UNKNOWN`，verify-all 的每轮运行不能代替。
+macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 链接失败，输出 `initializer pointer has no target`（dtolnay/inventory#90），所以 verify-all 在 macOS 上的 fuzz 阶段不含 ASan。工作区 `unsafe_code = deny`。库与 facade 的生产代码没有 unsafe；例外是 `kxed::testing`（`testing` feature）、xtask 与 benchmark 的 libc FFI 调用（`kill`、`getrlimit`/`setrlimit`、`getrusage` 等），以及测试里实现 `GlobalAlloc` 的计数分配器。测试与 benchmark 里有一部分文件用 `#![allow(unsafe_code)]` 整文件放开，其余位置只放开单个 item。ASan 主要覆盖依赖里的 unsafe 代码。某个 revision 没有发布前这两份记录时，它的长时间 fuzz 与 ASan 结论是 `UNKNOWN`，verify-all 的每轮运行不能代替。
 
 ## 发布与响应
 

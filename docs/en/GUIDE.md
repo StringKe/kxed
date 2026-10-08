@@ -2,7 +2,7 @@
 
 This guide builds a chat backend, `chat-backend`, from an empty directory: one binary that serves HTTP routes, WebSocket, background tasks, periodic Cron tasks and stateful room entities. Each section adds one capability to the same project, and by the end you hold a process that runs.
 
-All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error.
+All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error. The same three names are also the attribute macros `#[kxed::task]`, `#[kxed::event]` and `#[kxed::resident]`: macros and modules live in different namespaces, so `use kxed::task;` brings in both, and `#[task]` and `task::TaskService` do not conflict. The Task storage module is written `kxed::task::storage`.
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md). Unfamiliar terms are defined in the [glossary](../GLOSSARY.md); read the 10 must-read terms listed at its top before you start.
 
@@ -597,7 +597,7 @@ There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and
 | `Panic` | The handler panicked | Not retried |
 | `Codec` | Encoding or decoding the input or result failed | Not retried |
 
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. Once `Business` is opted in, `NormalTask::is_retryable(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; error types that do not implement `CallFailure` are always retried. Override `is_retryable` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; do not use `class()`, which treats `AppErr::internal` as `Settled`.
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; error types that do not implement `CallFailure` are always retried. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer is listed in the [glossary's method selection table](../GLOSSARY.md#失败分类方法怎么选).
 
 ### Errors from submitting and reading results
 
@@ -1066,7 +1066,7 @@ At `N=1` the candidate set is always the local process: a room activates locally
 
 The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` (the type is not declared locally, an assembly error) gives 500.
 
-The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`, and `may_have_executed` is still true; for `Activate` the `handle` did not run, `class()` comes from the business error's own `CallFailure`, and a business 503 is resent by `CallRetry`. The inherent `is_retryable()` and `may_have_executed()` describe only framework outcomes and are both false for `Activate`; whether a business error can be resent is decided by `CallFailure::class()`. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
+The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`, and `may_have_executed` is still true; for `Activate` the `handle` did not run, `class()` comes from the business error's own `CallFailure`, and a business 503 is resent by `CallRetry`. `is_retryable()` and `may_have_executed()` have a single implementation in `CallFailure`; for `Activate` they also take the business error's answer, matching the `AppErr` produced by `?`. The framework's own automatic retries cover only `Unavailable` and `Busy`. The full placement, takeover gate and fault-tolerance boundaries are in [`RESIDENT.md`](../RESIDENT.md).
 
 The full file tree of the project at this point:
 
@@ -1394,7 +1394,7 @@ Expected output:
 
 ## 8. Running several processes
 
-Starting two processes from the same binary takes only configuration, not code changes. The multi-process concepts come in three layers. Running this section on one machine needs only the four settings of the first layer; everything else has defaults. The terms are defined in the [glossary's deployment and operations section](../GLOSSARY.md#部署与运维).
+Starting two processes from the same binary takes only configuration, not code changes. The multi-process concepts come in three layers. Running this section on one machine needs only the four settings of the first layer; everything else has defaults. The terms are defined in the [glossary's deployment and operations section](../GLOSSARY.md#部署与运维) (seeds, expected_nodes, quorum, takeover gate) and its [framework internals section](../GLOSSARY.md#框架内部机制) (HRW, takeover span).
 
 First layer, the four settings two processes on one machine must have:
 
@@ -1683,7 +1683,7 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 | `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`, then `ResidentRef::call`, `call_until`, `notify` | `ResidentError`, `ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit` |
+| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit`; when this process already has 64 queries in flight it returns `Busy` (`NotExecuted`), which `?` converts to 503 with code `presence_topic_members_busy`, retry with backoff |
 | `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
@@ -2246,11 +2246,11 @@ Expected output, in order: not logged in, wrong password, the subject read after
 
 ## 12. HTTP extras: SSE, uploads, static files, TLS and HTTP/2
 
-The routes so far are plain request and response. This section adds four HTTP capabilities to the chat backend: browsers subscribe to room announcements with Server-Sent Events (SSE), upload files with multipart, read static files from `/assets`, and talk HTTP/2. In-process TLS only changes configuration and is described at the end of the section.
+The routes so far are plain request and response. This section adds five HTTP capabilities to the chat backend: browsers subscribe to room announcements with Server-Sent Events (SSE), upload files with multipart, read static files from `/assets`, get messages in the request's language, and talk HTTP/2. In-process TLS only changes configuration and is described at the end of the section.
 
-SSE needs no feature; uploads, static files, HTTP/2 and TLS are behind the facade features `multipart`, `static-files`, `http2` and `tls`. Turning one on in configuration without compiling its feature fails startup. The contracts are in [SPEC section 5.1](../SPEC.md#51-http), and a standalone runnable version is the [http-features example](../../examples/http-features/README.md).
+SSE needs no feature; uploads, static files, localized messages, HTTP/2 and TLS are behind the facade features `multipart`, `static-files`, `i18n`, `http2` and `tls`. Turning one on in configuration without compiling its feature fails startup. The contracts are in [SPEC section 5.1](../SPEC.md#51-http), and a standalone runnable version is the [http-features example](../../examples/http-features/README.md).
 
-Add `multipart`, `static-files` and `http2` to the `features` of `Cargo.toml`; the full content is:
+Add `multipart`, `static-files`, `i18n` and `http2` to the `features` of `Cargo.toml`; the full content is:
 
 ```toml
 [package]
@@ -2260,7 +2260,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "http2"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "i18n", "http2"] }
 ```
 
 ### SSE: subscribing to room announcements
@@ -2407,6 +2407,42 @@ body { margin: 0; }
 
 With multiple processes every process must see the same directory content, so ship it in the same release artifact.
 
+### Localized messages for plain HTTP endpoints
+
+Plain HTTP and JSON handlers get localized messages from the facade feature `i18n`; Livecell is not needed. At startup `I18nPlugin` reads the Fluent catalog `<locale>/*.ftl` under `i18n.dir` (default `locales`), and startup fails when the directory is missing, an FTL file has errors, or a negotiable locale has no directory. The handler argument `RequestLocale` negotiates in the order `kxed_locale` cookie, then `Accept-Language` (tried from the highest q value down), and falls back to `i18n.default_locale` (default `en`) when neither is negotiable; when the account stores a language preference, `prefer(Some(tag))` negotiates again with the preference after the cookie and before the header.
+
+With `i18n.supported` left empty, every subdirectory of `locales/` is a negotiable locale and the default locale `en` must have a directory too, so create both the English and the Chinese directory. Run in the project root:
+
+```bash exec
+mkdir -p locales/en locales/zh-CN
+printf 'greeting = Hello, { $name }\n' > locales/en/main.ftl
+printf 'greeting = 你好，{ $name }\n' > locales/zh-CN/main.ftl
+```
+
+Create `src/greeting.rs`:
+
+```rust
+use kxed::plugins::i18n::{MessageArg, RequestLocale};
+use kxed::prelude::*;
+
+#[derive(Serialize)]
+pub(crate) struct Greeting {
+    locale: String,
+    text: String,
+}
+
+/// The message follows the language negotiated for the request; `name` is interpolated by Fluent.
+pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Json<Greeting> {
+    let text = locale.t_with("greeting", &[("name", MessageArg::from(name))]);
+    Json(Greeting {
+        locale: locale.locale().to_string(),
+        text,
+    })
+}
+```
+
+A key that is missing is looked up in the default locale and then in `en`; when neither has it, the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of an error response does not change with the language, so clients branch on it and only `message` carries localized text; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). When users switch language in the UI, `RequestLocale::switch_cookie` writes the `kxed_locale` cookie; the complete example is `POST /locale` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
+
 ### HTTP/2 and TLS
 
 HTTP/2 applies only to the public HTTP port and is turned on by `server.http.h2.enabled`. Under TLS it is negotiated through ALPN; in plaintext it also needs `server.http.h2.h2c = true` and only supports clients that send the HTTP/2 preface directly (prior knowledge), not `Upgrade: h2c`. HTTP/1 clients keep working, and WebSocket still uses the HTTP/1 upgrade.
@@ -2437,6 +2473,7 @@ At this point the full content of `src/main.rs` is:
 mod archive;
 mod auth;
 mod feed;
+mod greeting;
 mod jobs;
 mod review;
 mod rooms;
@@ -2445,6 +2482,7 @@ mod web;
 mod ws;
 
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::i18n::I18nPlugin;
 use kxed::plugins::search::sync::SyncRegistry;
 use kxed::plugins::search::SearchPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -2466,6 +2504,7 @@ async fn main() -> kxed::Result<()> {
             Arc::new(MemoryAuthStore::new(1024)?),
             Arc::new(auth::Accounts),
         ))
+        .plugin(I18nPlugin::new())
         .routes(|router| {
             router
                 .route("/", get(index))
@@ -2482,7 +2521,8 @@ async fn main() -> kxed::Result<()> {
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
                 .route("/me/logout", post(auth::logout))
-                .route("/uploads", post(uploads::receive));
+                .route("/uploads", post(uploads::receive))
+                .route("/greeting/{name}", get(greeting::greet));
         })
         .ws("/ws", ws::chat)
         .cron(
@@ -2498,31 +2538,6 @@ async fn index() -> &'static str {
     "chat backend\n"
 }
 ```
-
-### Localized messages for plain HTTP endpoints
-
-Plain HTTP and JSON handlers get localized messages from the facade feature `i18n`; Livecell is not needed. At startup `I18nPlugin` reads the Fluent catalog `<locale>/*.ftl` under `i18n.dir` (default `locales`), and startup fails when an FTL file has errors or a locale in `i18n.supported` has no directory. The handler argument `RequestLocale` negotiates in the order `kxed_locale` cookie, then `Accept-Language`, and falls back to `i18n.default_locale` when neither is in `i18n.supported`; when the account stores a language preference, `prefer(Some(tag))` negotiates again with the preference after the cookie and before the header.
-
-The route below returns a 404 message in the request's language:
-
-```rust
-use kxed::axum::http::StatusCode;
-use kxed::plugins::i18n::{I18nPlugin, MessageArg, RequestLocale};
-use kxed::prelude::*;
-
-async fn room(locale: RequestLocale, Path(room): Path<String>) -> Result<String, AppErr> {
-    let message = locale.t_with("room-not-found", &[("room", MessageArg::from(room))]);
-    Err(AppErr::new(StatusCode::NOT_FOUND, message).with_code("room_not_found"))
-}
-
-fn app() -> App {
-    App::new().plugin(I18nPlugin::new()).routes(|router| {
-        router.route("/rooms/{room}", get(room));
-    })
-}
-```
-
-The Chinese catalog `locales/zh-CN/main.ftl` contains `room-not-found = 房间 { $room } 不存在`. The top-level `error` code does not change with the language, so clients branch on it and show `message` to people; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). The complete example is `GET /greeting` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). Livecell pages negotiate their own locale, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
 
 ### Verification
 
@@ -2546,6 +2561,20 @@ Expected output:
 body { margin: 0; }
 {"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
 2
+```
+
+Greet in the language from the request header, then pick English with the `kxed_locale` cookie, which wins over the header:
+
+```bash exec
+curl --fail --silent -H 'accept-language: en;q=0.5, zh-CN' http://127.0.0.1:8080/greeting/Ada; echo
+curl --fail --silent -H 'accept-language: zh-CN' --cookie 'kxed_locale=en' http://127.0.0.1:8080/greeting/Ada; echo
+```
+
+Expected output:
+
+```text output
+{"locale":"zh-CN","text":"你好，Ada"}
+{"locale":"en","text":"Hello, Ada"}
 ```
 
 Subscribe to the `lobby` event stream in the background, post an announcement, let the subscriber disconnect after 3 seconds, and pick out the event line:

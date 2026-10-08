@@ -1,6 +1,6 @@
 use fred::interfaces::{ClientLike, LuaInterface};
 use fred::prelude::{Builder, Config};
-use kxed::task_storage::{RedisTaskStore, RedisTaskStoreConfig};
+use kxed::task::storage::{RedisTaskStore, RedisTaskStoreConfig};
 use tokio::sync::Mutex;
 
 pub struct Fixture {

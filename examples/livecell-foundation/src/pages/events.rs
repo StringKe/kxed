@@ -3,7 +3,7 @@ use kxed::plugins::livecell::sdui::{
     ComponentEvent, ComponentFuture, DomEvent, EventAction, EventContext, Html, LiveBinding,
     LiveComponent, LiveError, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 #[derive(Default)]

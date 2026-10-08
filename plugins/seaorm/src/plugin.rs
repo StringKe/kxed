@@ -56,8 +56,9 @@ impl Plugin for SeaOrmPlugin {
         dependencies.provide_capability::<DatabaseCapability>();
     }
 
-    /// 实体审计列只看 `audit` 配置与编译期登记的实体，预检与 start 共用。
+    /// 预检对没有任何取值的 section 不做校验，`database.url` 整段漏配要在这里读一次才与 start 同结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        probe.config::<DatabaseConfig>()?;
         check_entities(probe.config::<AuditConfig>()?.actor_id_kind())
     }
 

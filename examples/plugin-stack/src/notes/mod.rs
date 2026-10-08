@@ -5,7 +5,7 @@ mod touch;
 use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;
-use kxed::IdempotencyKey;
+use kxed::{tracing, IdempotencyKey};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
 use kxed_plugin_seaorm::{DbError, SeaOrmPlugin};

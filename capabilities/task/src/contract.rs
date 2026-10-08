@@ -34,7 +34,7 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// 只对 Normal Task 生效；`default` 以外的队列必须在 `TaskSettings::queues` 中配置。
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
 
-    /// handler 错误的 `CallFailure` 视图，`NormalTask::is_retryable` 的默认实现按它的分类判定；
+    /// handler 错误的 `CallFailure` 视图，`NormalTask::should_retry` 的默认实现按它的分类判定；
     /// `#[task]` 在错误类型实现了 `CallFailure` 时生成，没有实现时为 `None`。
     fn call_failure(_error: &Self::Error) -> Option<&(dyn CallFailure + 'static)> {
         None
@@ -74,7 +74,7 @@ pub trait NormalTask: TaskSpec {
     /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
     /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认按 [`CallFailure::retry_class`] 判定，与 durable Event 订阅同一口径：
     /// `Settled` 不重试，没有 `CallFailure` 的错误类型一律可重试；覆写时调用同一个方法以保持一致。
-    fn is_retryable(error: &Self::Error) -> bool {
+    fn should_retry(error: &Self::Error) -> bool {
         Self::call_failure(error)
             .is_none_or(|failure| failure.retry_class() != FailureClass::Settled)
     }

@@ -35,7 +35,7 @@ impl From<i64> for MessageArg {
     }
 }
 
-/// 构建期逐份加入 FTL 源。任何语法错误或重复定义都让构建失败，不带着残缺目录启动后在响应里出现 key。
+/// 构建期逐份加入 FTL 源。任何语法错误或重复定义都让构建失败，不带着残缺目录启动后在响应或页面里出现 key。
 #[derive(Default)]
 pub struct CatalogBuilder {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
@@ -67,6 +67,7 @@ impl CatalogBuilder {
     pub fn build(self) -> Catalog {
         Catalog {
             bundles: self.bundles,
+            fallback: Locale::en(),
             missing: Mutex::new(BTreeMap::new()),
         }
     }
@@ -79,14 +80,20 @@ fn join<T: std::fmt::Display>(errors: impl Iterator<Item = T>) -> String {
         .join("; ")
 }
 
+/// 按 locale 分组的 Fluent 目录。回退语言在装进 [`I18n`](crate::I18n) 时绑定为默认语言，单独使用时是 `en`。
 pub struct Catalog {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
+    fallback: Locale,
     missing: Mutex<BTreeMap<Locale, u64>>,
 }
 
 impl Catalog {
     pub fn builder() -> CatalogBuilder {
         CatalogBuilder::default()
+    }
+
+    pub fn empty() -> Self {
+        CatalogBuilder::default().build()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -103,15 +110,28 @@ impl Catalog {
         locales
     }
 
-    /// 查找顺序：请求的 locale、`fallback`、key 本身。最后一步计入 `missing_total`，调用方照常得到字符串。
-    pub fn message(
-        &self,
-        locale: &Locale,
-        fallback: &Locale,
-        key: &str,
-        args: &[(&str, MessageArg)],
-    ) -> String {
-        for candidate in [locale, fallback] {
+    /// 查不到 key 时先换用的语言。
+    pub fn fallback(&self) -> &Locale {
+        &self.fallback
+    }
+
+    pub(crate) fn bind_fallback(&mut self, fallback: Locale) {
+        self.fallback = fallback;
+    }
+
+    pub fn message(&self, locale: &Locale, key: &str) -> String {
+        self.message_with(locale, key, &[])
+    }
+
+    /// 查找顺序：请求的 locale、回退语言、`en`、key 本身。最后一步按请求的 locale 计入 [`Catalog::missing_total`]，调用方照常得到字符串。
+    pub fn message_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
+        let english = Locale::en();
+        let mut tried: Vec<&Locale> = Vec::with_capacity(3);
+        for candidate in [locale, &self.fallback, &english] {
+            if tried.contains(&candidate) {
+                continue;
+            }
+            tried.push(candidate);
             if let Some(text) = self.format(candidate, key, args) {
                 return text;
             }
@@ -164,6 +184,7 @@ impl std::fmt::Debug for Catalog {
         formatter
             .debug_struct("Catalog")
             .field("locales", &self.locales())
+            .field("fallback", &self.fallback)
             .finish()
     }
 }

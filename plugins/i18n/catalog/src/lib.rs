@@ -1,4 +1,4 @@
-//! Fluent 文案目录与 BCP 47 语言协商，不依赖 kxed runtime。
+//! Fluent 文案目录与 BCP 47 语言协商，不依赖 kxed runtime。普通 HTTP 的 `kxed-plugin-i18n` 与 Livecell 共用这一份实现。
 //!
 //! ```
 //! use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, MessageArg};
@@ -18,6 +18,7 @@
 //! ```
 
 mod catalog;
+mod cookie;
 mod dir;
 mod locale;
 mod negotiate;
@@ -25,9 +26,10 @@ mod negotiate;
 mod tests;
 
 pub use catalog::{Catalog, CatalogBuilder, MessageArg};
+pub use cookie::{cookie_locale, locale_set_cookie, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE};
 pub use dir::load_dir;
 pub use locale::{Locale, MAX_LOCALE_BYTES};
-pub use negotiate::{negotiate, LocaleInputs, LOCALE_COOKIE, MAX_ACCEPT_LANGUAGE_BYTES};
+pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
 
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -44,9 +46,32 @@ pub enum I18nError {
     DefaultUnsupported(String),
     #[error("cannot read {path}: {message}")]
     Io { path: String, message: String },
+    #[error("the i18n setup is already installed")]
+    AlreadyInstalled,
 }
 
-/// 目录、默认语言与可协商集合的组合。构造时校验每个可协商语言都有目录，查不到的 key 回落到默认语言。
+/// [`I18n::new`] 的同一判定，不消耗目录：宿主的预检与启动都调它，两处结论一致。
+/// 默认语言必须在可协商集合里；目录非空时集合里每种语言都要有目录。
+pub fn check_setup(
+    catalog: &Catalog,
+    default: &Locale,
+    supported: &[Locale],
+) -> Result<(), I18nError> {
+    if !supported.contains(default) {
+        return Err(I18nError::DefaultUnsupported(default.to_string()));
+    }
+    // 没有目录时只能有一种语言：协商出别的 locale 也没有任何文案可换。
+    let bare = catalog.is_empty() && supported.len() == 1;
+    match supported
+        .iter()
+        .find(|locale| !bare && !catalog.contains(locale))
+    {
+        Some(missing) => Err(I18nError::MissingCatalog(missing.to_string())),
+        None => Ok(()),
+    }
+}
+
+/// 目录、默认语言与可协商集合的组合。构造时按 [`check_setup`] 校验，并把目录的回退语言绑定为默认语言。
 #[derive(Debug)]
 pub struct I18n {
     catalog: Catalog,
@@ -56,16 +81,12 @@ pub struct I18n {
 
 impl I18n {
     pub fn new(
-        catalog: Catalog,
+        mut catalog: Catalog,
         default: Locale,
         supported: Vec<Locale>,
     ) -> Result<Self, I18nError> {
-        if !supported.contains(&default) {
-            return Err(I18nError::DefaultUnsupported(default.to_string()));
-        }
-        if let Some(missing) = supported.iter().find(|locale| !catalog.contains(locale)) {
-            return Err(I18nError::MissingCatalog(missing.to_string()));
-        }
+        check_setup(&catalog, &default, &supported)?;
+        catalog.bind_fallback(default.clone());
         Ok(Self {
             catalog,
             default,
@@ -89,11 +110,20 @@ impl I18n {
         negotiate(inputs, &self.supported, &self.default)
     }
 
+    /// 对端节点或旧 cookie 带来的 locale 不在集合里时回到默认语言。
+    pub fn admit(&self, locale: Locale) -> Locale {
+        if self.supported.contains(&locale) {
+            locale
+        } else {
+            self.default.clone()
+        }
+    }
+
     pub fn t(&self, locale: &Locale, key: &str) -> String {
-        self.t_with(locale, key, &[])
+        self.catalog.message(locale, key)
     }
 
     pub fn t_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.catalog.message(locale, &self.default, key, args)
+        self.catalog.message_with(locale, key, args)
     }
 }

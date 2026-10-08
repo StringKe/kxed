@@ -79,7 +79,7 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
         .await
         .unwrap();
     drop(guard);
-    let wire = serde_json::to_string(&response).unwrap();
+    let wire = String::from_utf8(response.bytes).unwrap();
     assert!(!wire.contains("hunter2"), "{wire}");
     let logged = warnings.0.lock().unwrap().join(" ");
     logged
@@ -198,7 +198,7 @@ async fn repeated_written_field_failures_are_logged_once_per_window() {
         let response = handle_detached(&runtime, &commands, update, &viewer)
             .await
             .unwrap();
-        assert!(response.error.is_none(), "{response:?}");
+        assert!(response.response.error.is_none(), "{response:?}");
     }
     drop(guard);
     assert_eq!(warnings.count(), 1);

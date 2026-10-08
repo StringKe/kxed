@@ -39,12 +39,14 @@ impl Plugin for FlyAccountPlugin {
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
     }
 
-    /// 账户前缀只在 `FlyAccounts::new` 写一次，由这里登记为匿名可达，应用不再手写 `auth.anonymous_paths`。
+    /// 只登记 Fly 自己挂载的账户路由（它们自行校验 session），前缀下应用的路由仍按 `auth.default_policy` 判定。
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let paths = context
             .require_state::<AnonymousPaths>()
             .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
-        paths.register(&self.accounts.base)
+        self.accounts
+            .route_paths()
+            .try_for_each(|path| paths.register(&path))
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

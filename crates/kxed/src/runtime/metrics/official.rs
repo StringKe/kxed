@@ -11,6 +11,16 @@ impl Runtime {
         self.render_auth_metrics(output);
         self.render_authz_metrics(output);
         self.render_cache_metrics(output);
+        self.render_i18n_metrics(output);
+    }
+
+    #[cfg(not(feature = "i18n"))]
+    fn render_i18n_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "i18n")]
+    fn render_i18n_metrics(&self, output: &mut String) {
+        use crate::plugins::i18n::{render_metrics, I18n};
+        output.push_str(&render_metrics(self.plugin_state.get::<I18n>().as_deref()));
     }
 
     #[cfg(not(feature = "cache"))]

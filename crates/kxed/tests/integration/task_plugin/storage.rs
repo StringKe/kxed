@@ -1,5 +1,5 @@
 use super::{options, FacadeMap, FacadeReduce, FacadeTask};
-use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore};
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore};
 use kxed::{
     App, AppCtxTasks, ConfigLoader, CronOccurrenceCursor, CronSchedule, RuntimeConfig, TaskOutcome,
     TaskService, TaskStatus,

@@ -3,7 +3,7 @@ use kxed::plugins::livecell::fly::{
     ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError,
 };
 use kxed::plugins::livecell::sdui::{cell_text, Modal, Rule, TextInput};
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 
 pub(super) fn definitions() -> Vec<ResourceAction> {
     vec![

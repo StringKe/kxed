@@ -24,7 +24,7 @@ pub(super) struct Installed {
 
 #[derive(Clone)]
 pub struct FlyAccounts {
-    pub(super) base: Arc<str>,
+    base: Arc<str>,
     home: Arc<str>,
     guard: Option<GuardName>,
     pub(super) service: Arc<dyn AccountService>,
@@ -45,8 +45,18 @@ impl FlyAccounts {
         {
             return Err("Fly account paths must be local absolute paths".to_string());
         }
+        let base = base.trim_end_matches('/');
+        if home == base
+            || home
+                .strip_prefix(base)
+                .is_some_and(|rest| rest.starts_with('/'))
+        {
+            return Err(format!(
+                "Fly account home {home} must not be under the account base {base}: the base is reserved for account routes"
+            ));
+        }
         Ok(Self {
-            base: Arc::from(base.trim_end_matches('/')),
+            base: Arc::from(base),
             home: Arc::from(home),
             guard: None,
             service,
@@ -103,6 +113,10 @@ impl FlyAccounts {
 
     pub fn path(&self, action: &str) -> String {
         format!("{}/{action}", self.base)
+    }
+
+    pub(super) fn route_paths(&self) -> impl Iterator<Item = String> + '_ {
+        super::http::routes().map(|action| self.path(action))
     }
 
     pub(super) fn home(&self, tenant: Option<&str>) -> String {

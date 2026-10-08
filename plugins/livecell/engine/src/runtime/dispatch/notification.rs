@@ -1,4 +1,4 @@
-use super::remember_processed;
+use super::{remember_processed, Handled};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
 use crate::{ClientKind, ClientMessage, ServerMessage, PROTOCOL_VERSION};
 
@@ -7,7 +7,7 @@ impl LivecellRuntime {
         &self,
         message: ClientMessage,
         state: &mut PageState,
-    ) -> Result<ServerMessage, RuntimeError> {
+    ) -> Result<Handled, RuntimeError> {
         let id = message
             .calls
             .first()
@@ -38,8 +38,12 @@ impl LivecellRuntime {
             },
             1,
         )?;
-        remember_processed(state, message, response.clone(), &self.inner.config);
-        Ok(response)
+        Ok(remember_processed(
+            state,
+            message,
+            response,
+            &self.inner.config,
+        ))
     }
 }
 

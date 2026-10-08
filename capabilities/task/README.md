@@ -89,13 +89,13 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 | `NotExecuted` | 亲和目标拒绝（容量、声明、runner 不符）、停机或请求未送达 | 否 | `TaskFailure::NotExecuted { attempt }` |
 | `Indeterminate` | 请求已交出但结果未知：传输超时、应答解不开、接收端中止或停机打断 | 是 | `TaskFailure::Indeterminate { attempt }` |
 | `AttemptTimeout` | 本机 attempt 期限到期 | 是 | `TaskFailure::AttemptTimeout { attempt }` |
-| `Business` | handler 返回 `Err(E)` | 是 | `is_retryable` 为 false（默认含 `Settled` 分类）时首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
+| `Business` | handler 返回 `Err(E)` | 是 | `should_retry` 为 false（默认含 `Settled` 分类）时首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
 | `Panic` | handler panic | 是 | `TaskFailure::Panic` |
 | `Codec` | 输入或结果编解码失败 | 是 | `TaskFailure::Codec` |
 
 `RetryPolicy::fixed(max_attempts, backoff)` 默认只重试 `NotExecuted`，可能已经产生副作用的类别必须经 `with_retryable_failures` 显式选入；只有选入这些类别且 `max_attempts > 1` 时才要求幂等键，否则 `validate` 返回 `RetryRequiresIdempotency`。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。
 
-`NormalTask::is_retryable(&error)` 的默认实现与 durable Event 订阅同一口径：错误类型实现了 `CallFailure` 时，`Settled`（4xx、`#[derive(CallFailure)]` 的 `Settled` 变体）不重试，`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx 重试；没有实现 `CallFailure` 的错误类型一律可重试。返回 false 的业务错误是确定性的永久失败，即使选入了 `Business` 也不再重试，结局是 `Business(E)` 而不是 `RetryExhausted`。远端执行回来的业务错误由协调者用本地同 kind 的声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
+`NormalTask::should_retry(&error)` 的默认实现与 durable Event 订阅同一口径：错误类型实现了 `CallFailure` 时，`Settled`（4xx、`#[derive(CallFailure)]` 的 `Settled` 变体）不重试，`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx 重试；没有实现 `CallFailure` 的错误类型一律可重试。返回 false 的业务错误是确定性的永久失败，即使选入了 `Business` 也不再重试，结局是 `Business(E)` 而不是 `RetryExhausted`。远端执行回来的业务错误由协调者用本地同 kind 的声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
 
 重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。
 

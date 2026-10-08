@@ -1,13 +1,13 @@
 //! Resident 错误到 HTTP 的合同：503 当且仅当 `is_retryable()`，可能已执行的结局不是 503，
 //! 业务错误按业务自己的 `AppErr` 透传 status 与 code。
 
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, CallFailure, StatusCode};
 use kxed_resident::{
     decode_bounded, encode_bounded, ResidentCallError, ResidentError, WIRE_MAX_PAYLOAD,
 };
 use std::time::Duration;
 
-type CallError = ResidentCallError<String>;
+type CallError = ResidentCallError<AppErr>;
 
 const FRAMEWORK: [(CallError, StatusCode, &str, bool, bool); 11] = [
     (
@@ -124,13 +124,13 @@ fn a_call_that_may_have_executed_is_never_a_retryable_503() {
 
 #[test]
 fn business_and_activation_errors_pass_through_the_business_mapping() {
-    let business = AppErr::from(CallError::Business("seat taken".to_owned()));
+    let business = AppErr::from(CallError::Business(AppErr::from("seat taken")));
     assert_eq!(business.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(business.code(), None);
     assert_eq!(business.to_string(), "internal error");
-    assert!(CallError::Business(String::new()).may_have_executed());
-    assert!(!CallError::Activate(String::new()).may_have_executed());
-    assert!(!CallError::Activate(String::new()).is_retryable());
+    assert!(CallError::Business(AppErr::internal("")).may_have_executed());
+    assert!(!CallError::Activate(AppErr::internal("")).may_have_executed());
+    assert!(!CallError::Activate(AppErr::internal("")).is_retryable());
 
     let conflict = AppErr::new(StatusCode::CONFLICT, "seat taken").with_code("seat_taken");
     let mapped = AppErr::from(ResidentCallError::Business(conflict.clone()));

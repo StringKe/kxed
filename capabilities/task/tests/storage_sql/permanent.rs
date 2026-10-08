@@ -30,7 +30,7 @@ impl NormalTask for Fatal {
         Err("fatal".to_owned())
     }
 
-    fn is_retryable(_: &String) -> bool {
+    fn should_retry(_: &String) -> bool {
         false
     }
 }

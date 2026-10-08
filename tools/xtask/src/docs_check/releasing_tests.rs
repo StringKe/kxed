@@ -27,7 +27,7 @@ fn manifests() -> Vec<(String, String)> {
     ]
 }
 
-const ORDER: &str = "| 顺序 | crate |\n|---|---|\n| 0 | `kxed-fred`（在 `third_party/fred` 运行） |\n| 1 | `kxed-core` |\n| 2 | `kxed-livecell`、`kxed-plugin-redis` |\n| 3 | `kxed-plugin-cache`、`kxed-unix` |\n";
+const ORDER: &str = "没有 `publish = false` 的 5 个 crate 一起发版。\n\n| 顺序 | crate |\n|---|---|\n| 0 | `kxed-fred`（在 `third_party/fred` 运行） |\n| 1 | `kxed-core` |\n| 2 | `kxed-livecell`、`kxed-plugin-redis` |\n| 3 | `kxed-plugin-cache`、`kxed-unix` |\n";
 
 #[test]
 fn rows_follow_normal_optional_dev_target_and_renamed_dependencies() {
@@ -47,6 +47,24 @@ fn a_crate_in_the_row_of_its_dependency_fails_with_the_expected_row() {
     assert!(
         failures[0].contains("`kxed-plugin-cache` is in row 2") && failures[0].contains("row 3"),
         "{failures:?}"
+    );
+}
+
+#[test]
+fn a_stale_or_missing_crate_count_fails() {
+    let stale = check(&ORDER.replace("的 5 个", "的 4 个"), &manifests());
+    assert_eq!(
+        stale,
+        ["docs/RELEASING.md:1: states 4 publishable crates but the workspace has 5"]
+    );
+    let missing = check(
+        &ORDER.replace("没有 `publish = false` 的 5 个 crate 一起发版。\n", ""),
+        &manifests(),
+    );
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    assert!(
+        missing[0].contains("missing the publishable crate count sentence"),
+        "{missing:?}"
     );
 }
 

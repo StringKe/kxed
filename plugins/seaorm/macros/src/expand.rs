@@ -1,6 +1,6 @@
 use crate::{entity, path};
 use proc_macro2::{Span, TokenStream};
-use quote::quote;
+use quote::{quote, ToTokens};
 use syn::parse::Parser;
 use syn::{Ident, ItemStruct, LitBool, Path};
 
@@ -72,18 +72,23 @@ fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("id") {
             if id.is_some() {
-                return Err(meta.error("duplicate #[audit] argument"));
+                return Err(meta.error("duplicate #[audit] argument `id`; keep a single `id = ..`"));
             }
             id = Some(id_type(&meta.value()?.parse::<Path>()?)?);
             Ok(())
         } else if meta.path.is_ident("behavior") {
             if behavior.is_some() {
-                return Err(meta.error("duplicate #[audit] argument"));
+                return Err(meta.error(
+                    "duplicate #[audit] argument `behavior`; keep a single `behavior = ..`",
+                ));
             }
             behavior = Some(meta.value()?.parse::<LitBool>()?.value);
             Ok(())
         } else {
-            Err(meta.error("unsupported #[audit] argument"))
+            let name = meta.path.to_token_stream().to_string().replace(' ', "");
+            Err(meta.error(format!(
+                "unsupported #[audit] argument `{name}`; expected id or behavior"
+            )))
         }
     });
     parser.parse2(attr)?;

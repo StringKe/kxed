@@ -11,7 +11,6 @@ use bytes::Bytes;
 use http_body::{Frame, SizeHint};
 use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
@@ -24,26 +23,26 @@ pub(super) fn source_of(request: &Request) -> Option<IpAddr> {
         .map(|ConnectInfo(peer)| peer.ip())
 }
 
-/// handler 返回之后才知道响应是不是事件流，准入所需的 runtime 与来源先留在这里。
+/// handler 返回之后才知道响应是不是事件流，准入所需的来源先留在这里。
 pub(super) struct EventStreamGate {
-    runtime: Arc<Runtime>,
     source: Option<IpAddr>,
 }
 
 impl EventStreamGate {
-    pub(super) fn new(runtime: Arc<Runtime>, source: Option<IpAddr>) -> Self {
-        Self { runtime, source }
+    pub(super) fn new(source: Option<IpAddr>) -> Self {
+        Self { source }
     }
 
     /// 不是事件流时原样返回。名额不足时返回 handler 的响应与拒绝响应，前者由调用方在 handler 作用域内析构。
-    pub(super) fn admit(self, response: Response) -> Result<Response, Box<(Response, Response)>> {
+    pub(super) fn admit(
+        self,
+        runtime: &Runtime,
+        response: Response,
+    ) -> Result<Response, Box<(Response, Response)>> {
         if !is_event_stream(&response) {
             return Ok(response);
         }
-        match self
-            .runtime
-            .try_admit_connection(ConnectionProtocol::Sse, self.source)
-        {
+        match runtime.try_admit_connection(ConnectionProtocol::Sse, self.source) {
             Ok(admission) => Ok(response.map(|inner| {
                 Body::new(Held {
                     inner,

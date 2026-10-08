@@ -56,31 +56,6 @@ pub enum ResidentCallError<E> {
     Panic,
 }
 
-impl<E> ResidentCallError<E> {
-    /// 框架结局里确定未进入 handler、原样重发可能成功的集合，与映射为 503 的框架结局一致；`Activate`
-    /// 不看业务错误，恒为 false，它的分类用 `CallFailure::class`。framework 自动重试只有 `Unavailable`
-    /// 与 `Busy`：`Superseded` 要业务决定是否重读状态，`Closed` 要换实例，`NotRegistered` 要等 owner 升级。
-    pub fn is_retryable(&self) -> bool {
-        matches!(
-            self,
-            Self::Unavailable | Self::Busy | Self::Superseded | Self::Closed | Self::NotRegistered
-        )
-    }
-
-    /// 无法证明 handler 未执行，副作用可能已提交。`Panic` 可能来自 `activate`，
-    /// 但调用方无从区分，按已执行处理。与 [`Self::is_retryable`] 不会同时为 true。
-    pub fn may_have_executed(&self) -> bool {
-        matches!(
-            self,
-            Self::Business(_)
-                | Self::Timeout
-                | Self::Interrupted
-                | Self::ReplyUndeliverable
-                | Self::Panic
-        )
-    }
-}
-
 /// [`crate::ResidentCtx`] 与本地 service 调用路径上的错误。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
@@ -97,13 +72,6 @@ pub enum ResidentError {
     /// Resident 类型未声明。
     #[error("resident type is not registered")]
     NotRegistered,
-}
-
-impl ResidentError {
-    /// 原样重发可能成功；与映射为 503 的集合一致。
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Closed | Self::Unavailable | Self::Busy)
-    }
 }
 
 /// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 不够：两个

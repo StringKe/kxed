@@ -7,6 +7,7 @@ use super::{unwind, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome
 use crate::{ClientKind, ClientMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
 pub(super) use failure::WrittenFieldFailure;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -14,12 +15,57 @@ use tokio::time::Instant;
 /// 保证 mount 超时先判定，组件交给释放队列并计入 `mount_timeouts`，旧 page 保持原状。
 const MOUNT_VERDICT_GRACE: Duration = Duration::from_millis(100);
 
+/// `handle_encoded` 的结果：`bytes` 是 `response` 经 `encode_response` 判定后的编码，可直接发送。
+#[derive(Debug, PartialEq)]
+pub struct EncodedResponse {
+    pub response: Arc<ServerMessage>,
+    pub bytes: Vec<u8>,
+}
+
+/// 事件、查询与通知命令在收尾时已编码一次，`encoded` 带着这份字节；重放与导航结果没有。
+pub(super) struct Handled {
+    response: Arc<ServerMessage>,
+    encoded: Option<Vec<u8>>,
+}
+
+impl From<Arc<ServerMessage>> for Handled {
+    fn from(response: Arc<ServerMessage>) -> Self {
+        Self {
+            response,
+            encoded: None,
+        }
+    }
+}
+
 impl LivecellRuntime {
     pub async fn handle(
         &self,
         message: ClientMessage,
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
+        let handled = self.handle_command(message, viewer).await?;
+        Ok(Arc::unwrap_or_clone(handled.response))
+    }
+
+    /// 判定与 `handle` 相同；宿主发送时用 `bytes`，不再对同一条响应编码。
+    pub async fn handle_encoded(
+        &self,
+        message: ClientMessage,
+        viewer: &Viewer,
+    ) -> Result<EncodedResponse, RuntimeError> {
+        let Handled { response, encoded } = self.handle_command(message, viewer).await?;
+        let bytes = match encoded {
+            Some(bytes) => bytes,
+            None => super::outbound::encode_response(&response, &self.inner.config)?,
+        };
+        Ok(EncodedResponse { response, bytes })
+    }
+
+    async fn handle_command(
+        &self,
+        message: ClientMessage,
+        viewer: &Viewer,
+    ) -> Result<Handled, RuntimeError> {
         message
             .validate_with_limits(
                 self.inner.config.max_request_bytes,
@@ -28,7 +74,7 @@ impl LivecellRuntime {
             .map_err(|_| RuntimeError::InvalidMessage)?;
         self.expire_page_if_stale(&message.page);
         if let Some(response) = self.replay_retired(&message, viewer).await {
-            return response;
+            return response.map(Handled::from);
         }
         let page = self
             .inner
@@ -62,7 +108,9 @@ impl LivecellRuntime {
             return self
                 .replay_retired(&message, viewer)
                 .await
-                .unwrap_or(Err(RuntimeError::PageNotFound));
+                .map_or(Err(RuntimeError::PageNotFound), |response| {
+                    response.map(Handled::from)
+                });
         }
         let page_token = message.page.clone();
         let kind = message.kind;
@@ -92,7 +140,7 @@ impl LivecellRuntime {
         state: &mut PageState,
         viewer: &Viewer,
         deadline: Instant,
-    ) -> Result<ServerMessage, RuntimeError> {
+    ) -> Result<Handled, RuntimeError> {
         if message.kind == ClientKind::Query {
             state
                 .component
@@ -103,7 +151,7 @@ impl LivecellRuntime {
         if let Some(processed) = state.processed.get(message.event_id.as_str()) {
             if processed.matches(&message) {
                 self.inner.touch_page(&state.session, &message.page)?;
-                return Ok(processed.outcome.clone());
+                return Ok(processed.outcome.clone().into());
             }
             return Err(RuntimeError::EventIdConflict);
         }
@@ -128,15 +176,12 @@ impl LivecellRuntime {
                 )
                 .await?
             else {
-                return self.reload_response(
-                    &message.page,
-                    &message.event_id,
-                    revision,
-                    &message.target,
-                );
+                return self
+                    .reload_response(&message.page, &message.event_id, revision, &message.target)
+                    .map(|response| Arc::new(response).into());
             };
-            self.remember_retired(message, state.viewer.clone(), response.clone());
-            return Ok(response);
+            let viewer = state.viewer.clone();
+            return Ok(self.remember_retired(message, viewer, response).into());
         }
         if message.kind == ClientKind::Drop {
             let response = ServerMessage {
@@ -153,8 +198,9 @@ impl LivecellRuntime {
                 effects: Vec::new(),
             };
             self.retire_locked(&message.page, state).await?;
-            self.remember_retired(message, viewer.clone(), response.clone());
-            return Ok(response);
+            return Ok(self
+                .remember_retired(message, viewer.clone(), response)
+                .into());
         }
         if message.kind == ClientKind::Query {
             return self.handle_query(message, state, viewer).await;
@@ -169,7 +215,7 @@ impl LivecellRuntime {
         &self,
         message: &ClientMessage,
         viewer: &Viewer,
-    ) -> Option<Result<ServerMessage, RuntimeError>> {
+    ) -> Option<Result<Arc<ServerMessage>, RuntimeError>> {
         let response = match self.retired_response(message, viewer)? {
             Ok(response) => response,
             Err(error) => return Some(Err(error)),
@@ -184,24 +230,33 @@ impl LivecellRuntime {
     }
 }
 
+/// 去重环与调用方共享同一份响应，计长直接用收尾时的编码长度。
 pub(super) fn remember_processed(
     state: &mut PageState,
     message: ClientMessage,
-    response: ServerMessage,
+    (response, encoded): (ServerMessage, Vec<u8>),
     limits: &LivecellLimits,
-) {
-    let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
+) -> Handled {
+    let bytes = crate::store::json_len(&message) + encoded.len();
+    let response = Arc::new(response);
     state.processed.push(
         message.event_id.clone(),
-        ProcessedOutcome::from_message(message, response),
+        ProcessedOutcome::from_message(message, response.clone()),
         bytes,
         limits.max_dedup_events,
         limits.max_processed_bytes,
     );
+    Handled {
+        response,
+        encoded: Some(encoded),
+    }
 }
 
 impl ProcessedOutcome {
-    pub(in crate::runtime) fn from_message(message: ClientMessage, outcome: ServerMessage) -> Self {
+    pub(in crate::runtime) fn from_message(
+        message: ClientMessage,
+        outcome: Arc<ServerMessage>,
+    ) -> Self {
         Self {
             revision: message.revision,
             kind: message.kind,

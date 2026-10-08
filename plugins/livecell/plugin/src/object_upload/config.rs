@@ -1,5 +1,5 @@
 //! `livecell.uploads.*`：上传在共享对象存储里的 key 前缀、单次请求上限与 token 签名密钥。连接参数归
-//! `object_store.s3.*`；`LivecellPlugin::object_store_uploads` 打开后前缀非法或密钥缺失让 build 失败。
+//! `object_store.s3.*`；`LivecellPlugin::object_store_uploads` 打开后前缀非法或密钥缺失让预检与 build 同样失败。
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;

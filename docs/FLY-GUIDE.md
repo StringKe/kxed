@@ -595,7 +595,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
 
-`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它登记为匿名路径，登录与二次验证入口不用再写进 `auth.anonymous_paths`。`auth.required_paths` 覆盖了登录或二次验证入口时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户前缀还要写进 `authorization.public_paths`，缺了同样失败。
+`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀本身没有放开，应用挂在 `/account` 下的其他路由仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 覆盖了某个账户路由时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
 
 登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数，`KXED_CONFIG_CHECK=1` 预检只在注册了实例时同样以 78 退出；本教程的预检只按类型声明 `LivecellPlugin`（见[接线](#接线)），这一项由 `LivecellPlugin` 的 build 判定。
 

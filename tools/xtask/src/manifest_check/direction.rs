@@ -18,7 +18,8 @@ const LAYERS: &[(&str, &[&str])] = &[
         "kxed-resident",
         &["kxed-core", "kxed-fabric", "kxed-macros"],
     ),
-    ("kxed-livecell", &[]),
+    ("kxed-i18n", &[]),
+    ("kxed-livecell", &["kxed-i18n"]),
     ("kxed-livecell-sdui", &["kxed-livecell"]),
     (
         "kxed-livecell-fly",

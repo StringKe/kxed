@@ -1,9 +1,11 @@
 use axum::extract::FromRequestParts;
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, HeaderValue};
+use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::{AppCtx, AppErr};
-use kxed_i18n::{I18n, Locale, LocaleInputs, MessageArg, LOCALE_COOKIE};
+use kxed_i18n::{cookie_locale, locale_set_cookie, I18n, Locale, LocaleInputs, MessageArg};
+use std::convert::Infallible;
 use std::sync::Arc;
 
 /// handler 参数：按 `kxed_locale` cookie 与 `Accept-Language` 协商出的语言，并能直接取文案。
@@ -43,8 +45,24 @@ impl RequestLocale {
         self
     }
 
+    /// 用户显式切换语言：`tag` 是 `i18n.supported` 里的语言时返回写 `kxed_locale` cookie 的响应头，否则 `None`。
+    /// 之后的请求按这个 cookie 协商；`secure` 在 HTTPS 下传 `true`。
+    pub fn switch_cookie(&self, tag: &str, secure: bool) -> Option<LocaleCookie> {
+        let locale = Locale::parse(tag).ok()?;
+        if !self.i18n.supported().contains(&locale) {
+            return None;
+        }
+        let value = HeaderValue::from_str(&locale_set_cookie(&locale, secure)).ok()?;
+        Some(LocaleCookie { locale, value })
+    }
+
     fn negotiate(i18n: Arc<I18n>, headers: &HeaderMap) -> Self {
-        let cookie = locale_cookie(headers).map(str::to_owned);
+        let cookie = headers
+            .get_all(COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(cookie_locale)
+            .map(str::to_owned);
         let accept_language = headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok())
@@ -68,14 +86,26 @@ impl std::fmt::Debug for RequestLocale {
     }
 }
 
-fn locale_cookie(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|header| header.split(';'))
-        .filter_map(|part| part.trim().split_once('='))
-        .find_map(|(name, value)| (name == LOCALE_COOKIE).then_some(value))
+/// [`RequestLocale::switch_cookie`] 的结果，放进响应元组即追加一条 `Set-Cookie`。
+#[derive(Clone, Debug)]
+pub struct LocaleCookie {
+    locale: Locale,
+    value: HeaderValue,
+}
+
+impl LocaleCookie {
+    pub fn locale(&self) -> &Locale {
+        &self.locale
+    }
+}
+
+impl IntoResponseParts for LocaleCookie {
+    type Error = Infallible;
+
+    fn into_response_parts(self, mut parts: ResponseParts) -> Result<ResponseParts, Self::Error> {
+        parts.headers_mut().append(SET_COOKIE, self.value);
+        Ok(parts)
+    }
 }
 
 /// 没有安装 `I18nPlugin` 是装配错误：返回 500、code `state_missing`，与 `AppCtx::require_state` 一致。

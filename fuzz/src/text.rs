@@ -90,40 +90,10 @@ pub fn config_values(data: &[u8]) -> bool {
     accepted
 }
 
-/// `kxed_locale` cookie、Viewer 偏好与 `Accept-Language` 以 0 字节分隔。协商结果必须在可协商集合里；
-/// 能解析的标签按规范写法再解析得到同一个值。
-pub fn livecell_locale(data: &[u8]) -> bool {
-    use kxed_livecell::{Locale, LocaleInputs};
-    let mut parts = data
-        .split(|byte| *byte == 0)
-        .map(|part| std::str::from_utf8(part).ok());
-    let (cookie, viewer, accept_language) = (
-        parts.next().flatten(),
-        parts.next().flatten(),
-        parts.next().flatten(),
-    );
-    let supported = ["en", "zh-CN", "fr-CA"].map(|tag| Locale::parse(tag).expect("fixed tag"));
-    let default = supported[0].clone();
-    let inputs = LocaleInputs {
-        cookie,
-        viewer,
-        accept_language,
-    };
-    let chosen = kxed_livecell::i18n::negotiate(inputs, &supported, &default);
-    assert!(supported.contains(&chosen), "{chosen}");
-    let mut parsed = false;
-    for tag in [cookie, viewer].into_iter().flatten() {
-        if let Ok(locale) = Locale::parse(tag) {
-            assert_eq!(Locale::parse(locale.as_str()).ok(), Some(locale));
-            parsed = true;
-        }
-    }
-    parsed || chosen != default
-}
-
-/// 普通 HTTP handler 的 `RequestLocale` 协商，输入切分与断言同 [`livecell_locale`]。
+/// `kxed_locale` cookie、账户偏好与 `Accept-Language` 以 0 字节分隔，HTTP `RequestLocale` 与 Livecell 共用这一份协商。
+/// 协商结果必须在可协商集合里；能解析的标签按规范写法再解析得到同一个值；cookie 头里取到的值与原值一致。
 pub fn i18n_locale(data: &[u8]) -> bool {
-    use kxed_i18n::{Locale, LocaleInputs};
+    use kxed_i18n::{cookie_locale, Locale, LocaleInputs};
     let mut parts = data
         .split(|byte| *byte == 0)
         .map(|part| std::str::from_utf8(part).ok());
@@ -144,6 +114,8 @@ pub fn i18n_locale(data: &[u8]) -> bool {
     let mut parsed = false;
     for tag in [cookie, viewer].into_iter().flatten() {
         if let Ok(locale) = Locale::parse(tag) {
+            let header = format!("theme=dark; kxed_locale={locale}; kxed_locale=en");
+            assert_eq!(cookie_locale(&header), Some(locale.as_str()));
             assert_eq!(Locale::parse(locale.as_str()).ok(), Some(locale));
             parsed = true;
         }
@@ -236,7 +208,6 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "\0fr-CA\0",
         "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1",
     ] {
-        seeds.push(("livecell_locale", text.as_bytes().to_vec()));
         seeds.push(("i18n_locale", text.as_bytes().to_vec()));
     }
     let key = kxed_livecell::UploadTokenKey::from_secret(&[7; 32]).expect("fixed secret");

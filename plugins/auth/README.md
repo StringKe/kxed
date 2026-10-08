@@ -133,7 +133,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 `AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与 `auth.default_policy` 判定原始路径是否要求身份，与 HTTP layer 一样先 `canonical_path`，无法唯一解码时返回 `None`。不经过 HTTP router 的路径（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，供其他 plugin 的预检使用。
 
-必须匿名可达的 plugin 路由用 `AnonymousPaths` 登记：`AuthPlugin` 在 build 期把它放进 `AppState`，依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)`。`AuthPlugin::start` 把登记的前缀与 `auth.anonymous_paths` 合并后封存，start 之后再登记返回错误；与 `auth.required_paths` 同名的前缀让启动失败。`FlyAccountPlugin` 用它登记账户前缀。
+必须匿名可达的 plugin 路由用 `AnonymousPaths` 登记：`AuthPlugin` 在 build 期把它放进 `AppState`，依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)`。`AuthPlugin::start` 把登记的前缀与 `auth.anonymous_paths` 合并后封存，start 之后再登记返回错误；与 `auth.required_paths` 同名的前缀让启动失败。`FlyAccountPlugin` 用它逐条登记自己挂载的账户路由，不登记整个账户前缀。
 
 ## 默认值的取舍
 

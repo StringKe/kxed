@@ -25,7 +25,7 @@ fn runs(error: &str) -> usize {
         .unwrap_or(0)
 }
 
-/// 每次运行都以 `error` 失败；以 `invalid` 开头的错误由 `is_retryable` 标成永久。
+/// 每次运行都以 `error` 失败；以 `invalid` 开头的错误由 `should_retry` 标成永久。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Verdict(String);
 
@@ -51,7 +51,7 @@ impl NormalTask for Verdict {
         Err(self.0)
     }
 
-    fn is_retryable(error: &String) -> bool {
+    fn should_retry(error: &String) -> bool {
         !error.starts_with("invalid")
     }
 }

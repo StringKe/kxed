@@ -4,6 +4,7 @@ use kxed::plugins::livecell::sdui::{
     FileUpload, Html, KeyValue, Modal, RenderContext, Repeater, Schema, SchemaRender, Select,
     SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
 };
+use kxed::serde_json;
 
 const COUNTRIES: &[(&str, &str)] = &[
     ("ae", "United Arab Emirates"),

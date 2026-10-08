@@ -118,7 +118,10 @@ pub use kxed_fabric::{Reject, Uid};
     )))
 )]
 pub use kxed_plugin_seaorm::audit;
-pub use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError, MAX_TOPIC_MEMBERS};
+pub use kxed_presence::{
+    BroadcastError, TopicMembers, TopicMembersError, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
+    MAX_TOPIC_MEMBERS,
+};
 
 /// Event 能力：`ctx.emit` 与 [`AppCtxDurableEvents::emit_durable`] 的类型和错误。
 pub mod event {
@@ -169,7 +172,6 @@ pub mod task {
         TaskSubmitError, Tasks, TriggerError,
     };
 }
-pub use kxed_task::storage as task_storage;
 pub use kxed_task::task;
 #[doc(no_inline)]
 pub use task::*;

@@ -83,10 +83,13 @@ topic membership 由上层 assembly 维护，每个进程只知道本机连接�
 |---|---|
 | `limit` | 1..=`MAX_TOPIC_MEMBERS`（1024），越界返回 `TopicMembersError::InvalidLimit` |
 | topic 名 | 1..=`MAX_TOPIC_NAME_BYTES`（1024）字节，越界返回 `TopicMembersError::InvalidTopic` |
-
-`TopicMembersError` 实现 `CallFailure`（`Settled`）与到 `AppErr` 的转换，handler 里可直接 `?`，转为 400，code 是 `presence_invalid_topic` 或 `presence_invalid_limit`。
 | 单进程应答 | 最多 `limit` 个 uid，且整条应答不超过一个 Fabric 帧（`MAX_PAYLOAD`，64 KiB） |
 | 对端期限 | 调用方给出，`TOPIC_MEMBERS_DEADLINE` 为 2 秒；各对端并发询问，总耗时约等于最慢的一个 |
+| 每进程在途查询 | `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64），满额时不排队，返回 `TopicMembersError::Busy`；每个在途查询向每个对端占一个 ask 槽，64 个至多占每 session 1024 个槽的 1/16 |
+
+`TopicMembersError` 实现 `CallFailure` 与到 `AppErr` 的转换，handler 里可直接 `?`：`InvalidTopic` 与 `InvalidLimit` 是 `Settled`，转为 400，code 是 `presence_invalid_topic` 或 `presence_invalid_limit`；`Busy` 是 `NotExecuted`，转为 503，code 是 `presence_topic_members_busy`，查询没有发出，可以重试。
+
+宿主的本机成员读取按批次进行：每批在连接表锁内至多取还差的个数，攒够 `limit + 1` 个 uid 即停，大 topic 不在锁内整表扫描。
 
 成员数超过 `limit`，或某个进程的应答撞到单帧字节上限时，`truncated` 为 true，`uids` 只是其中一部分。期限内没有有效应答的 live 成员计入 `unreachable`，不重试。两者都为零时 `is_complete()` 为 true。runtime 关闭后返回空结果。
 

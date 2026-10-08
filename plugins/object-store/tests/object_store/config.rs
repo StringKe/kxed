@@ -1,3 +1,4 @@
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
 use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores, S3Settings};
@@ -121,6 +122,29 @@ fn misspelled_keys_empty_values_and_out_of_range_timeouts_are_rejected() {
 }
 
 #[test]
+fn a_plain_http_endpoint_requires_allow_http() {
+    let bucket = ("object_store.s3.bucket", serde_json::json!("media"));
+    for endpoint in ["http://minio:9000", "HTTP://minio:9000"] {
+        let error = section_error(&[
+            bucket.clone(),
+            ("object_store.s3.endpoint", endpoint.into()),
+        ]);
+        assert!(error.contains("allow_http = true"), "{endpoint}: {error}");
+    }
+    let accepted = |endpoint: &str, allow_http: bool| {
+        ConfigLoader::testing()
+            .with_override("object_store.s3.bucket", "media")
+            .and_then(|loader| loader.with_override("object_store.s3.endpoint", endpoint))
+            .and_then(|loader| loader.with_override("object_store.s3.allow_http", allow_http))
+            .and_then(|loader| loader.load())
+            .and_then(|repository| repository.section::<S3Settings>())
+            .is_ok()
+    };
+    assert!(accepted("http://minio:9000", true));
+    assert!(accepted("https://minio:9000", false));
+}
+
+#[test]
 fn bucket_region_and_endpoint_must_match_across_the_cluster() {
     let check = kxed_core::section_checks()
         .into_iter()
@@ -129,8 +153,15 @@ fn bucket_region_and_endpoint_must_match_across_the_cluster() {
     assert_eq!(check.cluster_consistent, ["bucket", "region", "endpoint"]);
 }
 
+/// 部署漏配整段 `object_store.s3` 时 section 没有任何取值，`KXED_CONFIG_CHECK` 预检与 build 要给出同一个结论。
 #[tokio::test]
-async fn a_missing_bucket_fails_the_build_before_any_connection() {
+async fn a_missing_bucket_fails_the_config_check_and_the_build_alike() {
+    let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    let checked = ObjectStorePlugin::new()
+        .check_config(&probe)
+        .expect_err("the config check rejects a missing bucket")
+        .to_string();
+    assert!(checked.contains("bucket is required"), "{checked}");
     let error = PluginHarness::new()
         .plugin(ObjectStorePlugin::new())
         .boot()
@@ -138,4 +169,7 @@ async fn a_missing_bucket_fails_the_build_before_any_connection() {
         .err()
         .expect("a missing bucket fails closed");
     assert!(error.to_string().contains("bucket is required"), "{error}");
+    crate::in_memory()
+        .check_config(&probe)
+        .expect("supplied stores skip object_store.s3");
 }

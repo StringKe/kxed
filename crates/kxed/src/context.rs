@@ -69,6 +69,10 @@ impl HttpRequestGuard {
         self.request.request_id()
     }
 
+    pub(crate) fn runtime(&self) -> &Runtime {
+        &self.runtime
+    }
+
     #[cold]
     #[inline(never)]
     pub(crate) fn handler_panicked(&self, handler: &'static str) {
@@ -154,10 +158,6 @@ impl HttpRequestGuard {
                 "HTTP handler did not finish before server.http.handler_timeout"
             );
         }
-    }
-
-    pub(crate) fn abandoned(&self) {
-        self.runtime.record_http_abandoned();
     }
 
     /// 在本请求的 span 与操作者作用域内同步执行，供逐次 poll 的 future 与响应体使用。

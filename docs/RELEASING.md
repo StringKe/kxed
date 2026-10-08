@@ -2,7 +2,7 @@
 
 本文写 kxed 的一次版本发布从准备到核对的全部步骤。门禁命令的含义见 [贡献指南](../CONTRIBUTING.md#本地门禁)，变更记录的写法见 [CHANGELOG](../CHANGELOG.md)。
 
-workspace 里没有 `publish = false` 的 23 个 crate 一起发版，共用根 `Cargo.toml` 的 `[workspace.package] version`。
+workspace 里没有 `publish = false` 的 25 个 crate 一起发版，共用根 `Cargo.toml` 的 `[workspace.package] version`。
 
 当前 kxed 不发布到 crates.io，也不打版本 tag：应用按 [README 快速开始](../README.md#快速开始) 从 git 仓库依赖，用 `Cargo.lock` 或 `rev` 固定 commit。一次推送前的发布检查只做下文第 1 至 6 步；第 7 至 11 步与「发布后核对」在决定发布到 crates.io 时才执行。
 

@@ -56,7 +56,9 @@ impl From<ObjectStoreError> for AppErr {
         } else if error.is_not_found() {
             "object not found"
         } else {
-            return AppErr::internal(&error).with_code(error.code());
+            return AppErr::internal(&error)
+                .with_code(error.code())
+                .with_failure(&error);
         };
         AppErr::new(call_failure_status(&error, StatusCode::NOT_FOUND), message)
             .with_code(error.code())
@@ -124,6 +126,7 @@ mod tests {
             let response = AppErr::from(error);
             assert_eq!(response.status(), status);
             assert_eq!(response.code(), Some(code));
+            assert_eq!(response.retry_class(), class);
             assert!(!response.to_string().contains("secret-bucket"));
             assert!(!response.to_string().contains("s3.internal"));
         }

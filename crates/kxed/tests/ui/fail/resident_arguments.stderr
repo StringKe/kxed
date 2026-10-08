@@ -30,7 +30,7 @@ error: #[resident] must be applied to `impl Resident for Type { .. }`
 21 | impl Room {}
    | ^^^^^^^^^^^^
 
-error: #[resident] must be applied to an `impl Resident for Type` block
+error: #[resident] must be applied to `impl Resident for Type { .. }`
   --> tests/ui/fail/resident_arguments.rs:24:6
    |
 24 | impl Clone for Room {}
@@ -54,7 +54,7 @@ error: #[resident] no longer lists messages; annotate each `impl Handles<Message
 32 | #[resident(call = (), reply = (), max_call = 64, max_reply = 64)]
    |            ^^^^
 
-error: #[resident] generates Call, Reply and handle; implement Handles<Message> with #[kxed::handles] for each message instead
+error: #[resident] generates Call, Reply and handle; annotate each `impl Handles<Message> for Type` with #[kxed::handles] instead
   --> tests/ui/fail/resident_arguments.rs:37:14
    |
 37 |     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, AppErr> {

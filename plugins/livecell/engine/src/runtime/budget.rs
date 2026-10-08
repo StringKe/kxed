@@ -47,13 +47,15 @@ impl RuntimeInner {
         Ok(())
     }
 
+    /// 成功路径只编码一次，交出的字节同时用于去重计长与发送。
     pub(super) fn finalize_command_response(
         &self,
         mut response: ServerMessage,
         operation_count: usize,
-    ) -> Result<ServerMessage, RuntimeError> {
-        let Err(error) = self.check_response(&response) else {
-            return Ok(response);
+    ) -> Result<(ServerMessage, Vec<u8>), RuntimeError> {
+        let error = match outbound::encode_response(&response, &self.config) {
+            Ok(encoded) => return Ok((response, encoded)),
+            Err(error) => error,
         };
         let terminal = match error {
             RuntimeError::ResourceLimit { resource, limit } => {
@@ -98,8 +100,8 @@ impl RuntimeInner {
         if self.check_response(&response).is_err() {
             response.assets.clear();
         }
-        self.check_response(&response)?;
-        Ok(response)
+        let encoded = outbound::encode_response(&response, &self.config)?;
+        Ok((response, encoded))
     }
 }
 

@@ -104,11 +104,11 @@ async fn memory_task_mode_requires_durable_storage() {
 async fn a_store_that_cannot_join_transactions_is_reported() {
     let directory = tempfile::tempdir().expect("tempdir");
     let db = directory.path().join("tasks.sqlite");
-    let config = kxed::task_storage::SqlTaskStoreConfig {
+    let config = kxed::task::storage::SqlTaskStoreConfig {
         url: sqlite_url(&db).into(),
         ..Default::default()
     };
-    let store = kxed::task_storage::SqlTaskStore::connect(&config)
+    let store = kxed::task::storage::SqlTaskStore::connect(&config)
         .await
         .expect("connect store");
     let running = app(&db, None)

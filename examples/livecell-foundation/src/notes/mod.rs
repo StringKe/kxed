@@ -15,7 +15,7 @@ use kxed::plugins::livecell::sdui::{
     TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::plugins::livecell::LivecellAppCtx;
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
 /// 匿名访客也能新建与追加，集合条数与单条长度都要有上限，满额时淘汰最早的便签。

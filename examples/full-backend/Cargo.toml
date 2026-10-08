@@ -12,7 +12,6 @@ path = "src/main.rs"
 
 [dependencies]
 kxed = { workspace = true, features = ["auth", "cache-redis", "redis", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-redis"] }
-tracing = { workspace = true, default-features = true }
 utoipa = { version = "6.0.0", features = ["macros"] }
 
 [dev-dependencies]

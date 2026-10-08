@@ -113,10 +113,7 @@ async fn handle_local(
         message.event_id.clone(),
     );
     match crate::handle_detached(runtime, commands, message, &viewer).await {
-        Ok(response) => match runtime.encode_response(&response) {
-            Ok(bytes) => json_bytes(StatusCode::OK, bytes),
-            Err(error) => runtime_error_response(error),
-        },
+        Ok(encoded) => json_bytes(StatusCode::OK, encoded.bytes),
         Err(RuntimeError::PageNotFound) if runtime.recovery_enabled() => {
             // recovery 开启时 owner 侧 handler 尚未运行，死 page 转成可重挂信号。
             remount_reply(

@@ -7,7 +7,7 @@ use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{IdempotencyKey, RetryPolicy, RetryableFailure, TaskAffinity};
+use kxed::{tracing, IdempotencyKey, RetryPolicy, RetryableFailure, TaskAffinity};
 use ledger::{RoomLedger, Settlement};
 use std::time::Duration;
 

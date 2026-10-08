@@ -32,6 +32,7 @@ cargo run --locked
 | 路由 | 能力 | 代码 |
 | --- | --- | --- |
 | `GET /greeting` | 多语言：按 `kxed_locale` cookie 与 `Accept-Language` 协商，返回 `locale` 与文案 | `src/greeting.rs` 的 `greeting` |
+| `POST /locale` | 切换语言：请求体是语言标签，只接受 `i18n.supported` 里的语言，返回 204 并写 `kxed_locale` cookie，其他语言返回 422 | `src/greeting.rs` 的 `switch_locale` |
 | `GET /rooms/{room}` | 多语言错误：不存在的房间返回 404，`error` 固定为 `room_not_found`，`message` 随语言变化 | `src/greeting.rs` 的 `room` |
 | `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data`；每条流占一个来源名额，同一来源超过 `server.connections.max_per_source` 时返回 429 `source_busy` | `src/feed.rs` 的 `events` |
 | `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
@@ -61,6 +62,15 @@ curl --silent -H 'accept-language: zh-CN' http://127.0.0.1:8080/rooms/attic; ech
 ```
 
 第一条返回 `{"locale":"zh-CN","text":"你好"}`，第二条返回 404 与 `{"error":"room_not_found","message":"房间 attic 不存在"}`。请求头换成不支持的语言时回到 `i18n.default_locale`；带 `kxed_locale=en` cookie 时 cookie 优先于请求头。
+
+切换语言后，cookie 让后续请求忽略请求头里的语言：
+
+```bash
+curl --silent --cookie-jar /tmp/kxed-locale.txt -d zh-CN http://127.0.0.1:8080/locale
+curl --silent --cookie /tmp/kxed-locale.txt -H 'accept-language: en' http://127.0.0.1:8080/greeting; echo
+```
+
+第二条返回 `{"locale":"zh-CN","text":"你好"}`。
 
 上传、静态文件与 h2c：
 
@@ -95,4 +105,4 @@ curl --cacert /tmp/kxed-tls.crt --write-out '%{http_version}\n' https://localhos
 cargo test --locked -p kxed-example-http-features
 ```
 
-`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；JSON handler 按 `Accept-Language` 返回中文或回到英文，cookie 优先于请求头，404 错误的 `message` 随语言变化而 `error` 不变；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。
+`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；JSON handler 按 `Accept-Language` 返回中文或回到英文，cookie 优先于请求头，`POST /locale` 只写可协商集合里的语言且写下的 cookie 在下一次请求生效，404 错误的 `message` 随语言变化而 `error` 不变；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。

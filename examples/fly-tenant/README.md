@@ -100,7 +100,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAc
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，账户前缀 `/account` 由 `FlyAccountPlugin` 登记为匿名路径，Panel 与新增路由都要求登录。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。

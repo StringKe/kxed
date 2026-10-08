@@ -2789,7 +2789,6 @@ name = "kxed-example-full-backend"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "tracing",
  "utoipa",
 ]
 
@@ -2815,9 +2814,7 @@ name = "kxed-example-livecell-cluster"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "serde_json",
  "subtle",
- "tracing",
 ]
 
 [[package]]
@@ -2832,8 +2829,6 @@ name = "kxed-example-livecell-foundation"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "serde_json",
- "tracing",
 ]
 
 [[package]]
@@ -2855,7 +2850,6 @@ dependencies = [
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
  "kxed-plugin-session",
- "tracing",
 ]
 
 [[package]]
@@ -2966,13 +2960,12 @@ name = "kxed-livecell"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "fluent-bundle",
- "fluent-langneg",
  "fnv",
  "futures-util",
  "getrandom 0.3.4",
  "inventory",
  "kxed-core",
+ "kxed-i18n",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -2980,7 +2973,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "unic-langid",
 ]
 
 [[package]]

@@ -134,7 +134,25 @@ async fn json_handlers_answer_in_the_language_the_client_accepts() {
     let chosen = fetch("/greeting", "zh-CN", Some("kxed_locale=en")).await;
     let welcome = fetch("/rooms/lobby", "zh-CN", None).await;
     let missing = fetch("/rooms/attic", "zh-CN", None).await;
+    let switch = |tag: &'static str| client().post(format!("{base}/locale")).body(tag).send();
+    let switched = switch("zh-CN").await.expect("switch");
+    let switched_status = switched.status();
+    let set_cookie = switched.headers()["set-cookie"]
+        .to_str()
+        .expect("ASCII cookie")
+        .to_owned();
+    let pair = set_cookie.split(';').next().expect("name=value").to_owned();
+    let remembered = fetch("/greeting", "en", Some(pair.as_str())).await;
+    let refused = switch("fr").await.expect("switch to fr").status();
     running.shutdown().await.expect("shutdown");
+    assert_eq!(switched_status, 204);
+    assert!(
+        set_cookie.contains("HttpOnly; SameSite=Lax"),
+        "{set_cookie}"
+    );
+    assert_eq!(pair, "kxed_locale=zh-CN");
+    assert_eq!(remembered.1["locale"], "zh-CN", "the written cookie wins");
+    assert_eq!(refused, 422, "only supported locales are written");
     assert_eq!(fallback.1, json!({ "locale": "en", "text": "Hello" }));
     assert_eq!(chinese.1, json!({ "locale": "zh-CN", "text": "你好" }));
     assert_eq!(chosen.1["locale"], "en", "the cookie beats Accept-Language");

@@ -9,7 +9,7 @@ mod tests;
 pub use config::ObjectStoreUploadSettings;
 
 use bytes::Bytes;
-use kxed_core::plugin::{PluginBuild, PluginResult, PluginRun};
+use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_livecell::{
     LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
     UploadedFile, Viewer,
@@ -44,9 +44,9 @@ impl std::fmt::Debug for ObjectStoreUploads {
     }
 }
 
-/// build 期只校验前缀与超时，配置错误在任何连接建立前失败。
-pub(crate) fn validate(ctx: &PluginBuild) -> PluginResult {
-    ctx.config::<ObjectStoreUploadSettings>()?;
+/// 预检与 build 共用：只读 `livecell.uploads`，整段漏配时预检也要失败，不等到连接存储。
+pub(crate) fn check(probe: &ProcessLocalProbe) -> PluginResult {
+    probe.config::<ObjectStoreUploadSettings>()?;
     Ok(())
 }
 

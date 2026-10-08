@@ -1,9 +1,9 @@
-//! 账户入口的匿名可达只由 `FlyAccounts::new` 的前缀决定：默认 `required` 下不写配置也能打开登录页，
-//! 显式配置把入口重新收紧或 AuthorizationPlugin 没有公开它时，预检与启动给出同一个错误。
+//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下应用的路由仍要求登录；
+//! 显式配置把账户路由重新收紧或 AuthorizationPlugin 没有公开它们时，预检与启动给出同一个错误。
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts};
-use axum::{body::Body, http::Request, http::StatusCode, Router};
+use axum::{body::Body, http::Request, http::StatusCode, routing::get, Router};
 use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
@@ -51,17 +51,46 @@ async fn status(router: &Router, path: &str) -> StatusCode {
     router.clone().oneshot(request).await.unwrap().status()
 }
 
+fn application_routes() -> Router {
+    Router::new().route("/account/export", get(|| async { "export" }))
+}
+
 #[tokio::test]
-async fn the_account_prefix_is_anonymous_without_auth_configuration() {
+async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_not() {
     let mut running = harness(accounts(), &[("auth.default_policy", json!("required"))])
-        .boot_http(Router::new(), None)
+        .boot_http(application_routes(), None)
         .await
         .unwrap();
     let router = running.http().unwrap();
     assert_eq!(status(&router, "/account/login").await, StatusCode::OK);
+    assert_eq!(
+        status(&router, "/account/profile").await,
+        StatusCode::SEE_OTHER
+    );
+    assert_eq!(
+        status(&router, "/account/export").await,
+        StatusCode::UNAUTHORIZED
+    );
     let guards = running.require_state::<AuthGuards>().unwrap();
     assert_eq!(guards.requires_identity("/account/challenge"), Some(false));
+    assert_eq!(guards.requires_identity("/account/logout"), Some(false));
+    assert_eq!(guards.requires_identity("/account/export"), Some(true));
+    assert_eq!(guards.requires_identity("/account"), Some(true));
     assert_eq!(guards.requires_identity("/admin"), Some(true));
+    running.shutdown().await.unwrap();
+
+    let required = [("auth.required_paths", json!(["/account"]))];
+    preflight(&required, Vec::new()).expect("account routes outrank the shorter required prefix");
+    let mut running = harness(accounts(), &required)
+        .boot_http(application_routes(), None)
+        .await
+        .expect("a required base still boots");
+    let router = running.http().unwrap();
+    assert_eq!(status(&router, "/account/login").await, StatusCode::OK);
+    assert_eq!(
+        status(&router, "/account/export").await,
+        StatusCode::UNAUTHORIZED
+    );
     running.shutdown().await.unwrap();
 
     let written = [("auth.anonymous_paths", json!(["/account"]))];
@@ -75,7 +104,7 @@ async fn the_account_prefix_is_anonymous_without_auth_configuration() {
 
 #[tokio::test]
 async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_boot() {
-    for required in [json!(["/account"]), json!(["/account/login"])] {
+    for required in [json!(["/account/login"]), json!(["/account/profile"])] {
         let overrides = [("auth.required_paths", required.clone())];
         let checked = preflight(&overrides, Vec::new()).expect_err("the config check rejects it");
         assert!(checked.contains("auth.required_paths"), "{checked}");
@@ -94,7 +123,7 @@ async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_bo
 
 #[cfg(feature = "authz")]
 #[tokio::test]
-async fn authorization_must_list_the_account_prefix_as_public() {
+async fn authorization_must_list_every_account_route_as_public() {
     use kxed_plugin_authz::AuthorizationPlugin;
     let registered = || vec![PluginId::of::<AuthorizationPlugin>()];
     let checked = preflight(&[], registered()).expect_err("authorization keeps it protected");
@@ -107,6 +136,13 @@ async fn authorization_must_list_the_account_prefix_as_public() {
         .expect("the boot rejects it")
         .to_string();
     assert!(booted.contains("authorization.public_paths"), "{booted}");
+
+    let entries_only = [(
+        "authorization.public_paths",
+        json!(["/account/login", "/account/challenge"]),
+    )];
+    let checked = preflight(&entries_only, registered()).expect_err("profile stays protected");
+    assert!(checked.contains("/account/profile"), "{checked}");
 
     let public = [("authorization.public_paths", json!(["/account"]))];
     preflight(&public, registered()).expect("the account prefix is public");

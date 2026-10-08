@@ -51,7 +51,7 @@ pub enum TaskFailure<E> {
     AttemptTimeout {
         attempt: u32,
     },
-    /// 只有可重试错误用尽次数才进入这里；`is_retryable` 判为永久的错误是 `Business`。
+    /// 只有可重试错误用尽次数才进入这里；`NormalTask::should_retry` 判为永久的错误是 `Business`。
     RetryExhausted {
         attempts: u32,
         last: E,

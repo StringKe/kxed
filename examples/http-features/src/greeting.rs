@@ -1,4 +1,5 @@
 use kxed::axum::http::StatusCode;
+use kxed::axum::response::IntoResponse;
 use kxed::plugins::i18n::{MessageArg, RequestLocale};
 use kxed::prelude::*;
 
@@ -17,6 +18,17 @@ pub(crate) async fn greeting(locale: RequestLocale) -> Json<Localized> {
         locale: locale.locale().to_string(),
         text,
     })
+}
+
+/// 请求体是语言标签。只接受 `i18n.supported` 里的语言，写入的 `kxed_locale` cookie 之后优先于 `Accept-Language`。
+pub(crate) async fn switch_locale(
+    locale: RequestLocale,
+    tag: String,
+) -> Result<impl IntoResponse, StatusCode> {
+    let cookie = locale
+        .switch_cookie(tag.trim(), false)
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    Ok((cookie, StatusCode::NO_CONTENT))
 }
 
 /// 错误码给程序判断，`message` 给人看，所以只有 `message` 随语言变化。

@@ -10,9 +10,7 @@ object-store = ["kxed/livecell-object-store"]
 
 [dependencies]
 kxed = { workspace = true, features = ["livecell-sdui"] }
-serde_json = { workspace = true, default-features = true }
 subtle = { workspace = true, default-features = true }
-tracing = { workspace = true, default-features = true }
 
 [lints]
 workspace = true

@@ -132,8 +132,8 @@ async fn a_caller_dropped_mid_event_does_not_make_the_replay_run_the_handler_aga
     .unwrap();
 
     assert_eq!(gate.runs.load(Ordering::SeqCst), 1);
-    assert_eq!(replay.error, None);
-    assert_eq!(replay.revision, mounted.revision + 1);
+    assert_eq!(replay.response.error, None);
+    assert_eq!(replay.response.revision, mounted.revision + 1);
     running.shutdown().await.unwrap();
 }
 
@@ -160,7 +160,7 @@ async fn a_dropped_query_is_cancelled_with_its_caller_and_frees_the_page_lock() 
     .await
     .expect("the cancelled query no longer holds the page lock")
     .unwrap();
-    assert_eq!(response.error, None);
+    assert_eq!(response.response.error, None);
     running.shutdown().await.unwrap();
 }
 

@@ -10,7 +10,7 @@ use kxed::plugins::livecell::sdui::{
     GlobalSearch, GlobalSearchState, Html, Image, LiveComponent, LiveError, MountContext,
     MountReason, Notification, RenderContext, SchemaRender, Stat, StatWidget,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 倒计时从页面首次进入算起，几秒内归零，回归用例能等到 `countdown_finish` 发出的动作。

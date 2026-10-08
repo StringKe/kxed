@@ -56,6 +56,7 @@
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
 - 只经 `App::declare_plugin` 声明、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
+- 没有任何取值的 section 框架不校验，由读取它的 plugin 判定。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
@@ -77,7 +78,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `I18nPlugin` 完整加载 `i18n.dir` 下的 FTL 目录，与 start 用同一函数。
 - `TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`。
 - `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数。
-- `SeaOrmPlugin` 要求编译期登记的审计实体与 `audit.actor_id_kind` 一致。
+- `SeaOrmPlugin` 读取 `database` section，`database.url` 整段没配也失败；要求编译期登记的审计实体与 `audit.actor_id_kind` 一致。
 - `AuthorizationPlugin` 编译 `authorization.policies` 与 `grouping`；策略名到未声明 guard 的判定要看 `AuthPlugin` 实例，留在 start。
 
 官方 plugin 的实例级判定：
@@ -86,7 +87,9 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `FlyAccountPlugin` 的账户前缀由它在 build 期登记为匿名路径；`auth.required_paths` 覆盖了登录或二次验证入口，或注册了 `AuthorizationPlugin` 却没把这两个入口写进 `authorization.public_paths` 时报错。
+- `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 不读这个 section。
+- `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads`，`token_key_base64` 缺失或不合格时失败。
+- `FlyAccountPlugin` 挂载的账户路由由它在 build 期逐条登记为匿名路径（前缀下应用自己的路由不在其中）；`auth.required_paths` 覆盖了某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
 
@@ -285,7 +288,7 @@ ConfigLoader::with_default
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | 未设置时取 min(`100ms`, 租期 / 3)；显式值大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取；执行中的任务和已确认的 linked 取消监听不按它轮询，取消与终态经完成提示发现，提示丢失时由续租或租期兜底查询发现 |
 | `tasks.dead_letter_retention` | `KXED__TASKS__DEAD_LETTER_RETENTION` | `7d`，范围 `1m`..=`365d`；`#[task(dead_letter)]` 的死信保留时长 |
-| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个；环境变量里的队列名写小写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`。越界报 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
+| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个；环境变量里的队列名写小写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search` 与 `auth` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
@@ -344,8 +347,8 @@ ConfigLoader::with_default
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
 | `fly.accounts.trusted_proxy` | `KXED__FLY__ACCOUNTS__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；Fly 登录限流的来源判定。`inherit` 在 start 期解析一次，只跟随已注册的 `SecurityPlugin` 发布的取值，取值为 `forwarded_headers` 时按转发头；本进程没有注册 `SecurityPlugin` 时按连接对端，配置里残留的 `security` 段不参与判定。`peer` 只用连接对端地址；`forwarded_headers` 按 `kxed_core::forwarded_client` 取来源（`X-Forwarded-For` 最右一项，其次 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计 2048 bytes 预算），取不到时回落到连接对端；来源按 IPv4 地址或 IPv6 /64 计数。写 `disabled` 或其他取值启动失败 |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`（`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`）；Livecell 与 Fly 账户路由的响应在没有 CSP 时带上它，`security.headers.content_security_policy` 不覆盖它。必须是非空合法 header 值；封死 Livecell runtime 时启动失败；过宽时启动失败：script 的生效值（`script-src-elem` 或 `script-src-attr`，回落 `script-src`，再回落 `default-src`）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`、`*:443`），或缺 `base-uri`、`frame-ancestors`；`img-src` 的 `data:` 不算过宽；`https://*.example.com` 这类子域通配不算过宽；自定义策略缺 `form-action` 不判过宽 |
-| `livecell.i18n.default_locale` | `KXED__LIVECELL__I18N__DEFAULT_LOCALE` | `en`；必须列在 `supported` 里 |
-| `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`），注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
+| `livecell.i18n.default_locale` | `KXED__LIVECELL__I18N__DEFAULT_LOCALE` | `en`；必须列在 `supported` 里；也是应用目录缺 key 时的第一个回退语言，之后查 `en`，与 `i18n.default_locale` 同一规则 |
+| `livecell.i18n.supported` | `KXED__LIVECELL__I18N__SUPPORTED` | `["en"]`，列表或逗号文本；每项是规范写法稳定的合法 BCP 47 标签，装了非空目录时每项都要有目录，否则启动失败（`I18nError::MissingCatalog`），注册了 `LivecellPlugin` 实例时预检同样以 78 退出。缺省点名 `en` 而不是像 `i18n.supported` 那样留空：应用目录由代码经 `LivecellPlugin::catalog` 交入，可以不装目录只用组件库内置文案，没有目录可列举时要点名一种语言 |
 | `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致。目录不存在或不是目录时预检以 78 退出 |
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>`。目录不存在或不是目录时预检以 78 退出 |
 | `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串表示用内置 `/_livecell/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
@@ -366,10 +369,10 @@ ConfigLoader::with_default
 | `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；`inherit` 的解析同 `fly.accounts.trusted_proxy`，`forwarded_headers` 取不到来源时回落到 viewer 身份或连接对端；写 `disabled` 启动失败。设了 `security.trusted_proxy.policy` 的部署不必再写这个键 |
 | `livecell.uploads.prefix` | `KXED__LIVECELL__UPLOADS__PREFIX` | `uploads`，不含 `.` 或 `..` 段，集群内必须一致；对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的文件名>`，返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`；只在 `LivecellPlugin::object_store_uploads()` 读取，需要 facade feature `livecell-object-store` 并注册 `ObjectStorePlugin`；没编入 feature 却写了 `livecell.uploads.*` 时启动失败 |
 | `livecell.uploads.timeout` | `KXED__LIVECELL__UPLOADS__TIMEOUT` | `10s`，范围 `1s`..=`300s`；超时与存储 5xx 让 host 回 503 加 `Retry-After` |
-| `livecell.uploads.token_key_base64` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64` | 无默认值，开启 `LivecellPlugin::object_store_uploads()` 时必填；base64 解码后至少 32 字节；签发与校验上传 token 的 MAC 密钥，集群内必须一致且跨重启不变，更换会让已存 token 全部失效；缺失或过短时启动失败，错误不回显取值 |
-| `object_store.s3.bucket` | `KXED__OBJECT_STORE__S3__BUCKET` | 必填；注册 `ObjectStorePlugin::new()` 后缺失则启动失败，需要 facade feature `object-store`（`livecell-object-store` 隐含它）；集群内必须一致 |
+| `livecell.uploads.token_key_base64` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64` | 无默认值，开启 `LivecellPlugin::object_store_uploads()` 时必填；base64 解码后至少 32 字节；签发与校验上传 token 的 MAC 密钥，集群内必须一致且跨重启不变，更换会让已存 token 全部失效；缺失或过短时预检（注册了实例时）与启动都失败，错误不回显取值 |
+| `object_store.s3.bucket` | `KXED__OBJECT_STORE__S3__BUCKET` | 必填；注册 `ObjectStorePlugin::new()` 后缺失则预检与启动都失败，需要 facade feature `object-store`（`livecell-object-store` 隐含它）；集群内必须一致 |
 | `object_store.s3.region` | `KXED__OBJECT_STORE__S3__REGION` | `us-east-1`；集群内必须一致 |
-| `object_store.s3.endpoint` | `KXED__OBJECT_STORE__S3__ENDPOINT` | 空串表示 AWS；S3 兼容存储写完整 URL；集群内必须一致 |
+| `object_store.s3.endpoint` | `KXED__OBJECT_STORE__S3__ENDPOINT` | 空串表示 AWS；S3 兼容存储写完整 URL；集群内必须一致；以 `http://` 开头而 `allow_http` 为 `false` 时 section 校验失败，报错提示设 `allow_http = true` 或改用 `https://` |
 | `object_store.s3.access_key_id`、`secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | `SecretString`，Debug 与报错脱敏 |
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
@@ -454,9 +457,9 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 
 | Config key | 默认值或合同 |
 |---|---|
-| `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；目录不存在、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
-| `i18n.default_locale` | `en`；协商失败时的语言，也是缺 key 时的回退语言 |
-| `i18n.supported` | `[]`，可写列表或逗号分隔文本；为空时取 `dir` 下全部语言，非空时必须包含 `default_locale`，其中的语言缺目录时预检与 start 都失败 |
+| `i18n.dir` | `locales`；目录树根，下面是 `<locale>/*.ftl`，相对路径按进程工作目录解析；目录不存在、下面没有任何 `<locale>/*.ftl`、子目录名不是 BCP 47 标签或 FTL 有语法错误、重复定义时预检与 start 都失败 |
+| `i18n.default_locale` | `en`；协商失败时的语言，也是缺 key 时的第一个回退语言（之后查 `en`，最后原样返回 key） |
+| `i18n.supported` | `[]`，可写列表或逗号分隔文本；为空时取 `dir` 下全部子目录，`default_locale` 的目录必须在其中，只建 `zh-CN` 目录而默认语言仍是 `en` 时预检与 start 都失败；非空时必须包含 `default_locale`，其中的语言缺目录时预检与 start 都失败。缺省是空而不是 `livecell.i18n.supported` 的 `["en"]`：这里的目录必须从 `dir` 读到，空表示目录里有什么就协商什么 |
 
 ## 资产与代理
 

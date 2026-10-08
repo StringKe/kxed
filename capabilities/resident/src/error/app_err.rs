@@ -23,14 +23,21 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
         }
     }
 
-    /// 业务错误已执行且结局已定，是 `Settled`；`may_have_executed` 仍为 true。
+    /// `NotExecuted` 与映射为 503 的框架结局一致，比框架自动重试（只有 `Unavailable` 与 `Busy`）宽：
+    /// `Superseded` 要业务决定是否重读状态，`Closed` 要换实例，`NotRegistered` 要等 owner 升级。
+    /// 业务错误已执行且结局已定，是 `Settled`，`may_have_executed` 仍为 true。
     fn class(&self) -> FailureClass {
         match self {
-            Self::Business(_) => FailureClass::Settled,
             Self::Activate(error) => error.class(),
-            _ if ResidentCallError::is_retryable(self) => FailureClass::NotExecuted,
-            _ if ResidentCallError::may_have_executed(self) => FailureClass::Indeterminate,
-            _ => FailureClass::Settled,
+            Self::Unavailable
+            | Self::Busy
+            | Self::Superseded
+            | Self::Closed
+            | Self::NotRegistered => FailureClass::NotExecuted,
+            Self::Timeout | Self::Interrupted | Self::ReplyUndeliverable | Self::Panic => {
+                FailureClass::Indeterminate
+            }
+            Self::Business(_) | Self::TooLarge | Self::Codec => FailureClass::Settled,
         }
     }
 
@@ -41,10 +48,12 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
         }
     }
 
+    /// `Panic` 可能来自 `activate`，但调用方无从区分，按已执行处理。
     fn may_have_executed(&self) -> bool {
         match self {
             Self::Activate(error) => error.may_have_executed(),
-            _ => ResidentCallError::may_have_executed(self),
+            Self::Business(_) => true,
+            _ => self.class() == FailureClass::Indeterminate,
         }
     }
 }
@@ -60,10 +69,9 @@ impl CallFailure for ResidentError {
     }
 
     fn class(&self) -> FailureClass {
-        if ResidentError::is_retryable(self) {
-            FailureClass::NotExecuted
-        } else {
-            FailureClass::Settled
+        match self {
+            Self::Closed | Self::Unavailable | Self::Busy => FailureClass::NotExecuted,
+            Self::NotRegistered => FailureClass::Settled,
         }
     }
 }
@@ -144,8 +152,8 @@ mod tests {
     fn a_remote_owner_without_the_registration_is_a_retryable_503() {
         let error = ResidentCallError::<AppErr>::NotRegistered;
         assert_eq!(error.class(), FailureClass::NotExecuted);
-        assert!(ResidentCallError::is_retryable(&error));
-        assert!(!ResidentCallError::may_have_executed(&error));
+        assert!(error.is_retryable());
+        assert!(!error.may_have_executed());
         let app = AppErr::from(error);
         assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(app.code(), Some("resident_not_registered"));
@@ -175,6 +183,38 @@ mod tests {
         let internal = ResidentCallError::Activate(AppErr::internal("database timed out"));
         assert_eq!(internal.class(), FailureClass::Settled);
         assert_eq!(internal.retry_class(), FailureClass::Indeterminate);
+    }
+
+    /// 方法调用只有 `CallFailure` 一条解析路径，`CallRetry`、`?` 后的 HTTP 状态与直接调用得到同一结论。
+    #[test]
+    fn method_calls_agree_with_the_converted_app_err() {
+        let activations = [
+            (StatusCode::SERVICE_UNAVAILABLE, true, false),
+            (StatusCode::GATEWAY_TIMEOUT, false, true),
+            (StatusCode::NOT_FOUND, false, false),
+        ];
+        for (status, retryable, executed) in activations {
+            let error = ResidentCallError::Activate(AppErr::new(status, "activate failed"));
+            assert_eq!(error.is_retryable(), retryable, "{status}");
+            assert_eq!(error.may_have_executed(), executed, "{status}");
+            let app = AppErr::from(error.clone());
+            assert_eq!(app.is_retryable(), retryable, "{status}");
+            assert_eq!(app.may_have_executed(), executed, "{status}");
+        }
+        let business =
+            ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
+        assert!(!business.is_retryable() && business.may_have_executed());
+        for error in [
+            ResidentError::Closed,
+            ResidentError::Unavailable,
+            ResidentError::Busy,
+        ] {
+            assert!(
+                error.is_retryable() && !error.may_have_executed(),
+                "{error:?}"
+            );
+        }
+        assert!(!ResidentError::NotRegistered.is_retryable());
     }
 
     #[tokio::test]

@@ -82,7 +82,9 @@ impl From<SessionError> for AppErr {
             return app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE);
         }
         let detail = format!("session data is invalid kind={}", error.kind());
-        AppErr::internal(detail).with_code(error.code())
+        AppErr::internal(detail)
+            .with_code(error.code())
+            .with_failure(&error)
     }
 }
 
@@ -114,6 +116,7 @@ mod tests {
             let response = AppErr::from(error);
             assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
             assert_eq!(response.code(), Some("session_invalid"));
+            assert_eq!(response.retry_class(), FailureClass::Settled);
             assert!(!response.to_string().contains("secret"));
         }
     }

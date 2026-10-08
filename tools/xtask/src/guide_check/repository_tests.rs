@@ -20,6 +20,7 @@ fn every_repository_guide_parses_into_a_complete_project() {
             "src/archive.rs",
             "src/auth.rs",
             "src/feed.rs",
+            "src/greeting.rs",
             "src/jobs.rs",
             "src/main.rs",
             "src/review.rs",

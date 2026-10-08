@@ -69,6 +69,7 @@ mod tests {
             let response = AppErr::from(error);
             assert_eq!(response.status(), status, "{error}");
             assert_eq!(response.code(), Some(code), "{error}");
+            assert_eq!(response.retry_class(), class, "{error}");
         }
     }
 
@@ -80,5 +81,6 @@ mod tests {
         let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(response.code(), Some(INTERNAL));
+        assert_eq!(response.retry_class(), FailureClass::Settled);
     }
 }

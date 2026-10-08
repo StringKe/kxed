@@ -176,6 +176,43 @@ async fn invalid_queries_and_a_closed_runtime_answer_without_members() {
     fabric.shutdown().await;
 }
 
+#[tokio::test]
+async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let rooms = Rooms::default();
+    let gina = uid("gina");
+    let _gina = bind(&presence, &gina);
+    rooms.join("lobby", &gina);
+    let held = presence
+        .member_queries
+        .try_acquire_many(crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as u32)
+        .expect("every permit is free");
+    let busy = presence
+        .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
+        .await;
+    assert_eq!(busy, Err(TopicMembersError::Busy));
+    let response = kxed_core::AppErr::from(TopicMembersError::Busy);
+    assert_eq!(
+        response.status(),
+        kxed_core::StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(response.code(), Some("presence_topic_members_busy"));
+    assert_eq!(
+        kxed_core::CallFailure::class(&response),
+        kxed_core::FailureClass::NotExecuted
+    );
+
+    drop(held);
+    let members = presence
+        .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
+        .await
+        .expect("a released permit admits the next query");
+    assert_eq!(members.uids, vec![gina]);
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 fn members_ask(payload: Bytes) -> Envelope {
     Envelope {
         id: 1,

@@ -141,6 +141,10 @@ impl Plugin for LivecellPlugin {
     /// auto 可能在运行期才打开，转发与恢复限额按「可能开启」校验。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
+        #[cfg(feature = "upload-object-store")]
+        if self.object_store_uploads {
+            object_upload::check(probe)?;
+        }
         validate_endpoint(&self.endpoint)?;
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
@@ -186,10 +190,6 @@ impl Plugin for LivecellPlugin {
         forward
             .forward_builds(mesh.accepts_public_connections())
             .map_err(|error| error.to_string())?;
-        #[cfg(feature = "upload-object-store")]
-        if self.object_store_uploads {
-            object_upload::validate(ctx)?;
-        }
         let runtime = ctx.provide(self.runtime.clone())?;
         // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此
         // 占位，forward 激活时填充。槽位为空时走纯本地路径。

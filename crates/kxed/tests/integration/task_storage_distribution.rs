@@ -1,7 +1,7 @@
 //! 共享存储让后加入的执行实例直接领取提交进程登记的任务。
 
 use bytes::Bytes;
-use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
     task, App, ConfigLoader, InstanceTrigger, NormalTask, RuntimeConfig, TaskCtx, TaskOptions,
     TaskOutcome, TaskService, TaskStatus,

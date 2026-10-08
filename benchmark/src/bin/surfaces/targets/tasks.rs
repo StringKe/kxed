@@ -2,7 +2,7 @@ use super::support::{runtime_config_values, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::task_storage::TaskStoreError;
+use kxed::task::storage::TaskStoreError;
 use kxed::{task, IdempotencyKey, ResultReadError, TaskSettings, TaskSubmitError};
 use kxed::{InstanceTrigger, TaskHandle, TaskService};
 use std::sync::Arc;

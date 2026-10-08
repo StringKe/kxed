@@ -1,10 +1,20 @@
 # kxed-i18n
 
-`kxed-i18n` 是不依赖 kxed runtime 的文案目录与语言协商：
+`kxed-i18n` 是不依赖 kxed runtime 的文案目录与语言协商。普通 HTTP 的 [`kxed-plugin-i18n`](../README.md) 与 Livecell 的 `kxed-livecell` 都用这一份实现，`Locale`、`Catalog`、协商与回退规则在两边是同一个类型、同一套代码。
 
 - `Catalog` 用 [Fluent](https://projectfluent.org/)（FTL）书写文案，语法错误与重复定义在构建时失败。
 - `load_dir` 读取 `<dir>/<locale>/*.ftl` 目录树，子目录名是 BCP 47 语言标签。
-- `negotiate` 按显式 cookie、账户偏好、`Accept-Language` 的顺序协商，每个来源不在可协商集合里就落到下一个，最后是默认语言。
-- `I18n` 组合目录、默认语言与可协商集合，`t` 与 `t_with` 查不到 key 时先回落到默认语言，再原样返回 key，并按 locale 累计缺 key 次数。
+- `negotiate` 按显式 cookie、账户偏好、`Accept-Language` 的顺序协商，每个来源不在可协商集合里就落到下一个，最后是默认语言。`Accept-Language` 按 q 值从高到低尝试，同权重保持请求头里的顺序，`q=0` 的范围不用，超过 `MAX_ACCEPT_LANGUAGE_BYTES`（1024 字节）的请求头整条不用。
+- `I18n` 组合目录、默认语言与可协商集合，构造时用 `check_setup` 校验：默认语言必须在集合里，目录非空时集合里每种语言都要有目录，目录为空时集合只能有一种语言。`admit` 把集合外的语言换成默认语言。
+- `LOCALE_COOKIE`（`kxed_locale`）是用户显式选择语言的 cookie，`cookie_locale` 从 `Cookie` 请求头取值，`locale_set_cookie` 生成 `Set-Cookie` 值（`Path=/`、一年有效、`HttpOnly`、`SameSite=Lax`，HTTPS 下加 `Secure`）。
 
-HTTP 应用不直接用本 crate，而是经 facade feature `i18n` 使用 [`kxed-plugin-i18n`](../README.md)，它负责配置加载与 `RequestLocale` extractor。
+## 回退规则
+
+`Catalog::message` 与 `message_with`（`I18n::t`、`t_with` 也走这里）的查找顺序：
+
+1. 请求的语言。
+2. 回退语言：装进 `I18n`（Livecell 是 `LivecellRuntime::i18n`）时是默认语言，单独使用的 `Catalog` 是 `en`。
+3. `en`。
+4. key 本身。这一步按请求的语言计入 `Catalog::missing_total`；每个语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn，之后只计数。
+
+回退到第 2、3 步不算缺 key。宿主把 `missing_total` 输出成指标：HTTP 是 `kxed_i18n_missing_total`，Livecell 是 `kxed_livecell_i18n_missing_total`。

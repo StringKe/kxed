@@ -23,8 +23,8 @@ async fn a_record_whose_handler_is_gone_fails_without_retrying() {
             handler: "tests::renamed".to_owned()
         }
     );
-    assert!(!DurableEventDelivery::is_retryable(&error));
-    assert!(DurableEventDelivery::is_retryable(
+    assert!(!DurableEventDelivery::should_retry(&error));
+    assert!(DurableEventDelivery::should_retry(
         &DurableDeliveryError::Failed("transient".to_owned())
     ));
 }

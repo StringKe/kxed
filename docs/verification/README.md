@@ -8,6 +8,8 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-08 本机 83b2a9db S25 校准](2026-10-08-83b2a9db-s25-calibration.md) | `83b2a9db` 加第 11 轮未提交改动 | 连续 3 次只跑 S3、S25、S16 的 `kxed-surfaces`：S25 比值上限按中位数 1.0510 乘 1.5 定为 1.576；S16 `cpu_us_per_op` 57.50 至 57.75µs，3 次 `SURFACES PASS` |
+| [2026-10-08 task-sql 与 task-kv 定向轮次 83b2a9db](2026-10-08-83b2a9db-task-rounds.md) | `83b2a9db` 加第 11 轮未提交改动 | `cargo xtask services rounds` 的 task-sql（pg、mysql）与 task-kv（redis、valkey），覆盖 `f44105c8` 改写等待的真实存储用例：PostgreSQL 320 个、MySQL 314 个、Redis 与 Valkey 各 93 个用例全部 PASS；task-sql-blackhole 未运行，UNKNOWN |
 | [2026-10-08 task-sql 定向轮次 8beae8d0](2026-10-08-8beae8d0-task-sql-rounds.md) | `8beae8d0` 加第 8 轮未提交改动 | `cargo xtask services rounds --sql pg\|mysql --only task-sql`，覆盖 `81d086a5` 的 Cron 持久模板解析与认领：PostgreSQL 320 个、MySQL 314 个用例全部 PASS |
 | [2026-10-08 kind 滚动发布 305083b7](2026-10-08-305083b7-k8s-rolling.md) | `305083b7` 加未提交改动 | `cargo xtask k8s-rolling`：单节点 kind 上 `deploy/k8s/app` 滚动发布 PASS，2239 次请求全部 200，74 个持久 Task 全部成功，旧 Pod 退出码 0；Ingress 与 Gateway API 未运行 |
 | [2026-10-08 Linux ASan fuzz 305083b7](2026-10-08-305083b7-fuzz-asan.md) | `305083b7` 加未提交改动（补丁 sha256 见记录） | OrbStack Linux 容器 `cargo xtask fuzz run --seconds 60`，以 `-s address` 构建：35 个 target 全部 PASS，种子与回归回放通过；长时间 fuzz 未运行 |

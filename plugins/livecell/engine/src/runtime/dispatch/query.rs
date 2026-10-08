@@ -1,4 +1,4 @@
-use super::remember_processed;
+use super::{remember_processed, Handled};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
 use crate::{
     ClientMessage, ComponentEvent, ComponentOperation, QueryContext, ServerMessage, Viewer,
@@ -10,7 +10,7 @@ impl LivecellRuntime {
         message: ClientMessage,
         state: &mut PageState,
         viewer: &Viewer,
-    ) -> Result<ServerMessage, RuntimeError> {
+    ) -> Result<Handled, RuntimeError> {
         let mut operations = Vec::with_capacity(message.calls.len());
         for call in &message.calls {
             operations.push(ComponentEvent {
@@ -52,7 +52,11 @@ impl LivecellRuntime {
             },
             message.calls.len(),
         )?;
-        remember_processed(state, message, response.clone(), &self.inner.config);
-        Ok(response)
+        Ok(remember_processed(
+            state,
+            message,
+            response,
+            &self.inner.config,
+        ))
     }
 }

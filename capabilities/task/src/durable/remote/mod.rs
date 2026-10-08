@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod golden;
 mod observer;
 #[cfg(test)]
 mod tests;

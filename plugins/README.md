@@ -1,6 +1,6 @@
 # 官方集成与 Livecell
 
-本目录包含可独立依赖的官方 package。应用通过直接 Cargo 依赖或可选 facade feature 选入。integration Plugin 进入统一的依赖、readiness 和退出生命周期；Livecell 的 runtime、SDUI 与 Fly 是由 host adapter 接入的独立库。
+本目录包含可独立依赖的官方 package。应用通过直接 Cargo 依赖或可选 facade feature 选入。integration Plugin 进入统一的依赖、readiness 和退出生命周期；Livecell 的 runtime、SDUI 与 Fly 是由 host adapter 接入的独立库，`kxed-i18n` 是 i18n plugin 与 Livecell 共用的 Fluent 目录与语言协商库，同样不依赖 `kxed-core`。
 
 ## Integration Plugin
 
@@ -9,6 +9,7 @@
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
+| [kxed-plugin-i18n](i18n/README.md) | `i18n` | 普通 HTTP/JSON handler 的多语言文案：`I18nPlugin` 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLocale` 协商语言并取文案；目录与协商在不依赖 kxed runtime 的 [kxed-i18n](i18n/catalog/README.md)，Livecell 共用它 |
 | [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接，供各 plugin 的 `backend = "auto"` 判定 |
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型 |

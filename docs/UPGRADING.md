@@ -11,14 +11,16 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
-| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
-| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class) |
+| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
+| Presence | [topic-members-busy](#topic-members-busy) |
+| i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
 | Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token) |
@@ -1332,7 +1334,7 @@ let entry = TextEntry::make("bio").html();
 | `security.rate_limit.routes` 的分档改按解码后的路径匹配（与 auth、authz 同用 `canonical_path`），`/api/%61dmin` 与 `/api/admin` 扣同一档；`path_prefix` 含 `%XX` 百分号转义时启动失败 | 前缀改写成解码后的文本，例如 `/log%69n` 改为 `/login` |
 | `SecurityPlugin` 用 `SecurityPlugin::new()` 构造，start 读取 framework state `ProcessTopology` | 直接用 `PluginManager` 的宿主提供 `ProcessTopology::single_process()` |
 | 公开连接的 HTTP 或 WebSocket 绑定非回环地址时，没有 SecurityPlugin（且未设 `server.http.allow_without_security`）或没有 `server.management.bind` 都启动失败 | 注册 SecurityPlugin 并配置 management 端口 |
-| `auth.default_policy` 默认 `required` | 公开入口写进 `auth.anonymous_paths`，Fly 应用写账户前缀 `/account` |
+| `auth.default_policy` 默认 `required` | 公开入口写进 `auth.anonymous_paths`；Fly 账户路由由 `FlyAccountPlugin` 登记，见 [fly-account-public-paths](#fly-account-public-paths) |
 | `AuthPlugin::with_store(store, validator)`，`with_validator` 删除，`AuthSessions::new` 增加 validator 参数 | 没有账户表的应用自己实现 `AuthSessionValidator` |
 | `auth.stateful.token_lifetime` 默认 `7d`；HMAC key 至少 32、48、64 字节；受限 token 只拿 grants 与 abilities 的交集 | 需要更长有效期时显式调大 |
 
@@ -1674,7 +1676,7 @@ supported = ["en", "zh-CN"]
 
 引入提交：`62fc073e`（2026-10-08）
 
-`#[task]` 在错误类型实现 `CallFailure` 时生成 `TaskSpec::call_failure`，`NormalTask::is_retryable` 的默认实现据此判定，与 `#[on(E, durable)]` 同一口径：`Settled` 不重试；`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）重试；没有实现 `CallFailure` 的错误类型一律重试，与之前相同。
+`#[task]` 在错误类型实现 `CallFailure` 时生成 `TaskSpec::call_failure`，`NormalTask::should_retry` 的默认实现据此判定，与 `#[on(E, durable)]` 同一口径：`Settled` 不重试；`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）重试；没有实现 `CallFailure` 的错误类型一律重试，与之前相同。
 
 受影响的是选入 `RetryableFailure::Business`、handler 返回 4xx `AppErr` 或 `#[derive(CallFailure)]` 的 `Settled` 变体的 Task：原来重试到 `RetryExhausted`，现在首次即 `TaskFailure::Business(E)`。手写 `TaskSpec` 的实现不受影响，要得到同样的判定需覆写 `call_failure`。
 
@@ -1693,7 +1695,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
 改后，确实要重试这类错误时二选一：返回 503（`NotExecuted`）或带重试分类的错误；或在 `impl NormalTask` 里保留旧行为：
 
 ```rust
-fn is_retryable(_error: &Self::Error) -> bool {
+fn should_retry(_error: &Self::Error) -> bool {
     true
 }
 ```
@@ -1704,12 +1706,12 @@ fn is_retryable(_error: &Self::Error) -> bool {
 
 SSE 与流式 gRPC 和 WebSocket、业务 TCP 共用 `server.connections.max` 与 `server.connections.max_per_source`：每条长响应占一个全局名额和一个来源名额（IPv4 按地址，IPv6 按 /64，`server.connections.exempt_sources` 网段不计来源名额），随响应体结束释放，`kxed_connections_open` 也包含它们。
 
-| 情况 | SSE | 流式 gRPC |
+| 情况 | SSE | 开启 `grpc.streaming` 后的全部 gRPC 请求 |
 |---|---|---|
 | 同一来源超过 `max_per_source`（默认 min(256, `connections.max`)） | 429，code `source_busy`，`Retry-After: 1` | `grpc-status: 8`（RESOURCE_EXHAUSTED） |
 | 全局名额满或停止接纳 | 503，code `busy` 或 `closed` | `grpc-status: 14`（UNAVAILABLE） |
 
-拒绝计入 `kxed_connection_admission_reject_total{protocol="sse"}` 与 `{protocol="grpc_stream"}`，`KxedAdmissionSaturated` 告警随之覆盖它们。受影响的是直接暴露、来源不在 `exempt_sources` 里、单个客户端或单个出口 IP 同时持有大量长流的部署。迁移：经反向代理或 L4 负载均衡接入时，确认代理网段已写进 `server.connections.exempt_sources`；单个客户端确实需要大量长流时调大 `server.connections.max_per_source`；连接数与长流合计超过 `server.connections.max` 时一并调大它。
+拒绝计入 `kxed_connection_admission_reject_total{protocol="sse"}` 与 `{protocol="grpc_stream"}`，`KxedAdmissionSaturated` 告警随之覆盖它们。开启 `server.http.grpc.streaming` 后，unary gRPC 调用也在进入 handler 前按流式 gRPC 取名额，持有到响应结束，所以同一来源的 unary 并发同样受 `max_per_source` 限制。受影响的是直接暴露、来源不在 `exempt_sources` 里、单个客户端或单个出口 IP 同时持有大量长流或并发 gRPC 调用的部署。迁移：经反向代理或 L4 负载均衡接入时，确认代理网段已写进 `server.connections.exempt_sources`，开启 `grpc.streaming` 的服务尤其如此，否则经同一出口 IP 的全部 gRPC 调用共用一个来源名额；单个客户端确实需要大量长流时调大 `server.connections.max_per_source`；连接数与长流合计超过 `server.connections.max` 时一并调大它。
 
 ```bash
 rg -n 'Sse::(new|from_topic)|grpc\.streaming|exempt_sources|max_per_source' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
@@ -1748,16 +1750,16 @@ max_in_flight_body_bytes = 268435456
 
 引入提交：`cf8d57fc`（2026-10-08）、`f44105c8`（2026-10-08）
 
-持久重试的判定改为公开方法 `CallFailure::retry_class()`，缺省等于 `class()`；`AppErr` 没有记录分类的 5xx（`AppErr::internal`、io 错误）返回 `Indeterminate`。Task 的 `NormalTask::is_retryable` 缺省实现、`#[on(E, durable)]` 与 Fly `resource_error_of` 都调用它。`#[derive(CallFailure)]` 的 `transparent` 变体与 `ResidentCallError::Activate` 委托内层的 `retry_class()`；`AppErr::with_failure` 与 `app_err_of` 遇到 `retry_class() != class()` 的来源时不记录分类，所以 `AppErr::internal` 包进 transparent 变体或经 `app_err_of` 再转换后仍按退避重试，原来首次失败即进死信。seaorm `DbError` 未归类的库错误（code `database_error`）`retry_class()` 是 `Indeterminate`，与 `?` 成 `AppErr` 后一致。doc(hidden) 的自由函数 `kxed_core::retry_class(&dyn CallFailure)` 与 trait `DurableError` 删除。
+持久重试的判定改为公开方法 `CallFailure::retry_class()`，缺省等于 `class()`；`AppErr` 没有记录分类的 5xx（`AppErr::internal`、io 错误）返回 `Indeterminate`。Task 的 `NormalTask::should_retry` 缺省实现、`#[on(E, durable)]` 与 Fly `resource_error_of` 都调用它。`#[derive(CallFailure)]` 的 `transparent` 变体与 `ResidentCallError::Activate` 委托内层的 `retry_class()`；`AppErr::with_failure` 与 `app_err_of` 遇到 `retry_class() != class()` 的来源时不记录分类，所以 `AppErr::internal` 包进 transparent 变体或经 `app_err_of` 再转换后仍按退避重试，原来首次失败即进死信。seaorm `DbError` 未归类的库错误（code `database_error`）`retry_class()` 是 `Indeterminate`，与 `?` 成 `AppErr` 后一致。doc(hidden) 的自由函数 `kxed_core::retry_class(&dyn CallFailure)` 与 trait `DurableError` 删除。
 
 | 写法 | 迁移 |
 |---|---|
 | 调用 `kxed_core::retry_class(&error)` | 改为 `error.retry_class()` |
-| 覆写 `NormalTask::is_retryable` 时用 `error.class() != FailureClass::Settled` | 改为 `error.retry_class() != FailureClass::Settled`，否则 `AppErr::internal` 判成不重试，与缺省行为不同 |
+| 覆写 `NormalTask::should_retry` 时用 `error.class() != FailureClass::Settled` | 改为 `error.retry_class() != FailureClass::Settled`，否则 `AppErr::internal` 判成不重试，与缺省行为不同 |
 | 手写 `CallFailure` 实现包装另一个 `CallFailure`（例如持有 `AppErr` 的变体） | 覆写 `retry_class()`，包装的变体委托内层的 `retry_class()` |
 
 ```bash
-rg -n 'retry_class|DurableError|fn is_retryable|impl CallFailure for' -g '*.rs'
+rg -n 'retry_class|DurableError|fn is_retryable|fn should_retry|impl CallFailure for' -g '*.rs'
 ```
 
 改后：
@@ -1789,14 +1791,16 @@ impl CallFailure for CheckoutError {
 
 ## fly-account-public-paths
 
-引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）
+引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、Unreleased
 
-`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把 `FlyAccounts::new` 的账户前缀登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 覆盖了登录或二次验证入口；注册了 `AuthorizationPlugin`，而这两个入口不在 `authorization.public_paths` 里。登记的匿名前缀与 `auth.required_paths` 同名时 `AuthPlugin` 启动失败。原来这类部署能启动，登录页返回 401。
+`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）逐条登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。账户前缀下应用自己挂的路由不随之匿名，`auth.default_policy = "required"` 时仍要求登录；`auth.required_paths` 写账户前缀本身合法，账户路由是更长的前缀，照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 覆盖了某个账户路由；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
 
 | 报错 | 迁移 |
 |---|---|
-| `Fly account page <path> requires identity` | 删掉覆盖账户入口的 `auth.required_paths` 规则 |
-| `Fly account page <path> is not public under AuthorizationPlugin` | 把账户前缀加进 `authorization.public_paths` |
+| `Fly account page <path> requires identity` | 删掉覆盖该账户路由的 `auth.required_paths` 规则 |
+| `Fly account page <path> is not public under AuthorizationPlugin: add <路径列表> to authorization.public_paths` | 把账户前缀加进 `authorization.public_paths`；前缀下另挂了不该公开的应用路由时，逐条列出报错里的账户路由 |
+| `Fly account home <home> must not be under the account base <base>` | 把登录后的首页移到账户前缀之外 |
+| 账户前缀下的应用路由在未登录时返回 401 或跳转登录 | 需要匿名访问的应用路由自己写进 `auth.anonymous_paths` |
 
 ```bash
 rg -n 'anonymous_paths|required_paths|public_paths|FlyAccounts::new' -g '*.rs' -g '*.toml'
@@ -1810,9 +1814,155 @@ let config = ConfigLoader::new()
     .load()?;
 ```
 
-改后，删掉这条覆盖，账户前缀由 `FlyAccountPlugin` 登记；装了 `AuthorizationPlugin` 时另写：
+改后，删掉这条覆盖，账户路由由 `FlyAccountPlugin` 登记；装了 `AuthorizationPlugin` 时另写：
 
 ```toml
 # config/authorization.toml
 public_paths = ["/account"]
+```
+
+## resident-error-inherent-methods
+
+引入提交：Unreleased
+
+`ResidentCallError` 删除 inherent 方法 `is_retryable()` 与 `may_have_executed()`，`ResidentError` 删除 inherent `is_retryable()`，同名调用改由 `CallFailure` trait 回答，这是唯一的判定入口。`Activate(E)` 的 `is_retryable()` 原来恒为 `false`，现在取业务错误自己的分类：业务 503 为 `true`，与 `CallRetry` 和 `?` 转成的 `AppErr` 一致。
+
+| 写法 | 迁移 |
+|---|---|
+| 不用 `kxed::prelude::*` 时调用 `error.is_retryable()` 编译失败（方法不在作用域） | 加 `use kxed::CallFailure;` |
+| `ResidentCallError<String>` 这类业务错误没有实现 `CallFailure`，调用这两个方法编译失败 | 业务错误改用 `AppErr` 或为它实现 `CallFailure`；临时判定时先 `AppErr::from(error)` |
+| 依赖 `Activate(_)` 的 `is_retryable()` 恒为 `false` | 按业务错误的分类处理：业务返回 503 的激活失败现在判为可重发 |
+
+```bash
+rg -n 'ResidentCallError|ResidentError' -g '*.rs'
+```
+
+改前：
+
+```rust
+type CallError = ResidentCallError<String>;
+let retry = error.is_retryable();
+```
+
+改后：
+
+```rust
+use kxed::CallFailure;
+type CallError = ResidentCallError<AppErr>;
+let retry = error.is_retryable();
+```
+
+## normal-task-should-retry
+
+引入提交：Unreleased
+
+`NormalTask::is_retryable(&error)` 改名为 `NormalTask::should_retry(&error)`，语义不变：返回 `false` 的业务错误即使 `RetryPolicy` 选入了 `Business` 也不重试。旧名与 `CallFailure::is_retryable()` 同名却回答不同的问题（前者是持久重试，后者是立即原样重发），覆写 Task 的方法时容易写成另一个。覆写了 `is_retryable` 的 `impl NormalTask` 编译失败，提示 trait 没有这个方法。
+
+```bash
+rg -n 'fn is_retryable|::is_retryable\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl NormalTask for Charge {
+    fn is_retryable(error: &ChargeError) -> bool {
+        !matches!(error, ChargeError::Declined)
+    }
+}
+```
+
+改后：
+
+```rust
+impl NormalTask for Charge {
+    fn should_retry(error: &ChargeError) -> bool {
+        !matches!(error, ChargeError::Declined)
+    }
+}
+```
+
+## plugin-error-failure-class
+
+引入提交：Unreleased
+
+官方 plugin 与 Task 的下列错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源分类 `Settled`：`SearchError` 的 `InvalidRequest` 与 `Engine`，`ObjectStoreError` 除不可用与未找到以外的错误，`SessionError` 的编解码错误（code `session_invalid`），`PasswordVerifyError::HashRejected`，以及 Task 的 `task_internal` 错误。HTTP 状态码与 code 不变；`retry_class()` 由 `Indeterminate` 变为 `Settled`。
+
+| 场景 | 原来 | 现在 |
+|---|---|---|
+| `#[on(E, durable)]` 订阅或 `NormalTask::should_retry` 的缺省判定里 `?` 返回这些错误 | 按退避重试到次数用尽 | 第一次失败就结算或进死信 |
+| Fly `resource_error_of` | `Unconfirmed` | `Failed` |
+
+迁移：确实要重试这些错误的订阅与 Task，在 handler 里把它们映射成 503（`NotExecuted`）或覆写 `should_retry`。
+
+```bash
+rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_internal' -g '*.rs'
+```
+
+## topic-members-busy
+
+引入提交：Unreleased
+
+`AppCtxPresence::topic_members` 每进程在途至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个查询，满额时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503。
+
+迁移：房间页等高频入口不要每个请求都查成员，缓存结果或改为按需查询；收到 `Busy` 时按 503 退避重试。
+
+```bash
+rg -n 'topic_members|TopicMembersError' -g '*.rs'
+```
+
+## config-check-required-sections
+
+引入提交：Unreleased
+
+`KXED_CONFIG_CHECK=1` 预检对下列整段漏配的必填值改为以 78 退出，原来预检以 0 通过，到 start 或 build 才失败：注册了 `SeaOrmPlugin`（含 `App::declare_plugin` 按类型声明）时的 `database.url`；`ObjectStorePlugin::new()` 实例的 `object_store.s3.bucket`；开启 `object_store_uploads()` 的 `LivecellPlugin` 实例的 `livecell.uploads.token_key_base64`。另外 `object_store.s3.endpoint` 以 `http://` 开头而 `allow_http = false` 时，section 校验在预检与 build 就失败，报 `endpoint uses http:// but allow_http is false`，原来到 ready 探测才以笼统的 `readiness probe failed` 失败。
+
+| 写法 | 迁移 |
+|---|---|
+| Dockerfile 在构建期执行 `RUN KXED_CONFIG_CHECK=1 ...`，这些值只在部署时注入 | 删掉构建期预检，改为启动前用注入后的环境预检，见 [部署指南](../deploy/README.md) |
+| 本地或内网的 MinIO、RustFS 用 `http://` endpoint | 设 `object_store.s3.allow_http = true`，或改用 `https://` |
+
+```bash
+rg -n 'KXED_CONFIG_CHECK|allow_http|endpoint' -g 'Dockerfile*' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+## i18n-shared-catalog
+
+引入提交：Unreleased
+
+`kxed-livecell` 的 i18n 改由 `kxed-i18n` 提供：`Locale`、`Catalog`、`CatalogBuilder`、`MessageArg`、`I18nError` 与 `negotiate` 和普通 HTTP 的 `kxed-plugin-i18n` 是同一类型。
+
+| 改动 | 迁移 |
+|---|---|
+| Livecell 目录缺 key 时先回退到 `livecell.i18n.default_locale`，再回退到 `en`，最后返回 key；原来直接回退到 `en` | 默认语言不是 `en` 的应用确认默认语言目录覆盖了想要的文案 |
+| 缺 key 的 warn 改为每种语言第一次缺 key 写一条，target 从 `kxed::livecell` 改为 `kxed::i18n`，不再带 `suppressed` 字段 | 按 target 过滤日志的规则改成 `kxed::i18n` |
+| `I18nError` 新增 `Io` 变体，`AlreadyInstalled` 的文案改为 `the i18n setup is already installed` | 穷尽 `match` 加通配臂；按文案匹配的测试改用变体 |
+| `kxed_i18n::Catalog::message(locale, fallback, key, args)` 改为 `message(locale, key)` 与 `message_with(locale, key, args)`，回退语言由 `I18n::new` 绑定 | 改用两个新方法，或直接用 `I18n::t`、`t_with` |
+| `Accept-Language` 按 q 值从高到低协商，`q=0` 的语言不用，q 值写错的条目丢弃；原来只按出现顺序 | 无需修改；依赖出现顺序的测试按 q 值重写请求头 |
+| `I18nPlugin` 在 `i18n.dir` 下没有任何目录，或 `supported` 为空而默认语言没有目录时启动失败，预检给出同一条错误 | 为默认语言建 `<i18n.dir>/<default_locale>/*.ftl`，或把 `i18n.default_locale` 改成已有目录的语言 |
+
+```bash
+rg -n 'kxed_livecell::(Catalog|Locale|I18nError)|\.message\(|target.*kxed::livecell' -g '*.rs' -g '*.toml'
+```
+
+## task-storage-path
+
+引入提交：Unreleased
+
+facade 删除 `kxed::task_storage`，Task 存储协议类型只有 `kxed::task::storage` 一条路径。
+
+```bash
+rg -n 'kxed::task_storage' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
+```
+
+改后：
+
+```rust
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 ```

@@ -10,12 +10,11 @@ readme = "README.md"
 
 [dependencies]
 blake3.workspace = true
-fluent-bundle = "0.16"
-fluent-langneg = "0.13"
 fnv = "1"
 futures-util = { workspace = true, features = ["std"] }
 getrandom = "0.3"
 inventory = { workspace = true, default-features = true }
+kxed-i18n.workspace = true
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true, features = ["float_roundtrip"] }
@@ -23,7 +22,6 @@ subtle = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true, default-features = true }
-unic-langid = "0.9"
 
 [dev-dependencies]
 kxed-core = { workspace = true, features = ["testing"] }

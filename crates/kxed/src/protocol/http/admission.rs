@@ -150,8 +150,8 @@ where
         let (body_fault, clock) =
             bound_request_body(&mut request, &bounds, shared.body_limit, budget);
         let deadline = HandlerDeadline::new(bounds.timeouts.handler, admitted, clock, set_cookie);
-        let event_stream = (streaming.is_none() && !operations)
-            .then(|| EventStreamGate::new(runtime.clone(), source));
+        let event_stream =
+            (streaming.is_none() && !operations).then(|| EventStreamGate::new(source));
         let grpc = streaming.map(|admission| shared.grpc.stream(body_fault.clone(), admission));
         let inner = &mut self.inner;
         let called = std::panic::catch_unwind(AssertUnwindSafe(|| {

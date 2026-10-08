@@ -26,7 +26,7 @@ facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分
 
 `TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。按进程分裂的承认由 `fabric.allow_process_local` 统一给出，列出 `task_storage` 即承认集群里相对路径或内存 SQLite 按进程分裂：启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0。相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
-`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
+`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
 
 ## TaskService 接入
 

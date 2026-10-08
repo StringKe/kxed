@@ -12,12 +12,19 @@ pub(super) async fn send(
     runtime: &LivecellRuntime,
     response: &ServerMessage,
 ) -> Result<ControlFlow<()>, AppErr> {
-    let json = String::from_utf8(
-        runtime
-            .encode_response(response)
-            .map_err(crate::runtime_app_error)?,
-    )
-    .map_err(|error| {
+    let bytes = runtime
+        .encode_response(response)
+        .map_err(crate::runtime_app_error)?;
+    send_bytes(socket, runtime, bytes).await
+}
+
+/// `bytes` 已经过 `encode_response` 的限额判定，这里只分片发送。
+pub(super) async fn send_bytes(
+    socket: &Ws,
+    runtime: &LivecellRuntime,
+    bytes: Vec<u8>,
+) -> Result<ControlFlow<()>, AppErr> {
+    let json = String::from_utf8(bytes).map_err(|error| {
         AppErr::new(
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
             error.to_string(),

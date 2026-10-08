@@ -8,7 +8,7 @@ use kxed::plugins::livecell::sdui::{
     Infolist, ListEntry, LiveComponent, LiveError, RenderContext, RepeatableEntry, SchemaRender,
     TextEntry,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 
 /// 自定义色画在图形上而不是文字上：单一色值无法在亮暗两套底色上都达到文字 4.5 的对比度。

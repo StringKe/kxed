@@ -1,0 +1,104 @@
+use super::{locale, sample, EN};
+use crate::{Catalog, I18n, I18nError, Locale, MessageArg};
+
+#[test]
+fn missing_keys_fall_back_to_the_default_locale_then_to_the_key() {
+    let i18n = sample();
+    let zh = locale("zh-CN");
+    assert_eq!(i18n.t(&zh, "hello"), "你好");
+    let count = [("count", MessageArg::from(3_i64))];
+    assert_eq!(i18n.t_with(&zh, "items", &count), "3 items");
+    let one = [("count", MessageArg::from(1_i64))];
+    assert_eq!(i18n.t_with(&Locale::en(), "items", &one), "One item");
+    assert!(
+        i18n.catalog().missing_total().is_empty(),
+        "a fallback that finds the key is not a missing key"
+    );
+    assert_eq!(i18n.t(&zh, "absent"), "absent");
+    assert_eq!(i18n.t(&zh, "absent.too"), "absent.too");
+    assert_eq!(i18n.t(&Locale::en(), "absent"), "absent");
+    assert_eq!(
+        i18n.catalog().missing_total(),
+        vec![(Locale::en(), 1), (zh, 2)]
+    );
+}
+
+/// 默认语言不是 `en` 时先回退到默认语言，默认语言也没有的 key 再查 `en`。
+#[test]
+fn the_fallback_chain_is_the_default_locale_and_then_english() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", "hello = Hello\nonly-en = English only")
+        .and_then(|builder| builder.add_ftl("zh-CN", "hello = 你好\nonly-zh = 只有中文"))
+        .and_then(|builder| builder.add_ftl("fr", "bonjour = Bonjour"))
+        .expect("catalog")
+        .build();
+    assert_eq!(catalog.fallback(), &Locale::en());
+    let (zh, fr) = (locale("zh-CN"), locale("fr"));
+    let supported = vec![zh.clone(), Locale::en(), fr.clone()];
+    let i18n = I18n::new(catalog, zh.clone(), supported).expect("i18n");
+    assert_eq!(i18n.catalog().fallback(), &zh);
+    assert_eq!(i18n.t(&fr, "hello"), "你好");
+    assert_eq!(i18n.t(&fr, "only-zh"), "只有中文");
+    assert_eq!(i18n.t(&fr, "only-en"), "English only");
+    assert_eq!(i18n.t(&fr, "bonjour"), "Bonjour");
+    assert!(i18n.catalog().missing_total().is_empty());
+}
+
+/// 没有装进 `I18n` 的目录回退到 `en`：组件库内置目录与测试直接用 `Catalog` 时是这条规则。
+#[test]
+fn a_standalone_catalog_falls_back_to_english() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", EN)
+        .and_then(|builder| builder.add_ftl("zh-CN", "hello = 你好"))
+        .expect("catalog")
+        .build();
+    let zh = locale("zh-CN");
+    assert_eq!(catalog.message(&zh, "hello"), "你好");
+    assert_eq!(catalog.message(&zh, "farewell"), "Bye");
+    assert_eq!(catalog.message(&locale("fr"), "farewell"), "Bye");
+    assert_eq!(catalog.message(&zh, "nowhere"), "nowhere");
+    assert_eq!(catalog.missing_total(), vec![(zh, 1)]);
+    assert!(Catalog::empty().is_empty());
+    assert_eq!(Catalog::empty().message(&Locale::en(), "key"), "key");
+}
+
+#[test]
+fn a_catalog_with_a_syntax_error_a_duplicate_or_a_bad_tag_fails_closed() {
+    assert!(matches!(
+        Catalog::builder().add_ftl("en", "hello = {"),
+        Err(I18nError::Syntax { .. })
+    ));
+    let duplicate = Catalog::builder()
+        .add_ftl("en", "hello = A")
+        .and_then(|builder| builder.add_ftl("en", "hello = B"));
+    assert!(matches!(duplicate, Err(I18nError::Duplicate { .. })));
+    assert!(matches!(
+        Catalog::builder().add_ftl("not a tag!", "hello = Hi"),
+        Err(I18nError::InvalidLocale(_))
+    ));
+}
+
+#[test]
+fn several_sources_for_one_locale_merge_and_number_arguments_select_plurals() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", "hello = Hello")
+        .and_then(|builder| builder.add_ftl("en", EN.replace("hello = Hello\n", "")))
+        .expect("catalog")
+        .build();
+    assert_eq!(catalog.locales(), [Locale::en()]);
+    assert_eq!(catalog.message(&Locale::en(), "hello"), "Hello");
+    let items = |count: f64| {
+        catalog.message_with(
+            &Locale::en(),
+            "items",
+            &[("count", MessageArg::from(count))],
+        )
+    };
+    assert_eq!(items(1.0), "One item");
+    assert_eq!(items(2.5), "2.5 items");
+    let text = [("count", MessageArg::from("many"))];
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "items", &text),
+        "many items"
+    );
+}

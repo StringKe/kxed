@@ -126,7 +126,16 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 10 的指纹是 `aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2`，gossip header 的版本字节同步为 `0x0a`。Fabric 帧携带的框架内部 serde 类型（`AppErr`、`Uid`、Resident 调用与释放帧）的 postcard 字节由 `capabilities/resident/tests/integration/wire_golden.rs` 按同一个 `HELLO_VERSION` 钉住：版本 10 对应 `AppErr` 的 7 元组布局。
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 10 的指纹是 `aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2`，gossip header 的版本字节同步为 `0x0a`。Fabric 帧携带的框架内部 serde 类型不进 wire 形状表，下表四处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+
+| golden | 覆盖 |
+|---|---|
+| `capabilities/resident/tests/integration/wire_golden.rs` | `AppErr`（版本 10 为 7 元组布局）、`Uid`、Resident 调用与释放帧及全部应答 |
+| `capabilities/event/src/wire.rs` 的 `tests` | Event 跨进程信封（magic、identity、version 与尾随 payload），并验证固定字节能解回原值 |
+| `capabilities/presence/src/tests/wire_golden.rs` | Presence 的 Put、Evict 与 SyncFrame 的四个变体，topic 成员查询与应答，以及跨进程推送的 `ClientFrame` |
+| `crates/kxed/tests/integration/task_wire_golden.rs` | Task 远端执行请求（全字段与最小两种）、`TaskOrigin` 四种来源与 `RemoteExecuteReply` 全部变体 |
+
+`kxed-task` 不依赖 `kxed-fabric`，所以 Task 的版本绑定放在 facade；带租约 fenced 帧的前缀与租约布局由 `capabilities/task/src/durable/remote/golden.rs` 钉住。没有 golden、也没有与 `HELLO_VERSION` 绑定的跨进程帧有三组：dispatch 应答；`capabilities/task/src/service/control/wire.rs` 的 Task 控制帧（`TaskControlRequest` 与状态、结果、取消应答，显式内存模式下的 owner 查询、读结果与取消）；`capabilities/task/src/cron/protocol.rs` 的 Cron 取消帧（`CronCancelRequest` 与 `CronCancelReply`）。它们的布局变化在混合版本节点间是否被拦为 `UNKNOWN`，部署按整批替换处理。
 
 ### trace context
 

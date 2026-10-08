@@ -43,7 +43,6 @@ pub const TARGETS: &[(&str, Entry)] = &[
         "livecell_forward_wire",
         kxed_plugin_livecell::fuzz_entry::forward,
     ),
-    ("livecell_locale", text::livecell_locale),
     (
         "livecell_relay_markup",
         kxed_plugin_livecell::fuzz_entry::relay_markup,

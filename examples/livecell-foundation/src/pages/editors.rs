@@ -7,6 +7,7 @@ use kxed::plugins::livecell::sdui::{
     LiveError, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender,
     Validator,
 };
+use kxed::serde_json;
 
 const TOOLS: &[RichTextTool] = &[
     RichTextTool::Bold,

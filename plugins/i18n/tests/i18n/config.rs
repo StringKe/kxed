@@ -1,5 +1,4 @@
-use crate::support::{harness_for, Fixture};
-use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+use crate::support::{boot_error, preflight, Fixture};
 use kxed_core::ConfigLoader;
 use kxed_plugin_i18n::{I18n, I18nConfig, I18nPlugin, Locale};
 use std::path::Path;
@@ -79,32 +78,65 @@ fn the_catalog_settings_must_match_across_the_cluster() {
     );
 }
 
+/// 每个 case 都要求预检报出具体原因，并且启动失败的错误包含预检的完整消息：两处是同一结论，不只是都提到 i18n。
 #[tokio::test]
-async fn a_broken_catalog_fails_the_type_check_and_start() {
-    let missing = Fixture::new(&[("en", "greeting = Hello")]);
+async fn the_config_check_and_start_reject_a_broken_catalog_with_the_same_reason() {
+    let english = Fixture::new(&[("en", "greeting = Hello")]);
     let syntax = Fixture::new(&[("en", "greeting = {")]);
-    let cases = [
-        (missing.root.path().join("absent"), vec![]),
-        (syntax.dir(), vec![]),
-        (missing.dir(), vec!["en", "fr"]),
+    let empty = Fixture::new(&[]);
+    let chinese_only = Fixture::new(&[("zh-CN", "greeting = 你好")]);
+    let absent = english.root.path().join("absent");
+    let (syntax_dir, english_dir) = (syntax.dir(), english.dir());
+    let (empty_dir, chinese_dir) = (empty.dir(), chinese_only.dir());
+    let cases: [(&Path, &[&str], &str); 5] = [
+        (absent.as_path(), &[], "cannot read"),
+        (syntax_dir.as_path(), &[], "syntax errors"),
+        (
+            english_dir.as_path(),
+            &["en", "fr"],
+            "supported locale fr has no catalog",
+        ),
+        (
+            empty_dir.as_path(),
+            &["en"],
+            "has no <locale>/*.ftl catalogs",
+        ),
+        (
+            chinese_dir.as_path(),
+            &[],
+            "default_locale en must be one of them",
+        ),
     ];
-    for (dir, supported) in cases {
-        let config = ConfigLoader::testing()
-            .with_override("i18n.dir", dir.to_str().unwrap())
-            .and_then(|loader| loader.with_override("i18n.supported", &supported))
-            .and_then(|loader| loader.load())
-            .unwrap();
-        let checked = I18nPlugin::check_type_config(&ProcessLocalProbe::new(config, Vec::new()));
-        assert!(checked.unwrap_err().to_string().contains("i18n"), "{dir:?}");
-        let error = harness_for(&dir)
-            .config_override("i18n.supported", supported)
-            .plugin(I18nPlugin::new())
-            .boot()
-            .await
-            .err()
-            .expect("start fails closed");
-        assert!(error.to_string().contains("i18n"), "{error}");
+    for (dir, supported, reason) in cases {
+        let checked = preflight(dir, supported).expect_err("the config check fails");
+        assert!(checked.contains(reason), "{dir:?}: {checked}");
+        assert!(checked.contains("i18n: catalog"), "{checked}");
+        let booted = boot_error(dir, supported).await;
+        assert!(
+            booted.contains(&checked),
+            "{dir:?}\ncheck: {checked}\nboot: {booted}"
+        );
     }
+    preflight(&english_dir, &[]).expect("a valid catalog passes the config check");
+}
+
+/// `supported` 为空时取目录下全部语言；只建非默认语言的目录时，把默认语言改成它即可启动。
+#[tokio::test]
+async fn an_empty_supported_list_needs_a_directory_for_the_default_locale() {
+    let chinese_only = Fixture::new(&[("zh-CN", "greeting = 你好")]);
+    let mut running = chinese_only
+        .harness()
+        .config_override("i18n.default_locale", "zh-CN")
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let i18n = running.require_state::<I18n>().unwrap();
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert_eq!(i18n.supported(), std::slice::from_ref(&zh));
+    assert_eq!(i18n.default_locale(), &zh);
+    assert_eq!(i18n.t(&Locale::en(), "greeting"), "你好");
+    running.shutdown().await.unwrap();
 }
 
 #[tokio::test]

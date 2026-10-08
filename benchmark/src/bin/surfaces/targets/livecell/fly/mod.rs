@@ -211,16 +211,13 @@ impl ListClient {
             .runtime
             .decode_message(body.as_bytes())
             .map_err(|error| format!("decode {}: {error:?}", kind.name()))?;
-        let response = self
+        let handled = self
             .runtime
-            .handle(decoded, &self.viewer)
+            .handle_encoded(decoded, &self.viewer)
             .await
             .map_err(|error| format!("{} event: {error:?}", kind.name()))?;
-        let encoded = self
-            .runtime
-            .encode_response(&response)
-            .map_err(|error| format!("encode {}: {error:?}", kind.name()))?;
         let elapsed = started.elapsed();
+        let (response, encoded) = (handled.response, handled.bytes);
         if let Some(error) = &response.error {
             return Err(format!("{} event failed: {error:?}", kind.name()));
         }
@@ -239,12 +236,12 @@ impl ListClient {
                 String::from_utf8_lossy(&encoded)
             ));
         }
-        self.page = response.page;
-        if let Some(connection) = response.connection {
-            self.connection = connection;
+        self.page.clone_from(&response.page);
+        if let Some(connection) = &response.connection {
+            self.connection.clone_from(connection);
         }
-        if let Some(csrf) = response.csrf {
-            self.csrf = csrf;
+        if let Some(csrf) = &response.csrf {
+            self.csrf.clone_from(csrf);
         }
         self.revision = response.revision;
         let totals = &self.stats.kinds[kind as usize];

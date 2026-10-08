@@ -39,6 +39,7 @@ pub struct PresenceRuntime {
     pub(super) sync_health: SyncHealth,
     pub(crate) displaced: Mutex<HashSet<Uid>>,
     pub(super) displaced_overflow: AtomicBool,
+    pub(crate) member_queries: tokio::sync::Semaphore,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     #[cfg(test)]
@@ -95,6 +96,9 @@ impl PresenceRuntime {
             sync_health: SyncHealth::default(),
             displaced: Mutex::new(HashSet::new()),
             displaced_overflow: AtomicBool::new(false),
+            member_queries: tokio::sync::Semaphore::new(
+                crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
+            ),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
             #[cfg(test)]

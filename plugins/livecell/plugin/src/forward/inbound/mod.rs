@@ -213,8 +213,9 @@ impl LivecellInbound {
         }
         let query = message.kind == ClientKind::Query;
         let commands = self.attach.commands();
-        let response = crate::handle_detached(&self.runtime, commands, message, &viewer).await?;
-        let body = self.runtime.encode_response(&response)?;
+        let body = crate::handle_detached(&self.runtime, commands, message, &viewer)
+            .await?
+            .bytes;
         // 写命令已执行并记入去重：Busy 会被当成执行前被拒而重发到同样满的暂存表，
         // Undelivered 让浏览器重挂取回已生效的状态。
         inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(|error| match query {

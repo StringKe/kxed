@@ -14,6 +14,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
     RenderContext,
 };
+use kxed::serde_json;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);

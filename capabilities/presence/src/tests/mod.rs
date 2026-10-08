@@ -16,6 +16,7 @@ mod snapshot_preemption;
 mod snapshots;
 mod support;
 mod topic_members;
+mod wire_golden;
 
 use support::{
     before_full_sync, boot_network_presence, boot_network_presence_without_reconcile,

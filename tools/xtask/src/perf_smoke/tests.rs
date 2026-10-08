@@ -302,7 +302,7 @@ fn channel_ratio_is_the_median_tcp_rate_over_the_median_fabric_rate_at_16kib() {
 fn every_ceiling_covers_a_metric_the_smoke_measures() {
     let measured = [
         "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S4-plain", "S5", "S7", "S9",
-        "S10", "S13", "S15",
+        "S10", "S13", "S15", "S25",
     ];
     let names: Vec<_> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, measured);

@@ -1,5 +1,5 @@
 use kxed::audit::ActorIdKind;
-use kxed::task_storage::SqlTaskStore;
+use kxed::task::storage::SqlTaskStore;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
 use std::time::Duration;

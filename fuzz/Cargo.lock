@@ -2239,12 +2239,11 @@ name = "kxed-livecell"
 version = "0.1.0"
 dependencies = [
  "blake3",
- "fluent-bundle",
- "fluent-langneg",
  "fnv",
  "futures-util",
  "getrandom 0.3.4",
  "inventory",
+ "kxed-i18n",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -2252,7 +2251,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "unic-langid",
 ]
 
 [[package]]

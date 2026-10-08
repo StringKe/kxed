@@ -164,7 +164,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `KXED_CONFIG_CHECK` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `KXED_CONFIG_CHECK` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -172,14 +172,14 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 |---|---|
 | 1 | `kxed_locale` cookie（用户显式选择） |
 | 2 | `Viewer::preferred_locale`（账户偏好） |
-| 3 | `Accept-Language`，超过 1024 bytes 整条不用 |
+| 3 | `Accept-Language`，按 q 值从高到低尝试，`q=0` 的范围不用，超过 1024 bytes 整条不用 |
 | 都不在集合里 | `default_locale` |
 
 每个来源独立判定，解析失败或不在集合里就落到下一个来源。首屏 `<html lang>` 写协商结果。N>1 时由接入进程协商、随转发帧带给 owner，owner 只按本机集合复核，不在集合里时回到默认语言。
 
-render 用 `RenderContext::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountContext::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 先查英文目录，再原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`。
+render 用 `RenderContext::t(key)` 与 `t_with(key, args)` 同步取文案，`mount` 里用 `MountContext::locale()` 读当前语言。组件声明期就要给出的文案写 `Text::msg(key)`，render 时按 page 的 locale 解析；普通字符串原样输出。查不到的 key 依次查 `livecell.i18n.default_locale` 与 `en` 的目录，都没有时原样返回 key，同时计入 `kxed_livecell_i18n_missing_total{locale}`，每种语言第一次缺 key 时写一条 target 为 `kxed::i18n` 的 warn；规则与普通 HTTP 相同，见 [kxed-i18n 的回退规则](../plugins/i18n/catalog/README.md#回退规则)。
 
-`POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
+`POST {endpoint}/locale` 接收 `{"locale": "zh-CN"}`，只接受集合里的语言，否则回 422；成功时写 `kxed_locale` cookie（`HttpOnly`、`SameSite=Lax`、一年有效，与 `kxed_livecell::i18n::locale_set_cookie` 同一写法），响应体的 `remount` 告诉浏览器原地重挂（recovery 开启）还是整页重新加载。浏览器侧入口是 `$kxed.setLocale(tag)`。SDUI 与 Fly 的内置文案与切换控件见 [SDUI 界面语言](SDUI.md#界面语言)。
 
 ### 资产交付
 
@@ -816,7 +816,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 以 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，必填，缺失或过短时 build 失败）派生的 BLAKE3 keyed hash 计算，覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。密钥必须全集群一致且跨重启不变，更换密钥会让已存的全部 token 失效。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 以 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，必填，缺失或过短时 `KXED_CONFIG_CHECK` 预检（注册了开启 `object_store_uploads()` 的实例时）与 build 同样失败）派生的 BLAKE3 keyed hash 计算，覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。密钥必须全集群一致且跨重启不变，更换密钥会让已存的全部 token 失效。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version`（`LC_VERSION`）当前为 6，接收方拒绝其他版本，不同版本的节点不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
 4. **页面 CSP**：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`。这个头只在响应还没有 CSP 时写入，handler 自己设的值优先；SecurityPlugin 的全站 `security.headers.content_security_policy`（默认 `default-src 'none'`）同样只补缺，不覆盖页面策略。build 期按 CSP3 回落链取生效值，下列任一成立时启动失败：
@@ -863,7 +863,7 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 
 页面一直可见且没有 `online` 时，空闲连接在网络黑洞下半开，要等下一条命令 8 s 未收到确认才回落 POST 并重连。推送不推进 page revision，其 revision 只是投递时的戳：跨节点代理可能把推送排在更新 revision 的命令回程之后写出，浏览器照常应用这类推送而不回退 revision。
 
-`push`、`realtime`、`broadcast` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不获取任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
+`push`、`realtime`、`broadcast` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不获取任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`handle_encoded`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
 
 topic 消息转换为核心可消费的结果：
 

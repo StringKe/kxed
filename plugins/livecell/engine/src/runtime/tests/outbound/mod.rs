@@ -227,10 +227,11 @@ fn invalid_fallback_keeps_a_valid_partial_morph() {
         ],
         ..response()
     };
-    let terminal = runtime
+    let (terminal, encoded) = runtime
         .inner
         .finalize_command_response(response, 1)
         .unwrap();
+    assert_eq!(runtime.encode_response(&terminal).unwrap(), encoded);
     assert_eq!(terminal.error.as_ref().unwrap().code, "finalization_error");
     assert_eq!(terminal.assets, descriptors);
     assert_eq!(terminal.effects.len(), 2);

@@ -190,3 +190,19 @@ fn account_routes_cannot_escape_the_application_origin() {
     )
     .is_ok());
 }
+
+#[test]
+fn the_home_cannot_live_under_the_account_base() {
+    for home in [
+        "/account",
+        "/account/",
+        "/account/{tenant}",
+        "/account/work",
+    ] {
+        let error = FlyAccounts::new("/account/", home, Arc::new(Directory::default()))
+            .err()
+            .unwrap_or_else(|| panic!("{home} is under the account base"));
+        assert!(error.contains("account base"), "{home}: {error}");
+    }
+    assert!(FlyAccounts::new("/account", "/accounts", Arc::new(Directory::default())).is_ok());
+}

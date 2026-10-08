@@ -20,15 +20,15 @@ pub(super) fn respond(
     message: impl Into<String>,
 ) -> AppErr {
     if error.code() == INTERNAL {
-        return internal(error);
+        return internal(error, error);
     }
     AppErr::new(call_failure_status(error, permanent), message)
         .with_code(error.code())
         .with_failure(error)
 }
 
-/// 内部错误的原文可能带存储细节，只写日志；响应体固定为 `internal error`。
-fn internal(error: &dyn std::error::Error) -> AppErr {
+/// 内部错误的原文可能带存储细节，只写日志；响应体固定为 `internal error`，分类取 `failure` 的。
+fn internal(error: &dyn std::error::Error, failure: &dyn CallFailure) -> AppErr {
     let now = Instant::now();
     let mut logged = LOGGED.lock().unwrap_or_else(PoisonError::into_inner);
     match logged.as_mut() {
@@ -41,7 +41,9 @@ fn internal(error: &dyn std::error::Error) -> AppErr {
             tracing::error!(%error, suppressed, "Task request failed with an internal error");
         }
     }
-    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error").with_code(INTERNAL)
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+        .with_code(INTERNAL)
+        .with_failure(failure)
 }
 
 pub(super) fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr {
@@ -59,7 +61,7 @@ pub(super) fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr
             "Task storage is overloaded".to_owned(),
         ),
         TaskStoreError::IdempotencyConflict => (StatusCode::CONFLICT, error.to_string()),
-        _ => return internal(error),
+        _ => return internal(error, outer),
     };
     let response = respond(outer, permanent, message);
     match error {

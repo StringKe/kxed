@@ -4,6 +4,7 @@ use kxed::plugins::livecell::sdui::{
     MountContext, RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
     TextInput, UploadTokenKey, Wizard,
 };
+use kxed::serde_json;
 
 #[derive(Default)]
 pub struct ClusterPage {

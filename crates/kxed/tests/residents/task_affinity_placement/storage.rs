@@ -1,6 +1,6 @@
 use super::*;
 use kxed::plugin::PluginManager;
-use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
 
 pub(crate) async fn new() -> Arc<SqlTaskStore> {

@@ -119,7 +119,7 @@ impl Executor {
 async fn start_executor(
     node: u128,
     seeds: Vec<String>,
-    store: Arc<kxed::task_storage::SqlTaskStore>,
+    store: Arc<kxed::task::storage::SqlTaskStore>,
 ) -> Executor {
     let received = Arc::new(AtomicUsize::new(0));
     let (manager, service) = storage::receiver(store).await;

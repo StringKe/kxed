@@ -59,28 +59,28 @@ impl NormalTask for Charge {
 #[test]
 fn business_errors_retry_unless_settled() {
     use kxed::axum::http::StatusCode;
-    assert!(!DefaultError::is_retryable(&AppErr::new(
+    assert!(!DefaultError::should_retry(&AppErr::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         "invalid"
     )));
-    assert!(DefaultError::is_retryable(&AppErr::internal(
+    assert!(DefaultError::should_retry(&AppErr::internal(
         "connection reset"
     )));
-    assert!(DefaultError::is_retryable(&AppErr::new(
+    assert!(DefaultError::should_retry(&AppErr::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "busy"
     )));
-    assert!(DefaultError::is_retryable(&AppErr::new(
+    assert!(DefaultError::should_retry(&AppErr::new(
         StatusCode::GATEWAY_TIMEOUT,
         "timeout"
     )));
-    assert!(!DefaultError::is_retryable(&AppErr::from(
+    assert!(!DefaultError::should_retry(&AppErr::from(
         ChargeError::Declined
     )));
-    assert!(!Charge::is_retryable(&ChargeError::Declined));
-    assert!(Charge::is_retryable(&ChargeError::GatewayBusy));
-    assert!(Charge::is_retryable(&ChargeError::GatewayTimeout));
-    assert!(Ordinary::is_retryable(&"any error".to_owned()));
+    assert!(!Charge::should_retry(&ChargeError::Declined));
+    assert!(Charge::should_retry(&ChargeError::GatewayBusy));
+    assert!(Charge::should_retry(&ChargeError::GatewayTimeout));
+    assert!(Ordinary::should_retry(&"any error".to_owned()));
 }
 
 #[derive(Debug, kxed::CallFailure)]
@@ -130,7 +130,7 @@ fn wrapped_app_errors_keep_the_retry_decision() {
         let rewrapped = app_err_of(&make(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(rewrapped.retry_class(), class);
         let retried = class != FailureClass::Settled;
-        assert_eq!(DefaultError::is_retryable(&make()), retried);
+        assert_eq!(DefaultError::should_retry(&make()), retried);
         assert!(matches!(
             EventOnOutcome::durable_failure(&wrapped),
             EventOnOutcome::Failed { class: Some(durable), .. } if durable == class

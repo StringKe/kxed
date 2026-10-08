@@ -87,7 +87,11 @@ async fn the_per_page_dedup_ring_stays_within_its_own_byte_budget_below_the_resp
     let kept: usize = state
         .processed
         .iter()
-        .map(|processed| serde_json::to_vec(&processed.outcome).unwrap().len())
+        .map(|processed| {
+            serde_json::to_vec(processed.outcome.as_ref())
+                .unwrap()
+                .len()
+        })
         .sum();
     assert!(kept <= 40 * 1024, "processed ring keeps {kept} bytes");
     drop(state);
@@ -145,6 +149,50 @@ async fn retiring_busy_pages_keeps_an_earlier_navigation_replayable() {
         runtime.drop_page(&busy.page).await.unwrap();
     }
     assert_eq!(runtime.handle(navigate, &viewer).await.unwrap(), navigated);
+}
+
+#[tokio::test]
+async fn encoded_responses_share_the_dedup_entry_and_match_a_fresh_encoding() {
+    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    runtime.page("/wide", || Wide).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/wide", None, viewer.clone()).await.unwrap();
+    let first = runtime
+        .handle_encoded(event(&mounted, 0), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(first.response.error, None);
+    assert_eq!(
+        first.bytes,
+        runtime.encode_response(&first.response).unwrap()
+    );
+    let state = runtime
+        .inner
+        .pages
+        .lock()
+        .unwrap()
+        .get(&mounted.page)
+        .unwrap()
+        .clone();
+    let state = state.lock().await;
+    let kept = state.processed.get("wide-0").unwrap();
+    assert!(Arc::ptr_eq(&kept.outcome, &first.response));
+    drop(state);
+
+    let replay = runtime
+        .handle_encoded(event(&mounted, 0), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(replay.bytes, first.bytes);
+    let plain = runtime.handle(event(&mounted, 0), &viewer).await.unwrap();
+    assert_eq!(plain, *first.response);
+
+    runtime.drop_page(&mounted.page).await.unwrap();
+    let retired = runtime
+        .handle_encoded(event(&mounted, 0), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(retired.bytes, first.bytes);
 }
 
 #[test]

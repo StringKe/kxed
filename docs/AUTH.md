@@ -294,7 +294,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 默认 | 理由 |
 | --- | --- |
-| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀，`FlyAccountPlugin` 据此自动登记账户前缀；`authorization.public_paths` 仍要手写 |
+| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀，`FlyAccountPlugin` 据此逐条登记它挂载的账户路由，账户前缀下应用自己的路由仍要求身份；`authorization.public_paths` 仍要手写，并覆盖全部账户路由 |
 | token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
 | `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |

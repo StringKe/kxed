@@ -5,7 +5,7 @@
 use bytes::Bytes;
 use kxed::audit::{as_actor, current_actor, Actor};
 use kxed::plugin::PluginManager;
-use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
+use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
     resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
     TaskAffinity, TaskCtx, TaskOptions, TaskOutcome, TaskService,

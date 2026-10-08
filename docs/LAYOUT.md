@@ -37,6 +37,8 @@ capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-plugin-seaorm-macros <- kxed-plugin-seaorm
 kxed-core + kxed-plugin-seaorm <- kxed-plugin-search
+kxed-core + kxed-i18n <- kxed-plugin-i18n
+kxed-i18n <- kxed-livecell
 kxed-livecell <- kxed-livecell-sdui
 kxed-livecell-sdui <- kxed-livecell-fly
 kxed-core + kxed-livecell <- kxed-plugin-livecell
@@ -52,7 +54,7 @@ official plugins <- optional kxed facade features
 - `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；plugin 自带的 proc-macro crate（如 `kxed-plugin-seaorm-macros`）只被该 plugin 依赖，展开路径指向该 plugin 或 facade 的 re-export；
-- `kxed-livecell` 是组件 runtime，`kxed-livecell-sdui` 在其上提供类似 Flux UI 的通用组件，`kxed-livecell-fly` 再组合成管理应用；runtime 不认识字段或布局类型，三者都不依赖 `kxed-core`、host adapter、facade 或 Fabric；
+- `kxed-livecell` 是组件 runtime，`kxed-livecell-sdui` 在其上提供类似 Flux UI 的通用组件，`kxed-livecell-fly` 再组合成管理应用；runtime 不认识字段或布局类型，三者都不依赖 `kxed-core`、host adapter、facade 或 Fabric；`kxed-livecell` 的 Fluent 目录与语言协商来自同样不依赖 `kxed-core` 的 `kxed-i18n`，与普通 HTTP 的 `kxed-plugin-i18n` 共用；
 - `kxed-plugin-livecell` 把这些独立层接进 kxed lifecycle，依赖 `kxed-core` 与 `kxed-livecell`，可选依赖 SDUI、Fly、Auth、Session、Authz 与 Security；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，不依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
@@ -385,7 +387,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
 | `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
-`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
+`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`，runtime 只依赖 `kxed-i18n`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core` 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly，`fly` 提供 `FlyAccountPlugin`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，Fly 不依赖 host adapter。
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 

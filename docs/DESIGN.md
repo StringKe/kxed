@@ -613,7 +613,7 @@ terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `ta
 
 root admission 冻结一个绝对 execution deadline。At、After 与 Cron 的等待只受 schedule horizon 约束；occurrence 到期进入 ready admission 后，deadline 覆盖排队、mapping、child、全部 attempt、settlement 和 reduce。到期关闭 graph admission、传播 cancellation并以 `DeadlineExceeded` 争夺 terminal CAS，不给每个阶段重置完整 timeout。
 
-`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一。失败按 handler 是否可能已运行分成 `RetryableFailure` 的六类（`NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`、`Codec`），`RetryPolicy::fixed` 默认只重试确定没运行的 `NotExecuted`；结果未知（`Indeterminate`）默认不重试，可经 `RetryableFailure::Indeterminate` 选入，选入可能已运行的类别且 `max_attempts > 1` 时必须带幂等键。这样默认配置下亲和目标拒绝与停机自动重试，而结果未知的远端执行不会被静默重跑。`NormalTask::is_retryable` 返回 false 的业务错误是永久失败，不再重试。分类与结局对照见 [`SPEC.md`](SPEC.md) 第 7.4 节。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。
+`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一。失败按 handler 是否可能已运行分成 `RetryableFailure` 的六类（`NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`、`Codec`），`RetryPolicy::fixed` 默认只重试确定没运行的 `NotExecuted`；结果未知（`Indeterminate`）默认不重试，可经 `RetryableFailure::Indeterminate` 选入，选入可能已运行的类别且 `max_attempts > 1` 时必须带幂等键。这样默认配置下亲和目标拒绝与停机自动重试，而结果未知的远端执行不会被静默重跑。`NormalTask::should_retry` 返回 false 的业务错误是永久失败，不再重试。分类与结局对照见 [`SPEC.md`](SPEC.md) 第 7.4 节。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。
 
 `TaskCtx` 提供 TaskId、mode、attempt、deadline、cancellation、业务 idempotency key 和审计操作者。fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。非空 key 以 `(declaration identity, key)` 为 scope；retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，内容不同返回 `IdempotencyConflict`。fingerprint 对 cancellation 只记录 linked presence；fresh admission 的首个 token 是 canonical linkage。
 
@@ -822,7 +822,7 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 ### 12.3.3 调用侧的有界重试
 
-`ResidentRef::call` 与 `call_until` 在 `call_attempt` 之外套一层有界重试。内部的 `retry::is_retryable` 只接受 `Unavailable` 与 `Busy`，比公开的 `ResidentCallError::is_retryable()`（另含 `Superseded`、`Closed` 与 `NotRegistered`）窄：`Superseded` 要业务决定是否重读状态，`Closed` 是本进程在停机，`NotRegistered` 是 owner 的 binary 还不认识这个类型、版本或消息名，HRW 下原地重发仍打到同一个旧 owner，重试都没有意义。`Unavailable` 与 `Busy` 确定没有进过任何 handler，其余全部终局，`Timeout` 与 `Interrupted` 的 owner 可能已经执行。重试要求把 `R::Call` 原样交回：`R::Call` 不要求 `Clone`，本地 mailbox 的 `try_send` 两个失败变体都原样归还被拒的值，远端路径同理；交不回来的路径就没有第二次尝试。退避是指数增长加半程抖动，实际等待落在基数的 50% 到 100% 之间，熵源是这个 key 的放置 digest 加进程内逐次调用的序号而不是 `rand`，同一 key 的并发调用方各自错开，重试节奏不可复现。整个循环受同一个 `call_deadline` 约束：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而超时。每次真正发生的重试计 `kxed_resident_call_retried_total`。
+`ResidentRef::call` 与 `call_until` 在 `call_attempt` 之外套一层有界重试。内部的 `retry::is_retryable` 只接受 `Unavailable` 与 `Busy`，比公开的 `CallFailure::is_retryable()` 对 `ResidentCallError` 的判定（另含 `Superseded`、`Closed` 与 `NotRegistered`）窄：`Superseded` 要业务决定是否重读状态，`Closed` 是本进程在停机，`NotRegistered` 是 owner 的 binary 还不认识这个类型、版本或消息名，HRW 下原地重发仍打到同一个旧 owner，重试都没有意义。`Unavailable` 与 `Busy` 确定没有进过任何 handler，其余全部终局，`Timeout` 与 `Interrupted` 的 owner 可能已经执行。重试要求把 `R::Call` 原样交回：`R::Call` 不要求 `Clone`，本地 mailbox 的 `try_send` 两个失败变体都原样归还被拒的值，远端路径同理；交不回来的路径就没有第二次尝试。退避是指数增长加半程抖动，实际等待落在基数的 50% 到 100% 之间，熵源是这个 key 的放置 digest 加进程内逐次调用的序号而不是 `rand`，同一 key 的并发调用方各自错开，重试节奏不可复现。整个循环受同一个 `call_deadline` 约束：下一次退避会越过 deadline 时立刻返回上一次的错误，绝不为了重试而超时。每次真正发生的重试计 `kxed_resident_call_retried_total`。
 
 入站路径的 `route_after_priming` 做对称的事：`RouteError::Bootstrapping`（本机还不知道自己是不是 owner）不是终局，在 `placement_release_timeout` 内等 `wait_primed` 后重判一次。`validate()` 保证该值严格小于 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`。折成 `NotOwner` 会让调用方在启动窗口里空耗退避与尝试次数（视图未变时 `NotOwner` 按 `Unavailable` 退避，不重定向），而这段窗口每次成员变化后都必然出现一次。notify 走同一条判定，等满仍未就绪时计 `kxed_resident_notify_dropped_total{reason="bootstrapping"}`，与「已知没有可用 owner」的 `unavailable` 分开。
 
@@ -1111,6 +1111,7 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Security | `kxed_security_reject_total{reason}`、`kxed_security_rate_limit_process_local_clustered`、`kxed_security_forwarded_header_ignored_total` |
 | Session | `kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}`、`kxed_session_backend_errors_total{op}`（含超过 `session.backend_timeout` 的调用）、`kxed_session_store_degraded` |
 | Cache | `kxed_cache_degraded` |
+| I18n | `kxed_i18n_missing_total{locale}` |
 | TLS | `kxed_tls_certificate_not_after_seconds`、`kxed_tls_reload_total{result}`、`kxed_tls_handshake_failures_total{listener}` |
 | Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`（`path` 为 `request` 或 `background`）、`kxed_auth_store_pool_exhausted_total`（业务池取不到连接、探测连接复查成功）、`kxed_auth_renew_failures_total` |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |

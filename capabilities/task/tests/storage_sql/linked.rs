@@ -1,7 +1,8 @@
 use super::service_support::{options, settings, settled, until, Host, Probe, STORAGE_SETTLE};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::{
-    CancellationToken, IdempotencyKey, InstanceTrigger, TaskOutcome, TaskStatus, TaskSubmitError,
+    CancellationToken, IdempotencyKey, InstanceTrigger, QueueSettings, TaskOutcome, TaskStatus,
+    TaskSubmitError, DEFAULT_TASK_QUEUE,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -112,7 +113,26 @@ async fn duplicate_admission_cannot_replace_the_first_cancellation_token() {
     assert_eq!(task.id(), duplicate.id());
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     other.cancel();
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    // 见证：`other` 之后触发的独立 token 已经落成 Cancelled，`other` 若被关联，它的取消此时也已生效。
+    let witness_token = CancellationToken::new();
+    let witness = host
+        .service
+        .submit_after(
+            probe(false),
+            Duration::from_secs(60),
+            options().with_cancellation(witness_token.clone()),
+        )
+        .await
+        .unwrap();
+    witness_token.cancel();
+    assert_eq!(
+        tokio::time::timeout(STORAGE_SETTLE, settled(&witness))
+            .await
+            .unwrap()
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Cancelled
+    );
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     first.cancel();
     assert_eq!(
@@ -191,7 +211,10 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
 #[tokio::test]
 async fn stopping_the_submitter_does_not_cancel_its_durable_task() {
     let fixture = DatabaseFixture::new().await;
-    let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    // 提交方不领取 default 队列，任务在它停机时一定还在存储里等待，执行者只能是实例 2。
+    let mut submitter = settings();
+    submitter.queues = vec![QueueSettings::new(DEFAULT_TASK_QUEUE, 1).with_consume(false)];
+    let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, submitter).await;
     let token = CancellationToken::new();
     let task = host
         .service
@@ -203,6 +226,7 @@ async fn stopping_the_submitter_does_not_cancel_its_durable_task() {
         .await
         .unwrap();
     host.service.shutdown().await.unwrap();
+    assert!(host.state.attempts.lock().unwrap().is_empty());
     token.cancel();
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     assert_eq!(

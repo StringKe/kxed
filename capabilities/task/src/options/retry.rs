@@ -146,7 +146,7 @@ impl Default for RetryPolicy {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum RetryableFailure {
-    /// handler 返回了 `Err(E)`；`NormalTask::is_retryable` 返回 false 的错误不重试。
+    /// handler 返回了 `Err(E)`；`NormalTask::should_retry` 返回 false 的错误不重试。
     Business,
     /// 本机 attempt 期限到期，handler 可能已经产生副作用。
     AttemptTimeout,

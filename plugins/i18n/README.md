@@ -4,27 +4,32 @@
 
 - `I18nPlugin` 在启动时读取 `i18n.dir` 下的 `<locale>/*.ftl`（[Fluent](https://projectfluent.org/) 语法），提供 `I18n`。
 - handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，`t` 与 `t_with` 取文案。
-- 账户里存了语言偏好时，`RequestLocale::prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。
+- 账户里存了语言偏好时，`RequestLocale::prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。提取器本身不读账户偏好。
+- 用户在界面上切换语言时，`RequestLocale::switch_cookie(tag, secure)` 对可协商集合里的语言返回 `LocaleCookie`，放进响应元组即写入 `kxed_locale` cookie；集合外的语言返回 `None`，由应用回 422 或忽略。
 - 后台任务没有请求，用 `AppCtxI18n::i18n()` 取 `I18n`，按默认语言或自己给的 `LocaleInputs` 取文案。
 
-目录、协商与回退规则由 [`kxed-i18n`](catalog/README.md) 实现，与 Livecell 的 `kxed_locale` cookie 同名，同一浏览器的语言选择在两边一致。
+`Locale`、目录、协商与回退规则由 [`kxed-i18n`](catalog/README.md) 实现，Livecell 用的是同一个 crate，`kxed_locale` cookie 也同名，同一浏览器的语言选择与回退结果在两边一致。
 
 ## 配置
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
 | `i18n.dir` | `locales` | 目录树根，相对路径按进程工作目录解析 |
-| `i18n.default_locale` | `en` | 协商失败时的语言，也是缺 key 时的回退语言 |
-| `i18n.supported` | `[]` | 可协商的语言；为空时取 `dir` 下全部子目录，非空时必须包含默认语言 |
+| `i18n.default_locale` | `en` | 协商失败时的语言，也是缺 key 时的第一个回退语言 |
+| `i18n.supported` | `[]` | 可协商的语言；为空时取 `dir` 下全部子目录，`default_locale` 的目录必须在其中；非空时必须包含默认语言，其中每种语言都要有目录 |
 
-三个键都要在集群内一致。下列情况启动失败，`KXED_CONFIG_CHECK=1` 预检同样失败：目录不存在，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。
+三个键都要在集群内一致。下列情况启动失败，`KXED_CONFIG_CHECK=1` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。
+
+`supported` 留空时只建 `locales/zh-CN/` 而不建 `locales/en/` 会启动失败，因为默认语言 `en` 没有目录。只做中文时把 `i18n.default_locale` 改成 `zh-CN`；同时提供英文时两个目录都建。
+
+Livecell 的 `livecell.i18n.supported` 缺省是 `["en"]` 而不是空：Livecell 的应用目录由代码经 `LivecellPlugin::catalog` 交入，可以没有目录只用组件库内置文案，所以要点名一种语言；这里的目录必须从 `i18n.dir` 读到，空表示「目录里有什么就协商什么」。
 
 ## 写法
 
 ```rust
 use axum::http::StatusCode;
 use kxed_core::AppErr;
-use kxed_plugin_i18n::{MessageArg, RequestLocale};
+use kxed_plugin_i18n::{LocaleCookie, MessageArg, RequestLocale};
 
 async fn greeting(locale: RequestLocale) -> String {
     locale.t("greeting")
@@ -35,6 +40,18 @@ async fn room(locale: RequestLocale) -> Result<String, AppErr> {
     Err(AppErr::new(StatusCode::NOT_FOUND, locale.t_with("room-not-found", &[("room", room)]))
         .with_code("room_not_found"))
 }
+
+async fn switch(locale: RequestLocale, tag: String) -> Result<(LocaleCookie, StatusCode), StatusCode> {
+    let cookie = locale.switch_cookie(tag.trim(), true).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    Ok((cookie, StatusCode::NO_CONTENT))
+}
+```
+
+`locales/en/main.ftl`：
+
+```text
+greeting = Hello
+room-not-found = Room { $room } does not exist
 ```
 
 `locales/zh-CN/main.ftl`：
@@ -44,10 +61,10 @@ greeting = 你好
 room-not-found = 房间 { $room } 不存在
 ```
 
-查找顺序是协商出的语言、默认语言、key 本身。最后一步按 locale 计入 `Catalog::missing_total`，每个 locale 第一次缺 key 时写一条 warn。
+查找顺序是协商出的语言、默认语言、`en`、key 本身，规则见 [kxed-i18n 的回退规则](catalog/README.md#回退规则)。最后一步按请求的语言计入 `Catalog::missing_total`，每种语言第一次缺 key 时写一条 warn；`render_metrics(Some(&i18n))` 把它渲染成 `/metrics` 的 `kxed_i18n_missing_total` counter，标签是 `locale`。
 
 响应内容随 `Accept-Language` 与 cookie 变化，经过共享缓存时由应用在响应上加 `Vary: Accept-Language, Cookie`。
 
 没有注册 `I18nPlugin` 时，`RequestLocale` 返回 500，code 是 `state_missing`。
 
-完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting`。
+完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting` 与 `POST /locale`。

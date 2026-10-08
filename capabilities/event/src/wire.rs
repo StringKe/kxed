@@ -106,6 +106,70 @@ pub fn decode_event_frame(frame: &Bytes) -> Result<EventFrame<'_>, EventWireErro
 mod tests {
     use super::*;
 
+    /// 信封布局一变，混版本进程就互相解不开 Event 帧；字节变化必须抬升 `HELLO_VERSION`，
+    /// 让 Hello 握手拒绝混版本对端。每个版本追加一项，最后一项必须是当前版本。
+    const PINNED: &[(u8, &[(&str, &str)])] = &[(
+        10,
+        &[
+            (
+                "EventFrame with payload",
+                concat!("f4ec95bb0e", "026576", "ac02", "6869"),
+            ),
+            (
+                "EventFrame without payload",
+                concat!("f4ec95bb0e", "026576", "01"),
+            ),
+        ],
+    )];
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    fn unhex(text: &str) -> Bytes {
+        let digits = text.as_bytes().chunks(2);
+        Bytes::from(
+            digits
+                .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn event_frame_bytes_are_pinned_to_hello_version() {
+        let samples = [
+            ("EventFrame with payload", 300, Bytes::from_static(b"hi")),
+            ("EventFrame without payload", 1, Bytes::new()),
+        ];
+        let (latest, pinned) = *PINNED.last().expect("at least one pinned version");
+        assert!(
+            PINNED.windows(2).all(|pair| pair[0].0 < pair[1].0),
+            "PINNED versions must ascend"
+        );
+        assert_eq!(latest, kxed_fabric::HELLO_VERSION, "the newest PINNED entry must be the current HELLO_VERSION; append one when it is bumped");
+        let names: Vec<&str> = pinned.iter().map(|(name, _)| *name).collect();
+        assert_eq!(
+            names,
+            samples.iter().map(|(name, ..)| *name).collect::<Vec<_>>(),
+            "every sample needs a pinned encoding"
+        );
+        for ((name, version, payload), (_, bytes)) in samples.iter().zip(pinned) {
+            let encoded = encode_event_frame("ev", *version, payload).unwrap();
+            assert_eq!(hex(&encoded), *bytes, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_fabric::HELLO_VERSION, append a PINNED entry and add a docs/UPGRADING.md section");
+            let frame = unhex(bytes);
+            let decoded = decode_event_frame(&frame).unwrap();
+            assert_eq!(
+                decoded,
+                EventFrame {
+                    identity: "ev",
+                    version: *version,
+                    payload: payload.clone()
+                },
+                "{name}"
+            );
+        }
+    }
+
     #[test]
     fn arithmetic_frame_length_matches_the_encoded_frame_at_varint_boundaries() {
         for identity_len in [1, 127, 128, 16_383, 16_384, 40_000] {

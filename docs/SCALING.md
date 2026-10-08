@@ -45,13 +45,15 @@
 | `emit` 的 `Reject::Busy` | `busy`，503 | `NotExecuted` | 本机 subscriber 全部拒收（队列满）且对端也回 `Busy`；N=1 同样的本机状态返回 `Ok`，只计 `kxed_event_drop_total` | 退避重发，本机 handler 不会重复执行；必须送达的事件改用 `emit_durable` |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
-| dispatch `Interrupted`、`ReplyUndeliverable` | `dispatch_interrupted`、`dispatch_reply_undeliverable`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开，或应答超出帧上限 | 只在函数幂等时重发 |
-| Resident `Interrupted`、`ReplyUndeliverable` | `resident_interrupted`、`resident_reply_undeliverable`，502 | `Indeterminate` | 跨进程调用期间 session 断开或应答超限；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
+| dispatch `Interrupted` | `dispatch_interrupted`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开 | 只在函数幂等时重发 |
+| Resident `Interrupted` | `resident_interrupted`，502 | `Indeterminate` | 跨进程调用期间 session 断开；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
 | Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
 | Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
 | 显式内存 Cron 的放置 `Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence | 放置恢复后自动继续 |
 | `CronControlError::Unavailable` | `task_owner_unavailable`，503（带 `Retry-After`） | `NotExecuted` | 取消时有成员没回话：本进程已停止触发、集群未确认 | 取消幂等，原样重试；后台每 30 秒也会重跑 |
+
+dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`、`resident_reply_undeliverable`，502，`Indeterminate`）不在上表：本机调用与远端执行检查同一个应答字节上限，应答超限时 N=1 同样得到它，函数已经执行，只在幂等时重发，见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) 与 [第 9 节](SPEC.md#9-resident有状态长期实体)。
 
 每种结局的完整条件见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义)，HTTP 映射与重发工具见 [上手教程的跨能力调用一览](GUIDE.md#跨能力调用一览)。
 

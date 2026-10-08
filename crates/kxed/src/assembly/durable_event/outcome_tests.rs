@@ -44,7 +44,7 @@ async fn a_settled_error_is_final_and_the_others_retry() {
         .await
         .expect_err("422 is a settled business error");
     assert_eq!(settled, DurableDeliveryError::Settled("probe".to_owned()));
-    assert!(!DurableEventDelivery::is_retryable(&settled));
+    assert!(!DurableEventDelivery::should_retry(&settled));
 
     // 没有记录分类的 500 多是瞬时故障，durable 投递按 `Indeterminate` 重试。
     for status in [500, 503, 504] {
@@ -52,6 +52,6 @@ async fn a_settled_error_is_final_and_the_others_retry() {
             .await
             .expect_err("unclassified 5xx is retried");
         assert_eq!(error, DurableDeliveryError::Failed("probe".to_owned()));
-        assert!(DurableEventDelivery::is_retryable(&error));
+        assert!(DurableEventDelivery::should_retry(&error));
     }
 }

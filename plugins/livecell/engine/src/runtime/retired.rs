@@ -1,5 +1,6 @@
 use super::{LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
 use crate::{ClientMessage, ServerMessage, Viewer};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// 已退役 page 的命令结果。普通事件只在 page 退役时迁入最新一条，
@@ -17,7 +18,7 @@ impl LivecellRuntime {
         &self,
         message: &ClientMessage,
         viewer: &Viewer,
-    ) -> Option<Result<ServerMessage, RuntimeError>> {
+    ) -> Option<Result<Arc<ServerMessage>, RuntimeError>> {
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
         retired.expire_while(|event| event.completed_at.elapsed() >= self.inner.config.resume_ttl);
         let event = retired.get(&(message.page.clone(), message.event_id.clone()))?;
@@ -42,17 +43,19 @@ impl LivecellRuntime {
         message: ClientMessage,
         viewer: Viewer,
         response: ServerMessage,
-    ) {
+    ) -> Arc<ServerMessage> {
         let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
         let key = (message.page.clone(), message.event_id.clone());
+        let response = Arc::new(response);
         let event = RetiredEvent {
             connection: message.connection.clone(),
             csrf: message.csrf.clone(),
             viewer,
-            processed: ProcessedOutcome::from_message(message, response),
+            processed: ProcessedOutcome::from_message(message, response.clone()),
             completed_at: Instant::now(),
         };
         self.push_retired(key, event, bytes);
+        response
     }
 
     /// page 摘除时只迁入去重环里最新完成的一条：浏览器同一时刻只有一条命令在途，

@@ -2,6 +2,7 @@ use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
 use kxed::plugins::livecell::sdui::LivecellRuntime;
 use kxed::plugins::livecell::{Effect, Html, LivecellPlugin};
+use kxed::tracing;
 use std::time::Duration;
 
 const PERIOD: Duration = Duration::from_secs(2);

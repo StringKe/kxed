@@ -5,6 +5,7 @@ use kxed::plugins::livecell::sdui::{
     Checkbox, Dehydrator, Grid, Html, NumberInput, Rule, Schema, Select, SelectOption, TextInput,
     TextTransform, Validator,
 };
+use kxed::serde_json;
 
 /// 邮箱：必填加格式。tooltip 与跨列都由字段通用层写出，控件本身不认识这两件事。
 fn email() -> TextInput {

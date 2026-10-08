@@ -52,7 +52,7 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 15] = [
+    let base: [Fixture; 17] = [
         ("kxed-core", "crates/core", &[("serde", None, false)]),
         ("kxed-macros", "crates/macros", &[]),
         (
@@ -81,9 +81,22 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
             &[("kxed-fabric", None, false)],
         ),
         (
+            "kxed-i18n",
+            "plugins/i18n/catalog",
+            &[("serde", None, false)],
+        ),
+        (
+            "kxed-plugin-i18n",
+            "plugins/i18n",
+            &[("kxed-core", None, false), ("kxed-i18n", None, false)],
+        ),
+        (
             "kxed-livecell",
             "plugins/livecell/engine",
-            &[("kxed-core", Some("dev"), false)],
+            &[
+                ("kxed-core", Some("dev"), false),
+                ("kxed-i18n", None, false),
+            ],
         ),
         (
             "kxed-livecell-sdui",
@@ -176,7 +189,9 @@ fn plugins_that_reach_the_facade_fabric_or_another_plugins_macros_are_reported()
 
 #[test]
 fn reversed_layer_edges_and_a_mandatory_facade_plugin_are_reported() {
-    let cases: [(Fixture, &str); 5] = [
+    let cases: [(Fixture, &str); 7] = [
+        (("kxed-i18n", "plugins/i18n/catalog", &[("kxed-core", None, false)]), "kxed-i18n -> kxed-core: kxed-i18n may depend only on []"),
+        (("kxed-livecell", "plugins/livecell/engine", &[("kxed-i18n", None, false), ("kxed-core", None, false)]), "kxed-livecell -> kxed-core: kxed-livecell may depend only on [kxed-i18n]"),
         (("kxed-core", "crates/core", &[("kxed-fabric", None, false)]), "kxed-core -> kxed-fabric: kxed-core may depend only on []"),
         (("kxed-fabric", "crates/fabric", &[("kxed-core", None, false), ("kxed-task", None, false)]), "kxed-fabric -> kxed-task: kxed-fabric may depend only on [kxed-core]"),
         (("kxed-task", "capabilities/task", &[("kxed-fabric", None, true)]), "kxed-task -> kxed-fabric: kxed-task may depend only on [kxed-core, kxed-macros]"),

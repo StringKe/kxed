@@ -7,8 +7,6 @@ publish = false
 
 [dependencies]
 kxed = { workspace = true, features = ["livecell-fly", "security"] }
-serde_json = { workspace = true, default-features = true }
-tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["livecell-fly", "security", "testing"] }

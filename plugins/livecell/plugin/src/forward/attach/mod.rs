@@ -186,22 +186,18 @@ impl LivecellAttachments {
         let echo = Echoed::of(&message);
         let detached =
             crate::handle_detached(&self.runtime, &self.commands, message, &state.viewer);
-        let response = match detached.await {
-            Ok(response) => response,
+        let encoded = match detached.await {
+            Ok(encoded) => encoded,
             Err(error) => return self.reject(&echo, error),
         };
         let mut page = state.current_page.lock().expect("Livecell current page");
-        if response.page != *page {
+        if encoded.response.page != *page {
             self.runtime
-                .transfer_connection(&state.session, &page, &response.page)?;
-            *page = response.page.clone();
+                .transfer_connection(&state.session, &page, &encoded.response.page)?;
+            *page = encoded.response.page.clone();
         }
         drop(page);
-        let body = self
-            .runtime
-            .encode_response(&response)
-            .map_err(InboundFailure::Runtime)?;
-        self.reply(body)
+        self.reply(encoded.bytes)
     }
 
     /// 代理帧的回复与 render 同路：超过 LC_INLINE_BYTES 的整帧必须走 stream，

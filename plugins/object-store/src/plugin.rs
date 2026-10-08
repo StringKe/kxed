@@ -1,6 +1,7 @@
 use crate::{ObjectStores, S3Settings};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    ProcessLocalProbe,
 };
 
 /// 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。
@@ -34,8 +35,14 @@ impl Plugin for ObjectStorePlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        self.check_config(&ctx.process_local_probe()?)
+    }
+
+    /// 预检对没有任何取值的 section 不做校验，整段漏配 `object_store.s3` 要在这里读一次才与 build 同结论。
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         if self.stores.is_none() {
-            ctx.config::<S3Settings>()?;
+            probe.config::<S3Settings>()?;
         }
         Ok(())
     }

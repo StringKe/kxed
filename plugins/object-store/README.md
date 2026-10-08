@@ -87,11 +87,11 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 
 | key | default | contract |
 | --- | --- | --- |
-| `object_store.s3.bucket` | 无 | 必填，缺失或为空时 build 失败；集群内必须一致 |
+| `object_store.s3.bucket` | 无 | 必填，缺失或为空时 `KXED_CONFIG_CHECK` 预检（注册了 `ObjectStorePlugin::new()` 实例时）与 build 都失败；集群内必须一致 |
 | `object_store.s3.region` | `us-east-1` | 非空；集群内必须一致 |
 | `object_store.s3.endpoint` | 空 | 空串走 AWS 官方端点；兼容存储写完整 URL；集群内必须一致 |
 | `object_store.s3.access_key_id`、`object_store.s3.secret_access_key` | 空 | `SecretString`，Debug 与报错脱敏 |
-| `object_store.s3.allow_http` | `false` | 允许 `http://` 端点，只用于本地测试存储 |
+| `object_store.s3.allow_http` | `false` | 允许 `http://` 端点，只用于本地测试存储；`endpoint` 以 `http://` 开头时必须设为 `true`，否则 section 校验报 `endpoint uses http:// but allow_http is false`，预检与 build 同样失败 |
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
 

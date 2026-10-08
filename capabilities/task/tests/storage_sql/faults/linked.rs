@@ -99,20 +99,38 @@ async fn a_confirmed_linked_watch_does_not_poll_its_record() {
         )
         .await
         .unwrap();
-    let inspections = || {
+    let inspections = |id: kxed_task::TaskId| {
         store
             .inspections
             .lock()
             .unwrap()
-            .get(&handle.id())
+            .get(&id)
             .copied()
             .unwrap_or(0)
     };
-    until(|| inspections() >= 1).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let before = inspections();
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    assert_eq!(inspections(), before);
+    until(|| inspections(handle.id()) >= 1).await;
+    // 见证：写入从未落库的关联监听确认不了记录，按 poll interval 短轮询；它又轮询了几轮，已确认的监听仍不能多查一次。
+    store.drop_admission.store(true, Ordering::Release);
+    let error = host
+        .service
+        .submit_after(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            Duration::from_secs(60),
+            options().with_cancellation(CancellationToken::new()),
+        )
+        .await
+        .unwrap_err();
+    let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(witness)) = error else {
+        panic!("{error}");
+    };
+    until(|| inspections(witness) >= 2).await;
+    let before = inspections(handle.id());
+    let polled = inspections(witness);
+    until(|| inspections(witness) >= polled + 4).await;
+    assert_eq!(inspections(handle.id()), before);
     token.cancel();
     assert_eq!(
         tokio::time::timeout(EVENT_LIMIT, settled(&handle))

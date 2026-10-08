@@ -112,7 +112,7 @@ fn admit_event_stream(
     let Some(gate) = gate else {
         return response;
     };
-    match gate.admit(response) {
+    match gate.admit(guard.runtime(), response) {
         Ok(response) => response,
         Err(refused) => {
             let (refused, rejection) = *refused;
@@ -168,7 +168,7 @@ impl<F> Drop for AdmittedResponse<F> {
             ..
         } = self
         {
-            guard.abandoned();
+            guard.runtime().record_http_abandoned();
             guard.drop_in_handler_scope(future.take(), "request");
         }
     }

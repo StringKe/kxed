@@ -87,9 +87,13 @@ impl From<SearchError> for AppErr {
     fn from(error: SearchError) -> Self {
         match &error {
             SearchError::InvalidRequest(message) => {
-                AppErr::new(StatusCode::BAD_REQUEST, message.clone()).with_code(error.code())
+                AppErr::new(StatusCode::BAD_REQUEST, message.clone())
+                    .with_code(error.code())
+                    .with_failure(&error)
             }
-            SearchError::Engine(_) => AppErr::internal(&error).with_code(error.code()),
+            SearchError::Engine(_) => AppErr::internal(&error)
+                .with_code(error.code())
+                .with_failure(&error),
             SearchError::Unsupported(_) => app_err_of(&error, StatusCode::NOT_IMPLEMENTED),
             SearchError::Unavailable => app_err_of(&error, StatusCode::SERVICE_UNAVAILABLE),
         }
@@ -99,7 +103,7 @@ impl From<SearchError> for AppErr {
 #[cfg(test)]
 mod tests {
     use super::SearchError;
-    use kxed_core::{AppErr, CallFailure, StatusCode};
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
     use kxed_plugin_seaorm::sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
     use std::sync::Arc;
 
@@ -182,6 +186,7 @@ mod tests {
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(invalid.code(), Some("search_invalid_request"));
         assert_eq!(invalid.to_string(), "limit must be between 1 and 1000");
+        assert_eq!(invalid.retry_class(), FailureClass::Settled);
 
         let engine = SearchError::Engine("index users_v3 at 10.0.0.7 failed".to_owned());
         assert!(!engine.is_retryable() && !engine.may_have_executed());
@@ -189,6 +194,9 @@ mod tests {
         assert_eq!(engine.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(engine.code(), Some("search_failed"));
         assert_eq!(engine.to_string(), "internal error");
+        assert_eq!(engine.retry_class(), FailureClass::Settled);
+        let handler = || -> Result<(), AppErr> { Err(SearchError::Engine("x".to_owned()))? };
+        assert_eq!(handler().unwrap_err().retry_class(), FailureClass::Settled);
 
         let unsupported = AppErr::from(SearchError::unsupported("alias swap"));
         assert_eq!(unsupported.status(), StatusCode::NOT_IMPLEMENTED);

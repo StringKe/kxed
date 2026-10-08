@@ -241,10 +241,19 @@ async fn an_invalid_prefix_fails_the_build() {
     assert!(error.to_string().contains("prefix"), "{error}");
 }
 
+/// 部署漏配整段 `livecell.uploads` 时 section 没有任何取值，`KXED_CONFIG_CHECK` 预检与 build 要给出同一个结论。
 #[tokio::test]
-async fn a_missing_token_key_fails_the_build() {
+async fn a_missing_token_key_fails_the_config_check_and_the_build_alike() {
     use crate::LivecellPlugin;
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
     use kxed_core::testing::PluginHarness;
+    let probe = ProcessLocalProbe::new(ConfigLoader::testing().load().unwrap(), Vec::new());
+    let checked = LivecellPlugin::new()
+        .object_store_uploads()
+        .check_config(&probe)
+        .expect_err("the config check rejects uploads without a signing key")
+        .to_string();
+    assert!(checked.contains("token_key_base64"), "{checked}");
     let error = PluginHarness::new()
         .plugin(in_memory_stores())
         .plugin(LivecellPlugin::new().object_store_uploads())

@@ -1,4 +1,4 @@
-use kxed::task_storage::{RedisTaskStore, RedisTaskStoreConfig, TaskStore};
+use kxed::task::storage::{RedisTaskStore, RedisTaskStoreConfig, TaskStore};
 
 fn accepts_complete_contract<T: TaskStore>() {}
 

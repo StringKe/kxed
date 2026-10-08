@@ -12,7 +12,7 @@ mod tests;
 
 use access::Operator;
 use kxed::prelude::*;
-use kxed::{Bytes, BytesMut};
+use kxed::{tracing, Bytes, BytesMut};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);

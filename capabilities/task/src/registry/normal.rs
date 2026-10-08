@@ -32,7 +32,7 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
     /// 解不开的错误交给 `RetryPolicy` 决定，不凭猜测把它标成永久失败。
     fn business_retryable(&self, error: &[u8]) -> bool {
         match decode_bounded::<T::Error>(error) {
-            Ok(error) => T::is_retryable(&error),
+            Ok(error) => T::should_retry(&error),
             Err(_) => true,
         }
     }

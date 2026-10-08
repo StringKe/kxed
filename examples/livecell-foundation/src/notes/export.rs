@@ -5,7 +5,7 @@ use super::Notes;
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::resource_error_of;
 use kxed::prelude::*;
-use kxed::TaskHandle;
+use kxed::{tracing, TaskHandle};
 
 #[task(output = u64, max_input = 64, max_result = 64)]
 pub(crate) struct ExportNotes;

@@ -119,6 +119,7 @@ mod task_health_boundary;
 mod task_plugin;
 mod task_shutdown;
 mod task_storage_distribution;
+mod task_wire_golden;
 mod tcp_framer_panic;
 mod tcp_lingering_close;
 #[cfg(feature = "testing")]

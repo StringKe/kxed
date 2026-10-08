@@ -51,9 +51,10 @@ pub mod cache {
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n")))]
 pub mod i18n {
     pub use kxed_plugin_i18n::{
-        load_dir, negotiate, AppCtxI18n, Catalog, CatalogBuilder, I18n, I18nCapability, I18nConfig,
-        I18nError, I18nPlugin, Locale, LocaleInputs, MessageArg, RequestLocale, LOCALE_COOKIE,
-        MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+        check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, render_metrics,
+        AppCtxI18n, Catalog, CatalogBuilder, I18n, I18nCapability, I18nConfig, I18nError,
+        I18nPlugin, Locale, LocaleCookie, LocaleInputs, MessageArg, RequestLocale, LOCALE_COOKIE,
+        LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
     };
 }
 

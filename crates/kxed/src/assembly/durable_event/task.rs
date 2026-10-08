@@ -56,7 +56,7 @@ impl NormalTask for DurableEventDelivery {
         deliver(self, ctx.app().clone()).await
     }
 
-    fn is_retryable(error: &DurableDeliveryError) -> bool {
+    fn should_retry(error: &DurableDeliveryError) -> bool {
         matches!(error, DurableDeliveryError::Failed(_))
     }
 }

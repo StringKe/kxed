@@ -27,6 +27,7 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
             router
                 .route("/", get(index))
                 .route("/greeting", get(greeting::greeting))
+                .route("/locale", post(greeting::switch_locale))
                 .route("/rooms/{room}", get(greeting::room))
                 .route("/rooms/{room}/events", get(feed::events))
                 .route("/rooms/{room}/announce", post(feed::announce))

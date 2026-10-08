@@ -109,6 +109,8 @@ struct RenderArgs<'a> {
     shape: u64,
 }
 
+const IMPL_USAGE: &str = "#[resident] must be applied to `impl Resident for Type { .. }`";
+
 fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
     if !input.generics.params.is_empty() || input.generics.where_clause.is_some() {
         return Err(syn::Error::new_spanned(
@@ -117,19 +119,11 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
         ));
     }
     let Some((path, _)) = &input.trait_ else {
-        return Err(syn::Error::new_spanned(
-            input,
-            "#[resident] must be applied to `impl Resident for Type { .. }`",
-        ));
+        return Err(syn::Error::new_spanned(input, IMPL_USAGE));
     };
     match path.segments.last() {
         Some(segment) if segment.ident == "Resident" => {}
-        _ => {
-            return Err(syn::Error::new_spanned(
-                path,
-                "#[resident] must be applied to an `impl Resident for Type` block",
-            ))
-        }
+        _ => return Err(syn::Error::new_spanned(path, IMPL_USAGE)),
     }
     for item in &input.items {
         let generated = match item {
@@ -142,7 +136,7 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
         if let Some(ident) = generated {
             return Err(syn::Error::new_spanned(
                 ident,
-                "#[resident] generates Call, Reply and handle; implement Handles<Message> with #[kxed::handles] for each message instead",
+                "#[resident] generates Call, Reply and handle; annotate each `impl Handles<Message> for Type` with #[kxed::handles] instead",
             ));
         }
     }

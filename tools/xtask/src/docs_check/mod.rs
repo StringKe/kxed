@@ -9,6 +9,7 @@ mod commits;
 #[cfg(test)]
 mod commits_tests;
 mod curl;
+mod diagnostics;
 mod features;
 mod layout;
 mod licenses;
@@ -63,7 +64,7 @@ pub fn run() -> Result<()> {
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
         println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table, patch marker or removed renamed copy; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations"
+            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table, patch marker or removed renamed copy; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations; quoted error texts are produced by a tests/ui snapshot or a Rust source line"
         );
         return Ok(());
     }
@@ -105,9 +106,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             upgrading::committed(root)?,
         ));
     }
-    if tracked.is_file(releasing::RELEASING) {
-        failures.extend(releasing::run(root, tracked)?);
-    }
+    failures.extend(releasing::run(root, tracked)?);
     if tracked.is_file(tools::CONTRIBUTING) {
         let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();
         failures.extend(tools::check(&read(root, tools::CONTRIBUTING)?, &names));
@@ -137,11 +136,13 @@ fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result
     };
     let mut anchors = links::Anchors::default();
     let mut hashes = Vec::new();
+    let errors = diagnostics::haystack(root, tracked)?;
     for document in tracked.markdown() {
         let source = read(root, document)?;
         if !commits::skipped(document) {
             let found = commits::candidates(&source).into_iter();
             hashes.extend(found.map(|(line, hash)| (document.to_owned(), line, hash)));
+            failures.extend(diagnostics::check(document, &source, &errors));
         }
         failures.extend(links::check(
             root,

@@ -9,7 +9,7 @@ use kxed::plugins::livecell::sdui::{
     RecordSource, RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery,
     TableState, TernaryFilter, TextColumn,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

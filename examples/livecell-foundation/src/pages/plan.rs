@@ -7,7 +7,7 @@ use kxed::plugins::livecell::sdui::{
     LiveComponent, LiveError, MemoryRecords, MountContext, RecordError, RecordPage, RecordSource,
     RenderContext, SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
 };
-use serde_json::{json, Value};
+use kxed::serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
 const TASKS: [(&str, &str, &str, &str); 7] = [

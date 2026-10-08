@@ -157,7 +157,7 @@ impl crate::NormalTask for RetryProbe {
         Err("boom".to_owned())
     }
 
-    fn is_retryable(error: &String) -> bool {
+    fn should_retry(error: &String) -> bool {
         error != "fatal"
     }
 }

@@ -1,7 +1,7 @@
 use super::failure::{
     field_limit_error, invalidate_field, runtime_command_error, WrittenFieldFailure,
 };
-use super::remember_processed;
+use super::{remember_processed, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::{render_page, LivecellRuntime, PageState, RuntimeError};
 use crate::{
@@ -16,7 +16,7 @@ impl LivecellRuntime {
         state: &mut PageState,
         viewer: &Viewer,
         deadline: tokio::time::Instant,
-    ) -> Result<ServerMessage, RuntimeError> {
+    ) -> Result<Handled, RuntimeError> {
         if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
@@ -206,8 +206,9 @@ impl LivecellRuntime {
                                         deadline,
                                     )
                                     .await?;
-                                self.remember_retired(message, page_viewer, response.clone());
-                                return Ok(response);
+                                return Ok(self
+                                    .remember_retired(message, page_viewer, response)
+                                    .into());
                             }
                             Err(finalization_error) => {
                                 let _ = self.drop_page(&mounted.page).await;
@@ -308,15 +309,15 @@ impl LivecellRuntime {
             },
             operation_count,
         )?;
-        if !response.assets.is_empty() && response.assets == asset_descriptors {
+        if !response.0.assets.is_empty() && response.0.assets == asset_descriptors {
             self.inner
                 .assets
                 .lock()
                 .expect("Livecell asset registry")
                 .extend(&assets);
         }
-        remember_processed(state, message, response.clone(), &self.inner.config);
-        Ok(response)
+        let config = &self.inner.config;
+        Ok(remember_processed(state, message, response, config))
     }
 }
 

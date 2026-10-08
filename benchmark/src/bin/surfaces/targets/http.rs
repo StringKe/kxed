@@ -1,65 +1,114 @@
 use super::support::{runtime_config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::axum::{routing::get, Router};
+use kxed::axum::body::Bytes;
+use kxed::axum::http::StatusCode;
+use kxed::axum::routing::{get, post, MethodRouter};
+use kxed::axum::Router;
 use kxed::App;
 use kxed_bench::http::{KeepAlive, CAPACITY_REQUEST};
 use std::net::SocketAddr;
+use std::sync::Arc;
+
+/// S25 的请求体长度：常见 JSON 写接口的量级，跨过 1KiB 计量粒度，每个请求都要取全局请求体 permit。
+const BODY_BYTES: usize = 4096;
 
 /// kxed 模式经完整 HTTP pipeline 返回 2 字节；axum 模式是同一 Router 的裸 `axum::serve`，差值是框架中间件与生命周期的开销。
 pub(super) async fn setup(mode: String) -> Result<Target, String> {
-    let (addr, stop): (SocketAddr, StopFuture) = match mode.as_str() {
+    let (addr, stop) = serve("S3", &mode, "/capacity", get(|| async { "ok" })).await?;
+    Ok(fixed_request(addr, stop, Arc::from(CAPACITY_REQUEST)))
+}
+
+/// 与 S3 同一对照方式，请求换成带 4KiB JSON 请求体的 POST，差值含请求体预算的逐帧计量与 permit 归还。
+pub(super) async fn setup_body(mode: String) -> Result<Target, String> {
+    let (addr, stop) = serve("S25", &mode, "/ingest", post(ingest)).await?;
+    Ok(fixed_request(addr, stop, Arc::from(body_request())))
+}
+
+async fn ingest(body: Bytes) -> Result<&'static str, StatusCode> {
+    if body.len() == BODY_BYTES {
+        Ok("ok")
+    } else {
+        Err(StatusCode::UNPROCESSABLE_ENTITY)
+    }
+}
+
+fn body_request() -> Vec<u8> {
+    let prefix = br#"{"payload":""#;
+    let suffix = br#""}"#;
+    let mut body = Vec::with_capacity(BODY_BYTES);
+    body.extend_from_slice(prefix);
+    body.resize(BODY_BYTES - suffix.len(), b'x');
+    body.extend_from_slice(suffix);
+    let mut request = format!("POST /ingest HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\nContent-Type: application/json\r\nContent-Length: {BODY_BYTES}\r\n\r\n").into_bytes();
+    request.extend_from_slice(&body);
+    request
+}
+
+async fn serve(
+    surface: &str,
+    mode: &str,
+    path: &'static str,
+    route: MethodRouter,
+) -> Result<(SocketAddr, StopFuture), String> {
+    match mode {
         "kxed" => {
             let running = App::new()
                 .runtime_config(runtime_config(&[])?)
-                .routes(|routes| {
-                    routes.route("/capacity", get(|| async { "ok" }));
+                .routes(move |routes| {
+                    routes.route(path, route);
                 })
                 .start()
                 .await
                 .map_err(text)?;
             let addr = running.http_addr();
-            (
+            Ok((
                 addr,
                 Box::pin(async move { running.shutdown().await.map_err(text) }),
-            )
+            ))
         }
         "axum" => {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
                 .await
                 .map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let router = Router::new().route("/capacity", get(|| async { "ok" }));
+            let router = Router::new().route(path, route);
             let server = tokio::spawn(async move { kxed::axum::serve(listener, router).await });
-            (
+            Ok((
                 addr,
                 Box::pin(async move {
                     server.abort();
                     Ok(())
                 }),
-            )
+            ))
         }
-        other => return Err(format!("S3 has no mode {other}")),
-    };
-    Ok(Target::new(
+        other => Err(format!("{surface} has no mode {other}")),
+    }
+}
+
+fn fixed_request(addr: SocketAddr, stop: StopFuture, request: Arc<[u8]>) -> Target {
+    Target::new(
         move || {
+            let request = request.clone();
             Box::pin(async move {
                 Ok(Box::new(Request {
                     connection: KeepAlive::connect(addr).await?,
+                    request,
                 }) as Box<dyn Client>)
             })
         },
         stop,
-    ))
+    )
 }
 
 struct Request {
     connection: KeepAlive,
+    request: Arc<[u8]>,
 }
 
 impl Client for Request {
     fn call(&mut self) -> CallFuture<'_> {
         Box::pin(async move {
-            tokio::time::timeout(IO_LIMIT, self.connection.round_trip(CAPACITY_REQUEST))
+            tokio::time::timeout(IO_LIMIT, self.connection.round_trip(&self.request))
                 .await
                 .map_err(|_| "HTTP request timed out".to_string())??;
             Ok(Outcome::Accepted)

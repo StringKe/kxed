@@ -2,7 +2,7 @@
 
 本文从空目录做出一个聊天后端 `chat-backend`：一个 binary 同时提供 HTTP 路由、WebSocket、后台任务、Cron 周期任务和有状态房间实体。每一节在同一个工程上加一种能力，抄到最后手里是一个跑得起来的进程。
 
-代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::StatusCode`。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里按能力分组，facade 根把这三个模块整体再导出，所以 `kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。本文与示例统一写根路径，例如 `kxed::TaskService`；模块路径只在 rustdoc 里按能力浏览时用，查某个方法返回哪种错误时先看对应模块的文档。
+代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::StatusCode`。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里按能力分组，facade 根把这三个模块整体再导出，所以 `kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。本文与示例统一写根路径，例如 `kxed::TaskService`；模块路径只在 rustdoc 里按能力浏览时用，查某个方法返回哪种错误时先看对应模块的文档。这三个名字同时是属性宏 `#[kxed::task]`、`#[kxed::event]`、`#[kxed::resident]`：宏与模块在不同命名空间，`use kxed::task;` 会把两者一起引入，写 `#[task]` 与 `task::TaskService` 互不冲突。Task 存储的模块写 `kxed::task::storage`。
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。遇到不认识的术语查 [术语表](GLOSSARY.md)，开始前先读它开头列出的 10 条必读术语。
 
@@ -591,7 +591,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::is_retryable(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `is_retryable`，其余情况交回 `error.retry_class() != FailureClass::Settled`；不要用 `class()`，它把 `AppErr::internal` 当 `Settled`。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，见 [术语表的失败分类方法怎么选](GLOSSARY.md#失败分类方法怎么选)。
 
 ### 提交与读取结果的错误
 
@@ -1060,7 +1060,7 @@ async fn index() -> &'static str {
 
 `ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered`（本机未声明该类型，装配错误）为 500。
 
-框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`，`may_have_executed` 仍为真；`Activate` 时 `handle` 没有运行，`class()` 取业务错误自己的 `CallFailure`，业务 503 时 `CallRetry` 会重发。inherent 的 `is_retryable()` 与 `may_have_executed()` 只描述框架结局，`Activate` 两者都为 false，业务错误能否重发按 `CallFailure::class()` 判断。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
+框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`，`may_have_executed` 仍为真；`Activate` 时 `handle` 没有运行，`class()` 取业务错误自己的 `CallFailure`，业务 503 时 `CallRetry` 会重发。`is_retryable()` 与 `may_have_executed()` 只有 `CallFailure` 一份实现，对 `Activate` 同样取业务错误的结论，与 `?` 转成的 `AppErr` 一致。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。完整的放置、接管门控与容错边界见 [`RESIDENT.md`](RESIDENT.md)。
 
 到这一步工程的完整文件树：
 
@@ -1386,7 +1386,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 ## 8. 跑多进程
 
-同一个 binary 起两个进程只需要配置，不改代码。多进程涉及的概念分三层，本机跑通本节只需要第一层的四项配置，其余都有缺省值；术语的定义见 [术语表的部署与运维](GLOSSARY.md#部署与运维)。
+同一个 binary 起两个进程只需要配置，不改代码。多进程涉及的概念分三层，本机跑通本节只需要第一层的四项配置，其余都有缺省值；术语的定义见 [术语表的部署与运维](GLOSSARY.md#部署与运维)（seeds、expected_nodes、quorum、接管门控）与 [框架内部机制](GLOSSARY.md#框架内部机制)（HRW、接管跨度）。
 
 第一层，本机两进程必须配的四项：
 
@@ -1674,7 +1674,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`、`broadcast(topic, event)` | `PushError`、`BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2；`topic_members(topic, limit).await` 向每个 live 进程查一次，返回去重后的集群级成员 uid，`truncated` 与 `unreachable` 标明是否完整 | 无，runtime 停止后按无人在线返回；`topic_members` 的 topic 为空或超过 1024 字节、`limit` 不在 1..=1024 时返回 `TopicMembersError`（`Settled`），`?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit` |
+| `AppCtxPresence` | `is_online(&uid)`、`is_online_local(&uid)`、`online_count()`、`local_topic_member_count(topic)`，读本进程的 Presence 表副本，集群视图最终一致；`local_topic_member_count` 只数本进程加入该 topic 的连接，同一 uid 的两条连接计 2；`topic_members(topic, limit).await` 向每个 live 进程查一次，返回去重后的集群级成员 uid，`truncated` 与 `unreachable` 标明是否完整 | 无，runtime 停止后按无人在线返回；`topic_members` 的 topic 为空或超过 1024 字节、`limit` 不在 1..=1024 时返回 `TopicMembersError`（`Settled`），`?` 转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit`；本进程在途查询已有 64 个时返回 `Busy`（`NotExecuted`），`?` 转为 503、code `presence_topic_members_busy`，可退避重试 |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
@@ -2237,11 +2237,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 ## 12. HTTP 扩展：SSE、上传、静态文件、TLS 与 HTTP/2
 
-前面的路由都是一问一答。本节给聊天后端加四样 HTTP 能力：浏览器用 Server-Sent Events（SSE）订阅房间公告，用 multipart 上传文件，从 `/assets` 读静态文件，以及 HTTP/2。进程内 TLS 只改配置，放在本节末尾说明。
+前面的路由都是一问一答。本节给聊天后端加五样 HTTP 能力：浏览器用 Server-Sent Events（SSE）订阅房间公告，用 multipart 上传文件，从 `/assets` 读静态文件，按请求语言返回文案，以及 HTTP/2。进程内 TLS 只改配置，放在本节末尾说明。
 
-SSE 不需要 feature，上传、静态文件、HTTP/2 与 TLS 分别在 facade feature `multipart`、`static-files`、`http2` 与 `tls` 后面。feature 没编入却在配置里打开对应能力时启动失败。各项合同见 [SPEC 第 5.1 节](SPEC.md#51-http)，独立可运行的版本见 [http-features 示例](../examples/http-features/README.md)。
+SSE 不需要 feature，上传、静态文件、多语言文案、HTTP/2 与 TLS 分别在 facade feature `multipart`、`static-files`、`i18n`、`http2` 与 `tls` 后面。feature 没编入却在配置里打开对应能力时启动失败。各项合同见 [SPEC 第 5.1 节](SPEC.md#51-http)，独立可运行的版本见 [http-features 示例](../examples/http-features/README.md)。
 
-`Cargo.toml` 的 `features` 加上 `multipart`、`static-files` 与 `http2`，完整内容是：
+`Cargo.toml` 的 `features` 加上 `multipart`、`static-files`、`i18n` 与 `http2`，完整内容是：
 
 ```toml
 [package]
@@ -2251,7 +2251,7 @@ edition = "2021"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "http2"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "i18n", "http2"] }
 ```
 
 ### SSE：订阅房间公告
@@ -2398,6 +2398,42 @@ body { margin: 0; }
 
 多进程时每个进程的目录内容要一致，用同一份 release 产物分发。
 
+### 普通 HTTP 接口的多语言文案
+
+普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，目录不存在、FTL 有错或可协商的语言缺目录时启动失败。handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，`Accept-Language` 按 q 值从高到低尝试，都不在可协商集合里时回到 `i18n.default_locale`（默认 `en`）；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。
+
+`i18n.supported` 留空时，`locales/` 下的每个子目录都是可协商的语言，默认语言 `en` 也必须有目录，所以英文与中文两个目录都要建。在工程根目录执行：
+
+```bash exec
+mkdir -p locales/en locales/zh-CN
+printf 'greeting = Hello, { $name }\n' > locales/en/main.ftl
+printf 'greeting = 你好，{ $name }\n' > locales/zh-CN/main.ftl
+```
+
+新建 `src/greeting.rs`：
+
+```rust
+use kxed::plugins::i18n::{MessageArg, RequestLocale};
+use kxed::prelude::*;
+
+#[derive(Serialize)]
+pub(crate) struct Greeting {
+    locale: String,
+    text: String,
+}
+
+/// 文案按请求协商出的语言取，`name` 经 Fluent 插值。
+pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Json<Greeting> {
+    let text = locale.t_with("greeting", &[("name", MessageArg::from(name))]);
+    Json(Greeting {
+        locale: locale.locale().to_string(),
+        text,
+    })
+}
+```
+
+查不到的 key 依次查默认语言与 `en` 的目录，都没有时原样返回 key，并计入 `/metrics` 的 `kxed_i18n_missing_total`。错误响应的顶层 `error` code 不随语言变化，客户端按它判断，只有 `message` 换成本地化文案，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。用户在界面上切换语言时用 `RequestLocale::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](LIVECELL.md#界面语言)。
+
 ### HTTP/2 与 TLS
 
 HTTP/2 只作用于公网 HTTP 端口，由 `server.http.h2.enabled` 打开。TLS 下按 ALPN 协商；明文下还要 `server.http.h2.h2c = true`，只支持客户端直接发 HTTP/2 前言（prior knowledge），不支持 `Upgrade: h2c`。HTTP/1 客户端照常可用，WebSocket 仍走 HTTP/1 升级。
@@ -2428,6 +2464,7 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 mod archive;
 mod auth;
 mod feed;
+mod greeting;
 mod jobs;
 mod review;
 mod rooms;
@@ -2436,6 +2473,7 @@ mod web;
 mod ws;
 
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::i18n::I18nPlugin;
 use kxed::plugins::search::sync::SyncRegistry;
 use kxed::plugins::search::SearchPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -2457,6 +2495,7 @@ async fn main() -> kxed::Result<()> {
             Arc::new(MemoryAuthStore::new(1024)?),
             Arc::new(auth::Accounts),
         ))
+        .plugin(I18nPlugin::new())
         .routes(|router| {
             router
                 .route("/", get(index))
@@ -2473,7 +2512,8 @@ async fn main() -> kxed::Result<()> {
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
                 .route("/me/logout", post(auth::logout))
-                .route("/uploads", post(uploads::receive));
+                .route("/uploads", post(uploads::receive))
+                .route("/greeting/{name}", get(greeting::greet));
         })
         .ws("/ws", ws::chat)
         .cron(
@@ -2489,31 +2529,6 @@ async fn index() -> &'static str {
     "chat backend\n"
 }
 ```
-
-### 普通 HTTP 接口的多语言文案
-
-普通 HTTP 与 JSON handler 的多语言文案用 facade feature `i18n`，不需要 Livecell。`I18nPlugin` 在启动时读取 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl` Fluent 目录，FTL 有错或 `i18n.supported` 里的语言缺目录时启动失败。handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的顺序协商语言，都不在 `i18n.supported` 里时回到 `i18n.default_locale`；账户里存了语言偏好时用 `prefer(Some(tag))` 重新协商，偏好排在 cookie 之后、请求头之前。
-
-下面的路由按请求语言返回 404 文案：
-
-```rust
-use kxed::axum::http::StatusCode;
-use kxed::plugins::i18n::{I18nPlugin, MessageArg, RequestLocale};
-use kxed::prelude::*;
-
-async fn room(locale: RequestLocale, Path(room): Path<String>) -> Result<String, AppErr> {
-    let message = locale.t_with("room-not-found", &[("room", MessageArg::from(room))]);
-    Err(AppErr::new(StatusCode::NOT_FOUND, message).with_code("room_not_found"))
-}
-
-fn app() -> App {
-    App::new().plugin(I18nPlugin::new()).routes(|router| {
-        router.route("/rooms/{room}", get(room));
-    })
-}
-```
-
-中文目录 `locales/zh-CN/main.ftl` 写 `room-not-found = 房间 { $room } 不存在`。错误的顶层 `error` code 不随语言变化，客户端按它判断，`message` 给人看，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。完整示例见 [examples/http-features](../examples/http-features/README.md) 的 `GET /greeting`，配置键见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)。Livecell 页面另有自己的 locale 协商，见 [`LIVECELL.md`](LIVECELL.md#界面语言)。
 
 ### 验证
 
@@ -2537,6 +2552,20 @@ curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_ver
 body { margin: 0; }
 {"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
 2
+```
+
+按请求头的语言问候，再用 `kxed_locale` cookie 指定英文，cookie 优先于请求头：
+
+```bash exec
+curl --fail --silent -H 'accept-language: en;q=0.5, zh-CN' http://127.0.0.1:8080/greeting/Ada; echo
+curl --fail --silent -H 'accept-language: zh-CN' --cookie 'kxed_locale=en' http://127.0.0.1:8080/greeting/Ada; echo
+```
+
+预期输出：
+
+```text output
+{"locale":"zh-CN","text":"你好，Ada"}
+{"locale":"en","text":"Hello, Ada"}
 ```
 
 在后台订阅 `lobby` 的事件流，发一条公告，3 秒后订阅端断开，取出事件行：
