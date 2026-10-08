@@ -1,29 +1,79 @@
 use crate::{
     AuthorizationError, AuthorizationMetrics, AuthorizationOutcome as Outcome, AuthorizationService,
 };
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::StatusCode;
-use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
 use kxed_core::{canonical_path, AppErr, IdentitySet, RequestContext};
+use std::convert::Infallible;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
-
-type LayerState = (Arc<AuthorizationService>, Arc<AuthorizationMetrics>);
+use std::task::{Context, Poll};
+use tower::{Layer, Service};
 
 pub(crate) fn transform(
     service: Arc<AuthorizationService>,
     metrics: Arc<AuthorizationMetrics>,
 ) -> impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static {
-    let state: LayerState = (service, metrics);
-    move |graphs| graphs.layer_all(axum::middleware::from_fn_with_state(state, authorize))
+    move |graphs| graphs.layer_all(AuthorizeLayer { service, metrics })
 }
 
-pub(crate) async fn authorize(
-    State((service, metrics)): State<LayerState>,
+/// 手写 Service 而不用 `from_fn`：每个请求少装箱一次 `Next` 与 extractor 适配，只装箱授权 future 本身。
+#[derive(Clone)]
+pub(crate) struct AuthorizeLayer {
+    pub(crate) service: Arc<AuthorizationService>,
+    pub(crate) metrics: Arc<AuthorizationMetrics>,
+}
+
+impl<S> Layer<S> for AuthorizeLayer {
+    type Service = Authorize<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        Authorize {
+            inner,
+            layer: self.clone(),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Authorize<S> {
+    inner: S,
+    layer: AuthorizeLayer,
+}
+
+impl<S> Service<Request> for Authorize<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        self.inner.poll_ready(context)
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        let clone = self.inner.clone();
+        let ready = std::mem::replace(&mut self.inner, clone);
+        let layer = self.layer.clone();
+        Box::pin(async move { Ok(authorize(&layer.service, &layer.metrics, request, ready).await) })
+    }
+}
+
+async fn authorize<S>(
+    service: &AuthorizationService,
+    metrics: &AuthorizationMetrics,
     request: Request,
-    next: Next,
-) -> Response {
+    mut next: S,
+) -> Response
+where
+    S: Service<Request, Response = Response, Error = Infallible>,
+{
     let Some(context) = request.extensions().get::<RequestContext>() else {
         tracing::warn!(
             cause = "request_context_missing",
@@ -41,7 +91,8 @@ pub(crate) async fn authorize(
         return Rejection::BadRequest.into_response();
     };
     if service.is_public_canonical(&path) {
-        return next.run(request).await;
+        let Ok(response) = next.call(request).await;
+        return response;
     }
     let Some(identity) = context.identity() else {
         // auth 标记了认证存储故障时身份缺席不是未登录，回 401 会让已登录用户被当成匿名。
@@ -68,7 +119,10 @@ pub(crate) async fn authorize(
     };
     metrics.record(Some(identity.guard()), outcome);
     match rejection {
-        None => next.run(request).await,
+        None => {
+            let Ok(response) = next.call(request).await;
+            response
+        }
         Some(rejection) => rejection.into_response(),
     }
 }

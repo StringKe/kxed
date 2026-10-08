@@ -1,15 +1,18 @@
 use crate::config::SessionCookieConfig;
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::{from_fn, from_fn_with_state, Next};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::Route;
 use kxed_core::plugin::PublicHttpGraphs;
 use kxed_core::DeadlineSetCookie;
 use std::cell::Cell;
 use std::convert::Infallible;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use time::OffsetDateTime;
+use tower::{Layer, Service};
 use tower_cookies::cookie::CookieJar;
 use tower_cookies::{Cookie, Cookies, Key};
 use tower_sessions::cookie::SameSite;
@@ -117,65 +120,105 @@ impl RotatedCookie {
     }
 }
 
+/// session 层连同外侧的状态收口与内侧的新 ID 下发合成一个 layer：路由上只多一层装箱的 Route，
+/// 每个请求不再为三个 `from_fn` 各克隆一次下游、各装箱一次 `Next`。
 pub(crate) fn around<L>(
     graphs: PublicHttpGraphs,
     session: L,
     cookie: RotatedCookie,
 ) -> PublicHttpGraphs
 where
-    L: tower::Layer<Route> + Clone + Send + Sync + 'static,
-    L::Service: tower::Service<Request> + Clone + Send + Sync + 'static,
-    <L::Service as tower::Service<Request>>::Response: IntoResponse + 'static,
-    <L::Service as tower::Service<Request>>::Error: Into<Infallible> + 'static,
-    <L::Service as tower::Service<Request>>::Future: Send + 'static,
+    L: Layer<Delivery<Route>> + Clone + Send + Sync + 'static,
+    L::Service:
+        Service<Request, Response = Response, Error = Infallible> + Clone + Send + Sync + 'static,
+    <L::Service as Service<Request>>::Future: Send + 'static,
 {
-    graphs
-        .layer_all(from_fn_with_state(Arc::new(cookie), deliver_rotated_id))
-        .layer_all(session)
-        .layer_all(from_fn(restore_status))
-        .layer_all(from_fn(crate::failure::unavailable_as_503))
+    graphs.layer_all(SessionStack {
+        session,
+        cookie: Arc::new(cookie),
+    })
+}
+
+pub(crate) type ResponseFuture = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
+
+#[derive(Clone)]
+struct SessionStack<L> {
+    session: L,
+    cookie: Arc<RotatedCookie>,
+}
+
+impl<L, S> Layer<S> for SessionStack<L>
+where
+    L: Layer<Delivery<S>>,
+{
+    type Service = crate::failure::BackendGuard<L::Service>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        crate::failure::BackendGuard::new(self.session.layer(Delivery {
+            inner,
+            cookie: Arc::clone(&self.cookie),
+        }))
+    }
 }
 
 /// 新 ID 在 handler 内已经 create 成功，响应阶段 tower-sessions 的再次保存仍可能失败并换成不带 cookie 的空 500。
 /// 先把新 ID 写进外层 CookieManager 的 jar：它对任何响应都写出 jar，浏览器因此总能拿到新 ID。
-async fn deliver_rotated_id(
-    State(cookie): State<Arc<RotatedCookie>>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let Some(session) = request.extensions().get::<Session>().cloned() else {
-        return next.run(request).await;
-    };
-    let cookies = request.extensions().get::<Cookies>().cloned();
-    let before = session.id();
-    if let Some(slot) = request.extensions().get::<DeadlineSetCookie>() {
-        let session = session.clone();
-        let cookie = Arc::clone(&cookie);
-        // tower-sessions 只在新 id 的 create 成功后才写入 id，id 变了就说明新 id 已落盘。
-        slot.register(move || {
-            let after = session.id().filter(|after| Some(*after) != before)?;
-            cookie.header_value(after, session.expiry())
-        });
-    }
-    let mut response = next.run(request).await;
-    let Some(after) = session.id().filter(|after| Some(*after) != before) else {
-        return response;
-    };
-    if let Some(cookies) = &cookies {
-        cookie.add(cookies, after, session.expiry());
-    }
-    let status = response.status();
-    if status.is_server_error() {
-        response.extensions_mut().insert(DeferredStatus(status));
-        *response.status_mut() = StatusCode::OK;
-    }
-    response
+#[derive(Clone)]
+pub(crate) struct Delivery<S> {
+    inner: S,
+    cookie: Arc<RotatedCookie>,
 }
 
-async fn restore_status(request: Request, next: Next) -> Response {
-    let mut response = next.run(request).await;
+impl<S> Service<Request> for Delivery<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible>,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = ResponseFuture;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        self.inner.poll_ready(context)
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        let Some(session) = request.extensions().get::<Session>().cloned() else {
+            return Box::pin(self.inner.call(request));
+        };
+        let cookies = request.extensions().get::<Cookies>().cloned();
+        let before = session.id();
+        if let Some(slot) = request.extensions().get::<DeadlineSetCookie>() {
+            let session = session.clone();
+            let cookie = Arc::clone(&self.cookie);
+            // tower-sessions 只在新 id 的 create 成功后才写入 id，id 变了就说明新 id 已落盘。
+            slot.register(move || {
+                let after = session.id().filter(|after| Some(*after) != before)?;
+                cookie.header_value(after, session.expiry())
+            });
+        }
+        let cookie = Arc::clone(&self.cookie);
+        let response = self.inner.call(request);
+        Box::pin(async move {
+            let Ok(mut response) = response.await;
+            let Some(after) = session.id().filter(|after| Some(*after) != before) else {
+                return Ok(response);
+            };
+            if let Some(cookies) = &cookies {
+                cookie.add(cookies, after, session.expiry());
+            }
+            let status = response.status();
+            if status.is_server_error() {
+                response.extensions_mut().insert(DeferredStatus(status));
+                *response.status_mut() = StatusCode::OK;
+            }
+            Ok(response)
+        })
+    }
+}
+
+pub(crate) fn restore_status(response: &mut Response) {
     if let Some(DeferredStatus(status)) = response.extensions_mut().remove::<DeferredStatus>() {
         *response.status_mut() = status;
     }
-    response
 }

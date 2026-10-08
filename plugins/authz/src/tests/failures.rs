@@ -1,5 +1,5 @@
 use super::support::{boot, config, harness, request, send, GUARD};
-use crate::layer::authorize;
+use crate::layer::AuthorizeLayer;
 use crate::{AuthorizationMetrics, AuthorizationOutcome, AuthorizationService};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::routing::get;
@@ -42,10 +42,10 @@ async fn oversized_object_and_missing_request_context_are_rejected_and_counted()
 
     let bare = Router::new()
         .route("/direct", get(|| async { "ok" }))
-        .layer(axum::middleware::from_fn_with_state(
-            (service, metrics.clone()),
-            authorize,
-        ));
+        .layer(AuthorizeLayer {
+            service,
+            metrics: metrics.clone(),
+        });
     let response = send(Some(bare), request(Method::GET, "/direct", alice)).await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(metrics.count("user", AuthorizationOutcome::Unavailable), 1);

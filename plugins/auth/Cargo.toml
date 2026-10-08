@@ -37,6 +37,7 @@ sha2 = "0.10"
 sqlx-core = { workspace = true, optional = true }
 subtle = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time", "macros"] }
+tower = { workspace = true, default-features = true }
 tracing = { workspace = true, default-features = true }
 zeroize = { workspace = true, default-features = true }
 

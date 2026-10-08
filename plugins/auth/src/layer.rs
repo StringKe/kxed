@@ -1,15 +1,19 @@
 use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
 use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, UnavailableCause};
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::http::header::AUTHORIZATION;
 use axum::http::StatusCode;
-use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 use kxed_core::{canonical_path, AppErr, GuardName, Identity, IdentitySet, RequestContext};
+use std::convert::Infallible;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
+use tower::{Layer, Service};
 
 pub(crate) struct AuthRuntime {
     max_bearer_bytes: usize,
@@ -49,14 +53,55 @@ impl AuthRuntime {
 pub(crate) fn transform(
     runtime: Arc<AuthRuntime>,
 ) -> impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static {
-    move |graphs| graphs.layer_all(axum::middleware::from_fn_with_state(runtime, authenticate))
+    move |graphs| graphs.layer_all(AuthLayer(runtime))
 }
 
-async fn authenticate(
-    State(runtime): State<Arc<AuthRuntime>>,
-    request: Request,
-    next: Next,
-) -> Response {
+/// 手写 Service 而不用 `from_fn`：每个请求少装箱一次 `Next` 与 extractor 适配，只装箱认证 future 本身。
+#[derive(Clone)]
+struct AuthLayer(Arc<AuthRuntime>);
+
+impl<S> Layer<S> for AuthLayer {
+    type Service = Authenticate<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        Authenticate {
+            inner,
+            runtime: Arc::clone(&self.0),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Authenticate<S> {
+    inner: S,
+    runtime: Arc<AuthRuntime>,
+}
+
+impl<S> Service<Request> for Authenticate<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = Pin<Box<dyn Future<Output = Result<Response, Infallible>> + Send>>;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        self.inner.poll_ready(context)
+    }
+
+    fn call(&mut self, request: Request) -> Self::Future {
+        let clone = self.inner.clone();
+        let ready = std::mem::replace(&mut self.inner, clone);
+        let runtime = Arc::clone(&self.runtime);
+        Box::pin(async move { Ok(authenticate(&runtime, request, ready).await) })
+    }
+}
+
+async fn authenticate<S>(runtime: &AuthRuntime, request: Request, mut next: S) -> Response
+where
+    S: Service<Request, Response = Response, Error = Infallible>,
+{
     let metrics = &runtime.metrics;
     let context = match request.extensions().get::<RequestContext>() {
         Some(context) => context,
@@ -79,7 +124,7 @@ async fn authenticate(
         Err(rejection) => return rejection.record(metrics, guard),
     };
     let required = runtime.guards.requires_identity_canonical(path);
-    if let Err(rejection) = resolve(&runtime, credentials, context, path, required).await {
+    if let Err(rejection) = resolve(runtime, credentials, context, path, required).await {
         return rejection.record(metrics, guard);
     }
     let authenticated = context.identity().is_some();
@@ -92,7 +137,8 @@ async fn authenticate(
         AuthOutcome::Anonymous
     };
     metrics.record(guard, outcome);
-    next.run(request).await
+    let Ok(response) = next.call(request).await;
+    response
 }
 
 struct Credentials<'a> {

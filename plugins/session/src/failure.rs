@@ -1,12 +1,14 @@
 use axum::extract::Request;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::Next;
 use axum::response::Response;
 use std::cell::{Cell, RefCell};
+use std::convert::Infallible;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
+use std::task::{Context, Poll};
 use std::time::Instant;
+use tower::Service;
 use tower_sessions::session::Id;
 use tower_sessions::session_store::Error;
 
@@ -87,21 +89,51 @@ pub(crate) fn kind(error: &Error) -> &'static str {
     }
 }
 
-/// 位于 session 层外侧：本次请求的 backend 调用失败且结果是 500 时改为 503，
+/// 位于 session 层外侧：先还原内层为下发新 ID 暂报成 200 的 5xx，再在本次请求的 backend 调用失败且结果是 500 时改为 503，
 /// 客户端据此区分存储暂时不可用与请求本身的错误。
-pub(crate) async fn unavailable_as_503(request: Request, next: Next) -> Response {
-    let handled = FAILED_LOADS.scope(RefCell::new(Vec::new()), next.run(request));
-    let (failed, mut response) = FAILED
-        .scope(Cell::new(false), async move {
-            let response = handled.await;
-            (FAILED.with(Cell::get), response)
-        })
-        .await;
-    if failed && response.status() == StatusCode::INTERNAL_SERVER_ERROR {
-        *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
-        response
-            .headers_mut()
-            .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+#[derive(Clone)]
+pub(crate) struct BackendGuard<S> {
+    inner: S,
+}
+
+impl<S> BackendGuard<S> {
+    pub(crate) fn new(inner: S) -> Self {
+        Self { inner }
     }
-    response
+}
+
+impl<S> Service<Request> for BackendGuard<S>
+where
+    S: Service<Request, Response = Response, Error = Infallible>,
+    S::Future: Send + 'static,
+{
+    type Response = Response;
+    type Error = Infallible;
+    type Future = crate::rotation::ResponseFuture;
+
+    fn poll_ready(&mut self, context: &mut Context<'_>) -> Poll<Result<(), Infallible>> {
+        self.inner.poll_ready(context)
+    }
+
+    // CookieManager 与 SessionManager 的 call 只同步解析 cookie 并装箱 future，backend 调用都在 poll 里，落在下面的 scope 内。
+    fn call(&mut self, request: Request) -> Self::Future {
+        let handled = FAILED_LOADS.scope(RefCell::new(Vec::new()), self.inner.call(request));
+        Box::pin(async move {
+            let (failed, response) = FAILED
+                .scope(Cell::new(false), async move {
+                    let response = handled.await;
+                    (FAILED.with(Cell::get), response)
+                })
+                .await;
+            let Ok(mut response) = response;
+            crate::rotation::restore_status(&mut response);
+            if failed && response.status() == StatusCode::INTERNAL_SERVER_ERROR {
+                *response.status_mut() = StatusCode::SERVICE_UNAVAILABLE;
+                response
+                    .headers_mut()
+                    .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+            }
+            Ok(response)
+        })
+    }
 }
