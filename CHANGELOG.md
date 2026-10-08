@@ -22,7 +22,7 @@
 - 按来源 IP 计数的 Security 限流、Livecell 转发准入与 Fly 登录失败计数改为 IPv4 按地址、IPv6 按 /64、IPv4-mapped 按 IPv4 计数，Redis 限流 key 与 Fly `login_limit.bucket` 的 IPv6 来源文本随之变化。见 [rate-limit-source-prefix](docs/UPGRADING.md#rate-limit-source-prefix)。
 - Cron 持久模板新增 format 5（带 `CRON_TZ=` 的计划），旧版本读到时按 `CorruptRecord` 拒绝；显式内存模式的 Cron 准入请求带时区前缀，混合版本集群里旧对端拒绝。见 [cron-time-zone](docs/UPGRADING.md#cron-time-zone)。
 - `DispatchError::NoRoute` 改名 `NoExecutor`，code 由 `dispatch_no_route` 改为 `dispatch_no_executor`，仍是 503 与 `NotExecuted`；`DispatchError` 加 `#[non_exhaustive]`。见 [dispatch-no-executor](docs/UPGRADING.md#dispatch-no-executor)。
-- 宏：`#[task]` 与 `#[resident]` 的 `error` 缺省为 `AppErr`，`kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`；缺省 identity 改为 `<crate 名>::名字`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
+- 宏：`#[task]` 与 `#[resident]` 的 `error` 缺省为 `AppErr`，`kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，首参在宏里按 `#[dispatch]` 的规则校验为 `&AppCtx`；缺省 identity 改为 `<crate 名>::名字`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
 - `Plugin` 收敛为 7 个方法与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文，`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
 - Task 与 Resident handler 改为 `async fn`，`MapReduceTask::reduce` 改为按值接收 `self`。见 [async-handlers](docs/UPGRADING.md#async-handlers)。
 - `TaskStore` 新增必需方法与 `DeadLetterStore`，`TaskAdmission` 新增 `priority` 与 `trace`，SQL 表与 Redis 布局随之变化，远端执行帧版本升到 4。见 [task-storage](docs/UPGRADING.md#task-storage)。
@@ -55,6 +55,9 @@
 - Livecell 默认页面 CSP `REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`livecell.content_security_policy` 的 script 生效值含 host 为 `*` 的来源（如 `https://*`、`*:443`）时按过宽判定，启动失败。见 [csp-form-action](docs/UPGRADING.md#csp-form-action)。
 - 由框架错误转来的 `AppErr`（`app_err_of` 及各 `From<..> for AppErr`）保留来源的 `class()` 与 `may_have_executed()`：`dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，`CallRetry` 在 `idempotent(true)` 时会重发；`AppErr` 的 wire 形状增加第 7 元素 `failure`，dispatch 应答与 Resident 业务错误的 wire 随之变化，N>1 滚动升级须整批替换。见 [app-err-failure-class](docs/UPGRADING.md#app-err-failure-class)。
 - `CronSchedule::parse` 拒绝 6、7 字段里写数字的星期（如 `"0 0 9 * * 1-5"`），以 `CronSyntax` 报错，要求改写 `SUN`-`SAT` 名称或改用 5 字段；新增 `CronSchedule::parse_normalized` 读回 `normalized()` 的 7 字段引擎编号形式，已落库计划与滚动升级期间旧节点交来的计划含义不变。见 [cron-numeric-weekday](docs/UPGRADING.md#cron-numeric-weekday)。
+- `deploy/k8s` 的 forwarded-headers component 把 `NetworkPolicy/kxed-ingress` 的 8080 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace，集群内其他 Pod 不能再直连 8080 伪造 `X-Forwarded-For`；apply 前要给入口 controller 或 Envoy proxy 所在 namespace 打标签，base 的 8080 规则固定在 `spec.ingress` 下标 1。见 [k8s-http-ingress-label](docs/UPGRADING.md#k8s-http-ingress-label)。
+- 删除 Fly `Panel::locales` 与 `Panel::supported_locales`；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言，可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明。见 [fly-i18n-config](docs/UPGRADING.md#fly-i18n-config)。
+- `NormalTask::is_retryable` 的默认实现改为按 `CallFailure` 分类判定，与 `#[on(E, durable)]` 同一口径：`#[task]` 缺省的 `AppErr` 与 `#[derive(CallFailure)]` 错误枚举的 `Settled`（4xx、业务拒绝）在选入 `RetryableFailure::Business` 后不再重试，首次即结算为 `Business(E)`；503、502、504、带重试分类的框架错误和没有记录分类的 `AppErr` 5xx 仍重试；没有实现 `CallFailure` 的错误类型行为不变；`TaskSpec` 新增带默认实现的 `call_failure`。见 [task-business-retry-class](docs/UPGRADING.md#task-business-retry-class)。
 
 ### 新增
 
@@ -71,7 +74,7 @@
 - Session：`SqlSessionStore` 与 `SessionPlugin::sql(store)`，record 存在应用数据库的 `kxed_session_records` 表，`SqlSessionStore::migrate` 建表；共享数据库按 `Shared` 处理，内存 SQLite 按 `ProcessLocal` 处理。
 - 新官方 plugin `kxed-plugin-templates`（MiniJinja 2.24）：`TemplatesPlugin::new()` 从 `templates.dir` 加载模板，`with_env` 注册过滤器与函数，handler 经 `AppCtxTemplates::render_template(name, ctx)` 得到 `Rendered`（实现 `IntoResponse`，`body()`、`into_body()`、`content_type()`）；模板名去掉 `.j2`、`.jinja`、`.jinja2` 后缀后，`.html`、`.htm` 按 HTML 转义并返回 `text/html`，`.xml` 按 HTML 转义并返回 `application/xml`，其余不转义并返回 `text/plain`；转义回调在 `with_env` 之后设置，不能被它覆盖；错误返回 500；`templates.autoreload` 需要 feature `autoreload`，只用于开发态。
 - Livecell i18n：`Catalog`、`Locale`、`Text::msg`、`RenderContext::locale` 与 `t`；locale 按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 协商并随 page 保存，缺 key 计入 `kxed_livecell_i18n_missing_total{locale}`；配置 `livecell.i18n.default_locale` 与 `livecell.i18n.supported`，`POST {endpoint}/locale` 与浏览器 `$kxed.setLocale` 切换语言。
-- SDUI 与 Fly 内置文案目录（en、zh-CN）：`ClosureCtx::localized`、`t`、`text`，`Validator::run_localized`、`FormState::submit_localized`；Fly `Panel::locales`、`catalog(locale, ftl)`、`build_catalog`，`AccountError::message_key`。
+- SDUI 与 Fly 内置文案目录（en、zh-CN）：`ClosureCtx::localized`、`t`、`text`，`Validator::run_localized`、`FormState::submit_localized`；Fly `Panel::catalog(locale, ftl)`、`build_catalog`，`AccountError::message_key`。
 - 新官方 plugin `kxed-plugin-object-store`（facade feature `object-store`）：`ObjectStorePlugin::new()` 按 `object_store.s3.*` 连接 S3 兼容存储，凭据以 `SecretString` 脱敏，ready 时做一次有界探测；`ObjectStorePlugin::with_stores` 使用调用方构造的存储；handler 经 `AppCtxObjectStore::object_stores()` 读写。
 - Livecell 对象存储上传（feature `upload-object-store`，facade `livecell-object-store`）：`LivecellPlugin::object_store_uploads()` 复用 `ObjectStorePlugin` 的连接建 `ObjectStoreUploads`，locality 为 `Shared`，`livecell.uploads.prefix` 与 `timeout` 控制对象 key 前缀与单次请求上限；没有注册 `ObjectStorePlugin` 时启动失败。
 - Security：`SecurityPlugin::rate_limit_key` 让限流按应用给出的 key 计数，闭包返回 `None` 时回落来源 IP；Redis 后端把 key 存成定长摘要。
@@ -136,6 +139,11 @@
 - `#[derive(CallFailure)]` 的变体属性新增 `status = 4xx|5xx` 与 `message = ".."`。任一变体写了 `status` 就生成 `From<E> for AppErr`，保留 code、`class()` 与 `may_have_executed()`，`transparent` 变体用字段自己的转换；这时每个 `settled` 与 `indeterminate` 变体都要写 `status`，`not_executed` 固定为 503，其余分类写 503 编译失败。任一变体写了 `message` 就生成 `Display` 与 `std::error::Error`：`{name}` 取命名字段，`{0}` 取元组字段，`transparent` 变体的文案与 `source()` 取自字段。两项都不写时行为不变。facade 根路径导出 `kxed::app_err_of`。
 - `LivecellPlugin::app_ctx()` 返回 `LivecellAppCtx`（`kxed::plugins::livecell::LivecellAppCtx`）：组件与 Resource service 在 `App::run` 之前持有它，`LivecellPlugin` start 之后用 `get()` 或 `require()` 取得本进程的 `AppCtx`，页面动作由此提交 Task、emit Event、调用 Resident 与 push；start 之前 `get()` 返回 `None`，`require()` 返回 `LiveErrorKind::Unavailable`。见 [LIVECELL 页面动作调用 kxed 能力](docs/LIVECELL.md#页面动作调用-kxed-能力)。
 - SDUI `i18n::BuiltinMessage` 与 `RecordError::with_builtin_message`、`builtin_message`、`localized_message`：表格与列表的错误行在 render 时按 page locale 解析组件库内置文案。
+- Security：`security.cors.allow_headers` 配置预检响应的 `Access-Control-Allow-Headers`，默认在 `accept`、`authorization`、`content-type` 之外加 `x-csrf-token`，跨源前端因此能发 SessionPlugin 的 CSRF 头；取值按合法 header 名校验，最多 64 个，不接受 `*`。
+- `kxed::plugins::livecell::resource_error_of`（`livecell-fly` feature）把页面动作调用 kxed 能力的失败按 `CallFailure` 分类转成 Fly `ResourceError`：`NotExecuted` -> `Failed`，`Indeterminate` 与没有记录分类的 5xx -> `Unconfirmed`，`Settled` 按状态码转成 `NotFound`、`Denied`、`Conflict` 或 `Invalid`，5xx 在 `may_have_executed()` 时 -> `Unconfirmed`、否则 -> `Failed`；`ResourceError::operation(kind)` 按种类取 Fly 内置的通用文案。
+- `kxed-core` 的 `testing` feature（facade 为 `kxed::testing`）导出共享测试期限 `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 与按几何中点计算区分上界的 `geometric_midpoint`；`cargo xtask code-shape` 拒绝在 `crates/core/src/testing/limits.rs` 之外重定义它们，也拒绝 `Duration::from_secs(55)` 字面量。
+- `cargo xtask perf-smoke` 增加 S9（Presence push 与 route），按同轮 B0 归一判定，上限 2.693，冒烟面由 10 个增加到 11 个。
+- `docs-check` 的补丁退场规则覆盖改名副本 `kxed-chitchat`、`kxed-fred`：副本目录删除后逐行报出仍提到 `kxed-<名>` 或 `third_party/<名>` 的文档。
 
 ### 变更
 
@@ -185,6 +193,10 @@
 - [部署指南](deploy/README.md#打包自有应用) 的自有应用 Dockerfile 模板在 `COPY config` 之后建出 `environments/production/`，`KXED_ENV=production` 下照抄模板时构建期预检不再报 `config environment "production" selected but ... does not exist`。
 - Fly 内置的 Resource 失败按 page locale 显示：权限拒绝、默认动作拒绝、无效记录 id，以及 SeaORM service 的找不到、范围、筛选、游标、冲突、未确认与数据库失败；新增 `ResourceError::message_key()` 与 `localized_message(locale)`，`message()` 仍是英文原文，en 与 zh-CN 目录新增 `fly-error-*` 文案，应用自己构造的 `ResourceError` 文案原样显示。
 - Resident 调用未登记的消息时，E0277 新增一条 note，提示保留 `.await`，不要照 rustc 自带的 `remove the .await` 建议去掉它（去掉后能编译但调用不会发出）。
+- 宏诊断：`#[on(E, once = true)]` 与 `durable = true` 报 `#[on] once takes no value; write once`；无值标志（`#[task]` 的 `dead_letter`、`#[call_failure]` 的 `transparent` 与 `from`）重复时提示只保留一个（`keep a single` 加标志名），不再提示 `name = ..`；`#[on(E, durable)]` 的错误类型缺 `CallFailure` 时，报错首行说明该类型没有失败分类，并提示 derive `CallFailure` 或改返回 `AppErr`。
+- `kxed-surfaces` 的 S24 每事件预算按当前回执约 70.7 KB、本机耗时约 5.2ms 重定：服务端耗时上限由 18,000us 收紧到 10,500us，回执字节上限由约 106.5 KB 收紧到 77.7 KB 至 78.0 KB。
+- 示例 livecell-foundation 经 `config/` 与 `KXED__*` 读配置，端口用 `KXED__SERVER__HTTP__BIND` 覆盖，`KXED_EXAMPLE_HTTP_BIND` 删除；`browser-regression` 随之改用 `KXED__SERVER__HTTP__BIND`。
+- 示例 result-dispatch、http-features、search、task-queues、resident-sql 的测试改用 `#[kxed::tokio::test]`，删除 dev-dependencies 里的 tokio；plugin-stack 的 `TouchNote` 改用缺省 `AppErr`。
 
 ### 修复
 
@@ -214,3 +226,5 @@
 - `kxed-saturate` 的 L49-search 把 search 的可重试 `Unavailable` 与业务事务上暂时性的数据库错误（SQLite `SQLITE_BUSY` 等）计为有界拒绝，不再记为负载错误。
 - 测试里用时间戳拼的资源名（search、redis、auth、presence）加进程内序号，同进程并发用例不再撞名。
 - handler 用的进程内 `RateLimiter` 满表时已跟踪的 key 照常计数，只拒绝新 key；满表回收间隔不小于 1 秒，不再每次请求全表扫描。
+- 示例 livecell-foundation 的便签导出在 Task 提交结果未知（`CommitUnknown`）时原先提示可重试，现在提示先核对再重提。
+- `capabilities/task/STORAGE.md` 与 `REDIS.md` 改正补丁生效方式：`kxed-fred` 是 path 副本，随 kxed 一起生效，不需要配置；只有开 PostgreSQL 或 MySQL 时照抄 `sqlx-core` 一项，漏抄时编译失败。

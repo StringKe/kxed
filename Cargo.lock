@@ -2726,6 +2726,7 @@ dependencies = [
  "http-body",
  "humantime",
  "inventory",
+ "kxed-core",
  "libc",
  "metrics",
  "parking_lot",
@@ -2806,7 +2807,6 @@ dependencies = [
  "rcgen",
  "reqwest",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2863,7 +2863,6 @@ version = "0.1.0"
 dependencies = [
  "kxed",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2872,7 +2871,6 @@ version = "0.1.0"
 dependencies = [
  "kxed",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2881,7 +2879,6 @@ version = "0.1.0"
 dependencies = [
  "kxed",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
@@ -2889,7 +2886,6 @@ name = "kxed-example-task-queues"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "tokio",
 ]
 
 [[package]]

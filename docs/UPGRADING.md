@@ -11,17 +11,17 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-retry](#task-retry)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[livecell-upload-token](#livecell-upload-token) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[livecell-upload-token](#livecell-upload-token) |
 
 ## dependency-patches
 
@@ -544,14 +544,14 @@ Err(DispatchError::NoExecutor) => retry_later(),
 
 ## macros
 
-引入提交：`0a2f8adf`（2026-10-03）、`a3ee2690`（2026-10-05）、`ce9bfb7f`（2026-10-05）、`71c66df6`（2026-10-06）、`b797d009`（2026-10-06）
+引入提交：`0a2f8adf`（2026-10-03）、`a3ee2690`（2026-10-05）、`ce9bfb7f`（2026-10-05）、`71c66df6`（2026-10-06）、`b797d009`（2026-10-06）、Unreleased
 
 | 宏 | 改动 | 迁移 |
 |---|---|---|
 | `#[task]` | `error` 缺省由 `String` 改为 `AppErr`；`kind` 参数删除；新增 `aliases` | 依赖缺省错误类型的 handler 改返回 `AppErr`，或显式写 `error = String`；删掉 `kind = N` |
 | `#[resident]` | `messages`、`call`、`reply` 参数删除，每种消息的 `impl Handles<M>` 标 `#[handles]`；`error` 可省，缺省 `AppErr`；`kind` 删除；`activate` 按引用拿 `&ResidentCtx` | 见下面的改前改后；删掉 `kind = N`，wire 键由 namespace 派生，改类型名时写 `namespace = "OldName"` 固定原 namespace，换 namespace 等于换一类实体 |
 | `#[dispatch]` | 首参必须是 `ctx: &AppCtx`；全部函数共用一个 wire kind，按 identity 派生的 64 位键区分；`kind` 删除 | `async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)`；删掉 `kind = N`，改函数名时写 `identity = "old::name"` 固定原 identity |
-| `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)` |
+| `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)`；首参在宏里按 `#[dispatch]` 的同一规则校验，末段必须是 `AppCtx` 的不可变引用，`&TaskCtx` 或类型别名 `&Ctx` 报 `#[on]` 签名错误，改写成 `&AppCtx` |
 | `#[task]`、`#[event]`、`#[dispatch]` | 缺省 identity 由 `module_path!()::名字` 改为 `<crate 名>::名字` | 已落库的持久 Task 写显式 `identity`，或用 `#[task(aliases = [..])]` 认领旧 identity；`#[event]` 与 `#[dispatch]` 只接受 `identity`，写显式 `identity` 固定旧值 |
 | `#[local]` | 删除 | 删掉该属性 |
 | 全部 | 字段上的 `#[serde(flatten)]`、`#[serde(skip_serializing_if = ..)]`，以及直接写出的 `serde_json::Value` 等自描述类型编译失败 | 改成具体的结构体或枚举，或把 JSON 文本放进 `String` |
@@ -1601,4 +1601,99 @@ FileUpload::make("attachment").verify_token(|token| token.starts_with("uploads/"
 ```rust
 let bytes = uploads.get(&record.attachment, &viewer).await?;
 FileUpload::make("attachment").verify_token(uploads.verifier())
+```
+
+## k8s-http-ingress-label
+
+引入提交：Unreleased
+
+`deploy/k8s/forwarded-headers` component 把 `NetworkPolicy/kxed-ingress` 的 8080 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace：信任 `X-Forwarded-For` 时，直连 Pod 的来源能自己写最右项伪造客户端地址。受影响的是 `deploy/k8s/ingress/app`、`ingress/split`、`gateway-api/app`、`gateway-api/split`、`rollback/ingress` 与 `rollback/gateway-api`；`app`、`split` 与 9443/9444 规则不变。
+
+| 改动 | 迁移 |
+|---|---|
+| 经 controller 进入的 HTTP 只在入口 namespace 带标签时放行，不打标签时全部超时 | apply 前执行 `kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`：ingress-nginx 打 controller 所在 namespace，Envoy Gateway 打 Envoy proxy Pod 所在 namespace（默认 `envoy-gateway-system`） |
+| controller 以 hostNetwork 运行时流量来源是节点地址，namespaceSelector 选不中 | 在自己的 overlay 里把 `kxed-ingress` 的 `spec.ingress[1].from` 改成节点网段的 `ipBlock` |
+| base 的 8080 拆成独立规则，固定在 `spec.ingress` 下标 1 | 自有 overlay 按下标 patch `kxed-ingress` 的，核对下标 |
+| 9443/9444 那条规则（下标 2）不再带 8080，也没有 `from` | 不用业务 TCP、UDP 的应用整条删除 `spec.ingress[2]`（JSON patch `op: remove`、`path: /spec/ingress/2`），只删端口会留下空 `ports`，Kubernetes 把它当成对任意来源放行全部端口，写法见 [改造清单](../deploy/README.md#改造清单) |
+
+```bash
+rg -n 'kxed-ingress|spec/ingress/[0-9]' -g '*.yaml'
+```
+
+改前：
+
+```bash
+kubectl apply -k deploy/k8s/ingress/app
+```
+
+改后：
+
+```bash
+kubectl label namespace ingress-nginx kxed.io/http-ingress=true
+kubectl apply -k deploy/k8s/ingress/app
+```
+
+## fly-i18n-config
+
+引入提交：Unreleased
+
+Fly 删除 `Panel::locales` 与 `Panel::supported_locales`。可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言。原来 `locales` 的第一项从未决定默认语言，默认语言一直取配置。
+
+| 改动 | 迁移 |
+|---|---|
+| `.locales([..])` 编译失败 | 删掉调用，把这些语言写进 `livecell.i18n.supported`，原来的第一项写进 `livecell.i18n.default_locale` |
+| `supported` 里有目录缺的语言时启动失败 | 为该语言调用 `Panel::catalog(locale, ftl)`，或从 `supported` 删掉 |
+| 目录里有而 `supported` 没列的语言不参与协商 | 需要提供的语言写进 `supported` |
+
+```bash
+rg -n '\.locales\(|supported_locales\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let panel = Panel::new("admin", "/admin", access).locales(["en", "zh-CN"]);
+LivecellPlugin::new().catalog(panel.build_catalog()?)
+```
+
+改后：
+
+```rust
+let panel = Panel::new("admin", "/admin", access);
+LivecellPlugin::new().catalog(panel.build_catalog()?)
+```
+
+```toml
+# config/livecell.toml
+[i18n]
+default_locale = "en"
+supported = ["en", "zh-CN"]
+```
+
+## task-business-retry-class
+
+引入提交：Unreleased
+
+`#[task]` 在错误类型实现 `CallFailure` 时生成 `TaskSpec::call_failure`，`NormalTask::is_retryable` 的默认实现据此判定，与 `#[on(E, durable)]` 同一口径：`Settled` 不重试；`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）重试；没有实现 `CallFailure` 的错误类型一律重试，与之前相同。
+
+受影响的是选入 `RetryableFailure::Business`、handler 返回 4xx `AppErr` 或 `#[derive(CallFailure)]` 的 `Settled` 变体的 Task：原来重试到 `RetryExhausted`，现在首次即 `TaskFailure::Business(E)`。手写 `TaskSpec` 的实现不受影响，要得到同样的判定需覆写 `call_failure`。
+
+```bash
+rg -n 'RetryableFailure::Business' -g '*.rs'
+```
+
+改前，handler 返回 409 时按退避重试：
+
+```rust
+async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+    Err(AppErr::new(StatusCode::CONFLICT, "slot taken"))
+}
+```
+
+改后，确实要重试这类错误时二选一：返回 503（`NotExecuted`）或带重试分类的错误；或在 `impl NormalTask` 里保留旧行为：
+
+```rust
+fn is_retryable(_error: &Self::Error) -> bool {
+    true
+}
 ```

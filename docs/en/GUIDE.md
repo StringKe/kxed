@@ -4,7 +4,7 @@ This guide builds a chat backend, `chat-backend`, from an empty directory: one b
 
 All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::StatusCode`. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error.
 
-This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
+This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md). Unfamiliar terms are defined in the [glossary](../GLOSSARY.md); read the 10 must-read terms listed at its top before you start.
 
 Sections 1 to 12 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 13.
 
@@ -597,7 +597,7 @@ There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and
 | `Panic` | The handler panicked | Not retried |
 | `Codec` | Encoding or decoding the input or result failed | Not retried |
 
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. `NormalTask::is_retryable(&error)` returns `true` by default; returning `false` for a business error marks it as permanent, so it is not retried even when `Business` is opted in, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`.
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. Once `Business` is opted in, `NormalTask::is_retryable(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default uses the same `CallFailure` classes as [durable subscriptions](#event-subscriptions): for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`) are retried; error types that do not implement `CallFailure` are always retried. Override `is_retryable` to change the decision.
 
 ### Errors from submitting and reading results
 
@@ -1312,7 +1312,7 @@ What the check does not cover:
 
 Once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares. This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report.
 
-The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values. The key list is in [cluster-consistent keys](../CONFIGURATION.md#集群一致键) and the cross-machine comparison commands are in [scaling steps](../SCALING.md#扩容步骤). Item-by-item details are in the [configuration reference's minimal configuration](../CONFIGURATION.md#最少配置).
+The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values. The key list is in [cluster-consistent keys](../CONFIGURATION.md#集群一致键) and the cross-machine comparison commands are in [scaling steps](../SCALING.md#扩容步骤). The report format, the checked items and what the check does not cover are in the [configuration reference's config check](../CONFIGURATION.md#配置预检).
 
 The configuration this project uses:
 
@@ -2421,6 +2421,11 @@ KXED__SERVER__TLS__CERT_PATH=/tmp/chat-tls.crt \
 KXED__SERVER__TLS__KEY_PATH=/tmp/chat-tls.key \
 KXED__SERVER__HTTP__H2__ENABLED=true \
   cargo run
+```
+
+The process stays in the foreground; query it from another terminal:
+
+```bash
 curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
 ```
 

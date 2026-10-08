@@ -15,13 +15,86 @@
 | 多进程，跨主机 | 上一行加 `fabric.psk`（至少 32 字节），bind 用通配地址时再给 `fabric.cluster.advertise` 与 `fabric.gossip.advertise` | Fabric 离开回环必须加密 |
 | 用了 Session、Cache 或限流的多进程 | 启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，或在 `fabric.allow_process_local` 里列出接受按进程分裂的名字 | 进程内实现在集群里每个进程一份，未承认时启动失败 |
 
-上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`run_blocking` 与 `supervise` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。报告首行是 `config check: PASS` 或 `FAIL`，之后依次列出 `environment:`（配置没能加载时没有这一行）、读入的 `file:`、每条 `error:`、没有 schema 认领的 `unclaimed:` 与 `cluster_consistent:` 行，最后是编入 binary 的每条 `#[task]`、`#[dispatch]` 与 `#[event]` 声明，格式为 `identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`，按 kind 与 identity 排序。派生 identity 随 crate 名和类型名变化，落库的 Task 与跨进程消息按 identity 找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明。通过退出 0，否则退出 78（`EX_CONFIG`）。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。报告覆盖框架 section、本 App 认领且有配置值的已登记 section、具名监听名与 `fabric.allow_process_local` 的拼写，并用 `start` 的同一判定检查八项，都计为 `error:` 并以 78 退出：`App` 上单值 setter 的重复调用、`App::version` 长度与 `App::task_concurrency`、`App::udp_idle_timeout` 覆盖值的范围；经 `App::routes`、`App::ws` 与 `App::axum_router` 直接登记的路由占用 `/healthz`、`/readyz`、`/metrics` 或 WebSocket 路由重复、具名监听重名或名称非法，以及公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN`；`static_files.mounts[*].dir` 不是可读目录或挂载前缀与 App 直接登记的路由冲突，公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口；证书只在运行时挂载时，构建期不做预检，改在启动前做）；公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`（`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册或 `App::declare_plugin` 声明都计入，与认领 section 用同一组 plugin）；注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`）；注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config`；进程内数据面的集群判定；`config.strict` 为 `true` 时的未认领 namespace。预检不启动 plugin，所以 plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由不在预检范围，它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
+## 配置预检
 
-plugin 配置错误按能否脱离实例判定分三处。只看 section 自身的取值放进 section 校验，注册与声明的 plugin 都随 section 一起判定，例如 `session.cookie.protection.key_base64` 的解码与长度。跨 section、但对这个 plugin 类型的任何实例都成立的判定放进 `Plugin::check_type_config`：`App::declare_plugin::<P>()` 只按类型声明时预检执行它，例如 `FlyAccountPlugin` 总走 session 认证，要求 session cookie 为 HTTP-only 且 `path=/`；`TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`；`SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数；`SeaOrmPlugin` 要求编译期登记的审计实体与 `audit.actor_id_kind` 一致；`AuthorizationPlugin` 编译 `authorization.policies` 与 `grouping`，策略名到未声明 guard 的判定要看 `AuthPlugin` 实例，留在 start。还要结合构造参数或注册清单才能判定的放进 `Plugin::check_config`：它只读配置、不连外部服务，预检对每个注册实例调用，plugin 在自己的 build 或 start 开头调用同一函数；默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config`。官方 plugin 的实例级判定有：`SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_capacity + session.memory.anonymous_max_capacity) × session.max_record_bytes` 不超过 256 MiB（默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项），`SessionPlugin::sql` 与 `with_backend` 要求 `session.backend = "auto"`；`AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`；`CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`；`search.sync.enabled = true` 要求 `SearchPlugin::with_sync`；`LivecellPlugin` 的 endpoint、CSP、i18n、转发限额，以及 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`（核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值）；Task 的设置与声明校验。
+上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`run_blocking` 与 `supervise` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。
 
-进程内数据面的集群判定：配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
+### 报告格式
 
-section 的归属：`config_section!(T, plugins = [P, ..])` 登记读取 `T` 的 plugin。预检与 start 用同一组已注册 plugin 判定，只读取并认领没有 owner 或至少一个 owner 已注册的 section，随后立即检查未认领，start 的这一步在任何 plugin 启动之前。认领的来源因此只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、上面这组 section；plugin 启动时顺带读到的 namespace 不算认领。配了某 plugin 的 section 却没注册它、应用也没读过时，`config.strict` 下预检与 start 都失败，错误单独列出这类 namespace 与读取它的 plugin（`config sections are read by plugins this App does not register: session (SessionPlugin); ...`），处理是注册这个 plugin 或删掉这段配置；拼错或没登记 schema 的 namespace 仍报 `config namespaces have no schema owner`。没有 owner 的应用 section 在两边都会被读取校验并认领。
+报告按下表顺序逐行输出：
+
+| 行 | 内容 |
+|---|---|
+| `config check: PASS` 或 `config check: FAIL` | 首行，给出总结论 |
+| `environment: <environment>` | 加载时选中的环境；配置没能加载时没有这一行 |
+| `file: <path>` | 每个读入的配置文件一行 |
+| `error: <message>` | 每条错误一行，有任意一行时退出 78 |
+| `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
+| `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
+| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]` 与 `#[event]` 声明，按 kind 与 identity 排序 |
+
+`identity:` 行的格式为 `identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`。派生 identity 随 crate 名和类型名变化，落库的 Task 与跨进程消息按 identity 找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明。
+
+### 检查项
+
+报告覆盖框架 section、本 App 认领且有配置值的已登记 section、具名监听名与 `fabric.allow_process_local` 的拼写。下表各项与 `start` 用同一判定，失败都计为 `error:` 并以 78 退出：
+
+| 检查项 | 失败条件 |
+|---|---|
+| `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
+| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
+| 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
+| 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册或 `App::declare_plugin` 声明都计入，与认领 section 用同一组 plugin |
+| Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
+| plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
+| 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
+| 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
+
+### 不在预检范围的项
+
+下面这些只在 `start` 判定，预检 PASS 不代表它们没问题：
+
+- plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
+- 只经 `App::declare_plugin` 声明、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
+- 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。
+- seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
+
+### plugin 配置错误
+
+plugin 配置错误按能否脱离实例判定分三处：
+
+| 位置 | 放什么 | 预检如何执行 |
+|---|---|---|
+| section 校验 | 只看 section 自身的取值，例如 `session.cookie.protection.key_base64` 的解码与长度 | 注册与声明的 plugin 都随 section 一起判定 |
+| `Plugin::check_type_config` | 跨 section、但对这个 plugin 类型的任何实例都成立的判定 | `App::declare_plugin::<P>()` 只按类型声明时执行它 |
+| `Plugin::check_config` | 还要结合构造参数或注册清单才能判定的项；只读配置、不连外部服务 | 对每个注册实例调用；plugin 在自己的 build 或 start 开头调用同一函数。默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config` |
+
+官方 plugin 的类型级判定：
+
+- `FlyAccountPlugin` 总走 session 认证，要求 session cookie 为 HTTP-only 且 `path=/`。
+- `TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`。
+- `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数。
+- `SeaOrmPlugin` 要求编译期登记的审计实体与 `audit.actor_id_kind` 一致。
+- `AuthorizationPlugin` 编译 `authorization.policies` 与 `grouping`；策略名到未声明 guard 的判定要看 `AuthPlugin` 实例，留在 start。
+
+官方 plugin 的实例级判定：
+
+- `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_capacity + session.memory.anonymous_max_capacity) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`SessionPlugin::sql` 与 `with_backend` 要求 `session.backend = "auto"`。
+- `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
+- `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
+- `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
+- `LivecellPlugin` 校验 endpoint、CSP、i18n、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
+- Task 校验设置与声明。
+
+### 进程内数据面的集群判定
+
+配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
+
+### section 的归属
+
+`config_section!(T, plugins = [P, ..])` 登记读取 `T` 的 plugin。预检与 start 用同一组已注册 plugin 判定，只读取并认领没有 owner 或至少一个 owner 已注册的 section，随后立即检查未认领，start 的这一步在任何 plugin 启动之前。认领的来源因此只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、上面这组 section；plugin 启动时顺带读到的 namespace 不算认领。配了某 plugin 的 section 却没注册它、应用也没读过时，`config.strict` 下预检与 start 都失败，错误单独列出这类 namespace 与读取它的 plugin（`config sections are read by plugins this App does not register: session (SessionPlugin); ...`），处理是注册这个 plugin 或删掉这段配置；拼错或没登记 schema 的 namespace 仍报 `config namespaces have no schema owner`。没有 owner 的应用 section 在两边都会被读取校验并认领。
+
+### run() 之前读配置的应用
 
 在 `run()` 之前连库、迁移的应用用 `kxed::config_check_requested()` 判断预检模式并跳过这些步骤。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，预检把声明当作注册来认领 section 并做 Livecell 转发判定，正式启动再用 `App::plugin` 注册实例，声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，预检执行它的 `Plugin::check_type_config`，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，不连库的预检判定不了。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
 
@@ -396,6 +469,9 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 
 | Config key | 默认值 | 行为 | 说明 |
 |---|---|---|---|
+| `security.cors.allow_origins` | `[]` | 跨源放行的来源，最多 128 个序列化 HTTP origin；`*` 只放宽 CORS 响应头，不能与 `allow_credentials` 或显式来源同时出现 | [Security](../plugins/security/README.md) |
+| `security.cors.allow_credentials` | `false` | 预检与响应带 `Access-Control-Allow-Credentials: true` | [Security](../plugins/security/README.md) |
+| `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 预检响应的 `Access-Control-Allow-Headers`，最多 64 个合法 header 名，不接受 `*`；写出时整体替换默认列表 | [Security](../plugins/security/README.md) |
 | `security.cors.enforce_websocket_origin` | `true` | WebSocket upgrade 的 `Origin` 必须同源（`host[:port]` 等于 `Host`）或按字节等于 `allow_origins` 中的条目，缺 `Origin` 返回 403 | [Security](../plugins/security/README.md) |
 | `security.csrf.enabled` | `true` | GET、HEAD、OPTIONS、TRACE 以外的跨站浏览器请求返回 403，按 `Sec-Fetch-Site` 与 `Origin` 判定，两者都缺而请求带 `Cookie` 头时同样 403，不需要 token；部署入口必须保留原始 `Host`。四条规则见 [SECURITY.md](../SECURITY.md) | [Security](../plugins/security/README.md) |
 | `security.rate_limit.routes` | `[]` | 最多 32 档 `{ path_prefix, requests_per_second, burst }`，取最长前缀的一档，叠加在全局限流之上；进程内后端按进程计数，Redis 后端全集群共用；按解码后的路径（`kxed_core::canonical_path`）匹配，`path_prefix` 不得含 `%XX` 百分号转义 | [Security](../plugins/security/README.md) |

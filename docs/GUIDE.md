@@ -4,7 +4,7 @@
 
 代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::StatusCode`。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里按能力分组，facade 根把这三个模块整体再导出，所以 `kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。本文与示例统一写根路径，例如 `kxed::TaskService`；模块路径只在 rustdoc 里按能力浏览时用，查某个方法返回哪种错误时先看对应模块的文档。
 
-本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
+本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。遇到不认识的术语查 [术语表](GLOSSARY.md)，开始前先读它开头列出的 10 条必读术语。
 
 第 1 到第 12 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 13 节。
 
@@ -591,7 +591,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。`NormalTask::is_retryable(&error)` 默认返回 `true`；对某个业务错误返回 `false` 表示永久失败，即使选入了 `Business` 也不重试，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::is_retryable(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)用同一套 `CallFailure` 分类：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `is_retryable`。
 
 ### 提交与读取结果的错误
 
@@ -1304,7 +1304,7 @@ ConfigLoader::with_default
 
 应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。
 
-报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。键清单见 [集群一致键](CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](SCALING.md#扩容步骤)。逐项细节见 [配置参考的最少配置](CONFIGURATION.md#最少配置)。
+报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。键清单见 [集群一致键](CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](SCALING.md#扩容步骤)。报告格式、检查项与不在预检范围的项见 [配置参考的配置预检](CONFIGURATION.md#配置预检)。
 
 这个工程用到的配置：
 
@@ -2412,6 +2412,11 @@ KXED__SERVER__TLS__CERT_PATH=/tmp/chat-tls.crt \
 KXED__SERVER__TLS__KEY_PATH=/tmp/chat-tls.key \
 KXED__SERVER__HTTP__H2__ENABLED=true \
   cargo run
+```
+
+进程在前台运行，另开一个终端访问：
+
+```bash
 curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
 ```
 

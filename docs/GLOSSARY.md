@@ -15,7 +15,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | aliases | `#[task(aliases = ["old::Name"])]`：改名后的 Task 声明领取旧 identity 下未结束的持久记录，别名与新声明同 `version` | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
-| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`）。`is_retryable()` 等于 `class()` 为 `NotExecuted`。`may_have_executed()` 不完全由分类决定：trait 缺省实现等于 `Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的错误按状态码分类，`Settled` 时为假；框架错误转来的 `AppErr` 保留来源的取值。HTTP 状态码由分类推导，`NotExecuted` 一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
+| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`）。`is_retryable()` 等于 `class()` 为 `NotExecuted`。`may_have_executed()` 不完全由分类决定：trait 缺省实现等于 `Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的错误按状态码分类，`Settled` 时为假；框架错误转来的 `AppErr` 保留来源的取值。HTTP 状态码由分类推导，`NotExecuted` 一律 503。durable 订阅与 Task 的 `NormalTask::is_retryable` 缺省都按它判定业务错误是否重试 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | CallRetry | 按 `FailureClass` 重发一次调用的工具：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发 | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，由内容派生 `CronScheduleId`；occurrence 是它在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
@@ -33,6 +33,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
+| Settled | `FailureClass` 的一类，全部能力共用：结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_business`。`CallRetry` 不重发；durable 订阅与选入 `Business` 重试的 Task 遇到它不重试，直接结算或进死信 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
@@ -70,7 +71,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
-| KXED_CONFIG_CHECK | 设为 `1` 时 binary 只加载并校验全部配置、不启动监听，通过退出 0，失败退出 78，用于发布前预检；`run()` 之前读配置的结果要交给 `App::exit_on_config_error`，直接用 `?` 时以 1 退出 | [CONFIGURATION](CONFIGURATION.md#最少配置) |
+| KXED_CONFIG_CHECK | 设为 `1` 时 binary 只加载并校验全部配置、不启动监听，通过退出 0，失败退出 78，用于发布前预检；`run()` 之前读配置的结果要交给 `App::exit_on_config_error`，直接用 `?` 时以 1 退出 | [CONFIGURATION](CONFIGURATION.md#配置预检) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_ttl` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
