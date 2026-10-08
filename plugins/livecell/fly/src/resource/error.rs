@@ -54,6 +54,20 @@ impl ResourceError {
         }
     }
 
+    /// 按种类取 Fly 内置的通用文案，页面按 page locale 显示。调用 kxed 能力失败时由
+    /// `kxed_plugin_livecell::resource_error_of` 选种类，应用不必为每个调用点另写文案。
+    pub fn operation(kind: ResourceErrorKind) -> Self {
+        let key = match kind {
+            ResourceErrorKind::NotFound => "fly-record-not-found",
+            ResourceErrorKind::Denied => "fly-operation-denied",
+            ResourceErrorKind::Invalid => "fly-invalid-request",
+            ResourceErrorKind::Conflict => "fly-error-data-conflict",
+            ResourceErrorKind::Unconfirmed => "fly-error-operation-unconfirmed",
+            ResourceErrorKind::Failed => "fly-error-operation-failed",
+        };
+        Self::builtin(kind, key)
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self::new(ResourceErrorKind::NotFound, message)
     }

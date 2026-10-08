@@ -112,7 +112,7 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
         let viewer = viewer.clone();
         async move { handling.handle(event, &viewer).await }
     });
-    tokio::time::timeout(Duration::from_secs(5), entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, entered.notified())
         .await
         .expect("the command reaches the component");
 
@@ -161,9 +161,12 @@ async fn old_page_stuck_in_a_deferred_drop(
         let (handling, event, viewer) = (runtime.clone(), slow_event(&old), viewer.clone());
         async move { handling.handle(event, &viewer).await }
     });
-    tokio::time::timeout(Duration::from_secs(5), template.parked.entered.notified())
-        .await
-        .expect("the command reaches the component");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        template.parked.entered.notified(),
+    )
+    .await
+    .expect("the command reaches the component");
     let remount = remount_message(&old.page, old.revision, "r1", "/stuck", Vec::new());
     runtime
         .remount(remount, &viewer, Some(&old.session))
@@ -172,9 +175,12 @@ async fn old_page_stuck_in_a_deferred_drop(
 
     template.parked.release.notify_one();
     let _ = command.await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), template.dropping.notified())
-        .await
-        .expect("the old page reaches drop_component after its command");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        template.dropping.notified(),
+    )
+    .await
+    .expect("the old page reaches drop_component after its command");
     (runtime, template)
 }
 

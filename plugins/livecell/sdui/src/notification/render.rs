@@ -14,8 +14,8 @@ const DISMISS_MARKER: &str = "kxed-notification-dismiss";
 /// 同时显示的通知条数，与 Mantine Notifications 的 `limit` 默认值一致。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 
-/// 通知列表的渲染配置。关闭键的可访问名按语言换，同时显示的条数可调，
-/// 其余外观全部由 `ElementKind` 槽位与样式表决定。
+/// 通知列表的渲染配置。关闭键的可访问名由应用设定，每个 theme 一种文案，不随 page locale 变化；
+/// 同时显示的条数可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
     close_label: String,

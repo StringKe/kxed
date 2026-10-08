@@ -39,7 +39,6 @@ struct Shared {
 pub struct Panel {
     base: String,
     shared: Shared,
-    locales: Vec<String>,
     messages: Vec<(String, String)>,
 }
 
@@ -56,7 +55,6 @@ impl Panel {
                 tools: None,
                 entries: Vec::new(),
             },
-            locales: Vec::new(),
             messages: Vec::new(),
         }
     }

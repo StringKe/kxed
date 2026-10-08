@@ -3,6 +3,7 @@
 
 use super::Notes;
 use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::resource_error_of;
 use kxed::prelude::*;
 use kxed::TaskHandle;
 
@@ -26,7 +27,7 @@ impl Notes {
             .await
             .map_err(|error| {
                 tracing::warn!(%error, "note export was not queued");
-                ResourceError::failed("Export could not be queued")
+                resource_error_of(error)
             })
     }
 

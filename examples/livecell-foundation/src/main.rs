@@ -34,13 +34,8 @@ async fn main() -> kxed::Result<()> {
     let notes = notes::Notes::seed().with_app(plugin.app_ctx());
     admin::register(&plugin.runtime(), notes.clone())?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
-    let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
-        .unwrap_or_else(|_| "127.0.0.1:18080".to_string())
-        .parse::<std::net::SocketAddr>();
-    let http_bind = App::exit_on_config_error(http_bind)?;
     App::new()
         .runtime_config(App::exit_on_config_error(runtime_config())?)
-        .http_bind(http_bind)
         .provide(notes)
         .routes(|router| {
             router.route(
@@ -60,18 +55,10 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
-/// 页面在 SecurityPlugin 的加固头下运行，页面 CSP 由 Livecell 自己下发。
-/// 浏览器回归从同一个回环地址并发打开多个页面上下文，限流放宽到不会误伤这类本机流量。
+/// 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用用 `RuntimeConfig::load()` 按工作目录读取。
 fn runtime_config() -> kxed::Result<RuntimeConfig> {
-    let repository = ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")?
-        .with_override("fabric.gossip.bind", "127.0.0.1:0")?
-        .with_override("server.http.bind", "127.0.0.1:0")?
-        .with_override("server.tcp.bind", "127.0.0.1:0")?
-        .with_override("server.udp.bind", "127.0.0.1:0")?
-        .with_override("tasks.storage.url", "sqlite::memory:")?
-        .with_override("security.rate_limit.requests_per_second", 10_000)?
-        .with_override("security.rate_limit.burst", 20_000)?
+    let repository = ConfigLoader::new()
+        .root(env!("CARGO_MANIFEST_DIR"))
         .load()?;
     RuntimeConfig::from_repository(repository)
 }

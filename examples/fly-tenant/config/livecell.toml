@@ -1,0 +1,4 @@
+# 后台按 kxed_locale cookie、账户偏好、Accept-Language 的顺序在这两种语言里协商，协商不到时用 default_locale。
+[i18n]
+default_locale = "en"
+supported = ["en", "zh-CN"]

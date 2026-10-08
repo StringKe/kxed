@@ -81,6 +81,33 @@ fn built_in_resource_errors_keep_english_text_and_resolve_per_locale() {
 }
 
 #[test]
+fn generic_operation_errors_keep_their_kind_and_translate() {
+    use crate::{ResourceError, ResourceErrorKind};
+    let zh = Locale::parse("zh-CN").unwrap();
+    for kind in [
+        ResourceErrorKind::NotFound,
+        ResourceErrorKind::Denied,
+        ResourceErrorKind::Invalid,
+        ResourceErrorKind::Conflict,
+        ResourceErrorKind::Unconfirmed,
+        ResourceErrorKind::Failed,
+    ] {
+        let error = ResourceError::operation(kind);
+        let key = error.message_key().unwrap();
+        assert_eq!(error.kind(), kind);
+        assert_eq!(error.message(), text(&Locale::en(), key, &[]));
+        let translated = error.localized_message(&zh);
+        assert_ne!(translated, key, "{kind:?}");
+        assert_ne!(translated, error.message(), "{kind:?}");
+    }
+    let unconfirmed = ResourceError::operation(ResourceErrorKind::Unconfirmed);
+    assert_eq!(
+        unconfirmed.localized_message(&zh),
+        "操作可能已经生效，请先核对结果再重试。"
+    );
+}
+
+#[test]
 fn the_seeded_builder_carries_sdui_and_fly_messages() {
     let catalog = catalog().unwrap().build();
     let zh = Locale::parse("zh-CN").unwrap();

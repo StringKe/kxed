@@ -63,6 +63,8 @@ fly-error-save-conflict = 保存时与其他修改冲突，请重试。
 fly-error-save-unconfirmed = 无法确认是否已保存，请先在列表中核对再重试。
 fly-error-data-conflict = 操作与现有数据冲突
 fly-error-database-failed = 数据库操作失败
+fly-error-operation-unconfirmed = 操作可能已经生效，请先核对结果再重试。
+fly-error-operation-failed = 操作失败
 
 ## 账户
 

@@ -1,4 +1,4 @@
-//! Panel 的语言与目录：按声明的语言组装内置与应用 FTL，页面按 mount 协商出的 locale 渲染。
+//! Panel 的目录：装下内置与应用 FTL 的全部语言，页面按 mount 协商出的 locale 渲染。
 
 use super::{counters, Access};
 use crate::panel::Panel;
@@ -17,23 +17,33 @@ fn zh() -> Locale {
 }
 
 #[test]
-fn the_catalog_covers_each_declared_locale_or_fails() {
-    let catalog = panel().locales(["en", "zh-CN"]).build_catalog().unwrap();
+fn the_catalog_holds_built_in_and_application_locales() {
+    let catalog = panel().build_catalog().unwrap();
     assert_eq!(catalog.locales(), [Locale::en(), zh()]);
     assert_eq!(catalog.message(&zh(), "fly-save"), "保存");
     assert_eq!(catalog.message(&zh(), "sdui-search"), "搜索");
-    assert_eq!(panel().supported_locales().unwrap(), [Locale::en()]);
 
-    let missing = panel().locales(["en", "fr"]).build_catalog();
-    assert_eq!(missing.unwrap_err(), I18nError::MissingCatalog("fr".into()));
     let french = panel()
-        .locales(["fr"])
         .catalog("fr", "fly-save = Enregistrer\napp-title = Commandes")
+        .catalog("zh-cn", "app-title = 订单")
         .build_catalog()
         .unwrap();
     let fr = Locale::parse("fr").unwrap();
+    assert_eq!(french.locales(), [Locale::en(), fr.clone(), zh()]);
     assert_eq!(french.message(&fr, "fly-save"), "Enregistrer");
     assert_eq!(french.message(&fr, "app-title"), "Commandes");
+    assert_eq!(french.message(&zh(), "app-title"), "订单");
+    assert_eq!(french.message(&zh(), "fly-save"), "保存");
+
+    let clash = panel().catalog("en", "fly-save = Store").build_catalog();
+    assert!(
+        matches!(clash, Err(I18nError::Duplicate { .. })),
+        "{clash:?}"
+    );
+    let invalid = panel()
+        .catalog("not a tag!", "app-title = x")
+        .build_catalog();
+    assert!(invalid.is_err());
 }
 
 fn localized_notes() -> (LivecellRuntime, Viewer) {
@@ -44,14 +54,15 @@ fn localized(notes: Notes) -> (LivecellRuntime, Viewer) {
     let viewer = Viewer::authenticated("alice");
     notes.require_viewer(viewer.clone());
     let runtime = LivecellRuntime::default();
-    let panel = panel().locales(["en", "zh-CN"]);
+    let panel = panel();
     let catalog = panel.build_catalog().unwrap();
-    let locales = panel.supported_locales().unwrap();
     panel
         .resource(move || notes.clone())
         .register(&runtime)
         .unwrap();
-    runtime.i18n(catalog, Locale::en(), locales).unwrap();
+    runtime
+        .i18n(catalog, Locale::en(), vec![Locale::en(), zh()])
+        .unwrap();
     (runtime, viewer)
 }
 
@@ -124,7 +135,7 @@ async fn a_denied_panel_explains_itself_in_the_negotiated_locale() {
     let runtime = counters(Arc::new(Access::default()), Arc::default(), Arc::default());
     runtime
         .i18n(
-            panel().locales(["en", "zh-CN"]).build_catalog().unwrap(),
+            panel().build_catalog().unwrap(),
             Locale::en(),
             vec![Locale::en(), zh()],
         )

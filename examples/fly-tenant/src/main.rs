@@ -1,5 +1,7 @@
 mod config;
 mod db;
+#[cfg(test)]
+mod locales;
 mod orders;
 mod seed;
 
@@ -45,11 +47,12 @@ async fn main() -> kxed::Result<()> {
         service.clone(),
     )?);
     let orders = orders::Orders::new(database.clone(), service)?;
-    let plugin = LivecellPlugin::new();
-    Panel::new("admin", "/t/{tenant}", accounts.clone())
+    let panel = Panel::new("admin", "/t/{tenant}", accounts.clone())
         .tenant_parameter("tenant")
-        .resource(move || orders.clone())
-        .register(&plugin.runtime())?;
+        .resource(move || orders.clone());
+    // 可协商的语言写在 config/livecell.toml 的 `[i18n]`，目录必须覆盖其中每一种，否则启动失败。
+    let plugin = LivecellPlugin::new().catalog(panel.build_catalog()?);
+    panel.register(&plugin.runtime())?;
 
     app(runtime_config)
         .plugin(SecurityPlugin::new())

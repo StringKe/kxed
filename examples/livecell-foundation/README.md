@@ -10,7 +10,7 @@
 cargo run --locked -p kxed-example-livecell-foundation
 ```
 
-进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。`main.rs` 的 `runtime_config()` 用 `ConfigLoader::testing()` 给出 loopback 与临时内部端口，并写入 CSP、body 上限与本机限流，无需配置文件。端口被占用时可指定 `KXED_EXAMPLE_HTTP_BIND=127.0.0.1:18081`。
+进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。配置与其他示例一样经 `ConfigLoader` 读 `config/`、`.env` 与 `KXED__*` 环境变量：`server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口；`tasks.toml` 把 Task 存储放在内存 SQLite；`security.toml` 放宽本机限流，供浏览器回归并发打开页面。端口被占用时设 `KXED__SERVER__HTTP__BIND=127.0.0.1:18081`。配置根按编译期的 crate 目录定位（`ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），只为仓库内从任意目录启动；自己的应用用 `RuntimeConfig::load()` 按工作目录读取，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
 
 浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
 
@@ -103,7 +103,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 `admin::register` 使用 Fly 的 `Panel::resource` 注册这四页，统一添加导航和后台主题。`PublicDemoAccess` 只允许本示例的公开数据。`/panel` 则直接组合 SDUI 组件，两者展示通用组件库与上层应用封装的区别。
 
-`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。`Export` 也是页面动作，它经 `LivecellPlugin::app_ctx()` 交给 `Notes` 的 `LivecellAppCtx` 取得 `AppCtx`，提交持久 Task `ExportNotes` 后立即返回；Task 完成后列表里多一条 `Export of N notes`。`main` 用 `App::provide` 把同一份 `Notes` 放进 AppState，Task handler 从那里读取。声明和 service 实现位于 `src/notes/actions.rs` 与 `src/notes/export.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
+`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。`Export` 也是页面动作，它经 `LivecellPlugin::app_ctx()` 交给 `Notes` 的 `LivecellAppCtx` 取得 `AppCtx`，提交持久 Task `ExportNotes` 后立即返回；Task 完成后列表里多一条 `Export of N notes`。提交失败经 `resource_error_of` 转成 `ResourceError`：存储确定没收下时提示重试，结果未知（`CommitUnknown`）时提示先核对列表再重提。`main` 用 `App::provide` 把同一份 `Notes` 放进 AppState，Task handler 从那里读取。声明和 service 实现位于 `src/notes/actions.rs` 与 `src/notes/export.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
 
 ## 关键代码
 

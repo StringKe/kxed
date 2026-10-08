@@ -6,6 +6,7 @@ mod cookie;
 mod csp;
 mod first_screen;
 mod guards;
+mod panel_locales;
 mod query;
 mod support;
 mod uploads;

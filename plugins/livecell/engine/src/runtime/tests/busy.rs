@@ -156,7 +156,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
     assert_eq!(runtime.stats().command_busy_rejected, 1);
 
     parked.push(spawn_handle(&runtime, event(&other, "admitted"), &viewer));
-    tokio::time::timeout(Duration::from_secs(1), slow.entered.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, slow.entered.notified())
         .await
         .expect("another session's command reaches its handler");
 

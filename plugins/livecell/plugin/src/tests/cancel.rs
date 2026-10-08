@@ -183,7 +183,7 @@ async fn a_command_aborted_by_shutdown_is_not_reported_as_rejected() {
     gate.entered.notified().await;
 
     let _ = running.shutdown().await;
-    let outcome = tokio::time::timeout(Duration::from_secs(5), pending)
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, pending)
         .await
         .expect("the aborted command answers its caller")
         .unwrap();
@@ -275,7 +275,7 @@ async fn a_caller_dropped_while_remount_retires_the_old_page_still_finishes_the_
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    tokio::time::timeout(Duration::from_secs(5), finished)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, finished)
         .await
         .expect("the retiring drop runs to completion without its caller");
     let replay = remount_detached(&runtime, &commands, message, &viewer, session, locale)

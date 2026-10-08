@@ -485,7 +485,7 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。Panel 默认只声明 `en`；要按浏览器语言显示中文时写 `.locales(["en", "zh-CN"])`，把 `Panel::build_catalog()` 的结果交给 `LivecellPlugin::catalog`，并在 `livecell.i18n.supported` 里列出同样的语言，见 [Fly 合同](FLY.md)。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做两步：注册 Panel 之前把 `panel.build_catalog()?` 交给 `LivecellPlugin::new().catalog(..)`，再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -865,11 +865,10 @@ impl Store {
         ) else {
             return Ok(None);
         };
-        let role = self
-            .accounts
-            .role(user, tenant)
-            .await
-            .map_err(|_| ResourceError::failed("Articles are temporarily unavailable"))?;
+        let role = self.accounts.role(user, tenant).await.map_err(|error| {
+            kxed::tracing::warn!(%error, "articles membership lookup failed");
+            ResourceError::failed("Articles are temporarily unavailable")
+        })?;
         Ok(role.map(|_| tenant.to_owned()))
     }
 
@@ -1064,7 +1063,7 @@ fn app(runtime: RuntimeConfig) -> App {
 
 预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限在 `LivecellPlugin` 的 build，其余在各 plugin 的 start。
 
-`Articles` 与 `Panel` 都在 `app(runtime).run()` 之前构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
+`Articles` 与 `Panel` 都在 `app(runtime).run()` 之前构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 

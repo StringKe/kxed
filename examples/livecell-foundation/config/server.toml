@@ -1,0 +1,9 @@
+# 端口被占用时用 KXED__SERVER__HTTP__BIND 覆盖；业务 TCP 与 UDP 没有路由，取临时端口。
+[http]
+bind = "127.0.0.1:18080"
+
+[tcp]
+bind = "127.0.0.1:0"
+
+[udp]
+bind = "127.0.0.1:0"

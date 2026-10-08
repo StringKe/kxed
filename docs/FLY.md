@@ -45,7 +45,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。`Panel::locales(["zh-CN", "en"])` 声明 Panel 提供的语言，第一项是默认语言，不设时只有 `en`；`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 按这些语言组装 SDUI、Fly 内置文案与应用文案，某种语言既没有内置目录也没有应用 FTL 时返回 `I18nError::MissingCatalog`。产出的目录交给 `LivecellPlugin::catalog`，`livecell.i18n.supported` 与 `default_locale` 写同一组语言。只用 Fly 内置文案的应用也可以从 `kxed_livecell_fly::i18n::catalog()` 起步。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；build 期 `livecell.i18n.supported` 里任一语言不在目录里时启动失败，目录里有而配置没列的语言不参与协商。只用 Fly 内置文案的应用也可以从 `kxed_livecell_fly::i18n::catalog()` 起步。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
 Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示。转成 `RecordError` 时 key 随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
@@ -208,7 +208,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `get()` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前返回 `None`，service 应回 `ResourceError::failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `get()` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前返回 `None`，service 应回 `ResourceError::failed`。调用失败交给 `resource_error_of(error)`：确定没执行的回 `Failed`，结果未知（例如 Task 提交的 `CommitUnknown`）回 `Unconfirmed`，页面提示先核对再重提，不让用户重复提交。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 

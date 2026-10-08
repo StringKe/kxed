@@ -889,6 +889,21 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 
 拿到的 `AppCtx` 与后台任务用的相同：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。`prelude` 匿名导入的 `AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents` 与 `AppCtxPush` 对它直接可用，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以 `state::<T>()` 读 `App::provide` 放入的业务 state。耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::result`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。可运行的写法见 `examples/livecell-foundation/src/notes/export.rs`：`Export` 页面动作提交 `ExportNotes` Task，Task 写回一条导出便签。
 
+Fly 的 service 与动作把这些调用的失败交给 `resource_error_of(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::resource_error_of`）。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；原文由调用方写日志。
+
+| 分类 | `ResourceErrorKind` | 页面反应 |
+| --- | --- | --- |
+| `NotExecuted`（如 `Reject::Busy`、存储不可用） | `Failed` | danger 通知，用户可直接重试 |
+| `Indeterminate`（如 `TaskSubmitError` 的 `CommitUnknown`），以及没有记录分类的 5xx（如 `AppErr::internal`，与持久重试的口径相同） | `Unconfirmed` | warning 通知，提示先核对结果再重提 |
+| `Settled`，状态 404 或 410 | `NotFound` | 空态或 warning 通知 |
+| `Settled`，状态 401 或 403 | `Denied` | 拒绝态 |
+| `Settled`，状态 409 或 412 | `Conflict` | danger 通知 |
+| `Settled`，其余 4xx | `Invalid` | warning 通知 |
+| `Settled`，5xx，`may_have_executed()` 为 true（`#[derive(CallFailure)]` 的 `Settled` 变体缺省如此） | `Unconfirmed` | warning 通知，提示先核对结果再重提 |
+| `Settled`，5xx，`may_have_executed()` 为 false | `Failed` | danger 通知 |
+
+要换成产品自己的文案时用 `ResourceError::new(resource_error_of(error).kind(), "..")`，种类不变。
+
 这些能力属于通用 protocol plugin SPI。当前边界：Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部在 adapter（`plugins/livecell/plugin`）内部完成，但 adapter 不直接访问 Fabric，它只认识自己声明的 `LivecellMesh` SPI（`OwnerId`、`PinnedTag`、ask 与 tell、存活成员 watch）。facade 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 用 `FabricHandle` 实现这个 SPI，并在 plugin 注册前放进 framework state；`N=1` 未注入时使用本地实现；集群进程缺少 `InstalledLivecellMesh` 时启动失败，不静默退回本地。`NodeId` 不进入 `kxed_livecell` 与 `kxed-plugin-livecell` 的公开 API；engine 不引入 Fabric 依赖；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
 
 ## 12. 底座验收

@@ -63,6 +63,8 @@ fly-error-save-conflict = The save conflicted with another change. Try again.
 fly-error-save-unconfirmed = The save could not be confirmed. Check the list before trying again.
 fly-error-data-conflict = The operation conflicts with existing data
 fly-error-database-failed = Database operation failed
+fly-error-operation-unconfirmed = The operation may have taken effect. Check the result before trying again.
+fly-error-operation-failed = The operation failed
 
 ## Account
 

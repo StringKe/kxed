@@ -82,6 +82,8 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 `security` 是 `SecurityPlugin` 的配置，`config/security.toml` 只把 `trusted_proxy.policy` 设为 `peer`；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
+后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `Panel::build_catalog()` 交给 `LivecellPlugin::catalog`，`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
+
 配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用用 `RuntimeConfig::load()` 按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
@@ -98,7 +100,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAc
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 注册与插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装（含 `SecurityPlugin`）。`auth.default_policy` 保持默认的要求登录，只把 `/account` 以最高优先级 override 列为匿名路径，Panel 与新增路由都要求登录。
 - `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。

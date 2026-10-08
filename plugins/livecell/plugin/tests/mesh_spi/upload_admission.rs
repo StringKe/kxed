@@ -9,7 +9,6 @@ use kxed_plugin_livecell::{
 };
 use serde_json::json;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::{mpsc, Semaphore};
 use tower::ServiceExt;
 
@@ -70,7 +69,7 @@ async fn uploads_parked_in_a_slow_handler_leave_command_admission_free() {
         tokio::spawn(router.clone().oneshot(request))
     });
     for _ in 0..2 {
-        tokio::time::timeout(Duration::from_secs(5), parked.recv())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, parked.recv())
             .await
             .expect("both uploads reach the handler")
             .expect("handler channel open");

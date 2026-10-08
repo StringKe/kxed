@@ -58,7 +58,7 @@ mod errors;
 mod fly;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
-pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
+pub use fly::{resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

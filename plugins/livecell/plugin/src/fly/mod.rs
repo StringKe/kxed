@@ -1,4 +1,5 @@
 mod audit;
+mod call_failure;
 mod config;
 pub(crate) mod http;
 mod proxy_notice;
@@ -7,6 +8,7 @@ mod session;
 mod tests;
 
 pub use audit::FlyRecordAudit;
+pub use call_failure::resource_error_of;
 pub use config::FlyAccountConfig;
 pub use session::FlyAccounts;
 

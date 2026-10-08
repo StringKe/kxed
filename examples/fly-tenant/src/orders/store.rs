@@ -49,10 +49,10 @@ pub async fn scope(
     ) else {
         return Ok(None);
     };
-    let role = accounts
-        .role(user, tenant)
-        .await
-        .map_err(|_| ResourceError::failed("Orders are temporarily unavailable"))?;
+    let role = accounts.role(user, tenant).await.map_err(|error| {
+        kxed::tracing::warn!(%error, "orders membership lookup failed");
+        ResourceError::failed("Orders are temporarily unavailable")
+    })?;
     Ok(role.map(|role| Scope {
         user,
         tenant: tenant.to_owned(),
