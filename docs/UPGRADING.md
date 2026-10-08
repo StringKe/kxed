@@ -1700,7 +1700,7 @@ fn is_retryable(_error: &Self::Error) -> bool {
 
 ## long-response-quota
 
-引入提交：Unreleased
+引入提交：`3f9ce0ca`（2026-10-08）
 
 SSE 与流式 gRPC 和 WebSocket、业务 TCP 共用 `server.connections.max` 与 `server.connections.max_per_source`：每条长响应占一个全局名额和一个来源名额（IPv4 按地址，IPv6 按 /64，`server.connections.exempt_sources` 网段不计来源名额），随响应体结束释放，`kxed_connections_open` 也包含它们。
 
@@ -1725,7 +1725,7 @@ exempt_sources = ["10.0.0.0/8"]
 
 ## http-body-budget
 
-引入提交：Unreleased
+引入提交：`3f9ce0ca`（2026-10-08）
 
 新增进程级请求体字节预算 `server.http.max_in_flight_body_bytes`（env `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES`）：全进程已读入、请求尚未结束的请求体字节合计，按 1KiB 计量，持有到请求体与 handler 都释放为止。未设置时取 max(64MiB, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`)，超出时带请求体的新请求返回 503（code `request_body_budget_exhausted`，带 `Connection: close`），流式 gRPC 不计入。显式设置时范围 1..=64GiB，且不得小于 `max_body_bytes` 与 `grpc.max_message_bytes`（默认 4MiB），否则启动与预检失败。
 
@@ -1746,7 +1746,7 @@ max_in_flight_body_bytes = 268435456
 
 ## retry-class
 
-引入提交：Unreleased
+引入提交：`cf8d57fc`（2026-10-08）
 
 持久重试的判定改为公开方法 `CallFailure::retry_class()`，缺省等于 `class()`；`AppErr` 没有记录分类的 5xx（`AppErr::internal`、io 错误）返回 `Indeterminate`。Task 的 `NormalTask::is_retryable` 缺省实现、`#[on(E, durable)]` 与 Fly `resource_error_of` 都调用它。`#[derive(CallFailure)]` 的 `transparent` 变体与 `ResidentCallError::Activate` 委托内层的 `retry_class()`；`AppErr::with_failure` 与 `app_err_of` 遇到 `retry_class() != class()` 的来源时不记录分类，所以 `AppErr::internal` 包进 transparent 变体或经 `app_err_of` 再转换后仍按退避重试，原来首次失败即进死信。seaorm `DbError` 未归类的库错误（code `database_error`）`retry_class()` 是 `Indeterminate`，与 `?` 成 `AppErr` 后一致。doc(hidden) 的自由函数 `kxed_core::retry_class(&dyn CallFailure)` 与 trait `DurableError` 删除。
 
@@ -1789,7 +1789,7 @@ impl CallFailure for CheckoutError {
 
 ## fly-account-public-paths
 
-引入提交：Unreleased
+引入提交：`311fcc95`（2026-10-08）
 
 `FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把 `FlyAccounts::new` 的账户前缀登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 覆盖了登录或二次验证入口；注册了 `AuthorizationPlugin`，而这两个入口不在 `authorization.public_paths` 里。登记的匿名前缀与 `auth.required_paths` 同名时 `AuthPlugin` 启动失败。原来这类部署能启动，登录页返回 401。
 
