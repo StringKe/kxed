@@ -544,7 +544,7 @@ Err(DispatchError::NoExecutor) => retry_later(),
 
 ## macros
 
-引入提交：`0a2f8adf`（2026-10-03）、`a3ee2690`（2026-10-05）、`ce9bfb7f`（2026-10-05）、`71c66df6`（2026-10-06）、`b797d009`（2026-10-06）、Unreleased
+引入提交：`0a2f8adf`（2026-10-03）、`a3ee2690`（2026-10-05）、`ce9bfb7f`（2026-10-05）、`71c66df6`（2026-10-06）、`b797d009`（2026-10-06）、`62fc073e`（2026-10-08）
 
 | 宏 | 改动 | 迁移 |
 |---|---|---|
@@ -1605,7 +1605,7 @@ FileUpload::make("attachment").verify_token(uploads.verifier())
 
 ## k8s-http-ingress-label
 
-引入提交：Unreleased
+引入提交：`f023729d`（2026-10-08）
 
 `deploy/k8s/forwarded-headers` component 把 `NetworkPolicy/kxed-ingress` 的 8080 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace：信任 `X-Forwarded-For` 时，直连 Pod 的来源能自己写最右项伪造客户端地址。受影响的是 `deploy/k8s/ingress/app`、`ingress/split`、`gateway-api/app`、`gateway-api/split`、`rollback/ingress` 与 `rollback/gateway-api`；`app`、`split` 与 9443/9444 规则不变。
 
@@ -1635,7 +1635,7 @@ kubectl apply -k deploy/k8s/ingress/app
 
 ## fly-i18n-config
 
-引入提交：Unreleased
+引入提交：`3e9d54df`（2026-10-08）
 
 Fly 删除 `Panel::locales` 与 `Panel::supported_locales`。可协商的语言与默认语言只由 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明；`Panel::build_catalog()` 装入 SDUI、Fly 内置的 `en`、`zh-CN` 与 `Panel::catalog` 追加的全部语言。原来 `locales` 的第一项从未决定默认语言，默认语言一直取配置。
 
@@ -1672,7 +1672,7 @@ supported = ["en", "zh-CN"]
 
 ## task-business-retry-class
 
-引入提交：Unreleased
+引入提交：`62fc073e`（2026-10-08）
 
 `#[task]` 在错误类型实现 `CallFailure` 时生成 `TaskSpec::call_failure`，`NormalTask::is_retryable` 的默认实现据此判定，与 `#[on(E, durable)]` 同一口径：`Settled` 不重试；`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）重试；没有实现 `CallFailure` 的错误类型一律重试，与之前相同。
 
