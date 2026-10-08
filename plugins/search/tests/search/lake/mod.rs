@@ -168,10 +168,8 @@ async fn errors_map_to_stable_categories() {
         );
     }
     assert!(stub.paths().contains("/v1/query/q-bad/final"));
-    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = closed.local_addr().unwrap();
-    drop(closed);
-    let offline = LakeEngine::new(&format!("lake://{address}/sales?sslmode=disable")).unwrap();
+    // 端口 0 不能被监听，连接必然失败；释放过的临时端口可能被本机其他进程重新占用。
+    let offline = LakeEngine::new("lake://127.0.0.1:0/sales?sslmode=disable").unwrap();
     assert_eq!(
         offline.search(&schema(), &request).await,
         Err(SearchError::Unavailable)

@@ -238,7 +238,7 @@ pub(crate) fn majority_passed(failed_runs: usize, runs: usize) -> bool {
 }
 
 /// 预算与过载恢复只取一个短窗口，主机瞬时负载就能拖垮；整轮失败全来自这两类时返回要复跑的面，
-/// 有任何别的失败返回 None，复跑救不回来。
+/// 有任何别的失败返回 None：错误计数、setup、缺预算行与 goodput 塌陷不是窗口噪声，复跑救不回来。
 pub(crate) fn retriable_surfaces(stdout: &str, budgeted: &[&str]) -> Option<Vec<String>> {
     let mut surfaces = Vec::new();
     for failure in stdout
@@ -246,7 +246,8 @@ pub(crate) fn retriable_surfaces(stdout: &str, budgeted: &[&str]) -> Option<Vec<
         .filter_map(|line| line.strip_prefix("SURFACE_FAIL "))
     {
         let (surface, detail) = failure.split_once(' ')?;
-        if !budgeted.contains(&surface) && !detail.starts_with("overload:") {
+        let budget_overrun = budgeted.contains(&surface) && is_budget_overrun(detail);
+        if !budget_overrun && !detail.starts_with("overload: median recovery ") {
             return None;
         }
         if !surfaces.iter().any(|known| known == surface) {
@@ -254,6 +255,17 @@ pub(crate) fn retriable_surfaces(stdout: &str, budgeted: &[&str]) -> Option<Vec<
         }
     }
     (!surfaces.is_empty()).then_some(surfaces)
+}
+
+/// 对应 `kxed-surfaces` 的 `<key> median <x> exceeds the <y> ceiling`。
+fn is_budget_overrun(detail: &str) -> bool {
+    let words: Vec<&str> = detail.split(' ').collect();
+    let number = |word: &&str| word.parse::<f64>().is_ok();
+    matches!(
+        words.as_slice(),
+        [key, "median", median, "exceeds", "the", ceiling, "ceiling"]
+            if !key.is_empty() && number(median) && number(ceiling)
+    )
 }
 
 /// 每个上限都要有对应的测量；缺测量或不是有限数都判 FAIL，不能因为没测到而通过。

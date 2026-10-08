@@ -209,6 +209,20 @@ fn only_budget_and_overload_recovery_failures_are_worth_a_rerun_of_their_surface
     let mixed = format!("{overload}SURFACE_FAIL S3 setup: refused\n");
     assert_eq!(retriable_surfaces(&mixed, &["S16"]), None);
     assert_eq!(retriable_surfaces("SURFACE_FAIL S160 x\n", &["S16"]), None);
+    for not_noise in [
+        "SURFACE_FAIL S16 n=1 mode=kxed rep=2: errors=3 rejected=0\n",
+        "SURFACE_FAIL S16 setup: connection refused\n",
+        "SURFACE_FAIL S16 overload rep=1: 2 errors\n",
+        "SURFACE_FAIL S16 did not report cpu_us_per_op in every n=1 run\n",
+        "SURFACE_FAIL S16 overload: median goodput 900/s fell below half of capacity 2000/s\n",
+        "SURFACE_FAIL S5 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\n",
+    ] {
+        assert_eq!(
+            retriable_surfaces(&format!("{budget}{not_noise}"), &["S16"]),
+            None,
+            "{not_noise}"
+        );
+    }
     assert_eq!(
         retriable_surfaces(SURFACES, &["S16"]),
         None,
@@ -218,7 +232,7 @@ fn only_budget_and_overload_recovery_failures_are_worth_a_rerun_of_their_surface
 
 #[test]
 fn a_rerun_is_recorded_with_the_first_run_failure_of_each_surface() {
-    let first = "SURFACE_FAIL S16 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\nSURFACE_FAIL S5 overload: median recovery 113518/s stayed below 80% of capacity 147232/s\nSURFACE_FAIL S5 overload: goodput 40%\n";
+    let first = "SURFACE_FAIL S16 cpu_us_per_op median 75.1 exceeds the 75.0 ceiling\nSURFACE_FAIL S5 overload: median recovery 113518/s stayed below 80% of capacity 147232/s\nSURFACE_FAIL S5 overload: median recovery 90000/s stayed below 80% of capacity 147232/s\n";
     let rerun = retriable_surfaces(first, &["S16"]).expect("both failures are retriable");
     let rows = rerun_checks(first, &rerun);
     let lines: Vec<_> = rows
@@ -229,7 +243,7 @@ fn a_rerun_is_recorded_with_the_first_run_failure_of_each_surface() {
         lines,
         [
             ("INFO", "rerun S16", "cpu_us_per_op median 75.1 exceeds the 75.0 ceiling"),
-            ("INFO", "rerun S5", "overload: median recovery 113518/s stayed below 80% of capacity 147232/s; overload: goodput 40%"),
+            ("INFO", "rerun S5", "overload: median recovery 113518/s stayed below 80% of capacity 147232/s; overload: median recovery 90000/s stayed below 80% of capacity 147232/s"),
         ]
     );
     assert!(
