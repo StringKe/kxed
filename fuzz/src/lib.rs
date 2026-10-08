@@ -37,6 +37,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("forwarded_headers", edge::forwarded_headers),
     ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),
+    ("i18n_locale", text::i18n_locale),
     ("livecell_client_message", wire::livecell_client_message),
     (
         "livecell_forward_wire",
@@ -53,6 +54,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ),
     ("livecell_upload_token", text::livecell_upload_token),
     ("presence_client_frame", wire::presence_client_frame),
+    ("presence_topic_members", wire::presence_topic_members),
     ("resident_wire", wire::resident_wire),
     ("sdui_markdown", sdui::sdui_markdown),
     (

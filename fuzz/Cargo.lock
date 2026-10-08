@@ -2206,6 +2206,7 @@ dependencies = [
  "kxed-core",
  "kxed-event",
  "kxed-fabric",
+ "kxed-i18n",
  "kxed-livecell",
  "kxed-livecell-fly",
  "kxed-livecell-sdui",
@@ -2220,6 +2221,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "kxed-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-langneg",
+ "thiserror 2.0.21",
+ "tracing",
+ "unic-langid",
 ]
 
 [[package]]

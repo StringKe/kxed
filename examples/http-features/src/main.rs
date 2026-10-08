@@ -1,11 +1,13 @@
-//! HTTP 层的可选能力：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS 与 HTTP/2。
+//! HTTP 层的可选能力：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2 与多语言文案。
 //! 静态文件、TLS 与 HTTP/2 不需要路由代码，编入 feature 后由配置打开，见 README。
 
 mod feed;
+mod greeting;
 #[cfg(test)]
 mod tests;
 mod uploads;
 
+use kxed::plugins::i18n::I18nPlugin;
 use kxed::prelude::*;
 
 #[kxed::tokio::main]
@@ -18,13 +20,18 @@ async fn main() -> kxed::Result<()> {
 pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     let repository = loader.load()?;
     let runtime = RuntimeConfig::from_repository(repository)?;
-    Ok(App::new().runtime_config(runtime).routes(|router| {
-        router
-            .route("/", get(index))
-            .route("/rooms/{room}/events", get(feed::events))
-            .route("/rooms/{room}/announce", post(feed::announce))
-            .route("/uploads", post(uploads::receive));
-    }))
+    Ok(App::new()
+        .runtime_config(runtime)
+        .plugin(I18nPlugin::new())
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/greeting", get(greeting::greeting))
+                .route("/rooms/{room}", get(greeting::room))
+                .route("/rooms/{room}/events", get(feed::events))
+                .route("/rooms/{room}/announce", post(feed::announce))
+                .route("/uploads", post(uploads::receive));
+        }))
 }
 
 async fn index() -> &'static str {

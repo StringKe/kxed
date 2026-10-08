@@ -28,6 +28,7 @@ kxed = { path = "../crates/kxed", features = ["fuzz"] }
 kxed-core = { path = "../crates/core" }
 kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
+kxed-i18n = { path = "../plugins/i18n/catalog" }
 kxed-livecell = { path = "../plugins/livecell/engine" }
 kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
 kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
@@ -168,6 +169,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "i18n_locale"
+path = "fuzz_targets/i18n_locale.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "livecell_client_message"
 path = "fuzz_targets/livecell_client_message.rs"
 test = false
@@ -212,6 +220,13 @@ bench = false
 [[bin]]
 name = "presence_client_frame"
 path = "fuzz_targets/presence_client_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "presence_topic_members"
+path = "fuzz_targets/presence_topic_members.rs"
 test = false
 doc = false
 bench = false

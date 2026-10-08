@@ -8,11 +8,13 @@ pub(super) struct NetworkMailbox {
     drop_entry: parking_lot::Mutex<Option<Uid>>,
     sync_begins: AtomicU64,
     sync_begins_from: parking_lot::Mutex<HashMap<u128, u64>>,
+    members: RwLock<Option<Arc<dyn TopicMemberSource>>>,
 }
 
 impl NetworkMailbox {
     fn new() -> Arc<Self> {
         Arc::new(Self {
+            members: RwLock::new(None),
             presence: RwLock::new(Weak::new()),
             drop_evict: AtomicBool::new(false),
             drop_entry: parking_lot::Mutex::new(None),
@@ -23,6 +25,10 @@ impl NetworkMailbox {
 
     fn set_presence(&self, presence: &Arc<PresenceRuntime>) {
         *self.presence.write() = Arc::downgrade(presence);
+    }
+
+    pub(super) fn serve_topic_members(&self, source: Arc<dyn TopicMemberSource>) {
+        *self.members.write() = Some(source);
     }
 
     pub(super) fn drop_next_evict(&self) {
@@ -150,6 +156,14 @@ impl MailboxHandler for NetworkMailbox {
         envelope: Envelope,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
     {
+        let source = self.members.read().clone();
+        let presence = self.presence.read().upgrade();
+        if let (TOPIC_MEMBERS_KIND, Some(source), Some(presence)) =
+            (envelope.kind, source, presence)
+        {
+            let answer = presence.answer_topic_members(&envelope.payload, source.as_ref());
+            return Box::pin(async move { answer });
+        }
         Box::pin(async move { Ok(envelope.payload) })
     }
 }

@@ -17,6 +17,8 @@ members = [
     "plugins/cache",
     "plugins/auth",
     "plugins/authz",
+    "plugins/i18n",
+    "plugins/i18n/catalog",
     "plugins/object-store",
     "plugins/redis",
     "plugins/seaorm",
@@ -60,6 +62,8 @@ default-members = [
     "plugins/cache",
     "plugins/auth",
     "plugins/authz",
+    "plugins/i18n",
+    "plugins/i18n/catalog",
     "plugins/object-store",
     "plugins/redis",
     "plugins/seaorm",
@@ -107,6 +111,7 @@ kxed = { version = "0.1.0", path = "crates/kxed" }
 kxed-core = { version = "0.1.0", path = "crates/core" }
 kxed-event = { version = "0.1.0", path = "capabilities/event" }
 kxed-fabric = { version = "0.1.0", path = "crates/fabric" }
+kxed-i18n = { version = "0.1.0", path = "plugins/i18n/catalog" }
 kxed-livecell = { version = "0.1.0", path = "plugins/livecell/engine" }
 kxed-livecell-fly = { version = "0.1.0", path = "plugins/livecell/fly" }
 kxed-livecell-sdui = { version = "0.1.0", path = "plugins/livecell/sdui" }
@@ -114,6 +119,7 @@ kxed-macros = { version = "0.1.0", path = "crates/macros" }
 kxed-plugin-auth = { version = "0.1.0", path = "plugins/auth" }
 kxed-plugin-authz = { version = "0.1.0", path = "plugins/authz" }
 kxed-plugin-cache = { version = "0.1.0", path = "plugins/cache" }
+kxed-plugin-i18n = { version = "0.1.0", path = "plugins/i18n" }
 kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
 kxed-plugin-object-store = { version = "0.1.0", path = "plugins/object-store" }
 kxed-plugin-redis = { version = "0.1.0", path = "plugins/redis" }

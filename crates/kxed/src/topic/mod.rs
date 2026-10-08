@@ -9,6 +9,7 @@ use std::hash::BuildHasher;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 
+mod members;
 mod state;
 
 use state::{TopicPublished, TopicState};

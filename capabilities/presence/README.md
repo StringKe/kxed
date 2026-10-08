@@ -2,7 +2,7 @@
 
 `kxed-presence` 是可独立依赖的 connection presence runtime，提供 uid route、connection binding、canonical owner 收敛与 bounded outbound sink 合同。
 
-topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceConfig`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
+topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceConfig`、`PresenceHandler`、`ClientFrame`、`FrameSink`、`FrameValidator`，以及集群级 topic 成员查询用的 `TopicMemberSource` 与 `TopicMembers`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
 
 ```toml
 [dependencies]
@@ -67,7 +67,30 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 
 本进程视图是强一致的：`bind_user` 返回后立即可见，`unbind_user` 返回后立即消失，连接进入 termination 窗口（sink 已关闭、尚未 unbind）时按离线计，与此时推送返回 `Closed` 一致。集群视图是最终一致的：远端 bind 与 unbind 经 Put、Evict 增量广播到达，漏投的对端靠周期全量快照（`FULL_SYNC_INTERVAL`，5 秒）补齐；进程崩溃或被 membership 移出后，它名下的 route 立即不再计入，随后由清扫删除。因此远端变化在本进程可见之前有一个通常为毫秒级、最长约一个全量快照周期的窗口，集群分区期间各侧只看到自己能同步到的成员。查询结果只用于展示与路由决策（显示在线列表、离线时改走其他通知渠道），不能替代推送的结局：判断在线后推送仍可能返回 `NoRoute`。runtime 关闭后四个查询都按无人在线返回。
 
-topic 成员不在本 crate：topic membership 由上层 assembly 维护，见第一段。
+## topic 成员查询
+
+topic membership 由上层 assembly 维护，每个进程只知道本机连接加入了哪些 topic。`PresenceRuntime::topic_members(topic, source, limit, deadline)` 把各进程的本机成员合并成集群级成员列表。kxed 应用的 handler 直接调用 `AppCtxPresence::topic_members(topic, limit)`，facade 已接好本机成员来源与 ask 路由，期限取 `TOPIC_MEMBERS_DEADLINE`：
+
+- 宿主实现 `TopicMemberSource::local_topic_members`，返回本进程在该 topic 里有连接的 uid。Presence 再按本机连接表剔除 termination 窗口里的 uid，与 `is_online_local` 同一口径。
+- 本机成员直接读取；其余 live 成员各收到一次 Fabric ask。ask 复用 `KIND_PRESENCE_SYNC`：Presence 控制帧只走 tell，ask 模式下这个 kind 只承载成员查询（常量 `TOPIC_MEMBERS_KIND`）。对端的 `MailboxHandler` 用 `PresenceHandler::wrap_with_topic_members` 或自行调用 `answer_topic_members` 作答。
+- 结果 `TopicMembers` 的 `uids` 去重并按字节序排列。同一 uid 在多个进程、多条连接上只出现一次。
+
+一致性：本进程部分是强一致的，与在线查询相同。远端部分是各成员在应答那一刻的本机视图，查询期间发生的加入与离开可能看到也可能看不到，不是全局快照。membership 已移出的进程不会被询问，它名下的成员随之消失，不需要应用清理。网络分区期间只能问到本侧可达的成员。
+
+上限与失败：
+
+| 项 | 值 |
+|---|---|
+| `limit` | 1..=`MAX_TOPIC_MEMBERS`（1024），越界返回 `TopicMembersError::InvalidLimit` |
+| topic 名 | 1..=`MAX_TOPIC_NAME_BYTES`（1024）字节，越界返回 `TopicMembersError::InvalidTopic` |
+
+`TopicMembersError` 实现 `CallFailure`（`Settled`）与到 `AppErr` 的转换，handler 里可直接 `?`，转为 400，code 是 `presence_invalid_topic` 或 `presence_invalid_limit`。
+| 单进程应答 | 最多 `limit` 个 uid，且整条应答不超过一个 Fabric 帧（`MAX_PAYLOAD`，64 KiB） |
+| 对端期限 | 调用方给出，`TOPIC_MEMBERS_DEADLINE` 为 2 秒；各对端并发询问，总耗时约等于最慢的一个 |
+
+成员数超过 `limit`，或某个进程的应答撞到单帧字节上限时，`truncated` 为 true，`uids` 只是其中一部分。期限内没有有效应答的 live 成员计入 `unreachable`，不重试。两者都为零时 `is_complete()` 为 true。runtime 关闭后返回空结果。
+
+每次查询向每个 live 成员发一次 ask，开销随进程数线性增长。它适合打开房间时显示成员列表这类低频读取，不适合每条消息都调用；只需要人数时，展示层可以缓存结果。
 
 ## Metrics
 

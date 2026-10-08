@@ -2630,6 +2630,7 @@ dependencies = [
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
+ "kxed-plugin-i18n",
  "kxed-plugin-livecell",
  "kxed-plugin-object-store",
  "kxed-plugin-redis",
@@ -2949,6 +2950,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-i18n"
+version = "0.1.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-langneg",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "unic-langid",
+]
+
+[[package]]
 name = "kxed-livecell"
 version = "0.1.0"
 dependencies = [
@@ -3081,6 +3094,21 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-i18n"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "kxed-core",
+ "kxed-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

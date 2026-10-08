@@ -32,6 +32,7 @@ auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
 authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
 cache-redis = ["cache", "redis", "kxed-plugin-cache/redis"]
+i18n = ["dep:kxed-plugin-i18n"]
 cluster-backends = ["redis", "task-redis", "kxed-plugin-session?/redis", "kxed-plugin-cache?/redis", "kxed-plugin-security?/redis"]
 livecell = ["dep:kxed-plugin-livecell"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
@@ -85,6 +86,7 @@ kxed-task = { workspace = true, features = ["storage-sqlite"] }
 kxed-plugin-cache = { workspace = true, optional = true }
 kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-i18n = { workspace = true, optional = true }
 kxed-plugin-livecell = { workspace = true, optional = true }
 kxed-livecell-fly = { workspace = true, optional = true }
 kxed-plugin-object-store = { workspace = true, optional = true }

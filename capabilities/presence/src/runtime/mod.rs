@@ -2,6 +2,7 @@ mod decode;
 mod envelope;
 mod frame_retry;
 mod lifecycle;
+mod members;
 mod owner_version;
 mod preempt;
 mod publication;

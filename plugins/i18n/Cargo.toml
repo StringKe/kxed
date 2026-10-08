@@ -1,0 +1,31 @@
+[package]
+name = "kxed-plugin-i18n"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Fluent message catalogs and Accept-Language negotiation for kxed HTTP handlers"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
+readme = "README.md"
+
+[dependencies]
+axum.workspace = true
+kxed-core.workspace = true
+kxed-i18n.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+
+[dev-dependencies]
+axum = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

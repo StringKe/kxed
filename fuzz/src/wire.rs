@@ -1,4 +1,4 @@
-//! 只经公开 API 可达的二进制与 JSON wire：Event 帧、Presence 客户端帧、Resident 调用帧、
+//! 只经公开 API 可达的二进制与 JSON wire：Event 帧、Presence 客户端帧与 topic 成员查询、Resident 调用帧、
 //! 远端业务错误与 Livecell 浏览器消息。
 
 use bytes::Bytes;
@@ -87,6 +87,11 @@ pub fn app_err_wire(data: &[u8]) -> bool {
     true
 }
 
+/// 对端发来的 topic 成员查询与应答：解码过上限检查的值再编码后解回同一个值，应答只会被截短。
+pub fn presence_topic_members(data: &[u8]) -> bool {
+    kxed_presence::fuzz_topic_members_wire(data)
+}
+
 /// 浏览器消息：解码按原始字节限长，`validate` 按重编码限长，两者对同一条消息必须一致。
 pub fn livecell_client_message(data: &[u8]) -> bool {
     let Ok(message) =
@@ -121,6 +126,12 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut event = vec![0u8; 17];
     event.extend_from_slice(&[3, b'a', b'b', b'c']);
     seeds.push(("presence_client_frame", event));
+    // postcard 写法：查询 `{topic: "lobby", limit: 5}`，应答 `{uids: ["alice", "bob"], truncated: false}`。
+    seeds.push(("presence_topic_members", b"\x05lobby\x05".to_vec()));
+    seeds.push((
+        "presence_topic_members",
+        b"\x02\x05alice\x03bob\x00".to_vec(),
+    ));
     let id = kxed_resident::ResidentId::new("cart-7").expect("seed id");
     let call = ResidentCallFrame {
         kind: 3,

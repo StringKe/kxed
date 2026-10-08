@@ -6,7 +6,9 @@ use kxed::testing::EVENT_LIMIT;
 async fn start(overrides: &[(&str, Value)]) -> Running {
     let mut loader = ConfigLoader::testing();
     let public = concat!(env!("CARGO_MANIFEST_DIR"), "/public");
+    let locales = concat!(env!("CARGO_MANIFEST_DIR"), "/locales");
     for (path, value) in [
+        ("i18n.dir", json!(locales)),
         ("server.http.bind", json!("127.0.0.1:0")),
         ("fabric.cluster.bind", json!("127.0.0.1:0")),
         ("fabric.gossip.bind", json!("127.0.0.1:0")),
@@ -107,6 +109,40 @@ async fn announcements_reach_the_room_event_stream() {
             r#"data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}"#
         ),
         "{text}"
+    );
+}
+
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn json_handlers_answer_in_the_language_the_client_accepts() {
+    let running = start(&[]).await;
+    let base = format!("http://{}", running.http_addr());
+    let fetch = |path: &str, accept: &str, cookie: Option<&str>| {
+        let mut request = client()
+            .get(format!("{base}{path}"))
+            .header("accept-language", accept);
+        if let Some(cookie) = cookie {
+            request = request.header("cookie", cookie);
+        }
+        async move {
+            let response = request.send().await.expect("request");
+            let status = response.status();
+            (status, response.json::<Value>().await.expect("JSON body"))
+        }
+    };
+    let fallback = fetch("/greeting", "fr-FR", None).await;
+    let chinese = fetch("/greeting", "zh-CN,zh;q=0.9,en;q=0.5", None).await;
+    let chosen = fetch("/greeting", "zh-CN", Some("kxed_locale=en")).await;
+    let welcome = fetch("/rooms/lobby", "zh-CN", None).await;
+    let missing = fetch("/rooms/attic", "zh-CN", None).await;
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(fallback.1, json!({ "locale": "en", "text": "Hello" }));
+    assert_eq!(chinese.1, json!({ "locale": "zh-CN", "text": "你好" }));
+    assert_eq!(chosen.1["locale"], "en", "the cookie beats Accept-Language");
+    assert_eq!(welcome.1["text"], "欢迎来到 lobby");
+    assert_eq!(missing.0, 404);
+    assert_eq!(
+        missing.1,
+        json!({ "error": "room_not_found", "message": "房间 attic 不存在" })
     );
 }
 

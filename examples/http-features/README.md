@@ -1,10 +1,10 @@
 # http-features
 
-HTTP 层的五项可选能力放在一个应用里：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS 与 HTTP/2。每项能力的合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)，配置键见 [配置参考](../../docs/CONFIGURATION.md)。
+HTTP 层的六项可选能力放在一个应用里：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2 与按 `Accept-Language` 返回的多语言文案。每项能力的合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)，配置键见 [配置参考](../../docs/CONFIGURATION.md)。
 
 ## 依赖
 
-`Cargo.toml` 在 facade 上选入四个 feature：
+`Cargo.toml` 在 facade 上选入五个 feature：
 
 | feature | 打开的能力 |
 | --- | --- |
@@ -12,6 +12,7 @@ HTTP 层的五项可选能力放在一个应用里：Server-Sent Events 推送�
 | `static-files` | `static_files.mounts[]` 配置挂载 |
 | `tls` | `server.tls.*` 进程内 TLS，加密实现是 aws-lc-rs；要用 ring 时换成 `tls-ring` |
 | `http2` | `server.http.h2.*` |
+| `i18n` | `I18nPlugin` 与 handler 参数 `RequestLocale`（`kxed::plugins::i18n`），不需要 Livecell，见 [plugins/i18n](../../plugins/i18n/README.md) |
 
 SSE（`kxed::sse`）不需要 feature。feature 没编入却在配置里打开对应能力时，启动失败。
 
@@ -24,13 +25,15 @@ cd examples/http-features
 cargo run --locked
 ```
 
-`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`。
+`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`，`config/i18n.toml` 从 `locales/<语言>/main.ftl` 加载英文与简体中文文案。
 
 ## 路由
 
 | 路由 | 能力 | 代码 |
 | --- | --- | --- |
-| `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data` | `src/feed.rs` 的 `events` |
+| `GET /greeting` | 多语言：按 `kxed_locale` cookie 与 `Accept-Language` 协商，返回 `locale` 与文案 | `src/greeting.rs` 的 `greeting` |
+| `GET /rooms/{room}` | 多语言错误：不存在的房间返回 404，`error` 固定为 `room_not_found`，`message` 随语言变化 | `src/greeting.rs` 的 `room` |
+| `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data`；每条流占一个来源名额，同一来源超过 `server.connections.max_per_source` 时返回 429 `source_busy` | `src/feed.rs` 的 `events` |
 | `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
 | `POST /uploads` | multipart：逐字段按块读取，返回每个字段的名称、文件名与字节数 | `src/uploads.rs` |
 | `GET /assets/...` | 静态文件：带强 ETag 与 `Cache-Control`，支持条件请求 | `config/static_files.toml` |
@@ -49,6 +52,15 @@ curl --fail -H 'content-type: application/json' -d '{"text":"maintenance at noon
 ```text
 data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
 ```
+
+多语言文案与错误：
+
+```bash
+curl --silent -H 'accept-language: zh-CN,zh;q=0.9' http://127.0.0.1:8080/greeting; echo
+curl --silent -H 'accept-language: zh-CN' http://127.0.0.1:8080/rooms/attic; echo
+```
+
+第一条返回 `{"locale":"zh-CN","text":"你好"}`，第二条返回 404 与 `{"error":"room_not_found","message":"房间 attic 不存在"}`。请求头换成不支持的语言时回到 `i18n.default_locale`；带 `kxed_locale=en` cookie 时 cookie 优先于请求头。
 
 上传、静态文件与 h2c：
 
@@ -83,4 +95,4 @@ curl --cacert /tmp/kxed-tls.crt --write-out '%{http_version}\n' https://localhos
 cargo test --locked -p kxed-example-http-features
 ```
 
-`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。
+`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；JSON handler 按 `Accept-Language` 返回中文或回到英文，cookie 优先于请求头，404 错误的 `message` 随语言变化而 `error` 不变；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。

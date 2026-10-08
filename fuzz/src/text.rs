@@ -1,5 +1,5 @@
 //! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
-//! Cron 表达式、审计 actor id，Livecell 的 locale 协商输入与上传 token，以及 Fly 记录路由的主键段。
+//! Cron 表达式、审计 actor id，HTTP 与 Livecell 的 locale 协商输入、上传 token，以及 Fly 记录路由的主键段。
 
 use kxed_core::audit::{ActorIdKind, ActorIdValue};
 use kxed_livecell_fly::seaorm::RecordKey;
@@ -121,6 +121,36 @@ pub fn livecell_locale(data: &[u8]) -> bool {
     parsed || chosen != default
 }
 
+/// 普通 HTTP handler 的 `RequestLocale` 协商，输入切分与断言同 [`livecell_locale`]。
+pub fn i18n_locale(data: &[u8]) -> bool {
+    use kxed_i18n::{Locale, LocaleInputs};
+    let mut parts = data
+        .split(|byte| *byte == 0)
+        .map(|part| std::str::from_utf8(part).ok());
+    let (cookie, viewer, accept_language) = (
+        parts.next().flatten(),
+        parts.next().flatten(),
+        parts.next().flatten(),
+    );
+    let supported = ["en", "zh-CN", "fr-CA"].map(|tag| Locale::parse(tag).expect("fixed tag"));
+    let default = supported[0].clone();
+    let inputs = LocaleInputs {
+        cookie,
+        viewer,
+        accept_language,
+    };
+    let chosen = kxed_i18n::negotiate(inputs, &supported, &default);
+    assert!(supported.contains(&chosen), "{chosen}");
+    let mut parsed = false;
+    for tag in [cookie, viewer].into_iter().flatten() {
+        if let Ok(locale) = Locale::parse(tag) {
+            assert_eq!(Locale::parse(locale.as_str()).ok(), Some(locale));
+            parsed = true;
+        }
+    }
+    parsed || chosen != default
+}
+
 /// 上传 token 来自浏览器写回的字段值与业务记录，以 0 字节分出租户。只有签发结果能验过，
 /// 验过时返回的对象引用必须是 token 去掉最后一段，换一个租户必须验不过。
 pub fn livecell_upload_token(data: &[u8]) -> bool {
@@ -207,6 +237,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "\0\0de;q=0.9, zh-CN;q=0.8, en;q=0.1",
     ] {
         seeds.push(("livecell_locale", text.as_bytes().to_vec()));
+        seeds.push(("i18n_locale", text.as_bytes().to_vec()));
     }
     let key = kxed_livecell::UploadTokenKey::from_secret(&[7; 32]).expect("fixed secret");
     let tenant = kxed_livecell::Viewer::authenticated("fuzz").with_tenant("7");

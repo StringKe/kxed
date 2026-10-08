@@ -4,11 +4,11 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth {
     pub use kxed_plugin_auth::{
-        argon2, jsonwebtoken, AuthAudit, AuthCapability, AuthConfig, AuthError, AuthFuture,
-        AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin,
-        AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore,
-        GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig,
-        JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
+        argon2, jsonwebtoken, AnonymousPaths, AuthAudit, AuthCapability, AuthConfig, AuthError,
+        AuthFuture, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome,
+        AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions,
+        AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig,
+        JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
         PasswordVerifier, PasswordVerifyError, RevokeScope, StatefulAuthConfig, StoredAuthSession,
         TokenScope, UnavailableCause,
     };
@@ -44,6 +44,16 @@ pub mod cache {
     pub use kxed_plugin_cache::{
         Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey, CacheLocality,
         CachePlugin, CacheRedisConfig, CacheScope, CacheUsage, CacheValue, MAX_KEY_BYTES,
+    };
+}
+
+#[cfg(feature = "i18n")]
+#[cfg_attr(docsrs, doc(cfg(feature = "i18n")))]
+pub mod i18n {
+    pub use kxed_plugin_i18n::{
+        load_dir, negotiate, AppCtxI18n, Catalog, CatalogBuilder, I18n, I18nCapability, I18nConfig,
+        I18nError, I18nPlugin, Locale, LocaleInputs, MessageArg, RequestLocale, LOCALE_COOKIE,
+        MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
     };
 }
 

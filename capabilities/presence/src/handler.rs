@@ -1,3 +1,4 @@
+use crate::members::{TopicMemberSource, TOPIC_MEMBERS_KIND};
 use crate::runtime::PresenceRuntime;
 use bytes::Bytes;
 use kxed_fabric::{
@@ -9,17 +10,39 @@ use std::sync::Arc;
 pub struct PresenceHandler {
     pub presence: Arc<PresenceRuntime>,
     inner: Arc<dyn MailboxHandler>,
+    members: Option<Arc<dyn TopicMemberSource>>,
 }
 
 impl PresenceHandler {
     pub fn wrap(presence: Arc<PresenceRuntime>, inner: Arc<dyn MailboxHandler>) -> Arc<Self> {
-        Arc::new(Self { presence, inner })
+        Arc::new(Self {
+            presence,
+            inner,
+            members: None,
+        })
+    }
+
+    /// 同时回答对端的 topic 成员查询；没有 source 时这类 ask 按 `NoRoute` 拒绝。
+    pub fn wrap_with_topic_members(
+        presence: Arc<PresenceRuntime>,
+        inner: Arc<dyn MailboxHandler>,
+        members: Arc<dyn TopicMemberSource>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            presence,
+            inner,
+            members: Some(members),
+        })
     }
 }
 
 impl MailboxHandler for PresenceHandler {
     fn admit(&self, mode: InboundMode, env: &Envelope) -> Result<(), Reject> {
         match env.kind {
+            TOPIC_MEMBERS_KIND if mode.is_ask() => match self.members {
+                Some(_) => Ok(()),
+                None => Err(Reject::NoRoute),
+            },
             KIND_PRESENCE_PUT => self.presence.validate_put(env),
             KIND_PRESENCE_EVICT => self.presence.validate_evict(env),
             KIND_PRESENCE_SYNC => self.presence.validate_sync(env),
@@ -59,11 +82,23 @@ impl MailboxHandler for PresenceHandler {
             _ => self.inner.route_tell(env),
         }
     }
+
     fn on_ask(
         &self,
         env: Envelope,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
     {
-        self.inner.on_ask(env)
+        if env.kind != TOPIC_MEMBERS_KIND {
+            return self.inner.on_ask(env);
+        }
+        let answer = match &self.members {
+            Some(source) => self
+                .presence
+                .answer_topic_members(&env.payload, source.as_ref()),
+            None => Err(AskHandlerError::Handler(Bytes::from_static(
+                b"topic members are not served",
+            ))),
+        };
+        Box::pin(async move { answer })
     }
 }

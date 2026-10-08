@@ -15,6 +15,7 @@ mod sink_close;
 mod snapshot_preemption;
 mod snapshots;
 mod support;
+mod topic_members;
 
 use support::{
     before_full_sync, boot_network_presence, boot_network_presence_without_reconcile,

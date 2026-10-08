@@ -1,0 +1,22 @@
+[package]
+name = "kxed-i18n"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Fluent message catalogs and BCP 47 locale negotiation without a kxed runtime dependency"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
+readme = "README.md"
+
+[dependencies]
+fluent-bundle = "0.16"
+fluent-langneg = "0.13"
+thiserror = { workspace = true, default-features = true }
+tracing = { workspace = true, default-features = true }
+unic-langid = "0.9"
+
+[dev-dependencies]
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true
