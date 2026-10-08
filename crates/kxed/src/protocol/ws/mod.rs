@@ -3,6 +3,9 @@ mod writer;
 
 pub(crate) use runtime::{is_websocket_upgrade, mount_ws_routes, websocket_admission_rejection};
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
+/// tungstenite 每次读 socket 前把读缓冲清零到这个长度；默认 128 KiB 让每个入站帧多一次 128 KiB 的 memset。
+/// 超过它的帧按帧长预留容量后分几次读完，上限不变。
+pub(crate) const WEBSOCKET_READ_BUFFER: usize = 8 * 1024;
 
 use crate::{event_json_result, Event, EventJsonError, Reject};
 use axum::extract::ws::Utf8Bytes;

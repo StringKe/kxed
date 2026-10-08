@@ -173,9 +173,14 @@ pub(crate) fn charged_len(value: &Value) -> usize {
 }
 
 pub(crate) fn json_len<T: Serialize + ?Sized>(value: &T) -> usize {
+    try_json_len(value).expect("field store values always serialize")
+}
+
+/// 只计数不保留编码结果：只需要长度的判定不为一份 JSON 分配内存。
+pub(crate) fn try_json_len<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<usize> {
     let mut counter = Counter(0);
-    serde_json::to_writer(&mut counter, value).expect("field store values always serialize");
-    counter.0
+    serde_json::to_writer(&mut counter, value)?;
+    Ok(counter.0)
 }
 
 struct Counter(usize);

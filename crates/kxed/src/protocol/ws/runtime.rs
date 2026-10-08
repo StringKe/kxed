@@ -1,5 +1,5 @@
 use super::writer::ws_writer;
-use super::MAX_WEBSOCKET_PAYLOAD;
+use super::{MAX_WEBSOCKET_PAYLOAD, WEBSOCKET_READ_BUFFER};
 use crate::protocol::accept::IDLE_LIVENESS_CHECK;
 use crate::protocol::connection::{
     log_connection_drain_timeout, log_protocol_error, new_admitted_connection,
@@ -72,6 +72,7 @@ pub(crate) fn mount_ws_routes(
                             Err(reject) => return websocket_admission_rejection(reject),
                         };
                         upgrade
+                            .read_buffer_size(WEBSOCKET_READ_BUFFER)
                             .max_message_size(MAX_WEBSOCKET_PAYLOAD)
                             .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
                             .on_upgrade(move |socket| async move {

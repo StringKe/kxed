@@ -117,8 +117,7 @@ impl LivecellRuntime {
     }
 
     pub fn encode_response(&self, response: &ServerMessage) -> Result<Vec<u8>, RuntimeError> {
-        self.inner.check_response(response)?;
-        serde_json::to_vec(response).map_err(|error| RuntimeError::Serialization(error.to_string()))
+        outbound::encode_response(response, &self.inner.config)
     }
 
     pub fn check_document_html(&self, html: &str) -> Result<(), RuntimeError> {

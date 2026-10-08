@@ -21,7 +21,7 @@ mod view;
 use crate::{ComponentEvent, ComponentOperation};
 pub use address::item_path;
 use budget::{index, Meter};
-pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
+pub(crate) use budget::{json_len, try_json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
 pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
 pub use merge::merge_schema;

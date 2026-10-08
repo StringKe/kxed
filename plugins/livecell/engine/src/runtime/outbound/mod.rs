@@ -67,6 +67,18 @@ pub(super) fn validate_response(
     serialized_len(response, response_limit(config), "response bytes")
 }
 
+/// 判定与 `validate_response` 相同，但只序列化一次：整体字节上限在编码结果上比较。
+pub(super) fn encode_response(
+    response: &ServerMessage,
+    config: &LivecellLimits,
+) -> Result<Vec<u8>, RuntimeError> {
+    response_fields(response, config)?;
+    let encoded = serde_json::to_vec(response)
+        .map_err(|error| RuntimeError::Serialization(error.to_string()))?;
+    check_len(encoded.len(), response_limit(config), "response bytes")?;
+    Ok(encoded)
+}
+
 fn response_fields(response: &ServerMessage, config: &LivecellLimits) -> Result<(), RuntimeError> {
     let mut budget = JsonBudget::default();
     budget.node(0)?;

@@ -73,8 +73,8 @@ impl ClientMessage {
         max_operations: usize,
     ) -> Result<(), ProtocolError> {
         self.validate_fields(max_operations)?;
-        let encoded = serde_json::to_vec(self).map_err(ProtocolError::InvalidJson)?;
-        if encoded.len() > max_bytes {
+        let encoded = crate::store::try_json_len(self).map_err(ProtocolError::InvalidJson)?;
+        if encoded > max_bytes {
             return Err(ProtocolError::MessageTooLarge { limit: max_bytes });
         }
         Ok(())
