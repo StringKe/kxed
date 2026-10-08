@@ -1,3 +1,4 @@
+use crate::support::is_app_ctx;
 use crate::support::postcard::{reject_self_describing, reject_self_describing_return};
 use quote::ToTokens;
 use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signature, Type};
@@ -12,25 +13,6 @@ pub(super) struct DispatchSignature<'a> {
     pub(super) wire: Vec<(Ident, &'a Type)>,
     /// `Result<T, E>` 的 `T`；返回类型不是字面的 `Result<T, E>` 时为 `None`，本机执行只走 postcard。
     pub(super) ok: Option<&'a Type>,
-}
-
-/// 只接受末段为 `AppCtx` 的路径引用（如 `&kxed::AppCtx`）：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
-fn is_app_ctx(ty: &Type) -> bool {
-    let Type::Reference(reference) = ty else {
-        return false;
-    };
-    if reference.mutability.is_some() {
-        return false;
-    }
-    let Type::Path(path) = &*reference.elem else {
-        return false;
-    };
-    path.qself.is_none()
-        && path
-            .path
-            .segments
-            .last()
-            .is_some_and(|segment| segment.ident == "AppCtx" && segment.arguments.is_none())
 }
 
 fn ok_type(output: &ReturnType) -> Option<&Type> {

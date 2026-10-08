@@ -1,23 +1,13 @@
-error[E0277]: the trait bound `std::string::String: CallFailure` is not satisfied
+error[E0277]: `std::string::String` has no failure class, so `#[on(E, durable)]` cannot decide whether to retry it
  --> tests/ui/fail/on_durable_error.rs:9:29
   |
-8 | #[on(Paid, durable)]
-  | -------------------- required by a bound introduced by this call
 9 | async fn ship(_event: Paid) -> std::result::Result<(), String> {
-  |                             ^ the trait `CallFailure` is not implemented for `std::string::String`
+  |                             ^ the error of a durable subscriber must implement `CallFailure`
   |
-  = help: the following other types implement trait `CallFailure`:
-            AppErr
-            AuthError
-            AuthorizationError
-            BroadcastError
-            CacheError
-            CronControlError
-            CronLookupError
-            CronReadError
-          and $N others
+  = help: the trait `kxed_event::handler::DurableError` is not implemented for `std::string::String`
+  = note: add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or return `AppErr`
 note: required by a bound in `kxed_event::handler::<impl kxed::EventOnOutcome>::durable_failure`
  --> $WORKSPACE/capabilities/event/src/handler.rs
   |
-  |     pub fn durable_failure<E: CallFailure + 'static>(error: &E) -> Self {
-  |                               ^^^^^^^^^^^ required by this bound in `kxed_event::handler::<impl EventOnOutcome>::durable_failure`
+  |     pub fn durable_failure<E: DurableError>(error: &E) -> Self {
+  |                               ^^^^^^^^^^^^ required by this bound in `kxed_event::handler::<impl EventOnOutcome>::durable_failure`

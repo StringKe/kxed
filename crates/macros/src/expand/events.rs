@@ -1,7 +1,7 @@
 use crate::support::postcard::reject_postcard_incompatible;
 use crate::support::shape::{fingerprint, struct_body};
 use crate::support::wire::{declaration_source, default_identity, parse_identity, parse_wire_name};
-use crate::support::{add_serde_derives, event_path, parse_version, set_once};
+use crate::support::{add_serde_derives, event_path, is_app_ctx, parse_version, set_once};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote, quote_spanned};
 use syn::ext::IdentExt;
@@ -147,8 +147,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     if arguments == 2 {
         if let Some(FnArg::Typed(first)) = input.sig.inputs.first() {
-            if !matches!(&*first.ty, syn::Type::Reference(reference) if reference.mutability.is_none())
-            {
+            if !is_app_ctx(&first.ty) {
                 return syn::Error::new_spanned(&first.ty, ON_SIGNATURE)
                     .to_compile_error()
                     .into();
@@ -264,6 +263,12 @@ fn parse_on_args(attr: TokenStream) -> syn::Result<(syn::Path, Delivery)> {
                     ))
                 }
             };
+            if input.peek(syn::Token![=]) {
+                return Err(syn::Error::new(
+                    argument.span(),
+                    format!("#[on] {argument} takes no value; write {argument}"),
+                ));
+            }
             if delivery == requested {
                 return Err(syn::Error::new(
                     argument.span(),

@@ -1,5 +1,5 @@
 use crate::support::wire::{parse_aliases, parse_identity, removed_kind};
-use crate::support::{parse_integer, parse_version, set_once};
+use crate::support::{parse_integer, parse_version, set_flag_once, set_once};
 use proc_macro::TokenStream;
 use syn::{LitStr, Type};
 
@@ -91,7 +91,7 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             set_once("task", &mut arguments.identity, value, &meta)
         } else if meta.path.is_ident("dead_letter") {
             flag(&meta)?;
-            set_once("task", &mut arguments.dead_letter, (), &meta)
+            set_flag_once("task", &mut arguments.dead_letter, (), &meta)
         } else if meta.path.is_ident("priority") {
             let value = parse_priority(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.priority, value, &meta)

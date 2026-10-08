@@ -1,5 +1,5 @@
 use super::{Class, Outcome, ATTR};
-use crate::support::set_once;
+use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
 use syn::{Ident, LitInt, LitStr, Member, Variant};
 
@@ -47,9 +47,9 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
             let value: syn::LitBool = meta.value()?.parse()?;
             set_once(ATTR, &mut executed, (value.value, value.span), &meta)
         } else if meta.path.is_ident("transparent") {
-            set_once(ATTR, &mut transparent, meta.path.clone(), &meta)
+            set_flag_once(ATTR, &mut transparent, meta.path.clone(), &meta)
         } else if meta.path.is_ident("from") {
-            set_once(ATTR, &mut from, meta.path.clone(), &meta)
+            set_flag_once(ATTR, &mut from, meta.path.clone(), &meta)
         } else {
             Err(meta.error(
                 "unsupported #[call_failure] argument; expected code, class, executed, status, message, transparent or from",

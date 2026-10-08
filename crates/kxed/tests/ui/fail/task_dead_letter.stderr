@@ -12,7 +12,7 @@ error: #[task] dead_letter takes no value; write dead_letter
 6 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter = true)]
   |                                                                                       ^^^^^^^^^^^
 
-error: duplicate #[task] argument `dead_letter`; keep a single `dead_letter = ..`
+error: duplicate #[task] argument `dead_letter`; keep a single `dead_letter`
  --> tests/ui/fail/task_dead_letter.rs:9:100
   |
 9 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, dead_letter)]

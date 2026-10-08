@@ -3,8 +3,8 @@ use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn, EventOnOutcome, OnDelivery};
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::{
-    catch_handler_panic, execution_origin, within_execution_origin, AppCtx, AppErr, CallFailure,
-    ExecutionOrigin, FailureClass,
+    catch_handler_panic, execution_origin, retry_class, within_execution_origin, AppCtx,
+    CallFailure, ExecutionOrigin,
 };
 
 #[doc(hidden)]
@@ -22,21 +22,25 @@ fn origin_of(delivery: OnDelivery, publisher: ExecutionOrigin) -> ExecutionOrigi
     }
 }
 
+/// 把 `#[on(E, durable)]` 返回类型缺 `CallFailure` 的报错落到这里的自定义信息上，不让用户看到内部方法名。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` has no failure class, so `#[on(E, durable)]` cannot decide whether to retry it",
+    label = "the error of a durable subscriber must implement `CallFailure`",
+    note = "add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or return `AppErr`"
+)]
+pub trait DurableError: CallFailure + 'static {}
+
+#[diagnostic::do_not_recommend]
+impl<E: CallFailure + 'static> DurableError for E {}
+
 impl EventOnOutcome {
     /// durable 订阅的 `Err` 必须带 `CallFailure` 分类：持久重试要分清结局已定与可以重发。
-    /// 没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）多是瞬时故障，按 `Indeterminate` 重试而不进死信。
     #[doc(hidden)]
-    pub fn durable_failure<E: CallFailure + 'static>(error: &E) -> Self {
-        let unclassified_server_error = (error as &dyn std::error::Error)
-            .downcast_ref::<AppErr>()
-            .is_some_and(|app| app.recorded_class().is_none() && app.status().is_server_error());
-        let class = match error.class() {
-            FailureClass::Settled if unclassified_server_error => FailureClass::Indeterminate,
-            class => class,
-        };
+    pub fn durable_failure<E: DurableError>(error: &E) -> Self {
         Self::Failed {
             message: error.to_string(),
-            class: Some(class),
+            class: Some(retry_class(error)),
         }
     }
 }

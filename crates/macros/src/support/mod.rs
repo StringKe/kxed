@@ -162,6 +162,23 @@ pub(crate) fn set_once<T>(
     }
 }
 
+/// 无值标志的重复报错不提示 `name = ..`，否则与「takes no value」的报错互相矛盾。
+pub(crate) fn set_flag_once<T>(
+    attribute: &str,
+    slot: &mut Option<T>,
+    value: T,
+    meta: &syn::meta::ParseNestedMeta<'_>,
+) -> syn::Result<()> {
+    if slot.replace(value).is_some() {
+        let name = argument_name(meta);
+        Err(meta.error(format!(
+            "duplicate #[{attribute}] argument `{name}`; keep a single `{name}`"
+        )))
+    } else {
+        Ok(())
+    }
+}
+
 fn argument_name(meta: &syn::meta::ParseNestedMeta<'_>) -> String {
     meta.path
         .get_ident()
@@ -202,6 +219,25 @@ pub(crate) fn has_serde_crate_attr(attrs: &[Attribute]) -> bool {
             .parse2(list.tokens.clone())
             .is_ok_and(|items| items.iter().any(|meta| meta.path().is_ident("crate")))
     })
+}
+
+/// 只接受末段为 `AppCtx` 的路径引用（如 `&kxed::AppCtx`）：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
+pub(crate) fn is_app_ctx(ty: &syn::Type) -> bool {
+    let syn::Type::Reference(reference) = ty else {
+        return false;
+    };
+    if reference.mutability.is_some() {
+        return false;
+    }
+    let syn::Type::Path(path) = &*reference.elem else {
+        return false;
+    };
+    path.qself.is_none()
+        && path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "AppCtx" && segment.arguments.is_none())
 }
 
 pub(crate) fn add_serde_derives(mut input: ItemStruct, facade: &CratePath) -> ItemStruct {

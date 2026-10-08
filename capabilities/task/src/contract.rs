@@ -1,4 +1,5 @@
 use crate::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskMode};
+use kxed_core::{retry_class, CallFailure, FailureClass};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -32,6 +33,12 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const PRIORITY: crate::TaskPriority = crate::TaskPriority::Normal;
     /// 只对 Normal Task 生效；`default` 以外的队列必须在 `TaskSettings::queues` 中配置。
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
+
+    /// handler 错误的 `CallFailure` 视图，`NormalTask::is_retryable` 的默认实现按它的分类判定；
+    /// `#[task]` 在错误类型实现了 `CallFailure` 时生成，没有实现时为 `None`。
+    fn call_failure(_error: &Self::Error) -> Option<&(dyn CallFailure + 'static)> {
+        None
+    }
 }
 
 /// 实现方直接写 `async fn run(self, ctx: &TaskCtx) -> Result<..>`；
@@ -65,9 +72,11 @@ pub trait NormalTask: TaskSpec {
     fn run(self, ctx: &TaskCtx) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 
     /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
-    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。
-    fn is_retryable(_error: &Self::Error) -> bool {
-        true
+    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认与 durable Event 订阅同一口径：
+    /// `Settled` 不重试，没有 `CallFailure` 分类的错误类型一律可重试。
+    fn is_retryable(error: &Self::Error) -> bool {
+        Self::call_failure(error)
+            .is_none_or(|failure| retry_class(failure) != FailureClass::Settled)
     }
 }
 

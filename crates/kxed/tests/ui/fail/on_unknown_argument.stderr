@@ -10,8 +10,8 @@ error: duplicate #[on] argument `once`
 9 | #[on(Notice, once, once)]
   |                    ^^^^
 
-error: expected `,`
-  --> tests/ui/fail/on_unknown_argument.rs:12:19
+error: #[on] once takes no value; write once
+  --> tests/ui/fail/on_unknown_argument.rs:12:14
    |
 12 | #[on(Notice, once = true)]
-   |                   ^
+   |              ^^^^

@@ -96,6 +96,7 @@ fn render(
         .queue
         .as_ref()
         .map(|queue| quote!(const QUEUE: &'static str = #queue;));
+    let call_failure = call_failure_probe(task, &error);
     let declared_mode = arguments.mode.expect("validated mode");
     let (mode, output, register) = match declared_mode {
         Mode::Normal => {
@@ -151,6 +152,7 @@ fn render(
             #dead_letter
             #priority
             #queue
+            #call_failure
         }
 
         impl #name {
@@ -180,6 +182,37 @@ fn render(
                 version: <#name as #task::TaskSpec>::VERSION,
                 shape: #name::__KXED_TASK_SHAPE,
             }
+        }
+    }
+}
+
+/// 稳定版没有 specialization：错误类型是展开处的具体类型，autoref 选中 `CallFailure` 实现，没有实现时退到 `None`。
+fn call_failure_probe(
+    task: &proc_macro2::TokenStream,
+    error: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    quote! {
+        fn call_failure(
+            error: &#error,
+        ) -> ::core::option::Option<&(dyn #task::CallFailure + 'static)> {
+            struct __KxedProbe<'a, E>(&'a E);
+            trait __KxedClassified<'a> {
+                fn __kxed_failure(&self) -> ::core::option::Option<&'a (dyn #task::CallFailure + 'static)>;
+            }
+            impl<'a, E: #task::CallFailure + 'static> __KxedClassified<'a> for &__KxedProbe<'a, E> {
+                fn __kxed_failure(&self) -> ::core::option::Option<&'a (dyn #task::CallFailure + 'static)> {
+                    ::core::option::Option::Some(self.0)
+                }
+            }
+            trait __KxedUnclassified<'a> {
+                fn __kxed_failure(&self) -> ::core::option::Option<&'a (dyn #task::CallFailure + 'static)>;
+            }
+            impl<'a, E> __KxedUnclassified<'a> for __KxedProbe<'a, E> {
+                fn __kxed_failure(&self) -> ::core::option::Option<&'a (dyn #task::CallFailure + 'static)> {
+                    ::core::option::Option::None
+                }
+            }
+            (&&__KxedProbe(error)).__kxed_failure()
         }
     }
 }

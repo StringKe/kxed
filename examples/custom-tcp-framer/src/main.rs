@@ -72,7 +72,7 @@ async fn main() -> kxed::Result<()> {
 
 async fn echo(mut socket: Tcp) -> std::result::Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
-        socket.send_bytes(frame).map_err(AppErr::from)?;
+        socket.send_bytes(frame)?;
     }
     Ok(())
 }

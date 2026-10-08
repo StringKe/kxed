@@ -89,6 +89,9 @@ pub use trigger::{AfterTrigger, AtTrigger, CronSchedule, InstanceTrigger};
 
 #[doc(hidden)]
 pub use inventory as __inventory;
+/// `#[task]` 展开成 `<path>::CallFailure`，facade 根路径有同名导出。
+#[doc(hidden)]
+pub use kxed_core::CallFailure;
 #[doc(hidden)]
 pub use kxed_core::{AppErr as __AppErr, WireShape as __WireShape, WireSurface as __WireSurface};
 #[doc(hidden)]
