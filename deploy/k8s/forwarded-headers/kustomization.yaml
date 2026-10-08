@@ -19,3 +19,19 @@ patches:
                 env:
                   - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
                     value: forwarded_headers
+  # 直连 Pod 的来源能自己写 X-Forwarded-For 最右项，8080 只放行打了标签的 controller 或 Envoy proxy namespace。
+  - target:
+      kind: NetworkPolicy
+      name: kxed-ingress
+    patch: |-
+      - op: test
+        path: /spec/ingress/1/ports
+        value:
+          - port: 8080
+            protocol: TCP
+      - op: add
+        path: /spec/ingress/1/from
+        value:
+          - namespaceSelector:
+              matchLabels:
+                kxed.io/http-ingress: "true"

@@ -86,7 +86,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | 拓扑 | 取值 | 原因 |
 |---|---|---|
 | Compose `nginx`、`caddy`、`full-stack`，EC2 的 NGINX、Caddy preset | `forwarded_headers` | 同机代理用对端地址覆盖该 header，每个客户端地址占一个限流桶 |
-| Kubernetes `forwarded-headers` overlay（Ingress 与 Gateway API） | `forwarded_headers` | controller 把对端地址追加到 header 末尾，最右一项是 controller 看到的客户端地址；controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（如 `externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点 |
+| Kubernetes `forwarded-headers` overlay（Ingress 与 Gateway API） | `forwarded_headers` | controller 把对端地址追加到 header 末尾，最右一项是 controller 看到的客户端地址；controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（如 `externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。apply 前给入口 namespace 打 `kxed.io/http-ingress=true` 标签，不打时经 controller 的 HTTP 全部超时，见 [Kubernetes 部署](k8s/README.md#选择一个最终-overlay) |
 | Compose `n1`、`split` 等直连拓扑，Kubernetes 的 `app` 与 `split` 直连 overlay | `peer` | 没有可信代理，header 完全由客户端控制 |
 
 EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignored_total`。
@@ -198,14 +198,14 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
 | image | 运行前设 `KXED_IMAGE`，删掉或改写 `build` | 不适用 | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
 | binary 路径 | image 的 `ENTRYPOINT` | `kxed.service` 的 `ExecStartPre` 与 `ExecStart`、`/opt/kxed/bin/kxed-full-backend` 链接 | image 的 `ENTRYPOINT` |
 | 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径；`KXED_ENV=production` 要求其下有 `environments/production/` | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
-| 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 与 NetworkPolicy 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route` |
+| 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route`，整条删除 `NetworkPolicy/kxed-ingress` 的 `spec.ingress[2]` |
 | 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
 | 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |
 
 改法优先叠加，不改仓库里的原文件，升级时才能直接对比上游：
 
 - Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null }`，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。
-- Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service、NetworkPolicy 与 Gateway API 路由的 9443/9444 用同样的 patch 删除：
+- Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service 与 Gateway API 路由的 9443/9444 用同样的 patch 删除。`NetworkPolicy/kxed-ingress` 的 9443/9444 不能只删端口：那条规则没有 `from`，删光端口后 `ports` 为空，Kubernetes 把它当成对任意来源放行全部端口，7900/7901 与 9090 随之暴露，所以用 JSON patch 整条删除 `spec.ingress[2]`：
 
   ```yaml
   apiVersion: kustomize.config.k8s.io/v1beta1
@@ -241,6 +241,15 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
                       $patch: delete
                     - containerPort: 9444
                       $patch: delete
+    - target:
+        kind: NetworkPolicy
+        name: kxed-ingress
+      patch: |-
+        - op: test
+          path: /spec/ingress/2/ports/0/port
+          value: 9443
+        - op: remove
+          path: /spec/ingress/2
   ```
 
 - EC2：复制一份 env preset 改成自己的取值，unit 的 `EnvironmentFile` 指向它。

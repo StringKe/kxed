@@ -32,6 +32,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
 | `security.cors.enforce_websocket_origin` | `true` | 校验 WebSocket upgrade 的 `Origin` |
+| `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 预检响应 `Access-Control-Allow-Headers` 列出的请求头；最多 64 个，每个是合法 HTTP header 名（大小写不敏感，忽略大小写后重复时启动失败），不接受 `*`；写出时整体替换默认列表，可以为空。`x-csrf-token` 是 SessionPlugin 同步器令牌的请求头，跨源前端要发 `traceparent` 等其他头时连同默认四项一起写出 |
 | `security.csrf.enabled` | `true` | 拒绝浏览器发起的跨站写请求 |
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`；业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，写 `disabled` 启动失败 |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，来源 key 的 bucket 数 |
@@ -110,7 +111,7 @@ Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖
 
 `security.body_limit_bytes` 同时装成 `axum::extract::DefaultBodyLimit`，`Bytes`、`Json` 等 extractor 的上限跟随它；路由自己设置的 `DefaultBodyLimit` 在内层，仍然优先。kxed host 的 `server.http.max_body_bytes`（默认 2 MiB）在外层对全部请求按字节计数，生效上限取两者较小值，调大本值超过 2 MiB 时要同时调大 host 的值。整条 handler 的执行期限由 kxed host 的 `server.http.handler_timeout` 约束，不属于本 package。
 
-`allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。`CorsLayer` 只决定响应头，不拒绝请求。
+`allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。预检响应允许 GET、HEAD、POST、PUT、PATCH、DELETE、OPTIONS 七种方法，`Access-Control-Allow-Headers` 原样列出 `security.cors.allow_headers`，不按请求镜像；请求了列表外的头时浏览器拦下实际请求。`CorsLayer` 只决定响应头，不拒绝请求。
 
 ## WebSocket Origin 与 CSRF
 

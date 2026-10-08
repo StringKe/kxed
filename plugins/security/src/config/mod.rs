@@ -50,7 +50,9 @@ impl ConfigSection for SecurityConfig {
             "cors": {
                 "allow_origins": [],
                 "allow_credentials": false,
-                "enforce_websocket_origin": true
+                "enforce_websocket_origin": true,
+                // x-csrf-token 是 SessionPlugin 的 CSRF_HEADER；security 不依赖 session，两处字面量要一致。
+                "allow_headers": ["accept", "authorization", "content-type", "x-csrf-token"]
             },
             "csrf": {
                 "enabled": true

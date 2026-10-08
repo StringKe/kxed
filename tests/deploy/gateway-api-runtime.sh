@@ -6,6 +6,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$script_dir/k8s-runtime-common.sh"
 
 runtime_prepare
+# forwarded-headers component 只对带此标签的 namespace 放行 8080。
+runtime_kube label namespace envoy-gateway-system kxed.io/http-ingress=true --overwrite
 runtime_kube wait --for=condition=Accepted gatewayclass/kxed-envoy --timeout=180s
 
 gateway_ready() {

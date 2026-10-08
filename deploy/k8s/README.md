@@ -73,6 +73,8 @@ kubectl -n kxed create secret generic kxed-resources \
 
 `app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。
 
+最右一项只有在请求确实经过 controller 时才可信：能直连 Pod `8080` 的来源可以自己写这一项，伪造任意客户端地址，绕过限流与 Fly 登录失败计数。因此 `forwarded-headers` component 同时收窄 `kxed-ingress` NetworkPolicy，`8080` 只接受带 `kxed.io/http-ingress=true` 标签的 namespace。部署前给转发 HTTP 的 Pod 所在 namespace 打标签，ingress-nginx 是 controller 所在 namespace，Envoy Gateway 是 Envoy proxy Pod 所在的 namespace（默认 `envoy-gateway-system`，不是 Gateway 资源所在的 `kxed`）：`kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`。不打标签时经 controller 的 HTTP 请求全部超时。controller 用 `hostNetwork` 运行时，流量来源是节点地址，namespaceSelector 选不中，要在自己的 overlay 里把这条规则的 `from` 改成节点网段的 `ipBlock`。`9443/9444` 的业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，仍对任意来源放行。`app` 与 `split` 不引入该 component，限流按连接对端计 key，`8080` 不收窄。
+
 不带公网入口，只创建 ClusterIP Service：
 
 ```bash
@@ -142,6 +144,7 @@ helm install eg oci://docker.io/envoyproxy/gateway-helm \
   --namespace envoy-gateway-system \
   --create-namespace \
   --set crds.enabled=false
+kubectl label namespace envoy-gateway-system kxed.io/http-ingress=true
 kubectl apply -k deploy/k8s/gateway-api/app
 kubectl wait --for=condition=Accepted gatewayclass/kxed-envoy --timeout=120s
 ```
@@ -198,6 +201,7 @@ curl --fail --silent --show-error --location --output ingress-nginx-v1.15.1.yaml
 echo '2a3ae008c8786431115502644e77ab398fdebfb721a5d1195ed3089cde3299df  ingress-nginx-v1.15.1.yaml' | shasum -a 256 --check
 kubectl --context kind-kxed-ingress-runtime apply -f ingress-nginx-v1.15.1.yaml
 kubectl --context kind-kxed-ingress-runtime -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
+kubectl --context kind-kxed-ingress-runtime label namespace ingress-nginx kxed.io/http-ingress=true
 cargo run --locked --quiet -p xtask -- k8s-runtime-prepare kind-kxed-ingress-runtime
 kubectl --context kind-kxed-ingress-runtime apply -k deploy/k8s/ingress/app
 KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \

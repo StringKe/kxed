@@ -20,9 +20,9 @@
 - `crates/` 是契约内核与 facade，都不实现 Plugin；`capabilities/` 是默认 assembly 无条件注册的 Plugin；`plugins/` 是 optional facade feature 选入的官方集成；`examples/` 同时证明便利组装和 direct package 组合。
 - `benchmark/` 直接链接当前产品代码，不保存替代 runtime、传输原型或第二份 lockfile。
 - `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
-- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行，围栏外的散文仍按同一块累计。`third_party/` 下的上游补丁 crate 与 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建不受这条审计，vendor 校验值记在同目录 README。
+- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。Rust 的 `///` 与 `//!` 里 fenced 代码块（两行 ``` 之间，含这两行）是可编译示例，不计入 3 行，围栏外的散文仍按同一块累计。`third_party/` 下的上游补丁 crate 与 `*/assets/vendor/` 下逐字节等于上游发布物的浏览器构建不受这条审计，vendor 校验值记在同目录 README。`cargo xtask code-shape` 同时拒绝共享测试期限的副本：`EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `crates/core/src/testing/limits.rs` 定义一次，测试经 `kxed_core::testing` 或 `kxed::testing` 引用，不写 `Duration::from_secs(55)` 字面量。
 - 根 `Cargo.lock` 是唯一依赖锁，例外是 nightly 独立 workspace `fuzz/`：`fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致。改根锁时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 gate 的 `fuzz-check` 失败。
-- 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 局部放开，并用一行注释写明标准库为什么没有安全封装。
+- 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。生产代码确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 只放开该 item，并用一行注释写明标准库为什么没有安全封装；测试与 benchmark 里的 libc FFI 和实现 `GlobalAlloc` 的计数分配器可以用 `#![allow(unsafe_code)]` 整文件放开，同样写明原因。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
 
@@ -114,7 +114,7 @@ cargo xtask guide-check
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 cargo build --locked -p kxed-example-full-backend -p kxed-example-hello && cargo build --locked -p kxed-example-livecell-cluster && cargo build --locked -p kxed-example-livecell-foundation
 cargo xtask default-process-smoke & cargo xtask livecell-cluster-smoke & cargo xtask task-cluster-smoke & wait
-cargo build --locked -p kxed-example-livecell-foundation && KXED_EXAMPLE_HTTP_BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
+cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 ```
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`RUSTUP_TOOLCHAIN` 或 mise 等工具把 rustc 换成其他版本时，这一步失败并写出实际版本。

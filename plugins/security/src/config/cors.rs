@@ -1,10 +1,12 @@
 use super::{section_error, validate_header};
+use axum::http::HeaderName;
 use kxed_core::ConfigError;
 use serde::Deserialize;
 use std::collections::HashSet;
 use url::Url;
 
 const MAX_CORS_ORIGINS: usize = 128;
+const MAX_CORS_HEADERS: usize = 64;
 const MAX_ORIGIN_BYTES: usize = 2_048;
 
 #[derive(Clone, Deserialize)]
@@ -13,10 +15,12 @@ pub struct CorsConfig {
     pub allow_origins: Vec<String>,
     pub allow_credentials: bool,
     pub enforce_websocket_origin: bool,
+    pub allow_headers: Vec<String>,
 }
 
 impl CorsConfig {
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        self.header_names()?;
         if self.allow_origins.len() > MAX_CORS_ORIGINS {
             return Err(section_error(format!(
                 "cors.allow_origins must contain at most {MAX_CORS_ORIGINS} entries"
@@ -50,6 +54,34 @@ impl CorsConfig {
             .filter(|origin| origin.as_str() != "*")
             .cloned()
             .collect()
+    }
+
+    /// 预检响应的 `Access-Control-Allow-Headers`。不接受 `*`：带 credentials 时浏览器不认通配。
+    pub(crate) fn header_names(&self) -> Result<Vec<HeaderName>, ConfigError> {
+        if self.allow_headers.len() > MAX_CORS_HEADERS {
+            return Err(section_error(format!(
+                "cors.allow_headers must contain at most {MAX_CORS_HEADERS} entries"
+            )));
+        }
+        let mut names = Vec::with_capacity(self.allow_headers.len());
+        for (index, raw) in self.allow_headers.iter().enumerate() {
+            let name = HeaderName::from_bytes(raw.as_bytes())
+                .ok()
+                .filter(|_| raw != "*")
+                .ok_or_else(|| {
+                    section_error(format!(
+                        "cors.allow_headers[{index}] must be an HTTP header name token; `*` is not accepted"
+                    ))
+                })?;
+            if names.contains(&name) {
+                return Err(section_error(format!(
+                    "cors.allow_headers[{index}] duplicates `{}`",
+                    name.as_str()
+                )));
+            }
+            names.push(name);
+        }
+        Ok(names)
     }
 }
 

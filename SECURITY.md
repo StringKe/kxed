@@ -11,7 +11,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 官方 HTTP Plugin 提供以下当前能力：
 
 - `SecurityPlugin`：body limit、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、security headers、trusted proxy policy，以及全局加按路径分档的有界 rate limit。
-- `SessionPlugin`：cookie 默认 `plaintext`，只携带随机 opaque session id，session data 保存在服务端 store；`session.cookie.protection.mode` 可选 `signed`（防篡改）或 `private`（加密），见 [Session README](plugins/session/README.md#config)。store 可选进程内、Redis 或 SQL（`session.backend` 选择进程内或 Redis，`SessionPlugin::sql` 用 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
+- `SessionPlugin`：cookie 默认 `plaintext`，只携带随机 opaque session id，session data 保存在服务端 store；`session.cookie.protection.mode` 可选 `signed`（防篡改）或 `private`（加密），见 [Session README](plugins/session/README.md#config)。store 可选进程内、Redis 或 SQL（`session.backend` 选择进程内或 Redis，`SessionPlugin::sql` 用 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
@@ -124,7 +124,7 @@ Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 s
 Fabric TCP 用 `fabric.psk` 做 Noise 握手并加密全部帧，chitchat UDP 的每个 datagram 经 PSK 派生的密钥做 AES-256-GCM 封装并去重，协议见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。组 PSK 的任一持有者都能加入 mesh，每次 accept 都要做一次 X25519，因此 `7900/tcp` 与 `7901/udp` 仍建议只放在同一应用的私网里。部署示例的隔离方式：
 
 - EC2 使用 Security Group 自引用，只允许 kxed 实例之间访问。
-- Kubernetes 使用 NetworkPolicy，只允许同 namespace 和 app label 的 Pod 访问。
+- Kubernetes 使用 NetworkPolicy，Fabric 端口只允许同 namespace 和 app label 的 Pod 访问；引入 `forwarded-headers` component 的 overlay 另把 HTTP `8080` 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace，见 [Kubernetes 部署](deploy/k8s/README.md)。
 - Docker Compose 不把 Fabric 端口发布到 host。
 - NGINX、Caddy、Gateway API、Ingress 和公网 LoadBalancer 不发布 Fabric 端口或 `/metrics`。
 
@@ -219,7 +219,7 @@ Fabric 加密依赖 `snow 0.10.0`（2025-07 发布，此后没有新版本）。
 | 每轮 | `cargo xtask verify-all` 的 `fuzz` 阶段，本机每个 target 运行 `--fuzz-seconds` 秒（默认 60） | 断言失败、panic、超时与内存超限 | verify-all 记录的 `fuzz` 行 |
 | 发布前 | 本机 `cargo xtask fuzz run --seconds 1200`；Linux 上 `cargo xtask fuzz run --seconds 60`，此时 xtask 以 `-s address` 构建，macOS 主机在 OrbStack Linux 容器里运行 | 长时间运行的深层路径；ASan 另查依赖 unsafe 代码的越界与释放后使用 | 按 revision 写进 `docs/verification/` 并登记索引 |
 
-macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90），所以 verify-all 在 macOS 上的 fuzz 阶段不含 ASan。工作区 `unsafe_code = deny`，只有带 `#[allow(unsafe_code)]` 的 FFI 调用点例外，ASan 主要覆盖依赖里的 unsafe 代码。某个 revision 没有发布前这两份记录时，它的长时间 fuzz 与 ASan 结论是 `UNKNOWN`，verify-all 的每轮运行不能代替。
+macOS 上 `cargo xtask fuzz` 不带 sanitizer（`-s none`）：inventory 的构造器经 ASan 插桩后 macOS 的 ld 报 `initializer pointer has no target`（dtolnay/inventory#90），所以 verify-all 在 macOS 上的 fuzz 阶段不含 ASan。工作区 `unsafe_code = deny`。库与 facade 的生产代码没有 unsafe；例外是 `kxed::testing`（`testing` feature）、xtask 与 benchmark 的 libc FFI 调用（`kill`、`getrlimit`/`setrlimit`、`getrusage` 等），以及测试里实现 `GlobalAlloc` 的计数分配器。测试与 benchmark 里有一部分文件用 `#![allow(unsafe_code)]` 整文件放开，其余位置只放开单个 item。ASan 主要覆盖依赖里的 unsafe 代码。某个 revision 没有发布前这两份记录时，它的长时间 fuzz 与 ASan 结论是 `UNKNOWN`，verify-all 的每轮运行不能代替。
 
 ## 发布与响应
 

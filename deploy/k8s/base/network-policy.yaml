@@ -18,10 +18,12 @@ spec:
           protocol: TCP
         - port: 7901
           protocol: UDP
-    # 公开业务端口经 Gateway、Ingress 或 LoadBalancer 转入，来源地址不固定。
+    # HTTP 单独成条且固定在下标 1：forwarded-headers component 按下标给它加 from。
     - ports:
         - port: 8080
           protocol: TCP
+    # 业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，来源地址不固定。
+    - ports:
         - port: 9443
           protocol: TCP
         - port: 9444

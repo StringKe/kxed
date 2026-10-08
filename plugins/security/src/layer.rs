@@ -6,9 +6,7 @@ use crate::{csrf, origin};
 use crate::{SecurityConfig, SecurityMetrics, SecurityReject, TrustedProxyPolicy};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Request};
-use axum::http::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, REFERRER_POLICY, SET_COOKIE,
-};
+use axum::http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION, REFERRER_POLICY, SET_COOKIE};
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{from_fn, Next};
 use axum::response::Response;
@@ -191,6 +189,10 @@ fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
         .iter()
         .map(|origin| HeaderValue::from_str(origin).map_err(|_| invalid_config()))
         .collect::<PluginResult<Vec<_>>>()?;
+    let headers = config
+        .cors
+        .header_names()
+        .map_err(|error| PluginError::message(error.to_string()))?;
     let cors = CorsLayer::new()
         .allow_methods([
             Method::GET,
@@ -201,7 +203,7 @@ fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([ACCEPT, AUTHORIZATION, CONTENT_TYPE])
+        .allow_headers(headers)
         .allow_credentials(config.cors.allow_credentials);
     let cors = if config.cors.allow_origins.as_slice() == ["*"] {
         cors.allow_origin(Any)

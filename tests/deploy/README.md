@@ -70,7 +70,7 @@ kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed-public 
 tests/deploy/gateway-api-runtime.sh
 ```
 
-`ingress-runtime.sh` 使用同一套 Fabric、业务协议和私网 metrics 门禁。HTTP 与 WebSocket 经固定 ingress-nginx controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 的 NodePort。controller 固定为 `v1.15.1` 的官方 kind manifest，安装方式见 [`deploy/k8s`](../../deploy/k8s/README.md)。app、split 与 staged N=1 rollback 的顺序与上面相同，overlay 换成 `deploy/k8s/ingress/app`、`deploy/k8s/ingress/split` 和 `deploy/k8s/rollback/ingress`，每一步用下面的命令验证：
+`ingress-runtime.sh` 使用同一套 Fabric、业务协议和私网 metrics 门禁。HTTP 与 WebSocket 经固定 ingress-nginx controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 的 NodePort。controller 固定为 `v1.15.1` 的官方 kind manifest，安装方式见 [`deploy/k8s`](../../deploy/k8s/README.md)。app、split 与 staged N=1 rollback 的顺序与上面相同，overlay 换成 `deploy/k8s/ingress/app`、`deploy/k8s/ingress/split` 和 `deploy/k8s/rollback/ingress`，每一步用下面的命令验证。这些 overlay 与 Gateway API overlay 都引入 forwarded-headers component，8080 只放行带 `kxed.io/http-ingress=true` 标签的 namespace；两个脚本开头分别给 `ingress-nginx` 与 `envoy-gateway-system` 打上这个标签：
 
 ```bash
 KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
