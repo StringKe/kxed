@@ -8,7 +8,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
-| [2026-10-08 AWS HTTP 公共路径压缩](2026-10-08-aws-http-path.md) | `cb9cede9`、`5acc4b23` 与分支 `httpfix` 的 `d7da7a56`，另列 binary 摘要 | c7gd.medium 本机放置同机交替五轮与 PMU 计数：公共路径增量来自多出的时钟读取、`DefaultBodyLimit` 路由层与 `CancellationToken` 加锁，修复后 S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 中位数 32,479/s（`5acc4b23` 的 1.108 倍）；ssh 放置下限 UNKNOWN；新写入的 binary 未经页缓存预读时 iTLB 缺失偏高 |
+| [2026-10-08 AWS HTTP 公共路径压缩](2026-10-08-aws-http-path.md) | `cb9cede9`、`5acc4b23` 与 `c32bea97`，另列 binary 摘要 | c7gd.medium 本机放置同机交替五轮与 PMU 计数：公共路径增量来自多出的时钟读取、`DefaultBodyLimit` 路由层与 `CancellationToken` 加锁，修复后 S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 中位数 32,479/s（`5acc4b23` 的 1.108 倍）；ssh 放置下限 UNKNOWN；新写入的 binary 未经页缓存预读时 iTLB 缺失偏高 |
 | [2026-10-08 本机 ce0ccf10 perf-smoke 校准](2026-10-08-ce0ccf10-perf-smoke-calibration.md) | `ce0ccf10` 加未提交工作区 | 连续 3 次 `cargo xtask perf-smoke`，按中位数乘 1.5 重定 S4-plain、S13、S5、S7 上限；第 1 次 S10 过载恢复 FAIL，第 2、3 次 PASS |
 | [2026-10-08 AWS 定向复测 5acc4b23](2026-10-08-aws-5acc.md) | `5acc4b23`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测 S3/S4/S5/S13/S16、单实例 B/F、HTTP 对照与 dispatch，与 `ca70bcb7`、`e3868034`、`cb9cede9` 对比：S4 N=1 升到 29,249/s（`ca70bcb7` 的 1.300 倍），S16 为 18,939/s，均仍低于下限，FAIL；S5 升到 88,676/s，S13、S3、单实例、HTTP 对照与 dispatch PASS |
 | [2026-10-08 本机 5acc4b23 verify-all](2026-10-08-5acc4b23-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `5acc4b23` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 115，FAIL 2，UNKNOWN 1，SKIP 1；未通过：release perf-smoke、bench kxed-surfaces N=1 floors、rounds task-sql-clock mysql |

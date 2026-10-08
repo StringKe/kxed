@@ -387,6 +387,8 @@ AWS 上 S4 在 `e3868034` 为 `cb9cede9` 的 0.68 倍，含上面四个修复的
 
 修复是 `88ed7a11`（`serve` 前 `with_state`，handler 不再每请求转换成 `Route` 并重放 layer）与 `d48d3375`（session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层收口合成一层）。S4 每请求分配从 205 次降到 119 次，指令降到 131k，吞吐为 `cb9cede9` 的 0.90 至 0.99 倍；前端停顿仍比 `cb9cede9` 多约 5k 周期，同一 binary 相邻几分钟相差约 10%，32,000/s 下限的 ssh 放置判定为 UNKNOWN。
 
+无鉴权公共路径的增量有三处：每请求读 6 次 vDSO 时钟（`cb9cede9` 为 1 次）；`DefaultBodyLimit` 单独一层 route，每请求多 3 次分配并让 axum 多深拷贝一次下层 service；准入 service 每请求被克隆时 `CancellationToken` 的克隆与析构各加一次锁，连接每次唤醒还要 poll 停机与 goaway 两个 future。`c32bea97` 让准入只读一次时钟并复用到慢 poll、直方图与期限，body 上限并入准入层，取消 token 按需分配，连接信号只在自身被唤醒时 poll，冷路径标 `#[cold]`。修复后 S3 每请求 malloc 从 34.0 次降到 28.7 次（`cb9cede9` 30.1），S4 指令 111k 至 113k、malloc 94.8 次（`cb9cede9` 133k、157.9）；c7gd.medium 本机放置五轮交替中，S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 为 1.093 倍。剩余差距在前端停顿与 iTLB 缺失（S3 用户态 104 对 84 次/请求）。测量时刚写入磁盘的 binary 未经页缓存预读，iTLB 缺失是预读后的 3 到 4 倍，A/B 前要先清页缓存。数据见 [HTTP 公共路径记录](../docs/verification/2026-10-08-aws-http-path.md)。
+
 AWS 的 dispatch 拆分每个样本只有 8,192 次调用，在 1 vCPU 上窗口只有十几毫秒，结构体参数的 2.165us 在容器里是 0.29us，可信度为 UNKNOWN。
 
 ## 持久 Task 等待

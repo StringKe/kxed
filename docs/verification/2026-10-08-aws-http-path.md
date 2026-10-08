@@ -1,6 +1,6 @@
 # 2026-10-08 AWS 1 vCPU 上 HTTP 公共路径压缩
 
-`5acc4b23` 的 AWS 复测（`2026-10-08-aws-5acc.md`）中无鉴权 HTTP（S3 与 `--http-control`）仍是 `cb9cede9` 的约 0.86 倍，S4 N=1 为 29,249/s，低于 32,000/s。本记录在一台 c7gd.medium 测试机上用 PMU 计数、`perf record` 与 malloc uprobe 定位每请求公共路径的增量，给出修复提交 `d7da7a56`（分支 `httpfix`，基于 `5acc4b23`），并与 `cb9cede9`、`5acc4b23` 同机交替对比。
+`5acc4b23` 的 AWS 复测（[记录](2026-10-08-aws-5acc.md)）中无鉴权 HTTP（S3 与 `--http-control`）仍是 `cb9cede9` 的约 0.86 倍，S4 N=1 为 29,249/s，低于 32,000/s。本记录在一台 c7gd.medium 测试机上用 PMU 计数、`perf record` 与 malloc uprobe 定位每请求公共路径的增量，给出修复提交 `c32bea97`，并与 `cb9cede9`、`5acc4b23` 同机交替对比。
 
 ## 结论
 
@@ -22,7 +22,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 测试机 | AWS c7gd.medium，1 vCPU（Graviton3），内网 10.50.0.11，Amazon Linux 2023，内核 6.18.48，perf 6.1.186；测量期间没有其他负载 |
-| 构建 | 控制机 10.50.0.10 上以镜像 `kxed-al2023-build:e386` 新建容器 `kxed-al2023-build-httpfix`，复用 `kxed-al2023-target-cb9c` 与 `kxed-al2023-cargo-cb9c` 缓存卷；源码由 `git archive d7da7a56` 导出；rustc 1.98.1（`48a229cea`）、cargo 1.98.1，gcc 11.5.0；`cargo build --release --locked -p kxed-bench --bin kxed-surfaces --bin kxed-gates` |
+| 构建 | 控制机 10.50.0.10 上以镜像 `kxed-al2023-build:e386` 新建容器 `kxed-al2023-build-httpfix`，复用 `kxed-al2023-target-cb9c` 与 `kxed-al2023-cargo-cb9c` 缓存卷；源码由 `git archive` 导出（rebase 到 main 之前的同内容提交，main 上为 `c32bea97`）；rustc 1.98.1（`48a229cea`）、cargo 1.98.1，gcc 11.5.0；`cargo build --release --locked -p kxed-bench --bin kxed-surfaces --bin kxed-gates` |
 | profile 构建 | 另一个构建目录，`RUSTFLAGS='-C force-frame-pointers=yes'`、`CARGO_PROFILE_RELEASE_DEBUG=line-tables-only`，只用于调用栈与符号归属，不参与吞吐对照 |
 | 放置 | 本机放置：S3、S4 的 worker 进程内 16 个客户端；HTTP 对照直接运行 `kxed-gates` 的 N=1 worker（与 `--http-control` 扫描中 N=1 一档相同） |
 
@@ -34,8 +34,8 @@
 | cb9c `kxed-gates` | 同上 | `863b0f9123d945718a66390014dcd9f71f5190fefd14f30d9ddd9cd4a791c119` |
 | 5acc `kxed-surfaces` | `5acc4b23`，`/data/kxed-bin-5acc` | `99a58225ad577f0b12512de0ae523be790fd3199380f04bfa40100c92dc911f5` |
 | 5acc `kxed-gates` | 同上 | `6a75cee87b7591707600a545f1467a02bfb5b7ee0c59d2830e05ced4c134f498` |
-| 修复版 `kxed-surfaces` | `d7da7a56` | `f9528fcf7ea9c8cdef8e36af427b37da514be9017e4fb14cf5066ffde66090cd` |
-| 修复版 `kxed-gates` | `d7da7a56` | `2bc8d38bcf3b6336e9a6c0613e7702aafc20b045af93b294e2537b1c2118a437` |
+| 修复版 `kxed-surfaces` | `c32bea97` | `f9528fcf7ea9c8cdef8e36af427b37da514be9017e4fb14cf5066ffde66090cd` |
+| 修复版 `kxed-gates` | `c32bea97` | `2bc8d38bcf3b6336e9a6c0613e7702aafc20b045af93b294e2537b1c2118a437` |
 | profile cb9c / 5acc / 修复版 | 帧指针构建，只用于符号归属；cb9c 取自 [S4 与 S16 profile 记录](2026-10-08-aws-s4-s16-profile.md) 的同名构建 | `d72a2c0b…`、`97cb6a07…`、`11b04802…` |
 
 ## 命令
@@ -83,7 +83,7 @@ profile 中 5acc 的 vDSO 时钟读取占比是 cb9c 的约 1.4 倍。按调用�
 
 ## 修复
 
-提交 `d7da7a56` 只改 `kxed-core` 的 request 与慢 poll 模块和 facade 的 HTTP 协议层，行为、状态码、指标与合同不变：
+提交 `c32bea97` 只改 `kxed-core` 的 request 与慢 poll 模块和 facade 的 HTTP 协议层，行为、状态码、指标与合同不变：
 
 | 项 | 改动 |
 | --- | --- |
@@ -166,4 +166,4 @@ S4 修复版指令比 cb9c 少 16%，周期相当，前端停顿多约 3k 周期
 ## 清理
 
 - 测试机：libc 的 uprobe 已删除，运行目录与临时 binary 移入 `/data/.trash/httpfix-20261008`；`/data/kxed-bin-cb9c` 与 `/data/kxed-bin-5acc` 未改动。
-- 控制机：构建容器 `kxed-al2023-build-httpfix` 已删除；源码包、binary 中转目录与缓存卷里本次新建的 `httpfix-prof` 构建目录移入 `/data/.trash/httpfix-20261008`。缓存卷的 `release` 目录照常复用，其中的产物现在是 `d7da7a56` 的；其他目录、容器与缓存卷未改动。
+- 控制机：构建容器 `kxed-al2023-build-httpfix` 已删除；源码包、binary 中转目录与缓存卷里本次新建的 `httpfix-prof` 构建目录移入 `/data/.trash/httpfix-20261008`。缓存卷的 `release` 目录照常复用，其中的产物现在是 `c32bea97` 的；其他目录、容器与缓存卷未改动。
