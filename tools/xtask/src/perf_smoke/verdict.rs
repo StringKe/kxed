@@ -19,6 +19,7 @@ pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("S4-plain", 1.669),
     ("S5", 1.579),
     ("S7", 1.647),
+    ("S9", 2.693),
     ("S10", 2.000),
     ("S13", 0.448),
     ("S15", 4.127),
@@ -27,7 +28,7 @@ pub(crate) const CEILINGS: &[(&str, f64)] = &[
 /// 有多个对照实现的面，比值按「面-对照」命名，同一面的几个比值才不会互相遮蔽。
 const MULTI_CONTROL: [&str; 1] = ["S4"];
 /// 没有对照实现的面按同轮 B0 归一：B0 与面在不同进程里测，机器快慢同时作用于两边。
-const HOST_NORMALISED: [&str; 1] = ["S13"];
+const HOST_NORMALISED: [&str; 2] = ["S9", "S13"];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Ratio {

@@ -62,6 +62,7 @@ SURFACE_SUMMARY {"median_ops_per_second":99.0,"mode":"axum","n":10,"ratio_vs_kxe
 SURFACE_SUMMARY {"median_ops_per_second":120000.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S4"}
 SURFACE_SUMMARY {"median_ops_per_second":131000.0,"mode":"jwt","n":1,"ratio_vs_kxed":1.092,"ratio_vs_n1":1.0,"surface":"S4"}
 SURFACE_SUMMARY {"median_ops_per_second":137700.0,"mode":"plain","n":1,"ratio_vs_kxed":1.147,"ratio_vs_n1":1.0,"surface":"S4"}
+SURFACE_SUMMARY {"median_ops_per_second":95100.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S9"}
 SURFACE_SUMMARY {"median_ops_per_second":476800.0,"mode":"kxed","n":1,"ratio_vs_kxed":1.0,"ratio_vs_n1":1.0,"surface":"S13"}
 SURFACE_SUMMARY {"median_ops_per_second":4000000.0,"mode":"kxed","n":10,"ratio_vs_kxed":1.0,"ratio_vs_n1":8.4,"surface":"S13"}
 SURFACES PASS
@@ -125,10 +126,16 @@ fn surfaces_without_a_control_are_normalised_by_the_median_b0_of_the_gate_runs()
         .collect::<Vec<_>>();
     assert_eq!(host_rate(GATES), Some(1.396e5));
     let ratios = host_normalised(hosts, SURFACES);
-    assert_eq!(ratios.len(), 1, "只取 N=1 的 S13 kxed：{ratios:?}");
-    assert_eq!(ratios[0].name, "S13");
-    assert!((ratios[0].value - 1.459e5 / 476_800.0).abs() < 1e-12);
-    assert_eq!(ratios[0].basis, "B0 host round trip / S13 kxed");
+    let names: Vec<_> = ratios.iter().map(|ratio| ratio.name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["S9", "S13"],
+        "只取 N=1 的 kxed，S1 等有对照的面不归一：{ratios:?}"
+    );
+    assert!((ratios[0].value - 1.459e5 / 95_100.0).abs() < 1e-12);
+    assert_eq!(ratios[0].basis, "B0 host round trip / S9 kxed");
+    assert!((ratios[1].value - 1.459e5 / 476_800.0).abs() < 1e-12);
+    assert_eq!(ratios[1].basis, "B0 host round trip / S13 kxed");
     assert!(host_normalised(Vec::new(), SURFACES).is_empty());
     assert!(host_rate("B1 4.947e6 tell/s\n").is_none());
 }
@@ -294,8 +301,8 @@ fn channel_ratio_is_the_median_tcp_rate_over_the_median_fabric_rate_at_16kib() {
 #[test]
 fn every_ceiling_covers_a_metric_the_smoke_measures() {
     let measured = [
-        "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S4-plain", "S5", "S7", "S10",
-        "S13", "S15",
+        "B1", "B2", "B3", "F1", "F1d", "S2-16K", "S1", "S2", "S3", "S4-plain", "S5", "S7", "S9",
+        "S10", "S13", "S15",
     ];
     let names: Vec<_> = CEILINGS.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, measured);

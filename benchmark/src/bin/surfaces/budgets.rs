@@ -32,12 +32,12 @@ const fn micros(key: &'static str, ceiling: f64) -> Budget {
 }
 
 const S24: &[Budget] = &[
-    micros("sort_server_us", 18_000.0),
-    micros("page_server_us", 18_000.0),
-    micros("filter_server_us", 18_000.0),
-    bytes("sort_bytes", 106_500.0),
-    bytes("page_bytes", 106_800.0),
-    bytes("filter_bytes", 106_600.0),
+    micros("sort_server_us", 10_500.0),
+    micros("page_server_us", 10_500.0),
+    micros("filter_server_us", 10_500.0),
+    bytes("sort_bytes", 77_700.0),
+    bytes("page_bytes", 78_000.0),
+    bytes("filter_bytes", 77_800.0),
 ];
 
 /// 测量窗口内进程 CPU 除以完成数；S16 的客户端在同一进程，这个值含客户端收发帧的 CPU。
