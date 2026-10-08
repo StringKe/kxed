@@ -203,7 +203,7 @@ fn the_check_variable_exits_zero_or_ex_config_without_starting() {
     );
 }
 
-/// Security 与 Livecell 的默认值组合在 start 必然失败：预检必须同样以 78 退出，正式启动才不会进入 crashloop。
+/// 任一请求体上限低于 Livecell 上传上限时 start 必然失败：预检必须同样以 78 退出，正式启动才不会进入 crashloop。
 #[cfg(all(feature = "livecell", feature = "security"))]
 #[test]
 fn upload_limits_above_a_body_limit_fail_the_check() {
@@ -216,19 +216,18 @@ fn upload_limits_above_a_body_limit_fail_the_check() {
         );
     }
     let directory = tempfile::tempdir().expect("temporary directory");
-    let raised = ("KXED__SECURITY__BODY_LIMIT_BYTES", "2097152");
     for (env, expected, reason) in [
+        (vec![], None, "default limits agree"),
         (
-            vec![],
+            vec![("KXED__SECURITY__BODY_LIMIT_BYTES", "1048576")],
             Some("security body_limit_bytes"),
-            "default security body limit",
+            "lowered security body limit",
         ),
         (
-            vec![raised, ("KXED__SERVER__HTTP__MAX_BODY_BYTES", "1048576")],
+            vec![("KXED__SERVER__HTTP__MAX_BODY_BYTES", "1048576")],
             Some("server.http.max_body_bytes"),
             "core body limit",
         ),
-        (vec![raised], None, "raised security body limit"),
     ] {
         let (code, stdout) = check_in_child(
             "upload_limits_above_a_body_limit_fail_the_check",
