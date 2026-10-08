@@ -1131,7 +1131,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、Unreleased
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1794,7 +1794,7 @@ impl CallFailure for CheckoutError {
 
 ## fly-account-public-paths
 
-引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、Unreleased
+引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、`3a3be0c5`（2026-10-09）
 
 `FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）用 `register_exact` 逐条登记为精确匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。登记的只是这 9 个路径本身，不含子路径与尾斜杠形式：账户前缀下应用自己挂的路由，以及挂在账户路由之下的应用路由（例如 `/account/profile/export`），都不随之匿名，`auth.default_policy = "required"` 时仍要求登录。精确路径先于全部前缀规则生效，`auth.required_paths` 写账户前缀本身合法，账户路由照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 中某一条与某个账户路由同名；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
 
@@ -1905,7 +1905,7 @@ rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_intern
 
 ## topic-members-busy
 
-引入提交：`c558e69b`（2026-10-08）、Unreleased
+引入提交：`c558e69b`（2026-10-08）、`3a3be0c5`（2026-10-09）
 
 `AppCtxPresence::topic_members` 每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，即全进程 1024 个 ask 槽的 1/16：每个查询占 min(对端数, 64) 个名额作并发窗口（没有对端时占 1 个），窗口小于对端数时分批询问；剩余名额少于 min(对端数, 8) 时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503，对端多的集群里在途查询不满 64 个时也可能收到。
 
