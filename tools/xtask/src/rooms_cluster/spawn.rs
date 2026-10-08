@@ -115,10 +115,7 @@ impl Cluster {
             .directory
             .join(format!("node-{index}-{}.log", node.generation));
         let stdout = File::create(&log)?;
-        let storage = format!(
-            "sqlite://{}?mode=rwc",
-            self.directory.join("tasks.sqlite").display()
-        );
+        let storage = format!("sqlite://{}?mode=rwc", self.database().display());
         let mut command = Command::new(&self.binary);
         command
             .current_dir(&self.directory)
@@ -162,6 +159,10 @@ impl Cluster {
             .with_context(|| format!("could not launch {}", self.binary.display()))?;
         self.nodes[index].child = Some(ChildGuard::new(child));
         Ok(())
+    }
+
+    pub fn database(&self) -> PathBuf {
+        self.directory.join("tasks.sqlite")
     }
 
     pub fn logs(&self) -> Vec<PathBuf> {

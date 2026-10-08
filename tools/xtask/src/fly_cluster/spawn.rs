@@ -1,4 +1,5 @@
 use crate::support;
+use crate::support::freeze::stop_outside_write_lock;
 use crate::support::ports::Ports;
 use crate::support::process::{force_cleanup, stop_cleanly, ChildGuard};
 use anyhow::{ensure, Context, Result};
@@ -77,6 +78,14 @@ impl Cluster {
         support::run(Command::new("kill").args([name, &self.pid(index)?.to_string()]))
     }
 
+    pub fn freeze(&self, index: usize) -> Result<()> {
+        stop_outside_write_lock(self.pid(index)?, &self.database())
+    }
+
+    fn database(&self) -> PathBuf {
+        self.directory.join("fly-tenant.sqlite")
+    }
+
     /// SIGKILL 之后回收子进程，端口与 SQLite 文件锁随之释放。
     pub fn kill(&mut self, index: usize) -> Result<()> {
         self.signal(index, "-KILL")?;
@@ -113,10 +122,7 @@ impl Cluster {
             .directory
             .join(format!("node-{index}-{}.log", node.generation));
         let stdout = File::create(&log)?;
-        let database = format!(
-            "sqlite://{}?mode=rwc",
-            self.directory.join("fly-tenant.sqlite").display()
-        );
+        let database = format!("sqlite://{}?mode=rwc", self.database().display());
         let mut command = Command::new(&self.binary);
         command
             .current_dir(&self.directory)

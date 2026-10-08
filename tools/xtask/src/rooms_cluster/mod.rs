@@ -7,6 +7,7 @@ pub(crate) mod ledger;
 pub(crate) mod spawn;
 pub(crate) mod window;
 
+use crate::support::freeze::stop_outside_write_lock;
 use crate::support::{self, jwt::Signer, process::stop_cleanly};
 use anyhow::{bail, ensure, Result};
 use client::Client;
@@ -146,7 +147,7 @@ fn three(client: &Client, cluster: &mut Cluster) -> Result<()> {
     let frozen = busiest(client, cluster)?;
     let carried = score_all(client, cluster, &rooms, 4)?;
     let pid = cluster.nodes[frozen].pid().expect("frozen node runs");
-    signal(pid, "-STOP")?;
+    stop_outside_write_lock(pid, &cluster.database())?;
     cluster.nodes[frozen].frozen = true;
     let window = score_all(client, cluster, &rooms, 5)?;
     let settled = settle(client, cluster, &mut books, &rooms, carried, window)?;

@@ -1,5 +1,6 @@
 pub mod config_layer;
 pub mod evidence;
+pub mod freeze;
 pub mod idempotent;
 pub mod jwt;
 pub mod ports;

@@ -13,6 +13,7 @@ use crate::rooms_cluster::window::{
     rooms, score_all, settle, wait_converged, wait_stable, Books, Settled,
 };
 use crate::rooms_cluster::{session_key, shutdown, signal};
+use crate::support::freeze::stop_outside_write_lock;
 use crate::support::{self, jwt::Signer};
 use anyhow::{bail, ensure, Result};
 use load::{Load, Serving};
@@ -126,7 +127,7 @@ impl Run<'_> {
         let pid = self.cluster.nodes[index].pid().expect("node runs");
         self.cluster.nodes[index].frozen = true;
         self.publish();
-        signal(pid, "-STOP")?;
+        stop_outside_write_lock(pid, &self.cluster.database())?;
         let stopped = Instant::now();
         if count == 1 {
             std::thread::sleep(Duration::from_secs(2));

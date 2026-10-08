@@ -194,7 +194,7 @@ pub fn freeze(
     let reference = "C3-FROZEN";
     let fields = order_fields(reference, "Frozen owner");
     let (page, _) = livecell::mount(&mut accounts.bob, "/t/acme/orders/create")?;
-    cluster.signal(1, "-STOP")?;
+    cluster.freeze(1)?;
     let started = Instant::now();
     accounts.bob.port = cluster.nodes[2].http;
     let stuck = page.event("c3-frozen", &fields, Some(SAVE));

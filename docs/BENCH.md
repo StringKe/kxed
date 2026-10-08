@@ -273,7 +273,7 @@ C1 账号长连接由 `kxed-resident-orchestrator account` 运行，只支持 lo
 
 冻结期间内核仍保持旧连接打开，这段重叠（`overlap_ms`）与后继连上的时刻（`connect_after_signal`）只报告，不参与判定。
 
-C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-backend 进程上的 `GameRoom`，多个进程共用同一个 SQLite Task 库。N=1 依次执行冻结 2s 后恢复、SIGKILL 后同端口重启。N=3 依次执行：逐个冷激活 12 个房间并记录 owner，对最忙进程 SIGSTOP，恢复后等激活稳定，再对最忙进程 SIGKILL。每个窗口经存活进程投递计分，等全部房间封盘落账。判定如下：
+C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-backend 进程上的 `GameRoom`，多个进程共用同一个 SQLite Task 库。N=1 依次执行冻结 2s 后恢复、SIGKILL 后同端口重启。N=3 依次执行：逐个冷激活 12 个房间并记录 owner，对最忙进程 SIGSTOP，恢复后等激活稳定，再对最忙进程 SIGKILL。每个窗口经存活进程投递计分，等全部房间封盘落账。SQLite 的锁属于进程，被冻结的进程若正持有共享库的写锁，存活进程的结算提交会一直等到 SIGCONT，冻结期间无法落账；这是单机共享 SQLite 文件的性质，不是被测合同。因此 SIGSTOP 生效后读 `/proc/locks`，被冻结进程在库文件、`-wal` 或 `-shm` 上持有 `WRITE` 锁时先 SIGCONT，20ms 后再冻结，重试次数打印在输出里；没有 `/proc/locks` 的系统直接冻结，可能遇到这种等待。判定如下：
 
 - 同一 fence 内，`settled` 恰好等于上次落账、上窗口末尾残留计分与本窗口计分之和。
 - fence 变了，`settled` 只等于新激活收下的计分。旧激活的迟到回执不入账。
@@ -297,7 +297,7 @@ C3 Fly 多租户后台由 `cargo xtask fly-cluster` 运行，对象是真实 `ex
 N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 在列表检查之后依次执行：
 
 1. 在另一进程 GET 同一 session 的页面。
-2. 对 bob 页面所在进程 SIGSTOP，在存活进程重新登录并重提同一订单，然后 SIGCONT。
+2. 对 bob 页面所在进程 SIGSTOP（冻结时机同 C2，避开共享 SQLite 文件的写锁），在存活进程重新登录并重提同一订单，然后 SIGCONT。
 3. alice 的 WebSocket 连在进程 2，页面属于进程 0，对进程 0 执行 SIGKILL。
 
 判定如下：
@@ -374,7 +374,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 - `AuditEvent` 发射。
 - 交替 push 到各进程探测 uid 与广播 `lobby`。
 
-同时有每秒一次的 Cron 和 C2 的房间计分窗口，房间数为 3 × N。N=1 依次对唯一进程做 SIGSTOP 3s 和 SIGKILL 后同端口重启。N=3 对每个进程依次做两种故障：SIGSTOP 至少 3s，期间房间在存活进程上接管并落账；SIGKILL 后先在存活进程上落账，再同端口重启。进程在发信号前移出负载的投递列表，恢复收敛后加回。
+同时有每秒一次的 Cron 和 C2 的房间计分窗口，房间数为 3 × N。N=1 依次对唯一进程做 SIGSTOP 3s 和 SIGKILL 后同端口重启。N=3 对每个进程依次做两种故障：SIGSTOP 至少 3s（冻结时机同 C2，避开共享 SQLite 文件的写锁），期间房间在存活进程上接管并落账；SIGKILL 后先在存活进程上落账，再同端口重启。进程在发信号前移出负载的投递列表，恢复收敛后加回。
 
 基线与每次故障恢复后检查以下各项：
 
