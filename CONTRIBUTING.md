@@ -221,7 +221,7 @@ cargo xtask fuzz cmin --target T
 | `replay` | 用 cargo-fuzz 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
 | `cmin` | 最小化一个 target 的 corpus |
 
-`list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上不带 sanitizer（`-s none`），原因见 [`SECURITY.md`](SECURITY.md)；Linux 使用 ASan。
+`list`、`run`、`replay`、`cmin` 都先要求 fuzz 锁是新的。运行参数是 `-timeout=10 -rss_limit_mb=2048 -print_final_stats=1`，日志写到 `fuzz/logs/<target>.log`，产物固定在 `fuzz/target`。以下任一成立即 FAIL：本轮新出现 `crash-`、`timeout-`、`oom-` 或 `leak-` 文件；退出码非零；`stat::number_of_executed_units` 低于 200 × seconds。macOS 上以 `-s none` 构建，Linux 上以 `-s address`（ASan）构建，原因见 [`SECURITY.md`](SECURITY.md)。
 
 新增 target：
 
@@ -232,7 +232,12 @@ cargo xtask fuzz cmin --target T
 
 被测入口由各 crate 的 `fuzz` feature 打开的 `#[doc(hidden)] pub mod fuzz_entry` 提供，签名为 `fn(&[u8]) -> bool`。postcard 接受冗长 varint，同一个值有多种字节编码，postcard 解码 target 用「重编码后再解码得到同值」判定，不用「重编码与原输入逐字节相等」。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`。依赖拉进 sqlx-core 或 chitchat 时 `fuzz/Cargo.toml` 要镜像根 manifest 对应的 `[patch.crates-io]` 项，路径改成 `../third_party/<crate>`。
 
-改动解码入口、fuzz target 或发布前，在本机跑一轮长时间 fuzz：`cargo xtask fuzz run --seconds 1200`。
+改动解码入口或 fuzz target 时，用 `cargo xtask fuzz run --target <name>` 在本机跑改动涉及的 target（默认 60 秒）；全部 target 的每轮运行由 `verify-all` 的 `fuzz` 阶段完成，每个 target `--fuzz-seconds` 秒（默认 60）。发布前另跑两项，结果按 revision 写进 `docs/verification/` 并登记索引：
+
+1. 长时间 fuzz：本机 `cargo xtask fuzz run --seconds 1200`。
+2. ASan fuzz：在 Linux 上运行 `cargo xtask fuzz run --seconds 60`，xtask 在 Linux 上自动以 `-s address` 构建。macOS 主机在 OrbStack Linux 容器里运行，容器内需要 `fuzz/rust-toolchain.toml` 的 nightly 与 cargo-fuzz，记录写明容器镜像与 `uname -a`。
+
+没有这两份记录的 revision，长时间 fuzz 与 ASan 结论是 `UNKNOWN`，见 [`SECURITY.md`](SECURITY.md)。
 
 ### README consumer
 
@@ -245,7 +250,7 @@ cd <仓库外目录> && cargo run
 
 命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`；`cargo run` 构建并运行 hello，验证默认组合不带补丁表的用户路径；「快速开始」的代码块带 `[patch.crates-io]` 或 fence 里已经写了 `rev` 时报错。加 `--patch-guard` 时命令给工程加上 `task-postgres` 并直接 `cargo check`：先证明不带补丁表时编译失败且报错指向 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，再追加 README「依赖补丁」的补丁表证明编译通过。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
 
-真实库轮次（[本地测试服务](#本地测试服务)）、可靠性场景（[可靠性聚合](#可靠性聚合)）与长时间 fuzz 都不进日常 gate，改动对应范围时在本机运行，结果按 revision 记入 `docs/verification/`。
+真实库轮次（[本地测试服务](#本地测试服务)）、可靠性场景（[可靠性聚合](#可靠性聚合)）与 fuzz 都不进日常 gate，改动对应范围时在本机运行，结果按 revision 记入 `docs/verification/`；发布前的长时间 fuzz 与 ASan fuzz 见上文 [Fuzz](#fuzz)。
 
 ## 可靠性聚合
 

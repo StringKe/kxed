@@ -6,7 +6,7 @@ All code uses the convenience facade `kxed`. The application declares only the `
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md).
 
-Sections 1 to 11 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 12.
+Sections 1 to 12 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 13.
 
 The gate step `cargo xtask guide-check` rebuilds the project from the Chinese guide, builds it, runs these verification commands one by one and compares the output line by line with the expected output written here. The `run`, `exec`, `input` and `output` markers on code block info strings are for that tool; the rules are in [CONTRIBUTING](../../CONTRIBUTING.md).
 
@@ -32,7 +32,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10 and `auth` in section 11; add them when you get there.
+kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10, `auth` in section 11, and `multipart`, `static-files` and `http2` in section 12; add them when you get there.
 
 Do not set `panic = "abort"` in any `[profile.*]`. kxed turns a panic in any handler into one 500 or one closed connection, which relies on unwinding; under abort a single handler panic ends the whole process, and the readiness and shutdown contracts no longer hold. A binary built with abort writes a warning at startup.
 
@@ -103,7 +103,7 @@ Handlers and extractors are axum's: handlers use axum extractors and return anyt
 | Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
 | Response for unmatched paths | `fallback(handler)` |
 
-axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. The facade re-exports `kxed::tower_http` with the `trace`, `timeout` and `limit` layers by default; compression and static files are behind the `compression` and `static-files` features. The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
+axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. The facade re-exports `kxed::tower_http` with the `trace`, `timeout` and `limit` layers by default; compression and static files are behind the `compression` and `static-files` features. SSE, file uploads, static files, TLS and HTTP/2 are covered in section 12. The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
 
 ```rust
 use kxed::axum::extract::Request;
@@ -341,7 +341,7 @@ async fn echo_counts_bytes() {
 
 The HTTP client sends no `Origin` and ignores proxy environment variables; WebSocket sends a same-origin `Origin` by default, and an `Origin` in the `headers` of `ws_with` overrides it. In an application with SecurityPlugin, write requests carrying a cookie must add `.header(ORIGIN, running.url(""))` explicitly, or the CSRF check returns 403. One test process runs only one `App` at a time, and parallel tests queue up.
 
-To test multi-process behaviour use `kxed::testing::TestCluster` (Unix only): `TestCluster::builder(binary).nodes(3).start()` starts 3 processes from the same binary, every listener binds `127.0.0.1:0`, Task storage shares one SQLite file, and `expected_nodes` equals the process count. `node(i)` returns the address file written by that process, and `kill`, `stop`, `resume`, `restart` and `wait_live_nodes` inject faults and wait for membership to converge.
+To test multi-process behaviour use `kxed::testing::TestCluster` (Unix only): `TestCluster::builder(binary).nodes(3).start()` starts 3 processes from the same binary, every listener binds `127.0.0.1:0`, Task storage shares one SQLite file, and `expected_nodes` equals the process count. `node(i)` returns the address file written by that process, and `kill`, `stop`, `resume`, `restart` and `wait_live_nodes` inject faults and wait for membership to converge. On Linux `stop` waits until the node holds no write lock on the shared SQLite file before freezing it; other systems freeze immediately, and a freeze inside the write-lock window stalls Task writes on the other nodes until `resume`.
 
 ## 3. WebSocket
 
@@ -399,7 +399,7 @@ Besides the read-idle deadlines, the connection liveness limits below hold wheth
 
 `ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../PLUGIN.md) section 6.
 
-`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. `broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately: `Rejected(reject)` means no connection or process accepted the frame, classified like the inner `Reject`; `PartiallyDelivered(reject)` means some members on this process or on others already received it while the rest were rejected (for example a connection's send queue was full). What was delivered is not rolled back; it belongs to `Indeterminate` and converts to 504 with code `broadcast_partially_delivered`. broadcast is best effort, so a handler usually logs and carries on; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again. `push` must be awaited: with multiple processes it waits for the process holding the uid to confirm, and returns `Result<(), PushError>`, where `PushError::Unconfirmed` means the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice:
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. `broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately: `Rejected(reject)` means no connection or process accepted the frame, classified like the inner `Reject`; `PartiallyDelivered(reject)` means some members on this process or on others already received it while the rest were rejected (for example a connection's send queue was full). What was delivered is not rolled back; it belongs to `Indeterminate` and converts to 504 with code `broadcast_partially_delivered`. broadcast is best effort, so a handler usually logs and carries on; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again. `push` must be awaited and returns `Result<(), PushError>`. With multiple processes, once the process holding the uid is known, `push` only hands the frame to the bounded send queue toward it and does not wait for confirmation, so `Ok` does not mean the remote connection or the client has received it; only during convergence, while this process has no route for the uid yet, does it fan out to the candidate processes and wait at most 1 second for confirmation. Notifications that must be confirmed need a client receipt, or a durable Task or `emit_durable` instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered:
 
 ```rust
 ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
@@ -745,7 +745,7 @@ Cron is the fourth Task trigger, not a separate mechanism: every due occurrence 
 
 `CronSchedule::parse` accepts 5, 6 or 7 fields. Five fields are `minute hour day month weekday`; six fields add seconds at the front; seven fields add the year at the end. `"0/5 * * * * *"` runs every 5 seconds.
 
-Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. To schedule in local time, prefix a zone: `"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` is 9:00 Shanghai time on weekdays, and `"CRON_TZ=America/New_York 0 9 * * *"` stays at 9:00 New York time across daylight saving changes. A local time skipped when clocks spring forward does not fire that day, and a local time repeated when clocks fall back fires once; keep plans that must run daily out of 01:00-03:00 local time. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields use the native numbering of the `cron` crate: 1 is Sunday and 7 is Saturday, and both restrictions combine with "and". Names such as `MON-FRI` mean the same in all three forms.
+Five-field weekdays follow crontab numbering: 0 and 7 are Sunday and 1 is Monday, so `"0 9 * * 1-5"` is 9:00 UTC on weekdays. To schedule in local time, prefix a zone: `"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` is 9:00 Shanghai time on weekdays, and `"CRON_TZ=America/New_York 0 9 * * *"` stays at 9:00 New York time across daylight saving changes. A local time skipped when clocks spring forward does not fire that day, and a local time repeated when clocks fall back fires once; keep plans that must run daily out of 01:00-03:00 local time. Day of month and day of week cannot both be restricted: `"0 0 1,15 * 1"` is rejected, because crontab combines them with "or" while the engine uses "and"; when "or" is needed, schedule two plans. Six and seven fields accept weekday names `SUN`-`SAT` only, for example `"0 0 9 * * MON-FRI"`; a number makes `parse` return `TriggerError::CronSyntax`, because the same `1` is Monday in crontab and Sunday in six- and seven-field cron, so adding a seconds field to a five-field expression cannot silently move it to another day. In six and seven fields both restrictions combine with "and". The seven-field string returned by `normalized()` uses engine numbering for weekdays (1 is Sunday); read it back with `CronSchedule::parse_normalized`.
 
 `App::cron(task, schedule, options)` registers a schedule at assembly time. It is scheduled after every plugin is ready and before startup completes; on failure startup rolls back and `run()` returns an error naming the Task identity.
 
@@ -1119,7 +1119,7 @@ The WebSocket in section 3 broadcasts messages directly, and the room never lear
 | `#[on(ChatPosted, once)]` | Once, on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
 | `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see [SPEC section 7.9](../SPEC.md#79-event) |
 
-A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`.
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. With one process, `emit` returns `Ok` even when every local subscriber queue is full, and the drop is counted in `kxed_event_drop_total`; with multiple processes, when nothing local accepted it and a peer answers `Busy`, it returns 503 `busy`. That outcome only appears with multiple processes, see the [scaling guide](../SCALING.md#跨进程才出现的结局). Use `emit_durable` for events that must be delivered.
 
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
@@ -1550,7 +1550,11 @@ Some computations need a result on the spot but should not occupy the accepting 
 The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure` (together with the `Debug`, `Display` and `std::error::Error` it requires). Errors have two sources:
 
 - A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
-- A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`. `E = AppErr` also works, keeping the status code and code.
+- A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`.
+
+Declare the classes of an error enum per variant with `#[derive(kxed::CallFailure)]` instead of writing `code`, `class` and `may_have_executed` by hand: a business variant marked `#[call_failure(code = "..")]` defaults to `Settled` with `may_have_executed()` true, because the function only returns it after running; add `executed = false` to a variant rejected before any work, and write `class = not_executed` for one that can be resent. A variant marked `#[call_failure(transparent, from)]` takes the class of the inner `DispatchError` and generates `From<DispatchError>`.
+
+`E = AppErr` also works: an `AppErr` converted from a framework error keeps the status code, code and class, so the 500 of `dispatch_panic` is still `Indeterminate` with `may_have_executed()` true. A business error the function builds with `AppErr::new` has no such record and is classified by status code: 500 and 4xx are `Settled` with `may_have_executed()` false. Use an error enum like the one above when callers must treat business errors as executed.
 
 This section adds moderation to chat messages: a message containing a blocked word returns the business error `text_blocked`.
 
@@ -1568,16 +1572,13 @@ pub(crate) struct Review {
     reviewed_by: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// A business error is a settled outcome of an executed function, so a resend gives the same result; framework errors keep the `DispatchError` classification.
+#[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 pub(crate) enum ReviewError {
+    #[call_failure(code = "text_blocked")]
     Blocked { word: String },
+    #[call_failure(transparent, from)]
     Dispatch(DispatchError),
-}
-
-impl From<DispatchError> for ReviewError {
-    fn from(error: DispatchError) -> Self {
-        Self::Dispatch(error)
-    }
 }
 
 impl std::fmt::Display for ReviewError {
@@ -1590,30 +1591,6 @@ impl std::fmt::Display for ReviewError {
 }
 
 impl std::error::Error for ReviewError {}
-
-/// A business error is a settled outcome of an executed function, so a resend gives the same result; framework errors keep the `DispatchError` classification.
-impl kxed::CallFailure for ReviewError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::Blocked { .. } => "text_blocked",
-            Self::Dispatch(error) => error.code(),
-        }
-    }
-
-    fn class(&self) -> kxed::FailureClass {
-        match self {
-            Self::Blocked { .. } => kxed::FailureClass::Settled,
-            Self::Dispatch(error) => error.class(),
-        }
-    }
-
-    fn may_have_executed(&self) -> bool {
-        match self {
-            Self::Blocked { .. } => true,
-            Self::Dispatch(error) => error.may_have_executed(),
-        }
-    }
-}
 
 /// A read-only check: running it again has no side effects, so callers may resend it after a timeout.
 #[dispatch]
@@ -1718,7 +1695,7 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
 
-`CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true. Conversion to `AppErr` derives the status code from the class:
+`CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true; `#[derive(kxed::CallFailure)]` generates these three methods per variant, as shown at the start of this section. An `AppErr` converted from a framework error keeps the source's `class()` and `may_have_executed()`, also across processes; an `AppErr` built with `AppErr::new` is classified by status code: 503 is `NotExecuted`, 502 and 504 are `Indeterminate`, and everything else is `Settled`. Conversion to `AppErr` derives the status code from the class:
 
 | Class | HTTP status | Examples |
 |---|---|---|
@@ -2274,7 +2251,301 @@ Expected output, in order: not logged in, wrong password, the subject read after
 401
 ```
 
-## 12. Troubleshooting
+## 12. HTTP extras: SSE, uploads, static files, TLS and HTTP/2
+
+The routes so far are plain request and response. This section adds four HTTP capabilities to the chat backend: browsers subscribe to room announcements with Server-Sent Events (SSE), upload files with multipart, read static files from `/assets`, and talk HTTP/2. In-process TLS only changes configuration and is described at the end of the section.
+
+SSE needs no feature; uploads, static files, HTTP/2 and TLS are behind the facade features `multipart`, `static-files`, `http2` and `tls`. Turning one on in configuration without compiling its feature fails startup. The contracts are in [SPEC section 5.1](../SPEC.md#51-http), and a standalone runnable version is the [http-features example](../../examples/http-features/README.md).
+
+Add `multipart`, `static-files` and `http2` to the `features` of `Cargo.toml`; the full content is:
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "http2"] }
+```
+
+### SSE: subscribing to room announcements
+
+`kxed::sse::Sse::from_topic(&ctx, topic)` turns the `broadcast`s on a topic into a `text/event-stream` response with one frame per Event, and `data` is the same JSON a WebSocket client receives. It shares topics with the WebSocket of section 3: a room a WebSocket connection `join`s can also be subscribed to over SSE.
+
+Create `src/feed.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use kxed::sse::{Sse, TopicStream};
+
+#[event]
+pub(crate) struct Announcement {
+    room: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AnnounceRequest {
+    text: String,
+}
+
+/// Subscribes to the room topic: broadcasts to it are sent as `data` with the same JSON as a WebSocket frame.
+/// On shutdown a `kxed.drain` frame comes first and the response then ends; a browser `EventSource` reconnects to another process after `retry`.
+pub(crate) async fn events(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Sse<TopicStream>, AppErr> {
+    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+}
+
+pub(crate) async fn announce(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+    Json(request): Json<AnnounceRequest>,
+) -> Result<StatusCode, AppErr> {
+    let topic = topic(&room);
+    ctx.broadcast(
+        &topic,
+        Announcement {
+            room,
+            text: request.text,
+        },
+    )?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn topic(room: &str) -> String {
+    format!("room:{room}")
+}
+```
+
+Without new events a comment frame goes out every 15 seconds so proxies do not drop the idle connection. For a slow client the process buffers at most 64 events, then drops new frames and counts them in `kxed_http_sse_dropped_total`. To push a stream you produce yourself, use `Sse::new(&ctx, stream)` where `stream` yields `Result<kxed::sse::Event, E>`. SSE responses are not bound by `server.http.handler_timeout`; on shutdown they send `event: kxed.drain` and `retry: 1000` first and then end normally, which is not an exit error.
+
+### File uploads
+
+Take `kxed::extract::Multipart` as the handler parameter and read the fields one by one. The whole request body is bound by `server.http.max_body_bytes` (2 MiB by default), and above it the framework answers 413 and closes the connection. The size of a single field and the number of fields are counted by the handler in its read loop.
+
+Create `src/uploads.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::extract::{Multipart, MultipartError};
+use kxed::prelude::*;
+
+/// The request total is bound by `server.http.max_body_bytes`; the size of one field and the field count are counted by the handler in its read loop.
+pub(crate) const MAX_FIELD_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_FIELDS: usize = 8;
+
+#[derive(Serialize)]
+pub(crate) struct ReceivedField {
+    name: String,
+    file_name: Option<String>,
+    bytes: usize,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Received {
+    fields: Vec<ReceivedField>,
+}
+
+/// Reads each field chunk by chunk and returns 413 as soon as it passes the limit, without loading the whole field into memory.
+pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
+    let mut fields = Vec::new();
+    while let Some(mut field) = form.next_field().await.map_err(malformed)? {
+        if fields.len() == MAX_FIELDS {
+            return Err(too_large(
+                "upload_too_many_fields",
+                format!("at most {MAX_FIELDS} fields"),
+            ));
+        }
+        let name = field.name().unwrap_or_default().to_owned();
+        let file_name = field.file_name().map(str::to_owned);
+        let mut bytes = 0;
+        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+            bytes += chunk.len();
+            if bytes > MAX_FIELD_BYTES {
+                return Err(too_large(
+                    "upload_field_too_large",
+                    format!("field {name} exceeds {MAX_FIELD_BYTES} bytes"),
+                ));
+            }
+        }
+        fields.push(ReceivedField {
+            name,
+            file_name,
+            bytes,
+        });
+    }
+    Ok(Json(Received { fields }))
+}
+
+/// Parse failures and bodies over `max_body_bytes` both land here, with the 400 or 413 status axum gives.
+fn malformed(error: MultipartError) -> AppErr {
+    AppErr::new(error.status(), error.body_text())
+}
+
+fn too_large(code: &'static str, message: String) -> AppErr {
+    AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, message).with_code(code)
+}
+```
+
+To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With multiple processes, write uploads to storage every process can read, such as the S3-compatible store of the `object-store` feature.
+
+### Static files
+
+Static files need no route; list the mount points in `static_files.mounts`: `route` is the URL prefix and `dir` the directory, with relative paths resolved against the process working directory. Responses carry a strong ETag and `Cache-Control: public, max-age=3600` and support conditional requests; path traversal and symlinks pointing outside the directory return 404. Mounts pass through the same Security and Auth layers as business routes, and a missing directory or a prefix that conflicts with a business route fails startup.
+
+Create `config/static_files.toml`:
+
+```toml
+[[mounts]]
+route = "/assets"
+dir = "public"
+```
+
+Create `public/app.css`:
+
+```css
+body { margin: 0; }
+```
+
+With multiple processes every process must see the same directory content, so ship it in the same release artifact.
+
+### HTTP/2 and TLS
+
+HTTP/2 applies only to the public HTTP port and is turned on by `server.http.h2.enabled`. Under TLS it is negotiated through ALPN; in plaintext it also needs `server.http.h2.h2c = true` and only supports clients that send the HTTP/2 preface directly (prior knowledge), not `Upgrade: h2c`. HTTP/1 clients keep working, and WebSocket still uses the HTTP/1 upgrade.
+
+In-process TLS needs the facade feature `tls` (aws-lc-rs) or `tls-ring` (ring), plus `server.tls.enabled`, `server.tls.cert_path` and `server.tls.key_path`. Certificates are hot-reloaded by polling the file contents every `server.tls.reload_interval` (30 seconds by default), and only new connections use a new certificate. The management port is always plaintext. To try it locally with a self-signed certificate:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost' -keyout /tmp/chat-tls.key -out /tmp/chat-tls.crt
+KXED__SERVER__TLS__ENABLED=true \
+KXED__SERVER__TLS__CERT_PATH=/tmp/chat-tls.crt \
+KXED__SERVER__TLS__KEY_PATH=/tmp/chat-tls.key \
+KXED__SERVER__HTTP__H2__ENABLED=true \
+  cargo run
+curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
+```
+
+This needs `tls` added to `features` first; the verification of this guide does not compile it. Terminating TLS at a reverse proxy or load balancer works as well, see [`deploy/`](../../deploy/README.md).
+
+At this point the full content of `src/main.rs` is:
+
+```rust
+mod archive;
+mod auth;
+mod feed;
+mod jobs;
+mod review;
+mod rooms;
+mod uploads;
+mod web;
+mod ws;
+
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // Parse our own config section before starting: invalid values fail before any listener binds.
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(1024)?),
+            Arc::new(auth::Accounts),
+        ))
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/rooms/{room}/events", get(feed::events))
+                .route("/rooms/{room}/announce", post(feed::announce))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find))
+                .route("/login", post(auth::login))
+                .route("/me", get(auth::me))
+                .route("/me/logout", post(auth::logout))
+                .route("/uploads", post(uploads::receive));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(|| format!("{}{}", jobs::render_metrics(), ws::render_metrics()));
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### Localized messages for plain HTTP endpoints
+
+The framework has no locale extractor for plain HTTP and JSON handlers. An application that already enables the `livecell` feature can reuse the Livecell implementation instead of parsing `Accept-Language` itself: `kxed::plugins::livecell::Catalog` builds a message catalog from Fluent (FTL) text, `Locale` canonicalizes language tags, and `LocaleInputs` holds the three negotiation inputs (the `kxed_locale` cookie, the account preference and `Accept-Language`). The negotiation function is `kxed::plugins::livecell::negotiate`: it picks a locale from the supported list in that order and falls back to the default when none matches, skipping oversized and invalid tags, and this parsing path is covered by the fuzz target `livecell_locale`. Error responses are mapped to localized text by their top-level `error` code instead of translating the message; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界).
+
+### Verification
+
+This section starts with plaintext h2c turned on:
+
+```bash run
+KXED__SERVER__HTTP__H2__ENABLED=true KXED__SERVER__HTTP__H2__H2C=true cargo run
+```
+
+Read the static file, upload one text field and one file, then request the home page with the HTTP/2 preface directly:
+
+```bash exec
+curl --fail http://127.0.0.1:8080/assets/app.css
+curl --fail -F title=report -F file=@public/app.css http://127.0.0.1:8080/uploads; echo
+curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_version}\n' http://127.0.0.1:8080/
+```
+
+Expected output:
+
+```text output
+body { margin: 0; }
+{"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
+2
+```
+
+Subscribe to the `lobby` event stream in the background, post an announcement, let the subscriber disconnect after 3 seconds, and pick out the event line:
+
+```bash exec
+curl --silent --no-buffer --max-time 3 http://127.0.0.1:8080/rooms/lobby/events > events.txt &
+sleep 1
+curl --fail --silent -H 'content-type: application/json' -d '{"text":"maintenance at noon"}' http://127.0.0.1:8080/rooms/lobby/announce
+wait
+grep '^data:' events.txt
+```
+
+Expected output:
+
+```text output
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+```
+
+## 13. Troubleshooting
 
 Start with the process's own output: errors returned by `main` go to stderr, while warn, error and configuration-source logs go to stdout. `run()` installs this logging by default, and applications that called `.without_logging()` install their own subscriber. On a successful start the last line is `kxed ready`, with the version and every address actually listened on.
 
@@ -2293,7 +2564,7 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | You want to confirm configuration before a release | The report of `KXED_CONFIG_CHECK=1 cargo run` | Exit code 0 is a pass and 78 means errors; the `error:` lines list every problem, see section 7 |
 | A verification command's output differs from the expectation | The matching `kxed_*` metrics in `curl -s http://127.0.0.1:8080/metrics`, and warn and error lines in the process log at the same time | Restart the process after every code change; when an HTTP error response carries a JSON `error` field, look the code up in the tables of sections 2, 4, 6 and 9 |
 
-## 13. What to read next
+## 14. What to read next
 
 Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have English versions; every other document linked below is written in Simplified Chinese, with API names, commands and terms kept in English.
 
@@ -2303,6 +2574,7 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | Put entities such as rooms and accounts on real storage, and understand the takeover gate, fences and fault-tolerance boundaries | [`RESIDENT.md`](../RESIDENT.md) |
 | Browser cookie login, JWT, revocable tokens and session boundaries, and shared authentication storage across processes | [`AUTH.md`](../AUTH.md) |
 | Deploy gateways and workers separately and resend dispatch calls by error code | [result-dispatch example](../../examples/result-dispatch/README.md) |
+| A standalone application and tests for SSE, uploads, static files, in-process TLS and HTTP/2 | [http-features example](../../examples/http-features/README.md) |
 | Switch to an external search engine, sync the index after deletes, and import everything | [search example](../../examples/search/README.md); engines and configuration in [Search](../../plugins/search/README.md) |
 | Understand what the framework provides, where its boundaries are, and how Task and Event lifecycles differ | [`MODEL.md`](MODEL.md) is the mental model, and [`SPEC.md`](../SPEC.md) the product behaviour item by item |
 | Write CRUD and relation pages | [Fly tutorial](../FLY-GUIDE.md) and [Fly contract](../FLY.md) |

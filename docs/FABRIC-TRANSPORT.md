@@ -110,7 +110,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
 
-`#[dispatch]` 的应答在 handler 返回 `AppErr` 时按 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>, fields Vec<(String, String)>)` 六元组编码，反序列化拒绝非法 status 与保留的 detail 键（`error`、`message`、`fields`）。这个形状与旧形状不兼容，滚动升级须整批替换。全部 dispatch 函数共用一个 kind（`DISPATCH_KIND = KIND_RESERVED + 1`），请求帧头带 8 字节 little-endian 的 64 位键区分函数。
+`#[dispatch]` 的应答在 handler 返回 `AppErr` 时按 `(status u16, message String, code Option<String>, retry_after_secs Option<u32>, details Vec<(String, String)>, fields Vec<(String, String)>, failure Option<(FailureClass, bool)>)` 七元组编码，`failure` 是转换时记下的分类与 `may_have_executed`；反序列化拒绝非法 status、保留的 detail 键（`error`、`message`、`fields`）与 status 矛盾的 `failure`。这个形状与旧形状不兼容，滚动升级须整批替换。全部 dispatch 函数共用一个 kind（`DISPATCH_KIND = KIND_RESERVED + 1`），请求帧头带 8 字节 little-endian 的 64 位键区分函数。
 
 ### wire 形状表
 

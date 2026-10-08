@@ -9,6 +9,8 @@ mod dependency_tests;
 mod expect;
 mod manifest;
 mod parse;
+#[cfg(test)]
+mod repository_tests;
 mod runner;
 mod script;
 #[cfg(test)]

@@ -6,7 +6,7 @@
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。
 
-第 1 到第 11 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 12 节。
+第 1 到第 12 节末尾都有可执行的验证命令。它们假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看第 13 节。
 
 门禁的 `cargo xtask guide-check` 按本文重建工程，构建后照这些验证命令逐条运行，输出与本文写的预期输出逐行比对。代码块 info string 上的 `run`、`exec`、`input`、`output` 是给它读的标记，规则见 [CONTRIBUTING](../CONTRIBUTING.md)。
 
@@ -32,7 +32,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite`、`seaorm-migration` 与 `search` 三个 feature，第 11 节再加 `auth`，都到对应那一节再加。
+kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite`、`seaorm-migration` 与 `search` 三个 feature，第 11 节再加 `auth`，第 12 节再加 `multipart`、`static-files` 与 `http2`，都到对应那一节再加。
 
 不要在 `[profile.*]` 里设 `panic = "abort"`。kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind；abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn。
 
@@ -103,7 +103,7 @@ handler 与 extractor 都是 axum 的：handler 用 axum extractor，返回任�
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
 | 未匹配时的响应 | `fallback(handler)` |
 
-axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后。facade 再导出了 `kxed::tower_http`，默认带 `trace`、`timeout`、`limit` 三组 layer，压缩与静态文件在 `compression`、`static-files` feature 后面。下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：
+axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后。facade 再导出了 `kxed::tower_http`，默认带 `trace`、`timeout`、`limit` 三组 layer，压缩与静态文件在 `compression`、`static-files` feature 后面。SSE、文件上传、静态文件、TLS 与 HTTP/2 的写法见第 12 节。下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：
 
 ```rust
 use kxed::axum::extract::Request;
@@ -339,7 +339,7 @@ async fn echo_counts_bytes() {
 
 HTTP 客户端不发 `Origin`，也不读代理环境变量；WebSocket 默认发同源 `Origin`，`ws_with` 的 `headers` 里给出的 `Origin` 覆盖它。注册了 SecurityPlugin 的应用里，带 Cookie 的写请求要显式加 `.header(ORIGIN, running.url(""))`，否则 CSRF 检查返回 403。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。
 
-要测多进程行为时用 `kxed::testing::TestCluster`（只支持 Unix）：`TestCluster::builder(binary).nodes(3).start()` 用同一个 binary 起 3 个进程，全部监听绑 `127.0.0.1:0`，Task 存储共用一个 SQLite 文件，`expected_nodes` 取进程数。`node(i)` 返回该进程写出的地址文件，另有 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes` 制造故障并等待成员收敛。
+要测多进程行为时用 `kxed::testing::TestCluster`（只支持 Unix）：`TestCluster::builder(binary).nodes(3).start()` 用同一个 binary 起 3 个进程，全部监听绑 `127.0.0.1:0`，Task 存储共用一个 SQLite 文件，`expected_nodes` 取进程数。`node(i)` 返回该进程写出的地址文件，另有 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes` 制造故障并等待成员收敛。`stop` 在 Linux 上避开节点持有共享 SQLite 写锁的瞬间再冻结，其他系统直接冻结，冻结落在写锁窗口时其余节点的 Task 写入会挂到 `resume`。
 
 ## 3. WebSocket
 
@@ -395,7 +395,7 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 
-`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`：`Rejected(reject)` 表示没有任何连接或进程接纳这一帧，分类同内层 `Reject`；`PartiallyDelivered(reject)` 表示本机或其他进程的一部分成员已经收到、其余被拒（例如某条连接的发送队列满），已收到的不回滚，归 `Indeterminate`，转成 504、code `broadcast_partially_delivered`。broadcast 是尽力投递，handler 一般记日志后继续，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。`push` 要 `.await`：多进程时它等 uid 所在进程确认，返回 `Result<(), PushError>`，其中 `PushError::Unconfirmed` 表示帧可能已经送达，调用方不能原样重发，否则用户可能收到两次：
+`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`：`Rejected(reject)` 表示没有任何连接或进程接纳这一帧，分类同内层 `Reject`；`PartiallyDelivered(reject)` 表示本机或其他进程的一部分成员已经收到、其余被拒（例如某条连接的发送队列满），已收到的不回滚，归 `Indeterminate`，转成 504、code `broadcast_partially_delivered`。broadcast 是尽力投递，handler 一般记日志后继续，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。`push` 要 `.await`，返回 `Result<(), PushError>`。多进程时已知 uid 所在进程就只把帧交给发往它的有界发送队列，不等确认，`Ok` 不代表远端连接或客户端已经收到；只有本进程还没有该 uid 路由的收敛期才向候选进程扇出，并最多等 1 秒确认。要确认送达的通知由客户端回执或改用持久的 Task、`emit_durable`。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达：
 
 ```rust
 ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
@@ -737,7 +737,7 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 `CronSchedule::parse` 接受 5、6 或 7 个字段。5 字段是 `分 时 日 月 周`，6 字段在最前面多一个秒，7 字段在最后多一个年。`"0/5 * * * * *"` 是每 5 秒一次。
 
-5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。按本地时间排程时在前面加时区：`"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` 是上海时间工作日 9 点，`"CRON_TZ=America/New_York 0 9 * * *"` 全年都是纽约当地 9 点，夏令时切换后不偏一小时。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只触发一次；必须每天跑的计划避开当地 01:00-03:00。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段用 `cron` crate 原生编号：1 是周日，7 是周六，日与周同时受限时取「且」。写 `MON-FRI` 这类名称在三种写法里含义相同。
+5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。按本地时间排程时在前面加时区：`"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` 是上海时间工作日 9 点，`"CRON_TZ=America/New_York 0 9 * * *"` 全年都是纽约当地 9 点，夏令时切换后不偏一小时。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只触发一次；必须每天跑的计划避开当地 01:00-03:00。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段的星期只收 `SUN`-`SAT` 名称，例如 `"0 0 9 * * MON-FRI"`；写数字时 `parse` 返回 `TriggerError::CronSyntax`，因为同一个 `1` 在 crontab 里是周一、在 6 与 7 字段的 cron 写法里是周日，给 5 字段表达式补秒字段时不会静默换成另一天。6 与 7 字段的日与周同时受限时取「且」。`normalized()` 返回的 7 字段字符串里星期是引擎编号（1 是周日），读回时用 `CronSchedule::parse_normalized`。
 
 `App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前排程，失败时启动回滚，`run()` 返回指名 Task identity 的错误。
 
@@ -1109,7 +1109,7 @@ kxed_placement_primed 1
 | `#[on(ChatPosted, once)]` | 只在 emit 所在进程执行一次 | 广播到 topic；广播自己会扇出到其他进程上的连接，所以只做一次 |
 | `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发 | 本例不用，见 [SPEC 第 7.9 节](SPEC.md#79-event) |
 
-订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。
+订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。单进程时本机订阅者的队列全满也返回 `Ok`，丢弃计入 `kxed_event_drop_total`；多进程时本机没有接纳、对端回 `Busy` 就返回 503 `busy`，这个结局只在多进程出现，见 [扩容指南](SCALING.md#跨进程才出现的结局)。必须送达的事件用 `emit_durable`。
 
 `ChatPosted` 多了 `seq` 字段，形状变了，所以显式写 `version = 2`：滚动升级期新旧进程会拒收对方版本的这类 Event，而不是按旧字段错位解码。
 
@@ -1539,7 +1539,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
 
 - 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
-- 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。`E = AppErr` 也可以，状态码与 code 不变。
+- 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。
+
+错误枚举用 `#[derive(kxed::CallFailure)]` 按变体声明分类，不手写 `code`、`class` 与 `may_have_executed`：`#[call_failure(code = "..")]` 的业务变体缺省是 `Settled` 且 `may_have_executed()` 为真，因为函数跑过才会返回它；执行前就拒绝的变体加 `executed = false`，可重发的写 `class = not_executed`。`#[call_failure(transparent, from)]` 的变体沿用内层 `DispatchError` 的分类，并生成 `From<DispatchError>`。
+
+`E = AppErr` 也可以：框架错误转成的 `AppErr` 保留状态码、code 与分类，`dispatch_panic` 的 500 仍是 `Indeterminate`，`may_have_executed()` 为真。函数自己用 `AppErr::new` 返回的业务错误没有这份记录，按状态码分类，500 与 4xx 都是 `may_have_executed()` 为假的 `Settled`；调用方要按「已执行」处理业务错误时用上面的错误枚举。
 
 本节给聊天消息加一道审核：含屏蔽词的消息返回业务错误 `text_blocked`。
 
@@ -1557,16 +1561,13 @@ pub(crate) struct Review {
     reviewed_by: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// 业务错误是函数执行后的确定结局，重发得到同一结果；框架错误按 `DispatchError` 自己的分类。
+#[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 pub(crate) enum ReviewError {
+    #[call_failure(code = "text_blocked")]
     Blocked { word: String },
+    #[call_failure(transparent, from)]
     Dispatch(DispatchError),
-}
-
-impl From<DispatchError> for ReviewError {
-    fn from(error: DispatchError) -> Self {
-        Self::Dispatch(error)
-    }
 }
 
 impl std::fmt::Display for ReviewError {
@@ -1579,30 +1580,6 @@ impl std::fmt::Display for ReviewError {
 }
 
 impl std::error::Error for ReviewError {}
-
-/// 业务错误是函数执行后的确定结局，重发得到同一结果；框架错误按 `DispatchError` 自己的分类。
-impl kxed::CallFailure for ReviewError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::Blocked { .. } => "text_blocked",
-            Self::Dispatch(error) => error.code(),
-        }
-    }
-
-    fn class(&self) -> kxed::FailureClass {
-        match self {
-            Self::Blocked { .. } => kxed::FailureClass::Settled,
-            Self::Dispatch(error) => error.class(),
-        }
-    }
-
-    fn may_have_executed(&self) -> bool {
-        match self {
-            Self::Blocked { .. } => true,
-            Self::Dispatch(error) => error.may_have_executed(),
-        }
-    }
-}
 
 /// 只读检查，重复执行没有副作用，调用方遇到超时也可以重发。
 #[dispatch]
@@ -1707,7 +1684,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 
-`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真。到 `AppErr` 的转换按分类推导状态码：
+`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这三个方法，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。到 `AppErr` 的转换按分类推导状态码：
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
@@ -2263,7 +2240,301 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 401
 ```
 
-## 12. 排查
+## 12. HTTP 扩展：SSE、上传、静态文件、TLS 与 HTTP/2
+
+前面的路由都是一问一答。本节给聊天后端加四样 HTTP 能力：浏览器用 Server-Sent Events（SSE）订阅房间公告，用 multipart 上传文件，从 `/assets` 读静态文件，以及 HTTP/2。进程内 TLS 只改配置，放在本节末尾说明。
+
+SSE 不需要 feature，上传、静态文件、HTTP/2 与 TLS 分别在 facade feature `multipart`、`static-files`、`http2` 与 `tls` 后面。feature 没编入却在配置里打开对应能力时启动失败。各项合同见 [SPEC 第 5.1 节](SPEC.md#51-http)，独立可运行的版本见 [http-features 示例](../examples/http-features/README.md)。
+
+`Cargo.toml` 的 `features` 加上 `multipart`、`static-files` 与 `http2`，完整内容是：
+
+```toml
+[package]
+name = "chat-backend"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "search", "auth", "multipart", "static-files", "http2"] }
+```
+
+### SSE：订阅房间公告
+
+`kxed::sse::Sse::from_topic(&ctx, topic)` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，每条 Event 发成一帧，`data` 与 WebSocket 客户端收到的 JSON 相同。它和第 3 节的 WebSocket 用同一套 topic：WebSocket 连接 `join` 的房间，SSE 也能订阅。
+
+新建 `src/feed.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use kxed::sse::{Sse, TopicStream};
+
+#[event]
+pub(crate) struct Announcement {
+    room: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AnnounceRequest {
+    text: String,
+}
+
+/// 订阅房间 topic：发到这个 topic 的 broadcast 以与 WebSocket 帧相同的 JSON 作为 `data` 发出，
+/// 停机时先发 `kxed.drain` 帧再结束响应，浏览器的 `EventSource` 按 `retry` 重连到其他进程。
+pub(crate) async fn events(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Sse<TopicStream>, AppErr> {
+    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+}
+
+pub(crate) async fn announce(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+    Json(request): Json<AnnounceRequest>,
+) -> Result<StatusCode, AppErr> {
+    let topic = topic(&room);
+    ctx.broadcast(
+        &topic,
+        Announcement {
+            room,
+            text: request.text,
+        },
+    )?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn topic(room: &str) -> String {
+    format!("room:{room}")
+}
+```
+
+没有新事件时每 15 秒发一行注释帧，避免代理把空闲连接断开。客户端读得慢时进程内最多缓冲 64 条，满了丢新帧并计入 `kxed_http_sse_dropped_total`。要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::sse::Event, E>`。SSE 响应不受 `server.http.handler_timeout` 约束；停机时它先发 `event: kxed.drain` 与 `retry: 1000`，再正常结束，不记为退出错误。
+
+### 文件上传
+
+handler 参数写 `kxed::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。单个字段的大小与字段数由 handler 在读取循环里自己累计。
+
+新建 `src/uploads.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::extract::{Multipart, MultipartError};
+use kxed::prelude::*;
+
+/// 请求总量由 `server.http.max_body_bytes` 约束，单个字段的大小与字段数由 handler 在读取循环里自己累计。
+pub(crate) const MAX_FIELD_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_FIELDS: usize = 8;
+
+#[derive(Serialize)]
+pub(crate) struct ReceivedField {
+    name: String,
+    file_name: Option<String>,
+    bytes: usize,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Received {
+    fields: Vec<ReceivedField>,
+}
+
+/// 按块读取每个字段，超过上限时立即返回 413，不把整个字段读进内存。
+pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
+    let mut fields = Vec::new();
+    while let Some(mut field) = form.next_field().await.map_err(malformed)? {
+        if fields.len() == MAX_FIELDS {
+            return Err(too_large(
+                "upload_too_many_fields",
+                format!("at most {MAX_FIELDS} fields"),
+            ));
+        }
+        let name = field.name().unwrap_or_default().to_owned();
+        let file_name = field.file_name().map(str::to_owned);
+        let mut bytes = 0;
+        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+            bytes += chunk.len();
+            if bytes > MAX_FIELD_BYTES {
+                return Err(too_large(
+                    "upload_field_too_large",
+                    format!("field {name} exceeds {MAX_FIELD_BYTES} bytes"),
+                ));
+            }
+        }
+        fields.push(ReceivedField {
+            name,
+            file_name,
+            bytes,
+        });
+    }
+    Ok(Json(Received { fields }))
+}
+
+/// 解析失败与请求体超出 `max_body_bytes` 都在这里，状态码取 axum 给出的 400 或 413。
+fn malformed(error: MultipartError) -> AppErr {
+    AppErr::new(error.status(), error.body_text())
+}
+
+fn too_large(code: &'static str, message: String) -> AppErr {
+    AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, message).with_code(code)
+}
+```
+
+要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写。多进程时上传的文件写到全部进程都能读到的存储，例如 `object-store` feature 的 S3 兼容存储。
+
+### 静态文件
+
+静态文件不写路由，在 `static_files.mounts` 里列出挂载点：`route` 是 URL 前缀，`dir` 是目录，相对路径按进程的工作目录解析。响应带强 ETag 与 `Cache-Control: public, max-age=3600`，支持条件请求；路径穿越和指向目录外的符号链接返回 404。挂载与业务路由经过同一组 Security 与 Auth 层，目录不存在或前缀与业务路由冲突时启动失败。
+
+新建 `config/static_files.toml`：
+
+```toml
+[[mounts]]
+route = "/assets"
+dir = "public"
+```
+
+新建 `public/app.css`：
+
+```css
+body { margin: 0; }
+```
+
+多进程时每个进程的目录内容要一致，用同一份 release 产物分发。
+
+### HTTP/2 与 TLS
+
+HTTP/2 只作用于公网 HTTP 端口，由 `server.http.h2.enabled` 打开。TLS 下按 ALPN 协商；明文下还要 `server.http.h2.h2c = true`，只支持客户端直接发 HTTP/2 前言（prior knowledge），不支持 `Upgrade: h2c`。HTTP/1 客户端照常可用，WebSocket 仍走 HTTP/1 升级。
+
+进程内 TLS 打开 facade feature `tls`（aws-lc-rs）或 `tls-ring`（ring），再设 `server.tls.enabled`、`server.tls.cert_path` 与 `server.tls.key_path`。证书按 `server.tls.reload_interval`（默认 30 秒）轮询文件内容热加载，只有新连接使用新证书。management 端口始终明文。本机用自签证书试一次：
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost' -keyout /tmp/chat-tls.key -out /tmp/chat-tls.crt
+KXED__SERVER__TLS__ENABLED=true \
+KXED__SERVER__TLS__CERT_PATH=/tmp/chat-tls.crt \
+KXED__SERVER__TLS__KEY_PATH=/tmp/chat-tls.key \
+KXED__SERVER__HTTP__H2__ENABLED=true \
+  cargo run
+curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
+```
+
+这需要先把 `tls` 加进 `features`，本教程的验证不编入它。在反向代理或负载均衡上终止 TLS 同样可行，见 [`deploy/`](../deploy/README.md)。
+
+到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod archive;
+mod auth;
+mod feed;
+mod jobs;
+mod review;
+mod rooms;
+mod uploads;
+mod web;
+mod ws;
+
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::search::sync::SyncRegistry;
+use kxed::plugins::search::SearchPlugin;
+use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
+    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
+    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
+
+    let app = App::new()
+        .runtime_config(runtime)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
+        .plugin(archive::ArchivePlugin)
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(1024)?),
+            Arc::new(auth::Accounts),
+        ))
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say))
+                .route("/rooms/{room}/events", get(feed::events))
+                .route("/rooms/{room}/announce", post(feed::announce))
+                .route("/review", post(review::check))
+                .route("/archive", post(archive::archive))
+                .route("/archive/search", get(archive::find))
+                .route("/login", post(auth::login))
+                .route("/me", get(auth::me))
+                .route("/me/logout", post(auth::logout))
+                .route("/uploads", post(uploads::receive));
+        })
+        .ws("/ws", ws::chat)
+        .cron(
+            jobs::Heartbeat,
+            CronSchedule::parse("0/5 * * * * *")?,
+            TaskOptions::default(),
+        )
+        .metrics_renderer(|| format!("{}{}", jobs::render_metrics(), ws::render_metrics()));
+    app.run().await
+}
+
+async fn index() -> &'static str {
+    "chat backend\n"
+}
+```
+
+### 普通 HTTP 接口的多语言文案
+
+框架没有给普通 HTTP 与 JSON handler 的 locale extractor。已经启用 `livecell` feature 的应用可以复用 Livecell 的实现，不必自己解析 `Accept-Language`：`kxed::plugins::livecell::Catalog` 从 Fluent（FTL）文本建文案目录，`Locale` 规范化语言标签，`LocaleInputs` 装三个协商输入（`kxed_locale` cookie、账户偏好与 `Accept-Language`）。协商函数是 `kxed::plugins::livecell::negotiate`：按上面的顺序从支持列表里选出 locale，都不在列表里时回到默认值，超长与非法的标签直接跳过，这条解析路径有 fuzz target `livecell_locale` 覆盖。错误响应按顶层 `error` code 映射成本地化文案，不翻译 message 原文，规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 i18n 一行。
+
+### 验证
+
+这一节打开明文 h2c 启动：
+
+```bash run
+KXED__SERVER__HTTP__H2__ENABLED=true KXED__SERVER__HTTP__H2__H2C=true cargo run
+```
+
+读静态文件，上传一个文本字段和一个文件，再用 HTTP/2 前言直接请求首页：
+
+```bash exec
+curl --fail http://127.0.0.1:8080/assets/app.css
+curl --fail -F title=report -F file=@public/app.css http://127.0.0.1:8080/uploads; echo
+curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_version}\n' http://127.0.0.1:8080/
+```
+
+预期输出：
+
+```text output
+body { margin: 0; }
+{"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
+2
+```
+
+在后台订阅 `lobby` 的事件流，发一条公告，3 秒后订阅端断开，取出事件行：
+
+```bash exec
+curl --silent --no-buffer --max-time 3 http://127.0.0.1:8080/rooms/lobby/events > events.txt &
+sleep 1
+curl --fail --silent -H 'content-type: application/json' -d '{"text":"maintenance at noon"}' http://127.0.0.1:8080/rooms/lobby/announce
+wait
+grep '^data:' events.txt
+```
+
+预期输出：
+
+```text output
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+```
+
+## 13. 排查
 
 先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，`run()` 默认安装这份日志，调用了 `.without_logging()` 的应用要自己装 subscriber。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。
 
@@ -2282,7 +2553,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 发布前想确认配置 | `KXED_CONFIG_CHECK=1 cargo run` 的报告 | 退出码 0 是通过，78 是有错误，`error:` 行列出全部问题，见第 7 节 |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按第 2、4、6、9 节的 code 表判断原因 |
 
-## 13. 下一步读哪一份
+## 14. 下一步读哪一份
 
 | 接下来要做的事 | 读这一份 |
 |---|---|
@@ -2290,6 +2561,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](RESIDENT.md) |
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](AUTH.md) |
 | 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../examples/result-dispatch/README.md) |
+| SSE、上传、静态文件、进程内 TLS 与 HTTP/2 的独立应用与测试 | [http-features 示例](../examples/http-features/README.md) |
 | 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../examples/search/README.md)，引擎与配置见 [Search](../plugins/search/README.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |

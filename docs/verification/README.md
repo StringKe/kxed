@@ -8,8 +8,10 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-08 kind 滚动发布 305083b7](2026-10-08-305083b7-k8s-rolling.md) | `305083b7` 加未提交改动 | `cargo xtask k8s-rolling`：单节点 kind 上 `deploy/k8s/app` 滚动发布 PASS，2239 次请求全部 200，74 个持久 Task 全部成功，旧 Pod 退出码 0；Ingress 与 Gateway API 未运行 |
+| [2026-10-08 Linux ASan fuzz 305083b7](2026-10-08-305083b7-fuzz-asan.md) | `305083b7` 加未提交改动（补丁 sha256 见记录） | OrbStack Linux 容器 `cargo xtask fuzz run --seconds 60`，以 `-s address` 构建：35 个 target 全部 PASS，种子与回归回放通过；长时间 fuzz 未运行 |
 | [2026-10-08 Linux reliability d12a3841](2026-10-08-d12a3841-linux-reliability.md) | `d12a3841` | OrbStack Linux 特权容器 `cargo xtask reliability` 8 步全部 PASS，含 Resident R0-R11（R10/R11 docker 放置分区）、db-outage、slow-disk 与 C6 混合负载，覆盖 `1b2a8ae1` 之后的 Resident 改动 |
-| [2026-10-08 AWS 定向复测 d12a3841](2026-10-08-aws-d12a.md) | `d12a3841`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测不需要外部数据库的 16 个性能面、单实例 B/F、HTTP 对照与 dispatch，测量前清页缓存，与 `5acc4b23`、`ca70bcb7`、`e3868034`、`cb9cede9` 对比：S4 N=1 为 32,424/s（`5acc4b23` 的 1.109 倍），回到下限之上，PASS；S16 为 20,603/s，仍低于 21,000/s，FAIL；S3 与 HTTP 对照回到 `cb9cede9` 的 0.95 至 0.98 倍；其余面、单实例、HTTP 对照与 dispatch PASS |
+| [2026-10-08 AWS 定向复测 d12a3841](2026-10-08-aws-d12a.md) | `d12a3841`，另列 binary 摘要 | AWS 10 台 ssh 放置下复测不需要外部数据库的 16 个性能面、单实例 B/F、HTTP 对照与 dispatch，测量前清页缓存；S16 FAIL，其余 PASS，各项判定见 [BENCH 第 1.1 节](../BENCH.md#11-证据边界) |
 | [2026-10-08 本机 d12a3841 verify-all](2026-10-08-d12a3841-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) | `d12a3841` | verify-all 局部运行（只含 gate、release、bench、deploy、services-up、rounds、fuzz，其余阶段 SKIP，不是完整 verify-all）：PASS 118，FAIL 0，UNKNOWN 1，SKIP 1；未通过：bench kxed-surfaces N=1 floors |
 | [2026-10-08 AWS HTTP 公共路径压缩](2026-10-08-aws-http-path.md) | `cb9cede9`、`5acc4b23` 与 `c32bea97`，另列 binary 摘要 | c7gd.medium 本机放置同机交替五轮与 PMU 计数：公共路径增量来自多出的时钟读取、`DefaultBodyLimit` 路由层与 `CancellationToken` 加锁，修复后 S3 为 `cb9cede9` 的 0.984 倍，HTTP 对照 0.961 与 0.965 倍，S4 kxed 中位数 32,479/s（`5acc4b23` 的 1.108 倍）；ssh 放置下限 UNKNOWN；新写入的 binary 未经页缓存预读时 iTLB 缺失偏高 |
 | [2026-10-08 本机 ce0ccf10 perf-smoke 校准](2026-10-08-ce0ccf10-perf-smoke-calibration.md) | `ce0ccf10` 加未提交工作区 | 连续 3 次 `cargo xtask perf-smoke`，按中位数乘 1.5 重定 S4-plain、S13、S5、S7 上限；第 1 次 S10 过载恢复 FAIL，第 2、3 次 PASS |

@@ -212,13 +212,38 @@ source:2001:db8:1:2::/64
 
 引入提交：`f1cc5f5c`（2026-10-06）、`9e94c17a`（2026-10-06）
 
-`security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先。Livecell 页面改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，不再与 Security 的全站 CSP 交叉校验。该键封死 Livecell 或过宽时启动失败：script 的生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:`，或缺 `base-uri`、`frame-ancestors`。`REQUIRED_CSP` 的 `script-src` 不含 `'unsafe-eval'` 与 `'unsafe-inline'`，`connect-src` 为 `'self'`。
+`security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先。Livecell 页面改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，不再与 Security 的全站 CSP 交叉校验。该键封死 Livecell 或过宽时启动失败：script 的生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`），或缺 `base-uri`、`frame-ancestors`。`REQUIRED_CSP` 的 `script-src` 不含 `'unsafe-eval'` 与 `'unsafe-inline'`，`connect-src` 为 `'self'`。
 
 ```bash
 rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
 ```
 
 为 Livecell 改写过全站 CSP 的应用，把 `security.headers.content_security_policy` 恢复为默认值；要给 Livecell 页面单独放行资源时改 `livecell.content_security_policy`。
+
+## csp-form-action
+
+引入提交：Unreleased
+
+`REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`form-action` 不回落 `default-src`，原默认值不限制表单目标。`livecell.content_security_policy` 的 script 生效值（`script-src-elem`、`script-src-attr` 的回落链）含 host 为 `*` 的来源（`https://*`、`*:443`、`wss://*/x`）时按过宽判定，启动失败并报 `livecell.content_security_policy is too permissive (script-src https://*)`。`https://*.example.com` 这类子域通配与 `host:*` 不算过宽；自定义策略缺 `form-action` 不判过宽。
+
+改前 `REQUIRED_CSP`：
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+改后：
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'
+```
+
+```bash
+rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
+rg -n -F '://*'
+```
+
+页面要向其他站点提交表单时自定义策略，写 `form-action 'self' https://pay.example.com`；按字面比对默认 CSP 响应头的测试换成上面的新值；把 script 来源里的 `https://*` 换成具体 host 或 `https://*.example.com`。
 
 ## listeners
 
@@ -402,6 +427,34 @@ return Err(AppErr::message(format!("upstream failed: {error}")));
 
 ```rust
 return Err(AppErr::internal(format!("upstream failed: {error}")));
+```
+
+## app-err-failure-class
+
+引入提交：Unreleased
+
+由框架错误转来的 `AppErr`（`app_err_of` 与各 `From<..> for AppErr`）经 `AppErr::with_failure` 记下来源的 `class()` 与 `may_have_executed()`，`CallFailure for AppErr` 优先用记下的值，不再只按状态码推导。
+
+| 改动 | 迁移 |
+|---|---|
+| `dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，`CallRetry` 在 `idempotent(true)` 时会重发；`TaskFailure::Panic` 等已执行的结局转成 `AppErr` 后 `may_have_executed()` 为真 | 按 `class()` 或 `may_have_executed()` 分支处理 500 的代码复核是否允许重发 |
+| `AppErr` 的 wire 形状增加第 7 元素 `failure`（`Option<(FailureClass, bool)>`），与状态码矛盾时解码失败；dispatch 应答与 Resident 业务错误的 wire 随之变化 | N>1 滚动升级时整批替换 binary |
+| 手写 `CallFailure` 的业务错误枚举 | 可以改用 `#[derive(kxed::CallFailure)]`，属性表见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
+
+```bash
+rg -n 'CallFailure::class|may_have_executed|FailureClass::Settled' -g '*.rs'
+```
+
+改前，`dispatch_panic` 被当成不可能重发的结局：
+
+```rust
+assert_eq!(CallFailure::class(&AppErr::from(DispatchError::Panic)), FailureClass::Settled);
+```
+
+改后：
+
+```rust
+assert_eq!(CallFailure::class(&AppErr::from(DispatchError::Panic)), FailureClass::Indeterminate);
 ```
 
 ## non-exhaustive-plugin-errors
@@ -686,6 +739,31 @@ let schedule = CronSchedule::parse("0 1 * * 1-5")?;
 
 ```rust
 let schedule = CronSchedule::parse("CRON_TZ=Asia/Shanghai 0 9 * * 1-5")?;
+```
+
+## cron-numeric-weekday
+
+引入提交：Unreleased
+
+`CronSchedule::parse`、`FromStr` 与 serde 反序列化对 6、7 字段中 day-of-week 任一逗号项在 `/` 之前含数字的写法返回 `TriggerError::CronSyntax`；`*`、`?`、`*/2` 与 `SUN`-`SAT` 名称照常接受。原因是 crontab 的 1 是周一，6、7 字段 cron 的 1 是周日，同一串数字随字段数换义。新增 `CronSchedule::parse_normalized`，读回 `normalized()` 的 7 字段引擎编号形式。`normalized()` 文本、内存计划 id、已落库计划与滚动升级期间旧节点交来的计划含义都不变。
+
+```bash
+rg -n --pcre2 '"(CRON_TZ=\S+ )?([0-9*/,?A-Za-z-]+ ){5}[^" /]*[0-9][^" ]*( [0-9*/,?-]+)?"' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.json'
+rg -n 'normalized\(\)' -g '*.rs'
+```
+
+迁移有三种：按原引擎编号改写名称，保持原含义（1=SUN、2=MON、3=TUE、4=WED、5=THU、6=FRI、7=SAT）；改写成 5 字段 crontab 编号（1 是周一）；持久 Cron 的 id 由表达式字面派生，改写会得到新 id 并留下仍在触发的旧计划，需要沿用原 id 时改用 `CronSchedule::parse_normalized`：7 字段原样传入，6 字段先在末尾补 ` *`（与 `normalized()` 的字面展开相同），含义与 id 都不变。把 `normalized()` 结果交回 `parse` 的代码改用 `parse_normalized`。
+
+改前：
+
+```rust
+let schedule = CronSchedule::parse("0 0 9 * * 2-6 *")?;
+```
+
+改后：
+
+```rust
+let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 ```
 
 ## events

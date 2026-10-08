@@ -53,6 +53,9 @@
 - Task 由请求给出的值构造失败改为 400：幂等键、亲和 key 与截止时刻违规分别为 `task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`，原为 500 `task_internal`；`TriggerError` 与三种 id 解析错误新增 `CallFailure` 与到 `AppErr` 的转换（400 `task_invalid_trigger`、`task_invalid_id`）。见 [task-input-errors](docs/UPGRADING.md#task-input-errors)。
 - `ResidentCallError<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，`Activate` 的分类改取业务错误自己的分类，业务 503 为 `NotExecuted` 并由 `CallRetry` 重发。见 [resident-activate-class](docs/UPGRADING.md#resident-activate-class)。
 - Livecell 对象存储上传的 token 改为 `<对象 key>/<MAC>`，MAC 由必填配置 `livecell.uploads.token_key_base64` 派生并绑定上传者租户；`ObjectStoreUploads::get`、`signed_url` 新增 viewer 参数，`new` 新增 `UploadTokenKey` 参数，`FileUpload::verify_token` 的回调改为 `Fn(&str, &Viewer) -> bool`。见 [livecell-upload-token](docs/UPGRADING.md#livecell-upload-token)。
+- Livecell 默认页面 CSP `REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`livecell.content_security_policy` 的 script 生效值含 host 为 `*` 的来源（如 `https://*`、`*:443`）时按过宽判定，启动失败。见 [csp-form-action](docs/UPGRADING.md#csp-form-action)。
+- 由框架错误转来的 `AppErr`（`app_err_of` 及各 `From<..> for AppErr`）保留来源的 `class()` 与 `may_have_executed()`：`dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，`CallRetry` 在 `idempotent(true)` 时会重发；`AppErr` 的 wire 形状增加第 7 元素 `failure`，dispatch 应答与 Resident 业务错误的 wire 随之变化，N>1 滚动升级须整批替换。见 [app-err-failure-class](docs/UPGRADING.md#app-err-failure-class)。
+- `CronSchedule::parse` 拒绝 6、7 字段里写数字的星期（如 `"0 0 9 * * 1-5"`），以 `CronSyntax` 报错，要求改写 `SUN`-`SAT` 名称或改用 5 字段；新增 `CronSchedule::parse_normalized` 读回 `normalized()` 的 7 字段引擎编号形式，已落库计划与滚动升级期间旧节点交来的计划含义不变。见 [cron-numeric-weekday](docs/UPGRADING.md#cron-numeric-weekday)。
 
 ### 新增
 
@@ -106,7 +109,7 @@
 - `examples/task-queues`：Task 优先级、队列隔离与受 token 保护的死信列出、重放、清理路由。
 - fuzz：新增 `sdui_rich_text` target，覆盖 `sanitize_html` 的标签与链接白名单。
 - xtask：`verify-all` 在 release 与 deploy 之间新增 bench 阶段（完整 `kxed-gates`、N=10 `kxed-orchestrator`、N=1 的 10 个性能面、3 次 `kxed-saturate L17 L49-search`），判定写进记录的「bench 明细」；`perf-smoke` 新增 F1 / F1d 比值（上限 80.3），每个比值、预算与 gates 结局写进记录的「perf-smoke 明细」；`docs-check` 新增 Rust 示例接线与 `third_party` 副本许可证正文两条检查；`default-process-smoke` 对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检。
-- `Plugin::check_config(&self, &ProcessLocalProbe)`（默认 `Ok`）报出只凭配置与构造参数就能判定的错误；`KXED_CONFIG_CHECK` 预检对每个注册实例调用它，plugin 在自己的 build 或 start 开头调用同一函数。Session 内存预算与 backend 取值、Auth 的 session cookie 与 AuthStore、Redis Cache 的期限、`search.sync.enabled` 缺 `with_sync`、Task 设置与 Livecell 的 endpoint、CSP、i18n 与转发限额由此在预检报出。
+- `Plugin::check_config(&self, &ProcessLocalProbe)`（默认 `Ok`）报出只凭配置与构造参数就能判定的错误；`KXED_CONFIG_CHECK` 预检对每个注册实例调用它，plugin 在自己的 build 或 start 开头调用同一函数。Session 内存预算与 backend 取值、Auth 的 session cookie 与 AuthStore、Redis Cache 的期限、`search.sync.enabled` 缺 `with_sync`、Task 设置与 Livecell 的 endpoint、CSP、i18n、转发限额与上传 body 上限由此在预检报出。
 - `App::exit_on_config_error(result)`：`run()` 之前读配置的结果交给它，预检模式下出错时打印 `config check: FAIL` 报告并以 78 退出；`default-process-smoke` 断言 fly-tenant 缺 TOTP 密钥时预检以 78 退出。
 - `kxed-plugin-seaorm` 的 `DbError` 与 `kxed-plugin-session` 的 `SessionError`（facade `kxed::plugins::seaorm::DbError`、`kxed::plugins::session::SessionError`）实现 `CallFailure` 与到 `AppErr` 的转换，handler 写 `.map_err(DbError::from)?`；连接与锁类错误 503，执行期断连 504，唯一与外键冲突 409，记录缺失 404，其余 500 且响应体固定，对照表见 [上手教程第 2 节](docs/GUIDE.md#2-http-路由)。
 - `ResidentIdError` 实现 `CallFailure` 与到 `AppErr` 的转换，返回 400、code `resident_invalid_id`，handler 可直接写 `ctx.resident::<R>(ResidentId::new(id)?)?`。
@@ -123,11 +126,23 @@
 - `cargo xtask docs-check` 新增两条规则：`docs/verification/` 以外文档引用的短提交哈希必须是 HEAD 可达的提交；`docs/CONFIGURATION.md`「集群一致键」表与 `config_section!` 的 `cluster_consistent` 登记一致。扫描范围加入 `.stdai/standards/`。
 - `cargo xtask perf-smoke` 增加 S4 与 S13 两个面：S4 判 plain / kxed 比值（S4-plain），S13 按同轮 B0 归一；这两项与 S5、S7 的上限按同一工作区连续 3 次的中位数乘 1.5 校准，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。benchmark 中 S5、S6、S20、S22 的 axum WebSocket 对照读缓冲改为与 kxed 相同的 8 KiB。
 - [部署指南](deploy/README.md) 新增「改造清单」：自有应用复用 Compose、EC2、Kubernetes 资产时要改的取值、叠加改法与仓库外的校验命令。
+- `#[derive(CallFailure)]`（`kxed::CallFailure`，prelude 同样导出）：按变体写 `#[call_failure(code = "..", class = .., executed = ..)]`，`class` 缺省为 `settled`，`may_have_executed()` 按分类推导；`#[call_failure(transparent, from)]` 委托唯一字段（如 `DispatchError`）并生成 `From`。另新增 `AppErr::with_failure(&dyn CallFailure)`，记下任意失败的分类。
+- `ProcessLocalProbe::with_http_body_limit` 与 `ProcessLocalProbe::http_body_limit`：plugin 在预检与 build 中读到同一个核心 `server.http.max_body_bytes`。
+- 预检覆盖更多只读配置判定，与 start 用同一函数：`TemplatesPlugin` 判定 `templates.dir` 是已存在的目录、`templates.autoreload = true` 时编入了 `autoreload` feature；`SecurityPlugin` 判定响应头、CORS 与 CSRF 来源；`SeaOrmPlugin` 判定实体审计列与 `audit.actor_id_kind` 一致；`AuthorizationPlugin` 编译 `policies` 与 `grouping`（undeclared guard 仍在 start 判定）。
+- 示例 [http-features](examples/http-features/README.md)：Server-Sent Events 的 `Sse::from_topic`、multipart 上传、`static_files.mounts`、进程内 TLS 与 HTTP/2（h2c 与 ALPN），带真实进程集成测试；上手教程新增第 12 节「HTTP 扩展：SSE、上传、静态文件、TLS 与 HTTP/2」，原第 12、13 节顺延为第 13、14 节。
+- `kxed::plugins::livecell::negotiate`（`kxed-plugin-livecell` 同名再导出）：普通 HTTP handler 按 cookie、账户偏好与 `Accept-Language` 协商 locale，不必直接依赖 `kxed-livecell`。
+- fuzz：新增 `sdui_notification_payload`（富通知载荷的 decode、strip 与跨节点 reseal）与 `task_cron_and_ids`（Cron 表达式与 `TaskId`、`CronScheduleId`、`CronOccurrenceId` 文本）两个 target；`kxed-livecell-sdui` 新增内部 `fuzz` feature。
+- `benchmark/aws/run.sh push-bin` 结束时在全部测试机与控制机上清一次页缓存，新增 `run.sh drop-caches` 子命令；[BENCH 第 3.8 节](docs/BENCH.md#38-实例放置与单实例基线) 把它写成 ssh 放置的测量前提，`d12a3841` 起的记录按此测量。
+- `cargo xtask perf-smoke` 复跑某个面时在判定明细里写一行 `INFO rerun <面>`，内容是首轮的 SURFACE_FAIL 原因，verify-all 记录的「perf-smoke 明细」随之出现这一行。
 
 ### 变更
 
 - `perf-smoke` 在首次失败全部来自 S16 预算或过载恢复时只复跑出问题的面一次，以复跑判定；本机共享主机上过载恢复的 1s 窗口间歇低于容量 80% 不再让整轮失败。
-
+- `LivecellPlugin` 对 `server.http.max_body_bytes` 与 `security.body_limit_bytes` 是否不小于 `max_upload_bytes` 的交叉校验从 start 移到 `check_config`，build 与 `KXED_CONFIG_CHECK=1` 预检共用同一判定，注册了 `LivecellPlugin` 实例时预检以 78 退出；只注册 SecurityPlugin 与 LivecellPlugin 实例、不写 `security.body_limit_bytes` 的应用原来预检 PASS 后 start 失败，现在预检直接失败。上传上限是实例的构造参数，只经 `App::declare_plugin` 声明 `LivecellPlugin` 时仍由 build 判定。
+- `kxed::testing::TestCluster::stop` 在 Linux 上读 `/proc/locks`，节点持有共享 SQLite Task 文件（含 `-wal`、`-shm`）的写锁时先放行再冻结，冻结后其余节点的 Task 写入不再挂到 `resume`；200 次冻结都持锁时返回 `TimedOut`，节点保持运行。非 Linux 系统直接冻结。
+- 长时间 fuzz（1200 秒）与 Linux ASan fuzz 列为发布前检查，按 revision 存档；verify-all 的 fuzz 阶段每个 target 默认 60 秒，macOS 不含 ASan，见 [贡献指南](CONTRIBUTING.md#fuzz)。
+- 已知问题「缺少验证证据」新增长时间 fuzz 与 Kubernetes Ingress、Gateway API 的真实 controller 运行两行；Linux ASan fuzz 与 kind 滚动发布的运行记录见 [ASan](docs/verification/2026-10-08-305083b7-fuzz-asan.md) 与 [k8s-rolling](docs/verification/2026-10-08-305083b7-k8s-rolling.md)。
+- 已知问题重新登记 `dispatch-1vcpu-regression` 与 `http-1vcpu-fixed-cost`：AWS 参考环境 1 vCPU 上 `d12a3841` 的轻量 dispatch N=1 为 `cb9cede9` 的 0.754 倍，单实例 HTTP 的 kxed/Axum 为 76.3%/75.2%（`cb9cede9` 为 81.4%/79.1%）；删除 `aws-n1-floor-regression` 时这两项被连带删掉。
 - 已知问题删除 `saturate-l17-l49-memory`：L17 与 L49-search 在四分位判据与新驱动口径下，`ca70bcb7` 的 verify-all 3 次 PASS，AWS Linux RSS 各 1 次 PASS。
 - 应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储；只有 durable 订阅者或其他 Task 声明时才打开。
 - 没有注册 TCP 或 UDP 监听时不绑定业务 TCP、UDP listener。
@@ -168,6 +183,8 @@
 
 ### 修复
 
+- 优雅停机期间 transport listener 与 Task scheduler 不再被误报为异常退出：transport supervisor 先检查任务再判定停机信号，listener 正常退出不再记成异常（`e1f690e0`）；scheduler-supervisor 先观察 scheduler 退出再判定 drain 授权，正常停机不再报 `Task scheduler stopped before plugin drain`（`b39db02c`）。
+- `CronSchedule` 在解析时保存编译后的计划，`compiled()` 不再重新解析表达式，去掉依赖解析不变量的 `expect`。
 - Livecell 与 Fly 的 `trusted_proxy = inherit` 只跟随已注册的 `SecurityPlugin`：没有注册时，配置里残留的 `security.trusted_proxy.policy` 不再让 Livecell 转发准入与 Fly 登录来源采信转发头，按连接对端计；`FlyAccountPlugin` 排在 `SecurityPlugin` 之后启动。
 - Fly SeaORM 写事务的 COMMIT 遇数据库明确回滚（SQLSTATE `40001`、`40P01`，MySQL 1213，TiDB 9007、8022）时返回 `ResourceErrorKind::Conflict`，新建页保留表单。
 - Session Redis 后端的 create 只发一次 `SET NX`，断连按后端不可用返回，回复丢失不再留下无人引用的记录。
