@@ -20,6 +20,7 @@ impl CronRecord {
             expression: self.expression.clone(),
             payload: template.payload.clone(),
             options: template.options.clone(),
+            label: self.label.clone(),
         })
     }
 

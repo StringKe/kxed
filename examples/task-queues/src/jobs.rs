@@ -45,6 +45,17 @@ pub(crate) struct ExportReport {
     pub(crate) name: String,
 }
 
+pub(crate) const DAILY_SALES: &str = "daily-sales";
+pub(crate) const MONTHLY_LEDGER: &str = "monthly-ledger";
+
+impl ExportReport {
+    pub(crate) fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+        }
+    }
+}
+
 /// 导出期间占用 `reports` 队列的名额，扣款所在的默认队列不受影响。
 impl NormalTask for ExportReport {
     async fn run(self, _: &TaskCtx) -> Result<String, AppErr> {

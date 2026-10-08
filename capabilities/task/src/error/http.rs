@@ -188,6 +188,9 @@ impl From<CronLookupError> for AppErr {
             | CronLookupError::SchemaMismatch => {
                 respond(&error, StatusCode::NOT_FOUND, "Cron schedule was not found")
             }
+            CronLookupError::Closed => {
+                respond(&error, StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
         }
     }
 }

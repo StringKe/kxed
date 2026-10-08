@@ -9,6 +9,7 @@ mod cron_fence;
 mod cron_graph;
 mod cron_identity;
 mod cron_limits;
+mod cron_named_memory;
 mod cron_placement;
 mod cron_propagation;
 mod cron_publish_rounds;

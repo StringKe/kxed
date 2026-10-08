@@ -29,7 +29,7 @@ const SINGLE_NODE: [&str; 2] = ["fabric.placement.expected_nodes", "fabric.place
 impl App {
     /// 在服务进程的同一份配置上以管理命令运行 `command`：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，`App::cron` 不排程，`command` 返回后停机。
     /// # Errors
-    /// 已调用 `runtime_config`、配置加载、启动、命令或停机失败时返回错误；命令失败时先停机再返回命令的错误。
+    /// 已调用 `runtime_config`、配置加载、启动、命令或停机失败时返回错误；命令失败时先停机再返回命令的错误。`KXED_CONFIG_CHECK=1` 时不执行命令，按改写后的配置打印预检报告，通过以 0 退出，加载失败或检查不通过以 78 退出。
     /// ```no_run
     /// use kxed::prelude::*;
     ///
@@ -55,9 +55,9 @@ impl App {
         if self.runtime_config.is_some() {
             return Err("App::run_command loads its own configuration from the ConfigLoader; do not call App::runtime_config".into());
         }
-        self.runtime_config = Some(RuntimeConfig::from_repository(
-            command_loader(loader)?.load()?,
-        )?);
+        let loaded = command_loader(loader)
+            .and_then(|loader| RuntimeConfig::from_repository(loader.load()?));
+        self.runtime_config = Some(Self::exit_on_config_error(loaded)?);
         self.http_addr = Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
         self.ws_addr = None;
         self.management_addr = None;

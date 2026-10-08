@@ -5,7 +5,9 @@
 use super::protocol::{CronCancelReply, CronCancelRequest};
 use super::{CronOccurrenceId, CronScheduleId};
 use crate::codec::{decode_bounded, encode_bounded};
-use crate::runtime::{CronAdmitReply, CronAdmitRequest, SeenHandoffReply, SeenHandoffRequest};
+use crate::runtime::{
+    CronAdmitReply, CronAdmitRequest, CronLabel, SeenHandoffReply, SeenHandoffRequest,
+};
 use crate::{IdempotencyKey, RetryPolicy, TaskAffinity, MAX_REMOTE_ENCODED_BYTES};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
@@ -34,7 +36,8 @@ const PINNED: &[(&str, &str)] = &[
             "8020",
             "0104726f6f6d027231",
             "07",
-            "01"
+            "01",
+            "01016e07"
         ),
     ),
     ("CronAdmitReply::Accepted", "00"),
@@ -99,6 +102,10 @@ fn samples() -> Vec<(String, String)> {
         affinity: Some(TaskAffinity::new("room", &b"r1"[..]).unwrap()),
         incarnation: 7,
         probe: true,
+        label: Some(CronLabel {
+            name: "n".to_owned(),
+            declared_unix_millis: 7,
+        }),
     };
     let handoff = SeenHandoffRequest {
         schedule_id,

@@ -143,7 +143,7 @@ impl App {
         let scheduled = tokio::select! {
             biased;
             _ = &mut aborted => None,
-            result = schedule_crons(service, crons) => Some(result),
+            result = schedule_crons(service, crons, &self.cron_names) => Some(result),
         };
         match scheduled {
             Some(Ok(())) => {}
@@ -265,17 +265,31 @@ async fn abandon_with(owner: RuntimeOwner, error: BoxError) -> BoxError {
     error
 }
 
-/// 排程要求 TaskService 已激活，所以只能在全部 plugin ready 之后进行。
+/// 排程要求 TaskService 已激活，所以只能在全部 plugin ready 之后进行。没有 `App::cron` 也要对账：删掉最后一个声明的计划同样要取消。
 async fn schedule_crons(
     service: Option<Arc<crate::TaskService>>,
     crons: Vec<CronRegistration>,
+    declared: &[(&'static str, &'static str)],
 ) -> Result<()> {
-    if crons.is_empty() {
-        return Ok(());
-    }
-    let service = service.ok_or("App::cron requires the TaskService")?;
+    let Some(service) = service else {
+        if crons.is_empty() {
+            return Ok(());
+        }
+        return Err("App::cron requires the TaskService".into());
+    };
     for schedule in crons {
         schedule(service.clone()).await?;
+    }
+    // 对账只清理不再声明的计划，存储暂时不可用时不拖垮启动，下次启动再对账。
+    match service.retire_undeclared_app_crons(declared).await {
+        Ok(retired) if !retired.is_empty() => {
+            let ids: Vec<String> = retired.iter().map(ToString::to_string).collect();
+            tracing::info!(schedules = %ids.join(","), "cancelled Cron schedules no longer declared by App::cron");
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(error = %error, "App::cron reconciliation failed; undeclared schedules keep firing until the next start");
+        }
     }
     Ok(())
 }

@@ -26,7 +26,7 @@ mod tests;
 mod tombstone;
 pub(crate) use admission::admit_occurrence;
 pub(crate) use admit::{
-    announce_new_schedule, announce_owned_templates, CronAdmitReply, CronAdmitRequest,
+    announce_new_schedule, announce_owned_templates, CronAdmitReply, CronAdmitRequest, CronLabel,
     CronTemplateSnapshot,
 };
 pub(crate) use handoff::{
@@ -72,6 +72,7 @@ pub(crate) struct CronRecord {
     pub type_id: TypeId,
     /// 归一化后的 cron 表达式，重宣告时按原样发出，接收侧据它派生同一个 id。
     pub expression: Arc<str>,
+    pub label: Option<CronLabel>,
     /// 同内容重建复用同一个 `CronScheduleId`，代次是区分「这一代」与「上一代」
     /// 的唯一依据：旧 handle、迟到的取消与旧代次重宣告都按它判定。
     incarnation: AtomicU64,
@@ -134,6 +135,7 @@ pub(crate) struct NewCronRecord {
     pub version: u32,
     pub type_id: TypeId,
     pub expression: Arc<str>,
+    pub label: Option<CronLabel>,
     pub schedule: crate::trigger::CompiledCron,
     pub next_system: SystemTime,
     pub next_due: Instant,

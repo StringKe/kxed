@@ -7,7 +7,7 @@ use kxed::{
     TaskService, TaskSpec, TaskStatus,
 };
 use kxed_core::testing::EVENT_LIMIT;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -49,13 +49,13 @@ fn every_second() -> CronSchedule {
     CronSchedule::parse("* * * * * * *").unwrap()
 }
 
-fn addr_file(directory: &tempfile::TempDir) -> PathBuf {
-    directory.path().join("addr.json")
+fn addr_file(directory: &Path) -> PathBuf {
+    directory.join("addr.json")
 }
 
 /// 服务进程的部署配置；`clustered` 再加上 seeds 与集群规模，管理命令必须把它们改写成单进程。
-fn deployment(directory: &tempfile::TempDir, clustered: bool) -> ConfigLoader {
-    let tasks = directory.path().join("tasks.sqlite");
+fn deployment(directory: &Path, clustered: bool) -> ConfigLoader {
+    let tasks = directory.join("tasks.sqlite");
     let mut loader = ConfigLoader::testing();
     for (key, value) in [
         (
@@ -101,7 +101,7 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
     let (task_id, schedule_id) = App::new()
         .without_logging()
         .cron(Declared, every_second(), TaskOptions::default())
-        .run_command(deployment(&directory, true), |ctx| async move {
+        .run_command(deployment(directory.path(), true), |ctx| async move {
             let service = ctx.require_state::<TaskService>()?;
             let pending = service
                 .submit(Pending, InstanceTrigger::Now, TaskOptions::default())
@@ -124,15 +124,16 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
     assert_eq!(PENDING_RUNS.load(Ordering::SeqCst), 0);
     assert_eq!(TICKS.load(Ordering::SeqCst), 0);
     assert!(
-        !addr_file(&directory).exists(),
+        !addr_file(directory.path()).exists(),
         "the admin command wrote the service address file"
     );
 
     let config =
-        RuntimeConfig::from_repository(deployment(&directory, false).load().unwrap()).unwrap();
+        RuntimeConfig::from_repository(deployment(directory.path(), false).load().unwrap())
+            .unwrap();
     let running = App::new().runtime_config(config).start().await.unwrap();
     assert!(
-        addr_file(&directory).exists(),
+        addr_file(directory.path()).exists(),
         "the service process writes its address file when ready"
     );
     let service = running.state::<TaskService>().unwrap();
@@ -162,4 +163,55 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
     let cron = service.lookup_schedule::<Tick>(schedule_id).await.unwrap();
     cron.cancel().await.unwrap();
     running.shutdown().await.unwrap();
+}
+
+const CHECK_CASE: &str = "KXED_TEST_ADMIN_CHECK_CASE";
+const CHECK_DIRECTORY: &str = "KXED_TEST_ADMIN_CHECK_DIRECTORY";
+
+/// 子进程以 `KXED_CONFIG_CHECK=1` 重跑本用例并按 `CHECK_CASE` 选配置：预检打印报告后直接结束进程，退出码就是结论。
+#[kxed::tokio::test]
+async fn the_check_variable_reports_the_rewritten_configuration_without_running_the_command() {
+    if let Ok(case) = std::env::var(CHECK_CASE) {
+        let directory = PathBuf::from(std::env::var(CHECK_DIRECTORY).unwrap());
+        let loader = deployment(&directory, true);
+        let loader = match case.as_str() {
+            "valid" => loader,
+            "unloadable" => loader
+                .with_override("server.http.max_body_bytes", "many")
+                .unwrap(),
+            "invalid" => loader
+                .with_override("fabric.allow_process_local", vec!["caches"])
+                .unwrap(),
+            other => panic!("unknown case {other}"),
+        };
+        let result = App::new()
+            .without_logging()
+            .run_command(loader, |_| async {
+                Err::<(), _>("the check ran the command".into())
+            })
+            .await;
+        panic!("KXED_CONFIG_CHECK must exit before startup, got {result:?}");
+    }
+    let directory = tempfile::tempdir().unwrap();
+    for (case, expected) in [("valid", 0), ("unloadable", 78), ("invalid", 78)] {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "the_check_variable_reports_the_rewritten_configuration_without_running_the_command", "--nocapture"])
+            .current_dir(directory.path())
+            .env(kxed::CONFIG_CHECK_VARIABLE, "1")
+            .env(CHECK_CASE, case)
+            .env(CHECK_DIRECTORY, directory.path())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let status = if expected == 0 { "PASS" } else { "FAIL" };
+        assert!(
+            stdout.contains(&format!("config check: {status}")),
+            "{case}: {stdout}"
+        );
+        assert_eq!(output.status.code(), Some(expected), "{case}: {stdout}");
+    }
+    assert!(
+        !directory.path().join("tasks.sqlite").exists(),
+        "the check must not open the task database"
+    );
 }

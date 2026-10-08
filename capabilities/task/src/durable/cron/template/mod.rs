@@ -26,6 +26,13 @@ pub(crate) struct Template {
     /// 尾字段：未命名模板一个字节都不追加，已落库的模板与内容派生的 id 因此不变。
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+    /// 尾字段，只跟在名字之后写出：`App::cron` 声明的计划，启动对账只取消这一类。
+    #[serde(skip_serializing_if = "is_false")]
+    managed: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Template {
@@ -46,6 +53,7 @@ impl Template {
             result_limit: options.result_limit(),
             timeout: options.timeout(),
             name: None,
+            managed: false,
         }
     }
 
@@ -54,8 +62,18 @@ impl Template {
         self
     }
 
+    /// 只对命名模板生效：未命名模板不写名字的标记，单独写出的这一位会被读成名字。
+    pub fn managed(mut self, managed: bool) -> Self {
+        self.managed = managed && self.name.is_some();
+        self
+    }
+
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    pub fn is_managed(&self) -> bool {
+        self.managed
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
@@ -82,6 +100,7 @@ impl Template {
             result_limit: self.result_limit,
             timeout: self.timeout,
             name: self.name.clone(),
+            managed: self.managed,
         };
         legacy.encode().map(Some)
     }
@@ -100,20 +119,18 @@ impl Template {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
         }
-        // 未命名模板不写 `name` 的 Option 标记，只补这一个零字节，其余截断仍按损坏拒绝。
+        // 两个尾字段缺省时不写：命名模板缺 `managed` 补一个零字节，未命名模板两个都缺补两个，其余截断仍按损坏拒绝。
         let template: Self = postcard::from_bytes(input)
             .or_else(|_| postcard::from_bytes(&[input, &[0_u8][..]].concat()))
+            .or_else(|_| postcard::from_bytes(&[input, &[0_u8, 0][..]].concat()))
             .map_err(|_| TaskStoreError::CorruptRecord)?;
         let expected = format_of(&template.schedule);
         let engine = |format: u8| format == ENGINE_FORMAT || format == ENGINE_CLAIMED_FORMAT;
         if template.format != expected && !(engine(template.format) && engine(expected)) {
             return Err(TaskStoreError::CorruptRecord);
         }
-        if template
-            .name
-            .as_ref()
-            .is_some_and(|name| name.is_empty() || name.len() > crate::MAX_CRON_NAME_BYTES)
-        {
+        let named = template.name.as_deref().map(crate::cron::name_fits);
+        if named == Some(false) || (template.managed && named.is_none()) {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -133,6 +150,7 @@ impl Template {
             && self.result_limit == stored.result_limit
             && self.timeout == stored.timeout
             && self.name == stored.name
+            && self.managed == stored.managed
             && self.schedule.same_occurrences(&stored.schedule)
     }
 
@@ -260,76 +278,4 @@ fn format_of(schedule: &CronSchedule) -> u8 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Template, ZONED_FORMAT};
-    use crate::{CronSchedule, TaskMode, TaskOptions};
-    use bytes::Bytes;
-    use chrono::DateTime;
-
-    fn template(expression: &str) -> Template {
-        let options = TaskOptions::default().with_max_result(4096);
-        let schedule = CronSchedule::parse(expression).unwrap().persisted();
-        Template::new(
-            TaskMode::Normal,
-            schedule,
-            Bytes::from_static(b"payload"),
-            &options,
-        )
-    }
-
-    fn millis(text: &str) -> i64 {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .timestamp_millis()
-    }
-
-    #[test]
-    fn zoned_template_round_trips_and_fires_like_the_runtime_schedule() {
-        let zoned = template("CRON_TZ=Europe/London 0 30 1 * * *");
-        assert_eq!(zoned.format, ZONED_FORMAT);
-        assert!(zoned.legacy_encoding().unwrap().is_none());
-        assert!(!zoned.awaits_claim() && !zoned.fires_like_legacy());
-        let decoded = Template::decode(&zoned.encode().unwrap()).unwrap();
-        assert_eq!(decoded.schedule, zoned.schedule);
-        assert!(decoded.same_plan(&zoned));
-        let first = decoded
-            .next_after(millis("2026-10-24T12:00:00Z"))
-            .unwrap()
-            .unwrap();
-        assert_eq!(first, millis("2026-10-25T00:30:00Z"));
-        let second = decoded.next_after(first).unwrap().unwrap();
-        assert_eq!(second, millis("2026-10-26T01:30:00Z"));
-        let runtime = zoned.schedule.compiled();
-        let from_runtime = runtime.next_after(
-            std::time::UNIX_EPOCH + std::time::Duration::from_millis(u64::try_from(first).unwrap()),
-        );
-        assert_eq!(
-            from_runtime.map(|next| DateTime::<chrono::Utc>::from(next).timestamp_millis()),
-            Some(second)
-        );
-    }
-
-    #[test]
-    fn zone_changes_the_persisted_plan() {
-        let plain = template("30 1 * * *");
-        let zoned = template("CRON_TZ=Europe/London 30 1 * * *");
-        assert!(!zoned.same_plan(&plain));
-        let options = plain.options().unwrap();
-        assert_ne!(
-            crate::cron::identity::derive_schedule_id_parts(
-                "t",
-                1,
-                &plain.schedule.persisted_identity(),
-                &plain.payload,
-                &options
-            ),
-            crate::cron::identity::derive_schedule_id_parts(
-                "t",
-                1,
-                &zoned.schedule.persisted_identity(),
-                &zoned.payload,
-                &options
-            )
-        );
-    }
-}
+mod tests;

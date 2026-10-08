@@ -2,11 +2,15 @@ use super::cron_service::every_second;
 use super::service_support::{options, settings, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
-    CronCancelOutcome, CronSchedule, CronScheduleError, CronScheduleInfo, TaskService,
+    CronCancelOutcome, CronSchedule, CronScheduleError, CronScheduleInfo, TaskService, TaskSpec,
     MAX_CRON_NAME_BYTES,
 };
 use std::sync::Arc;
 use std::time::Duration;
+
+fn every_minute() -> CronSchedule {
+    CronSchedule::parse("0 * * * * * *").unwrap()
+}
 
 fn probe() -> Probe {
     Probe {
@@ -88,7 +92,116 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
         CronCancelOutcome::Cancelled
     );
     assert!(listed(&restarted.service).await.is_empty());
+
+    let rebuilt = restarted
+        .service
+        .declare_cron("probe", probe(), every_second(), options())
+        .await
+        .unwrap();
+    assert_eq!(
+        rebuilt.id(),
+        first.id(),
+        "a cancelled named plan is rebuilt on its own id"
+    );
+    assert_eq!(listed(&restarted.service).await.len(), 1);
+    assert_eq!(
+        redeclared.cancel().await.unwrap(),
+        CronCancelOutcome::Superseded,
+        "the rebuilt plan is a new incarnation, so the cancelled handle no longer controls it"
+    );
+    assert_eq!(
+        rebuilt.cancel().await.unwrap(),
+        CronCancelOutcome::Cancelled
+    );
     restarted.service.shutdown().await.unwrap();
+}
+
+/// 升级后 `App::cron` 首次带上 App 标记重新声明：换一代，但游标不变，停机期间的积压照常补跑。
+#[tokio::test]
+async fn adding_the_app_marker_keeps_the_cursor() {
+    let fixture = DatabaseFixture::new().await;
+    let host = idle_host(&fixture, 1).await;
+    let unmarked = host
+        .service
+        .declare_cron("probe", probe(), every_minute(), options())
+        .await
+        .unwrap();
+    let before = listed(&host.service).await;
+    let marked = host
+        .service
+        .declare_app_cron("probe", probe(), every_minute(), options())
+        .await
+        .unwrap();
+    assert_eq!(marked.id(), unmarked.id());
+    let after = listed(&host.service).await;
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].next_due, before[0].next_due);
+    assert_eq!(
+        unmarked.cancel().await.unwrap(),
+        CronCancelOutcome::Superseded
+    );
+    assert_eq!(marked.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
+    host.service.shutdown().await.unwrap();
+}
+
+/// 启动对账只取消带 App 标记、这次不再声明的命名计划；只接纳请求的进程不对账。
+#[tokio::test]
+async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
+    let fixture = DatabaseFixture::new().await;
+    let idle = idle_host(&fixture, 1).await;
+    let kept = idle
+        .service
+        .declare_app_cron("kept", probe(), every_minute(), options())
+        .await
+        .unwrap();
+    let dropped = idle
+        .service
+        .declare_app_cron("dropped", probe(), every_minute(), options())
+        .await
+        .unwrap();
+    let runtime = idle
+        .service
+        .declare_cron("runtime", probe(), every_minute(), options())
+        .await
+        .unwrap();
+    let content = idle
+        .service
+        .schedule_cron(probe(), every_minute(), options())
+        .await
+        .unwrap();
+    let declared = [(Probe::IDENTITY, "kept")];
+    assert!(idle
+        .service
+        .retire_undeclared_app_crons(&declared)
+        .await
+        .unwrap()
+        .is_empty());
+    assert_eq!(listed(&idle.service).await.len(), 4);
+    idle.service.shutdown().await.unwrap();
+
+    let scheduler = Host::with_settings(Arc::new(fixture.reconnect().await), 2, settings()).await;
+    let retired = scheduler
+        .service
+        .retire_undeclared_app_crons(&declared)
+        .await
+        .unwrap();
+    assert_eq!(retired, vec![dropped.id()]);
+    let mut remaining: Vec<_> = listed(&scheduler.service)
+        .await
+        .into_iter()
+        .map(|schedule| schedule.id)
+        .collect();
+    remaining.sort();
+    let mut expected = vec![kept.id(), runtime.id(), content.id()];
+    expected.sort();
+    assert_eq!(remaining, expected);
+    assert!(scheduler
+        .service
+        .retire_undeclared_app_crons(&declared)
+        .await
+        .unwrap()
+        .is_empty());
+    scheduler.service.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -152,5 +265,17 @@ async fn named_plans_coexist_with_other_names_and_unnamed_schedules() {
             .await;
         assert!(matches!(rejected, Err(CronScheduleError::InvalidName)));
     }
+    let longest = "n".repeat(MAX_CRON_NAME_BYTES);
+    let accepted = host
+        .service
+        .declare_cron(&longest, probe(), every_second(), options())
+        .await
+        .unwrap();
+    let row = listed(&host.service)
+        .await
+        .into_iter()
+        .find(|schedule| schedule.id == accepted.id())
+        .unwrap();
+    assert_eq!(row.name.as_deref(), Some(longest.as_str()));
     host.service.shutdown().await.unwrap();
 }

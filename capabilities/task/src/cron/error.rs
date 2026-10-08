@@ -25,7 +25,7 @@ pub enum CronScheduleError {
     /// 它不可能有 owner，返回 Ok 等于交出一个永不触发的 handle。
     #[error("no process in the cluster can own this Cron schedule")]
     NoScheduler,
-    #[error("Cron schedule name must be 1..=128 bytes")]
+    #[error("Cron schedule name must be 1..=256 bytes")]
     InvalidName,
 }
 
@@ -49,6 +49,9 @@ pub enum CronLookupError {
     },
     #[error("Cron schedule was created by a different Task declaration version")]
     SchemaMismatch,
+    /// 从 `AppCtx` 查询而应用没有安装 `TaskPlugin`。
+    #[error("Cron control service is closed")]
+    Closed,
 }
 
 #[non_exhaustive]

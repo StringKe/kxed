@@ -1,4 +1,4 @@
-use super::jobs::{ChargeCard, ExportReport};
+use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::testing::{TestApp, EVENT_LIMIT};
@@ -6,7 +6,7 @@ use kxed::{TaskId, TaskService, TaskSpec, TaskStatus};
 
 const TOKEN: &str = "operator-secret-token";
 
-async fn start() -> TestApp {
+fn loader(storage_url: &str) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for path in [
         "server.http.bind",
@@ -17,12 +17,19 @@ async fn start() -> TestApp {
     ] {
         loader = loader.with_override(path, "127.0.0.1:0").unwrap();
     }
-    let loader = loader
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap();
-    TestApp::start(super::app(loader, TOKEN.to_owned()).unwrap())
+    loader
+        .with_override("tasks.storage.url", storage_url)
+        .unwrap()
+}
+
+async fn start_on(storage_url: &str) -> TestApp {
+    TestApp::start(super::app(loader(storage_url), TOKEN.to_owned()).unwrap())
         .await
         .unwrap()
+}
+
+async fn start() -> TestApp {
+    start_on("sqlite::memory:").await
 }
 
 async fn call(request: kxed::testing::reqwest::RequestBuilder) -> (u16, Value) {
@@ -140,4 +147,57 @@ async fn purged_dead_letters_leave_the_list_and_reports_run_in_their_queue() {
         TaskStatus::Succeeded
     );
     app.shutdown().await.unwrap();
+}
+
+/// 同一个 Task 类型的两份报表计划按名字各占一条。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn both_report_schedules_are_declared_by_name() {
+    let app = start().await;
+    let service = app.app().require_state::<TaskService>().unwrap();
+    let mut names: Vec<String> = service
+        .cron_schedules::<ExportReport>(None, 16)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter_map(|schedule| schedule.name)
+        .collect();
+    names.sort();
+    assert_eq!(names, [DAILY_SALES, MONTHLY_LEDGER]);
+    app.shutdown().await.unwrap();
+}
+
+fn remove_sqlite(file: &std::path::Path) {
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{suffix}", file.display()));
+    }
+}
+
+/// 服务进程停机期间，管理命令把扣款死信重放进共享存储；服务进程重启后执行新 Task。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn the_replay_command_requeues_dead_charges_for_the_service() {
+    let file =
+        std::env::temp_dir().join(format!("task-queues-replay-{}.sqlite", std::process::id()));
+    remove_sqlite(&file);
+    let url = format!("sqlite://{}?mode=rwc", file.display());
+    let app = start_on(&url).await;
+    gateway(&app, "down").await;
+    let dead = submitted(&app, "/charges/9").await;
+    assert_eq!(settle::<ChargeCard>(&app, dead).await, TaskStatus::Dead);
+    app.shutdown().await.unwrap();
+
+    let replayed = super::command::replay_dead_letters(loader(&url))
+        .await
+        .unwrap();
+    assert_eq!(replayed.len(), 1);
+    assert_ne!(replayed[0], dead);
+
+    let app = start_on(&url).await;
+    assert_eq!(
+        settle::<ChargeCard>(&app, replayed[0]).await,
+        TaskStatus::Succeeded
+    );
+    let (_, page) = call(app.get("/admin/tasks/dead").bearer_auth(TOKEN)).await;
+    assert_eq!(page["letters"], json!([]));
+    app.shutdown().await.unwrap();
+    remove_sqlite(&file);
 }

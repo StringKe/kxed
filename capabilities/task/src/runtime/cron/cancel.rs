@@ -224,6 +224,7 @@ fn build_record(new: NewCronRecord, incarnation: u64) -> Arc<CronRecord> {
         version: new.version,
         type_id: new.type_id,
         expression: new.expression,
+        label: new.label,
         incarnation: AtomicU64::new(incarnation),
         suspect: AtomicBool::new(false),
         revoked: AtomicBool::new(false),

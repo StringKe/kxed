@@ -19,6 +19,7 @@ impl TaskService {
         payload: Bytes,
         schedule: CronSchedule,
         options: TaskOptions,
+        managed: bool,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         if T::MODE == crate::TaskMode::Normal
             && !self
@@ -29,8 +30,9 @@ impl TaskService {
         {
             return Err(CronScheduleError::TooLarge);
         }
-        let template =
-            Template::new(T::MODE, schedule.persisted(), payload, &options).with_name(name);
+        let template = Template::new(T::MODE, schedule.persisted(), payload, &options)
+            .with_name(name)
+            .managed(managed);
         let id = template
             .id(T::IDENTITY, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
@@ -58,18 +60,27 @@ impl TaskService {
                     TaskStoreError::IdempotencyConflict,
                 ));
             }
-            let mut previous = None;
+            let (mut previous, mut resume) = (None, None);
             if let Some(record) = existing.filter(|record| !record.cancelled) {
                 if record.admission.fingerprint == fingerprint && record.admission.input == input {
                     return Ok(self.stored_cron_handle(record));
                 }
+                // 只差 App 标记是同一个计划：沿用旧游标，升级后首次声明不丢停机期间的积压。
+                resume = Template::decode(&record.admission.input)
+                    .ok()
+                    .map(|stored| stored.managed(template.is_managed()))
+                    .filter(|stored| template.same_plan(stored))
+                    .and(record.next_due_unix_millis);
                 previous = Some((record.incarnation, record.next_due_unix_millis));
             }
             let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
                 .await
                 .map_err(unavailable)?
                 .map_err(CronScheduleError::Storage)?;
-            let first = Self::first_after(&template, now)?;
+            let first = match resume {
+                Some(due) => due,
+                None => Self::first_after(&template, now)?,
+            };
             template
                 .instance_input(id, T::IDENTITY, first)
                 .map_err(|_| CronScheduleError::TooLarge)?;

@@ -143,6 +143,8 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 
 `N=1` 走 `LocalCronPlacement`，恒为 `Owned`。
 
+显式内存模式的命名计划（`declare_cron`）id 由内容与名字共同派生，名字与声明时刻随模板宣告；每个进程对同名计划只保留声明时刻最新的一条，旧的经取消协议停掉，语义与持久模式的按名替换一致，细节见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+
 ## 模块地图
 
 `TaskService` 的方法按职责分在 `src/service/` 下：
@@ -154,7 +156,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage`、`submit_in` |
 | `control/` | handle 的 `status`、`result`、`cancel` 与远端控制 |
-| `cron/` | `schedule_cron`、`declare_cron`、`cron_schedules`、`lookup_schedule` 与 Cron 控制 |
+| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 

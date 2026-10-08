@@ -1,10 +1,10 @@
-use crate::cron::identity::derive_schedule_id_parts;
+use crate::cron::identity::{derive_labelled_schedule_id, derive_schedule_id_parts};
 use crate::cron::protocol::CronInsert;
 use crate::cron::CronScheduleId;
 use crate::registry::ErasedRunner;
 use crate::runtime::{
-    announce_new_schedule, initial_occurrence, CronAdmitReply, CronAdmitRequest, CronRecord,
-    NewCronRecord,
+    announce_new_schedule, initial_occurrence, CronAdmitReply, CronAdmitRequest, CronLabel,
+    CronRecord, NewCronRecord,
 };
 use crate::service::TaskService;
 use crate::{
@@ -29,6 +29,7 @@ pub(in crate::service) struct CronTemplateInput {
     pub options: TaskOptions,
     /// `None` 表示本机发起，代次由本地高水位推导；`Some` 是来帧带的代次。
     pub incarnation: Option<u64>,
+    pub label: Option<CronLabel>,
 }
 
 /// 发布轮次上限。每一轮都撞上更高代次的取消说明集群正在反复重建同一条
@@ -42,7 +43,7 @@ impl TaskService {
         &self,
         input: CronTemplateInput,
     ) -> Result<CronInsert, CronScheduleError> {
-        // id 只由 (identity, VERSION, normalized 表达式, payload, options) 派生，
+        // id 只由 (identity, VERSION, normalized 表达式, payload, options) 与可选的名字派生，
         // 在 acquire_schedule 之前就完全可得，因此去重检查提前到这里：命中同代
         // 或更低代次的 active record 直接幂等返回，不消耗第二个 slot 或 lease。
         let id = schedule_id_of(&input);
@@ -94,6 +95,7 @@ impl TaskService {
             version: input.version,
             type_id: input.type_id,
             expression: input.expression,
+            label: input.label,
             schedule: compiled,
             next_system,
             next_due,
@@ -184,7 +186,10 @@ impl TaskService {
                 .probe(schedule_id_of(&input), request.incarnation);
         }
         match self.insert_cron_template(input).await {
-            Ok(CronInsert::Fresh(_)) => CronAdmitReply::Accepted,
+            Ok(CronInsert::Fresh(record)) => {
+                self.retire_older_namesakes(&record);
+                CronAdmitReply::Accepted
+            }
             Ok(CronInsert::Present(record)) => CronAdmitReply::Present(record.incarnation()),
             Ok(CronInsert::Cancelled(incarnation)) => CronAdmitReply::Cancelled(incarnation),
             Err(_) => CronAdmitReply::Rejected,
@@ -208,6 +213,13 @@ impl TaskService {
             return None;
         }
         let options = wire_options(request, target.max_result_bytes)?;
+        if request
+            .label
+            .as_ref()
+            .is_some_and(|label| !crate::cron::name_fits(&label.name))
+        {
+            return None;
+        }
         Some(CronTemplateInput {
             kind: request.kind,
             identity: target.identity,
@@ -218,18 +230,23 @@ impl TaskService {
             runner: target.runner,
             options,
             incarnation: Some(request.incarnation),
+            label: request.label.clone(),
         })
     }
 }
 
 fn schedule_id_of(input: &CronTemplateInput) -> CronScheduleId {
-    derive_schedule_id_parts(
+    let content = derive_schedule_id_parts(
         input.identity,
         input.version,
         &input.expression,
         &input.payload,
         &input.options,
-    )
+    );
+    match &input.label {
+        Some(label) => derive_labelled_schedule_id(content, &label.name),
+        None => content,
+    }
 }
 
 fn wire_options(request: &CronAdmitRequest, max_result_bytes: usize) -> Option<TaskOptions> {

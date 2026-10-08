@@ -4,7 +4,7 @@ use crate::durable::cron::template::Template;
 use crate::durable::envelope::Envelope;
 use crate::durable::remote;
 use crate::entry::{StoredOutcome, StoredResult};
-use crate::runtime::{CronAdmitRequest, SeenHandoffRequest};
+use crate::runtime::{CronAdmitRequest, CronLabel, SeenHandoffRequest};
 use crate::service::{TaskControlRequest, TaskStatusReply};
 use crate::storage::TaskLease;
 use crate::{
@@ -85,6 +85,14 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         affinity: None,
         incarnation: 1,
         probe: false,
+        label: None,
+    };
+    let labelled = CronAdmitRequest {
+        label: Some(CronLabel {
+            name: "nightly".to_string(),
+            declared_unix_millis: 1_700_000_000_000,
+        }),
+        ..admit.clone()
     };
     let cancel = CronCancelRequest {
         schedule_id: "0123456789abcdef0123456789abcdef".parse().expect("seed id"),
@@ -122,6 +130,20 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     );
     let mut zoned_seed = vec![1];
     zoned_seed.extend_from_slice(&zoned.encode().expect("seed template"));
+    let named = |name: &str, managed: bool| {
+        let template = Template::new(
+            TaskMode::Normal,
+            CronSchedule::parse("*/5 * * * *").expect("seed schedule"),
+            Bytes::from_static(b"payload"),
+            &options,
+        )
+        .with_name(name)
+        .managed(managed);
+        let mut seed = vec![1];
+        seed.extend_from_slice(&template.encode().expect("seed template"));
+        seed
+    };
+    let longest_name = "n".repeat(crate::MAX_CRON_NAME_BYTES);
     let cron_texts = [
         "*/5 * * * *",
         "0 9 * * MON-FRI",
@@ -146,6 +168,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_control_wire", encoded(4, &cancel)),
         ("task_control_wire", encoded(5, &CronCancelReply::Cancelled)),
         ("task_control_wire", encoded(6, &admit)),
+        ("task_control_wire", encoded(6, &labelled)),
         ("task_control_wire", encoded(8, &handoff)),
         ("task_control_wire", encoded(10, &stored)),
         (
@@ -155,6 +178,9 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_stored_record", envelope_seed),
         ("task_stored_record", template_seed),
         ("task_stored_record", zoned_seed),
+        ("task_stored_record", named("nightly", false)),
+        ("task_stored_record", named("nightly", true)),
+        ("task_stored_record", named(&longest_name, true)),
     ]);
     seeds
 }

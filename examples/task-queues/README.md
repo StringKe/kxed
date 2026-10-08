@@ -11,6 +11,8 @@
 
 `reports` 队列的并发写在代码默认值里，配置文件里 `tasks` 段的 `[queues.reports]` 或 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY` 可以覆盖。`POST /reports/{name}?urgent=true` 用 `TaskOptions::with_priority(TaskPriority::High)` 只抬升这一次提交，声明上的 `low` 不变。
 
+`ExportReport` 另有两份定时计划，用 `App::cron_named` 按名字登记：`daily-sales` 每天 02:00:00、`monthly-ledger` 每月 1 日 04:00:00（这里用带秒的 6 段写法）。同一 Task 类型的多份计划只能靠名字区分；计划按名字对账，改表达式或 payload 时替换同名计划，删掉其中一行后下次启动取消它。`TaskService::cron_schedules::<ExportReport>` 列出两条，`name` 字段是登记的名字。
+
 死信需要持久存储，默认的 `tasks.storage.url` 是工作目录里的 SQLite 文件；多进程共享时按 [CONFIGURATION](../../docs/CONFIGURATION.md) 换成共享数据源。
 
 ## 运行
@@ -32,6 +34,14 @@ curl --fail -X POST http://127.0.0.1:8080/gateway/up
 curl --fail -X POST -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead/<id>/requeue
 ```
 
+也可以不经 HTTP，用同一个 binary 的管理命令一次重放全部扣款死信：
+
+```bash
+cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
+```
+
+命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，先分页列出 `ChargeCard` 的全部死信再逐条 `requeue_dead`，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行。
+
 ## 运维路由
 
 | 路由 | 参数 | 返回 |
@@ -49,4 +59,4 @@ cargo test --locked -p kxed-example-task-queues
 cargo xtask code-shape
 ```
 
-测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证空串与过短 token 拒绝构造应用、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。
+测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证空串与过短 token 拒绝构造应用、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。另有两个用例：两份报表计划按名字各列出一条；服务进程停机后用 `replay-dead-letters` 命令在同一个 SQLite 文件上重放死信，服务进程重启后新 Task 成功、死信列表为空。

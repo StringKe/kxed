@@ -1,6 +1,8 @@
 mod admit;
+mod declare;
 mod handoff;
 mod list;
+mod reconcile;
 mod stored;
 
 use super::{ServiceInner, TaskService};
@@ -49,36 +51,12 @@ impl TaskService {
                 runner,
                 options,
                 incarnation: None,
+                label: None,
             })
             .await?;
-        let record = match inserted {
-            CronInsert::Fresh(record) | CronInsert::Present(record) => record,
-            // 本机代次由本地高水位在插入的同一个锁区间里推导，按构造严格高于
-            // 任何本地已知的取消。真撞上说明本地状态被并发改写，fail-closed。
-            CronInsert::Cancelled(_) => return Err(CronScheduleError::AdmissionTimeout),
-        };
+        let record = local_record(inserted)?;
         self.publish_new_schedule(&record).await?;
         Ok(self.make_cron_handle(record))
-    }
-
-    /// 按名字对账的计划：同名计划的表达式、payload 或 options 变了就在同一个 id 上原子替换旧计划，不与之并存。
-    /// 显式内存模式没有可对账的持久记录，退化为 `schedule_cron`。
-    pub async fn declare_cron<T: TaskSpec>(
-        &self,
-        name: &str,
-        task: T,
-        schedule: CronSchedule,
-        options: TaskOptions,
-    ) -> Result<CronHandle<T>, CronScheduleError> {
-        if name.is_empty() || name.len() > crate::MAX_CRON_NAME_BYTES {
-            return Err(CronScheduleError::InvalidName);
-        }
-        let Some(durable) = self.inner.durable.get() else {
-            return self.schedule_cron(task, schedule, options).await;
-        };
-        let (options, _, payload) = self.prepare_cron(&task, options)?;
-        self.declare_stored::<T>(durable, name, payload, schedule, options)
-            .await
     }
 
     /// 两种计划入口共用的准入、选项与载荷检查，必须先于任何存储写入完成。
@@ -162,6 +140,15 @@ impl TaskService {
                 TaskSubmitError::ForbiddenOrigin => CronScheduleError::ForbiddenOrigin,
                 _ => CronScheduleError::Closed,
             })
+    }
+}
+
+fn local_record(inserted: CronInsert) -> Result<Arc<CronRecord>, CronScheduleError> {
+    match inserted {
+        CronInsert::Fresh(record) | CronInsert::Present(record) => Ok(record),
+        // 本机代次由本地高水位在插入的同一个锁区间里推导，按构造严格高于
+        // 任何本地已知的取消。真撞上说明本地状态被并发改写，fail-closed。
+        CronInsert::Cancelled(_) => Err(CronScheduleError::AdmissionTimeout),
     }
 }
 

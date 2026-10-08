@@ -3,8 +3,12 @@ use crate::assembly::{DefaultAssembly, TransportPlugin};
 use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
 use std::fmt;
 
+mod identities;
 mod plugin_checks;
 mod process_local;
+
+use identities::declared_identities;
+pub use identities::{DeclaredIdentity, IdentityKind};
 
 /// 设为 `1` 时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
 /// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。
@@ -29,51 +33,8 @@ pub struct ConfigReport {
     /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
     pub cluster_consistent: Vec<(String, String)>,
     /// 跨进程与落库记录按 identity 找 handler；派生 identity 随 crate 名和类型名变化，
-    /// 上线前对比新旧 binary 的这一段即可发现改名，按 (kind, identity) 排序。
+    /// 上线前对比新旧 binary 的这一段即可发现改名，按 (kind, owner, identity) 排序。
     pub identities: Vec<DeclaredIdentity>,
-}
-
-/// 声明 identity 的入口：`#[task]`、`#[dispatch]` 与 `#[event]`。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum IdentityKind {
-    Dispatch,
-    Event,
-    Task,
-}
-
-impl fmt::Display for IdentityKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Dispatch => "dispatch",
-            Self::Event => "event",
-            Self::Task => "task",
-        })
-    }
-}
-
-/// 一条编译进 binary 的 identity 声明；`explicit` 为 false 表示 identity 由 `<crate>::类型名` 派生。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeclaredIdentity {
-    pub kind: IdentityKind,
-    pub identity: &'static str,
-    pub version: u32,
-    pub explicit: bool,
-    pub aliases: &'static [&'static str],
-}
-
-impl fmt::Display for DeclaredIdentity {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let origin = if self.explicit { "explicit" } else { "derived" };
-        write!(
-            formatter,
-            "{} {} v{} {origin}",
-            self.kind, self.identity, self.version
-        )?;
-        if !self.aliases.is_empty() {
-            write!(formatter, " aliases={}", self.aliases.join(","))?;
-        }
-        Ok(())
-    }
 }
 
 impl ConfigReport {
@@ -247,39 +208,6 @@ impl ConfigReport {
             .map(|file| file.display().to_string())
             .collect();
     }
-}
-
-fn declared_identities() -> Vec<DeclaredIdentity> {
-    let tasks = inventory::iter::<kxed_task::TaskDeclaration>
-        .into_iter()
-        .map(|task| DeclaredIdentity {
-            kind: IdentityKind::Task,
-            identity: task.identity,
-            version: task.version,
-            explicit: task.explicit,
-            aliases: task.aliases,
-        });
-    let dispatches = inventory::iter::<crate::mailbox::DispatchReg>
-        .into_iter()
-        .map(|dispatch| DeclaredIdentity {
-            kind: IdentityKind::Dispatch,
-            identity: dispatch.name,
-            version: dispatch.version,
-            explicit: dispatch.explicit,
-            aliases: &[],
-        });
-    let events = inventory::iter::<kxed_event::EventCodecReg>
-        .into_iter()
-        .map(|event| DeclaredIdentity {
-            kind: IdentityKind::Event,
-            identity: event.identity,
-            version: event.version,
-            explicit: event.explicit,
-            aliases: &[],
-        });
-    let mut identities: Vec<_> = tasks.chain(dispatches).chain(events).collect();
-    identities.sort_unstable_by_key(|declared| (declared.kind, declared.identity));
-    identities
 }
 
 /// 环境变量里的标量总是文本，文件里可能是数字或布尔；按文本取指纹，同一取值在不同来源下指纹相同。

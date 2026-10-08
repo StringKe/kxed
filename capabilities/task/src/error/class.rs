@@ -215,12 +215,14 @@ impl CallFailure for CronLookupError {
         match self {
             Self::Storage(error) => storage_code(error),
             Self::NotFound | Self::TypeMismatch { .. } | Self::SchemaMismatch => "task_not_found",
+            Self::Closed => "task_closed",
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
             Self::Storage(error) => storage_class(error),
+            Self::Closed => FailureClass::NotExecuted,
             _ => FailureClass::Settled,
         }
     }

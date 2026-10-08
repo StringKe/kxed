@@ -1,6 +1,7 @@
 use crate::{
-    CronHandle, CronSchedule, CronScheduleError, InstanceTrigger, TaskHandle, TaskOptions,
-    TaskService, TaskSpec, TaskSubmitError,
+    CronHandle, CronLookupError, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
+    CronScheduleInfo, InstanceTrigger, TaskHandle, TaskOptions, TaskService, TaskSpec,
+    TaskSubmitError,
 };
 use kxed_core::AppCtx;
 use std::future::Future;
@@ -36,6 +37,27 @@ pub trait AppCtxTasks {
         schedule: CronSchedule,
         options: TaskOptions,
     ) -> impl Future<Output = Result<CronHandle<T>, CronScheduleError>> + Send;
+
+    /// 按名字对账的计划，语义见 [`TaskService::declare_cron`]。
+    fn declare_cron<T: TaskSpec>(
+        &self,
+        name: &str,
+        task: T,
+        schedule: CronSchedule,
+        options: TaskOptions,
+    ) -> impl Future<Output = Result<CronHandle<T>, CronScheduleError>> + Send;
+
+    /// 分页列出 `T` 仍会触发的计划，语义见 [`TaskService::cron_schedules`]。
+    fn cron_schedules<T: TaskSpec>(
+        &self,
+        after: Option<CronScheduleId>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<CronScheduleInfo>, CronReadError>> + Send;
+
+    fn lookup_schedule<T: TaskSpec>(
+        &self,
+        id: CronScheduleId,
+    ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send;
 
     /// 在调用方的 sea-orm 连接或事务里接纳，语义见 [`TaskService::submit_in`]。
     #[cfg(feature = "storage-sql")]
@@ -102,6 +124,44 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
         async move {
             let service = service.ok_or(CronScheduleError::Closed)?;
             service.schedule_cron(task, schedule, options).await
+        }
+    }
+
+    fn declare_cron<T: TaskSpec>(
+        &self,
+        name: &str,
+        task: T,
+        schedule: CronSchedule,
+        options: TaskOptions,
+    ) -> impl Future<Output = Result<CronHandle<T>, CronScheduleError>> + Send {
+        let service = service(self);
+        let name = name.to_owned();
+        async move {
+            let service = service.ok_or(CronScheduleError::Closed)?;
+            service.declare_cron(&name, task, schedule, options).await
+        }
+    }
+
+    fn cron_schedules<T: TaskSpec>(
+        &self,
+        after: Option<CronScheduleId>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<CronScheduleInfo>, CronReadError>> + Send {
+        let service = service(self);
+        async move {
+            let service = service.ok_or(CronReadError::Closed)?;
+            service.cron_schedules::<T>(after, limit).await
+        }
+    }
+
+    fn lookup_schedule<T: TaskSpec>(
+        &self,
+        id: CronScheduleId,
+    ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send {
+        let service = service(self);
+        async move {
+            let service = service.ok_or(CronLookupError::Closed)?;
+            service.lookup_schedule::<T>(id).await
         }
     }
 

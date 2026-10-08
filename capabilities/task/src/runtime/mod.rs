@@ -35,7 +35,7 @@ pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
     admit_occurrence, announce_new_schedule, announce_owned_templates, deliver_handoff,
     initial_occurrence, send_handoff, CronAdmissionDone, CronAdmitReply, CronAdmitRequest,
-    CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
+    CronLabel, CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use deadline::{deadline_after, run_before_deadline, RESULT_POLL_LIMIT};
 use execution::RemoteTasks;

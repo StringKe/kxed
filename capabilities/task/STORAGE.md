@@ -272,9 +272,9 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 先读记录再决定写法。读到待认领记录时以读到的 `(inc, c)` 调用 `replace_cron`；返回 `None` 时重读，重读只可能看到三种后继：旧代次被推进，按新游标再认领；并发认领方的新代次，写法相同返回该代次，不同则冲突；已取消，按重建从现在起算。由此得到两条不变量：同一 scheduled instant 在所有代次中至多推进一次，因为新代次的起点不早于旧代次最后一次提交的游标；7 field 认领在没有取消介入时保留旧游标，停机积压不丢失。
 
-`declare_cron` 的命名计划在模板尾部多存一个名字（未命名模板的字节不变），id 由声明、版本与名字派生，扫描者按模板里的名字重算 id 校验记录。它同样先读后写：模板相同返回现有代次；模板不同时以读到的 `(inc, c)` 调用 `replace_cron`，返回 `None` 时重读；记录不存在或已取消时 `register_cron`，并发注册方先写入导致 `IdempotencyConflict` 时重读后改走替换。连续 8 轮落空返回 `AdmissionTimeout`。带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
+`declare_cron` 的命名计划在模板尾部多存一个名字，`declare_app_cron`（`App::cron` 的入口）再在名字之后多存一个 App 标记；未命名模板的字节不变，解码时按缺几个尾字段补零。id 由声明、版本与名字派生，与 App 标记无关，扫描者按模板里的名字重算 id 校验记录。两份模板只差 App 标记时替换沿用读到的游标 `c`，其余替换从替换时刻之后的首个触发点起算。它同样先读后写：模板相同返回现有代次；模板不同时以读到的 `(inc, c)` 调用 `replace_cron`，返回 `None` 时重读；记录不存在或已取消时 `register_cron`，并发注册方先写入导致 `IdempotencyConflict` 时重读后改走替换。连续 8 轮落空返回 `AdmissionTimeout`。带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
 
-`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, identity, version, state = 0, id > after)` 查询；Redis/Valkey 在 Lua 里读出该声明就绪集合的全部 id 排序后取一页，代价与该声明的 Active 计划数成正比。`TaskService::cron_schedules` 用它列出计划。
+`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, identity, version, state = 0, id > after)` 查询；Redis/Valkey 在 Lua 里读出该声明就绪集合的全部 id 排序后取一页，代价与该声明的 Active 计划数成正比。`TaskService::cron_schedules` 用它列出计划；`TaskService::retire_undeclared_app_crons` 在 `App::cron` 启动对账时按每个已注册声明分页读它，对带 App 标记且这次不再声明的记录以读到的代次调用 `cancel_cron`。
 
 `CronHandle::cancel` 以句柄绑定的 incarnation 调用 `cancel_cron`。命中未取消的该代次返回 `Cancelled`。落空时，绑定待认领旧代次或命名计划的句柄重读记录：记录未取消且已是其他代次（被认领换代，或取消后以同 id 重建）返回 `Superseded`，表示计划仍在触发；其余情况返回 `AlreadyCancelled`。绑定当前格式代次的句柄落空时总是返回 `AlreadyCancelled`。
 

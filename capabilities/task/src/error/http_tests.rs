@@ -273,7 +273,11 @@ fn every_task_error_maps_by_its_call_failure_class() {
     ];
     schedule.extend(stores().into_iter().map(CronScheduleError::Storage));
     classified(schedule);
-    let mut cron_lookup = vec![CronLookupError::NotFound, CronLookupError::SchemaMismatch];
+    let mut cron_lookup = vec![
+        CronLookupError::NotFound,
+        CronLookupError::SchemaMismatch,
+        CronLookupError::Closed,
+    ];
     cron_lookup.extend(stores().into_iter().map(CronLookupError::Storage));
     classified(cron_lookup);
     let mut cron_control = vec![CronControlError::Unavailable, CronControlError::Closed];

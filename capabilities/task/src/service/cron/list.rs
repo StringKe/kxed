@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 impl TaskService {
     /// 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`after` 是上一页最后一条的 id。
-    /// 持久模式读共享存储；显式内存模式只列本进程持有的计划，没有下次触发时刻。
+    /// 持久模式读共享存储；显式内存模式列本进程持有的计划（宣告让 scheduling 成员各持一份），没有下次触发时刻。
     pub async fn cron_schedules<T: TaskSpec>(
         &self,
         after: Option<CronScheduleId>,
@@ -26,7 +26,7 @@ impl TaskService {
                 .take(limit)
                 .map(|record| CronScheduleInfo {
                     id: record.id,
-                    name: None,
+                    name: record.label.as_ref().map(|label| label.name.clone()),
                     expression: record.expression.to_string(),
                     next_due: None,
                 })

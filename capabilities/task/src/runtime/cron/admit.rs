@@ -22,6 +22,14 @@ pub(crate) struct CronTemplateSnapshot {
     pub expression: Arc<str>,
     pub payload: Bytes,
     pub options: TaskOptions,
+    pub label: Option<CronLabel>,
+}
+
+/// 显式内存模式命名计划的名字与声明时刻（Unix 毫秒）：同名计划只留 `(declared, id)` 最大的一条。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CronLabel {
+    pub name: String,
+    pub declared_unix_millis: u64,
 }
 
 impl CronRuntime {
@@ -76,6 +84,8 @@ pub(crate) struct CronAdmitRequest {
     pub incarnation: u64,
     /// 只读探针：接收侧只回报自己知道的代次，绝不落地这条 schedule。
     pub probe: bool,
+    /// 命名计划的标签参与 id 派生；不认识它的旧版本按内容派生出另一个 id，当作内容计划落地。
+    pub label: Option<CronLabel>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +119,7 @@ impl CronAdmitRequest {
             affinity: snapshot.options.affinity().cloned(),
             incarnation: snapshot.incarnation,
             probe: false,
+            label: snapshot.label.clone(),
         }
     }
 

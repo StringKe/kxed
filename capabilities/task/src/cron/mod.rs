@@ -19,9 +19,14 @@ pub use id::{
 
 pub const MAX_CRON_OCCURRENCE_PAGE: usize = 32;
 pub const MAX_CRON_SCHEDULE_PAGE: usize = 256;
-pub const MAX_CRON_NAME_BYTES: usize = 128;
+/// 与 Task identity 上限相同：`App::cron` 以 identity 为计划名，任何合法 identity 都要能直接当名字用。
+pub const MAX_CRON_NAME_BYTES: usize = 256;
 
-/// `TaskService::cron_schedules` 的一行：一条仍会触发的计划。`name` 只有 `declare_cron` 建的持久计划才有。
+pub(crate) fn name_fits(name: &str) -> bool {
+    !name.is_empty() && name.len() <= MAX_CRON_NAME_BYTES
+}
+
+/// `TaskService::cron_schedules` 的一行：一条仍会触发的计划。`name` 只有 `declare_cron` 与 `App::cron` 建的命名计划才有。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CronScheduleInfo {

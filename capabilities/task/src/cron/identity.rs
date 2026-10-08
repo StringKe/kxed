@@ -39,6 +39,18 @@ pub(crate) fn derive_named_schedule_id(identity: &str, version: u32, name: &str)
     CronScheduleId::from_bytes(bytes)
 }
 
+/// 显式内存模式的命名计划：宣告与重宣告都假定同一个 id 的内容不变，id 因此同时取内容与名字，同名不同内容由 `declared` 新者胜出。
+pub(crate) fn derive_labelled_schedule_id(content: CronScheduleId, name: &str) -> CronScheduleId {
+    let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.labelled.v1");
+    hasher.update(content.as_bytes());
+    hasher.update(&(name.len() as u64).to_be_bytes());
+    hasher.update(name.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest.as_bytes()[..16]);
+    CronScheduleId::from_bytes(bytes)
+}
+
 pub(crate) fn occurrence_task_id(id: CronOccurrenceId) -> TaskId {
     let digest = blake3::derive_key(
         "kxed.task.cron.occurrence.task-id.v1",
@@ -91,10 +103,22 @@ pub(crate) fn occurrence_key(
 
 #[cfg(test)]
 mod tests {
-    use super::{derive_named_schedule_id, derive_schedule_id_parts};
+    use super::{derive_labelled_schedule_id, derive_named_schedule_id, derive_schedule_id_parts};
     use crate::TaskOptions;
 
     const IDENTITY: &str = "test.cron-identity.probe";
+
+    #[test]
+    fn a_labelled_id_depends_on_both_content_and_name() {
+        let options = TaskOptions::default();
+        let content = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"", &options);
+        let other = derive_schedule_id_parts(IDENTITY, 1, "0 0 * * * * *", b"", &options);
+        let nightly = derive_labelled_schedule_id(content, "nightly");
+        assert_eq!(nightly, derive_labelled_schedule_id(content, "nightly"));
+        assert_ne!(nightly, derive_labelled_schedule_id(content, "hourly"));
+        assert_ne!(nightly, derive_labelled_schedule_id(other, "nightly"));
+        assert_ne!(nightly, content);
+    }
 
     #[test]
     fn a_named_id_depends_only_on_identity_version_and_name() {
