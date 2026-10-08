@@ -11,11 +11,11 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
@@ -2144,14 +2144,14 @@ let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
 
 ## cron-named
 
-引入提交：`7bda5753`（2026-10-09）
+引入提交：`7bda5753`（2026-10-09）、`ee838283`（2026-10-09）
 
 `App::cron` 现在调用 `TaskService::declare_cron(T::IDENTITY, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式、payload 和 options 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
 
 迁移分三项：
 
-1. 同一 Task 类型在一个 App 里登记多次的，改为 `App::cron_named(name, ..)`，名字 1..=128 字节，同一 Task 类型下不能重复，否则 `start` 失败。
-2. 升级前 `App::cron` 用内容 id 建的计划仍在数据库里，会与新的命名计划一起触发。全部进程升级后用一次性管理命令（`App::run_command`）清理没有名字的计划。这一步只适用于持久 Task 存储：显式内存模式的计划随进程退出消失，没有遗留记录，而且该模式下 `cron_schedules` 每行的 `name` 恒为 `None`，照下面的写法会取消 `App::cron` 刚建的计划。handler 里用 `schedule_cron` 建、仍需要的内容计划不要取消：
+1. 同一 Task 类型在一个 App 里登记多次的，改为 `App::cron_named(name, ..)`，名字 1..=256 字节（`MAX_CRON_NAME_BYTES`，与 Task identity 的上限相同，`CronScheduleError::InvalidName` 的文案随之改为 `1..=256`），同一 Task 类型下不能重复，否则 `start` 失败。
+2. 升级前 `App::cron` 用内容 id 建的计划仍在数据库里，会与新的命名计划一起触发。全部进程升级后用一次性管理命令（`App::run_command`）清理没有名字的计划。这一步只适用于持久 Task 存储：显式内存模式没有数据库记录，但 N>1 滚动升级时旧进程会把内容计划重宣告给新进程，升级完成后在全部进程停掉后再启动一次即可清除。handler 里用 `schedule_cron` 建、仍需要的内容计划不要取消：
 
    ```rust
    for schedule in tasks.cron_schedules::<Report>(None, 256).await? {
@@ -2165,8 +2165,10 @@ let retry = RetryPolicy::fixed(3, Duration::from_secs(1))
 
 自定义 `CronStore` 实现要补 `list_cron(CronList) -> Vec<StoredCronSchedule>`：按 id 升序返回该声明下 state 为 Active 的记录，从 `after` 之后开始，`limit` 取 1..=256。
 
+显式内存模式（`TaskService::new` 与独立注册的 `TaskPlugin`）的 `declare_cron` 也按名字替换，不再等同 `schedule_cron`：id 由内容与名字共同派生，名字与声明时刻随 `KIND_TASK_CRON_ADMIT` 宣告帧里 `CronAdmitRequest` 的新尾字段 `label` 发给其他 scheduling 成员；声明方发布新计划后取消同名旧计划，收到宣告的进程同名只留声明时刻最新的一条，`cron_schedules` 每行带上名字。替换前拿到的 handle 取消时返回 `AlreadyCancelled`，持久模式是 `Superseded`。旧版本节点读新帧时忽略 `label`，把它当内容计划落地，滚动发布期间同名新旧计划可能在旧节点上并存，全部进程升级后消失。
+
 ```bash
-rg -n 'impl CronStore for|\.cron\(' -g '*.rs'
+rg -n 'impl CronStore for|\.cron\(|declare_cron|MAX_CRON_NAME_BYTES' -g '*.rs'
 ```
 
 ## fly-livecell-wiring
@@ -2203,4 +2205,46 @@ App::new()
         panel.register(&runtime)?;
         Ok((sessions, auth, accounts))
     })
+```
+
+## cron-preflight
+
+引入提交：`ee838283`（2026-10-09）
+
+`App::cron` 与 `App::cron_named` 在登记时调用 `TaskService::check_cron_declaration`，判定计划名长度与 Cron 选项：options 的优先级与 Task 声明的优先级不一致、带绝对 deadline（`with_deadline`）或取消令牌（`with_cancellation`）都记为启动错误。`KXED_CONFIG_CHECK=1` 预检与 `start` 报出同一条错误，预检以 78 退出。原来这些配置预检 PASS，正式启动时在全部 plugin ready 之后回滚；现在部署前的预检就失败。运行期的 `declare_cron` 入口调用同一个判定，结论不变。
+
+迁移：按预检报出的错误修改 `App::cron` 的 options，优先级不同的计划改为提交时不带 `with_priority`，或把 Task 声明的 `priority` 改成计划要的值。
+
+```bash
+rg -n '\.cron(_named)?\(' -g '*.rs'
+```
+
+## cron-reconcile
+
+引入提交：`ee838283`（2026-10-09）
+
+`App::cron` 与 `App::cron_named` 建的计划在模板里带 App 标记。具备 scheduling 资格的持久模式进程在声明完成后调用 `TaskService::retire_undeclared_app_crons`：遍历本进程注册的每个 Task 声明，取消带 App 标记、`(identity, 名字)` 不在本次声明集合里的命名计划，并写一条 info。原来删掉一行 `App::cron` 后，它建的计划在持久存储里继续触发。
+
+- 运行期 `declare_cron` 与 `schedule_cron` 建的计划不带标记，不受影响；`App::run_command` 和关掉 `tasks.scheduling.enabled` 的进程不对账；显式内存模式不对账，N>1 时删掉的 `App::cron` 被仍在运行的进程重宣告而继续触发，要在全部进程停掉后再启动，或在服务进程内用 `cron_schedules` 列出后 `cancel`（[SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)）。
+- 对账失败（存储不可用、提交确认丢失）只写一条 warn，不回滚启动，下次启动再对账。
+- 每次启动对每个已注册的 Task 声明各调用一次 `list_cron`，没有 `App::cron` 的应用也一样。
+- 对账以本进程登记的 `App::cron` 为全集。两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，迁移前给它们配不同的 `tasks.storage.namespace`。
+- 升级后第一次启动把 [cron-named](#cron-named) 建的命名计划换成带标记的新一代，只差这个标记的模板沿用原来的游标，停机期间的积压照常补跑。
+
+迁移：确认全部共用 Task 存储的进程是同一个应用；仍要保留但已从代码删掉的计划，改在 handler 或管理命令里用 `declare_cron` 建。
+
+```bash
+rg -n '\.cron(_named)?\(|tasks\.storage\.namespace|TASKS__STORAGE__NAMESPACE' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+## config-check-identities
+
+引入提交：`ee838283`（2026-10-09）
+
+预检报告的 `identity:` 段新增两类行：`resident <namespace> v<n> explicit|derived` 列出每个 `#[resident]` 的 namespace，`message <namespace>/<消息名> v<n>` 列出它 `#[handles]` 的每个消息名。公开类型随之变化：`IdentityKind` 新增 `Resident` 与 `Message` 两个变体，`DeclaredIdentity` 新增 pub 字段 `owner: Option<&'static str>`（消息所属 Resident 的 namespace），`ConfigReport::identities` 的排序键改为 `(kind, owner, identity)`。
+
+迁移：对 `IdentityKind` 做穷尽 `match` 的代码补上两个分支；构造 `DeclaredIdentity` 字面量的代码补 `owner`。按行比对预检输出的脚本会多出 resident 与 message 行，改类型名前后对比时一并检查它们。
+
+```bash
+rg -n 'IdentityKind|DeclaredIdentity|identity: ' -g '*.rs' -g '*.sh'
 ```

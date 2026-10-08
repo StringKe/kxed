@@ -117,7 +117,7 @@ examples/                  可运行普通 backend
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
-  mailer/                  事务邮件：lettre 发回执，带死信的 Task 按 SMTP 结果分类重试
+  mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
@@ -436,7 +436,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂；
 - `fly-tenant` 证明 Fly 多租户后台的账户登录、TOTP、租户与行级授权；
-- `mailer` 用最小 SMTP 服务端证明 SMTP 的接受、临时错误与永久拒收分别落到成功、退避重试与死信；
+- `mailer` 用最小 SMTP 服务端证明 SMTP 的接受、临时错误、DATA 后断开与永久拒收分别落到成功、退避重试与死信，收件人只取自 JWT 的 `email` claim；
 - `resident-sql` 证明 Resident 状态落在 SQL 时用激活 fence 拒绝前任 owner 的迟到写入；
 - `result-dispatch` 用网关与 worker 两个真实进程证明 `#[dispatch]` 跨进程执行、业务错误原样返回与框架错误 code；
 - `search` 证明 Search 内存引擎与数据库引擎的建索引、outbox 同步、过滤查询与重启后重新导入；
@@ -496,4 +496,4 @@ crate 的 `lib.rs` 或 `main.rs` 负责公开导出或程序入口。具有子�
 
 代码、可执行配置及发布变更的验证顺序见 [贡献指南](../CONTRIBUTING.md#本地门禁)，性能与多进程验收见 [性能合同](BENCH.md)。无法执行的检查标记 `UNKNOWN`。
 
-每个公开 crate 必须具有独立 package metadata、README、docs.rs surface 和 archive consumer gate。facade consumer 与 direct package consumer 都是发布门禁，确保完整默认 assembly 与自由组合同时成立。
+每个公开 crate 必须具有独立 package metadata（`documentation` 指向仓库的 `docs/README.md`）、README、在 `RUSTDOCFLAGS=-D warnings` 下通过的 rustdoc 和 archive consumer gate，不依赖 docs.rs。facade consumer 与 direct package consumer 都是发布门禁，确保完整默认 assembly 与自由组合同时成立。

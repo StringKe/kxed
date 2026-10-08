@@ -72,6 +72,10 @@
 - Livecell 命令等页锁与执行共用一个截止时刻，单条命令的服务端总耗时以 `command_timeout` 加 100 ms 为界（原来最多约 2 × `command_timeout`），排在慢命令后面、拿到页锁时余量不到一半的命令不执行，回 Busy 且不摘除 page。见 [livecell-command-deadline](docs/UPGRADING.md#livecell-command-deadline)。
 - `RetryPolicy::fixed`、`exponential`、`with_attempt_timeout` 与 `with_retryable_failures` 直接返回 `RetryPolicy`，越界的次数、退避、单次时限与空的可重试集合改在 `TaskOptions::validate` 与提交时以 `TaskOptionsError` 报出。见 [retry-policy-builders](docs/UPGRADING.md#retry-policy-builders)。
 - `App::cron` 改为以 Task identity 为名调用 `TaskService::declare_cron`，同名计划改表达式、payload 或 options 时在同一 id 上原子替换旧计划，不再与旧计划并存；同一 Task 类型的多个计划改用 `App::cron_named`，同一 Task 类型下重名时启动失败；升级前 `App::cron` 建的内容计划不会被自动取消；`CronStore` 新增必需方法 `list_cron`。见 [cron-named](docs/UPGRADING.md#cron-named)。
+- `MAX_CRON_NAME_BYTES` 从 128 改为 256，与 Task identity 上限一致，`CronScheduleError::InvalidName` 文案改为 `1..=256`；显式内存模式的 `TaskService::declare_cron` 改为按名替换，id 由内容与名字共同派生，`cron_schedules` 返回名字，`KIND_TASK_CRON_ADMIT` 的 `CronAdmitRequest` 新增可选尾字段 `label`，旧版本节点把它当内容计划落地，滚动发布期间同名新旧计划可能并存。见 [cron-named](docs/UPGRADING.md#cron-named)。
+- `App::cron` 与 `App::cron_named` 的计划名长度与 Cron 选项错误（优先级与声明不一致、绝对 deadline、取消令牌）在登记时判定，`KXED_CONFIG_CHECK` 预检以 78 退出并与 `start` 报同一条；原来预检 PASS、启动后回滚。见 [cron-preflight](docs/UPGRADING.md#cron-preflight)。
+- `App::cron` 启动对账：`App::cron` 建的计划带 App 标记，具备 scheduling 资格的持久模式进程在声明完成后取消带标记、本次不再声明的命名计划；运行期 `declare_cron` 与 `schedule_cron` 建的计划不受影响，`run_command` 与显式内存模式不对账，对账失败只写 warn。共用一个 Task 存储的不同 binary 会互相取消对方的计划。见 [cron-reconcile](docs/UPGRADING.md#cron-reconcile)。
+- 预检报告的 `identity:` 段新增 `resident <namespace> v<n> explicit|derived` 与 `message <namespace>/<消息名> v<n>` 两类行；`IdentityKind` 新增 `Resident` 与 `Message`，`DeclaredIdentity` 新增 pub 字段 `owner`，排序键改为 `(kind, owner, identity)`。见 [config-check-identities](docs/UPGRADING.md#config-check-identities)。
 
 ### 新增
 
@@ -173,11 +177,16 @@
 - `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()`：进程内存对象存储，不读 `object_store.s3.*`，用于单进程开发与测试；它是进程内数据面，集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动，`ObjectStores::is_process_local()` 报告这一点。
 - Task：`TaskService::declare_cron` 按名字对账的 Cron 计划，`TaskService::cron_schedules` 按 id 分页列出某个 Task 声明下仍会触发的计划；新增 `CronScheduleInfo`、`MAX_CRON_SCHEDULE_PAGE`、`MAX_CRON_NAME_BYTES`、`CronScheduleError::InvalidName`、`storage::CronList` 与 `App::cron_named`，facade 另外导出 `MAX_CRON_OCCURRENCE_PAGE`。
 - Event：`AppCtxDurableEvents::emit_durable_with_key(key, event)` 与 `emit_durable_in_with_key(&txn, key, event)`，同一事件类型、同一 key、同一内容在 Task 存储保留期内重发时不再投递已接纳的订阅者，同一 key 换了内容返回 `Submit(IdempotencyConflict)`，`CommitUnknown` 与 `PartiallyAdmitted` 之后可以按此安全重发；durable 订阅者经 `ctx.durable_delivery_key()` 取得本次投递的稳定键，同一事件、同一订阅者的每次重试都相同。
-- `kxed::plugins::seaorm::migrate_serialized`、`MigrationLock` 与 `SerializedMigration`（facade feature `seaorm-migration`）：多个进程同时启动时只有一个执行业务表迁移，PostgreSQL 用事务级 advisory lock，MySQL 与 TiDB 在同一连接上 `GET_LOCK`，SQLite 用 IMMEDIATE 事务；`SerializedMigration` 让账户表等前置步骤与迁移在同一个事务里提交。fly-tenant、plugin-stack、search 与 resident-sql 示例和教程改用它。
-- `App::run_command(loader, command)` 一次性管理命令入口：在服务进程的同一份配置上关闭 Task 执行、Cron 扫描、Resident 承载、公开连接与集群，`App::cron` 不排程，命令返回后停机。
+- `kxed::plugins::seaorm::migrate_serialized`、`MigrationLock` 与 `SerializedMigration`（facade feature `seaorm-migration`）：多个进程同时启动时只有一个执行业务表迁移，PostgreSQL 用事务级 advisory lock，MySQL 与 TiDB 在同一连接上 `GET_LOCK`，SQLite 用 IMMEDIATE 事务；`SerializedMigration` 让账户表等前置步骤在同一把锁下先于迁移执行，PostgreSQL 与 SQLite 上两者在同一个事务里原子提交，MySQL 与 TiDB 的 DDL 隐式提交，只串行、不原子，迁移要写成可以重跑。fly-tenant、plugin-stack、search 与 resident-sql 示例和教程改用它。
+- `App::run_command(loader, command)` 一次性管理命令入口：在服务进程的同一份配置上关闭 Task 执行、Cron 扫描、Resident 承载、公开连接与集群，`App::cron` 不排程，命令返回后停机；`KXED_CONFIG_CHECK=1` 时只按改写后的配置打印预检报告，配置加载失败同样以 78 退出。
 - Fly：`From<AccountError> for ResourceError`（凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`）与 `From<LiveError> for ResourceError`（公开类别保留组件文案与字段，`Unavailable` 与 `Internal` 转成内置的「操作失败」），Resource service 里对 `LivecellAppCtx::require()` 与账户操作直接用 `?`。
 - examples/mailer：用 lettre 发事务邮件，带死信的 Task 按 SMTP 结果分类重试或进死信。
 - `cargo xtask docs-check` 新增三条规则：散文里反引号写的配置键必须已登记（`config_keys`）；SCALING 的进程内数据表与 `ProcessLocalSurface::name` 逐项一致（`process_local`）；文档里抄写的 task-sql、task-kv 轮次命令与 `services/commands.rs` 逐字一致（`round_commands`）。
+- Task：`AppCtxTasks` 新增 `declare_cron`、`cron_schedules` 与 `lookup_schedule`，handler 里不必先取 `TaskService`；`TaskService` 新增 `check_cron_declaration`、`declare_app_cron` 与 `retire_undeclared_app_crons`；`CronLookupError` 新增 `Closed`（code `task_closed`，`NotExecuted`）。
+- Cache：`Cache` 句柄新增 `insert_with_ttl`（逐 key 期限，替代 `cache.time_to_live`，`time_to_idle` 照常生效）、`insert_if_absent`（Redis 为 `SET NX PX`，全集群只有一个调用方写入成功）、`increment`（原子计数，期限只在创建时设一次）与 `get_or_compute`（不做单飞，并发未命中都返回先写入的值，compute 出错时不写入），另加常量 `MAX_TTL` 与 `CacheError::NotACounter`（409，code `cache_not_a_counter`）；SPEC 能力边界表新增「分布式锁与跨进程互斥」一行。
+- 示例：plugin-stack 新增 `touch-note <id>` 管理命令，演示 `App::run_command` 与 `compose()` 共用组合；task-queues 用 `App::cron_named` 为同一 Task 类型登记两份报表计划，并新增 `replay-dead-letters` 管理命令。
+- `cargo xtask docs-check` 新增规则 `fixtures`：`tests/repo/README.md` 列出的 fixture consumer 与 `tests/repo/fixtures/` 子目录双向一致；PASS 输出先打印规则数，再每条规则一行。
+- facade 的 `kxed::plugins::auth` 再导出 `install_crypto_provider`，应用自己用 `jsonwebtoken` 签发 token 前用它选定 ring。
 
 ### 变更
 
@@ -250,6 +259,10 @@
 - HTTP 在途请求体预算（`server.http.max_in_flight_body_bytes`）的计数从 Semaphore 改为原子计数，取用失败即拒绝；配置、503 与 `request_body_budget_exhausted` 合同不变。
 - `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败。
 - 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。
+- 示例 mailer：路由要求 HS256 JWT，回执只发往 token 里必填的 `email` claim，请求体不再指定收件人；幂等键改为 `receipt:<JWT subject>:<订单号>`；SMTP 连接或读写中断返回 502 `mail_interrupted`（`Indeterminate`），只有 4xx 回复返回 503；重试选入与 durable 投递相同的五类；新增 `kxed-mailer token <uid> <email>` 本机签发演示 token。GUIDE 与 SPEC 的 Normal Task 发信写法同步为五类重试。
+- 进程内 cache 后端的期限改由 Moka 逐条 `Expiry` 计算，`time_to_live` 与 `time_to_idle` 的可观测语义不变。
+- 部署：自有应用 Dockerfile 模板把构建期预检移到 `USER` 之后，以运行用户执行；`deploy/compose/validate.sh` 检查 Docker Compose 不低于 2.24.4（`!reset` 与 `!override` 的最低版本）。
+- 文档：SPEC 与 BENCH 第 2.1 节写明 `emit_durable` 按订阅者依次提交的成本模型；SCALING 跨进程结局表补 `TopicMembersError::Busy`，Cache 后端对照补 `insert_if_absent` 与 `increment` 的互斥范围；术语表失败分类合成一张表；DESIGN 的 `non_exhaustive` 豁免清单补 `CancelOutcome` 与 `CronCancelOutcome`。
 
 ### 修复
 

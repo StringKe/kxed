@@ -53,6 +53,7 @@
 | 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
 | 配置键引用 | `config_keys.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 用行内代码写的 `a.b.c`，第一段是键表里出现过的根时，必须是已登记的键：`docs/CONFIGURATION.md` 与 `crates/`、`capabilities/`、`plugins/` 下 Markdown 里表头首格含 `key` 或「键」的表格，第一列列出的键，或生产代码 `const NAMESPACE` 的取值。引用可以是已登记键的段前缀（`tasks.storage`），`<name>` 占位匹配任意一段，`*` 结尾按前缀匹配，`[..]` 下标忽略；末段是文件扩展名的不算键。与键同形的 API 名或 wire 消息名登记在该模块的 `NOT_CONFIG_KEYS` |
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
+| 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
 
 `markdown.rs`（标题、代码块、行内代码与表格的解析）与 `tracked.rs`（git 跟踪的文件集合与相对路径规范化）是各规则共用的工具，不对应单独的约定。

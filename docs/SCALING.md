@@ -52,6 +52,7 @@
 | Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
 | Task 远端执行结果未知 | 无 HTTP 映射，Task 结算为 `TaskFailure::Indeterminate`，计入 `kxed_task_attempt_total{outcome="indeterminate"}` | `Indeterminate` | Task 交给另一个进程执行后传输超时、应答解不开或接收端回 `Aborted`；持久任务被接收端停机打断（`Interrupted`）时先交还给其他进程，同一 attempt 交还 8 次仍未执行完也归入这里。N=1 本机执行时不出现 | `RetryPolicy` 默认不重试结果未知的 attempt；handler 幂等后在 `with_retryable_failures` 里选入 `RetryableFailure::Indeterminate`，见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) 的远端执行结局表 |
 | `topic_members` 的 `unreachable > 0` | 不是错误，`Ok(TopicMembers)` 的字段，`is_complete()` 为 false | 不适用 | 某个 live 进程在期限（缺省 2 秒）内没有给出有效应答，它名下的成员不在 `uids` 里；N=1 没有对端，不出现 | 按部分结果处理，不当作「成员已离开」；需要完整列表时退避后再查。成员数超过 `limit` 时的 `truncated` 与进程数无关，N=1 同样出现 |
+| `TopicMembersError::Busy` | `presence_topic_members_busy`，503 | `NotExecuted` | 查询要问对端，而本进程发往对端的成员查询 ask 名额（合计 64）剩余少于 min(对端数, 8)；查询没有发出。没有对端的单进程查询只读本机，不会出现 | 退避重查 |
 | Task `OwnerUnavailable`（显式内存模式） | `task_owner_unavailable`，503 | `NotExecuted` | 查询、读结果或取消要问的 owner 进程无法确认 | 退避重试；需要跨进程可查时换持久模式 |
 | 显式内存 Cron 的放置 `Unavailable` | 无 HTTP 映射 | 不适用 | quorum 不成立时不创建 occurrence | 放置恢复后自动继续 |
 | `CronControlError::Unavailable` | `task_owner_unavailable`，503（带 `Retry-After`） | `NotExecuted` | 取消时有成员没回话：本进程已停止触发、集群未确认 | 取消幂等，原样重试；后台每 30 秒也会重跑 |
@@ -93,9 +94,10 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | 数据可见范围 | 本进程 | 全集群 |
 | 容量上限 | `cache.max_capacity_bytes` 与 `cache.max_entries` 两维有界 | Redis 的 `maxmemory` 与淘汰策略；单值上限 `cache.redis.max_value_bytes` |
 | 过期 | `time_to_live`、`time_to_idle` 可以都不设 | 至少设一项，否则 start 失败；写入带 `PX` |
+| `insert_if_absent`、`increment` | 只在本进程内互斥与累加，每个进程各有一份占位与计数 | 全集群互斥与累加：`SET NX PX` 只让一个调用方写入成功，计数在同一个 `MULTI` 里建键并 `INCRBY` |
 | `invalidate_all` | 立即清空本进程 | 对 generation key 执行 `INCR`，其他进程最迟 `cache.redis.generation_refresh` 后生效 |
 | 读取开销 | 只增加引用计数，不复制 payload | 一次 Redis 往返，按上限截取 |
-| 错误 | `ValueTooLarge`、`KeyTooLarge` | 另有 `Unavailable`（Redis 不可达），按进程每 10 秒至多一条 warn |
+| 错误 | `ValueTooLarge`、`KeyTooLarge`、`NotACounter` | 另有 `Unavailable`（Redis 不可达），按进程每 10 秒至多一条 warn |
 | shutdown | 清空并释放内存 | 不删 Redis 数据，共享 key 属于整个集群 |
 | `CacheScope::locality()` | `ProcessLocal` | `Shared` |
 

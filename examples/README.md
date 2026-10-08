@@ -10,17 +10,17 @@
 | [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident | `cargo run --locked -p kxed-example-full-backend` |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 自定义有界 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | [plugin-lifecycle](plugin-lifecycle/README.md) | Plugin 依赖、资源、managed task 与退出 | `cargo run --locked -p kxed-example-plugin-lifecycle` |
-| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合 | `cargo run --locked -p kxed-example-plugin-stack` |
+| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`touch-note <id>` 管理命令经 `App::run_command` 提交 Task 后退出 | `cargo run --locked -p kxed-example-plugin-stack` |
 | [livecell-foundation](livecell-foundation/README.md) | 字段事件、分页、Fly CRUD 与动作、编辑器、详情和面板组件 | `cargo run --locked -p kxed-example-livecell-foundation` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | 见 README「手动运行两个进程」 |
 | [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、跨节点重挂 | 见 README「手动运行」 |
-| [mailer](mailer/README.md) | 用 lettre 发事务邮件，带死信的 Task 按 SMTP 结果分类重试 | `cargo run --locked -p kxed-example-mailer` |
+| [mailer](mailer/README.md) | 用 lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试 | `MAILER_JWT_KEY_BASE64=$(openssl rand -base64 32) cargo run --locked -p kxed-example-mailer` |
 | [resident-sql](resident-sql/README.md) | Resident 状态存在 SQL 里，用激活 fence 做条件写 | `cargo run --locked -p kxed-example-resident-sql` |
 | [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程调用、错误 code 与重发判断 | `cargo run --locked -p kxed-example-result-dispatch` |
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
 | [http-features](http-features/README.md) | SSE 推送、multipart 上传、静态文件、进程内 TLS 与 HTTP/2 | `cd examples/http-features && cargo run --locked` |
-| [task-queues](task-queues/README.md) | Task 优先级、队列隔离与死信运维路由 | `TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
+| [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、死信运维路由与 `replay-dead-letters` 管理命令 | `TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
 
 ## 数据与资源
 

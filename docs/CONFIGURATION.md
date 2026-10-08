@@ -31,9 +31,15 @@
 | `error: <message>` | 每条错误一行，有任意一行时退出 78 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
-| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]` 与 `#[event]` 声明，按 kind 与 identity 排序 |
+| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[resident]` 的 namespace 与它 `#[handles]` 的消息名，按 kind、所属 namespace 与 identity 排序 |
 
-`identity:` 行的格式为 `identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`。派生 identity 随 crate 名和类型名变化，落库的 Task 与跨进程消息按 identity 找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明。
+`identity:` 行有三种格式：
+
+- Task、dispatch、event：`identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`。
+- Resident：`identity: resident <namespace> v<version> explicit|derived`。namespace 与类型名最后一段相同时记为 `derived`。
+- 消息：`identity: message <namespace>/<消息名> v<version>`，版本取所属 Resident 的版本，不标来源。
+
+派生 identity 与缺省 namespace 随 crate 名和类型名变化，落库的 Task、Resident 状态与跨进程消息按它们找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明。
 
 ### 检查项
 
@@ -57,12 +63,14 @@
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
 - 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
+- 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，而 `FlyAccounts::new` 需要已连库的 `AccountService`，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。改账户前缀或这两个键后，在能连库的环境里正式启动一次确认。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 section 框架不校验，由读取它的 plugin 判定。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
+- `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。计划名长度、同一 Task 类型下的重名与 Cron 选项（优先级与声明不一致、绝对 deadline、取消令牌）在登记时判定，属于预检范围。
 
 ### plugin 配置错误
 
@@ -223,7 +231,7 @@ ConfigLoader::with_default
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` |
+| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，`App::run_command` 的命令进程也按 `false` 启动 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.body_limit_bytes` 同时存在时取较小值；装载 Livecell 时小于 `LivecellLimits::max_upload_bytes` 则启动失败，注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |

@@ -540,7 +540,7 @@ wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消�
 | `#[resident]` | `namespace` | 类型名 | 换 namespace 等于换一类实体，用 `namespace = "旧名"` 固定 |
 | `#[handles]` | 消息名 | 消息类型名的最后一段 | 等于换一种消息，旧 owner 按 `NotRegistered` 拒绝 |
 
-上线前用新旧两个 binary 各跑一次 `KXED_CONFIG_CHECK=1`，对比报告的 `identity:` 段；消失或改名的行就是旧持久记录会找不到 handler 的声明，用 `aliases` 接回，格式见 [配置参考](CONFIGURATION.md)。
+上线前用新旧两个 binary 各跑一次 `KXED_CONFIG_CHECK=1`，对比报告的 `identity:` 段，上表五种声明都在里面，Resident 是 `resident <namespace>` 行，消息是 `message <namespace>/<消息名>` 行。消失或改名的 Task 行是旧持久记录会找不到 handler 的声明，用 `aliases` 接回；Resident 与消息行变了就按上表最后一列处理。格式见 [配置参考](CONFIGURATION.md)。
 
 `ctx.identity()` 返回的 `Identity` 是认证身份，与这里的声明 identity 无关。
 
@@ -593,7 +593,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试，而 durable 订阅用这样的错误类型编译不过，所以 Task 要区分拒绝与瞬时故障时给错误加 `#[derive(kxed::CallFailure)]`。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
 
 ### 提交与读取结果的错误
 
@@ -716,11 +716,11 @@ mod jobs;
 
 ### 发送事务邮件
 
-框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信首选写在 `#[on(E, durable)]` 订阅里：durable 订阅本身是一条持久 Task，自带指数退避重试（10 次、起始 500ms）并选入 `Business`，失败按 `retry_class()` 分流，用尽或不可重试时进死信。SMTP 的临时错误（4xx 回复、连接中断）返回 503，按退避重试；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。可编译的完整写法在 [mailer 示例](../examples/mailer/README.md)：`src/mail.rs` 的 `send_receipt` 用 lettre 0.11 发出回执并按上面的规则把 SMTP 结果转成 `AppErr`，`src/tests.rs` 用一个最小 SMTP 服务端验证接受、永久拒收与临时错误三种结局。本教程工程不引入 lettre。
+框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信首选写在 `#[on(E, durable)]` 订阅里：durable 订阅本身是一条持久 Task，自带指数退避重试（10 次、起始 500ms）并选入 `Business`，失败按 `retry_class()` 分流，用尽或不可重试时进死信。SMTP 的 4xx 回复表示服务器没有收下，返回 503（`NotExecuted`），按退避重试；连接或读写中断时邮件可能已被收下，返回 502 `mail_interrupted`（`Indeterminate`），同样按退避重试，由固定的 `Message-ID` 让收件端识别重复；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。可编译的完整写法在 [mailer 示例](../examples/mailer/README.md)：`src/mail.rs` 的 `send_receipt` 用 lettre 0.11 发出回执并按上面的规则把 SMTP 结果转成 `AppErr`，`src/tests.rs` 用一个最小 SMTP 服务端验证接受、永久拒收、4xx 临时拒收与 DATA 之后断开四种结局。本教程工程不引入 lettre。
 
 用 durable 订阅发信时，`#[on(OrderPlaced, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPlaced`，见第 6 节的 [Event 订阅](#event-订阅)。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, OrderPlaced { .. })`，同一订单号重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。
 
-发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：`TaskOptions::default()` 的 `RetryPolicy` 只执行一次，SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，三件事都要写：声明 `#[task(dead_letter)]`；提交时给 `RetryPolicy::exponential` 并用 `with_retryable_failures` 选入 `NotExecuted`、`Business` 与 `AttemptTimeout`（传入的集合整体替换默认集合）；选入可能已运行的类别后必须带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。`run` 调用同一个 `send_receipt`，返回 503 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例用的就是这种写法：`SendReceipt` 声明 `dead_letter`，`queue_receipt` 按上面三点组装 `TaskOptions` 并以订单号作幂等键。
+发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：`TaskOptions::default()` 的 `RetryPolicy` 只执行一次，SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，三件事都要写：声明 `#[task(dead_letter)]`；提交时给 `RetryPolicy::exponential` 并用 `with_retryable_failures` 选入与 durable 投递相同的五类：`NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business` 与 `Panic`（传入的集合整体替换默认集合）；选入可能已运行的类别后必须带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。少选 `Indeterminate` 时，N>1 下交给其他进程执行、结果未知的 attempt 直接结算为 `Failed(Indeterminate)`；少选 `Panic` 时 handler panic 一次就结束，两种情况 durable 订阅都会退避重发。`run` 调用同一个 `send_receipt`，返回 503 与 502 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例用的就是这种写法：`SendReceipt` 声明 `dead_letter`，`queue_receipt` 按上面三点组装 `TaskOptions`，以 JWT subject 加订单号作幂等键；收件人取自 JWT 的 `email` claim，不来自请求体，否则任何客户端都能让服务向任意地址发信。
 
 ### 一次性管理命令
 
@@ -738,9 +738,11 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
+可编译、带测试的完整写法在 [plugin-stack 示例的管理命令](../examples/plugin-stack/README.md#管理命令)：`compose()` 给出服务进程与命令共用的路由与 plugin 组合，`touch-note <id>` 经 `run_command` 提交一次 Task 后退出；上面 `replay-dead-letters` 的命令体在 [task-queues 示例](../examples/task-queues/README.md#运行) 里，先分页列完死信再逐条 `requeue_dead`。
+
 `run_command` 在 `loader` 之上改写这些键再启动：`tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`；`fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1；Fabric 与 HTTP 绑定 `127.0.0.1:0`；不开运维端口，不写 `server.addr_file`。`App::cron` 的声明在命令进程里不排程，`App::http_bind`、`ws_bind`、`management_bind` 被忽略。`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令进程提交的 Task 与排下的 Cron 写进共享存储，由服务进程执行。
 
-`run_command` 自己加载配置，所以命令分支的 `App` 不调用 `runtime_config`。`KXED_CONFIG_CHECK=1` 时它只按改写后的配置打印预检报告并退出，不执行命令。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
+`run_command` 自己加载配置，所以命令分支的 `App` 不调用 `runtime_config`。服务进程在 main 里读过的应用 section，命令分支没有读，要用 `kxed::config_section!(AppConfig)` 登记，否则 `config.strict` 下启动报未认领的 namespace。`KXED_CONFIG_CHECK=1` 时它只按改写后的配置打印预检报告并退出，不执行命令：通过以 0 退出，配置加载失败或检查不通过以 78 退出。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
 
 ### 验证
 
@@ -762,7 +764,9 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 5 字段的星期沿用 crontab 编号：0 与 7 是周日，1 是周一，所以 `"0 9 * * 1-5"` 是工作日 UTC 9 点。按本地时间排程时在前面加时区：`"CRON_TZ=Asia/Shanghai 0 9 * * 1-5"` 是上海时间工作日 9 点，`"CRON_TZ=America/New_York 0 9 * * *"` 全年都是纽约当地 9 点，夏令时切换后不偏一小时。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只触发一次；必须每天跑的计划避开当地 01:00-03:00。日与周不能同时受限，`"0 0 1,15 * 1"` 会被拒绝，因为 crontab 对这种组合取「或」，而引擎取「且」；需要「或」时排两个计划。6 与 7 字段的星期只收 `SUN`-`SAT` 名称，例如 `"0 0 9 * * MON-FRI"`；写数字时 `parse` 返回 `TriggerError::CronSyntax`，因为同一个 `1` 在 crontab 里是周一、在 6 与 7 字段的 cron 写法里是周日，给 5 字段表达式补秒字段时不会静默换成另一天。6 与 7 字段的日与周同时受限时取「且」。`normalized()` 返回的 7 字段字符串里星期是引擎编号（1 是周日），读回时用 `CronSchedule::parse_normalized`。
 
-`App::cron(task, schedule, options)` 在组装时登记计划。它在全部 plugin ready 之后、启动完成之前调用 `TaskService::declare_cron`，以 Task 的 `identity` 为计划名，失败时启动回滚，`run()` 返回指名 Task identity 的错误。同一个 Task 类型要排多个计划时用 `App::cron_named(name, task, schedule, options)` 给每个计划起名，名字 1..=128 字节，同一个 App 里重名时启动失败。
+`App::cron(task, schedule, options)` 在组装时登记计划，以 Task 的 `identity` 为计划名。同一个 Task 类型要排多个计划时用 `App::cron_named(name, task, schedule, options)` 给每个计划起名，名字 1..=256 字节，与 identity 的上限相同，同一 Task 类型下重名时启动失败。登记时就判定名字长度与 Cron 选项：options 的优先级必须等于 Task 声明的优先级，不能带绝对 deadline 或取消令牌。这些错误由 `KXED_CONFIG_CHECK=1` 预检与 `start` 报出同一条，不必等到启动。一个 Task 类型登记两份命名计划的可运行写法见 [task-queues 示例](../examples/task-queues/README.md#声明)。
+
+计划在全部 plugin ready 之后、启动完成之前按名字声明，失败时启动回滚，`run()` 返回指名 Task identity 的错误。payload 超出上限、存储不可用这类要连上存储才知道的错误在这一步出现。
 
 两个开关决定这个进程排不排、跑不跑：
 
@@ -805,18 +809,19 @@ pub(crate) fn render_metrics() -> String {
 
 ### 更换或取消计划
 
-计划有两种 id。`App::cron` 与 `TaskService::declare_cron(name, task, schedule, options)` 建的是命名计划，id 由 Task 的 `identity`、`version` 与计划名派生，与内容无关：改了表达式、payload 或 options 后重新部署，启动时在同一个 id 上原子地把旧计划换成新计划，旧计划不再触发，也没有已取消的中间状态；内容没变时什么都不写，每次启动都声明一次是安全的。新计划从替换时刻之后的首个触发点起算，旧计划按旧表达式积压的 occurrence 不再补跑。新旧版本滚动部署期间，以最后一次启动的进程声明的内容为准。改了 `version` 是另一个计划名空间：旧版本的计划不再被任何进程扫描，也就不会触发。
+计划有两种 id。`App::cron` 与 `TaskService::declare_cron(name, task, schedule, options)` 建的是命名计划，id 由 Task 的 `identity`、`version` 与计划名派生，与内容无关：改了表达式、payload 或 options 后重新部署，启动时在同一个 id 上原子地把旧计划换成新计划，旧计划不再触发，也没有已取消的中间状态；内容没变时什么都不写，每次启动都声明一次是安全的。新计划从替换时刻之后的首个触发点起算，旧计划按旧表达式积压的 occurrence 不再补跑。新旧版本滚动部署期间，以最后一次启动的进程声明的内容为准。改了 `version` 是另一个计划名空间：旧版本的计划不再被任何进程扫描，也就不会触发。未安装存储的显式内存模式同样按名字替换，只是 id 由名字与内容共同派生：改了内容得到新 id，新计划发布之后同名的旧计划被取消；多进程时每个进程按声明时刻只保留同名计划里最新的一条。
 
-`ctx.schedule_cron(task, schedule, options)` 建的是内容计划，id 由 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次得到同一个计划；改了内容就是另一个计划，旧计划仍在数据库里，和新计划一起触发，要停掉旧计划就取消它。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `TaskService::lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。命名计划被替换后，替换前拿到的 handle `cancel()` 返回 `Superseded`，要取消当前计划需重新 `declare_cron` 或 `lookup_schedule`。已取消的命名计划在下次启动时由 `App::cron` 重新建立，不想再要它就删掉对应的 `App::cron`。
+删掉一行 `App::cron` 或 `App::cron_named` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。启动对账只处理 `App::cron` 建的命名计划，运行期 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不受影响；管理命令和关掉 `tasks.scheduling.enabled` 的进程不对账。对账时存储不可用只写一条 warn，不阻止启动，下次启动再对账。已取消的命名计划在下次启动时由仍然存在的 `App::cron` 重新建立。对账以本进程登记的 `App::cron` 为全集：两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。未安装存储的显式内存模式不对账：多进程滚动发布时，仍在运行的旧进程会把删掉的计划宣告给新进程，计划继续触发；删掉 `App::cron` 后要在全部进程停掉之后再启动，或在服务进程里用 `ctx.cron_schedules` 列出后经 `ctx.lookup_schedule` 逐个 `cancel`。管理命令不加入集群，看不到这些计划。
 
-`TaskService::cron_schedules::<T>(after, limit)` 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`limit` 取 1..=256，每行是 `CronScheduleInfo`：`id`、`name`（命名计划才有）、`expression` 与 `next_due`。删掉 `App::cron` 后留下的命名计划、本次升级之前 `App::cron` 建的内容计划都不会被自动取消，用它找出来再 `lookup_schedule` 加 `cancel()`。下面的例子取消 `Heartbeat` 的全部内容计划，只适用于持久 Task 存储：显式内存模式下 `declare_cron` 等同 `schedule_cron`，`name` 恒为 `None`，这段代码会把 `App::cron` 建的计划一起取消。
+`ctx.schedule_cron(task, schedule, options)` 建的是内容计划，id 由 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次得到同一个计划；改了内容就是另一个计划，旧计划仍在数据库里，和新计划一起触发，要停掉旧计划就取消它。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `ctx.lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。命名计划被替换后，替换前拿到的 handle `cancel()` 返回 `Superseded`，要取消当前计划需重新 `ctx.declare_cron` 或 `ctx.lookup_schedule`。
+
+`ctx.cron_schedules::<T>(after, limit)` 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`limit` 取 1..=256，每行是 `CronScheduleInfo`：`id`、`name`（命名计划才有）、`expression` 与 `next_due`。`App::cron` 改为命名计划之前建的内容计划不会被自动取消，用它找出来再 `lookup_schedule` 加 `cancel()`。下面的例子取消 `Heartbeat` 的全部内容计划：
 
 ```rust
 async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
-    let service = ctx.require_state::<kxed::TaskService>()?;
-    for schedule in service.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
+    for schedule in ctx.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
         if schedule.name.is_none() {
-            service.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+            ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
         }
     }
     Ok(())
@@ -1718,7 +1723,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 | 入口 | 方法 | 错误类型 |
 |---|---|---|
-| `AppCtxTasks` | `submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`；命名计划与列举经 `TaskService` 的 `declare_cron`、`cron_schedules` | `TaskSubmitError`、`CronScheduleError`、`CronReadError` |
+| `AppCtxTasks` | `submit`、`submit_at`、`submit_after`、`schedule_cron`、`declare_cron`、`cron_schedules`、`lookup_schedule`、`submit_in` | `TaskSubmitError`、`CronScheduleError`、`CronReadError`、`CronLookupError` |
 | `AppCtxEvents` | `emit(event)` | `Reject` |
 | `AppCtxDurableEvents` | `emit_durable(event).await`、`emit_durable_with_key(key, event).await`、`emit_durable_in(&txn, event).await`、`emit_durable_in_with_key(&txn, key, event).await`；durable 订阅者里 `durable_delivery_key()` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`，之后 `ResidentRef::call`、`call_until`、`notify` | `ResidentError`、`ResidentCallError<E>` |
@@ -1732,7 +1737,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
-| `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`（`broadcast` 只有 `BroadcastError::Rejected` 属于这里）；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable` |
+| `NotExecuted` | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`（`broadcast` 只有 `BroadcastError::Rejected` 属于这里）；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable`、`dispatch_no_executor` |
 | `Indeterminate` | 504、502 或 500，绝不是 503 | `commit_unknown`（504）、`task_timeout`（504）、`resident_timeout`（504）、`resident_interrupted`（502）、`resident_panic`（500）、`dispatch_timeout`（504）、`dispatch_interrupted`（502）、`push_unconfirmed`（504）、`broadcast_partially_delivered`（504） |
 | `Settled` | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict`（409）、`task_invalid_trigger`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`、`task_invalid_id`（400）、`encode`、`task_internal` 与 `task_forbidden_origin`（500） |
 

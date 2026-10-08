@@ -8,6 +8,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-09 本机 S25 对照与第 14 轮定向轮次 6366f964](2026-10-09-6366f964-round14-s25-rounds.md) | `6366f964` 加第 14 轮未提交改动 | 请求体预算改为原子计数后连续 3 次只跑 S3、S25 的 `kxed-surfaces`：S25 比值中位数 1.0372、S3 1.0373，均在上限内，3 次 `SURFACES PASS`；`services rounds` 的 seaorm（pg、mysql）、cache（redis、valkey）、task-sql（pg 323 个、mysql 317 个）全部 PASS；task-kv 与 TiDB 未运行，UNKNOWN |
 | [2026-10-09 命名 Cron、串行迁移与 cache 用例的定向轮次 83eece5a](2026-10-09-83eece5a-round13-rounds.md) | `83eece5a` 加第 13 轮未提交改动 | `cargo xtask services rounds` 的 seaorm（pg、mysql）、fly、plugin-stack、task-sql（pg）与 task-kv、cache（redis）：覆盖 `migrate_serialized` 并发迁移、`declare_cron` 与 `list_cron`，全部 PASS；TiDB seaorm、MySQL task-sql、Valkey 与 search-engines 未运行，UNKNOWN |
 | [2026-10-08 真实存储用例时序改写的定向轮次 6178835d](2026-10-08-6178835d-test-timing-rounds.md) | `6178835d` 加第 12 轮未提交改动 | `cargo xtask services rounds` 的 task-sql、auth（pg）与 cache、task-kv（redis），覆盖改为轮询存储到期的用例与 `worker_entry` 排除：PostgreSQL task-sql 319 个、auth 7 个、cache 37 个、Redis task-kv 92 个用例全部 PASS；MySQL 与 Valkey 未运行，UNKNOWN |
 | [2026-10-08 本机 83b2a9db S25 校准](2026-10-08-83b2a9db-s25-calibration.md) | `83b2a9db` 加第 11 轮未提交改动 | 连续 3 次只跑 S3、S25、S16 的 `kxed-surfaces`：S25 比值上限按中位数 1.0510 乘 1.5 定为 1.576；S16 `cpu_us_per_op` 57.50 至 57.75µs，3 次 `SURFACES PASS` |
