@@ -39,7 +39,7 @@ impl ConfigSection for SecurityConfig {
 
     fn defaults() -> Value {
         json!({
-            "body_limit_bytes": 1_048_576,
+            "body_limit_bytes": 2_097_152,
             "rate_limit": {
                 "backend": "auto",
                 "requests_per_second": 100,

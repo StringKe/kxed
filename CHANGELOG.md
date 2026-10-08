@@ -137,6 +137,8 @@
 
 ### 变更
 
+- `security.body_limit_bytes` 默认值从 1MiB 改为 2MiB，与 `server.http.max_body_bytes` 与 Livecell 默认上传上限一致，SecurityPlugin 与 LivecellPlugin 同用默认值时不再在 build 失败；参考 NGINX 配置的 `client_max_body_size` 同步为 `2m`。需要更严的上限时在 `security` 段显式写回。
+
 - `perf-smoke` 在首次失败全部来自 S16 预算或过载恢复时只复跑出问题的面一次，以复跑判定；本机共享主机上过载恢复的 1s 窗口间歇低于容量 80% 不再让整轮失败。
 - `LivecellPlugin` 对 `server.http.max_body_bytes` 与 `security.body_limit_bytes` 是否不小于 `max_upload_bytes` 的交叉校验从 start 移到 `check_config`，build 与 `KXED_CONFIG_CHECK=1` 预检共用同一判定，注册了 `LivecellPlugin` 实例时预检以 78 退出；只注册 SecurityPlugin 与 LivecellPlugin 实例、不写 `security.body_limit_bytes` 的应用原来预检 PASS 后 start 失败，现在预检直接失败。上传上限是实例的构造参数，只经 `App::declare_plugin` 声明 `LivecellPlugin` 时仍由 build 判定。
 - `kxed::testing::TestCluster::stop` 在 Linux 上读 `/proc/locks`，节点持有共享 SQLite Task 文件（含 `-wal`、`-shm`）的写锁时先放行再冻结，冻结后其余节点的 Task 写入不再挂到 `resume`；200 次冻结都持锁时返回 `TimedOut`，节点保持运行。非 Linux 系统直接冻结。

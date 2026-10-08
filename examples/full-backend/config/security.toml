@@ -1,4 +1,4 @@
-body_limit_bytes = 1048576
+body_limit_bytes = 2097152
 
 [rate_limit]
 requests_per_second = 100

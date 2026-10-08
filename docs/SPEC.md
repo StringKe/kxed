@@ -305,7 +305,7 @@ Security 的请求级合同如下，键名、默认值与 layer 顺序见 [`plug
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
-| 请求体超过 `security.body_limit_bytes`（默认 1MiB） | 413；同一上限装成 axum `DefaultBodyLimit`，`Json`、`Bytes`、`String`、`Form` extractor 跟随它 | `kxed_security_reject_total{reason="body_limit"}` |
+| 请求体超过 `security.body_limit_bytes`（默认 2MiB） | 413；同一上限装成 axum `DefaultBodyLimit`，`Json`、`Bytes`、`String`、`Form` extractor 跟随它 | `kxed_security_reject_total{reason="body_limit"}` |
 | 来源 key 超出全局速率，或命中 `security.rate_limit.routes` 中最长前缀的一档后超出该档速率 | 429，带 `Retry-After`；进程内后端两档都按进程计数，N 个副本时整个部署的上限是 N 倍，Redis 后端全部进程扣 Redis 里的同一个计数 | `{reason="rate_limit"}` |
 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout` | 503，带 `Retry-After: 1`；不放行，否则每个进程各自不受限 | `{reason="rate_backend"}` |
 | `trusted_proxy.policy = unset`（默认）或 `peer` | 来源 key 取连接对端 IP，hash 到 `rate_key_buckets` 个 bucket；host 没有注入 `ConnectInfo` 时共用一个 key。带 `X-Forwarded-For`、`X-Real-IP` 或 `Forwarded` 的请求另计一次，每进程每 60 秒至多一条 warn | `kxed_security_forwarded_header_ignored_total` |

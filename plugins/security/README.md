@@ -23,7 +23,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 | key | default | contract |
 |---|---:|---|
-| `security.body_limit_bytes` | `1048576` | `1..=1073741824`；同时是 axum extractor 的上限 |
+| `security.body_limit_bytes` | `2097152` | `1..=1073741824`；同时是 axum extractor 的上限 |
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、空白与控制字符，不重复）、`requests_per_second` 与 `burst`（均为 `1..=1000000`） |
