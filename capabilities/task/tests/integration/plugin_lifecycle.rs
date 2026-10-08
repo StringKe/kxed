@@ -24,7 +24,7 @@ async fn plugin_exposes_local_service_and_joins_scheduler_on_shutdown() {
         .submit(
             EchoTask(vec![1]),
             InstanceTrigger::after(Duration::from_secs(30)).unwrap(),
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

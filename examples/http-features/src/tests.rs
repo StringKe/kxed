@@ -165,6 +165,60 @@ async fn json_handlers_answer_in_the_language_the_client_accepts() {
 }
 
 #[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn validation_errors_carry_rule_codes_and_messages_in_the_accepted_language() {
+    let running = start(&[]).await;
+    let url = format!("http://{}/signup", running.http_addr());
+    let submit = |accept: &str, body: Value| {
+        client()
+            .post(&url)
+            .header("accept-language", accept)
+            .json(&body)
+            .send()
+    };
+    let valid = json!({ "username": "alice", "age": 30 });
+    let accepted = submit("en", valid).await.expect("signup");
+    let accepted = (accepted.status(), accepted.text().await.expect("body"));
+    let invalid = json!({ "username": "al", "age": 9 });
+    let chinese = submit("zh-CN", invalid.clone())
+        .await
+        .expect("zh-CN signup");
+    let chinese_status = chinese.status();
+    let chinese: Value = chinese.json().await.expect("JSON body");
+    let english = submit("fr-FR", invalid).await.expect("fr-FR signup");
+    let english: Value = english.json().await.expect("JSON body");
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(accepted, (reqwest::StatusCode::OK, "alice (30)".to_owned()));
+    assert_eq!(chinese_status, 422);
+    assert_eq!(chinese["error"], "validation_failed");
+    assert_eq!(
+        chinese["fields"],
+        json!({ "username": ["至少 3 个字符"], "age": ["不能小于 13"] })
+    );
+    let violations = chinese["violations"].as_array().expect("violations array");
+    let of = |field: &str| {
+        violations
+            .iter()
+            .find(|violation| violation["field"] == field)
+            .unwrap_or_else(|| panic!("no violation for {field}: {violations:?}"))
+    };
+    assert_eq!(violations.len(), 2);
+    assert_eq!(
+        of("username"),
+        &json!({
+            "field": "username",
+            "rule": "length_min",
+            "params": { "min": "3" },
+            "message": "至少 3 个字符"
+        })
+    );
+    assert_eq!(of("age")["rule"], "range_min");
+    assert_eq!(
+        english["fields"]["username"],
+        json!(["must be at least 3 characters"])
+    );
+}
+
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn uploads_report_each_field_and_reject_an_oversized_one() {
     let running = start(&[]).await;
     let url = format!("http://{}/uploads", running.http_addr());

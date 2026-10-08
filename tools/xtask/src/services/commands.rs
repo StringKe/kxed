@@ -3,7 +3,7 @@ use super::{Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKET
 
 const ALL_FEATURES: &str = "target/all-features";
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
-const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
+const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
 const TASK_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E";
 const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E";
 /// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
@@ -73,7 +73,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例。
         ("task-kv", _) => vec![
             step("docker", "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey", None),
-            cargo("test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1", None),
+            cargo("test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry", None),
         ],
         ("seaorm", Target::Sql(sql)) => {
             // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。

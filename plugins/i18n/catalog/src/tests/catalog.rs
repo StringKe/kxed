@@ -102,3 +102,55 @@ fn several_sources_for_one_locale_merge_and_number_arguments_select_plurals() {
         "many items"
     );
 }
+
+/// 可选 key 查不到时交回调用方自己的文案，不能算进缺 key 指标。
+#[test]
+fn lookup_follows_the_fallback_chain_without_counting_missing_keys() {
+    let i18n = sample();
+    let zh = locale("zh-CN");
+    assert_eq!(i18n.lookup(&zh, "hello", &[]).as_deref(), Some("你好"));
+    let count = [("count", MessageArg::from(2_i64))];
+    assert_eq!(
+        i18n.lookup(&zh, "items", &count).as_deref(),
+        Some("2 items")
+    );
+    assert_eq!(i18n.lookup(&zh, "absent", &[]), None);
+    assert_eq!(i18n.catalog().lookup(&Locale::en(), "absent", &[]), None);
+    assert!(i18n.catalog().missing_total().is_empty());
+}
+
+/// 少传的参数渲染成 Fluent 占位符，而不是空串或 panic，漏传在页面上一眼可见。
+#[test]
+fn a_missing_argument_renders_its_placeholder() {
+    let catalog = Catalog::builder()
+        .add_ftl("en", "welcome = Welcome to { $room }, { $name }")
+        .expect("catalog")
+        .build();
+    let partial = [("room", MessageArg::from("lobby"))];
+    assert_eq!(
+        catalog.message_with(&Locale::en(), "welcome", &partial),
+        "Welcome to lobby, {$name}"
+    );
+    assert!(catalog.missing_total().is_empty());
+}
+
+/// 同一 key 在一个 locale 的两份文件里各定义一次也是重复，构建失败；不同 locale 各有一份不冲突。
+#[test]
+fn a_key_defined_in_two_files_of_one_locale_fails_but_two_locales_do_not_conflict() {
+    let across_files = Catalog::builder()
+        .add_ftl("zh-CN", "hello = 你好")
+        .and_then(|builder| builder.add_ftl("zh-CN", "farewell = 再见\nhello = 您好"));
+    match across_files {
+        Err(I18nError::Duplicate { locale, errors }) => {
+            assert_eq!(locale, "zh-CN");
+            assert!(errors.contains("hello"), "{errors}");
+        }
+        other => panic!("expected a duplicate error, got {:?}", other.err()),
+    }
+    let per_locale = Catalog::builder()
+        .add_ftl("en", "hello = Hello")
+        .and_then(|builder| builder.add_ftl("zh-CN", "hello = 你好"))
+        .expect("one definition per locale")
+        .build();
+    assert_eq!(per_locale.message(&locale("zh-CN"), "hello"), "你好");
+}

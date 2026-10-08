@@ -126,4 +126,14 @@ impl I18n {
     pub fn t_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
         self.catalog.message_with(locale, key, args)
     }
+
+    /// 可选 key：查不到返回 `None`，不计入缺 key。
+    pub fn lookup(
+        &self,
+        locale: &Locale,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> Option<String> {
+        self.catalog.lookup(locale, key, args)
+    }
 }

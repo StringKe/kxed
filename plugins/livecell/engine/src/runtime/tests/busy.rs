@@ -211,6 +211,51 @@ async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apa
     drop(held);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_command_queued_behind_a_slow_one_is_busy_without_running_and_keeps_the_page() {
+    let limit = Duration::from_secs(1);
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        command_timeout: limit,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    let slow = Slow {
+        entered: Arc::new(Notify::new()),
+        release: Arc::new(Semaphore::new(0)),
+    };
+    let factory = slow.clone();
+    runtime.page("/slow", move || factory.clone()).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
+
+    let running = spawn_handle(&runtime, event(&mounted, "running"), &viewer);
+    slow.entered.notified().await;
+    let mut queued = event(&mounted, "queued");
+    queued.revision = mounted.revision + 1;
+    let waiting = spawn_handle(&runtime, queued.clone(), &viewer);
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::sleep(limit * 3 / 5).await;
+    slow.release.add_permits(2);
+    assert!(running.await.unwrap().is_ok());
+    assert_eq!(
+        waiting.await.unwrap(),
+        Err(RuntimeError::Busy {
+            resource: "page command deadline"
+        })
+    );
+    let stats = runtime.stats();
+    assert_eq!(
+        (stats.command_lock_timeouts, stats.command_timeouts),
+        (1, 0)
+    );
+    assert_eq!(stats.pages, 1, "queueing alone does not retire the page");
+
+    let retried = runtime.handle(queued, &viewer).await;
+    assert!(retried.is_ok(), "{retried:?}");
+}
+
 #[tokio::test]
 async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the_page_lock_wait() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {

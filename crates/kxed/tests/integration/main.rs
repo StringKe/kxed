@@ -20,6 +20,7 @@ mod dispatch_instrument;
 mod dispatch_local;
 mod dispatch_reroute;
 mod dispatch_wire;
+mod dispatch_wire_golden;
 mod drain_semantics;
 mod durable_event;
 mod event_identity;

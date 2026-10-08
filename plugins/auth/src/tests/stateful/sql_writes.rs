@@ -1,4 +1,5 @@
 use crate::{AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig};
+use kxed_core::testing::STORAGE_SETTLE;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, Statement};
 use std::{sync::Arc, time::Duration};
 
@@ -17,7 +18,25 @@ pub(super) async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthS
                 .unwrap();
         }
     }
-    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    let settled = tokio::time::Instant::now() + STORAGE_SETTLE;
+    loop {
+        let mut live = 0;
+        for index in 0..8 {
+            live += first
+                .sessions(&format!("pruned-{index}"))
+                .await
+                .unwrap()
+                .len();
+        }
+        if live == 0 {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < settled,
+            "short sessions did not expire"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     // 新账户登录、替换过期记录的登录与后台清理同时写同一张表，任何一方都不能因锁冲突失败。
     let mut tasks = tokio::task::JoinSet::new();
     for index in 0..32 {

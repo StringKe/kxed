@@ -183,13 +183,14 @@ async fn a_round_shares_one_deadline_across_fanout_waves() {
     );
 }
 
-/// 已建 session 却从不应答的成员（SIGSTOP 未判死）：ask 只能等满 deadline。
-struct Stalled;
+/// 已建 session 却从不应答的成员（SIGSTOP 未判死）：ask 只能等满 deadline。记下每次 ask 到达的时刻。
+struct Stalled(Arc<std::sync::Mutex<Vec<std::time::Instant>>>);
 
 impl kxed_fabric::MailboxHandler for Stalled {
     fn on_tell(&self, _envelope: kxed_fabric::Envelope) {}
 
     fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::__private::DispatchFut {
+        self.0.lock().unwrap().push(std::time::Instant::now());
         Box::pin(std::future::pending())
     }
 }
@@ -202,10 +203,11 @@ async fn announce_overlaps_stalled_members_and_still_collects_live_replies() {
         .await
         .expect("boot first");
     let seeds = vec![first.gossip_advertise().unwrap().to_string()];
+    let arrivals = Arc::new(std::sync::Mutex::new(Vec::new()));
     let mut peers = Vec::new();
     for handler in [
-        Arc::new(Stalled) as Arc<dyn kxed_fabric::MailboxHandler>,
-        Arc::new(Stalled),
+        Arc::new(Stalled(arrivals.clone())) as Arc<dyn kxed_fabric::MailboxHandler>,
+        Arc::new(Stalled(arrivals.clone())),
         Arc::new(EchoHandler),
     ] {
         peers.push(
@@ -238,19 +240,27 @@ async fn announce_overlaps_stalled_members_and_still_collects_live_replies() {
     }
 
     let deadline = Duration::from_secs(1);
-    let started = tokio::time::Instant::now();
+    arrivals.lock().unwrap().clear();
     let replies = placement
         .announce_schedule(Bytes::from_static(b"announce"), deadline)
         .await;
-    let elapsed = started.elapsed();
+    let arrivals = std::mem::take(&mut *arrivals.lock().unwrap());
     for peer in peers {
         peer.shutdown().await;
     }
     first.shutdown().await;
 
     assert_eq!(replies, vec![Bytes::from_static(b"announce")]);
+    // 串行宣告要等前一个停摆成员的 deadline 到期才发下一个 ask；两个 ask 都在一个 deadline 内到达才说明等待互相重叠。
+    // warm 轮的 ask 可能在清空之后才到，取最后两次到达，它们属于这一轮宣告。
     assert!(
-        elapsed < deadline * 2,
-        "two stalled members were waited on one after another: {elapsed:?}"
+        arrivals.len() >= 2,
+        "both stalled members receive the announce"
+    );
+    let last = &arrivals[arrivals.len() - 2..];
+    let spread = last[1].saturating_duration_since(last[0]);
+    assert!(
+        spread < deadline,
+        "the second stalled member was asked only after the first one's deadline: {spread:?}"
     );
 }

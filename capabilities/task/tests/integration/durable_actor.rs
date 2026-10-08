@@ -44,7 +44,7 @@ async fn a_claimed_task_and_its_stored_graph_run_as_the_submitter() {
         service.submit(
             WhoRuns,
             InstanceTrigger::Now,
-            TaskOptions::new(1_024).unwrap(),
+            TaskOptions::default().with_max_result(1_024),
         ),
     )
     .await
@@ -54,7 +54,7 @@ async fn a_claimed_task_and_its_stored_graph_run_as_the_submitter() {
         service.submit(
             ActorTree::default(),
             InstanceTrigger::Now,
-            TaskOptions::new(4_096).unwrap(),
+            TaskOptions::default().with_max_result(4_096),
         ),
     )
     .await
@@ -79,7 +79,7 @@ async fn a_claimed_map_mapper_runs_as_the_submitter() {
         service.submit(
             MapScope,
             InstanceTrigger::Now,
-            TaskOptions::new(1_024).unwrap(),
+            TaskOptions::default().with_max_result(1_024),
         ),
     )
     .await
@@ -101,7 +101,7 @@ async fn a_stored_cron_occurrence_runs_as_cron_rather_than_its_registrant() {
         service.schedule_cron(
             WhoRuns,
             CronSchedule::parse("* * * * * *").unwrap(),
-            TaskOptions::new(1_024).unwrap(),
+            TaskOptions::default().with_max_result(1_024),
         ),
     )
     .await
@@ -129,7 +129,7 @@ async fn a_submitter_that_does_not_fit_the_actor_id_column_is_rejected() {
         service.submit(
             WhoRuns,
             InstanceTrigger::Now,
-            TaskOptions::new(1_024).unwrap(),
+            TaskOptions::default().with_max_result(1_024),
         ),
     )
     .await;

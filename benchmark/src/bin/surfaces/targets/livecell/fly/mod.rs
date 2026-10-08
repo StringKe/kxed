@@ -209,11 +209,11 @@ impl ListClient {
         let started = Instant::now();
         let decoded = self
             .runtime
-            .decode_message(body.as_bytes())
+            .decode_command(body.as_bytes())
             .map_err(|error| format!("decode {}: {error:?}", kind.name()))?;
         let handled = self
             .runtime
-            .handle_encoded(decoded, &self.viewer)
+            .handle_decoded(decoded, &self.viewer)
             .await
             .map_err(|error| format!("{} event: {error:?}", kind.name()))?;
         let elapsed = started.elapsed();

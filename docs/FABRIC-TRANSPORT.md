@@ -126,7 +126,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 10 的指纹是 `aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2`，gossip header 的版本字节同步为 `0x0a`。Fabric 帧携带的框架内部 serde 类型不进 wire 形状表，下表四处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 10 的指纹是 `aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2`，gossip header 的版本字节同步为 `0x0a`。Fabric 帧携带的框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|
@@ -134,8 +134,17 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 | `capabilities/event/src/wire.rs` 的 `tests` | Event 跨进程信封（magic、identity、version 与尾随 payload），并验证固定字节能解回原值 |
 | `capabilities/presence/src/tests/wire_golden.rs` | Presence 的 Put、Evict 与 SyncFrame 的四个变体，topic 成员查询与应答，以及跨进程推送的 `ClientFrame` |
 | `crates/kxed/tests/integration/task_wire_golden.rs` | Task 远端执行请求（全字段与最小两种）、`TaskOrigin` 四种来源与 `RemoteExecuteReply` 全部变体 |
+| `crates/kxed/tests/integration/dispatch_wire_golden.rs` | `#[dispatch]` 请求帧（8 字节小端键、identity、version、参数与操作者）与 `DispatchReply` 的 `Ok`、`BusinessErr` |
 
-`kxed-task` 不依赖 `kxed-fabric`，所以 Task 的版本绑定放在 facade；带租约 fenced 帧的前缀与租约布局由 `capabilities/task/src/durable/remote/golden.rs` 钉住。没有 golden、也没有与 `HELLO_VERSION` 绑定的跨进程帧有三组：dispatch 应答；`capabilities/task/src/service/control/wire.rs` 的 Task 控制帧（`TaskControlRequest` 与状态、结果、取消应答，显式内存模式下的 owner 查询、读结果与取消）；`capabilities/task/src/cron/protocol.rs` 的 Cron 取消帧（`CronCancelRequest` 与 `CronCancelReply`）。它们的布局变化在混合版本节点间是否被拦为 `UNKNOWN`，部署按整批替换处理。
+`kxed-task` 不依赖 `kxed-fabric`，crate 内部的帧类型又是 `pub(crate)`，下表三处 golden 在 crate 内钉字节，不读 `HELLO_VERSION`；字节变化同样必须抬升 `HELLO_VERSION`，测试失败信息写明这一步：
+
+| golden | 覆盖 |
+|---|---|
+| `capabilities/task/src/durable/remote/golden.rs` | 带租约 fenced 帧的 kind 0 与帧版本前缀、请求本体与租约布局 |
+| `capabilities/task/src/service/control/golden.rs` | Task 控制帧：`TaskControlRequest`，状态、结果、取消三种应答的全部变体，`TaskStatus` 全部取值 |
+| `capabilities/task/src/cron/golden.rs` | Cron 准入（`CronAdmitRequest` 与 `CronAdmitReply`）、取消（`CronCancelRequest` 与 `CronCancelReply`）与 seen window 交接（`SeenHandoffRequest` 与 `SeenHandoffReply`） |
+
+每处 golden 都把固定字节经生产解码路径解回原值。`KIND_TASK_SETTLE` 的结算唤醒帧（`capabilities/task/src/durable/signals/mod.rs` 的 `Notification`）只有缺尾字段的兼容用例，没有字节 golden，登记在 [KNOWN-ISSUES](KNOWN-ISSUES.md#缺少验证证据)；它只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。
 
 ### trace context
 

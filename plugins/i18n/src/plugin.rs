@@ -1,3 +1,4 @@
+use crate::validation::validation_messages;
 use crate::I18nConfig;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -9,7 +10,8 @@ pub struct I18nCapability;
 
 impl PluginCapability for I18nCapability {}
 
-/// 从 `i18n.dir` 加载 Fluent 目录，start 时提供 [`I18n`]；目录缺失或为空、FTL 有错、可协商语言或默认语言缺目录都让启动失败。
+/// 从 `i18n.dir` 加载 Fluent 目录，start 时提供 [`I18n`] 与改写 `Valid<..>` 字段文案的 `ValidationMessages`；
+/// 目录缺失或为空、FTL 有错、可协商语言或默认语言缺目录都让启动失败。
 #[derive(Default)]
 pub struct I18nPlugin;
 
@@ -31,8 +33,8 @@ impl Plugin for I18nPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<I18nConfig>()?;
-        let i18n = load(&config)?;
-        ctx.provide(i18n)?;
+        let i18n = ctx.provide(load(&config)?)?;
+        ctx.provide(validation_messages(i18n))?;
         Ok(())
     }
 }

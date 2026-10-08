@@ -7,6 +7,8 @@ __pycache__/
 .vscode
 *.swp
 kxed-tasks.sqlite*
+resident-sql.sqlite*
+search.sqlite*
 
 # stdagent 本地运行态，不进版本库；生成的 target 配置随仓库提交
 .stdai/backups/

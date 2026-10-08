@@ -331,8 +331,9 @@ AWS `cb9cede9` 的 S16 N=1 低于下限，当时怀疑的是 `18f73438`（WS 命
 | --- | --- | --- | --- |
 | task group 每事件两次加锁、HashMap 插入删除与并发下的锁让出 | `crates/core/src/plugin/task_group/` | 本机约 5% 的活跃样本在锁让出上；AWS 1 vCPU 上约 1.3% | 功能补齐（`df44e3bc`）：写命令登记进 task group，drain 才能等到调用方中途离开后转交的命令跑完，不截断已写 store 的副作用。两次加锁分别是准入加登记与摘除，准入必须与登记在同一把锁内，否则 `request_stop` 之后仍可能插入晚到的 task；去掉其中一次要换掉 task group 的在途集合，保留 |
 | 读泵的每帧 mpsc 往返 | `crates/core/src/transport/ws/pump.rs` | 本机约 +19k 条每操作；AWS 约 0.6% | 功能补齐（`359ec3ea`）：tungstenite 只在读 socket 时写出 pong 与 close 回复，读泵由连接 owner 驱动，只推送不读取的 handler 也能应答 ping 与 close；mpsc 是读泵与 handler 之间唯一的交接，容量 1 同时承担背压，保留 |
-| 两个命令期限的 timeout 包装与 `LivecellRuntime::handle` 内部的 future 拷贝 | `plugins/livecell/engine/src/runtime/dispatch/` | 本机约 +6k 条每操作，engine 内 memmove 仍占约 3% | 功能补齐（`ef1a5ed0`）：页锁等待与命令执行各自有界，慢 handler 不能无限占住 page；两层期限合并成一个 deadline 是可做的优化，未做 |
-| `remember_processed` 的两次计长、`finalize_command_response` 成功路径的整份校验、去重环保存的整条响应克隆 | `plugins/livecell/engine/src/runtime/dispatch/mod.rs`、`plugins/livecell/engine/src/runtime/budget.rs` | AWS 约 2.2% 与 2.6%，克隆未单列 | 已改，AWS 未复测：成功路径只调用一次 `encode_response`，去重计长用这次编码的长度，去重环与返回值共享同一个 `Arc<ServerMessage>`；`LivecellRuntime::handle_encoded` 把这份字节交给宿主发送。`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都改用 `handle_encoded`，每事件只编码一次、不克隆整条响应 |
+| 两个命令期限的 timeout 包装与 `LivecellRuntime::handle` 内部的 future 拷贝 | `plugins/livecell/engine/src/runtime/dispatch/` | 本机约 +6k 条每操作，engine 内 memmove 仍占约 3% | 功能补齐（`ef1a5ed0`），期限已合并：页锁等待与命令执行共用一个截止时刻，命令总耗时以 `command_timeout` 加 100ms 裁决宽限为界，等锁不再另取时钟与另起一段期限。等锁与执行仍各有一层 timeout：等锁超时只拒绝等锁者，执行超时要摘除 page，两者结局不同。本机 S16 `cpu_us_per_op` 各跑一次对照（与下表请求侧单次解码同一批改动）：`6178835d` 58.13µs，改后 56.98µs，低 2.0%，测量时负载均值 8 至 11，单次差距在噪声内；AWS 数字 UNKNOWN |
+| 响应侧：`remember_processed` 的响应计长、`finalize_command_response` 成功路径的整份校验、去重环保存的整条响应克隆 | `plugins/livecell/engine/src/runtime/dispatch/mod.rs`、`plugins/livecell/engine/src/runtime/budget.rs` | AWS 约 2.2% 与 2.6%，克隆未单列 | 已改，AWS 未复测：成功路径只调用一次 `encode_response`，去重计长用这次编码的长度，去重环与返回值共享同一个 `Arc<ServerMessage>`；`LivecellRuntime::handle_decoded` 把这份字节交给宿主发送，每事件只编码一次、不克隆整条响应 |
+| 请求侧：解码后 `handle` 再跑一遍字段校验并对整条 `ClientMessage` 计长，`remember_processed` 再对它计长一次 | `plugins/livecell/engine/src/protocol/client.rs`、`plugins/livecell/engine/src/runtime/dispatch/mod.rs` | 未单列，两次都是只计数不分配的序列化 | 已改，AWS 未复测：`LivecellRuntime::decode_command` 校验一次并记下原始字节长度，`handle_decoded` 不再校验，去重环与退役回放的计长直接用这个长度。`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都走这条路径；宿主自建的 `ClientMessage` 经 `handle` 或 `handle_encoded` 时校验并计长一次。每连接一次的 connect 与 remount 仍在解码后由 runtime 再校验一次，不在事件路径上 |
 | 未定位的两段 | `df44e3bc..18f73438^` | 约 +25k 条每操作，UNKNOWN | UNKNOWN |
 
 每事件 ack 帧不在这张表里：S16 驱动不请求确认帧（见上），它不在 S16 的计时路径上。
@@ -348,8 +349,8 @@ perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测�
 AWS c7gd.medium 上的 profile 见 [2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md#s16)。`5ee01122` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
 
 `d12a3841` 的 AWS 3 轮中位数 20,603/s，比 21,000/s 下限低 1.9%（[BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)）。下限按第 3.9 节的规则取基线 26,908/s 的 80%，基线来自 2026-09-29 的 AWS 运行。下限暂不调整，理由如下：
-- `remember_processed` 计长与 `finalize_command_response` 校验在 AWS 上合计约 4.8%，已大于 1.9% 的差距。这两项已在 engine 里改掉（上表），AWS 上还没有复测，改后的 S16 N=1 是 UNKNOWN。
-- 两层命令期限合并仍是可优化、未做，只有本机数据，AWS 占比 UNKNOWN，不计入这 4.8%。
+- `remember_processed` 计长与 `finalize_command_response` 校验在 AWS 上合计约 4.8%，已大于 1.9% 的差距。这两项与请求侧的重复校验、重复计长都已在 engine 里改掉（上表），AWS 上还没有复测，改后的 S16 N=1 是 UNKNOWN。
+- 两层命令期限已合并为一个截止时刻，只有改前的本机数据，AWS 占比 UNKNOWN，不计入这 4.8%。
 - 还有一段约 25k 条每操作的来源是 UNKNOWN。
 
 剩余部分没有全部归到已接受的功能补齐，按「门禁 FAIL 要追」保留登记。复测流程：达到下限则删除已知问题里的 `livecell-s16-residual-cost`；仍低于下限，且剩余部分只剩上表的功能补齐与 UNKNOWN 段，就以那次实测为新基线，按第 3.9 节的 80% 规则重定下限，并写明旧下限 21,000/s 来自 2026-09-29 的基线。

@@ -100,7 +100,7 @@ async fn handle_local(
     ctx: AppCtx,
     body: Vec<u8>,
 ) -> axum::response::Response {
-    let message = match runtime.decode_message(&body) {
+    let message = match runtime.decode_command(&body) {
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
     };

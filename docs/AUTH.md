@@ -138,9 +138,9 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 | `Abilities(..)` | abilities 不含 `*` 的 token | `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），不含任何角色 | 只有被 abilities 覆盖的 permission allow 生效，identity 与 role 的 allow 不生效，deny 照常；abilities 为空的 token 只能访问 public path |
 | `Revoked` | 认证记录不存在，或与身份的 guard、subject、tenant 不符 | 空 grants | 拒绝 |
 
-读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，供其他 plugin 在预检里使用，不必等 `AuthPlugin` 启动。
+读取认证记录失败时返回 503，不按 `Account` 放行。上限只收窄、不放宽，abilities 不能替代业务行级、租户和操作权限。`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与精确路径以及 `auth.default_policy` 判定一个原始路径是否要求身份，不经过 HTTP router 的入口（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，`registered` 是 `AnonymousRule::Prefix` 与 `AnonymousRule::Exact` 组成的切片，供其他 plugin 在预检里使用，不必等 `AuthPlugin` 启动。
 
-`AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)`，前缀要符合路径规则写法。`AuthPlugin::start` 把登记的前缀与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀与 `auth.required_paths` 同名时启动失败，合计仍受 64 条上限约束。
+`AnonymousPaths` 是 `AuthPlugin` 在 build 期放进 `AppState` 的登记表：依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里登记，路径要符合路径规则写法。`register(prefix)` 登记前缀，覆盖自身与段边界下的子路径，与 `auth.anonymous_paths` 同权，只用于整棵子树都公开的挂载点；`register_exact(path)` 只覆盖这一个路径，不含子路径与尾斜杠形式，挂在它之下的应用路由仍按路径规则与 `auth.default_policy` 判定。精确路径是它能有的最长命中，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，之后再登记返回错误；登记的前缀或精确路径与 `auth.required_paths` 的某一条同名时启动失败，合计仍受 64 条上限约束。`FlyAccountPlugin` 用 `register_exact` 登记它的九个账户路由。
 
 | 登录策略 | 同一 subject 下的行为 |
 | --- | --- |
@@ -180,7 +180,7 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 ## 存储与生命周期
 
-`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。N>1 下进程内记录让别的进程认不出本进程签发的 token，撤销也只在本进程生效：`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 在启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群的进程只写 warn。自定义 `AuthStore` 通过 `is_process_local()` 声明作用域，默认 `false` 不把关。判定规则见 [SCALING](SCALING.md#进程内数据的判定)。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（含 TiDB Cloud），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
+`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。N>1 下进程内记录让别的进程认不出本进程签发的 token，撤销也只在本进程生效：`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 在启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群的进程只写 warn。自定义 `AuthStore` 通过 `is_process_local()` 声明作用域，默认 `false` 不把关。判定规则见 [SCALING](SCALING.md#进程内数据的判定)。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
 
 数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::sql(SqlSessionStore::new(..))` 把 session 存进同一个共享数据库（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），见 [Session README](../plugins/session/README.md)。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
@@ -294,7 +294,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 | 默认 | 理由 |
 | --- | --- |
-| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀，`FlyAccountPlugin` 据此逐条登记它挂载的账户路由，账户前缀下应用自己的路由仍要求身份；`authorization.public_paths` 仍要手写，并覆盖全部账户路由 |
+| `auth.default_policy = "required"` | 新增路由默认要求身份，忘记声明的路由不会公开；登录、健康页等公开入口写进 `auth.anonymous_paths`。`/healthz`、`/readyz`、`/metrics` 不经过认证层，不需要列出。同时装了 `AuthorizationPlugin` 时，公开路径还要写进 `authorization.public_paths`，两份列表互不推导。plugin 可以在自己的 build 里经 `AnonymousPaths` 登记必须匿名可达的前缀或精确路径，`FlyAccountPlugin` 据此按精确路径逐条登记它挂载的账户路由，账户前缀下与账户路由之下应用自己的路由仍要求身份；`authorization.public_paths` 仍要手写，它是前缀规则，覆盖全部账户路由时也覆盖它们的子路径 |
 | token 有效期 7 天（`token_lifetime`） | token 是可撤销的服务端记录，每次认证都经 validator 复查账户；7 天限制泄露 token 的可用时长，需要更长有效期的 CI 或集成 token 显式调大该值。签发时可用 `LoginOptions::lifetime_seconds` 缩短 |
 | HMAC JWT key 在配置加载时解码 | HS256、HS384、HS512 的 decoded key 分别至少 32、48、64 bytes（RFC 7518 第 3.2 节），不足时拒绝启动，错误只写算法与下限 |
 | `with_store` 必须同时给出 `AuthSessionValidator` | 没有 validator 时停用或删除账户不会让已签发的 token 与 session 失效；放到参数里，遗漏在编译期暴露，而不是上线后靠日志发现 |

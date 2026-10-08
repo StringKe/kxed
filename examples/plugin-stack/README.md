@@ -78,7 +78,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同：`notes::migrate` 在一个事务里执行迁移，SQLite 用 `IMMEDIATE` 事务排队写锁，PostgreSQL 先在事务内取 `pg_advisory_xact_lock`，多副本同时首次启动时只有一个会话真正建表，其余会话看到迁移已记录。handler 用 `.map_err(DbError::from)?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同：`notes::migrate` 在一个事务里执行迁移，SQLite 用 `IMMEDIATE` 事务排队写锁，PostgreSQL 先在事务内取 `pg_advisory_xact_lock`，多副本同时首次启动时只有一个会话真正建表，其余会话看到迁移已记录。handler 用 `DbResultExt` 的 `.db()?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
 
 | 路由 | 行为 |
 |---|---|

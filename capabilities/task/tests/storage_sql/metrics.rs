@@ -1,4 +1,4 @@
-use super::service_support::{options, settled, until, Host, Probe};
+use super::service_support::{options, settled, until, until_async, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
     CancelOutcome, InstanceTrigger, ResultReadError, TaskLookupError, TaskOutcome, TaskService,
@@ -102,9 +102,12 @@ async fn a_stored_result_past_its_retention_reads_as_expired() {
         settled(&task).await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
     ));
-    tokio::time::sleep(Duration::from_millis(2_300)).await;
-    let lookup = host.service.lookup::<Probe>(task.id()).await;
-    assert_eq!(lookup.err(), Some(TaskLookupError::Expired));
+    // 到期按存储时钟判断，轮询 lookup 观察；lookup 不计入结果读取指标。
+    until_async(async || {
+        let lookup = host.service.lookup::<Probe>(task.id()).await;
+        lookup.err() == Some(TaskLookupError::Expired)
+    })
+    .await;
     assert_eq!(task.status().await, Err(TaskStatusError::Expired));
     assert_eq!(
         task.result().await.err(),

@@ -4,6 +4,9 @@ mod config_check;
 #[cfg(test)]
 mod config_check_tests;
 mod config_report;
+mod deferred;
+#[cfg(test)]
+mod graph_check_tests;
 mod listeners;
 mod log_setup;
 #[cfg(test)]
@@ -24,6 +27,7 @@ pub use builder::App;
 pub use config_check::{
     config_check_requested, ConfigReport, DeclaredIdentity, IdentityKind, CONFIG_CHECK_VARIABLE,
 };
+pub use deferred::PluginSet;
 pub(crate) use listeners::Listeners;
 pub use running::Running;
 pub use supervised::Supervised;

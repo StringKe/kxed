@@ -37,7 +37,7 @@ fn settings() -> TaskSettings {
 }
 
 fn options() -> TaskOptions {
-    TaskOptions::new(512).unwrap()
+    TaskOptions::default().with_max_result(512)
 }
 
 fn map(children: Vec<(&str, ChildBehavior)>) -> MapPlan {

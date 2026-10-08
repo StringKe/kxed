@@ -12,8 +12,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn options() -> TaskOptions {
-    TaskOptions::new(128)
-        .unwrap()
+    TaskOptions::default()
+        .with_max_result(128)
         .with_timeout(Duration::from_secs(1))
 }
 

@@ -9,8 +9,8 @@ use support::graph::{
 };
 
 fn options(key: &str, limit: usize) -> TaskOptions {
-    TaskOptions::new(limit)
-        .unwrap()
+    TaskOptions::default()
+        .with_max_result(limit)
         .with_idempotency_key(IdempotencyKey::new(key).unwrap())
 }
 

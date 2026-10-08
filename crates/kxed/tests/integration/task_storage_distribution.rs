@@ -189,7 +189,7 @@ async fn submit_and_expect_success(service: &TaskService, value: u32) {
         .submit(
             RemoteRouteTask(value),
             InstanceTrigger::Now,
-            TaskOptions::new(64).unwrap(),
+            TaskOptions::default().with_max_result(64),
         )
         .await
         .expect("submit accepted");
@@ -274,7 +274,7 @@ async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
         .submit(
             SchedulingOnlyTask(7),
             InstanceTrigger::Now,
-            TaskOptions::new(64).unwrap(),
+            TaskOptions::default().with_max_result(64),
         )
         .await
         .expect("submit accepted");

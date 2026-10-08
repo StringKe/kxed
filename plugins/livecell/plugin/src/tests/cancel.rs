@@ -115,7 +115,9 @@ async fn a_caller_dropped_mid_event_does_not_make_the_replay_run_the_handler_aga
     let (mut running, commands) = managed().await;
     let (runtime, gate, mounted) = gate_page().await;
     let viewer = Viewer::anonymous();
-    let message = command(&mounted, ClientKind::Event, "once");
+    let message = runtime
+        .check_command(command(&mounted, ClientKind::Event, "once"))
+        .unwrap();
 
     let first = handle_detached(&runtime, &commands, message.clone(), &viewer);
     tokio::select! {
@@ -142,7 +144,9 @@ async fn a_dropped_query_is_cancelled_with_its_caller_and_frees_the_page_lock() 
     let (mut running, commands) = managed().await;
     let (runtime, gate, mounted) = gate_page().await;
     let viewer = Viewer::anonymous();
-    let query = command(&mounted, ClientKind::Query, "read");
+    let query = runtime
+        .check_command(command(&mounted, ClientKind::Query, "read"))
+        .unwrap();
 
     let pending = handle_detached(&runtime, &commands, query, &viewer);
     tokio::select! {
@@ -152,7 +156,9 @@ async fn a_dropped_query_is_cancelled_with_its_caller_and_frees_the_page_lock() 
     assert!(gate.query_dropped.load(Ordering::SeqCst));
 
     gate.release.notify_one();
-    let event = command(&mounted, ClientKind::Event, "after");
+    let event = runtime
+        .check_command(command(&mounted, ClientKind::Event, "after"))
+        .unwrap();
     let response = tokio::time::timeout(
         Duration::from_secs(5),
         handle_detached(&runtime, &commands, event, &viewer),
@@ -176,7 +182,9 @@ async fn a_command_aborted_by_shutdown_is_not_reported_as_rejected() {
     let tasks = running.require_state::<PluginTasks>().unwrap();
     let commands = CommandTasks::installed(tasks.as_ref().clone());
     let (runtime, gate, mounted) = gate_page().await;
-    let message = command(&mounted, ClientKind::Event, "cut");
+    let message = runtime
+        .check_command(command(&mounted, ClientKind::Event, "cut"))
+        .unwrap();
     let pending = tokio::spawn(async move {
         handle_detached(&runtime, &commands, message, &Viewer::anonymous()).await
     });
@@ -197,7 +205,9 @@ async fn a_command_refused_by_the_task_group_counts_as_busy() {
     let (mut running, commands) = managed().await;
     let (runtime, _gate, mounted) = gate_page().await;
     running.shutdown().await.unwrap();
-    let message = command(&mounted, ClientKind::Event, "late");
+    let message = runtime
+        .check_command(command(&mounted, ClientKind::Event, "late"))
+        .unwrap();
     let outcome = handle_detached(&runtime, &commands, message, &Viewer::anonymous()).await;
 
     assert_eq!(

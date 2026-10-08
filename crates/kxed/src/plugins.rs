@@ -4,13 +4,13 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth {
     pub use kxed_plugin_auth::{
-        argon2, jsonwebtoken, AnonymousPaths, AuthAudit, AuthCapability, AuthConfig, AuthError,
-        AuthFuture, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome,
-        AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions,
-        AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig,
-        JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
-        PasswordVerifier, PasswordVerifyError, RevokeScope, StatefulAuthConfig, StoredAuthSession,
-        TokenScope, UnavailableCause,
+        argon2, jsonwebtoken, AnonymousPaths, AnonymousRule, AuthAudit, AuthCapability, AuthConfig,
+        AuthError, AuthFuture, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics,
+        AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+        AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm,
+        JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore,
+        PasswordConfig, PasswordVerifier, PasswordVerifyError, RevokeScope, StatefulAuthConfig,
+        StoredAuthSession, TokenScope, UnavailableCause,
     };
     #[cfg(any(
         feature = "auth-sqlite",
@@ -233,7 +233,7 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::sea_orm_migration;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, DatabaseCapability,
-        DatabaseConfig, DatabaseConnection, DatabasePool, DbError, ErrorCause, SeaOrmPlugin,
-        SqlDialect, SqliteJournalMode,
+        DatabaseConfig, DatabaseConnection, DatabasePool, DbError, DbResultExt, ErrorCause,
+        SeaOrmPlugin, SqlDialect, SqliteJournalMode,
     };
 }

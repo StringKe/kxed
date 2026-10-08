@@ -36,7 +36,7 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
     let route = kxed::__private::dispatch_route(running.app()).unwrap();
     assert!(route.is_local());
     let payload = kxed::__private::dispatch_request_bytes(
-        kxed::key_of(IDENTITY),
+        kxed::__private::key_of(IDENTITY),
         IDENTITY,
         1,
         kxed::__private::postcard_bytes(&(0u8, false)).unwrap(),

@@ -77,7 +77,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         .unwrap();
     let ctx = app.app().clone();
     let handle = ctx
-        .submit(Increment(41), TaskOptions::new(128).unwrap())
+        .submit(Increment(41), TaskOptions::default().with_max_result(128))
         .await
         .unwrap();
     assert_eq!(
@@ -85,7 +85,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         &TaskOutcome::Succeeded(42)
     );
     let map = ctx
-        .submit(EmptyMap, TaskOptions::new(256).unwrap())
+        .submit(EmptyMap, TaskOptions::default().with_max_result(256))
         .await
         .unwrap();
     assert_eq!(
@@ -93,7 +93,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         &TaskOutcome::Succeeded(MapReport::default())
     );
     let reduce = ctx
-        .submit(EmptyReduce, TaskOptions::new(256).unwrap())
+        .submit(EmptyReduce, TaskOptions::default().with_max_result(256))
         .await
         .unwrap();
     assert_eq!(
@@ -115,23 +115,27 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
         held.submit(
             Increment(1),
             kxed_task::InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap()
+            TaskOptions::default().with_max_result(128)
         )
         .await
         .err(),
         Some(TaskSubmitError::Closed)
     );
     assert_eq!(
-        ctx.submit(Increment(1), TaskOptions::new(128).unwrap())
+        ctx.submit(Increment(1), TaskOptions::default().with_max_result(128))
             .await
             .err(),
         Some(TaskSubmitError::Closed)
     );
     let schedule = CronSchedule::parse("0 * * * * *").unwrap();
     assert_eq!(
-        ctx.schedule_cron(Increment(1), schedule, TaskOptions::new(128).unwrap())
-            .await
-            .err(),
+        ctx.schedule_cron(
+            Increment(1),
+            schedule,
+            TaskOptions::default().with_max_result(128)
+        )
+        .await
+        .err(),
         Some(CronScheduleError::Closed)
     );
 }
@@ -140,7 +144,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
 async fn an_app_context_without_a_task_service_reports_closed() {
     let ctx = AppCtx::new(AppState::default());
     assert_eq!(
-        ctx.submit(Increment(1), TaskOptions::new(128).unwrap())
+        ctx.submit(Increment(1), TaskOptions::default().with_max_result(128))
             .await
             .err(),
         Some(TaskSubmitError::Closed)
@@ -149,7 +153,7 @@ async fn an_app_context_without_a_task_service_reports_closed() {
         ctx.submit_after(
             Increment(1),
             Duration::from_secs(1),
-            TaskOptions::new(128).unwrap()
+            TaskOptions::default().with_max_result(128)
         )
         .await
         .err(),

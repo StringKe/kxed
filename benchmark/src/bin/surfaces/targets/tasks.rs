@@ -103,7 +103,7 @@ async fn start_app(
 }
 
 fn target(service: Arc<TaskService>, stop: StopFuture) -> Result<Target, String> {
-    let options = TaskOptions::new(64).map_err(text)?;
+    let options = TaskOptions::default().with_max_result(64);
     Ok(Target::new(
         move || {
             let (service, options) = (service.clone(), options.clone());

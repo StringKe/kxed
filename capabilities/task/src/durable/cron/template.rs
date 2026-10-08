@@ -111,9 +111,11 @@ impl Template {
     }
 
     pub fn options(&self) -> Result<TaskOptions, TaskStoreError> {
-        let mut options = TaskOptions::new(self.result_limit)
-            .map_err(|_| TaskStoreError::CorruptRecord)?
-            .with_retry(self.retry);
+        let options = TaskOptions::default().with_max_result(self.result_limit);
+        options
+            .validate()
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        let mut options = options.with_retry(self.retry);
         if let Some(key) = &self.key {
             options = options.with_idempotency_key(key.clone());
         }
@@ -236,7 +238,7 @@ mod tests {
     use chrono::DateTime;
 
     fn template(expression: &str) -> Template {
-        let options = TaskOptions::new(4096).unwrap();
+        let options = TaskOptions::default().with_max_result(4096);
         let schedule = CronSchedule::parse(expression).unwrap().persisted();
         Template::new(
             TaskMode::Normal,

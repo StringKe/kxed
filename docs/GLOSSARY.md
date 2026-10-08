@@ -15,7 +15,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | aliases | `#[task(aliases = ["old::Name"])]`：改名后的 Task 声明领取旧 identity 下未结束的持久记录，别名与新声明同 `version` | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
-| CallFailure | 跨能力出站调用错误共用的分类 trait：`code()` 与 `class()`（`FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled`），另有 `retry_class()`、`is_retryable()`、`may_have_executed()`，各自回答的问题见下方 [失败分类方法怎么选](#失败分类方法怎么选)。框架错误类型上与这些方法同名的 inherent 方法（如 Task 错误的 `is_retryable()`）与 trait 给出同一结论。HTTP 状态码由分类推导，`NotExecuted` 一律 503 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，持久重试见 [SPEC 第 7.9 节](SPEC.md#79-event) |
+| CallFailure | 跨能力出站调用错误共用的分类 trait，判定只有它一份实现：`code()`、`class()`、`retry_class()`、`is_retryable()`、`may_have_executed()`，分工见下方 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | CallRetry | 按 `FailureClass` 重发一次调用的工具：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发 | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，由内容派生 `CronScheduleId`；occurrence 是它在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
@@ -24,16 +24,16 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::prelude::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与「声明 identity」无关 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，认证见 [AUTH](AUTH.md) |
-| Indeterminate | `FailureClass` 的一类，全部能力共用：请求已交出但结果未知，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。Task 的 `TaskFailure::Indeterminate` 与重试策略的 `RetryableFailure::Indeterminate` 是同名变体，指 Task 远端执行的这一类结局，默认不重试 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。同名的三处含义见 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一。它与跨进程信封用的声明 identity 是两个独立名字，`name` 只固定 WebSocket 上的 `kind` | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
-| NotExecuted | `FailureClass` 的一类，全部能力共用：调用确定没有执行（目标拒绝、容量满、停机或未送达），HTTP 一律 503，可以退避重发。Task 的 `TaskFailure::NotExecuted` 与重试策略的 `RetryableFailure::NotExecuted` 是同名变体，指 Task 远端执行确定没有运行，`RetryPolicy::fixed` 默认只重试这一类 | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发。同名的三处含义见 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
 | Presence | uid 到 WebSocket 连接位置的跨进程登记：`Ws::bind(uid)` 登记、`unbind()` 撤销，`push(uid, event)` 据此找到 uid 所在进程上的全部连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAMESPACE, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
-| Settled | `FailureClass` 的一类，全部能力共用：结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_business`。`CallRetry` 不重发；持久重试按 `retry_class()` 为 `Settled` 时不重试，直接结算或进死信，例外见 [失败分类方法怎么选](#失败分类方法怎么选) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览)，Task 见 [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_business`。`CallRetry` 与持久重试都不重发，例外见 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
@@ -48,17 +48,20 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 形状指纹 | 宏从声明的字段 token 算出的 `u64`，经 Fabric 握手交换，发现改了形状却没抬 version 的对端；嵌套类型内部的变化捕获不到 | [SPEC 第 7.10 节](SPEC.md#710-wire-形状指纹) |
 
-#### 失败分类方法怎么选
+#### 失败分类
 
-`CallFailure` 的四个方法回答不同的问题，按要做的判断选一个，不混用：
+失败判定只有 `CallFailure` 一个入口，Task 与 Resident 的提交、调用、控制错误上没有与它同名的 inherent 方法；Fabric 的 `Reject` 与存储层的 `TaskStoreError` 保留 inherent `is_retryable()`，它们的 `class()` 由这个方法推出，两处结论相同。`NotExecuted` 与 `Indeterminate` 在下表三处同名出现，按「回答什么问题」区分。Task 的业务错误要先过 `RetryPolicy` 的类别选入，再过 `should_retry`，两道闸门都放行才重试：
 
-| 要做的判断 | 用哪个方法 | 框架里的使用方 |
-| --- | --- | --- |
-| 立即原样重发同一次调用，或决定 HTTP 状态码 | `class()`；`is_retryable()` 是 `class() == NotExecuted` 的简写 | `CallRetry`、`call_failure_status`、`app_err_of` |
-| 失败后由框架退避再执行一次（持久重试） | `retry_class()`：缺省等于 `class()`；没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）的 `class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`；`transparent` 包装委托内层 | durable 订阅、Task `NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` |
-| 副作用是否可能已经提交 | `may_have_executed()`：trait 缺省等于 `Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 `Settled` 错误为假 | 决定重发前是否先核对结果 |
+| 名字 | 回答的问题 | 判定 | 使用方 |
+| --- | --- | --- | --- |
+| `class()`，取值 `FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled` | 能否立即原样重发同一次调用；HTTP 状态码 | `NotExecuted` 一律 503；`is_retryable()` 是 `class() == NotExecuted` 的简写 | `CallRetry`、`call_failure_status`、`app_err_of` |
+| `retry_class()` | 失败后由框架退避再执行一次（持久重试） | 缺省等于 `class()`；没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）的 `class()` 是 `Settled`、`retry_class()` 是 `Indeterminate`；`transparent` 包装委托内层；`Settled` 不重试 | durable 订阅、`NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` |
+| `may_have_executed()` | 副作用是否可能已经提交 | 缺省等于 `class() == Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 `Settled` 为假 | 决定重发前是否先核对结果 |
+| `RetryableFailure` 的 `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`、`Codec` | Task 一次 attempt 的哪类失败进入重试（第一道闸门） | `RetryPolicy::fixed` 与 `exponential` 默认只选入 `NotExecuted`；这里的 `NotExecuted`、`Indeterminate` 只指 Task 远端执行确定没运行与结果未知 | `TaskOptions::with_retry` |
+| `NormalTask::should_retry(&error)` | 选入 `Business` 后，这个业务错误是否重试（第二道闸门） | 缺省 `error.retry_class() != FailureClass::Settled`；覆写时其余情况交回这条 | Task 声明 |
+| `TaskFailure` 的 `NotExecuted`、`Indeterminate` | 没选入或重试用尽后的 Task 结局 | 与同名的 `RetryableFailure` 类别一一对应 | `TaskOutcome::Failed` |
 
-`NormalTask::should_retry(&error)` 是 Task 声明上的关联函数，回答第二行的问题；覆写它时，其余情况交回 `error.retry_class() != FailureClass::Settled`。框架错误与 plugin 错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源的分类，`?` 之后四个方法的结论不变。
+例如 handler 写 `.map_err(AppErr::internal)?`：`retry_class()` 是 `Indeterminate`，durable 订阅会退避重试；Task 默认的 `RetryPolicy::fixed` 没有选入 `Business`，第一道闸门就不放行，要重试得用 `with_retryable_failures` 选入 `Business`。框架错误与 plugin 错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源的分类，`?` 之后这些方法的结论不变。
 
 ### Livecell、SDUI 与 Fly
 
@@ -95,7 +98,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
-| 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
+| 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
 | 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
 
 ## 框架内部机制

@@ -27,7 +27,7 @@ pub(in crate::drivers) async fn ready_queue(window: Duration) -> Result<Report, 
     let bytes = super::start(byte_settings)?;
     super::reset_peak(ITEM_LANE);
     super::reset_peak(BYTE_LANE);
-    let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(64);
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
         let (items, bytes, options) = (items.clone(), bytes.clone(), options.clone());

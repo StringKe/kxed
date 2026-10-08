@@ -1,11 +1,11 @@
 use super::{remember_processed, Handled};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
-use crate::{ClientKind, ClientMessage, ServerMessage, PROTOCOL_VERSION};
+use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, PROTOCOL_VERSION};
 
 impl LivecellRuntime {
     pub(super) async fn handle_notification(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         state: &mut PageState,
     ) -> Result<Handled, RuntimeError> {
         let id = message

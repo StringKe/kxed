@@ -80,7 +80,7 @@ async fn map_child_context_ids_never_collide_with_root_task_ids() {
         .submit(
             IdMap(8),
             InstanceTrigger::Now,
-            TaskOptions::new(2_048).unwrap(),
+            TaskOptions::default().with_max_result(2_048),
         )
         .await
         .unwrap();
@@ -94,7 +94,7 @@ async fn map_child_context_ids_never_collide_with_root_task_ids() {
             .submit(
                 IdProbe,
                 InstanceTrigger::Now,
-                TaskOptions::new(128).unwrap(),
+                TaskOptions::default().with_max_result(128),
             )
             .await
             .unwrap();

@@ -60,7 +60,11 @@ async fn an_emit_dropped_after_its_append_committed_keeps_the_mapper_consistent(
     host.service.register_map::<Hasty>().unwrap();
     let task = host
         .service
-        .submit(Hasty, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
+        .submit(
+            Hasty,
+            InstanceTrigger::Now,
+            TaskOptions::default().with_max_result(512),
+        )
         .await
         .unwrap();
     let outcome = result(&task).await;

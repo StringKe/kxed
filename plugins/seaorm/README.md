@@ -14,9 +14,9 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 后端
 
-一级后端是 PostgreSQL、MySQL 与 TiDB（自建与 TiDB Cloud），SQLite 用于单机与测试。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
+一级后端是 PostgreSQL、MySQL 与 TiDB，SQLite 用于单机与测试。TiDB Cloud 已实现（连接串见下），真实环境验证 UNKNOWN：证据只来自自建 TiDB v8.5.6，TLS、连接与事务限额的实际行为没有运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
 
-TiDB Cloud 连接串：
+TiDB Cloud 连接串（真实环境验证 UNKNOWN，见上）：
 
 - 端口是 `4000`，用户名带集群前缀，形如 `<prefix>.root`。
 - 必须开启 TLS 并校验证书与主机名：`mysql://<prefix>.root:<password>@<host>:4000/<db>?ssl-mode=VERIFY_IDENTITY`。
@@ -40,7 +40,7 @@ TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`）�
 
 另一个独立字段 `transient` 标出连接仍可用、稍后重试同一语句可能成功的数据库错误：PostgreSQL SQLSTATE `57014`（语句被取消，含 `database.statement_timeout` 触发）、`55P03`（`lock_timeout`）、`40001`（序列化冲突）、`40P01`（死锁）、`53100`（磁盘满）、`53200`（内存不足）、`53400`（超出配置限制），MySQL 与 TiDB 错误号 3024（`max_execution_time` 超时）、1205（锁等待超时）、1213（死锁）、1317（语句被中断）、1038（排序内存不足）、1041（服务端内存不足），TiDB 错误号 9003（TiKV 繁忙）、9004（解锁超时）、9007（写冲突）、8022（事务重试失败）、8028（执行中 schema 变更）、8175（超出 `tidb_mem_quota_query`）、8176（超出实例内存上限），SQLite 扩展码 5、261、517、773（`SQLITE_BUSY` 族）与 6、262（`SQLITE_LOCKED` 族）。SQLite 的 `code` 字段是十进制扩展码，只在错误确实来自 SQLite 时按这组扩展码判断。`transient` 不影响 `connection`，健康探测的复查池只看 `connection`；按超时判定的错误对同一条慢语句是确定性的，调用方把它当作可重试时要另有发现手段。
 
-handler 里把 `DbErr` 转成 `AppErr` 用 `DbError`：`.map_err(DbError::from)?`。它按 `ErrorCause` 与 `DbErr::sql_err` 分类：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`，执行期断连 504 `database_connection_lost`，唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，`RecordNotFound`、`RecordNotUpdated` 为 404 `database_not_found`，其余 500 `database_error`；响应文本固定，`DbErr` 原文不进响应与 Debug。
+handler 里把 `DbErr` 转成 `AppErr` 用 `DbError`：引入 `DbResultExt` 后对 SeaORM 的结果写 `.db()?`，例如 `txn.commit().await.db()?`，`?` 再经 `From<DbError>` 转成 `AppErr` 或业务错误枚举。孤儿规则不允许 `From<DbErr> for AppErr`，所以不能省掉 `.db()`。`DbError` 按 `ErrorCause` 与 `DbErr::sql_err` 分类：连接类 503 `database_unavailable`，锁与超时类 503 `database_busy`，执行期断连 504 `database_connection_lost`，唯一与外键冲突 409 `database_duplicate`、`database_foreign_key`，`RecordNotFound`、`RecordNotUpdated` 为 404 `database_not_found`，其余 500 `database_error`；响应文本固定，`DbErr` 原文不进响应与 Debug。
 
 | 失败阶段 | 重试 |
 |---|---|

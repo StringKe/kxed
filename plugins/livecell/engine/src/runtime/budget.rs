@@ -1,5 +1,8 @@
 use super::{outbound, LivecellRuntime, MountError, RuntimeError, RuntimeInner};
-use crate::{AssetDescriptor, ClientMessage, CommandError, Effect, ProtocolError, ServerMessage};
+use crate::{
+    AssetDescriptor, ClientMessage, CommandError, DecodedMessage, Effect, ProtocolError,
+    ServerMessage,
+};
 
 const NAVIGATION_ERROR_RESERVE_BYTES: usize = 4096;
 
@@ -111,8 +114,22 @@ impl LivecellRuntime {
     }
 
     pub fn decode_message(&self, bytes: &[u8]) -> Result<ClientMessage, ProtocolError> {
-        ClientMessage::decode_with_limits(
+        self.decode_command(bytes).map(DecodedMessage::into_message)
+    }
+
+    /// 命令帧用这个入口：解码时的校验与原始长度交给 `handle_decoded`，不再校验与计长第二次。
+    pub fn decode_command(&self, bytes: &[u8]) -> Result<DecodedMessage, ProtocolError> {
+        DecodedMessage::decode(
             bytes,
+            self.inner.config.max_request_bytes,
+            self.inner.config.max_operations_per_message,
+        )
+    }
+
+    /// 宿主自行构造的命令按同一限额校验一次并计长。
+    pub fn check_command(&self, message: ClientMessage) -> Result<DecodedMessage, ProtocolError> {
+        DecodedMessage::check(
+            message,
             self.inner.config.max_request_bytes,
             self.inner.config.max_operations_per_message,
         )

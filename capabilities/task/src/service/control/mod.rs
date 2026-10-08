@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod golden;
 mod remote;
 pub(super) mod stored;
 #[cfg(test)]

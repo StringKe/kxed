@@ -10,6 +10,9 @@ use kxed_core::{CallFailure, FailureClass};
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
 pub(super) const INTERNAL: &str = "task_internal";
 
+/// 每进程订阅里提交 Task 是代码写法问题，与存储故障分开计数与告警。
+pub(super) const FORBIDDEN_ORIGIN: &str = "task_forbidden_origin";
+
 pub(super) fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
     if retryable {
         FailureClass::NotExecuted
@@ -18,6 +21,11 @@ pub(super) fn classify(retryable: bool, may_have_executed: bool) -> FailureClass
     } else {
         FailureClass::Settled
     }
+}
+
+/// 外层错误包着存储错误时的分类：确定没写入的可重试，确认丢失的结局未知，其余结局已定。
+fn storage_class(error: &TaskStoreError) -> FailureClass {
+    classify(error.is_retryable(), error.may_have_committed())
 }
 
 pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
@@ -31,20 +39,6 @@ pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
 }
 
 impl TaskSubmitError {
-    /// Task 确定没有被接纳，稍后原样重试可能成功。
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            Self::Closed | Self::NoExecutor | Self::AdmissionTimeout | Self::ResultsFull => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
-        }
-    }
-
-    /// 接纳可能已经提交，handler 可能已经运行：调用方应按 `commit_unknown_id` 查询，而不是重新提交。
-    pub fn may_have_executed(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.may_have_committed())
-    }
-
     pub fn commit_unknown_id(&self) -> Option<TaskId> {
         match self {
             Self::Storage(TaskStoreError::CommitUnknown(id)) => Some(*id),
@@ -53,6 +47,7 @@ impl TaskSubmitError {
     }
 }
 
+/// 只有 `Storage` 的确认丢失可能已接纳，调用方按 `commit_unknown_id` 查询而不是重新提交。
 impl CallFailure for TaskSubmitError {
     fn code(&self) -> &'static str {
         match self {
@@ -66,15 +61,19 @@ impl CallFailure for TaskSubmitError {
             Self::CancelledBeforeAdmission => "task_cancelled",
             Self::Storage(error) => storage_code(error),
             Self::InvalidOptions(error) => options_code(error),
-            Self::ForbiddenOrigin | Self::TransactionUnsupported | Self::Serialization => INTERNAL,
+            Self::ForbiddenOrigin => FORBIDDEN_ORIGIN,
+            Self::TransactionUnsupported | Self::Serialization => INTERNAL,
         }
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            TaskSubmitError::is_retryable(self),
-            TaskSubmitError::may_have_executed(self),
-        )
+        match self {
+            Self::Closed | Self::NoExecutor | Self::AdmissionTimeout | Self::ResultsFull => {
+                FailureClass::NotExecuted
+            }
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
+        }
     }
 }
 
@@ -103,16 +102,6 @@ impl CallFailure for MapEmitError {
     }
 }
 
-impl TaskStatusError {
-    pub fn is_retryable(&self) -> bool {
-        match self {
-            Self::OwnerUnavailable => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
-        }
-    }
-}
-
 impl CallFailure for TaskStatusError {
     fn code(&self) -> &'static str {
         match self {
@@ -124,24 +113,15 @@ impl CallFailure for TaskStatusError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            TaskStatusError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl TaskControlError {
-    /// 控制请求超时可能已经生效，不算可重试；取消本身幂等，业务可以自行重发。
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::OwnerUnavailable | Self::Closed => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
+            Self::OwnerUnavailable => FailureClass::NotExecuted,
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
         }
     }
 }
 
+/// 控制请求超时可能已经生效，不算可重试；取消本身幂等，业务可以自行重发。
 impl CallFailure for TaskControlError {
     fn code(&self) -> &'static str {
         match self {
@@ -154,21 +134,11 @@ impl CallFailure for TaskControlError {
     }
 
     fn class(&self) -> FailureClass {
-        let may_have_executed = match self {
-            Self::Timeout => true,
-            Self::Storage(error) => error.may_have_committed(),
-            _ => false,
-        };
-        classify(TaskControlError::is_retryable(self), may_have_executed)
-    }
-}
-
-impl ResultReadError {
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::OwnerUnavailable => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
+            Self::OwnerUnavailable | Self::Closed => FailureClass::NotExecuted,
+            Self::Timeout => FailureClass::Indeterminate,
+            Self::Storage(error) => storage_class(error),
+            Self::NotFound => FailureClass::Settled,
         }
     }
 }
@@ -185,19 +155,10 @@ impl CallFailure for ResultReadError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            ResultReadError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl TaskLookupError {
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::OwnerUnavailable => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
+            Self::OwnerUnavailable => FailureClass::NotExecuted,
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
         }
     }
 }
@@ -215,19 +176,10 @@ impl CallFailure for TaskLookupError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            TaskLookupError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl CronScheduleError {
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Closed | Self::NoExecutor | Self::NoScheduler | Self::AdmissionTimeout => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
+            Self::OwnerUnavailable => FailureClass::NotExecuted,
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
         }
     }
 }
@@ -242,21 +194,19 @@ impl CallFailure for CronScheduleError {
             Self::TooLarge => "task_too_large",
             Self::InvalidSchedule(_) => "task_invalid_trigger",
             Self::InvalidOptions(error) => options_code(error),
-            Self::ForbiddenOrigin | Self::Serialization => INTERNAL,
+            Self::ForbiddenOrigin => FORBIDDEN_ORIGIN,
+            Self::Serialization => INTERNAL,
         }
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            CronScheduleError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl CronLookupError {
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Storage(error) if error.is_retryable())
+        match self {
+            Self::Closed | Self::NoExecutor | Self::NoScheduler | Self::AdmissionTimeout => {
+                FailureClass::NotExecuted
+            }
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
+        }
     }
 }
 
@@ -269,18 +219,9 @@ impl CallFailure for CronLookupError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            CronLookupError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl CronControlError {
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Unavailable | Self::Closed => true,
-            Self::Storage(error) => error.is_retryable(),
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
         }
     }
 }
@@ -295,19 +236,9 @@ impl CallFailure for CronControlError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            CronControlError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
-    }
-}
-
-impl CronReadError {
-    pub fn is_retryable(&self) -> bool {
         match self {
-            Self::Unavailable | Self::Closed => true,
-            Self::Storage(error) => error.is_retryable(),
-            _ => false,
+            Self::Unavailable | Self::Closed => FailureClass::NotExecuted,
+            Self::Storage(error) => storage_class(error),
         }
     }
 }
@@ -323,9 +254,10 @@ impl CallFailure for CronReadError {
     }
 
     fn class(&self) -> FailureClass {
-        classify(
-            CronReadError::is_retryable(self),
-            matches!(self, Self::Storage(error) if error.may_have_committed()),
-        )
+        match self {
+            Self::Unavailable | Self::Closed => FailureClass::NotExecuted,
+            Self::Storage(error) => storage_class(error),
+            _ => FailureClass::Settled,
+        }
     }
 }

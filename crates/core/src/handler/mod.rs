@@ -8,6 +8,7 @@ pub(crate) mod log_gate;
 mod retry;
 #[cfg(feature = "validate")]
 mod validate;
+mod violation;
 
 pub use call_failure::{app_err_of, call_failure_status, CallFailure, FailureClass};
 pub use context::AppCtx;
@@ -16,4 +17,5 @@ pub use guard::{Authenticated, Guard};
 pub use retry::{CallRetry, Retried};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-pub use validate::{validation_error, Valid, VALIDATION_FAILED};
+pub use validate::{validation_error, Valid, ValidationRejection, VALIDATION_FAILED};
+pub use violation::{validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE};

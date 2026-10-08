@@ -18,7 +18,7 @@ use std::time::Duration;
 use support::adapters::ForwardAdapter;
 
 fn options() -> TaskOptions {
-    TaskOptions::new(256).unwrap()
+    TaskOptions::default().with_max_result(256)
 }
 
 async fn boot(host: u32, task: TaskPlugin) -> RunningPluginHarness {

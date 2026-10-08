@@ -182,7 +182,10 @@ impl LivecellAttachments {
             };
             return Ok((vacant, Bytes::new()));
         };
-        let message = decode(self.runtime.as_ref(), payload)?;
+        let message = self
+            .runtime
+            .decode_command(payload)
+            .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         let echo = Echoed::of(&message);
         let detached =
             crate::handle_detached(&self.runtime, &self.commands, message, &state.viewer);

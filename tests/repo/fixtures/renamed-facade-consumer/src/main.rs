@@ -63,7 +63,7 @@ async fn main() -> backend::Result<()> {
         .start()
         .await?;
     let ctx = running.app().clone();
-    let options = TaskOptions::new(64).expect("task options");
+    let options = TaskOptions::default().with_max_result(64);
 
     ctx.emit(Notice { value: 7 }).expect("event admission");
     ctx.submit(Work { value: 11 }, options.clone())

@@ -1,6 +1,7 @@
 mod config;
 mod handler;
 mod lifecycle;
+mod topology;
 mod transfer;
 
 use kxed_plugin_object_store::object_store::memory::InMemory;
@@ -10,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub fn in_memory() -> ObjectStorePlugin {
-    ObjectStorePlugin::with_stores(ObjectStores::new(Arc::new(InMemory::new())))
+    ObjectStorePlugin::memory()
 }
 
 /// 根目录列举远超 `timeout`：readiness 探测遇到挂起的端点。

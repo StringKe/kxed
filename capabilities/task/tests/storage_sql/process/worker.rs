@@ -53,11 +53,12 @@ pub(super) fn append(path: &Path, value: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "child process entry of the storage_sql process tests"]
 async fn worker_entry() {
-    let Ok(host) = std::env::var("KXED_TEST_TASK_WORKER_HOST") else {
-        return;
-    };
-    let host: u32 = host.parse().unwrap();
+    let host: u32 = std::env::var("KXED_TEST_TASK_WORKER_HOST")
+        .expect("KXED_TEST_TASK_WORKER_HOST is set by Worker::start")
+        .parse()
+        .unwrap();
     let directory = PathBuf::from(std::env::var_os("KXED_TEST_TASK_WORKER_DIRECTORY").unwrap());
     let database = connect(&std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap()).await;
     let store = SqlTaskStore::new(
@@ -125,7 +126,12 @@ impl Worker {
             command.env("KXED_TEST_TASK_REMOTE_RECEIVER", "1");
         }
         let child = command
-            .args(["--exact", "process::worker::worker_entry", "--nocapture"])
+            .args([
+                "--exact",
+                "process::worker::worker_entry",
+                "--include-ignored",
+                "--nocapture",
+            ])
             .env("KXED_TEST_TASK_DATABASE_URL", &fixture.url)
             .env("KXED_TEST_TASK_WORKER_NAMESPACE", &fixture.namespace)
             .env("KXED_TEST_TASK_WORKER_HOST", host.to_string())

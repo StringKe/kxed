@@ -24,7 +24,7 @@ async fn event_handler_cannot_submit_a_task() {
                 .submit(
                     EventScopeTask,
                     InstanceTrigger::Now,
-                    TaskOptions::new(64).unwrap(),
+                    TaskOptions::default().with_max_result(64),
                 )
                 .await
         })

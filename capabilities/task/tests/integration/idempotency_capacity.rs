@@ -27,8 +27,8 @@ fn settings() -> TaskSettings {
 }
 
 fn keyed(value: &str, limit: usize) -> TaskOptions {
-    TaskOptions::new(limit)
-        .unwrap()
+    TaskOptions::default()
+        .with_max_result(limit)
         .with_idempotency_key(IdempotencyKey::new(value).unwrap())
 }
 
@@ -116,7 +116,7 @@ async fn failed_fresh_admission_rolls_back_and_releases_ordered_capacity() {
         .submit(
             EchoTask(vec![1]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

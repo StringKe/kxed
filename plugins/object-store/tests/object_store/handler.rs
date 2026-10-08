@@ -105,6 +105,40 @@ async fn handlers_without_the_plugin_get_state_missing() {
     running.shutdown().await.unwrap();
 }
 
+/// 内存存储不读 `object_store.s3.*`：没有 bucket 也能启动，签名 URL 明确返回 `Unsigned`。
+#[tokio::test]
+async fn the_memory_store_boots_without_s3_settings_and_cannot_sign_urls() {
+    let mut running = PluginHarness::new()
+        .config_override("object_store.s3.bucket", "")
+        .plugin(ObjectStorePlugin::memory())
+        .boot()
+        .await
+        .unwrap();
+    let stores = running.state::<ObjectStores>().unwrap();
+    let path = Path::from("drafts/a.txt");
+    stores
+        .put(&path, Bytes::from_static(b"draft"))
+        .await
+        .unwrap();
+    assert_eq!(
+        stores.get(&path).await.unwrap(),
+        Bytes::from_static(b"draft")
+    );
+    let method = kxed_plugin_object_store::object_store::signer::Method::GET;
+    let unsigned = stores
+        .signed_url(method, &path, Duration::from_secs(60))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            unsigned,
+            kxed_plugin_object_store::ObjectStoreError::Unsigned
+        ),
+        "{unsigned}"
+    );
+    running.shutdown().await.unwrap();
+}
+
 #[test]
 fn injected_stores_have_no_signer_and_keep_their_timeout() {
     let stores = ObjectStores::new(std::sync::Arc::new(

@@ -32,7 +32,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`. This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10, `auth` in section 11, and `multipart`, `static-files` and `http2` in section 12; add them when you get there.
+kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`; the feature names and configuration entry points of every official plugin are in the [official plugin index](../../plugins/README.md). This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10, `auth` in section 11, and `multipart`, `static-files`, `i18n` and `http2` in section 12; add them when you get there.
 
 `src/main.rs`:
 
@@ -277,7 +277,7 @@ The `m` of `AppErr::new` is sent to the client verbatim as the body, and the cal
 
 Errors produced by the framework always carry a code; business `AppErr` values may or may not carry one, and clients can tell the two apart by that. The exception is the 500 with the fixed body `internal error` (`AppErr::internal` and the `String`, io and configuration error conversions): it carries no code, and `CallFailure::code()` returns `app_error`. `AppErr` implements `From<Reject>`, so handlers can use `?` directly on framework calls that return `Result<_, Reject>`. `kxed::axum::http::StatusCode` and `kxed_core::StatusCode` are the same type.
 
-Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError` (store unavailable or timed out 503 `object_store_unavailable`, object missing 404 `object_store_not_found`, anything else 500 `object_store_error`, all with fixed response text). SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`, so handlers write `.map_err(DbError::from)?` and `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::DbError`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
+Errors of the official plugins also implement `CallFailure` and a conversion to `AppErr`, so handlers use `?` directly: `CacheError`, `SearchError`, `AuthError`, `PasswordVerifyError`, `AuthorizationError`, `CsrfError` and `ObjectStoreError` (store unavailable or timed out 503 `object_store_unavailable`, object missing 404 `object_store_not_found`, anything else 500 `object_store_error`, all with fixed response text). SeaORM's `DbErr` and tower-sessions' `session::Error` are third-party types, and the orphan rule forbids a direct conversion to `AppErr`. Put `.db()` before `?` on a SeaORM result, for example `txn.commit().await.db()?`: `DbResultExt::db` turns `DbErr` into `DbError`, and `?` then converts it into `AppErr` or a business error enum with `From<DbError>`; session errors use `.map_err(SessionError::from)?` (`kxed::plugins::seaorm::{DbError, DbResultExt}`, `kxed::plugins::session::SessionError`). Both use fixed response text; the original `DbErr` and session error text can carry connection strings, SQL or session contents and never reaches the response:
 
 | Error | HTTP status and code |
 |---|---|
@@ -292,7 +292,7 @@ Errors of the official plugins also implement `CallFailure` and a conversion to 
 
 A 503 statement definitely did not take effect: when a handler inside a transaction returns the error, the transaction rolls back with it. A handler that has already committed a write and then gets a 503 on a later statement would repeat that write on a verbatim retry, so such a handler must change the status to something other than 503 itself. `DbError::cause()` returns the same `ErrorCause` for handlers that need to branch on the database error code.
 
-Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`, and the per-field errors are in the `fields` of the response. The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature.
+Structural validation of request bodies is handled by the facade feature `validate`: write the handler parameter as `kxed::extract::Valid<Json<T>>` (likewise `Form` and `Query`) and declare the rules on `T` with the derive from `kxed::garde`. Validation failure returns 422 with code `validation_failed`. The per-field messages are in the `fields` of the response, and the same errors are repeated in the `violations` array with a stable rule code and its parameters, for example `{"field":"username","rule":"length_min","params":{"min":"3"},"message":".."}`; clients branch on `rule` instead of comparing text. When the `I18nPlugin` from section 12 is registered, the messages are rendered in the negotiated language from Fluent keys such as `validation-length-min`; the key and parameter conventions are in [the validation messages section of plugins/i18n](../../plugins/i18n/README.md#校验文案). The garde derive expands to references to `::garde`, so applications using it must depend directly on the same version of `garde` (currently 0.23) in `Cargo.toml`. This guide validates by hand and does not enable that feature; the complete form is `POST /signup` in [examples/http-features](../../examples/http-features/README.md).
 
 ### Automated tests
 
@@ -554,9 +554,9 @@ Submissions can start from any context through the `AppCtxTasks` trait exported 
 | `ctx.submit_at(task, when, options)` | Absolute time `SystemTime` | Same as above |
 | `ctx.submit_after(task, delay, options)` | Relative delay `Duration`; `Duration::ZERO` is an error | Same as above |
 | `ctx.schedule_cron(task, schedule, options)` | Periodic | `Result<CronHandle<T>, CronScheduleError>` |
-| `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; only exists with the `storage-sql` feature | Same as `submit` |
+| `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; always available through the `kxed` facade, and when depending on `kxed-task` directly it needs one SQL storage feature (`storage-sqlite`, `storage-postgres` or `storage-mysql`) | Same as `submit` |
 
-After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. The exception is the default per-process subscriber `#[on(E)]`: calling `submit`, `submit_at`, `submit_after` or `schedule_cron` inside it returns `ForbiddenOrigin` (500 `task_internal`); `#[on(E, once)]` and `#[on(E, durable)]` are not restricted, see [Event subscriptions](#event-subscriptions) in section 6. Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
+After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly. The exception is the default per-process subscriber `#[on(E)]`: calling `submit`, `submit_at`, `submit_after` or `schedule_cron` inside it returns `ForbiddenOrigin` (500 `task_forbidden_origin`); `#[on(E, once)]` and `#[on(E, durable)]` are not restricted, see [Event subscriptions](#event-subscriptions) in section 6. Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
 ```rust
 impl NormalTask for Heartbeat {
@@ -573,7 +573,7 @@ Task handlers read services provided by business plugins through `ctx.app().requ
 
 The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`. In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
 
-The result limit of `TaskOptions::default()` follows the declared `max_result` of the Task. `TaskOptions::new(max_encoded_result_bytes)` only tightens the limit; the argument must be at least `64` and at most the declared `max_result`. Optional settings are chained: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
+Submit with `TaskOptions::default()`: its result limit follows the declared `max_result` of the Task, so the call site does not repeat that number. Append `with_max_result(bytes)` only when this submission must tighten the result limit below the declaration; the argument must be at least `64` and at most the declared `max_result`, and an out-of-range value returns `TaskOptionsError` at submission. The other optional settings are chained the same way: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
 
 `TaskHandle<T>` has four methods: `id()` returns the opaque `TaskId`, `status().await` returns a `TaskStatus`, `result().await` waits for the final state and returns `Arc<TaskOutcome<T::Output, T::Error>>`, and `cancel().await` requests cancellation. Dropping a handle does not cancel the Task.
 
@@ -597,7 +597,7 @@ There are no retries by default. `RetryPolicy::fixed(max_attempts, backoff)` and
 | `Panic` | The handler panicked | Not retried |
 | `Codec` | Encoding or decoding the input or result failed | Not retried |
 
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; error types that do not implement `CallFailure` are always retried. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer is listed in the [glossary's method selection table](../GLOSSARY.md#失败分类方法怎么选).
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; error types that do not implement `CallFailure` are always retried. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
 
 ### Errors from submitting and reading results
 
@@ -614,6 +614,7 @@ The errors of submission (`submit` and friends), `status()`, `result()`, `cancel
 | 404 | `task_not_found` | The id never existed, the record was reclaimed, or the type or version does not match the declaration |
 | 410 | `task_result_expired` | The final result is past `tasks.results.ttl` while the record is still within its grace period |
 | 500 | `task_internal` | Internal errors such as storage corruption, codec failures or option values fixed in code; the body is fixed to `internal error` and the original text only goes to the log |
+| 500 | `task_forbidden_origin` | A Task or Cron schedule was submitted inside a per-process subscriber `#[on(E)]`; move it to `#[on(E, once)]`, `#[on(E, durable)]` or the emitting side |
 
 To let clients retry submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `with_idempotency_key`; repeated submissions with the same key get back the same `TaskId`.
 
@@ -716,6 +717,49 @@ Add one route to the routes closure:
 ```
 
 This example uses the default durable assembly: a successful submission means the database has confirmed admission, not that the handler has finished. `tasks.storage.url` and `tasks.storage.namespace` name the data source, and instances sharing a work queue use the same values; the default is a SQLite file in the process working directory, and the backend never changes with the number of processes. Normal, Map, MapReduce, delayed and Cron tasks use the same API, and a restart recovers unfinished tasks, graph state and schedule cursors, see the [Task storage protocol](../../capabilities/task/STORAGE.md). Business side effects still need stable business keys for idempotency.
+
+### Sending transactional mail
+
+The framework ships no mail client; receipts and notifications are sent by the application with a mature SMTP library (for example lettre) or a mail service SDK, see the scope in [SPEC section 1.1](../SPEC.md#11-能力边界). Send from a `#[on(E, durable)]` subscriber or a Normal Task: both run at least once through a durable Task, and failures are routed by `retry_class()`. Temporary SMTP errors (4xx replies, dropped connections) return 503 and are retried with backoff; an invalid address or a permanent rejection by the server (5xx replies) returns a 4xx, which is `Settled` and goes straight to the dead letters without another send. Build the mail client in main and put it into AppState with `App::provide(mailer)`. The snippet below depends on lettre 0.11, which the guide project does not use:
+
+<!-- not compiled: depends on lettre, which the guide project does not use -->
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+
+#[event]
+pub(crate) struct OrderPlaced {
+    order_id: u64,
+    email: String,
+}
+
+fn rejected(code: &'static str) -> AppErr {
+    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "receipt cannot be delivered").with_code(code)
+}
+
+#[on(OrderPlaced, durable)]
+async fn send_receipt(ctx: &AppCtx, event: OrderPlaced) -> Result<(), AppErr> {
+    let mailer = ctx.require_state::<AsyncSmtpTransport<Tokio1Executor>>()?;
+    let to: lettre::message::Mailbox =
+        event.email.parse().map_err(|_| rejected("invalid_recipient"))?;
+    let message = Message::builder()
+        .from("Shop <shop@example.com>".parse().map_err(AppErr::internal)?)
+        .to(to)
+        .message_id(Some(format!("<receipt-{}@example.com>", event.order_id)))
+        .subject(format!("Receipt for order {}", event.order_id))
+        .body(format!("Thanks for order {}.", event.order_id))
+        .map_err(AppErr::internal)?;
+    match mailer.send(message).await {
+        Ok(_) => Ok(()),
+        Err(error) if error.is_permanent() => Err(rejected("recipient_rejected")),
+        Err(error) => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
+            .with_code("mail_unavailable")),
+    }
+}
+```
+
+The publisher sends `OrderPlaced` with `emit_durable`, see [Event subscriptions](#event-subscriptions) in section 6. At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, and the fixed `Message-ID` lets the receiving side recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number or the Task id.
 
 ### Verification
 
@@ -846,7 +890,7 @@ A chat room needs an object like "the current message count of this room": calls
 
 | Parameter | Required | Notes |
 |---|---|---|
-| `max_call`, `max_reply` | Yes | Encoded byte limits, at most `65024` (64 KiB minus 512 bytes reserved for the frame header) |
+| `max_call`, `max_reply` | No | Encoded byte limits, 16 KiB each when omitted (the same default as `#[task]`), at most `65024` (64 KiB minus 512 bytes reserved for the frame header) |
 | `error` | No | Business error type shared by every message, `Serialize + DeserializeOwned + Clone`; `AppErr` when omitted |
 | `namespace` | No | Defaults to the type name. It is the only identity of the entity kind and the source of the wire key; changing it means a different kind of entity |
 | `tick` | No | humantime string such as `tick = "5s"`; omitted means no periodic callback |
@@ -1111,9 +1155,9 @@ The WebSocket in section 3 broadcasts messages directly, and the room never lear
 | `#[on(ChatPosted, once)]` | Once, on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
 | `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see [SPEC section 7.9](../SPEC.md#79-event) |
 
-A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. With one process, `emit` returns `Ok` even when every local subscriber queue is full, and the drop is counted in `kxed_event_drop_total`; with multiple processes, when nothing local accepted it and a peer answers `Busy`, it returns 503 `busy`. That outcome only appears with multiple processes, see the [scaling guide](../SCALING.md#跨进程才出现的结局). Use `emit_durable` for events that must be delivered.
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. When there are subscribers but none of them accepted the event (every local subscriber queue is full and no peer accepted it), it returns `Reject::Busy`, which becomes 503 `busy` through `?`, and the drop is counted in `kxed_event_drop_total`. One process and many processes get the same outcome, so a load test on one process already exercises the overload branch. It returns `Ok` as soon as this process or any peer accepted the event, and also when there are no subscribers at all. Use `emit_durable` for events that must be delivered.
 
-A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_internal` through `?`. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
+A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_forbidden_origin` through `?`; the error text says that neither `#[on(E)]` nor a subscriber triggered by its emit may submit, and points to `#[on(E, durable)]` and the emitting side. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
 
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
@@ -1300,14 +1344,15 @@ The check applies the same judgement as startup to:
 - `App` registration errors and the range of setter overrides.
 - Reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, and out-of-range `TcpService::max_frame_len`.
 - `static_files.mounts` directories and prefix conflicts, and the TLS certificate and private key of a process that accepts public connections (readable, PEM, matching).
-- Exposure: a business port off loopback without `SecurityPlugin` (one declared with `App::declare_plugin` counts), `server.management.bind` or `security.trusted_proxy.policy`.
+- Exposure: a business port off loopback without `SecurityPlugin` (one returned by an `App::plugins_with` closure counts), `server.management.bind` or `security.trusted_proxy.policy`.
 - Unacknowledged process-local data surfaces when `fabric.seeds` is set.
 - Unclaimed namespaces under `config.strict`. The check and startup claim sections with the same set of registered plugins: a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both as unclaimed.
+- The plugin dependency graph: a plugin registered twice (including a name clash with the framework's Presence, Event, Resident or Task plugin), a `require`d plugin that is not registered, a `require_capability` without a provider, two providers of one capability, and dependency cycles, judged by the same graph resolution as `start`.
 
 What the check does not cover:
 
-- Code the application runs before `run()` to connect to a database or run migrations still executes. During a check, call `kxed::config_check_requested()` in `main` and skip those steps; build the `App` for that branch and for real startup with the same function, carrying the same routes, named listeners and bind overrides. Inside it, declare plugins that need a database connection to be constructed with `App::declare_plugin::<P>()`, and register their instances with `plugin` only on the real startup path, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线).
-- A plugin that is only declared has no instance; the check runs its type-level `Plugin::check_type_config` (for example `FlyAccountPlugin` requires an HTTP-only session cookie with `path=/`), while `Plugin::check_config`, which depends on constructor arguments, and process-local surfaces are judged by `start`.
+- Code the application runs before `run()` to connect to a database or run migrations still executes, so such steps do not belong before `run()`. Hand plugins that need a database connection to be constructed to `App::plugins_with(|config| async { .. })`: the check does not run the closure and claims sections by the types of the tuple it returns; `start` runs it after the configuration passes validation. `main` therefore has a single path, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线).
+- A plugin from `plugins_with` has no instance during the check; the check runs its type-level `Plugin::check_type_config` (for example `FlyAccountPlugin` requires an HTTP-only session cookie with `path=/`), while `Plugin::check_config`, which depends on constructor arguments, and process-local surfaces are judged by `start`. While such type-only plugins exist, the dependency graph check covers only duplicate registrations, two providers of one capability and cycles; missing dependencies and capabilities are left to `start`.
 - The check does not start plugins. Routes a plugin merges through `http_transform` or registers through `WsRoutes` during `start`, and their conflicts with application routes, are judged by `start`.
 
 Once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares. This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report.
@@ -1433,11 +1478,13 @@ The framework decides whether storage is shared from configuration alone: in a p
 
 Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. Persistence and runtime requirements for Redis/Valkey are in [Task Redis storage](../../capabilities/task/REDIS.md). The number of processes never chooses a data source for the application, and SQLite WAL files cannot live on a network file system.
 
+The two processes use Fabric ports 7920/7921 and 7910/7911 and stay off 7900/7901: other kxed processes on the same host take those two by default when they join a cluster, and the [full-backend example](../../examples/full-backend/README.md) configuration binds them explicitly.
+
 Process A:
 
 ```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8080 \
-KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7920 \
 KXED__FABRIC__SEEDS=127.0.0.1:7911 \
 KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
@@ -1450,7 +1497,7 @@ Process B:
 ```bash run
 KXED__SERVER__HTTP__BIND=127.0.0.1:8081 \
 KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7910 \
-KXED__FABRIC__SEEDS=127.0.0.1:7901 \
+KXED__FABRIC__SEEDS=127.0.0.1:7921 \
 KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc" \
 KXED__TASKS__STORAGE__NAMESPACE=chat \
@@ -1678,12 +1725,12 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 
 | Entry | Methods | Error types |
 |---|---|---|
-| `AppCtxTasks` | `submit`, `submit_at`, `submit_after`, `schedule_cron`, `submit_in` (`storage-sql`) | `TaskSubmitError`, `CronScheduleError` |
+| `AppCtxTasks` | `submit`, `submit_at`, `submit_after`, `schedule_cron`, `submit_in` | `TaskSubmitError`, `CronScheduleError` |
 | `AppCtxEvents` | `emit(event)` | `Reject` |
 | `AppCtxDurableEvents` | `emit_durable(event).await`, `emit_durable_in(&txn, event).await` | `EmitDurableError` |
 | `AppCtxResidents` | `resident::<R>(id)`, then `ResidentRef::call`, `call_until`, `notify` | `ResidentError`, `ResidentCallError<E>` |
 | `AppCtxPush` | `push(uid, event).await`, `broadcast(topic, event)` | `PushError`, `BroadcastError` |
-| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit`; when this process already has 64 queries in flight it returns `Busy` (`NotExecuted`), which `?` converts to 503 with code `presence_topic_members_busy`, retry with backoff |
+| `AppCtxPresence` | `is_online(&uid)`, `is_online_local(&uid)`, `online_count()`, `local_topic_member_count(topic)`, reading this process's copy of the Presence table; the cluster view is eventually consistent; `local_topic_member_count` counts only this process's connections that joined the topic, so two connections of one uid count as 2; `topic_members(topic, limit).await` asks every live process once and returns the deduplicated cluster-wide member uids, with `truncated` and `unreachable` telling whether the list is complete | none; after the runtime stops everyone reads as offline; `topic_members` returns `TopicMembersError` when the topic is empty or longer than 1024 bytes, or `limit` is outside 1..=1024 (`Settled`); `?` converts it to 400 with code `presence_invalid_topic` or `presence_invalid_limit`; all in-flight queries of this process share at most 64 peer asks, and when fewer than min(peer count, 8) remain it returns `Busy` (`NotExecuted`), which `?` converts to 503 with code `presence_topic_members_busy`, retry with backoff |
 | `#[dispatch]` functions | `f(&ctx, ..)` | Business error `E`; framework errors `DispatchError` converted in through `From<DispatchError>` |
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
@@ -1694,7 +1741,7 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 |---|---|---|
 | `NotExecuted` | 503, with `Retry-After: 1` added by the response layer | `Reject::Busy`, `Closed`, `PeerDead` (for `broadcast` only `BroadcastError::Rejected` belongs here); `task_closed`, `task_no_executor`, `task_owner_unavailable`, `task_storage_unavailable`, `task_storage_overloaded`; `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`; `dispatch_unavailable` |
 | `Indeterminate` | 504, 502 or 500, never 503 | `commit_unknown` (504), `task_timeout` (504), `resident_timeout` (504), `resident_interrupted` (502), `resident_panic` (500), `dispatch_timeout` (504), `dispatch_interrupted` (502), `push_unconfirmed` (504), `broadcast_partially_delivered` (504) |
-| `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger`, `task_invalid_idempotency_key`, `task_invalid_affinity_key`, `task_invalid_deadline`, `task_invalid_id` (400), `encode` and `task_internal` (500) |
+| `Settled` | The fixed status of each error | `no_route` (404), `too_large` and `task_too_large` (413), `task_not_found` (404), `task_result_expired` (410), `task_idempotency_conflict` (409), `task_invalid_trigger`, `task_invalid_idempotency_key`, `task_invalid_affinity_key`, `task_invalid_deadline`, `task_invalid_id` (400), `encode`, `task_internal` and `task_forbidden_origin` (500) |
 
 The codes of `ResidentCallError::Business` and `Activate` are `resident_business` and `resident_activate`. `Business` belongs to `Settled`; for `Activate` the `handle` did not run, and its class comes from the business error's own `CallFailure` (a business 503 is `NotExecuted`, so `CallRetry` resends it). The HTTP response still passes through the business error's own conversion to `AppErr`. During shutdown each entry returns a closed error: Task returns `TaskSubmitError::Closed` before the startup barrier and after drain; Event returns `Reject::Closed` before the startup barrier and after `EventPlugin` drains, while `emit` still works between `begin_shutdown` and drain; after the Resident service drains or closes, `ctx.resident` returns `ResidentError::Closed`.
 
@@ -1764,7 +1811,7 @@ use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::DbError;
+use kxed::plugins::seaorm::DbResultExt;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -1891,7 +1938,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.map_err(DbError::from)?;
+    let txn = db.begin().await.db()?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),
@@ -1900,9 +1947,9 @@ pub(crate) async fn archive(
     }
     .insert(&txn)
     .await
-    .map_err(DbError::from)?;
+    .db()?;
     search.record::<Message, _>(&txn, &model).await?;
-    txn.commit().await.map_err(DbError::from)?;
+    txn.commit().await.db()?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
 
@@ -2441,7 +2488,7 @@ pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Js
 }
 ```
 
-A key that is missing is looked up in the default locale and then in `en`; when neither has it, the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of an error response does not change with the language, so clients branch on it and only `message` carries localized text; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). When users switch language in the UI, `RequestLocale::switch_cookie` writes the `kxed_locale` cookie; the complete example is `POST /locale` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
+A key that is missing is looked up in the default locale and then in `en`; when neither has it, the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of an error response does not change with the language, so clients branch on it and only `message` carries localized text; the rules are in the i18n row of [SPEC section 1.1](../SPEC.md#11-能力边界). When users switch language in the UI, `RequestLocale::switch_cookie` writes the `kxed_locale` cookie; the complete example is `POST /locale` in [examples/http-features](../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../plugins/i18n/README.md). With `validate` enabled as well, the field errors of `Valid<..>` are rendered in the negotiated language from `validation-<rule>`, see request body validation in section 2 and [the validation messages section](../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../LIVECELL.md#界面语言).
 
 ### HTTP/2 and TLS
 
@@ -2603,7 +2650,7 @@ Start with the process's own output: errors returned by `main` go to stderr, whi
 | A configuration change has no effect | The `configuration loaded` line with `target` `kxed::config` in the startup log: `environment`, `config_dir`, `files` and `dotenv` are the sources actually read, and `dotenv_ignored` lists ignored key names | Confirm the file is under the listed `config_dir`, the file name is the namespace, and environment variables start with `KXED__` and nest with double underscores |
 | Startup fails with `selected but` and `does not exist` | Neither the environment directory named by `KXED_ENV` nor `.env.<env>` exists | Correct the environment name, or create `config/environments/<env>/` |
 | Startup fails with `have no schema owner` | The error lists namespaces that no section claims | Fix the misspelled key; register the application's own namespace with `kxed::config_section!` or read it once before `App::start`, see section 7 |
-| Startup or the config check fails with `read by plugins this App does not register` | A plugin's section is configured but the plugin named in parentheses is not registered | Register it with `App::plugin` and declare it with `App::declare_plugin` in the config check branch; remove the section if the application does not use that plugin. Do not turn off `config.strict`, which would silently ignore the section |
+| Startup or the config check fails with `read by plugins this App does not register` | A plugin's section is configured but the plugin named in parentheses is not registered | Register it with `App::plugin`, or with `App::plugins_with` when it needs a database connection to be constructed; remove the section if the application does not use that plugin. Do not turn off `config.strict`, which would silently ignore the section |
 | No logs appear | Whether `RUST_LOG` filters out the target you need | The default level is `info`; for temporary debugging use `RUST_LOG=debug cargo run`, and to look at one part of the framework write `RUST_LOG=info,kxed::config=debug` |
 | `/readyz` returns 503 | The first body line is `not ready`, followed by one `reason:` per line | `starting` means not ready yet; `draining` means shutting down; `plugin <name>` means that plugin's dependency is unavailable; `placement degraded` means the multi-process placement view is below quorum, see section 8; `resident takeover pending` means the Resident takeover gate has not opened for the first time after a multi-process cold start or a new process joining, and it clears by itself after one takeover span (7.5 seconds by default) |
 | Startup fails with `is reachable beyond loopback` or `server.management.bind is required` | HTTP or WebSocket binds a non-loopback address | Enable the `security` feature and register `SecurityPlugin` (or set `server.http.allow_without_security = true` explicitly) and configure `server.management.bind`, see [`SECURITY.md`](../../SECURITY.md) |
@@ -2619,6 +2666,9 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | What you want to do next | Read this |
 |---|---|
 | Add business state, a database pool, a long-running background service or your own HTTP middleware | [`PLUGIN.md`](../PLUGIN.md); Plugin is the only extension point, and section 1 gets one running in five minutes |
+| Pick official plugins such as Security, Session, Cache, Redis, Object Store and Templates | [Official plugin index](../../plugins/README.md), listing each plugin's facade feature and configuration entry point |
+| Look up any configuration key's default, environment variable form and preflight coverage | [Configuration reference](../CONFIGURATION.md) |
+| Public exposure, source address trust and cluster trust boundaries | [`SECURITY.md`](../../SECURITY.md) |
 | Put entities such as rooms and accounts on real storage, and understand the takeover gate, fences and fault-tolerance boundaries | [`RESIDENT.md`](../RESIDENT.md) |
 | Browser cookie login, JWT, revocable tokens and session boundaries, and shared authentication storage across processes | [`AUTH.md`](../AUTH.md) |
 | Deploy gateways and workers separately and resend dispatch calls by error code | [result-dispatch example](../../examples/result-dispatch/README.md) |

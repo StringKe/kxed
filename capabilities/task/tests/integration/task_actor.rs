@@ -15,7 +15,7 @@ use support::actor::{
 };
 
 fn options() -> TaskOptions {
-    TaskOptions::new(1_024).unwrap()
+    TaskOptions::default().with_max_result(1_024)
 }
 
 fn both(actor: &Actor) -> TaskOutcome<(ActorView, ActorView), String> {
@@ -86,7 +86,7 @@ async fn map_reduce_stages_and_children_inherit_the_submitter() {
         service.submit(
             ActorTree::default(),
             InstanceTrigger::Now,
-            TaskOptions::new(4_096).unwrap(),
+            TaskOptions::default().with_max_result(4_096),
         ),
     )
     .await

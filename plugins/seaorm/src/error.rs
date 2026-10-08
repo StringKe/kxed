@@ -3,8 +3,8 @@ use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use sea_orm::{DbErr, SqlErr};
 use std::fmt;
 
-/// handler 里 `DbErr` 到 `AppErr` 的官方转换：孤儿规则不允许直接实现 `From<DbErr> for AppErr`，
-/// 所以写 `.map_err(DbError::from)?`。Display 与 Debug 不含 `DbErr` 原文，原文可能带连接串与 SQL。
+/// handler 里 `DbErr` 到 `AppErr` 的官方转换，经 [`DbResultExt::db`] 使用。
+/// Display 与 Debug 不含 `DbErr` 原文，原文可能带连接串与 SQL。
 pub struct DbError {
     kind: Kind,
     error: DbErr,
@@ -38,6 +38,18 @@ impl From<DbErr> for DbError {
             kind: classify(&error),
             error,
         }
+    }
+}
+
+/// 孤儿规则不允许 `From<DbErr> for AppErr`，`?` 没法直接转换 sea-orm 的结果；
+/// `.db()?` 先转成 `DbError`，`?` 再经 `From<DbError>` 转成 `AppErr` 或业务错误枚举。
+pub trait DbResultExt<T> {
+    fn db(self) -> Result<T, DbError>;
+}
+
+impl<T> DbResultExt<T> for Result<T, DbErr> {
+    fn db(self) -> Result<T, DbError> {
+        self.map_err(DbError::from)
     }
 }
 

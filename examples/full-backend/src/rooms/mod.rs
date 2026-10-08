@@ -167,7 +167,7 @@ fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, App
     let failures = [RetryableFailure::NotExecuted, RetryableFailure::Business];
     let retry =
         RetryPolicy::fixed(5, Duration::from_secs(1))?.with_retryable_failures(&failures)?;
-    Ok(TaskOptions::new(256)?
+    Ok(TaskOptions::default()
         .with_affinity(affinity)
         .with_idempotency_key(key)
         .with_retry(retry))

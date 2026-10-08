@@ -12,7 +12,7 @@ use std::sync::Arc;
 use support::{CountingTask, COUNTING_RUNS, SERIALIZATIONS, SERIAL_TEST};
 
 fn options() -> TaskOptions {
-    TaskOptions::new(64).unwrap()
+    TaskOptions::default().with_max_result(64)
 }
 
 fn schedule() -> CronSchedule {

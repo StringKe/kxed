@@ -67,7 +67,7 @@ pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String>
     DELAYED_COMPLETED.store(0, Ordering::Release);
     DELAYED_SUM.store(0, Ordering::Release);
     let immediate_per_second = immediate(service).await?;
-    let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(64);
     let schedule_started = Instant::now();
     let mut scheduled = Vec::with_capacity(DELAYED_TASKS as usize);
     for token in 0..DELAYED_TASKS {
@@ -145,7 +145,7 @@ pub(super) async fn run_memory() -> Result<f64, String> {
 async fn immediate(service: &TaskService) -> Result<f64, String> {
     IMMEDIATE_COMPLETED.store(0, Ordering::Release);
     IMMEDIATE_SUM.store(0, Ordering::Release);
-    let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(64);
     let started = Instant::now();
     stream::iter(0..IMMEDIATE_TASKS)
         .map(|sequence| submit_immediate(service, ImmediateBench { sequence }, options.clone()))

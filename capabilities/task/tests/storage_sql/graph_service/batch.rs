@@ -116,7 +116,11 @@ async fn rejected_batches_write_nothing_and_admitted_batches_replay_after_restar
     task.duplicate = true;
     let handle = first
         .service
-        .submit(task, InstanceTrigger::Now, TaskOptions::new(1024).unwrap())
+        .submit(
+            task,
+            InstanceTrigger::Now,
+            TaskOptions::default().with_max_result(1024),
+        )
         .await
         .unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;

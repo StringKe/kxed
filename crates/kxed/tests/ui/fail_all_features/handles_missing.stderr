@@ -4,7 +4,7 @@ error[E0277]: `impl Handles<Ping> for Room` is missing `#[kxed::handles]`
 19 | impl Handles<Ping> for Room {
    |                        ^^^^ add `#[kxed::handles]` to this impl block
    |
-help: the trait `HandlesRegistered<Ping>` is not implemented for `Room`
+help: the trait `kxed_resident::HandlesRegistered<Ping>` is not implemented for `Room`
   --> tests/ui/fail_all_features/handles_missing.rs:9:1
    |
  9 | struct Room;

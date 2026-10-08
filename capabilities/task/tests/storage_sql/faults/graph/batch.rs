@@ -21,7 +21,7 @@ async fn chunked_batch_retries_a_lost_reply_without_duplicate_children() {
         .submit(
             Spread::new(count as u8, 0),
             InstanceTrigger::Now,
-            TaskOptions::new(1024).unwrap(),
+            TaskOptions::default().with_max_result(1024),
         )
         .await
         .unwrap();

@@ -216,7 +216,7 @@ async fn plugin_drain_stops_local_work_before_business_resources_close() {
         .submit(
             PendingTask(true),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -253,7 +253,7 @@ async fn zero_budget_cleanup_joins_local_and_remote_handlers_before_resource_shu
                     .submit(
                         PendingTask(true),
                         InstanceTrigger::Now,
-                        TaskOptions::new(128).unwrap(),
+                        TaskOptions::default().with_max_result(128),
                     )
                     .await
                     .unwrap();
@@ -291,7 +291,7 @@ async fn a_timed_out_plugin_drain_leaves_budget_for_later_plugins() {
         .submit(
             PendingTask(true),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

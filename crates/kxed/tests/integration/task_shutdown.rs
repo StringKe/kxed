@@ -90,7 +90,7 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
         .unwrap();
     let _task = running
         .app()
-        .submit(UsesService, TaskOptions::new(128).unwrap())
+        .submit(UsesService, TaskOptions::default().with_max_result(128))
         .await
         .unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {

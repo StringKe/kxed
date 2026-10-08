@@ -1,61 +1,53 @@
-error: #[resident] requires max_call and max_reply; add max_call = 16384, max_reply = 16384
- --> tests/ui/fail/resident_arguments.rs:8:1
-  |
-8 | #[resident(max_call = 64)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)
-
 error: duplicate #[resident] argument `max_call`; keep a single `max_call = ..`
-  --> tests/ui/fail/resident_arguments.rs:11:27
-   |
-11 | #[resident(max_call = 64, max_call = 64, max_reply = 64)]
-   |                           ^^^^^^^^^^^^^
+ --> tests/ui/fail/resident_arguments.rs:8:27
+  |
+8 | #[resident(max_call = 64, max_call = 64, max_reply = 64)]
+  |                           ^^^^^^^^^^^^^
 
 error: unsupported #[resident] argument; expected namespace, error, max_call, max_reply, idle, tick or version
-  --> tests/ui/fail/resident_arguments.rs:14:43
+  --> tests/ui/fail/resident_arguments.rs:11:43
    |
-14 | #[resident(max_call = 64, max_reply = 64, owner = "x")]
+11 | #[resident(max_call = 64, max_reply = 64, owner = "x")]
    |                                           ^^^^^
 
 error: invalid #[resident] max_call integer; write an unsigned decimal that fits in usize
-  --> tests/ui/fail/resident_arguments.rs:17:23
+  --> tests/ui/fail/resident_arguments.rs:14:23
    |
-17 | #[resident(max_call = -1, max_reply = 64)]
+14 | #[resident(max_call = -1, max_reply = 64)]
    |                       ^
 
 error: #[resident] must be applied to `impl Resident for Type { .. }`
-  --> tests/ui/fail/resident_arguments.rs:21:1
+  --> tests/ui/fail/resident_arguments.rs:18:1
    |
-21 | impl Room {}
+18 | impl Room {}
    | ^^^^^^^^^^^^
 
 error: #[resident] must be applied to `impl Resident for Type { .. }`
-  --> tests/ui/fail/resident_arguments.rs:24:6
+  --> tests/ui/fail/resident_arguments.rs:21:6
    |
-24 | impl Clone for Room {}
+21 | impl Clone for Room {}
    |      ^^^^^
 
 error: #[resident] requires a non-generic impl block; implement Resident for a concrete type
-  --> tests/ui/fail/resident_arguments.rs:27:5
+  --> tests/ui/fail/resident_arguments.rs:24:5
    |
-27 | impl<T> Resident for Wrapper<T> {}
+24 | impl<T> Resident for Wrapper<T> {}
    |     ^^^
 
 error: #[resident] version must start at 1; write version = 1 or omit it
-  --> tests/ui/fail/resident_arguments.rs:29:53
+  --> tests/ui/fail/resident_arguments.rs:26:53
    |
-29 | #[resident(max_call = 64, max_reply = 64, version = 0)]
+26 | #[resident(max_call = 64, max_reply = 64, version = 0)]
    |                                                     ^
 
 error: #[resident] no longer lists messages; annotate each `impl Handles<Message> for Type` with #[kxed::handles]
-  --> tests/ui/fail/resident_arguments.rs:32:12
+  --> tests/ui/fail/resident_arguments.rs:29:12
    |
-32 | #[resident(call = (), reply = (), max_call = 64, max_reply = 64)]
+29 | #[resident(call = (), reply = (), max_call = 64, max_reply = 64)]
    |            ^^^^
 
 error: #[resident] generates Call, Reply and handle; annotate each `impl Handles<Message> for Type` with #[kxed::handles] instead
-  --> tests/ui/fail/resident_arguments.rs:37:14
+  --> tests/ui/fail/resident_arguments.rs:34:14
    |
-37 |     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, AppErr> {
+34 |     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, AppErr> {
    |              ^^^^^^

@@ -1,0 +1,106 @@
+//! 声明式校验的字段错误与按请求改写文案的 SPI。不依赖 garde：i18n plugin 不打开 `validate` 也能提供 [`ValidationMessages`]。
+
+use axum::http::HeaderMap;
+use serde_json::{Map, Value};
+use std::sync::Arc;
+
+/// 一条字段校验失败：`rule` 是稳定的规则 code（如 `length_min`），`params` 是规则参数，`message` 是发给客户端的文案。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldViolation {
+    field: String,
+    rule: &'static str,
+    params: Vec<(&'static str, String)>,
+    message: String,
+}
+
+impl FieldViolation {
+    pub fn new(
+        field: impl Into<String>,
+        rule: &'static str,
+        params: Vec<(&'static str, String)>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            field: field.into(),
+            rule,
+            params,
+            message: message.into(),
+        }
+    }
+
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    pub fn rule(&self) -> &'static str {
+        self.rule
+    }
+
+    pub fn params(&self) -> &[(&'static str, String)] {
+        &self.params
+    }
+
+    pub fn param(&self, name: &str) -> Option<&str> {
+        self.params
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value.as_str())
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub fn set_message(&mut self, message: impl Into<String>) {
+        self.message = message.into();
+    }
+
+    /// 响应体 `violations` 数组里的一项。
+    pub fn to_json(&self) -> Value {
+        let params: Map<String, Value> = self
+            .params
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), Value::String(value.clone())))
+            .collect();
+        let mut item = Map::new();
+        item.insert("field".to_owned(), Value::String(self.field.clone()));
+        item.insert("rule".to_owned(), Value::String(self.rule.to_owned()));
+        item.insert("params".to_owned(), Value::Object(params));
+        item.insert("message".to_owned(), Value::String(self.message.clone()));
+        Value::Object(item)
+    }
+}
+
+type Rewrite = dyn Fn(&HeaderMap, &mut [FieldViolation]) + Send + Sync;
+
+/// 放进 AppState 后，`Valid<..>` 在返回 422 前用它按请求头改写每条 [`FieldViolation`] 的文案；
+/// 传入的头只有 `Accept-Language` 与 `Cookie`，一次请求只调用一次。`I18nPlugin` 在 start 时提供它。
+#[derive(Clone)]
+pub struct ValidationMessages(Arc<Rewrite>);
+
+impl ValidationMessages {
+    pub fn new(
+        rewrite: impl Fn(&HeaderMap, &mut [FieldViolation]) + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(rewrite))
+    }
+
+    pub fn rewrite(&self, headers: &HeaderMap, violations: &mut [FieldViolation]) {
+        (self.0)(headers, violations);
+    }
+}
+
+impl std::fmt::Debug for ValidationMessages {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ValidationMessages")
+    }
+}
+
+/// `#[garde(custom)]` 等不经过 garde `I18n` 的失败使用的规则 code，`message` 是校验函数返回的原文。
+pub const CUSTOM_RULE: &str = "custom";
+
+/// Fluent key 是 `validation-` 加规则 code，下划线换成连字符，例如 `length_min` -> `validation-length-min`；
+/// `custom` 规则用校验函数返回的原文代替 code。
+pub fn validation_message_key(rule: &str) -> String {
+    format!("validation-{}", rule.replace('_', "-"))
+}

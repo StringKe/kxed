@@ -113,7 +113,7 @@ async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeati
         .submit(
             Fold::new(3),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();
@@ -146,7 +146,7 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
         .submit(
             Fold::new(3),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();
@@ -181,7 +181,11 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
     let mut task = Fold::new(3);
     task.pause = Pause::Map;
     host.service
-        .submit(task, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
+        .submit(
+            task,
+            InstanceTrigger::Now,
+            TaskOptions::default().with_max_result(512),
+        )
         .await
         .unwrap();
     until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;

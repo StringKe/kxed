@@ -159,7 +159,7 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     for _ in 0..roots {
         let mut fold = Fold::new(2);
         fold.hold_children = true;
-        let options = TaskOptions::new(512).unwrap();
+        let options = TaskOptions::default().with_max_result(512);
         let submitted = host.service.submit(fold, InstanceTrigger::Now, options);
         handles.push(submitted.await.unwrap());
     }

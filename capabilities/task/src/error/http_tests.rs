@@ -46,9 +46,25 @@ fn submission_errors_map_to_their_http_class() {
         "task_storage_unavailable",
     );
     let internal = StatusCode::INTERNAL_SERVER_ERROR;
+    for forbidden in [
+        check(E::ForbiddenOrigin, internal, "task_forbidden_origin"),
+        check(
+            CronScheduleError::ForbiddenOrigin,
+            internal,
+            "task_forbidden_origin",
+        ),
+    ] {
+        assert_eq!(forbidden.retry_class(), kxed_core::FailureClass::Settled);
+    }
+    for message in [
+        E::ForbiddenOrigin.to_string(),
+        CronScheduleError::ForbiddenOrigin.to_string(),
+    ] {
+        assert!(message.contains("triggered by an emit"), "{message}");
+        assert!(message.contains("#[on(E, durable)]"), "{message}");
+    }
     for error in [
         E::InvalidOptions(TaskOptionsError::InvalidResultLimit),
-        E::ForbiddenOrigin,
         E::Serialization,
         E::TransactionUnsupported,
         E::Storage(TaskStoreError::SchemaMismatch),

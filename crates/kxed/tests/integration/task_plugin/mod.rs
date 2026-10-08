@@ -95,7 +95,7 @@ impl MapReduceTask for FacadeReduce {
 }
 
 fn options() -> TaskOptions {
-    TaskOptions::new(128).unwrap()
+    TaskOptions::default().with_max_result(128)
 }
 
 async fn start_service() -> (kxed::Running, kxed::AppCtx) {

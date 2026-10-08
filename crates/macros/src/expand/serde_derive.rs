@@ -41,7 +41,7 @@ fn render(
     }
     let name = &input.ident;
     let shadow = format_ident!("__KxedSerde{}", name);
-    let serde = &facade.tokens;
+    let serde = &facade.private;
     let serde = quote!(#serde::__serde);
     let crate_attr = (!has_serde_crate_attr(&input.attrs)).then(|| {
         let literal = facade.serde();

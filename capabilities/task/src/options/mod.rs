@@ -42,14 +42,11 @@ pub struct TaskOptions {
 }
 
 impl TaskOptions {
-    /// 显式收紧结果上限；上限覆盖 terminal ledger envelope，避免完成后突破 admission 预留。
-    pub fn new(max_encoded_result_bytes: usize) -> Result<Self, TaskOptionsError> {
-        let options = Self {
-            max_encoded_result_bytes: Some(max_encoded_result_bytes),
-            ..Self::default()
-        };
-        options.validate()?;
-        Ok(options)
+    /// 把这次提交的结果编码上限收得比声明的 `max_result` 更紧；上限覆盖 terminal ledger envelope，
+    /// 避免完成后突破 admission 预留。低于 64 或高于声明值在 `validate` 与提交时报错，与 `with_timeout` 同形。
+    pub fn with_max_result(mut self, bytes: usize) -> Self {
+        self.max_encoded_result_bytes = Some(bytes);
+        self
     }
 
     pub fn with_deadline(mut self, deadline: SystemTime) -> Self {

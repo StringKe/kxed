@@ -4,8 +4,8 @@ use crate::{as_viewer, assembly::log_command_error};
 use futures_util::FutureExt;
 use kxed_core::plugin::{PluginTaskAborted, PluginTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, EncodedResponse, LivecellRuntime, Locale, Remounted, RuntimeError,
-    Viewer,
+    ClientKind, ClientMessage, DecodedMessage, EncodedResponse, LivecellRuntime, Locale, Remounted,
+    RuntimeError, Viewer,
 };
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -40,14 +40,14 @@ impl CommandTasks {
 pub(crate) async fn handle_detached(
     runtime: &LivecellRuntime,
     commands: &CommandTasks,
-    message: ClientMessage,
+    message: DecodedMessage,
     viewer: &Viewer,
 ) -> Result<EncodedResponse, RuntimeError> {
     // 只读 QUERY 没有要保全的副作用：调用方断开时一起取消，不再占着慢 page 的锁队列。
     // 未装入 task group 只发生在 start 之前直接构造的转发器上，此时没有可登记的宿主。
     let response = match (message.kind, commands.tasks.get()) {
         (ClientKind::Query, _) | (_, None) => {
-            as_viewer(viewer, runtime.handle_encoded(message, viewer)).await
+            as_viewer(viewer, runtime.handle_decoded(message, viewer)).await
         }
         (_, Some(tasks)) => run_tracked(runtime, tasks, message, viewer).await,
     };
@@ -91,7 +91,7 @@ pub(crate) async fn remount_detached(
 async fn run_tracked(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
-    message: ClientMessage,
+    message: DecodedMessage,
     viewer: &Viewer,
 ) -> Result<EncodedResponse, RuntimeError> {
     let busy = runtime;
@@ -100,7 +100,7 @@ async fn run_tracked(
     spawn_tracked(
         busy,
         tasks,
-        Box::pin(async move { as_viewer(&viewer, runtime.handle_encoded(message, &viewer)).await }),
+        Box::pin(async move { as_viewer(&viewer, runtime.handle_decoded(message, &viewer)).await }),
     )
     .await
 }

@@ -38,7 +38,7 @@ fn operator() -> Actor {
 }
 
 fn options() -> TaskOptions {
-    TaskOptions::new(1_024).unwrap()
+    TaskOptions::default().with_max_result(1_024)
 }
 
 async fn recorded(durable: &Durable, table: &'static str, id: String) -> Recorded {

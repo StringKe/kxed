@@ -16,6 +16,7 @@
 | 认证记录 | 任意 `AuthStore` | 共享数据库上的 `SqlAuthStore`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
 | Livecell 上传与资产 | 本地目录 | `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 内容全集群一致 |
+| `SecurityPlugin` | 回环上可省 | 业务端口离开回环时必须注册，这是代码改动 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
 | 来源采信 | 回环上可省 | 注册了 SecurityPlugin 而业务端口离开回环时，必须写 `security.trusted_proxy.policy` |
 | `#[on(E)]` 订阅 | 执行一次 | 每个活进程各执行一次，N 个进程执行 N 次；只该发生一次的副作用改写成 `#[on(E, once)]` 或 `#[on(E, durable)]` |
@@ -42,7 +43,6 @@
 | 结局 | code 与状态码 | 分类 | 出现条件 | 处理 |
 |---|---|---|---|---|
 | `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
-| `emit` 的 `Reject::Busy` | `busy`，503 | `NotExecuted` | 本机 subscriber 全部拒收（队列满）且对端也回 `Busy`；N=1 同样的本机状态返回 `Ok`，只计 `kxed_event_drop_total` | 退避重发，本机 handler 不会重复执行；必须送达的事件改用 `emit_durable` |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted` | `dispatch_interrupted`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开 | 只在函数幂等时重发 |
@@ -75,7 +75,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | 时机 | 未承认时的行为 |
 |---|---|
 | 启动时已配置 `fabric.seeds` | 启动失败，错误指向对应的共享做法与 `fabric.allow_process_local` |
-| 启动时没有 seeds，运行期被其他进程加入集群 | 继续运行，readiness 不变；写一次 warn，对应 gauge（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等）置 1，触发 `deploy/observability` 里的 ProcessLocal 告警；`search` 与 `auth` 只写 warn，没有 gauge |
+| 启动时没有 seeds，运行期被其他进程加入集群 | 继续运行，readiness 不变；写一次 warn，对应 gauge（`kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等）置 1，触发 `deploy/observability` 里的 ProcessLocal 告警；`search`、`auth` 与 `object_store` 只写 warn，没有 gauge |
 
 启动时没有 seeds、要被其他进程当作 seed 加入的进程，必须显式配置 `fabric.cluster.bind`（需要时再配 `fabric.gossip.bind`）。没有 seeds 时缺省端口由内核分配，其他进程无法把它写进 `fabric.seeds`。
 
@@ -119,9 +119,10 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 6. 对每个进程用部署注入后的同一份环境跑 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
 
    ```bash
-   # EC2：在每台实例上用 unit 的 EnvironmentFile 跑预检
+   # EC2：在每台实例上用 unit 的 EnvironmentFile、运行用户与工作目录跑预检
    for host in app-1 app-2 app-3; do
      ssh "$host" sudo systemd-run --quiet --pipe --wait \
+       --property=User=kxed --property=Group=kxed --property=WorkingDirectory=/var/lib/kxed \
        --property=EnvironmentFile=/etc/kxed/kxed.env --setenv=KXED_CONFIG_CHECK=1 \
        /opt/kxed/bin/kxed-full-backend | grep '^cluster_consistent:' > "fingerprint-$host.txt"
    done
@@ -132,7 +133,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
    for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" "$file"; done
    ```
 
-   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。预检分支与正式启动从同一个构造 `App` 的函数出发，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 声明，正式启动再注册实例，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。只声明的 plugin 没有实例，预检只执行它的类型级判定 `Plugin::check_type_config`，依赖实例的判定与进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
+   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。要连库才能构造的 plugin 交给 `App::plugins_with`，预检不执行它的闭包，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。闭包里的 plugin 在预检时没有实例，预检只执行它的类型级判定 `Plugin::check_type_config`，依赖实例的判定与进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
 7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益

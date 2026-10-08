@@ -11,8 +11,8 @@ mod process_local;
 pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 const EX_CONFIG: i32 = 78;
 
-/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行：在 `run` 之前连库、迁移的应用据此跳过外部连接，
-/// 让预检仍然不碰外部服务。
+/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行。连库与迁移优先放进 [`App::plugins_with`]，预检不执行它；
+/// 必须在 `run` 之前连外部服务的代码据此跳过，让预检仍然不碰外部服务。
 pub fn config_check_requested() -> bool {
     std::env::var(CONFIG_CHECK_VARIABLE).as_deref() == Ok("1")
 }
@@ -109,9 +109,9 @@ impl fmt::Display for ConfigReport {
 }
 
 impl App {
-    /// 加载并校验配置：framework section 与本 App 注册或 `declare_plugin` 声明的 plugin 认领的 section，以及与 `start`
-    /// 同一判定的 App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、plugin 配置、进程内数据面和未认领 namespace。
-    /// 配置来源与 `start` 相同但不启动 plugin：plugin 在 `start` 里经 `http_transform` 与 `WsRoutes` 加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
+    /// 加载并校验配置：framework section 与本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 认领的 section，以及与 `start` 同一判定的
+    /// App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、plugin 配置、plugin 依赖图、进程内数据面和未认领 namespace。
+    /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             identities: declared_identities(),

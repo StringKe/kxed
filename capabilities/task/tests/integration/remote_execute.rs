@@ -25,7 +25,7 @@ async fn remote_adapter_keeps_coordinator_on_the_admitter() {
         .submit(
             EchoTask(vec![9, 8, 7]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -52,8 +52,8 @@ async fn remote_context_carries_the_coordinator_identity() {
     .unwrap();
     source.register_normal::<support::IdentityTask>().unwrap();
     let key = kxed_task::IdempotencyKey::new("remote-identity").unwrap();
-    let options = TaskOptions::new(512)
-        .unwrap()
+    let options = TaskOptions::default()
+        .with_max_result(512)
         .with_idempotency_key(key.clone())
         .with_timeout(Duration::from_secs(30));
     let handle = source
@@ -120,7 +120,7 @@ async fn declaration_version_mismatch_is_rejected_and_falls_back_to_local() {
         .submit(
             EchoTask(vec![4, 5]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -153,7 +153,7 @@ async fn a_remote_that_never_ran_the_handler_falls_back_to_local_execution() {
         .submit(
             EchoTask(vec![1]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -182,8 +182,8 @@ async fn an_indeterminate_remote_result_is_retried_instead_of_being_lost() {
         .unwrap()
         .with_retryable_failures(&[kxed_task::RetryableFailure::Indeterminate])
         .unwrap();
-    let options = TaskOptions::new(128)
-        .unwrap()
+    let options = TaskOptions::default()
+        .with_max_result(128)
         .with_retry(retry)
         .with_idempotency_key(kxed_task::IdempotencyKey::new("indeterminate").unwrap());
     let handle = service
@@ -218,7 +218,7 @@ async fn a_remote_handler_panic_is_reported_as_a_panic_failure() {
         .submit(
             support::PanicTask,
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -276,7 +276,7 @@ async fn remote_map_child_runs_on_destination() {
         .submit(
             map_plan(7),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();
@@ -309,7 +309,7 @@ async fn a_map_child_whose_remote_never_ran_falls_back_to_local_execution() {
         .submit(
             map_plan(1),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

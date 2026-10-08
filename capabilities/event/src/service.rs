@@ -6,6 +6,7 @@ use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
 use kxed_core::plugin::{PluginActivation, PluginHealth};
 use kxed_core::TraceContext;
 use kxed_fabric::{FabricHandle, TopicId, KIND_EVENT};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -70,19 +71,27 @@ impl EventService {
         let frame_len =
             event_frame_len(identity.len(), version, payload.len()).ok_or(Reject::TooLarge)?;
         let route = self.fanout.route(identity);
-        let delivered_locally = route.as_ref().is_some_and(|route| {
-            self.fanout
-                .dispatch_local(identity, route.local(), payload.clone())
-        });
+        let local = route.as_ref().map_or(&[][..], EventRoute::local);
+        let delivered_locally = self.fanout.dispatch_local(identity, local, payload.clone());
+        let rejected_locally = !local.is_empty() && !delivered_locally;
         if route.is_none() && !crate::durable_subscribers(identity).is_empty() {
             self.durable_skipped(identity);
         }
-        // 只有 `once` handler 时远端没有接收者：与没有 peer 时一样返回 Ok，本机拒绝已经计入 drop 指标。
+        // 只有 `once` handler 时远端没有接收者，结局只看本机。
         if route.as_ref().is_some_and(EventRoute::once_only) {
-            return Ok(());
+            return if rejected_locally {
+                Err(Reject::Busy)
+            } else {
+                Ok(())
+            };
         }
         let topic = TopicId(Bytes::from_static(identity.as_bytes()));
-        let encode = || encode_event_frame(identity, version, &payload);
+        // Fabric 只在有投递对端时构造帧：没调用说明没有任何对端能接纳，结局与 N=1 相同。
+        let reached_peers = Cell::new(false);
+        let encode = || {
+            reached_peers.set(true);
+            encode_event_frame(identity, version, &payload)
+        };
         let remote = match kxed_core::trace::current() {
             Some(trace) => self
                 .fabric
@@ -95,6 +104,7 @@ impl EventService {
         // 本机已接纳时远端任何失败都按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
         match remote {
             Err(_) if delivered_locally => Ok(()),
+            Ok(()) if rejected_locally && !reached_peers.get() => Err(Reject::Busy),
             remote => remote,
         }
     }
@@ -224,4 +234,70 @@ fn validate_payload(identity: &str, payload: &Bytes) -> Result<(), Reject> {
         return Err(Reject::TooLarge);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fanout::SubscriberRunner;
+    use crate::metrics::EventMetrics;
+    use crate::{EventOn, EventOnOutcome, OnDelivery, OnFut};
+    use kxed_core::plugin::AppState;
+    use kxed_core::AppCtx;
+    use kxed_fabric::CountingHandler;
+    use std::sync::Arc;
+
+    fn handled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+        Box::pin(async { EventOnOutcome::Handled })
+    }
+
+    /// runner 不启动，队列只进不出，用来稳定地制造「本机订阅者全部拒收」。
+    async fn single_process(
+        identity: &'static str,
+        delivery: OnDelivery,
+    ) -> (EventService, Vec<SubscriberRunner>) {
+        let handler: &'static EventOn = Box::leak(Box::new(EventOn {
+            identity,
+            version: 1,
+            handler: "service::tests::handled",
+            delivery,
+            call: handled,
+        }));
+        let metrics = Arc::new(EventMetrics::with_identities([identity].into_iter()));
+        let app = AppCtx::new(AppState::default());
+        let (fanout, runners) = EventFanout::from_handlers([handler], metrics, app);
+        let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+        let service = EventService::new(fabric, fanout, None);
+        service.activate();
+        (service, runners)
+    }
+
+    fn emit_until_rejected(service: &EventService, identity: &'static str) -> Reject {
+        for _ in 0..100_000 {
+            if let Err(reject) = service.emit_encoded(identity, 1, Bytes::from_static(b"x")) {
+                return reject;
+            }
+        }
+        panic!("the subscriber queue never filled up");
+    }
+
+    #[tokio::test]
+    async fn single_process_reports_busy_when_every_local_subscriber_rejects() {
+        for (identity, delivery) in [
+            ("service::tests::each", OnDelivery::EachProcess),
+            ("service::tests::once", OnDelivery::Once),
+        ] {
+            let (service, _runners) = single_process(identity, delivery).await;
+            assert_eq!(emit_until_rejected(&service, identity), Reject::Busy);
+            assert_eq!(service.metrics().drop_total, 1, "{identity}");
+        }
+    }
+
+    #[tokio::test]
+    async fn single_process_without_subscribers_accepts_the_emit() {
+        let (service, _runners) =
+            single_process("service::tests::other", OnDelivery::EachProcess).await;
+        let unheard = service.emit_encoded("service::tests::unheard", 1, Bytes::from_static(b"x"));
+        assert_eq!(unheard, Ok(()));
+    }
 }

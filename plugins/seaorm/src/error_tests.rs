@@ -71,6 +71,18 @@ fn unclassified_errors_keep_the_retry_class_through_app_err() {
     assert_eq!(response.retry_class(), FailureClass::Settled);
 }
 
+#[test]
+fn db_results_convert_with_question_mark_into_app_err() {
+    use crate::DbResultExt;
+    fn lookup(result: Result<u8, DbErr>) -> Result<u8, AppErr> {
+        Ok(result.db()?)
+    }
+    assert_eq!(lookup(Ok(7)).unwrap(), 7);
+    let missing = lookup(Err(DbErr::RecordNotFound("notes".into()))).unwrap_err();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(missing.code(), Some("database_not_found"));
+}
+
 /// 真实 SQLite 的唯一约束与外键冲突经 `DbErr::sql_err` 识别为 409。
 #[tokio::test]
 async fn real_constraint_violations_are_409() {

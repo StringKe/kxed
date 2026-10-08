@@ -1,13 +1,13 @@
 use super::{remember_processed, Handled};
 use crate::runtime::{LivecellRuntime, PageState, RuntimeError};
 use crate::{
-    ClientMessage, ComponentEvent, ComponentOperation, QueryContext, ServerMessage, Viewer,
+    ComponentEvent, ComponentOperation, DecodedMessage, QueryContext, ServerMessage, Viewer,
 };
 
 impl LivecellRuntime {
     pub(super) async fn handle_query(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         state: &mut PageState,
         viewer: &Viewer,
     ) -> Result<Handled, RuntimeError> {

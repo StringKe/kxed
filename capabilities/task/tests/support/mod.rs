@@ -201,7 +201,7 @@ pub async fn settle() {
 }
 
 pub fn options(bytes: usize) -> TaskOptions {
-    TaskOptions::new(bytes).unwrap()
+    TaskOptions::default().with_max_result(bytes)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

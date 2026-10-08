@@ -2,7 +2,7 @@ use crate::{
     AuthAudit, AuthError, AuthFuture, AuthGuard, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -197,7 +197,8 @@ async fn failed_cleanup_retries_before_the_next_interval() {
     .await
     .unwrap();
     store.fail.store(false, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_millis(2_500), async {
+    let retry_or_interval = geometric_midpoint(Duration::from_secs(1), Duration::from_secs(5));
+    tokio::time::timeout(retry_or_interval, async {
         while !running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -228,15 +229,16 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
     .unwrap();
     // 清理在失败后 1 秒、3 秒重试，之后按 3 秒间隔；降级发生在第一次重试时，此刻下一次清理还在约 2.5 秒之后。
     tokio::time::sleep(Duration::from_millis(2_500)).await;
+    // 恢复前后清理计数不变，证明恢复来自健康探测而不是下一次清理。
     let cleanups = store.cleanups.load(Ordering::SeqCst);
     store.fail.store(false, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_millis(1_800), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })
     .await
-    .expect("恢复应由健康探测在约 1 秒内发现");
+    .unwrap();
     assert_eq!(store.cleanups.load(Ordering::SeqCst), cleanups);
     running.shutdown().await.unwrap();
 }

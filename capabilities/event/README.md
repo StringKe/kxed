@@ -77,11 +77,11 @@ payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多
 
 固定容量由 [fanout 模块](src/fanout/mod.rs) 与 [订阅者通道](src/fanout/subscriber.rs) 定义：64 个 shard，每个订阅者队列 256 条，单订阅者在途字节 1 MiB，进程级在途字节 64 MiB。
 
-上限触发时那一份投递被丢弃并计入 `kxed_event_drop_total{identity}`，同时按原因计入 `kxed_event_admission_reject_total{scope}`：`subscriber_items` 是订阅者队列条数满，`subscriber_bytes` 是单订阅者在途字节满，`process_bytes` 是进程在途字节满、这次 emit 在 fan-out 前整体被拒（按该 identity 的订阅者数计）。发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
+上限触发时那一份投递被丢弃并计入 `kxed_event_drop_total{identity}`，同时按原因计入 `kxed_event_admission_reject_total{scope}`：`subscriber_items` 是订阅者队列条数满，`subscriber_bytes` 是单订阅者在途字节满，`process_bytes` 是进程在途字节满、这次 emit 在 fan-out 前整体被拒（按该 identity 的订阅者数计）。发布方不阻塞。本机有订阅者却全部拒收、也没有对端接纳时 emit 返回 `Busy`，部分拒收只计 metrics，这是 best-effort 的具体含义。
 
 `#[on]` handler 没有执行时限，框架不取消运行中的 handler，只有进程 drain 的收尾时间到期时才丢弃在途调用。同一 subscriber 的投递串行执行，一次卡住的调用会让它的队列涨满，后续投递按容量丢弃。耗时长或要等外部资源的工作应交给 Task，或在 handler 内自行加 `tokio::time::timeout`。`kxed_event_handler_inflight{identity}` 报告正在执行的调用数，`kxed_event_handler_total{identity}` 与 `kxed_event_handler_seconds_total{identity}` 累计已结束的调用数与执行秒数（含 decode reject、panic 与 drain 放弃的调用）；在途数持续不归零而完成数不再增长，说明该 identity 的 handler 卡住了。
 
-`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
+`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。没有对端（N=1 或对端都不接纳 Event）而本机订阅者全部拒收时返回 `Busy`；事件只有 `once` 订阅者且全部拒收时同样返回 `Busy`。没有任何订阅者时返回 `Ok`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
 
 跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。每个 `#[event]` 另登记一条 wire 形状指纹（`kxed_core::wire_shapes()`），规则见 [kxed-macros](../../crates/macros/README.md)。
 

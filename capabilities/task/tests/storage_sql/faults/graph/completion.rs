@@ -76,7 +76,7 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
         .submit(
             GatedGraph,
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

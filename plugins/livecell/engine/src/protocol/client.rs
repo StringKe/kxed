@@ -55,12 +55,7 @@ impl ClientMessage {
         max_bytes: usize,
         max_operations: usize,
     ) -> Result<Self, ProtocolError> {
-        if bytes.len() > max_bytes {
-            return Err(ProtocolError::MessageTooLarge { limit: max_bytes });
-        }
-        let message: Self = serde_json::from_slice(bytes).map_err(ProtocolError::InvalidJson)?;
-        message.validate_fields(max_operations)?;
-        Ok(message)
+        DecodedMessage::decode(bytes, max_bytes, max_operations).map(DecodedMessage::into_message)
     }
 
     pub fn validate(&self) -> Result<(), ProtocolError> {
@@ -72,12 +67,16 @@ impl ClientMessage {
         max_bytes: usize,
         max_operations: usize,
     ) -> Result<(), ProtocolError> {
+        self.checked_len(max_bytes, max_operations).map(drop)
+    }
+
+    fn checked_len(&self, max_bytes: usize, max_operations: usize) -> Result<usize, ProtocolError> {
         self.validate_fields(max_operations)?;
         let encoded = crate::store::try_json_len(self).map_err(ProtocolError::InvalidJson)?;
         if encoded > max_bytes {
             return Err(ProtocolError::MessageTooLarge { limit: max_bytes });
         }
-        Ok(())
+        Ok(encoded)
     }
 
     fn validate_fields(&self, max_operations: usize) -> Result<(), ProtocolError> {
@@ -158,6 +157,58 @@ impl ClientMessage {
             validate_operation_name("call method", &call.method)?;
         }
         Ok(())
+    }
+}
+
+/// 已按 runtime 限额校验过的命令，只能经 `LivecellRuntime::decode_command` 或 `check_command` 得到。
+/// `bytes` 是解码时的原始长度（自行构造时为 JSON 长度），命令路径的限额与去重计长共用它，不再重复校验与序列化。
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedMessage {
+    message: ClientMessage,
+    bytes: usize,
+}
+
+impl DecodedMessage {
+    pub(crate) fn decode(
+        bytes: &[u8],
+        max_bytes: usize,
+        max_operations: usize,
+    ) -> Result<Self, ProtocolError> {
+        if bytes.len() > max_bytes {
+            return Err(ProtocolError::MessageTooLarge { limit: max_bytes });
+        }
+        let message: ClientMessage =
+            serde_json::from_slice(bytes).map_err(ProtocolError::InvalidJson)?;
+        message.validate_fields(max_operations)?;
+        Ok(Self {
+            message,
+            bytes: bytes.len(),
+        })
+    }
+
+    pub(crate) fn check(
+        message: ClientMessage,
+        max_bytes: usize,
+        max_operations: usize,
+    ) -> Result<Self, ProtocolError> {
+        let bytes = message.checked_len(max_bytes, max_operations)?;
+        Ok(Self { message, bytes })
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    pub fn into_message(self) -> ClientMessage {
+        self.message
+    }
+}
+
+impl std::ops::Deref for DecodedMessage {
+    type Target = ClientMessage;
+
+    fn deref(&self) -> &ClientMessage {
+        &self.message
     }
 }
 

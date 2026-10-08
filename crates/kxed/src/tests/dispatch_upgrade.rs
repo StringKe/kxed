@@ -55,7 +55,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     let ctx = super::dispatch::caller_ctx(&caller);
 
     let identity = concat!(env!("CARGO_CRATE_NAME"), "::upgraded_dispatch");
-    let registration = crate::mailbox::dispatch_registration(crate::key_of(identity))
+    let registration = crate::mailbox::dispatch_registration(kxed_core::key_of(identity))
         .expect("upgraded_dispatch is registered");
     let busy = crate::mailbox::dispatch_route(&ctx).expect("local route");
     assert!(busy.is_local());

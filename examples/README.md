@@ -29,7 +29,7 @@
 
 `fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取。
 
-`resident-sql` 与 `search` 默认把数据写进当前目录的 SQLite 文件（`resident-sql.sqlite`、`search.sqlite`），多进程时把 `KXED__DATABASE__URL` 指向共享的 PostgreSQL。`search` 默认的内存引擎只用于单进程。
+`resident-sql` 与 `search` 默认把数据写进当前目录的 SQLite 文件（`resident-sql.sqlite`、`search.sqlite`，仓库的 `.gitignore` 已忽略它们），多进程时把 `KXED__DATABASE__URL` 指向共享的 PostgreSQL。`search` 默认的内存引擎只用于单进程。
 
 ## 学习入口
 

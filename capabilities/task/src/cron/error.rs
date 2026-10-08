@@ -7,7 +7,7 @@ pub enum CronScheduleError {
     Storage(#[source] crate::storage::TaskStoreError),
     #[error("Cron schedule admission is closed")]
     Closed,
-    #[error("EventHandler cannot create a Cron schedule")]
+    #[error("a Cron schedule cannot be created inside a per-process #[on(E)] subscriber or a subscriber triggered by an emit from one; create it from #[on(E, durable)] or from the code that emits the Event")]
     ForbiddenOrigin,
     #[error("no Task executor is registered")]
     NoExecutor,

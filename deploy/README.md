@@ -68,7 +68,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Durable 帧版本升级 | 新 binary 能读旧版本的帧（v3 仍能读 v2 与 v1），旧 binary 读不懂新版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
 | dispatch、Task、Event 或 Resident 的 wire 形状变化 | 形状不符的对端之间调用返回 `NoRoute`，`KxedFabricWireShapeMismatch` 告警 | 整批替换，或只回退没有改消息类型的 release |
-| 类型名不变、serde 布局变化（如 `AppErr` 增减元素） | 对端不报 `NoRoute`：旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；dispatch 应答、Task 控制帧（owner 查询、读结果与取消）与 Cron 取消帧的布局变化没有 golden 守卫，是否会被拦为 `UNKNOWN`，按整批替换处理 |
+| 类型名不变、serde 布局变化（如 `AppErr` 增减元素） | 对端不报 `NoRoute`：旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
 
 上面几项都不涉及时，回退与升级相同，可以滚动。
 
@@ -261,9 +261,9 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
 docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml config --quiet
 # Kubernetes：渲染 overlay 并按 schema 校验
 kubectl kustomize deploy/my-app | kubeconform -strict -summary -
-# EC2：校验 unit，再用 unit 的同一份环境跑预检
+# EC2：校验 unit，再用 unit 的同一份环境、运行用户与工作目录跑预检，相对路径与目录权限的结论才与正式启动一致
 systemd-analyze verify /etc/systemd/system/my-app.service
-sudo systemd-run --quiet --pipe --wait --property=EnvironmentFile=/etc/my-app/my-app.env --setenv=KXED_CONFIG_CHECK=1 /opt/my-app/bin/my-app
+sudo systemd-run --quiet --pipe --wait --property=User=my-app --property=Group=my-app --property=WorkingDirectory=/var/lib/my-app --property=EnvironmentFile=/etc/my-app/my-app.env --setenv=KXED_CONFIG_CHECK=1 /opt/my-app/bin/my-app
 # 任一拓扑：用部署时注入的同一组变量跑应用自己的预检
 docker run --rm --env-file my-app.env -e KXED_CONFIG_CHECK=1 my-app:local
 ```

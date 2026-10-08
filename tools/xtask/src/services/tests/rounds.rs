@@ -302,6 +302,7 @@ fn task_sql_rounds_leave_out_cases_of_other_backends() {
     for own_round in [
         "!test(/^server_clock::/)",
         "!test(/^faults::blackhole_release::/)",
+        "!test(=process::worker::worker_entry)",
     ] {
         for filter in [&pg, &mysql, &tidb] {
             assert!(filter.contains(own_round), "{own_round}: {filter}");

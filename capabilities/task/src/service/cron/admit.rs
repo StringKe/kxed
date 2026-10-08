@@ -237,7 +237,8 @@ fn wire_options(request: &CronAdmitRequest, max_result_bytes: usize) -> Option<T
     if limit > max_result_bytes {
         return None;
     }
-    let mut options = TaskOptions::new(limit).ok()?;
+    let mut options = TaskOptions::default().with_max_result(limit);
+    options.validate().ok()?;
     if let Some(timeout) = request.timeout {
         options = options.with_timeout(timeout);
     }

@@ -258,7 +258,7 @@ async fn new_record(
         next_due,
         payload: Bytes::from_static(b"x"),
         runner: runner.clone(),
-        options: crate::TaskOptions::new(64).unwrap(),
+        options: crate::TaskOptions::default().with_max_result(64),
         slot,
         payload_lease,
         incarnation: None,

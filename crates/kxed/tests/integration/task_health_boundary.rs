@@ -47,13 +47,14 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
     let ctx = running.app().clone();
     assert_eq!(ready_status(running.http).await, 200);
     let first = ctx
-        .submit(HealthTask, TaskOptions::new(64).unwrap())
+        .submit(HealthTask, TaskOptions::default().with_max_result(64))
         .await
         .unwrap();
     first.result().await.unwrap();
     service.shutdown().await.unwrap();
     let closed = matches!(
-        ctx.submit(HealthTask, TaskOptions::new(64).unwrap()).await,
+        ctx.submit(HealthTask, TaskOptions::default().with_max_result(64))
+            .await,
         Err(TaskSubmitError::Closed)
     );
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);

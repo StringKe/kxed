@@ -102,8 +102,9 @@ impl std::error::Error for SendError {}
 /// 同一个失败裸返回、经 `transparent` 包装或再转回 `AppErr`，Task、durable 订阅与 Fly 用的 `retry_class` 结论相同。
 #[test]
 fn wrapped_app_errors_keep_the_retry_decision() {
+    use kxed::__private::EventOnOutcome;
     use kxed::axum::http::StatusCode;
-    use kxed::{app_err_of, CallFailure, EventOnOutcome, FailureClass};
+    use kxed::{app_err_of, CallFailure, FailureClass};
     let cases: [(fn() -> AppErr, FailureClass); 4] = [
         (
             || AppErr::internal("smtp timeout"),

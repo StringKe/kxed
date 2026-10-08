@@ -42,11 +42,11 @@ impl Handles<Score> for Room {
 
 `ResidentRef::call(Score(3)).await` 直接得到 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。`call` 与 `call_until` 返回 `ResidentCallFuture`，`notify` 返回 `ResidentNotifyFuture`，两者都是普通 `Future`，`.await` 之后才发出调用，可以直接交给 `tokio::time::timeout`、`join!` 或 `tokio::spawn`（future 借用 `ResidentRef`，spawn 前先 clone 进 `async move`）。消息与 reply 需 `Serialize + DeserializeOwned`。
 
-能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesRegistered<M>` 都只由 `#[handles]` 实现，不要手写。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`。这条报错末尾 rustc 自带的 `help: remove the .await` 不能照做：去掉 `.await` 能编译，但调用 future 没有被 await，调用不会发出，写成 `let _ =` 时连 `must_use` 警告也没有；正确的改法是补 `#[kxed::handles]`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
+能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesRegistered<M>` 都只由 `#[handles]` 实现，不要手写；`HandlesRegistered` 是 `#[doc(hidden)]`，facade 只在 `kxed::__private` 里导出它。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`。这条报错末尾 rustc 自带的 `help: remove the .await` 不能照做：去掉 `.await` 能编译，但调用 future 没有被 await，调用不会发出，写成 `let _ =` 时连 `must_use` 警告也没有；正确的改法是补 `#[kxed::handles]`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|
-| `max_call`、`max_reply` | 是 | 编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（键、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
+| `max_call`、`max_reply` | 否 | 省略时各 16 KiB，与 `#[task]` 的缺省一致；编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（键、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
 | `error` | 否 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone`；省略时是 `AppErr`，调用方在 `ResidentCallError::Business` 里拿到 handler 返回的 `AppErr` |
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |

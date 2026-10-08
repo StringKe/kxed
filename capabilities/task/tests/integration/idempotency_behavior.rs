@@ -35,8 +35,8 @@ fn key(value: &str) -> IdempotencyKey {
 }
 
 fn keyed(value: &str, limit: usize) -> TaskOptions {
-    TaskOptions::new(limit)
-        .unwrap()
+    TaskOptions::default()
+        .with_max_result(limit)
         .with_idempotency_key(key(value))
 }
 

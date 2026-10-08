@@ -194,7 +194,9 @@ async fn submit_affine(ctx: &AppCtx, value: u32, key: &str) {
     let handle = ctx
         .submit(
             DrainAffineTask(value),
-            TaskOptions::new(64).unwrap().with_affinity(affinity),
+            TaskOptions::default()
+                .with_max_result(64)
+                .with_affinity(affinity),
         )
         .await
         .expect("submit accepted");

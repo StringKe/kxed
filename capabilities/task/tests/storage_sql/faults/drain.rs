@@ -73,7 +73,11 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
     service.register_map::<Gated>().unwrap();
     let first_children = first.require_state::<ProbeState>().unwrap();
     let task = service
-        .submit(Gated, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
+        .submit(
+            Gated,
+            InstanceTrigger::Now,
+            TaskOptions::default().with_max_result(512),
+        )
         .await
         .unwrap();
     until(|| first_children.attempts.lock().unwrap().len() == 1).await;
@@ -175,7 +179,7 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
         .submit(
             Fold::new(1),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

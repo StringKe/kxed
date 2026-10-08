@@ -85,6 +85,51 @@ fn ordered_after_edges_beat_registration_order() {
     assert_eq!(resolve_graph(&plugins).unwrap(), vec![1, 0]);
 }
 
+struct CycleA;
+
+impl Plugin for CycleA {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.after::<CycleB>();
+    }
+}
+
+struct CycleB;
+
+impl Plugin for CycleB {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.after::<CycleA>();
+    }
+}
+
+/// 预检与 build 给出同一组图错误；还有未构造的 plugin 时缺 capability 不下结论，重名与环照报。
+#[test]
+fn graph_errors_match_the_build_and_stay_silent_on_unseen_providers() {
+    let mut framework = PluginRegistry::new();
+    framework.register(DatabasePlugin);
+    let mut custom = PluginRegistry::new();
+    custom.register(RepositoryPlugin);
+    assert!(custom.graph_errors(&framework, false).is_empty());
+    let alone = custom.graph_errors(&PluginRegistry::new(), false);
+    let mut manager = crate::plugin::PluginManager::new();
+    let mut started = PluginRegistry::new();
+    started.register(RepositoryPlugin);
+    manager.register_all(started).unwrap();
+    assert_eq!(alone, vec![manager.build().unwrap_err().to_string()]);
+    assert!(custom.graph_errors(&PluginRegistry::new(), true).is_empty());
+
+    custom
+        .register(DatabasePlugin)
+        .register(CycleA)
+        .register(CycleB);
+    let errors = custom.graph_errors(&framework, true);
+    assert_eq!(errors.len(), 2, "{errors:?}");
+    assert!(errors[0].contains("duplicate plugin"), "{errors:?}");
+    assert!(
+        errors[1].contains(PluginId::of::<CycleA>().name()),
+        "{errors:?}"
+    );
+}
+
 /// 延迟到 build 的 registration error 要全部报告，否则修一个才能看到下一个。
 #[test]
 fn build_reports_every_deferred_registration_error() {

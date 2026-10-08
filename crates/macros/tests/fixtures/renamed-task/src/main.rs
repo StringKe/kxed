@@ -45,7 +45,7 @@ async fn main() {
         .submit(
             RenamedTask(41),
             task_runtime::InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

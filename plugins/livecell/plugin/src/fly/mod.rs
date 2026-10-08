@@ -39,14 +39,14 @@ impl Plugin for FlyAccountPlugin {
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
     }
 
-    /// 只登记 Fly 自己挂载的账户路由（它们自行校验 session），前缀下应用的路由仍按 `auth.default_policy` 判定。
+    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定。
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
         let paths = context
             .require_state::<AnonymousPaths>()
             .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
         self.accounts
             .route_paths()
-            .try_for_each(|path| paths.register(&path))
+            .try_for_each(|path| paths.register_exact(&path))
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

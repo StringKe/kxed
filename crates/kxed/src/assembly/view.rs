@@ -172,7 +172,7 @@ mod tests {
                 .submit(
                     BlockedTask,
                     InstanceTrigger::Now,
-                    TaskOptions::new(64).expect("options"),
+                    TaskOptions::default().with_max_result(64),
                 )
                 .await
                 .expect("submit");

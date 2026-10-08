@@ -223,7 +223,9 @@ async fn submit_affine(service: &TaskService, value: u32, key: &str) {
         .submit(
             AffineTask(value),
             kxed::InstanceTrigger::Now,
-            TaskOptions::new(64).unwrap().with_affinity(affinity),
+            TaskOptions::default()
+                .with_max_result(64)
+                .with_affinity(affinity),
         )
         .await
         .expect("submit accepted");

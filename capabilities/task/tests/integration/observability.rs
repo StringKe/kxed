@@ -115,7 +115,7 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
         .submit(
             EchoTask(vec![7]),
             InstanceTrigger::Now,
-            TaskOptions::new(4_096).unwrap(),
+            TaskOptions::default().with_max_result(4_096),
         )
         .await
         .unwrap();
@@ -131,7 +131,7 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
                 cooperative: false,
             },
             InstanceTrigger::Now,
-            TaskOptions::new(4_096).unwrap(),
+            TaskOptions::default().with_max_result(4_096),
         )
         .await
         .unwrap();

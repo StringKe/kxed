@@ -53,7 +53,9 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
     let retry = RetryPolicy::none()
         .with_attempt_timeout(Duration::from_millis(100))
         .unwrap();
-    let options = TaskOptions::new(128).unwrap().with_retry(retry);
+    let options = TaskOptions::default()
+        .with_max_result(128)
+        .with_retry(retry);
     let before = unix_millis(SystemTime::now());
     let handle = service
         .submit(EchoTask(vec![1]), InstanceTrigger::Now, options)
@@ -88,7 +90,7 @@ async fn undeclared_timeout_falls_back_to_settings_default() {
         .submit(
             EchoTask(vec![2]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

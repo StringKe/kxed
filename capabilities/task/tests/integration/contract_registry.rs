@@ -31,7 +31,7 @@ fn settings_and_options_fail_closed() {
         Err(TaskServiceError::RuntimeUnavailable)
     ));
     assert_eq!(
-        TaskOptions::new(63),
+        TaskOptions::default().with_max_result(63).validate(),
         Err(TaskOptionsError::InvalidResultLimit)
     );
     // 只重试确定未执行的 attempt 不需要幂等键；选入可能已执行的类别才需要。

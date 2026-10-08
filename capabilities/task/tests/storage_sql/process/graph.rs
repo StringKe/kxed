@@ -25,7 +25,7 @@ async fn submit(fixture: &DatabaseFixture, pause: Pause, children: u8) -> TaskHa
                 pause,
             },
             Duration::from_millis(300),
-            TaskOptions::new(1024).unwrap(),
+            TaskOptions::default().with_max_result(1024),
         )
         .await
         .unwrap();

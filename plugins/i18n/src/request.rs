@@ -56,7 +56,7 @@ impl RequestLocale {
         Some(LocaleCookie { locale, value })
     }
 
-    fn negotiate(i18n: Arc<I18n>, headers: &HeaderMap) -> Self {
+    pub(crate) fn negotiate(i18n: Arc<I18n>, headers: &HeaderMap) -> Self {
         let cookie = headers
             .get_all(COOKIE)
             .iter()

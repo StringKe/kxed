@@ -48,8 +48,8 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         owner: [2; 16],
         generation: 3,
     };
-    let options = TaskOptions::new(4096)
-        .expect("seed options")
+    let options = TaskOptions::default()
+        .with_max_result(4096)
         .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)).expect("seed retry"));
     let schedule = CronSchedule::parse("*/5 * * * *").expect("seed schedule");
     let envelope = Envelope::new(

@@ -132,8 +132,10 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 黑洞用例让辅助容器共享该容器的网络命名空间、丢弃 6379 入站包，断言故障中的调用在 `connect_timeout` 加 2s 内失败、规则撤销后同一个 store 在 30s 内恢复。规则依赖 Linux netfilter，Docker Desktop 与 OrbStack 的容器同样适用；经 macOS 宿主端口代理连接时，客户端内核看到的是代理而不是丢包，`TCP_USER_TIMEOUT` 路径只在 Linux 宿主直连容器时被覆盖。
 
 ```bash
-cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1
+cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry
 ```
+
+`process::worker_entry` 是进程用例拉起的子进程入口，缺父进程设置的变量时失败，直接运行套件时跳过它。
 
 审计字段测试覆盖各写入路径的 `cb`、`ub` 与读回的操作者，graph 各操作写入哪个 hash，BigInt、UUID、VARCHAR 三种 id 类型的规范文本与拒绝写入，TaskPlugin 按 `[audit]` 覆盖 `actor_id`，缺 `cb`、`a` 的旧记录，以及 task、graph、cron hash 的 `a` 损坏时各写操作返回 `CorruptRecord`、领取把该记录移入隔离集合，且 `m`、`a` 不变。
 

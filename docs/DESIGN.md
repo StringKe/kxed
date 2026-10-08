@@ -224,7 +224,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 承认只有一个键，由 Fabric 的配置段拥有（`kxed_fabric::allowed_process_local` 解析，`ProcessTopology::allows_process_local(name)` 读取）。各 plugin 不再各带一个承认键：部署清单里 N>1 的承认是同一类决定，散在五个 namespace 里时漏一个就让某个 plugin 单独启动失败，合在 Fabric 段后清单只写一行 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，未知名字在解析时就失败。
 
-同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
+同一套判据还用于限流计数（名字 `rate_limit`，gauge `kxed_security_rate_limit_process_local_clustered` 在集群中恒为 1）、Task 存储（名字 `task_storage`；`TaskStoreScope`：相对路径或内存 SQLite 判分裂，集群中 build 阶段拒绝启动，运行期 `kxed_task_storage_degraded`；显式内存模式经 Fabric 路由，不判分裂）、Search 的 memory 引擎（名字 `search`）、认证存储（名字 `auth`，由 `AuthStore::is_process_local()` 判定，没有 gauge）、对象存储的进程内存实现（名字 `object_store`，由 `ObjectStores::is_process_local()` 判定，没有 gauge）与 Livecell 上传（`UploadLocality`，`kxed_livecell_upload_store_degraded`，没有承认名，只能改用共享存储）。Task 存储分裂或故障不摘 readiness，否则与 Task 无关的 HTTP 与 WebSocket 会在全部副本上一起下线；完整对照见 [`SPEC.md`](SPEC.md) 第 3.2 节。
 
 ## 4. 宏和 registration
 

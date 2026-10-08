@@ -1,9 +1,9 @@
 use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{
-    __event_codec, __inventory, AppCtx, Bytes, EventCodecReg, EventJsonError, EventOn,
-    EventOnOutcome, EventService, OnDelivery, OnFut, Reject,
+use kxed::__private::{
+    __event_codec, __inventory, EventCodecReg, EventOn, EventOnOutcome, OnDelivery, OnFut,
 };
+use kxed::{AppCtx, Bytes, EventJsonError, EventService, Reject};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;

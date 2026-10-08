@@ -5,8 +5,8 @@ use crate::App;
 use kxed_core::ProcessTopology;
 
 impl App {
-    /// 与 start 同一判定：注册实例报 [`Plugin::check_config`]、只声明的类型报 [`Plugin::check_type_config`]，再报进程内实现面，
-    /// 后者交给同一个 `check_process_local`。集群与否取 seeds，与 Fabric 启动时的判定同源；运行期才被别人加入的进程不在预检范围。
+    /// 与 start 同一判定：注册实例报 [`Plugin::check_config`]、只声明的类型报 [`Plugin::check_type_config`]，再报进程内实现面与依赖图。
+    /// 集群与否取 seeds，与 Fabric 启动时的判定同源；还有只声明的类型时它们提供的 capability 看不见，缺依赖与缺 capability 留给 start。
     pub(super) fn plugin_errors(
         &self,
         parts: RuntimeConfigParts,
@@ -32,6 +32,10 @@ impl App {
             .iter()
             .filter(|declared| !instances.contains(&declared.id))
             .map(|declared| (declared.check)(&probe));
+        let partial = self
+            .declared_plugins
+            .iter()
+            .any(|declared| !instances.contains(&declared.id));
         let config = std::iter::once(Plugin::check_config(&task, &probe))
             .chain(self.plugins.check_config(&probe))
             .chain(declared_only)
@@ -44,6 +48,10 @@ impl App {
                     .err()
                     .map(|error| error.to_string())
             });
-        config.chain(process_local).collect()
+        let mut errors: Vec<String> = config.chain(process_local).collect();
+        let framework = DefaultAssembly::capability_plugins(task, parts.resident);
+        errors.extend(self.plugins.graph_errors(&framework, partial));
+        errors.extend(self.deferred_duplicates());
+        errors
     }
 }

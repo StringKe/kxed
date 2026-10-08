@@ -44,7 +44,7 @@ pub(in crate::drivers) async fn graph_children(window: Duration) -> Result<Repor
     let mut global_settings = settings;
     global_settings.graph_child_result_bytes = GLOBAL_CHILDREN * WIDE_RESULT;
     let global = super::start(global_settings)?;
-    let options = TaskOptions::new(ROOT_RESULT).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(ROOT_RESULT);
     let heavy = Arc::new(tokio::sync::Semaphore::new(1));
     let turn = Arc::new(AtomicU64::new(0));
     let load = {

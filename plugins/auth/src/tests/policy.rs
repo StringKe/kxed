@@ -1,4 +1,4 @@
-use crate::{AnonymousPaths, AuthCapability, AuthConfig, AuthGuards, AuthPlugin};
+use crate::{AnonymousPaths, AnonymousRule, AuthCapability, AuthConfig, AuthGuards, AuthPlugin};
 use kxed_core::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use serde_json::json;
@@ -67,7 +67,9 @@ impl Plugin for Portal {
         if self.late {
             return Ok(());
         }
-        ctx.require_state::<AnonymousPaths>()?.register("/portal")
+        let paths = ctx.require_state::<AnonymousPaths>()?;
+        paths.register("/portal")?;
+        paths.register_exact("/kiosk")
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -89,21 +91,31 @@ async fn boot_portal(late: bool, required: &[&str]) -> Result<RunningPluginHarne
         .map_err(|error| error.to_string())
 }
 
-/// 登记的前缀与 `auth.anonymous_paths` 同权；预检用的 `AuthConfig::requires_identity` 与运行期结论一致。
+/// 登记的前缀与 `auth.anonymous_paths` 同权，精确路径不放开子路径；预检用的 `AuthConfig::requires_identity` 与运行期结论一致。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn plugin_registered_prefixes_are_anonymous_without_configuration() {
-    let mut running = boot_portal(false, &["/portal/settings"]).await.unwrap();
+    let mut running = boot_portal(false, &["/portal/settings", "/kiosk/admin"])
+        .await
+        .unwrap();
     let guards = running.require_state::<AuthGuards>().unwrap();
     let config = running.config::<AuthConfig>().unwrap();
+    let registered = [
+        AnonymousRule::Prefix("/portal"),
+        AnonymousRule::Exact("/kiosk"),
+    ];
     for (path, expected) in [
         ("/portal", Some(false)),
         ("/portal/login", Some(false)),
         ("/portal/settings", Some(true)),
+        ("/kiosk", Some(false)),
+        ("/kiosk/", Some(true)),
+        ("/kiosk/menu", Some(true)),
+        ("/kiosk/admin", Some(true)),
         ("/desk", Some(true)),
     ] {
         assert_eq!(guards.requires_identity(path), expected, "{path}");
         assert_eq!(
-            config.requires_identity(path, &["/portal"]),
+            config.requires_identity(path, &registered),
             expected,
             "{path}"
         );
@@ -126,5 +138,10 @@ async fn plugin_registered_prefixes_are_anonymous_without_configuration() {
         .await
         .err()
         .expect("conflict with required");
+    assert!(conflict.contains("auth.required_paths"), "{conflict}");
+    let conflict = boot_portal(false, &["/kiosk"])
+        .await
+        .err()
+        .expect("an exact path conflicts with the same required path");
     assert!(conflict.contains("auth.required_paths"), "{conflict}");
 }

@@ -89,7 +89,7 @@ async fn an_undecodable_reply_never_reruns_the_handler_locally() {
         .submit(
             CountedTask(3),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -120,7 +120,7 @@ async fn a_process_without_execution_capability_never_falls_back_to_local() {
         .submit(
             CountedTask(5),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();

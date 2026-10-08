@@ -43,12 +43,23 @@ async fn switch(
     Ok((cookie, chosen))
 }
 
+async fn switch_plain(
+    locale: RequestLocale,
+    Path(tag): Path<String>,
+) -> Result<(LocaleCookie, StatusCode), StatusCode> {
+    let cookie = locale
+        .switch_cookie(&tag, false)
+        .ok_or(StatusCode::UNPROCESSABLE_ENTITY)?;
+    Ok((cookie, StatusCode::NO_CONTENT))
+}
+
 fn router() -> Router {
     Router::new()
         .route("/greeting", get(greeting))
         .route("/rooms/{room}", get(room))
         .route("/preferred", get(preferred))
         .route("/locale/{tag}", post(switch))
+        .route("/plain-locale/{tag}", post(switch_plain))
 }
 
 async fn send(http: &Router, request: RequestBuilder, headers: &[(&str, &str)]) -> Response {
@@ -172,6 +183,13 @@ async fn switch_cookie_writes_a_supported_locale_that_wins_the_next_request() {
         assert_eq!(rejected.status(), StatusCode::UNPROCESSABLE_ENTITY, "{tag}");
         assert!(rejected.headers().get(SET_COOKIE).is_none());
     }
+    let plain = send(&http, Request::post("/plain-locale/en"), &[]).await;
+    assert_eq!(plain.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        plain.headers()[SET_COOKIE].to_str().unwrap(),
+        "kxed_locale=en; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax",
+        "plain HTTP deployments get a cookie without Secure"
+    );
     running.shutdown().await.unwrap();
 }
 

@@ -5,7 +5,7 @@ use kxed::ConfigRepository;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
 use kxed_plugin_cache::Cache;
-use kxed_plugin_seaorm::{DatabaseConnection, DbError};
+use kxed_plugin_seaorm::{DatabaseConnection, DbResultExt};
 use kxed_plugin_session::{Session, SessionError, SessionStoreLocality, SessionStoreScope};
 
 #[derive(Serialize)]
@@ -165,7 +165,7 @@ pub(crate) async fn cache_get(
 
 pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
     let connection = ctx.require_state::<DatabaseConnection>()?;
-    connection.ping().await.map_err(DbError::from)?;
+    connection.ping().await.db()?;
     Ok("database ready\n")
 }
 

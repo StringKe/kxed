@@ -30,8 +30,8 @@ async fn normal_cancellation_wins_over_a_ready_business_continuation() {
     let ids = 16_000..16_064;
     for id in ids.clone() {
         let cancellation = CancellationToken::new();
-        let options = TaskOptions::new(128)
-            .unwrap()
+        let options = TaskOptions::default()
+            .with_max_result(128)
             .with_cancellation(cancellation.clone());
         let handle = service
             .submit(
@@ -64,8 +64,8 @@ async fn graph_cancellation(stage: Stage, first: u64) {
     let ids = first..first + 64;
     for id in ids.clone() {
         let cancellation = CancellationToken::new();
-        let options = TaskOptions::new(128)
-            .unwrap()
+        let options = TaskOptions::default()
+            .with_max_result(128)
             .with_cancellation(cancellation.clone());
         let handle = service
             .submit(GraphProbe { id, stage }, InstanceTrigger::Now, options)

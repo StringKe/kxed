@@ -146,7 +146,7 @@ fn a_commit_after_a_maximal_handoff_revision_saturates() {
         scheduled,
         payload: Bytes::new(),
         runner: registry.runner::<InsertProbe>().unwrap(),
-        options: crate::TaskOptions::new(64).unwrap(),
+        options: crate::TaskOptions::default().with_max_result(64),
     };
     record.state.lock().unwrap().admitting = true;
 

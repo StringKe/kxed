@@ -73,6 +73,8 @@ Typesense 的 `auto` 字段不能排序，排序与聚合字段必须用 `IndexS
 
 ### TiDB Cloud Lake
 
+已实现，真实服务验证 UNKNOWN：本地只在 stub 上测过协议与解码，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+
 业务数据留在 TiDB，由用户自己的管道导入 Lake。`search.lake.url` 非空时 plugin 在主引擎之外另发布只读的 `Search<LakeEngine>`，它没有写入 API。连接串是控制台复制的 `lake://user:password@host:443/database?warehouse=name`，另支持 `role`、`tenant`、`access_token`（Bearer）与 `sslmode=disable`。`query_timeout` 覆盖提交与全部翻页的总时长，同时作为服务端执行上限。`inverted_index` 要求可搜索列建有倒排索引（`CREATE INVERTED INDEX`）。
 
 `MemoryEngine` 只用于单进程开发与测试：N>1 时 plugin start 失败，运行中加入集群时记录一条告警。确实需要每个进程各有一份索引时在 `fabric.allow_process_local` 里列出 `search`（`KXED__FABRIC__ALLOW_PROCESS_LOCAL=search`），start 不再失败，也不写告警。

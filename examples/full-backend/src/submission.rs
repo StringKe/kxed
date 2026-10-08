@@ -27,7 +27,7 @@ mod tests {
 
     #[test]
     fn a_client_idempotency_key_is_attached_and_validated() {
-        let options = TaskOptions::new(64).unwrap();
+        let options = TaskOptions::default();
         let mut headers = HeaderMap::new();
         let plain = with_client_key(options.clone(), &headers).unwrap();
         assert!(plain.idempotency_key().is_none());

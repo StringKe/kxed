@@ -84,7 +84,7 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
     let target = app.local_id();
     let fabric = boot(app.gossip_advertise().expect("app gossip bound")).await;
     let payload = kxed::__private::dispatch_request_bytes(
-        kxed::key_of(DISPATCH_IDENTITY),
+        kxed::__private::key_of(DISPATCH_IDENTITY),
         DISPATCH_IDENTITY,
         1,
         kxed::__private::postcard_bytes(&()).expect("argument encoding"),

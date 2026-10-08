@@ -5,10 +5,10 @@
 
 mod lifecycle;
 
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness, STORAGE_SETTLE};
 use kxed_core::ProcessTopology;
 use kxed_plugin_cache::{Cache, CacheError, CacheLocality, CachePlugin, CacheScope};
-use kxed_plugin_redis::fred::prelude::ClientLike;
+use kxed_plugin_redis::fred::prelude::{ClientLike, KeysInterface};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use std::sync::Arc;
 use std::time::Duration;
@@ -98,55 +98,94 @@ async fn two_handles_share_values_and_invalidations() {
     second.shutdown().await.unwrap();
 }
 
-/// `time_to_live` 到期后读不到；`time_to_idle` 每次命中续期；两项并用时续期不越过绝对期限。
+/// 新前缀的 generation 是 0，值 key 的格式见 README「Redis 后端」。
+fn value_key(prefix: &str, key: &str) -> String {
+    format!("kxed:cache:{prefix}:0:{key}")
+}
+
+async fn remaining_millis(pool: &RedisPool, key: &str) -> i64 {
+    pool.pttl(key).await.unwrap()
+}
+
+async fn until_async(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+    tokio::time::timeout(STORAGE_SETTLE, async {
+        while !ready().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what} did not settle within STORAGE_SETTLE"));
+}
+
+/// 期限是服务端 PX：`time_to_live` 到期后读不到；`time_to_idle` 每次命中把剩余期限重置为空闲期限；
+/// 两项并用时续期不越过写入时定下的绝对期限。到期用 `PEXPIRE` 立即触发，不按本机时钟等待。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn expiry_follows_time_to_live_or_time_to_idle() {
     let live = prefix("ttl");
     let (mut running, cache) =
         boot(harness(&live).config_override("cache.time_to_live", "1s")).await;
+    let pool = running.state::<RedisPool>().unwrap();
     cache.insert("k", &b"v"[..]).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(1_300)).await;
-    assert!(cache.get("k").await.unwrap().is_none());
+    let ttl = remaining_millis(&pool, &value_key(&live, "k")).await;
+    // -2 表示负载下 key 已经到期，-1 才说明写入没有带期限。
+    assert!(
+        ttl != -1 && ttl <= 1_000,
+        "the write sets PX to time_to_live: {ttl}"
+    );
+    until_async("time_to_live expiry", async || {
+        cache.get("k").await.unwrap().is_none()
+    })
+    .await;
     running.shutdown().await.unwrap();
 
     let idle = prefix("tti");
     let (mut running, cache) = boot(
         harness(&idle)
             .config_override("cache.time_to_live", serde_json::Value::Null)
-            .config_override("cache.time_to_idle", "1s"),
+            .config_override("cache.time_to_idle", "60s"),
     )
     .await;
+    let pool = running.state::<RedisPool>().unwrap();
+    let key = value_key(&idle, "k");
     cache.insert("k", &b"v"[..]).await.unwrap();
-    for _ in 0..3 {
-        tokio::time::sleep(Duration::from_millis(600)).await;
-        assert!(
-            cache.get("k").await.unwrap().is_some(),
-            "each hit extends the idle deadline"
-        );
-    }
-    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    let _: i64 = pool.pexpire(key.as_str(), 5_000, None).await.unwrap();
+    assert!(remaining_millis(&pool, &key).await <= 5_000);
+    assert!(cache.get("k").await.unwrap().is_some());
+    let extended = remaining_millis(&pool, &key).await;
+    assert!(
+        extended > 30_000,
+        "a hit resets the idle deadline to time_to_idle: {extended}"
+    );
+    let _: i64 = pool.pexpire(key.as_str(), 1, None).await.unwrap();
+    // 用 EXISTS 观察，`get` 命中会再次续期。
+    until_async("idle expiry", async || {
+        let present: i64 = pool.exists(key.as_str()).await.unwrap();
+        present == 0
+    })
+    .await;
     assert!(cache.get("k").await.unwrap().is_none());
     running.shutdown().await.unwrap();
 
-    // 两项都有：空闲续期不越过写入时定下的绝对期限。
     let both = prefix("ttl-tti");
     let (mut running, cache) = boot(
         harness(&both)
             .config_override("cache.time_to_live", "2s")
-            .config_override("cache.time_to_idle", "1s"),
+            .config_override("cache.time_to_idle", "60s"),
     )
     .await;
+    let pool = running.state::<RedisPool>().unwrap();
     cache.insert("k", &b"v"[..]).await.unwrap();
-    for _ in 0..2 {
-        tokio::time::sleep(Duration::from_millis(700)).await;
-        assert!(cache.get("k").await.unwrap().is_some());
-    }
-    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(cache.get("k").await.unwrap().is_some());
+    let clamped = remaining_millis(&pool, &value_key(&both, "k")).await;
     assert!(
-        cache.get("k").await.unwrap().is_none(),
-        "hits never extend past time_to_live"
+        clamped != -1 && clamped <= 2_000,
+        "hits never extend past time_to_live: {clamped}"
     );
+    until_async("time_to_live expiry under hits", async || {
+        cache.get("k").await.unwrap().is_none()
+    })
+    .await;
     running.shutdown().await.unwrap();
 }
 

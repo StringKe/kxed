@@ -42,7 +42,7 @@ fn settings() -> TaskSettings {
 }
 
 fn options(bytes: usize) -> TaskOptions {
-    TaskOptions::new(bytes).unwrap()
+    TaskOptions::default().with_max_result(bytes)
 }
 
 fn register_map(service: &TaskService) {

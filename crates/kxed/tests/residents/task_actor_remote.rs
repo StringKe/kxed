@@ -235,7 +235,9 @@ async fn run_affine(service: &TaskService, key: String) -> TaskOutcome<Seen, Str
         .submit(
             WhoRuns(0),
             kxed::InstanceTrigger::Now,
-            TaskOptions::new(1_024).unwrap().with_affinity(affinity),
+            TaskOptions::default()
+                .with_max_result(1_024)
+                .with_affinity(affinity),
         )
         .await
         .expect("submit accepted");

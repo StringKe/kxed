@@ -35,6 +35,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
     let shape = fingerprint("event", &struct_body(&input));
     let input = add_serde_derives(input, &capability);
     let event = &capability.tokens;
+    let private = &capability.private;
     let name = &input.ident;
     let version = args.version.unwrap_or(FIRST_VERSION);
     let identity = default_identity(args.identity.as_ref(), name);
@@ -60,24 +61,24 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
             pub const __KXED_EVENT_SHAPE: u64 = #shape;
         }
         fn #json_fn(bytes: &[u8]) -> ::std::result::Result<#event::Bytes, #event::EventJsonError> {
-            let value = #event::postcard_from::<#name>(bytes)
+            let value = #private::postcard_from::<#name>(bytes)
                 .ok_or(#event::EventJsonError::Decode)?;
-            #event::event_json_result(<#name as #event::Event>::KIND, &value)
+            #private::event_json_result(<#name as #event::Event>::KIND, &value)
         }
-        #event::__inventory::submit! {
-            #event::EventCodecReg {
+        #private::__inventory::submit! {
+            #private::EventCodecReg {
                 identity: <#name as #event::Event>::IDENTITY,
                 explicit: #explicit,
                 source: #source,
                 kind: <#name as #event::Event>::KIND,
                 version: <#name as #event::Event>::VERSION,
-                codec: #event::__event_codec(<#name as #event::Event>::IDENTITY),
+                codec: #private::__event_codec(<#name as #event::Event>::IDENTITY),
                 json: #json_fn,
             }
         }
-        #event::__inventory::submit! {
-            #event::__WireShape {
-                surface: #event::__WireSurface::Event,
+        #private::__inventory::submit! {
+            #private::__WireShape {
+                surface: #private::__WireSurface::Event,
                 identity: <#name as #event::Event>::IDENTITY,
                 version: <#name as #event::Event>::VERSION,
                 shape: #name::__KXED_EVENT_SHAPE,
@@ -115,14 +116,15 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error,
     };
     let event = &capability.tokens;
+    let private = &capability.private;
     let (ev, kind) = match parse_on_args(attr) {
         Ok(args) => args,
         Err(error) => return error.to_compile_error().into(),
     };
     let delivery = match kind {
-        Delivery::EachProcess => quote!(#event::OnDelivery::EachProcess),
-        Delivery::Once => quote!(#event::OnDelivery::Once),
-        Delivery::Durable => quote!(#event::OnDelivery::Durable),
+        Delivery::EachProcess => quote!(#private::OnDelivery::EachProcess),
+        Delivery::Once => quote!(#private::OnDelivery::Once),
+        Delivery::Durable => quote!(#private::OnDelivery::Durable),
     };
     let input = parse_macro_input!(item as ItemFn);
     if input.sig.asyncness.is_none() {
@@ -187,39 +189,39 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     // durable 的 `Err` 要求 `E: CallFailure`，报错落在返回类型上；其余订阅只记录 `Display`。
     let failed = if kind == Delivery::Durable {
         quote_spanned! {input.sig.output.span()=>
-            #event::EventOnOutcome::durable_failure(&error)
+            #private::EventOnOutcome::durable_failure(&error)
         }
     } else {
         quote! {
-            #event::EventOnOutcome::Failed {
+            #private::EventOnOutcome::Failed {
                 message: ::std::string::ToString::to_string(&error),
                 class: ::core::option::Option::None,
             }
         }
     };
     let outcome = if returns_unit {
-        quote! {{ #call; #event::EventOnOutcome::Handled }}
+        quote! {{ #call; #private::EventOnOutcome::Handled }}
     } else {
         quote! {
             match #call {
-                ::core::result::Result::Ok(()) => #event::EventOnOutcome::Handled,
+                ::core::result::Result::Ok(()) => #private::EventOnOutcome::Handled,
                 ::core::result::Result::Err(error) => #failed,
             }
         }
     };
     let expanded = quote! {
         #input
-        fn #reg_fn<'a>(bytes: #event::Bytes, __kxed_ctx: &'a #event::__AppCtx) -> #event::OnFut<'a> {
+        fn #reg_fn<'a>(bytes: #event::Bytes, __kxed_ctx: &'a #private::__AppCtx) -> #private::OnFut<'a> {
             Box::pin(async move {
                 let _ = __kxed_ctx;
-                match #event::postcard_from::<#ev>(&bytes) {
+                match #private::postcard_from::<#ev>(&bytes) {
                     Some(event) => #outcome,
-                    None => #event::EventOnOutcome::DecodeRejected,
+                    None => #private::EventOnOutcome::DecodeRejected,
                 }
             })
         }
-        #event::__inventory::submit! {
-            #event::EventOn {
+        #private::__inventory::submit! {
+            #private::EventOn {
                 identity: <#ev as #event::Event>::IDENTITY,
                 version: <#ev as #event::Event>::VERSION,
                 handler: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#fname)),

@@ -57,7 +57,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出；等待窗口为其后的 plugin 留出四分之一总窗口（至少 1s，且不超过剩余预算的一半），划分见 [STORAGE.md](STORAGE.md)。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
-`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`TaskOptions::new(limit)` 只用于把上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline` 与 `with_timeout` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
+`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`with_max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline` 与 `with_timeout` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
 
 `kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明 identity 的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
@@ -71,7 +71,7 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 容量满在 Task、Resident 与 dispatch 上用不同的名字，含义都是「确定没有执行，稍后重试可能成功」。名字的差别只表示是否先等待：
 
-| 错误 | 触发条件 | 等待 | HTTP code | 指标 | `is_retryable` |
+| 错误 | 触发条件 | 等待 | HTTP code | 指标 | `CallFailure::is_retryable` |
 | --- | --- | --- | --- | --- | --- |
 | `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
 | `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
@@ -101,7 +101,7 @@ Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
-提交、读取与控制错误都实现 `CallFailure::class()`，`is_retryable()` 由它推出：只有确定没生效、稍后原样重试可能成功的错误（`FailureClass::NotExecuted`，含存储 `Overloaded`）返回 true。`TaskSubmitError::may_have_executed()` 只对存储确认丢失（`CommitUnknown`）返回 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，`is_retryable()` 是 `class() == NotExecuted`，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）为 true。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。每进程订阅 `#[on(E)]` 里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由 `#[on(E)]` 里 emit 触发的 `once` 订阅沿用发布方来源，同样得到它；文案指向 `#[on(E, durable)]` 与发出 Event 的一侧。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 
 ## 事务内提交
 

@@ -10,7 +10,8 @@ name = "kxed-http-features"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n"] }
+garde.workspace = true
+kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n", "validate"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

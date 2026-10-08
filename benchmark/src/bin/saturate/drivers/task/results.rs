@@ -22,8 +22,8 @@ pub(in crate::drivers) async fn result_ownership(window: Duration) -> Result<Rep
     let p99_limit = super::p99_limit(&settings);
     let items = super::start(settings.clone())?;
     let bytes = super::start(settings)?;
-    let small = TaskOptions::new(64).map_err(|error| error.to_string())?;
-    let reserved = TaskOptions::new(RESERVATION).map_err(|error| error.to_string())?;
+    let small = TaskOptions::default().with_max_result(64);
+    let reserved = TaskOptions::default().with_max_result(RESERVATION);
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
         let (items, bytes, small) = (items.clone(), bytes.clone(), small.clone());

@@ -595,9 +595,9 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
 
-`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀本身没有放开，应用挂在 `/account` 下的其他路由仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 覆盖了某个账户路由时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
+`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）按精确路径登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀和账户路由的子路径都没有放开，应用挂在 `/account` 下的其他路由（包括 `/account/profile/export` 这类账户路由之下的路径）仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 覆盖了某个账户路由时，`KXED_CONFIG_CHECK=1` 预检（注册了实例时）与启动都失败；同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
 
-登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数，`KXED_CONFIG_CHECK=1` 预检只在注册了实例时同样以 78 退出；本教程的预检只按类型声明 `LivecellPlugin`（见[接线](#接线)），这一项由 `LivecellPlugin` 的 build 判定。
+登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数，`KXED_CONFIG_CHECK=1` 预检只在注册了实例时同样以 78 退出；本教程的 `LivecellPlugin` 在 `plugins_with` 的闭包里构造（见[接线](#接线)），预检没有实例，这一项由 `LivecellPlugin` 的 build 判定。
 
 新建 `config/security.toml`：
 
@@ -731,7 +731,7 @@ pub(crate) async fn migrate_serialized<M: MigratorTrait>(db: &DatabaseConnection
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
-`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前的连库与迁移照常执行，不在预检范围内。预检时要跳过它们：下文的 `main` 先由 `load_config` 读 `database` 与 `newsroom` 两段配置，`kxed::config_check_requested()` 为真时运行与正式启动同一个 `app` 函数构造的 `App`，跳过连库、迁移与 seed；`app` 用 `App::declare_plugin` 按类型声明要连库才能构造的 plugin，预检因此认领它们的 section。`load_config` 的结果交给 `App::exit_on_config_error`：预检模式下读配置出错时，它打印 `config check: FAIL` 报告并以 78 退出，与 `run()` 内的预检一致，只是报告只有这一条错误；直接用 `?` 时进程以 1 退出且没有报告。`NewsroomConfig` 用 `kxed::config_section!` 登记，`newsroom` 段的取值错误因此在 `load_config` 里报出，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
+`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前执行的代码照常执行。所以连库、迁移与 seed 不写在 `run()` 之前：下文的 `main` 先由 `load_config` 读 `database` 与 `newsroom` 两段配置，再把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包；预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。`load_config` 的结果交给 `App::exit_on_config_error`：预检模式下读配置出错时，它打印 `config check: FAIL` 报告并以 78 退出，与 `run()` 内的预检一致，只是报告只有这一条错误；直接用 `?` 时进程以 1 退出且没有报告。`NewsroomConfig` 用 `kxed::config_section!` 登记，`newsroom` 段的取值错误因此在 `load_config` 里报出，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
 
 新建 `src/db.rs`：
 
@@ -1002,9 +1002,18 @@ use std::sync::Arc;
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     let (database_config, newsroom, runtime) = App::exit_on_config_error(load_config())?;
-    if kxed::config_check_requested() {
-        return app(runtime).run().await;
-    }
+    App::new()
+        .runtime_config(runtime)
+        .plugin(SecurityPlugin::new())
+        .plugins_with(move |_config| connect(database_config, newsroom))
+        .run()
+        .await
+}
+
+async fn connect(
+    database_config: Arc<DatabaseConfig>,
+    newsroom: Arc<NewsroomConfig>,
+) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin, LivecellPlugin)> {
     let database = db::open(&database_config).await?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
@@ -1026,14 +1035,8 @@ async fn main() -> kxed::Result<()> {
         .resource(move || articles.clone())
         .register(&plugin.runtime())?;
 
-    app(runtime)
-        .plugin(SecurityPlugin::new())
-        .plugin(SessionPlugin::sql(sessions))
-        .plugin(AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions())
-        .plugin(FlyAccountPlugin::new(accounts))
-        .plugin(plugin)
-        .run()
-        .await
+    let auth = AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions();
+    Ok((SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts), plugin))
 }
 
 fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, RuntimeConfig)> {
@@ -1043,21 +1046,11 @@ fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, Runt
     let newsroom = repository.section::<NewsroomConfig>()?;
     Ok((database_config, newsroom, runtime))
 }
-
-fn app(runtime: RuntimeConfig) -> App {
-    App::new()
-        .runtime_config(runtime)
-        .declare_plugin::<SecurityPlugin>()
-        .declare_plugin::<SessionPlugin>()
-        .declare_plugin::<AuthPlugin>()
-        .declare_plugin::<FlyAccountPlugin>()
-        .declare_plugin::<LivecellPlugin>()
-}
 ```
 
-预检分支与正式启动都从 `app` 出发。plugin 实例要连库才能构造，`app` 只用 `declare_plugin` 按类型声明它们：预检据此认领 `security`、`session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定，正式启动再用 `plugin` 注册实例；声明过却没注册实例时 `start` 失败，两条分支认领的 section 不会漂移。只声明的 plugin 没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出；`livecell.assets.local_dir`、`publish_dir` 设了值却不是已存在的目录时同样以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限，`livecell.i18n.supported` 的每种语言都在 Panel 目录里，账户入口没有被 `auth.required_paths` 收紧）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限与语言目录在 `LivecellPlugin` 的 build，其余在各 plugin 的 start。
+`main` 只有一条路径。`SecurityPlugin` 不连外部服务，直接用 `plugin` 注册；要连库才能构造的四个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed，按元组里的类型认领 `session`、`auth`、`livecell` 等 section 并做 Livecell 转发判定；正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。闭包里的 plugin 在预检时没有实例，预检执行各类型的 `Plugin::check_type_config`：`FlyAccountPlugin` 总走 session 认证，session cookie 不是 HTTP-only 或不是 `path=/` 时预检就以 78 退出；`livecell.assets.local_dir`、`publish_dir` 设了值却不是已存在的目录时同样以 78 退出。依赖实例的判定（`AuthPlugin` 的 guard 与 `AuthStore` 声明，`server.http.max_body_bytes`、`security.body_limit_bytes` 不小于 `LivecellPlugin` 的上传上限，`livecell.i18n.supported` 的每种语言都在 Panel 目录里，账户路由没有被 `auth.required_paths` 收紧，`AuthPlugin::with_sessions` 有 `SessionPlugin` 提供 session）和进程内实现面（`SqlSessionStore`、`SqlAuthStore` 要连上库才知道是不是内存 SQLite）在正式启动时判定：body 上限与语言目录在 `LivecellPlugin` 的 build，依赖图在全部 plugin build 之前，其余在各 plugin 的 start。
 
-`Articles` 与 `Panel` 都在 `app(runtime).run()` 之前构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
+`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，构造 service 前先取 `plugin.app_ctx()`，把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `get()` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 

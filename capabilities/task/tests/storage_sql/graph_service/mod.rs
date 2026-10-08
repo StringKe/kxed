@@ -18,7 +18,7 @@ mod triggers;
 mod wake;
 
 fn options() -> TaskOptions {
-    TaskOptions::new(512).unwrap()
+    TaskOptions::default().with_max_result(512)
 }
 
 #[tokio::test]

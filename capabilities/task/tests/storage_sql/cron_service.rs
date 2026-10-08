@@ -1,5 +1,5 @@
 use super::service_support::{
-    options, settings, settled, until, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    options, settings, settled, until, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
 };
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use chrono::{Datelike, Timelike};
@@ -79,8 +79,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         .next_due_unix_millis
         .unwrap();
     original.service.shutdown().await.unwrap();
-    let now = fixture.store.clock_unix_millis().await.unwrap();
-    tokio::time::sleep(Duration::from_millis((first + 2_100 - now).max(0) as u64)).await;
+    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= first + 2_100).await;
     assert!(original.state.attempts.lock().unwrap().is_empty());
     let mut recovery = settings();
     recovery.cron_catch_up_limit = 1;

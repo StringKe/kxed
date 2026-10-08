@@ -28,7 +28,7 @@ const SESSION_ACTIONS: [&str; 7] = [
     "totp-disable",
 ];
 
-/// 账户路由的唯一清单：路由表与匿名登记都从这里取，前缀下应用自己挂的路由不随之放开。
+/// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes() -> impl Iterator<Item = &'static str> {
     ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
 }

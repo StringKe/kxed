@@ -34,7 +34,7 @@ async fn map_and_map_reduce_complete_with_one_slot_and_one_connection() {
         .submit(
             Fold::new(3),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();
@@ -53,8 +53,8 @@ async fn map_and_map_reduce_complete_with_one_slot_and_one_connection() {
                 seal: true,
             },
             InstanceTrigger::Now,
-            TaskOptions::new(512)
-                .unwrap()
+            TaskOptions::default()
+                .with_max_result(512)
                 .with_idempotency_key(kxed_task::IdempotencyKey::new("batch-retry").unwrap())
                 .with_retry(
                     RetryPolicy::fixed(2, Duration::from_millis(10))
@@ -88,7 +88,11 @@ async fn map_seal_and_reduce_recovery_restore_children_and_mutated_mapper_state(
         input.pause = pause;
         let handle = first
             .service
-            .submit(input, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
+            .submit(
+                input,
+                InstanceTrigger::Now,
+                TaskOptions::default().with_max_result(512),
+            )
             .await
             .unwrap();
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;

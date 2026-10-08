@@ -3,7 +3,7 @@
 
 use super::store;
 use kxed::axum::http::StatusCode;
-use kxed::plugins::seaorm::{DatabaseConnection, DbError};
+use kxed::plugins::seaorm::{DatabaseConnection, DbError, DbResultExt};
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -29,10 +29,7 @@ impl Resident for Counter {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let db = ctx.app().require_state::<DatabaseConnection>()?;
         let id = ctx.id().as_str().to_owned();
-        match store::claim(&db, &id, ctx.fence())
-            .await
-            .map_err(DbError::from)?
-        {
+        match store::claim(&db, &id, ctx.fence()).await.db()? {
             Some(value) => Ok(Counter { id, value, db }),
             // 认领失败时 handler 没有运行、没有写入，503 让 `?` 与 `CallRetry` 都按未执行重发到新 owner。
             None => {

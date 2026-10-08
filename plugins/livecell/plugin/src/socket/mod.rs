@@ -38,7 +38,7 @@ pub(super) async fn websocket(
         return Ok(());
     };
     let raw = frame_bytes(frame);
-    let message = decode_frame_bytes(runtime.as_ref(), &raw)?;
+    let message = decode_frame_bytes(runtime.as_ref(), &raw)?.into_message();
     // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面；
     // 认证存储不可用时与 access 的 503 一样按断线处理，浏览器退避重连。
     let viewer = guard_viewer(socket.request_context(), message.guard.as_deref())?;

@@ -41,7 +41,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     let shape = shape(&input, &arguments);
     input = add_serde_derives(input, &task);
-    render(input, arguments, &task.tokens, shape).into()
+    render(input, arguments, &task.tokens, &task.private, shape).into()
 }
 
 /// 只有决定 wire 形状的参数进入指纹；死信、队列与优先级是执行策略，改动它们不改变已持久化记录的解码。
@@ -64,18 +64,19 @@ fn render(
     input: ItemStruct,
     arguments: Arguments,
     task: &proc_macro2::TokenStream,
+    private: &proc_macro2::TokenStream,
     shape: u64,
 ) -> proc_macro2::TokenStream {
     let name = &input.ident;
     let error = arguments
         .error
-        .map_or_else(|| quote!(#task::__AppErr), |error| quote!(#error));
+        .map_or_else(|| quote!(#private::__AppErr), |error| quote!(#error));
     let max_input = arguments.max_input.map_or_else(
-        || quote!(#task::DEFAULT_TASK_INPUT_BYTES),
+        || quote!(#private::DEFAULT_TASK_INPUT_BYTES),
         |bytes| quote!(#bytes),
     );
     let max_result = arguments.max_result.map_or_else(
-        || quote!(#task::DEFAULT_TASK_RESULT_BYTES),
+        || quote!(#private::DEFAULT_TASK_RESULT_BYTES),
         |bytes| quote!(#bytes),
     );
     let version = arguments.version.unwrap_or(1);
@@ -142,7 +143,7 @@ fn render(
         impl #task::TaskSpec for #name {
             type Output = #output;
             type Error = #error;
-            const KEY: u64 = #task::key_of(#identity);
+            const KEY: u64 = #private::key_of(#identity);
             const IDENTITY: &'static str = #identity;
             const ALIASES: &'static [&'static str] = &[#(#aliases),*];
             const VERSION: u32 = #version;
@@ -162,7 +163,7 @@ fn render(
 
         #child_assertion
 
-        #task::__inventory::submit! {
+        #private::__inventory::submit! {
             #task::TaskDeclaration {
                 key: <#name as #task::TaskSpec>::KEY,
                 identity: <#name as #task::TaskSpec>::IDENTITY,
@@ -175,9 +176,9 @@ fn render(
             }
         }
 
-        #task::__inventory::submit! {
-            #task::__WireShape {
-                surface: #task::__WireSurface::Task,
+        #private::__inventory::submit! {
+            #private::__WireShape {
+                surface: #private::__WireSurface::Task,
                 identity: <#name as #task::TaskSpec>::IDENTITY,
                 version: <#name as #task::TaskSpec>::VERSION,
                 shape: #name::__KXED_TASK_SHAPE,

@@ -8,10 +8,10 @@ use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "child process entry of the storage_redis process tests"]
 async fn worker_entry() {
-    let Ok(namespace) = std::env::var("KXED_REDIS_WORKER_NAMESPACE") else {
-        return;
-    };
+    let namespace = std::env::var("KXED_REDIS_WORKER_NAMESPACE")
+        .expect("KXED_REDIS_WORKER_NAMESPACE is set by Worker::start");
     let directory =
         std::path::PathBuf::from(std::env::var_os("KXED_REDIS_WORKER_DIRECTORY").unwrap());
     let config = kxed_task::storage::RedisTaskStoreConfig {
@@ -54,7 +54,12 @@ impl Worker {
     async fn start(fixture: &Fixture, directory: &std::path::Path, graph: bool) -> Self {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
-            .args(["--exact", "process::worker_entry", "--nocapture"])
+            .args([
+                "--exact",
+                "process::worker_entry",
+                "--include-ignored",
+                "--nocapture",
+            ])
             .env("KXED_REDIS_WORKER_NAMESPACE", &fixture.config.namespace)
             .env("KXED_REDIS_WORKER_DIRECTORY", directory)
             .stdout(Stdio::null())
@@ -150,7 +155,7 @@ async fn graph_workers_recover_after_kill_or_pause_at_map_seal_and_reduce() {
                 .submit_after(
                     input,
                     Duration::from_millis(300),
-                    kxed_task::TaskOptions::new(512).unwrap(),
+                    kxed_task::TaskOptions::default().with_max_result(512),
                 )
                 .await
                 .unwrap();

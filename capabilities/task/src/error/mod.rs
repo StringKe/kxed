@@ -38,7 +38,7 @@ pub enum TriggerError {
 pub enum TaskSubmitError {
     #[error("Task admission is closed")]
     Closed,
-    #[error("EventHandler cannot submit an external root Task")]
+    #[error("Tasks cannot be submitted inside a per-process #[on(E)] subscriber or a subscriber triggered by an emit from one; submit from #[on(E, durable)] or from the code that emits the Event")]
     ForbiddenOrigin,
     #[error("Task linked cancellation was already requested")]
     CancelledBeforeAdmission,

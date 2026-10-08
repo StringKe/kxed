@@ -37,7 +37,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | `compression` | 业务路由的响应压缩（gzip、br、zstd），`server.http.compression.*` |
 | `static-files` | 静态目录挂载，`static_files.mounts[]` |
 | `multipart` | `kxed::extract::Multipart` 与 `MultipartError` |
-| `validate` | `kxed::extract::Valid<Json<T>>` 等声明式校验与 `kxed::garde`；`#[derive(garde::Validate)]` 需要应用直接依赖同版本 `garde` |
+| `validate` | `kxed::extract::Valid<Json<T>>` 等声明式校验与 `kxed::garde`；失败响应在 `violations` 里带规则 code，选入 `I18nPlugin` 时字段文案按 locale 渲染；`#[derive(garde::Validate)]` 需要应用直接依赖同版本 `garde` |
 | `otel` | 经 OTLP/HTTP 导出 traces、两项 HTTP 指标与可选 logs，`telemetry.*`；Event、Resident、Task 跨进程沿用同一个 trace |
 | `testing` | `kxed::testing::{PluginHarness, TestApp, TestWs}` 与 `kxed::testing::reqwest` |
 

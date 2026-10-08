@@ -100,6 +100,18 @@ fn only_failures_that_may_have_run_require_an_idempotency_key() {
     assert_eq!(keyed.validate(), Ok(()));
 }
 
+#[test]
+fn the_result_limit_builder_is_checked_like_the_other_builders() {
+    let tightened = TaskOptions::default().with_max_result(128);
+    assert_eq!(tightened.max_encoded_result_bytes(), Some(128));
+    assert_eq!(tightened.validate(), Ok(()));
+    assert_eq!(TaskOptions::default().max_encoded_result_bytes(), None);
+    assert_eq!(
+        TaskOptions::default().with_max_result(63).validate(),
+        Err(TaskOptionsError::InvalidResultLimit)
+    );
+}
+
 fn legacy_digest(options: &TaskOptions) -> blake3::Hash {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.options.v1");
     hasher.update(&[0]);
@@ -130,8 +142,10 @@ fn cron_identity_of_existing_retry_policies_is_unchanged() {
         ])
         .unwrap();
     for options in [
-        TaskOptions::new(128).unwrap(),
-        TaskOptions::new(128).unwrap().with_retry(legacy),
+        TaskOptions::default().with_max_result(128),
+        TaskOptions::default()
+            .with_max_result(128)
+            .with_retry(legacy),
     ] {
         assert_eq!(options.cron_identity_digest(), legacy_digest(&options));
         assert_eq!(
@@ -139,7 +153,7 @@ fn cron_identity_of_existing_retry_policies_is_unchanged() {
             options.cron_identity_digest()
         );
     }
-    let extended = TaskOptions::new(128).unwrap().with_retry(
+    let extended = TaskOptions::default().with_max_result(128).with_retry(
         legacy
             .with_retryable_failures(&[RetryableFailure::Business, RetryableFailure::NotExecuted])
             .unwrap(),

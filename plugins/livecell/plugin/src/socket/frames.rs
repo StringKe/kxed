@@ -2,7 +2,7 @@
 
 use super::chunks;
 use kxed_core::{AppErr, Ws, WsFrame};
-use kxed_livecell::{ClientMessage, LivecellLimits, LivecellRuntime, ServerMessage};
+use kxed_livecell::{DecodedMessage, LivecellLimits, LivecellRuntime, ServerMessage};
 use std::ops::ControlFlow;
 
 /// 只写帧不复查身份：每条出站帧所在回合已先做过一次 authorize 或 activity，
@@ -49,9 +49,9 @@ pub(crate) fn frame_bytes(frame: WsFrame) -> Vec<u8> {
 pub(super) fn decode_frame_bytes(
     runtime: &LivecellRuntime,
     bytes: &[u8],
-) -> Result<ClientMessage, AppErr> {
+) -> Result<DecodedMessage, AppErr> {
     runtime
-        .decode_message(bytes)
+        .decode_command(bytes)
         .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 

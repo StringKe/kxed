@@ -1,9 +1,10 @@
 use super::PresenceRuntime;
 use crate::members::{
-    decode_query, decode_reply, encode_query, encode_reply, validate, TopicMemberSource,
-    TopicMembers, TopicMembersError, TOPIC_MEMBERS_KIND,
+    ask_window, decode_query, decode_reply, encode_query, encode_reply, validate,
+    TopicMemberSource, TopicMembers, TopicMembersError, TOPIC_MEMBERS_KIND,
 };
 use bytes::Bytes;
+use futures_util::StreamExt;
 use kxed_fabric::{AskHandlerError, Dest, Uid};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
@@ -12,8 +13,8 @@ use std::time::Duration;
 const INVALID_QUERY: &[u8] = b"invalid topic members query";
 
 impl PresenceRuntime {
-    /// 本机成员直接读，其余 live 成员各 ask 一次并发等待；没在 `deadline` 内给出有效应答的成员只计数，
-    /// 不重试。runtime 关闭后返回空结果，与在线查询一致；在途查询满额时不排队，返回 `Busy`。
+    /// 本机成员直接读，其余 live 成员各 ask 一次，同时在途的至多为本查询拿到的窗口；没在 `deadline` 内给出有效应答的成员
+    /// 只计数，不重试。runtime 关闭后返回空结果，与在线查询一致；进程级对端 ask 预算拿不到最小窗口时不排队，返回 `Busy`。
     pub async fn topic_members(
         &self,
         topic: &str,
@@ -25,9 +26,6 @@ impl PresenceRuntime {
         if self.closed.load(Ordering::Acquire) {
             return Ok(TopicMembers::default());
         }
-        let Ok(_permit) = self.member_queries.try_acquire() else {
-            return Err(TopicMembersError::Busy);
-        };
         let local_id = self.fabric.local_id();
         let peers: Vec<_> = self
             .fabric
@@ -35,16 +33,26 @@ impl PresenceRuntime {
             .into_iter()
             .filter(|node| *node != local_id)
             .collect();
+        let available = self.member_queries.available_permits();
+        let Some(window) = ask_window(peers.len(), available) else {
+            return Err(TopicMembersError::Busy);
+        };
+        let Ok(_permits) = self.member_queries.try_acquire_many(window as u32) else {
+            return Err(TopicMembersError::Busy);
+        };
         let query = encode_query(topic, limit);
-        let replies = futures_util::future::join_all(peers.into_iter().map(|node| {
-            self.fabric.ask(
-                Dest::Node(node),
-                TOPIC_MEMBERS_KIND,
-                query.clone(),
-                deadline,
-            )
-        }))
-        .await;
+        let replies: Vec<_> = futures_util::stream::iter(peers)
+            .map(|node| {
+                self.fabric.ask(
+                    Dest::Node(node),
+                    TOPIC_MEMBERS_KIND,
+                    query.clone(),
+                    deadline,
+                )
+            })
+            .buffer_unordered(window)
+            .collect()
+            .await;
         let (local, truncated) = self.live_local_members(topic, source, limit);
         let mut members = TopicMembers {
             truncated,

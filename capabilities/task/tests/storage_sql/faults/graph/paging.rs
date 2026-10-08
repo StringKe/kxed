@@ -25,7 +25,7 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
                     seal: true,
                 },
                 InstanceTrigger::Now,
-                TaskOptions::new(512).unwrap(),
+                TaskOptions::default().with_max_result(512),
             )
             .await
             .unwrap();
@@ -72,7 +72,7 @@ async fn reducer_consumes_prefetched_children_in_emission_order() {
         .submit(
             Fold::new(8),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

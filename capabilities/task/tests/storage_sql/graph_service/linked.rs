@@ -18,8 +18,8 @@ async fn linked_cancellation_settles_each_persisted_graph_stage() {
             .submit(
                 fold,
                 InstanceTrigger::Now,
-                TaskOptions::new(512)
-                    .unwrap()
+                TaskOptions::default()
+                    .with_max_result(512)
                     .with_cancellation(token.clone()),
             )
             .await
@@ -32,8 +32,8 @@ async fn linked_cancellation_settles_each_persisted_graph_stage() {
             .submit(
                 Fold::new(1),
                 InstanceTrigger::Now,
-                TaskOptions::new(512)
-                    .unwrap()
+                TaskOptions::default()
+                    .with_max_result(512)
                     .with_cancellation(CancellationToken::new()),
             )
             .await

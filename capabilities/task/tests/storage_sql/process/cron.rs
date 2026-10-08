@@ -1,6 +1,6 @@
 use super::worker::{ProcessTask, Worker};
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{options, settings, settled, until};
+use crate::service_support::{options, settings, settled, until, until_async};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::CronStore;
 use kxed_task::{CronOccurrenceCursor, TaskOutcome, TaskService};
@@ -98,8 +98,7 @@ async fn another_process_triggers_a_stopped_schedulers_plan_without_duplicates_o
     producer.shutdown().await.unwrap();
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
     first.pause(&fixture).await;
-    let now = fixture.store.clock_unix_millis().await.unwrap();
-    tokio::time::sleep(Duration::from_millis((due + 50 - now).max(0) as u64)).await;
+    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= due + 50).await;
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let occurrences = wait_occurrences(&plan, 1).await;
     let task = occurrences[0].handle();

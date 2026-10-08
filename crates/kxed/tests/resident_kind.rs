@@ -90,7 +90,7 @@ mod message_table {
 }
 
 fn resident_shape<R: Resident>(base: u64) -> u64 {
-    kxed::resident_wire_shape(R::NAMESPACE, base)
+    kxed::__private::resident_wire_shape(R::NAMESPACE, base)
 }
 
 #[test]
@@ -120,7 +120,10 @@ fn explicit_namespace_yields_the_same_key_in_every_module() {
     assert_eq!(alpha::Shared::NAMESPACE, beta::Shared::NAMESPACE);
     assert_eq!(alpha::Shared::KEY, beta::Shared::KEY);
     assert_ne!(alpha::Shared::KEY, beta::Other::KEY);
-    assert_eq!(alpha::Shared::KEY, kxed::key_of("kxed.tests.kind.shared"));
+    assert_eq!(
+        alpha::Shared::KEY,
+        kxed::__private::key_of("kxed.tests.kind.shared")
+    );
 }
 
 #[test]

@@ -183,7 +183,8 @@ mod tests {
             .unwrap();
         let command = tokio::spawn(async move {
             let viewer = Viewer::anonymous();
-            crate::handle_detached(&runtime, &commands, event(&mounted), &viewer).await
+            let event = runtime.check_command(event(&mounted)).unwrap();
+            crate::handle_detached(&runtime, &commands, event, &viewer).await
         });
         entered.0.notified().await;
 

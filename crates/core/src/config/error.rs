@@ -128,7 +128,7 @@ fn unclaimed_message(namespaces: &[String], unregistered_owners: &[String]) -> S
     }
     if !unregistered_owners.is_empty() {
         parts.push(format!(
-            "config sections are read by plugins this App does not register: {}; register the plugin with App::plugin (or App::declare_plugin in a config check branch) or remove the section",
+            "config sections are read by plugins this App does not register: {}; register the plugin with App::plugin or App::plugins_with, or remove the section",
             unregistered_owners.join(", ")
         ));
     }

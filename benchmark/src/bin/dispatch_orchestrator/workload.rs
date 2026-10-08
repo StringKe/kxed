@@ -87,7 +87,7 @@ where
 {
     let bytes =
         kxed::__private::postcard_bytes(value).map_err(|error| format!("encode: {error:?}"))?;
-    kxed::postcard_from(&bytes).ok_or_else(|| "decode".to_string())
+    kxed::__private::postcard_from(&bytes).ok_or_else(|| "decode".to_string())
 }
 
 async fn execute(
@@ -119,7 +119,7 @@ async fn execute(
             let payload = kxed::__private::postcard_bytes(&work)
                 .map_err(|error| format!("encode: {error:?}"))?;
             let frame = kxed::__private::dispatch_request_bytes(
-                kxed::key_of(IDENTITY),
+                kxed::__private::key_of(IDENTITY),
                 IDENTITY,
                 1,
                 payload,
@@ -134,7 +134,7 @@ async fn execute(
                 .ask(target, DISPATCH_KIND, frame, Duration::from_secs(10))
                 .await
                 .map_err(|error| format!("Fabric Ask: {error:?}"))?;
-            match kxed::postcard_from::<DispatchReply<Answer, String>>(&reply) {
+            match kxed::__private::postcard_from::<DispatchReply<Answer, String>>(&reply) {
                 Some(DispatchReply::Ok(answer)) => Ok(answer),
                 Some(DispatchReply::BusinessErr(error)) => Err(error),
                 None => Err("invalid dispatch reply".into()),

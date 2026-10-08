@@ -29,7 +29,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         due: Instant::now(),
         deadline: None,
         context_deadline: None,
-        options: TaskOptions::new(64).unwrap(),
+        options: TaskOptions::default().with_max_result(64),
         durable: None,
         attempt: 0,
         actor: kxed_core::audit::Actor::system(),

@@ -68,9 +68,16 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert_eq!(http_get(running.http, "/readyz").await.0, 200);
 
     SLOW_RELEASE.store(false, Ordering::Release);
+    let mut busy = 0;
     for sequence in 0..300 {
-        app.emit(SlowEvent { sequence }).expect("emit slow event");
+        match app.emit(SlowEvent { sequence }) {
+            Ok(()) => {}
+            Err(kxed::Reject::Busy) => busy += 1,
+            Err(other) => panic!("emit slow event: {other:?}"),
+        }
     }
+    // 唯一的本机订阅者队列满、又没有对端时，emit 与多进程一样返回 Busy。
+    assert!(busy > 0, "a full subscriber queue never surfaced as Busy");
     let (_, metrics) = http_get(running.http, "/metrics").await;
     let dropped = metric_value(
         &metrics,

@@ -3,6 +3,8 @@ use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 
 mod error;
+#[cfg(test)]
+mod golden;
 mod id;
 pub(crate) mod identity;
 /// 取消协议的词汇同时被 `runtime::cron` 与 `service` 使用，放在契约模块下让

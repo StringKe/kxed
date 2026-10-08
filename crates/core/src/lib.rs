@@ -48,12 +48,13 @@ pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use garde;
 pub use handler::{
-    app_err_of, call_failure_status, AppCtx, AppErr, AppErrCode, Authenticated, CallFailure,
-    CallRetry, FailureClass, Guard, Retried,
+    app_err_of, call_failure_status, validation_message_key, AppCtx, AppErr, AppErrCode,
+    Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Guard, Retried,
+    ValidationMessages, CUSTOM_RULE,
 };
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-pub use handler::{validation_error, Valid, VALIDATION_FAILED};
+pub use handler::{validation_error, Valid, ValidationRejection, VALIDATION_FAILED};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]

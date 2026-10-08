@@ -5,14 +5,14 @@ use super::{remember_processed, Handled};
 use crate::runtime::navigation::{navigation_response, NavigationPayload};
 use crate::runtime::{render_page, LivecellRuntime, PageState, RuntimeError};
 use crate::{
-    ClientMessage, CommandError, ComponentEvent, ComponentOperation, Effect, EventContext,
+    CommandError, ComponentEvent, ComponentOperation, DecodedMessage, Effect, EventContext,
     RenderContext, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 
 impl LivecellRuntime {
     pub(super) async fn handle_event(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         state: &mut PageState,
         viewer: &Viewer,
         deadline: tokio::time::Instant,

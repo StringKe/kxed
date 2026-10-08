@@ -181,7 +181,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
                 .unwrap(),
         )),
         Phase::Task => {
-            let options = TaskOptions::new(128).unwrap();
+            let options = TaskOptions::default().with_max_result(128);
             let handle = running.app().submit(Stuck, options).await;
             drop(handle.expect("submit"));
             None

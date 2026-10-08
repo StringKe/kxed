@@ -130,8 +130,8 @@ impl MapTask for MapOnly {
 }
 
 fn options(key: &str) -> TaskOptions {
-    TaskOptions::new(512)
-        .unwrap()
+    TaskOptions::default()
+        .with_max_result(512)
         .with_retry(
             RetryPolicy::fixed(3, Duration::from_millis(1))
                 .unwrap()

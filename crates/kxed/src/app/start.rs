@@ -87,8 +87,8 @@ impl App {
         } = runtime_config.into_parts();
         super::config_report::log_sources(&repository);
         let strict_config = super::config_report::strict(&repository)?;
-        self.check_declared()?;
-        let registered = crate::assembly::DefaultAssembly::registered_ids(&self.plugins);
+        let mut registered = crate::assembly::DefaultAssembly::registered_ids(&self.plugins);
+        registered.extend(self.declared_plugins.iter().map(|declared| declared.id));
         let section_errors = super::config_report::claim_sections(&repository, &registered);
         if !section_errors.is_empty() {
             return Err(section_errors.join("; ").into());
@@ -108,9 +108,15 @@ impl App {
         let addr_file = server.addr_file;
         let mut transport = server.limits;
         self.apply_overrides(&mut task, &mut transport)?;
+        crate::assembly::DefaultAssembly::validate(&self)?;
+        tokio::select! {
+            biased;
+            _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
+            built = self.build_deferred(&repository) => built?,
+        }
+        self.check_declared()?;
         kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
         let custom_plugins = std::mem::take(&mut self.plugins);
-        crate::assembly::DefaultAssembly::validate(&self)?;
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
@@ -206,7 +212,7 @@ impl App {
         Ok(())
     }
 
-    /// 只声明不注册时，预检按声明认领的 section 在 start 期没有 plugin 读取，两边结论会分叉。
+    /// 只声明不注册时，预检按声明认领的 section 在 start 期没有 plugin 读取，两边结论会分叉；`plugins_with` 的实例此时已注册。
     fn check_declared(&self) -> Result<()> {
         let registered = self.plugins.ids();
         let missing: Vec<&str> = self

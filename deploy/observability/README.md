@@ -155,6 +155,31 @@ PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDec
 
 `KxedHttp5xxRatioCritical` 成立时 `KxedHttp5xxRatioHigh` 通常也已成立，需要只通知一条时在 Alertmanager 里用 `inhibit_rules` 让前者按 `job`、`instance` 抑制后者。`KxedPluginNotReady` 与 `KxedNotReady` 同时成立时处理前者即可，后者随之熄灭。
 
+## 经 OpenTelemetry Collector 汇入
+
+`otel` 构建经 OTLP/HTTP 只导出 traces、logs 与 `http.server.request.duration`、`http.server.active_requests` 两项 HTTP 指标；Task、Event、WebSocket 等 `kxed_*` 指标与应用 `metrics::` 埋点只在 management 端口的 `/metrics` 上。指标后端只接 OTLP 时，在 Collector 里加 prometheus receiver 抓这个端口，与 OTLP receiver 汇入同一条 metrics pipeline：
+
+```yaml
+receivers:
+  otlp:
+    protocols:
+      http: {}
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: kxed
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["kxed:9090"]
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus]
+      exporters: [otlp]
+```
+
+`targets` 按 `server.management.bind` 填写；Kubernetes 上改用 `kubernetes_sd_configs` 并按上文的 Pod 注解保留 target。上面的告警规则与 dashboard 用的是 Prometheus 指标名，经 Collector 转存到别的后端时按该后端的命名规则核对。
+
 ## Dashboard
 
 [`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 status 的 p95 耗时）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 identity 的 Event 丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。

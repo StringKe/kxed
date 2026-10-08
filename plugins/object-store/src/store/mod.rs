@@ -25,6 +25,7 @@ pub struct ObjectStores {
     store: Arc<dyn ObjectStore>,
     signer: Option<Arc<dyn Signer>>,
     timeout: Duration,
+    process_local: bool,
 }
 
 impl std::fmt::Debug for ObjectStores {
@@ -45,6 +46,16 @@ impl ObjectStores {
             store,
             signer: None,
             timeout: DEFAULT_TIMEOUT,
+            process_local: false,
+        }
+    }
+
+    /// 进程内存里的存储，供本机开发与测试使用：对象随进程退出消失，多进程之间不共享，不能签名 URL。
+    /// 集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
+    pub fn memory() -> Self {
+        Self {
+            process_local: true,
+            ..Self::new(Arc::new(object_store::memory::InMemory::new()))
         }
     }
 
@@ -77,6 +88,7 @@ impl ObjectStores {
             store: s3.clone(),
             signer: Some(s3),
             timeout: settings.timeout,
+            process_local: false,
         })
     }
 
@@ -104,6 +116,11 @@ impl ObjectStores {
 
     pub fn timeout(&self) -> Duration {
         self.timeout
+    }
+
+    /// 只有 [`Self::memory`] 为真；`new` 传入的存储由调用方负责是否全集群共享。
+    pub fn is_process_local(&self) -> bool {
+        self.process_local
     }
 
     pub async fn put(

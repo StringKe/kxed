@@ -50,6 +50,7 @@ pub struct App {
     pub(crate) metrics: Option<MetricsRenderer>,
     pub(crate) plugins: PluginRegistry,
     pub(crate) declared_plugins: Vec<DeclaredPlugin>,
+    pub(crate) deferred: Vec<super::deferred::DeferredPlugins>,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
@@ -57,7 +58,7 @@ pub struct App {
     pub(crate) logging: super::log_setup::LogSetup,
 }
 
-/// `declare_plugin` 的一条声明：没有实例时预检按类型执行 [`Plugin::check_type_config`]。
+/// `declare_plugin` 或 `plugins_with` 的一条声明：没有实例时预检按类型执行 [`Plugin::check_type_config`]。
 #[derive(Clone, Copy)]
 pub(crate) struct DeclaredPlugin {
     pub(crate) id: PluginId,
@@ -88,6 +89,7 @@ impl App {
             metrics: None,
             plugins: PluginRegistry::new(),
             declared_plugins: Vec::new(),
+            deferred: Vec::new(),
             version: None,
             provided: Vec::new(),
             crons: Vec::new(),
@@ -293,21 +295,24 @@ impl App {
         self
     }
 
-    /// 声明这个 App 会注册 `P`：预检按它认领 `P` 读取的 section 并执行 [`Plugin::check_type_config`]，不必为预检构造要连库的实例。
-    /// `start` 要求每个声明都有对应的 `plugin` 注册，否则在任何 plugin 启动前失败。
+    /// 声明这个 App 会注册 `P`：预检按它认领 `P` 读取的 section 并执行 [`Plugin::check_type_config`]。
+    /// `start` 要求每个声明都有对应的实例，否则在任何 plugin 启动前失败；要连库才能构造的 plugin 优先用 [`App::plugins_with`]。
     pub fn declare_plugin<P: Plugin>(mut self) -> Self {
-        let id = PluginId::of::<P>();
+        self.declare(DeclaredPlugin {
+            id: PluginId::of::<P>(),
+            check: P::check_type_config,
+        });
+        self
+    }
+
+    pub(super) fn declare(&mut self, plugin: DeclaredPlugin) {
         if !self
             .declared_plugins
             .iter()
-            .any(|declared| declared.id == id)
+            .any(|declared| declared.id == plugin.id)
         {
-            self.declared_plugins.push(DeclaredPlugin {
-                id,
-                check: P::check_type_config,
-            });
+            self.declared_plugins.push(plugin);
         }
-        self
     }
 }
 

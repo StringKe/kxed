@@ -60,10 +60,17 @@ async fn members_on_every_live_process_are_merged_deduplicated_and_sorted() {
     b_rooms.join("lobby", &bob);
     b_rooms.join("kitchen", &bob);
 
+    // 只剩一个名额时窗口为 1，仍要问到每个对端。
+    let budget = crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as u32;
+    let held = b_presence
+        .member_queries
+        .try_acquire_many(budget - 1)
+        .unwrap();
     let members = b_presence
         .topic_members("lobby", b_rooms.as_ref(), 10, TOPIC_MEMBERS_DEADLINE)
         .await
         .expect("query");
+    drop(held);
     assert!(members.is_complete(), "{members:?}");
     assert_eq!(
         members.uids,
@@ -204,13 +211,43 @@ async fn queries_beyond_the_in_flight_limit_are_busy_and_retryable() {
     );
 
     drop(held);
+    let budget = crate::members::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES;
+    let held = presence
+        .member_queries
+        .try_acquire_many(budget as u32 - 1)
+        .expect("free permits");
     let members = presence
         .topic_members("lobby", &rooms, 5, TOPIC_MEMBERS_DEADLINE)
         .await
-        .expect("a released permit admits the next query");
+        .expect("one free permit admits a query without peers");
     assert_eq!(members.uids, vec![gina]);
+    drop(held);
+    assert_eq!(presence.member_queries.available_permits(), budget);
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
+}
+
+#[test]
+fn a_query_takes_one_ask_permit_per_peer_up_to_the_process_budget() {
+    use crate::members::{ask_window, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES as BUDGET};
+    // (对端数, 剩余名额) -> 窗口；31 个对端是 32 个成员上限下的最大值。
+    for (peers, available, window) in [
+        (0, 1, Some(1)),
+        (0, 0, None),
+        (16, BUDGET, Some(16)),
+        (31, BUDGET, Some(31)),
+        (100, BUDGET, Some(BUDGET)),
+        (31, 20, Some(20)),
+        (31, 7, None),
+        (3, 3, Some(3)),
+        (3, 2, None),
+    ] {
+        assert_eq!(
+            ask_window(peers, available),
+            window,
+            "{peers} peers, {available} free"
+        );
+    }
 }
 
 fn members_ask(payload: Bytes) -> Envelope {

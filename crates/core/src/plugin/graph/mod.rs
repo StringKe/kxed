@@ -1,4 +1,5 @@
 mod erased;
+mod preflight;
 
 use super::trace::catch_sync;
 use super::{
@@ -7,6 +8,7 @@ use super::{
 };
 use crate::ProcessLocalUse;
 use erased::ErasedPlugin;
+use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashMap};
 
 pub(crate) struct RegisteredPlugin {
@@ -156,16 +158,39 @@ impl PluginRegistry {
     }
 }
 
-pub(crate) fn resolve_graph(plugins: &[RegisteredPlugin]) -> PluginResult<Vec<usize>> {
-    let index = plugins
+/// `PluginManager::build` 与预检共用的判定：重复 capability、缺依赖、缺 capability 与环，返回启动顺序。
+pub(crate) fn resolve_graph<P: Borrow<RegisteredPlugin>>(
+    plugins: &[P],
+) -> PluginResult<Vec<usize>> {
+    let plugins: Vec<&RegisteredPlugin> = plugins.iter().map(Borrow::borrow).collect();
+    let index = plugin_index(&plugins);
+    let capabilities = capability_providers(&plugins)?;
+    validate_dependencies(&plugins, &index)?;
+    validate_capabilities(&plugins, &capabilities)?;
+    topological_order(&plugins, &index, &capabilities)
+}
+
+/// 还有没有实例的 plugin 时，它们的 id 与 capability 不可见，只判重复 capability 与环。
+pub(crate) fn resolve_partial_graph(plugins: &[&RegisteredPlugin]) -> PluginResult<Vec<usize>> {
+    let index = plugin_index(plugins);
+    let capabilities = capability_providers(plugins)?;
+    topological_order(plugins, &index, &capabilities)
+}
+
+fn plugin_index(plugins: &[&RegisteredPlugin]) -> HashMap<PluginId, usize> {
+    plugins
         .iter()
         .enumerate()
         .map(|(position, plugin)| (plugin.id, position))
-        .collect::<HashMap<_, _>>();
-    let capabilities = capability_providers(plugins)?;
-    validate_dependencies(plugins, &index)?;
-    validate_capabilities(plugins, &capabilities)?;
-    let dependencies = graph_dependencies(plugins, &index, &capabilities);
+        .collect()
+}
+
+fn topological_order(
+    plugins: &[&RegisteredPlugin],
+    index: &HashMap<PluginId, usize>,
+    capabilities: &HashMap<PluginCapabilityId, usize>,
+) -> PluginResult<Vec<usize>> {
+    let dependencies = graph_dependencies(plugins, index, capabilities);
     let mut indegree = dependencies.iter().map(Vec::len).collect::<Vec<_>>();
     let mut dependents = vec![Vec::new(); plugins.len()];
     for (position, dependencies) in dependencies.iter().enumerate() {
@@ -197,7 +222,7 @@ pub(crate) fn resolve_graph(plugins: &[RegisteredPlugin]) -> PluginResult<Vec<us
 }
 
 fn graph_dependencies(
-    plugins: &[RegisteredPlugin],
+    plugins: &[&RegisteredPlugin],
     index: &HashMap<PluginId, usize>,
     capabilities: &HashMap<PluginCapabilityId, usize>,
 ) -> Vec<Vec<usize>> {
@@ -223,7 +248,7 @@ fn graph_dependencies(
 }
 
 fn capability_providers(
-    plugins: &[RegisteredPlugin],
+    plugins: &[&RegisteredPlugin],
 ) -> PluginResult<HashMap<PluginCapabilityId, usize>> {
     let mut providers = HashMap::new();
     for (position, plugin) in plugins.iter().enumerate() {
@@ -241,7 +266,7 @@ fn capability_providers(
 }
 
 fn validate_capabilities(
-    plugins: &[RegisteredPlugin],
+    plugins: &[&RegisteredPlugin],
     providers: &HashMap<PluginCapabilityId, usize>,
 ) -> PluginResult {
     for plugin in plugins {
@@ -258,7 +283,7 @@ fn validate_capabilities(
 }
 
 fn validate_dependencies(
-    plugins: &[RegisteredPlugin],
+    plugins: &[&RegisteredPlugin],
     index: &HashMap<PluginId, usize>,
 ) -> PluginResult {
     for plugin in plugins {
@@ -274,7 +299,7 @@ fn validate_dependencies(
     Ok(())
 }
 
-fn find_cycle(plugins: &[RegisteredPlugin], dependencies: &[Vec<usize>]) -> Vec<&'static str> {
+fn find_cycle(plugins: &[&RegisteredPlugin], dependencies: &[Vec<usize>]) -> Vec<&'static str> {
     let mut marks = vec![0_u8; plugins.len()];
     let mut stack = Vec::new();
     for position in 0..plugins.len() {
@@ -287,7 +312,7 @@ fn find_cycle(plugins: &[RegisteredPlugin], dependencies: &[Vec<usize>]) -> Vec<
 
 fn visit(
     position: usize,
-    plugins: &[RegisteredPlugin],
+    plugins: &[&RegisteredPlugin],
     dependencies: &[Vec<usize>],
     marks: &mut [u8],
     stack: &mut Vec<usize>,

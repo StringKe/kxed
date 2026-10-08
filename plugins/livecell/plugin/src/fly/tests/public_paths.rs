@@ -1,4 +1,4 @@
-//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下应用的路由仍要求登录；
+//! 只有 Fly 自己挂载的账户路由匿名可达：默认 `required` 下不写配置也能打开登录页，前缀下与账户路由之下应用的路由仍要求登录；
 //! 显式配置把账户路由重新收紧或 AuthorizationPlugin 没有公开它们时，预检与启动给出同一个错误。
 
 use super::service::Directory;
@@ -52,7 +52,9 @@ async fn status(router: &Router, path: &str) -> StatusCode {
 }
 
 fn application_routes() -> Router {
-    Router::new().route("/account/export", get(|| async { "export" }))
+    Router::new()
+        .route("/account/export", get(|| async { "export" }))
+        .route("/account/profile/export", get(|| async { "profile" }))
 }
 
 #[tokio::test]
@@ -67,14 +69,22 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
         status(&router, "/account/profile").await,
         StatusCode::SEE_OTHER
     );
-    assert_eq!(
-        status(&router, "/account/export").await,
-        StatusCode::UNAUTHORIZED
-    );
+    for path in ["/account/export", "/account/profile/export"] {
+        assert_eq!(
+            status(&router, path).await,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
+    }
     let guards = running.require_state::<AuthGuards>().unwrap();
     assert_eq!(guards.requires_identity("/account/challenge"), Some(false));
     assert_eq!(guards.requires_identity("/account/logout"), Some(false));
     assert_eq!(guards.requires_identity("/account/export"), Some(true));
+    assert_eq!(guards.requires_identity("/account/login/x"), Some(true));
+    assert_eq!(
+        guards.requires_identity("/account/tenant/members"),
+        Some(true)
+    );
     assert_eq!(guards.requires_identity("/account"), Some(true));
     assert_eq!(guards.requires_identity("/admin"), Some(true));
     running.shutdown().await.unwrap();
@@ -87,10 +97,13 @@ async fn account_routes_are_anonymous_and_application_routes_under_the_base_are_
         .expect("a required base still boots");
     let router = running.http().unwrap();
     assert_eq!(status(&router, "/account/login").await, StatusCode::OK);
-    assert_eq!(
-        status(&router, "/account/export").await,
-        StatusCode::UNAUTHORIZED
-    );
+    for path in ["/account/export", "/account/profile/export"] {
+        assert_eq!(
+            status(&router, path).await,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
+    }
     running.shutdown().await.unwrap();
 
     let written = [("auth.anonymous_paths", json!(["/account"]))];

@@ -189,7 +189,7 @@ impl LivecellInbound {
         let viewer = header.viewer();
         let message = self
             .runtime
-            .decode_message(request.body.get().as_bytes())
+            .decode_command(request.body.get().as_bytes())
             .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         if message.kind == ClientKind::Remount {
             // session 存在性守卫与 render 分支同源：session token 的 tag 客户端可读
@@ -203,6 +203,7 @@ impl LivecellInbound {
             let commands = self.attach.commands();
             let session = request.session.as_deref();
             let locale = crate::locale::from_wire(&self.runtime, request.locale.as_deref());
+            let message = message.into_message();
             let remounted =
                 crate::remount_detached(&self.runtime, commands, message, &viewer, session, locale)
                     .await

@@ -137,7 +137,7 @@ async fn successful_operation(service: &TaskService, root: usize) -> Result<u64,
         .submit(
             Sum { root },
             InstanceTrigger::Now,
-            TaskOptions::new(64).map_err(|error| error.to_string())?,
+            TaskOptions::default().with_max_result(64),
         )
         .await
         .map_err(|error| error.to_string())?;
@@ -154,7 +154,7 @@ async fn cancelled_operation(service: &TaskService) -> Result<usize, String> {
         .submit(
             Sum { root: 2 },
             InstanceTrigger::Now,
-            TaskOptions::new(64).map_err(|error| error.to_string())?,
+            TaskOptions::default().with_max_result(64),
         )
         .await
         .map_err(|error| error.to_string())?;

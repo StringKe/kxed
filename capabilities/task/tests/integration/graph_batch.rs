@@ -60,7 +60,7 @@ async fn run(settings: TaskSettings, steps: Vec<(Vec<String>, Option<String>)>) 
         .submit(
             BatchPlan { steps },
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

@@ -40,7 +40,7 @@ pub(in crate::drivers) async fn cron_capacity(window: Duration) -> Result<Report
     let p99_limit = super::p99_limit(&settings);
     let service = super::start(settings)?;
     let schedule = CronSchedule::parse(EVERY_SECOND).map_err(|error| error.to_string())?;
-    let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(64);
     let failure: Failure = Arc::new(Mutex::new(None));
     let sequence = Arc::new(AtomicU64::new(0));
     let load = {

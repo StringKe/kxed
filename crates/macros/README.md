@@ -2,7 +2,7 @@
 
 `kxed-macros` 是 `kxed` facade 的 procedural macro 展开实现包，不是独立的 runtime surface。应用应使用 facade re-export 的 macro，不直接依赖本包。
 
-展开使用 facade `Cargo.toml` 里的实际依赖名，依赖被 rename 后仍展开到同一公开 API。
+展开使用 facade `Cargo.toml` 里的实际依赖名，依赖被 rename 后仍展开到同一公开 API。注册表、编解码函数与键派生这类展开入口经 facade 时走 `kxed::__private`，不出现在 `kxed::` 根路径与能力分组模块里；直接依赖 capability crate 时仍走该 crate 的根路径。
 
 ## 六个 macro
 
@@ -29,7 +29,7 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 | `#[event]` | `name`、`identity`、`version`，都可省 |
 | `#[on]` | 事件类型路径，可选第二个参数 `once` 或 `durable` |
 | `#[dispatch]` | `version`、`identity`，都可省 |
-| `#[resident]` | `max_call`、`max_reply` 必填；`namespace`、`error`、`idle`、`tick`、`version` 可省 |
+| `#[resident]` | `max_call`、`max_reply`、`namespace`、`error`、`idle`、`tick`、`version`，都可省；`max_call` 与 `max_reply` 省略时各为 16 KiB，与 `#[task]` 的 `max_input`、`max_result` 缺省一致 |
 | `#[handles]` | 可选 `message = "Name"` 固定消息名 |
 
 `#[task]` 的缺省值：
@@ -47,7 +47,7 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 最简写法是 `#[task] struct SendEmail { .. }`。省略参数与显式写出缺省值的形状指纹相同；`aliases`、`dead_letter`、`priority`、`queue` 不进入形状指纹。`error` 的类型实现了 `CallFailure`（包括缺省的 `AppErr`）时，宏生成 `TaskSpec::call_failure`，`NormalTask::should_retry` 的默认实现据此不重试 `Settled` 错误，与 `#[on(E, durable)]` 同一口径。
 
-`#[resident]` 的 `error` 省略时是 `AppErr`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入未登记的消息时报 E0277 `` `T` does not handle `M` ``，补 `#[kxed::handles] impl Handles<M> for T`；同一条报错里 rustc 自带的 `help: remove the .await` 不能照做，去掉 `.await` 能编译但调用不会发出。
+最简 Resident 写法是 `#[resident] impl Resident for Room { .. }`，只实现 `activate`。`#[resident]` 的 `error` 省略时是 `AppErr`。`#[handles]` 实现的 `HandlesRegistered` 只在 `kxed::__private` 里，facade 用户不手写它。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入未登记的消息时报 E0277 `` `T` does not handle `M` ``，补 `#[kxed::handles] impl Handles<M> for T`；同一条报错里 rustc 自带的 `help: remove the .await` 不能照做，去掉 `.await` 能编译但调用不会发出。
 
 `#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递。`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`，没有实现时编译失败，E0277 指向返回类型，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，标签是 `` `E2` has no failure class ``，note 提示给错误枚举加 `#[derive(kxed::CallFailure)]` 或改返回 `AppErr`；`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx 按退避重试。签名不符时报 ``#[on(Event)] handler takes an optional `&AppCtx` and the event``。
 

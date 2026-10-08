@@ -118,7 +118,7 @@ pub fn settings() -> TaskSettings {
 }
 
 pub fn options() -> TaskOptions {
-    TaskOptions::new(128).unwrap()
+    TaskOptions::default().with_max_result(128)
 }
 
 /// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。

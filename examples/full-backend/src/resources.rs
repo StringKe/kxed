@@ -1,6 +1,6 @@
 use kxed::plugins::cache::{Cache, CacheLocality, CachePlugin, CacheScope};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
-use kxed::plugins::seaorm::{DatabaseConnection, DbError, SeaOrmPlugin};
+use kxed::plugins::seaorm::{DatabaseConnection, DbResultExt, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionError, SessionPlugin};
 use kxed::prelude::*;
@@ -71,7 +71,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         None => "not_configured",
     };
     let database = ctx.require_state::<DatabaseConnection>()?;
-    database.ping().await.map_err(DbError::from)?;
+    database.ping().await.db()?;
 
     Ok(Json(ResourceStatus {
         visits,

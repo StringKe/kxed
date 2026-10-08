@@ -258,8 +258,8 @@ async fn an_affine_target_that_is_busy_does_not_fall_back_locally() {
     let adapter = Arc::new(BusyAffineAdapter::default());
     let service = TaskService::with_adapter(TaskSettings::default(), adapter.clone()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let options = TaskOptions::new(128)
-        .unwrap()
+    let options = TaskOptions::default()
+        .with_max_result(128)
         .with_affinity(TaskAffinity::new("kxed.room", b"room-7".to_vec()).unwrap());
     let handle = service
         .submit(EchoTask(vec![7]), InstanceTrigger::Now, options)

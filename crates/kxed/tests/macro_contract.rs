@@ -2,8 +2,9 @@
 //! 只验证宏的产物，不进入运行中的注册表。
 #![allow(dead_code)]
 
+use kxed::__private::{__WireShape, __WireSurface};
 use kxed::prelude::*;
-use kxed::{__WireShape, __WireSurface, TaskSpec};
+use kxed::TaskSpec;
 
 mod ordered {
     #[kxed::event(name = "contract.ordered.ab")]
@@ -148,7 +149,7 @@ impl Handles<u32> for ContractRoom {
 }
 
 fn registered(surface: __WireSurface, identity: &str) -> Vec<&'static __WireShape> {
-    kxed::__inventory::iter::<__WireShape>
+    kxed::__private::__inventory::iter::<__WireShape>
         .into_iter()
         .filter(|shape| shape.surface == surface && shape.identity == identity)
         .collect()
@@ -195,19 +196,19 @@ fn explicit_identity_fixes_identity_and_derived_key() {
     assert_eq!(<ContractTask as TaskSpec>::IDENTITY, "contract.task");
     assert_eq!(
         <ContractTask as TaskSpec>::KEY,
-        kxed::key_of("contract.task")
+        kxed::__private::key_of("contract.task")
     );
     assert_eq!(ContractEvent::IDENTITY, "contract.event");
     assert_eq!(ContractEvent::KIND, "contract.event");
-    let dispatch = kxed::__inventory::iter::<kxed::__private::DispatchReg>
+    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchReg>
         .into_iter()
         .find(|registration| registration.name == "contract.dispatch")
         .expect("dispatch registration");
-    assert_eq!(dispatch.key, kxed::key_of("contract.dispatch"));
+    assert_eq!(dispatch.key, kxed::__private::key_of("contract.dispatch"));
     assert_eq!(dispatch.version, 3);
     assert_eq!(
         <ContractRoom as Resident>::KEY,
-        kxed::key_of("contract.room")
+        kxed::__private::key_of("contract.room")
     );
 }
 

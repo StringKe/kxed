@@ -11,19 +11,19 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
-| 宏与 Plugin API | [macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
-| Event | [events](#events)、[emit-durable-in](#emit-durable-in) |
+| 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday) |
+| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline) |
 
 ## dependency-patches
 
@@ -1131,16 +1131,16 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、Unreleased
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
 | 预检新增的错误 | 处理 |
 |---|---|
-| 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或 `App::declare_plugin` 声明都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
-| 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search` 或 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
+| 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或由 `App::plugins_with` 的闭包返回都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
+| 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 或 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `kxed::config_section!` 登记 |
-| 配了 section 却没注册读取它的 plugin（报错为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`） | 注册这个 plugin，预检分支用 `App::declare_plugin::<P>()` 声明；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
+| 配了 section 却没注册读取它的 plugin（报错为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
 | `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
 | 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
@@ -1148,7 +1148,7 @@ backend_timeout = "500ms"
 
 `start` 的 section 认领随之改为同一规则：只认领框架加载期读取的、应用在 `run()` 之前读过的，以及没有 owner 或 owner 已注册的已登记 section，并在任何 plugin 启动之前检查未认领。配了 `security`、`session` 等 section 却没注册 `SecurityPlugin`、`SessionPlugin` 时，即使别的 plugin 启动时顺带读过这段配置，`config.strict` 下启动也失败；用 `kxed::config_section!` 登记的应用 section 即使 `main` 没读也会在启动时校验并认领。第三方 plugin 的 section 要用 `config_section!(T, plugins = [MyPlugin])` 登记，只在 start 里读取已不算认领；有进程内实现的第三方 plugin 实现 `Plugin::process_local_surfaces`，start 里用 `ProcessTopology::check_process_local` 判定。
 
-在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行；改用 `kxed::config_check_requested()` 判断预检模式并跳过它们。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 等覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，正式启动再 `plugin` 注册实例。声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时打印 `config check: FAIL` 报告并以 78 退出，直接用 `?` 时以 1 退出且没有报告。
+在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行，所以把它们移出 `run()` 之前：不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`，闭包里连库、迁移后返回 plugin 元组（1 到 8 个）。预检不执行闭包，按元组类型认领 section 并执行 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前执行它，失败时不启动任何 plugin。闭包里的 plugin 在预检时没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定。`App::declare_plugin::<P>()` 是更底层的按类型声明，声明过却没注册实例时 `start` 在启动 plugin 之前失败。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时打印 `config check: FAIL` 报告并以 78 退出，直接用 `?` 时以 1 退出且没有报告。
 
 `ConfigError::UnclaimedNamespaces` 多了 `unregistered_owners` 字段，列出有登记 schema、只是 owner plugin 没注册的 namespace；不带 `..` 解构这个变体的代码要补上 `..`。
 
@@ -1168,22 +1168,25 @@ let database = db::open(&*runtime.repository().section::<DatabaseConfig>()?).awa
 ```rust
 kxed::config_section!(AppConfig);
 
-fn app(runtime: RuntimeConfig) -> App {
-    App::new()
-        .runtime_config(runtime)
-        .plugin(SecurityPlugin::new())
-        .declare_plugin::<SessionPlugin>()
-}
-
 let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
 let database_config = App::exit_on_config_error(runtime.repository().section::<DatabaseConfig>())?;
-if kxed::config_check_requested() {
-    return app(runtime).run().await;
-}
-let database = db::open(&database_config).await?;
-SqlSessionStore::migrate(&database).await?;
-let sessions = SqlSessionStore::new(database).await?;
-app(runtime).plugin(SessionPlugin::sql(sessions)).run().await
+App::new()
+    .runtime_config(runtime)
+    .plugin(SecurityPlugin::new())
+    .plugins_with(move |_config| async move {
+        let database = db::open(&database_config).await?;
+        SqlSessionStore::migrate(&database).await?;
+        let sessions = SqlSessionStore::new(database).await?;
+        Ok((SessionPlugin::sql(sessions),))
+    })
+    .run()
+    .await
+```
+
+查找仍按预检分支双写的 `main`：
+
+```bash
+rg -n 'config_check_requested|declare_plugin' -g '*.rs'
 ```
 
 ## logging
@@ -1793,17 +1796,18 @@ impl CallFailure for CheckoutError {
 
 引入提交：`311fcc95`（2026-10-08）、`f44105c8`（2026-10-08）、Unreleased
 
-`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）逐条登记为匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。账户前缀下应用自己挂的路由不随之匿名，`auth.default_policy = "required"` 时仍要求登录；`auth.required_paths` 写账户前缀本身合法，账户路由是更长的前缀，照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 覆盖了某个账户路由；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
+`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它挂载的 9 个账户路由（`login`、`challenge`、`logout`、`profile`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`，都在 `FlyAccounts::new` 的账户前缀下）用 `register_exact` 逐条登记为精确匿名路径，应用不再需要写进 `auth.anonymous_paths`，已经写了的照常生效。登记的只是这 9 个路径本身，不含子路径与尾斜杠形式：账户前缀下应用自己挂的路由，以及挂在账户路由之下的应用路由（例如 `/account/profile/export`），都不随之匿名，`auth.default_policy = "required"` 时仍要求登录。精确路径先于全部前缀规则生效，`auth.required_paths` 写账户前缀本身合法，账户路由照常匿名。注册了实例时，预检与 start 在两种情况下失败：`auth.required_paths` 中某一条与某个账户路由同名；注册了 `AuthorizationPlugin`，而 `authorization.public_paths` 没有覆盖全部账户路由。`FlyAccounts::new` 拒绝 `home` 等于账户前缀或落在它之下。原来这类部署能启动，登录页返回 401。
 
 | 报错 | 迁移 |
 |---|---|
 | `Fly account page <path> requires identity` | 删掉覆盖该账户路由的 `auth.required_paths` 规则 |
 | `Fly account page <path> is not public under AuthorizationPlugin: add <路径列表> to authorization.public_paths` | 把账户前缀加进 `authorization.public_paths`；前缀下另挂了不该公开的应用路由时，逐条列出报错里的账户路由 |
 | `Fly account home <home> must not be under the account base <base>` | 把登录后的首页移到账户前缀之外 |
-| 账户前缀下的应用路由在未登录时返回 401 或跳转登录 | 需要匿名访问的应用路由自己写进 `auth.anonymous_paths` |
+| 账户前缀下或账户路由之下的应用路由在未登录时返回 401 或跳转登录 | 需要匿名访问的应用路由自己写进 `auth.anonymous_paths` |
+| 调用 `AuthConfig::requires_identity(path, &["/portal"])` 编译失败 | `registered` 改为 `&[AnonymousRule]`：写 `&[AnonymousRule::Prefix("/portal")]`，精确路径写 `AnonymousRule::Exact("/portal/login")` |
 
 ```bash
-rg -n 'anonymous_paths|required_paths|public_paths|FlyAccounts::new' -g '*.rs' -g '*.toml'
+rg -n 'requires_identity\(|AnonymousPaths|anonymous_paths|required_paths|public_paths|FlyAccounts::new|/account/' -g '*.rs' -g '*.toml'
 ```
 
 改前：
@@ -1901,9 +1905,9 @@ rg -n 'SearchError|ObjectStoreError|SessionError|PasswordVerifyError|task_intern
 
 ## topic-members-busy
 
-引入提交：`c558e69b`（2026-10-08）
+引入提交：`c558e69b`（2026-10-08）、Unreleased
 
-`AppCtxPresence::topic_members` 每进程在途至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个查询，满额时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503。
+`AppCtxPresence::topic_members` 每进程全部在途查询发往对端的 ask 合计至多 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）个，即全进程 1024 个 ask 槽的 1/16：每个查询占 min(对端数, 64) 个名额作并发窗口（没有对端时占 1 个），窗口小于对端数时分批询问；剩余名额少于 min(对端数, 8) 时不排队，返回新变体 `TopicMembersError::Busy`（`NotExecuted`，`?` 转为 503、code `presence_topic_members_busy`，查询没有发出）。`TopicMembersError` 是 `#[non_exhaustive]`，带通配臂的 `match` 照常编译；原来逐个请求都查成员的 HTTP 入口在高并发下会开始收到 503，对端多的集群里在途查询不满 64 个时也可能收到。
 
 迁移：房间页等高频入口不要每个请求都查成员，缓存结果或改为按需查询；收到 `Busy` 时按 503 退避重试。
 
@@ -1965,4 +1969,148 @@ use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 
 ```rust
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
+```
+
+## config-check-plugin-graph
+
+引入提交：Unreleased
+
+`KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 新增 plugin 依赖图检查，与 `start` 用同一个图解析。下列注册错误原来预检 PASS、启动才失败，现在预检就记为 error 并以 78 退出：同一 plugin 注册两次（含与框架的 Presence、Event、Resident、Task plugin 重名）；`require` 的 plugin 未注册；`require_capability` 没有提供者，例如 `AuthPlugin::with_sessions` 而没有注册 `SessionPlugin`；同一 capability 有两个提供者；依赖成环。App 里还有只按类型声明（`App::plugins_with` 或 `App::declare_plugin`）的 plugin 时，缺依赖与缺 capability 不在预检范围，只报重复注册、重复 capability 与环。
+
+迁移：按报错补注册缺的 plugin，或删掉重复注册。
+
+```bash
+rg -n '\.plugin\(|\.plugins\(|plugins_with|declare_plugin' -g '*.rs'
+```
+
+## valid-rejection
+
+引入提交：Unreleased
+
+`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>` 的 `Rejection` 由 `AppErr` 改为 `kxed::extract::ValidationRejection`。校验失败的 422 在 `fields` 之外多一个 `violations` 数组，每项是 `{field, rule, params, message}`，`rule` 是稳定的规则 code（`length_min`、`range_max`、`custom` 等）。注册了 `I18nPlugin` 时，`fields` 与 `violations[].message` 的文案按请求协商的语言查 Fluent key `validation-<rule>`，查不到时保留 garde 英文。
+
+| 写法 | 迁移 |
+|---|---|
+| handler 参数写 `Result<Valid<Json<T>>, AppErr>` | 改为 `Result<Valid<Json<T>>, ValidationRejection>`，需要 `AppErr` 时写 `AppErr::from(rejection)` |
+| 客户端按 `fields` 里的英文文案判断失败原因 | 改读 `violations[].rule` 与 `params`，文案会随语言变化 |
+
+```bash
+rg -n 'Valid<' -g '*.rs'
+```
+
+改前：
+
+```rust
+async fn signup(body: Result<Valid<Json<Signup>>, AppErr>) -> Result<String, AppErr> {
+    let Valid(Json(body)) = body?;
+    Ok(body.username)
+}
+```
+
+改后：
+
+```rust
+async fn signup(body: Result<Valid<Json<Signup>>, ValidationRejection>) -> Result<String, AppErr> {
+    let Valid(Json(body)) = body?;
+    Ok(body.username)
+}
+```
+
+## macro-private-paths
+
+引入提交：Unreleased
+
+宏展开用到的隐藏项从 facade 根路径移进 `kxed::__private`：`key_of`、`postcard_from`、`event_json_result`、`__inventory`、`EventOn`、`EventOnOutcome`、`OnDelivery`、`EventCodecReg`、`ResidentDecl`、`validate_residents`、`resident_wire_shape`、`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES`、`__serde`、`__AppErr`、`__WireShape`、`__WireSurface` 等；`kxed::resident` 分组不再导出 `HandlesRegistered`，`kxed_resident::HandlesRegistered` 改为 `#[doc(hidden)]`。宏生成的代码不受影响。
+
+迁移：公开的上限常量从 `kxed::limits` 取；仍依赖这些名字的代码改写 `kxed::__private::X`，它们没有稳定承诺。
+
+```bash
+rg -n 'kxed::(key_of|postcard_from|event_json_result|__inventory|EventOn|EventOnOutcome|OnDelivery|EventCodecReg|ResidentDecl|validate_residents|resident_wire_shape|DEFAULT_TASK_|__serde|__AppErr|__WireShape|__WireSurface)|resident::HandlesRegistered' -g '*.rs'
+```
+
+改前：
+
+```rust
+let key = kxed::key_of("reports.generate");
+```
+
+改后：
+
+```rust
+let key = kxed::__private::key_of("reports.generate");
+```
+
+## task-options-max-result
+
+引入提交：Unreleased
+
+删除 `TaskOptions::new(usize) -> Result<TaskOptions, TaskOptionsError>`，改用 builder `TaskOptions::default().with_max_result(bytes)`。结果上限缺省跟随 `#[task(max_result)]` 的声明，只有要收得更紧时才写 `with_max_result`；低于 64 或高于声明值在 `TaskOptions::validate` 与提交时报错，提交返回 `TaskSubmitError::InvalidOptions`，与 `with_timeout` 同形。
+
+| 写法 | 迁移 |
+|---|---|
+| `TaskOptions::new(N)?` 且 N 等于该 Task 的 `max_result` | 直接写 `TaskOptions::default()` |
+| 确实要收紧上限 | `TaskOptions::default().with_max_result(N)`，去掉 `?`、`.unwrap()` 或 `.expect(..)` |
+
+```bash
+rg -n 'TaskOptions::new\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let options = TaskOptions::new(4096)?;
+```
+
+改后：
+
+```rust
+let options = TaskOptions::default();
+```
+
+## task-error-inherent-methods
+
+引入提交：Unreleased
+
+`TaskSubmitError`、`TaskStatusError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、`CronScheduleError`、`CronLookupError`、`CronControlError`、`CronReadError` 删除 inherent `is_retryable()`，`TaskSubmitError` 删除 inherent `may_have_executed()`，与 Resident 一致，判定只走 `CallFailure`。调用写法与结论都不变，只是需要 trait 在作用域里。`TaskStoreError` 的存储层方法保留。
+
+迁移：加 `use kxed::prelude::*` 或 `use kxed::CallFailure`。
+
+```bash
+rg -n '\.is_retryable\(\)|\.may_have_executed\(\)' -g '*.rs'
+```
+
+## task-forbidden-origin
+
+引入提交：Unreleased
+
+在每进程订阅 `#[on(E)]` 里提交 Task 或建 Cron 计划得到的 `TaskSubmitError::ForbiddenOrigin` 与 `CronScheduleError::ForbiddenOrigin`，code 由 `task_internal` 改为 `task_forbidden_origin`，仍为 500 与 `Settled`。文案写明在 `#[on(E)]` 订阅与由它 emit 触发的订阅里都不能提交，改法是在 `#[on(E, durable)]` 订阅或发出 Event 的一侧提交。
+
+迁移：按 `task_internal` 匹配这类错误的告警与客户端改按 `task_forbidden_origin`。
+
+```bash
+rg -n 'task_internal|ForbiddenOrigin' -g '*.rs' -g '*.yaml' -g '*.ts'
+```
+
+## emit-local-busy
+
+引入提交：Unreleased
+
+本机有订阅者却全部拒收（队列满）、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有 once 订阅者时同理；原来 N=1 返回 `Ok`，N>1 返回 `Busy`，结局随进程数变化。没有任何订阅者时仍是 `Ok`，本机至少一个订阅者接纳时也仍是 `Ok`。
+
+迁移：`ctx.emit(e)?` 的 handler 在单进程压测下也可能得到 503，需要时按 `Busy` 退避，或改用 `emit_durable`。
+
+```bash
+rg -n '\.emit\(' -g '*.rs'
+```
+
+## livecell-command-deadline
+
+引入提交：Unreleased
+
+Livecell 命令等页锁与执行共用一个截止时刻，单条命令在服务端的总耗时以 `command_timeout` 加 100 ms 为界，原来等锁与执行各有一段 `command_timeout`，最多约 2 × `command_timeout`。排在慢命令后面的命令拿到页锁时剩余时间不到 `command_timeout` 的一半就不执行（pagehide 的 Drop 除外），回 Busy 并计入 `command_lock_timeouts`，page 不摘除，浏览器以同一 `event_id` 退避重发；余量够一半的命令照常执行，执行到期才摘除 page 并回 Busy。`handle`、`handle_encoded` 与 `decode_message` 的签名不变。
+
+迁移：要让排队命令也有完整执行时间的应用，把 `livecell.command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。
+
+```bash
+rg -n 'command_timeout' -g '*.toml' -g '*.rs'
 ```

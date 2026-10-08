@@ -67,4 +67,31 @@ room-not-found = 房间 { $room } 不存在
 
 没有注册 `I18nPlugin` 时，`RequestLocale` 返回 500，code 是 `state_missing`。
 
-完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting` 与 `POST /locale`。
+## 校验文案
+
+同时打开 facade feature `validate` 时，`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`，`Valid<Json<T>>`、`Valid<Form<T>>` 与 `Valid<Query<T>>` 返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLocale` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
+
+Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段路径，例如 `items[0].name`。
+
+| garde 规则 | 规则 code | Fluent key | 参数 |
+| --- | --- | --- | --- |
+| `length` 下限、上限 | `length_min`、`length_max` | `validation-length-min`、`validation-length-max` | `$min`、`$max` |
+| `range` 下限、上限 | `range_min`、`range_max` | `validation-range-min`、`validation-range-max` | `$min`、`$max` |
+| `pattern`、`contains`、`prefix`、`suffix` | 同名 | `validation-pattern` 等 | `$pattern` |
+| `email`、`url`、`credit_card`、`phone_number` | 同名 | `validation-email`、`validation-url`、`validation-credit-card`、`validation-phone-number` | `$reason`，garde 失败原因的 snake_case，例如 `missing_at` |
+| `ip` | `ip` | `validation-ip` | `$kind`：`IP`、`IPv4` 或 `IPv6` |
+| `matches` | `matches` | `validation-matches` | `$other`，另一个字段名 |
+| `ascii`、`alphanumeric`、`required` | 同名 | `validation-ascii` 等 | 无 |
+| `#[garde(custom(..))]` | `custom` | `validation-` 加校验函数返回的文案，例如返回 `coupon-reserved` 时查 `validation-coupon-reserved` | 只有 `$field` |
+
+查找顺序与 `t_with` 相同：协商出的语言、默认语言、`en`。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
+
+```text
+validation-length-min = { $min ->
+    [one] { $field } must be at least { $min } character
+   *[other] { $field } must be at least { $min } characters
+}
+validation-coupon-reserved = { $field } is reserved
+```
+
+完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting`、`POST /locale` 与 `POST /signup`。

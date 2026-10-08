@@ -53,6 +53,21 @@ impl DefaultAssembly {
         }
     }
 
+    /// 应用 plugin 可以依赖或误重复注册的 capability plugin，`install` 与预检的依赖图用同一份构造；
+    /// RuntimeView、Mailbox 与 Transport 是 crate 私有类型，应用无法依赖或重复注册它们，不进预检的图。
+    pub(crate) fn capability_plugins(
+        task: kxed_task::TaskPlugin,
+        resident: kxed_resident::ResidentSettings,
+    ) -> PluginRegistry {
+        let mut registry = PluginRegistry::new();
+        registry
+            .register(PresencePlugin::new())
+            .register(EventPlugin::new())
+            .register(kxed_resident::ResidentPlugin::new(resident))
+            .register(task);
+        registry
+    }
+
     pub(crate) fn validate(app: &App) -> PluginResult {
         if let Some(error) = app.startup_errors.first() {
             return Err(error.clone().into());
@@ -88,17 +103,14 @@ impl DefaultAssembly {
         }
         let readiness = plugins.readiness();
         let lifecycle = plugins.lifecycle();
-        plugins.register(PresencePlugin::new())?;
-        plugins.register(EventPlugin::new())?;
-        plugins.register(kxed_resident::ResidentPlugin::new(resident))?;
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
-        let plugin = Self::task_plugin(task, task_storage, app.task_store.take())
+        let task = Self::task_plugin(task, task_storage, app.task_store.take())
             .with_adapter(adapter)
             .with_cron_placement(cron_placement)
             .with_control_adapter(control);
-        plugins.register(plugin)?;
+        plugins.register_all(Self::capability_plugins(task, resident))?;
         let app_version = app
             .version
             .as_deref()

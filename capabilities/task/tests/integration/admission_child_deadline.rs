@@ -56,7 +56,7 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
         .submit(
             OpenMap,
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

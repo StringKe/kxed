@@ -75,7 +75,8 @@ async fn send(message: impl FnOnce(&kxed_livecell::MountedPage) -> ClientMessage
     let guard = tracing::subscriber::set_default(warnings.clone());
     kxed_core::testing::pin_callsite_interest();
     let commands = CommandTasks::default();
-    let response = handle_detached(&runtime, &commands, message(&mounted), &viewer)
+    let command = runtime.check_command(message(&mounted)).unwrap();
+    let response = handle_detached(&runtime, &commands, command, &viewer)
         .await
         .unwrap();
     drop(guard);
@@ -152,6 +153,7 @@ async fn repeated_component_errors_are_logged_once_per_window() {
             }],
             ..message(&mounted)
         };
+        let failing = runtime.check_command(failing).unwrap();
         handle_detached(&runtime, &commands, failing, &viewer)
             .await
             .unwrap();
@@ -195,6 +197,7 @@ async fn repeated_written_field_failures_are_logged_once_per_window() {
             }],
             ..message(&mounted)
         };
+        let update = runtime.check_command(update).unwrap();
         let response = handle_detached(&runtime, &commands, update, &viewer)
             .await
             .unwrap();

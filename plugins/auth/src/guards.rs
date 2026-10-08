@@ -1,4 +1,4 @@
-use crate::{AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
+use crate::{AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
 use kxed_core::access::GuardAccess;
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,11 +65,13 @@ pub struct AuthGuards {
 struct PathPolicy {
     default: AuthPolicy,
     rules: PathPrefixTable<AuthPolicy>,
+    exact: BTreeSet<Box<str>>,
 }
 
 impl PathPolicy {
-    /// `registered` 排在 `required_paths` 之后：同一前缀两边都有时显式配置的 required 生效。
-    fn compile<S: AsRef<str>>(config: &AuthConfig, registered: &[S]) -> Self {
+    /// 登记的前缀排在 `required_paths` 之后：同一前缀两边都有时显式配置的 required 生效。
+    /// 精确路径是它能有的最长命中，先于前缀表判定；与 `required_paths` 同名的登记已在封存时拒绝。
+    fn compile(config: &AuthConfig, registered: &[AnonymousRule<'_>]) -> Self {
         let anonymous = config
             .anonymous_paths
             .iter()
@@ -78,24 +80,36 @@ impl PathPolicy {
             .required_paths
             .iter()
             .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
-        let registered = registered
+        let prefixes = registered.iter().filter_map(|rule| match rule {
+            AnonymousRule::Prefix(prefix) => Some((*prefix, AuthPolicy::Anonymous)),
+            AnonymousRule::Exact(_) => None,
+        });
+        let exact = registered
             .iter()
-            .map(|prefix| (prefix.as_ref(), AuthPolicy::Anonymous));
+            .filter_map(|rule| match rule {
+                AnonymousRule::Exact(path) => Some(Box::from(*path)),
+                AnonymousRule::Prefix(_) => None,
+            })
+            .collect();
         Self {
             default: config.default_policy,
-            rules: PathPrefixTable::new(anonymous.chain(required).chain(registered)),
+            rules: PathPrefixTable::new(anonymous.chain(required).chain(prefixes)),
+            exact,
         }
     }
 
     fn requires_identity(&self, path: &str) -> bool {
+        if self.exact.contains(path) {
+            return false;
+        }
         self.rules.lookup(path).copied().unwrap_or(self.default) == AuthPolicy::Required
     }
 }
 
 impl AuthConfig {
     /// 与 [`AuthGuards::requires_identity`] 同一判定，`registered` 是其他 plugin 经 [`AnonymousPaths`](crate::AnonymousPaths)
-    /// 登记的前缀；只读配置，供 `KXED_CONFIG_CHECK` 预检在 AuthPlugin 启动前得出与运行期相同的结论。
-    pub fn requires_identity(&self, path: &str, registered: &[&str]) -> Option<bool> {
+    /// 登记的规则；只读配置，供 `KXED_CONFIG_CHECK` 预检在 AuthPlugin 启动前得出与运行期相同的结论。
+    pub fn requires_identity(&self, path: &str, registered: &[AnonymousRule<'_>]) -> Option<bool> {
         canonical_path(path)
             .map(|path| PathPolicy::compile(self, registered).requires_identity(&path))
     }
@@ -107,7 +121,7 @@ impl AuthGuards {
         declared: BTreeSet<GuardName>,
         guards: BTreeMap<GuardName, Arc<AuthSessions>>,
         config: &AuthConfig,
-        registered: &[String],
+        registered: &[AnonymousRule<'_>],
     ) -> Self {
         Self {
             default,
@@ -127,7 +141,7 @@ impl AuthGuards {
         &self.default
     }
 
-    /// 原始请求路径是否按路径规则（含 [`AnonymousPaths`](crate::AnonymousPaths) 登记的前缀）与 `auth.default_policy` 要求身份；
+    /// 原始请求路径是否按路径规则（含 [`AnonymousPaths`](crate::AnonymousPaths) 登记的前缀与精确路径）与 `auth.default_policy` 要求身份；
     /// 与 HTTP layer 同样先 `canonical_path`，无法唯一解码的路径返回 `None`。
     pub fn requires_identity(&self, path: &str) -> Option<bool> {
         canonical_path(path).map(|path| self.requires_identity_canonical(&path))

@@ -61,7 +61,7 @@ pub mod extract {
     pub use axum::Form;
     #[cfg(feature = "validate")]
     #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-    pub use kxed_core::Valid;
+    pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
 }
 
 /// 与 [`extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，
@@ -79,8 +79,8 @@ pub mod codec {
 
 pub use api::{AppErr, Result};
 pub use app::{
-    config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, Running,
-    Supervised, CONFIG_CHECK_VARIABLE,
+    config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, PluginSet,
+    Running, Supervised, CONFIG_CHECK_VARIABLE,
 };
 pub use axum::Router as AxumRouter;
 pub use bytes::{Bytes, BytesMut};
@@ -139,10 +139,10 @@ pub use kxed_macros::{event, on};
 /// `ctx.resident` 与 `ResidentId::new` 分别返回 [`ResidentError`] 与 [`ResidentIdError`]。
 pub mod resident {
     pub use kxed_resident::{
-        handles, resident, AppCtxResidents, DeactivateReason, Handles, HandlesRegistered,
-        OwnershipToken, PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError,
-        ResidentCallFuture, ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError,
-        ResidentId, ResidentIdError, ResidentIdentity, ResidentMessage, ResidentMetricsSnapshot,
+        handles, resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken,
+        PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallFuture,
+        ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError, ResidentId,
+        ResidentIdError, ResidentIdentity, ResidentMessage, ResidentMetricsSnapshot,
         ResidentNotifyFuture, ResidentPlugin, ResidentRef, ResidentRegistrationError,
         ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
         ResidentSettingsError,
@@ -208,7 +208,8 @@ pub use kxed_macros::dispatch;
 pub use kxed_macros::CallFailure;
 pub use mailbox::DispatchError;
 
-/// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。
+/// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项
+/// 让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
 #[doc(hidden)]
 pub mod __private {
     pub use crate::mailbox::{
@@ -223,34 +224,25 @@ pub mod __private {
     pub use bytes::Bytes;
     pub use inventory;
     pub use kxed_core::{key_of, AppCtx, WireShape, WireSurface};
-    pub use kxed_event::postcard_from;
+    pub use kxed_core::{
+        AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape,
+        WireSurface as __WireSurface,
+    };
+    pub use kxed_event::__inventory;
+    pub use kxed_event::{
+        __event_codec, event_json_result, postcard_from, EventCodecReg, EventJsonResult, EventOn,
+        EventOnOutcome, OnCall, OnDelivery, OnFut,
+    };
     pub use kxed_fabric::AskHandlerError;
+    pub use kxed_resident::{
+        accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
+        erased_resident, resident_wire_shape, validate_residents, HandlesRegistered,
+        MessageHandlerReg, ResidentCall, ResidentDecl, ResidentReply,
+    };
+    pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
+    pub use serde as __serde;
 }
-#[doc(hidden)]
-pub use kxed_core::{key_of, AppErr as __AppErr};
-#[doc(hidden)]
-pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
-#[doc(hidden)]
-pub use kxed_event::__inventory;
-#[doc(hidden)]
-pub use kxed_event::{
-    __event_codec, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery,
-    OnFut,
-};
-#[doc(hidden)]
-pub use kxed_event::{event_json_result, postcard_from};
-#[doc(hidden)]
-pub use kxed_resident::{
-    accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-    erased_resident, resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentReply,
-};
-#[doc(hidden)]
-pub use kxed_resident::{validate_residents, ResidentDecl};
-/// `#[task]` 省略 `max_input`、`max_result` 时展开成 `<kxed>::DEFAULT_TASK_*_BYTES`；公开路径是 `kxed::limits`。
-#[doc(hidden)]
-pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
-#[doc(hidden)]
-pub use serde as __serde;
+pub(crate) use kxed_event::{__event_codec, event_json_result, postcard_from};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

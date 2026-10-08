@@ -93,8 +93,17 @@ impl LivecellRuntime {
         cell: &'a PageCell,
         page: &str,
     ) -> Result<tokio::sync::MutexGuard<'a, PageState>, RuntimeError> {
-        let limit = self.inner.config.command_timeout;
-        match tokio::time::timeout(limit, cell.lock()).await {
+        let deadline = Instant::now() + self.inner.config.command_timeout;
+        self.lock_until(cell, page, deadline).await
+    }
+
+    pub(in crate::runtime) async fn lock_until<'a>(
+        &self,
+        cell: &'a PageCell,
+        page: &str,
+        deadline: Instant,
+    ) -> Result<tokio::sync::MutexGuard<'a, PageState>, RuntimeError> {
+        match tokio::time::timeout_at(deadline, cell.lock()).await {
             Ok(state) => Ok(state),
             Err(_) => Err(self.lock_timed_out(page)),
         }
@@ -107,6 +116,20 @@ impl LivecellRuntime {
             .fetch_add(1, Ordering::Relaxed);
         if let Some(suppressed) = counters.timeout_warnings.admit() {
             tracing::warn!(target: "kxed::livecell", page = %page, limit = ?self.inner.config.command_timeout, suppressed, "livecell command waited past its deadline for the page lock");
+        }
+        RuntimeError::Busy {
+            resource: "page command deadline",
+        }
+    }
+
+    /// 拿到页锁时余量已不到一半：与等锁超时同计 `command_lock_timeouts`，page 不动。
+    pub(super) fn queued_past_half_deadline(&self, page: &str) -> RuntimeError {
+        let counters = &self.inner.counters;
+        counters
+            .command_lock_timeouts
+            .fetch_add(1, Ordering::Relaxed);
+        if let Some(suppressed) = counters.timeout_warnings.admit() {
+            tracing::warn!(target: "kxed::livecell", page = %page, limit = ?self.inner.config.command_timeout, suppressed, "livecell command spent over half its deadline waiting for the page lock and was not executed");
         }
         RuntimeError::Busy {
             resource: "page command deadline",

@@ -33,6 +33,7 @@ pub trait Handles<M>: Resident + HandlesRegistered<M> {
 
 /// `Handles<M>` 的前提，只由 `#[kxed::handles]` 实现，不要手写。
 /// 编译器报它未实现，说明对应的 `impl Handles<M>` 漏标了 `#[kxed::handles]`，消息不会被登记。
+#[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "`impl Handles<{M}> for {Self}` is missing `#[kxed::handles]`",
     label = "add `#[kxed::handles]` to this impl block",

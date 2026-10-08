@@ -105,9 +105,9 @@ impl GraphExecution {
                 postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
                 _ => MapEmitError::Serialization,
             })?;
-        let mut options = TaskOptions::new(C::MAX_ENCODED_RESULT_BYTES)
-            .map_err(|_| MapEmitError::Capacity)?
-            .with_retry(self.envelope.retry);
+        let options = TaskOptions::default().with_max_result(C::MAX_ENCODED_RESULT_BYTES);
+        options.validate().map_err(|_| MapEmitError::Capacity)?;
+        let mut options = options.with_retry(self.envelope.retry);
         if let Some(key) = &self.envelope.idempotency_key {
             options = options.with_idempotency_key(key.clone());
         }

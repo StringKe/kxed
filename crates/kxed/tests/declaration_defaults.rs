@@ -48,12 +48,15 @@ fn default_identities_are_the_crate_name_and_the_declared_name() {
     use relocated::{Minimal, Moved};
     let identity = "declaration_defaults::Minimal";
     assert_eq!(<Minimal as TaskSpec>::IDENTITY, identity);
-    assert_eq!(<Minimal as TaskSpec>::KEY, kxed::key_of(identity));
+    assert_eq!(
+        <Minimal as TaskSpec>::KEY,
+        kxed::__private::key_of(identity)
+    );
     assert_eq!(
         <Moved as kxed::Event>::IDENTITY,
         "declaration_defaults::Moved"
     );
-    let declaration = kxed::__inventory::iter::<kxed::TaskDeclaration>
+    let declaration = kxed::__private::__inventory::iter::<kxed::TaskDeclaration>
         .into_iter()
         .find(|declaration| declaration.identity == identity)
         .expect("task declaration");
@@ -61,7 +64,7 @@ fn default_identities_are_the_crate_name_and_the_declared_name() {
         declaration.source,
         "declaration_defaults::relocated::Minimal"
     );
-    let dispatch = kxed::__inventory::iter::<kxed::__private::DispatchReg>
+    let dispatch = kxed::__private::__inventory::iter::<kxed::__private::DispatchReg>
         .into_iter()
         .find(|registration| registration.name == "declaration_defaults::relocated_call")
         .expect("dispatch registration");

@@ -2,14 +2,13 @@ use super::FlyAccounts;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_plugin_auth::AuthConfig;
 
-/// 账户路由由 `build` 登记进 `AnonymousPaths`，这里核对显式配置没有把它们重新收紧；
-/// 装了 AuthorizationPlugin 时它的公开路径不由认证规则推导，账户路由也必须在 `authorization.public_paths` 里。
+/// 账户路由由 `build` 按精确路径登记进 `AnonymousPaths`，精确路径先于任何前缀生效，只有同名的 `auth.required_paths`
+/// 能收紧它，AuthPlugin 封存登记时拒绝这种配置，这里提前报出；装了 AuthorizationPlugin 时账户路由还要在 `authorization.public_paths` 里。
 pub(super) fn check(accounts: &FlyAccounts, probe: &ProcessLocalProbe) -> PluginResult {
     let auth = probe.config::<AuthConfig>()?;
     let routes: Vec<String> = accounts.route_paths().collect();
-    let registered: Vec<&str> = routes.iter().map(String::as_str).collect();
     for path in &routes {
-        if auth.requires_identity(path, &registered) != Some(false) {
+        if auth.required_paths.contains(path) {
             return Err(format!(
                 "Fly account page {path} requires identity: remove the auth.required_paths entry that covers it"
             )

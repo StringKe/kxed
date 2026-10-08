@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 接入业务认证
 
-调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQL 存储支持 PostgreSQL、MySQL、TiDB（含 TiDB Cloud）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
+调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
 
 ```rust
 use kxed_core::audit::AuditConfig;
@@ -131,9 +131,9 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 `LoginOptions::abilities` 是有状态 token 的权限上限。`AuthGuards::token_scope(identity)` 给出 `TokenScope`：session、JWT 与 abilities 含 `*` 的 token 为 `Account`，其余 token 为 `Abilities(..)`，认证记录不存在或与身份的 guard、subject、tenant 不符为 `Revoked`。`AuthPlugin` 为带认证记录存储的 guard 注册到 `GuardAccessRegistry` 的来源按这个范围收窄：受限 token 只得到 `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），没有角色；`Revoked` 得到空 grants。`AppCtx::require_role`、`require_permission` 与 `AuthorizationPlugin` 因此都按 token 上限裁决，`AuthorizationPlugin` 的完整规则见其 README。`AuthSessions::allows(identity, ability)` 仍可在 handler 里检查单个 ability。
 
-`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与 `auth.default_policy` 判定原始路径是否要求身份，与 HTTP layer 一样先 `canonical_path`，无法唯一解码时返回 `None`。不经过 HTTP router 的路径（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，供其他 plugin 的预检使用。
+`AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与精确路径以及 `auth.default_policy` 判定原始路径是否要求身份，与 HTTP layer 一样先 `canonical_path`，无法唯一解码时返回 `None`。不经过 HTTP router 的路径（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，`registered` 是 `&[AnonymousRule]`（`Prefix` 或 `Exact`），供其他 plugin 的预检使用。
 
-必须匿名可达的 plugin 路由用 `AnonymousPaths` 登记：`AuthPlugin` 在 build 期把它放进 `AppState`，依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)`。`AuthPlugin::start` 把登记的前缀与 `auth.anonymous_paths` 合并后封存，start 之后再登记返回错误；与 `auth.required_paths` 同名的前缀让启动失败。`FlyAccountPlugin` 用它逐条登记自己挂载的账户路由，不登记整个账户前缀。
+必须匿名可达的 plugin 路由用 `AnonymousPaths` 登记：`AuthPlugin` 在 build 期把它放进 `AppState`，依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)` 或 `register_exact(path)`。`register` 覆盖前缀自身与段边界下的子路径；`register_exact` 只覆盖这一个路径，不含子路径与尾斜杠形式，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，start 之后再登记返回错误；与 `auth.required_paths` 中某一条同名的登记让启动失败，精确路径也计入 64 条上限。`FlyAccountPlugin` 用 `register_exact` 逐条登记自己挂载的 9 个账户路由，挂在账户路由之下的应用路由（例如 `/account/profile/export`）仍要求登录。完整规则见 [AUTH](../../docs/AUTH.md)。
 
 ## 默认值的取舍
 

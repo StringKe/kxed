@@ -53,15 +53,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             return error.to_compile_error().into();
         }
     }
-    let (max_call, max_reply) = match (arguments.max_call, arguments.max_reply) {
-        (Some(call), Some(reply)) => (call, reply),
-        _ => {
-            return missing(
-                "max_call and max_reply",
-                "max_call = 16384, max_reply = 16384",
-            )
-        }
-    };
+    let max_call = arguments.max_call.unwrap_or(DEFAULT_MESSAGE_BYTES);
+    let max_reply = arguments.max_reply.unwrap_or(DEFAULT_MESSAGE_BYTES);
     let namespace = match arguments.namespace.clone() {
         Some(literal) => literal,
         None => match default_namespace(&self_ty) {
@@ -74,11 +67,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         None => "AppErr".to_owned(),
     };
     let shape = fingerprint("resident", &format!("error={error_text};"));
-    let path = &resident.tokens;
+    let private = &resident.private;
     let error = arguments
         .error
         .as_ref()
-        .map_or_else(|| quote!(#path::__AppErr), |error| quote!(#error));
+        .map_or_else(|| quote!(#private::__AppErr), |error| quote!(#error));
     render(
         input,
         &resident,
@@ -108,6 +101,9 @@ struct RenderArgs<'a> {
     namespace: LitStr,
     shape: u64,
 }
+
+/// 省略 `max_call`、`max_reply` 时的编码上限，与 `#[task]` 省略 `max_input`、`max_result` 的缺省一致。
+const DEFAULT_MESSAGE_BYTES: usize = 16 * 1024;
 
 const IMPL_USAGE: &str = "#[resident] must be applied to `impl Resident for Type { .. }`";
 
@@ -143,21 +139,13 @@ fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
     Ok(())
 }
 
-fn missing(names: &str, example: &str) -> TokenStream {
-    syn::Error::new(
-        proc_macro2::Span::call_site(),
-        format!("#[resident] requires {names}; add {example}"),
-    )
-    .to_compile_error()
-    .into()
-}
-
 fn render(
     mut input: ItemImpl,
     crate_path: &CratePath,
     args: RenderArgs<'_>,
 ) -> proc_macro2::TokenStream {
     let resident = &crate_path.tokens;
+    let private = &crate_path.private;
     let RenderArgs {
         self_ty,
         error,
@@ -173,11 +161,11 @@ fn render(
     // module 不能悄悄改变键，否则滚动升级期间新旧进程互相 NotRegistered。
     let generated: ItemImpl = syn::parse_quote! {
         impl #resident::Resident for #self_ty {
-            type Call = #resident::ResidentCall;
-            type Reply = #resident::ResidentReply;
+            type Call = #private::ResidentCall;
+            type Reply = #private::ResidentReply;
             type Error = #error;
             const NAMESPACE: &'static str = #namespace;
-            const KEY: u64 = #resident::key_of(#namespace);
+            const KEY: u64 = #private::key_of(#namespace);
             const VERSION: u32 = #version;
             const MAX_ENCODED_CALL_BYTES: usize = #max_call;
             const MAX_ENCODED_REPLY_BYTES: usize = #max_reply;
@@ -186,14 +174,14 @@ fn render(
 
             async fn handle(
                 &mut self,
-                call: #resident::ResidentCall,
+                call: #private::ResidentCall,
                 ctx: &#resident::ResidentCtx,
-            ) -> ::core::result::Result<#resident::ResidentReply, #error> {
-                #resident::dispatch_message::<Self>(self, call, ctx).await
+            ) -> ::core::result::Result<#private::ResidentReply, #error> {
+                #private::dispatch_message::<Self>(self, call, ctx).await
             }
 
-            fn accepts(call: &#resident::ResidentCall) -> bool {
-                #resident::accepts_message::<Self>(call)
+            fn accepts(call: &#private::ResidentCall) -> bool {
+                #private::accepts_message::<Self>(call)
             }
         }
     };
@@ -208,8 +196,8 @@ fn render(
             pub const __KXED_RESIDENT_SHAPE: u64 = #shape;
         }
 
-        #resident::__inventory::submit! {
-            #resident::ResidentDecl {
+        #private::__inventory::submit! {
+            #private::ResidentDecl {
                 key: <#self_ty as #resident::Resident>::KEY,
                 namespace: <#self_ty as #resident::Resident>::NAMESPACE,
                 // 重复 key / namespace 的启动期错误只有类型路径能定位到具体
@@ -219,13 +207,13 @@ fn render(
                 max_call_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_CALL_BYTES,
                 max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,
                 idle_timeout: <#self_ty as #resident::Resident>::IDLE_TIMEOUT,
-                erased: #resident::erased_resident::<#self_ty>,
+                erased: #private::erased_resident::<#self_ty>,
             }
         }
 
-        #resident::__inventory::submit! {
-            #resident::__WireShape {
-                surface: #resident::__WireSurface::Resident,
+        #private::__inventory::submit! {
+            #private::__WireShape {
+                surface: #private::__WireSurface::Resident,
                 identity: <#self_ty as #resident::Resident>::NAMESPACE,
                 version: <#self_ty as #resident::Resident>::VERSION,
                 shape: <#self_ty>::__KXED_RESIDENT_SHAPE,

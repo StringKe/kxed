@@ -8,7 +8,7 @@ use kxed::prelude::*;
 use kxed::{tracing, IdempotencyKey};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::{DbError, SeaOrmPlugin};
+use kxed_plugin_seaorm::{DbResultExt, SeaOrmPlugin};
 pub use migration::migrate;
 use touch::TouchNote;
 
@@ -82,7 +82,7 @@ pub(crate) async fn create_note(
     }
     .insert(&*db)
     .await
-    .map_err(DbError::from)?;
+    .db()?;
     Ok((StatusCode::CREATED, Json(note.into())))
 }
 
@@ -127,6 +127,6 @@ pub(crate) async fn touch_note(
 async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppErr> {
     entity::visible(db, id)
         .await
-        .map_err(DbError::from)?
+        .db()?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "note not found"))
 }

@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
+use super::service_support::{options, settings, settled, until_async, Host, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use futures_util::FutureExt;
 use kxed_core::plugin::{
@@ -11,6 +11,13 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
+
+fn unix_now_millis() -> i64 {
+    let since_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    i64::try_from(since_epoch.as_millis()).unwrap()
+}
 
 fn configuration() -> kxed_core::ConfigRepository {
     kxed_core::ConfigLoader::testing().load().unwrap()
@@ -64,6 +71,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         )
         .await
         .unwrap();
+    let task_due = unix_now_millis() + 300;
     original.service.shutdown().await.unwrap();
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(2)).unwrap();
@@ -75,11 +83,11 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     manager.start().await.unwrap();
     let service = manager.app_state().require::<TaskService>().unwrap();
     service.register_normal::<Probe>().unwrap();
-    let now = fixture.store.clock_unix_millis().await.unwrap();
-    tokio::time::sleep(Duration::from_millis(
-        Ord::max(first_due + 100 - now, 350) as u64
-    ))
-    .await;
+    // Task 的到期时刻由提交方按本机时钟算出写入，领取拿它与存储时钟比较，task_due 因此与存储里的值同源且不早于它。
+    // 存储时钟越过两条记录的到期时刻、再过几个领取轮询间隔，未就绪的进程仍不得领取；随后就绪的进程领到同样两条记录。
+    let poll = i64::try_from(settings().storage_poll_interval().as_millis()).unwrap();
+    let claimable_at = Ord::max(first_due, task_due) + 5 * poll;
+    until_async(async || fixture.store.clock_unix_millis().await.unwrap() >= claimable_at).await;
     assert_eq!(
         fixture
             .store

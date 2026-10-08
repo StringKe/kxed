@@ -109,7 +109,7 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
                 .submit(
                     Compute { sequence },
                     InstanceTrigger::Now,
-                    TaskOptions::new(64).map_err(|error| error.to_string())?,
+                    TaskOptions::default().with_max_result(64),
                 )
                 .await
                 .map_err(|error| error.to_string())?;
@@ -168,7 +168,7 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
             let task = Fold {
                 first: root * CHILDREN,
             };
-            let options = TaskOptions::new(4096).map_err(|error| error.to_string())?;
+            let options = TaskOptions::default().with_max_result(4096);
             let handle = service
                 .submit(task, InstanceTrigger::Now, options)
                 .await
@@ -214,7 +214,7 @@ pub async fn sustained_normal(
         .submit(
             Compute { sequence },
             InstanceTrigger::Now,
-            TaskOptions::new(64).map_err(|error| error.to_string())?,
+            TaskOptions::default().with_max_result(64),
         )
         .await
         .map_err(|error| error.to_string())?;
@@ -237,7 +237,7 @@ pub async fn sustained_root(
     let task = Fold {
         first: root * CHILDREN,
     };
-    let options = TaskOptions::new(4096).map_err(|error| error.to_string())?;
+    let options = TaskOptions::default().with_max_result(4096);
     let handle = service
         .submit(task, InstanceTrigger::Now, options)
         .await

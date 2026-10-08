@@ -1,6 +1,6 @@
 # kxed-plugin-object-store
 
-`kxed-plugin-object-store` 是官方 S3 兼容对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，start 时把 `ObjectStores` 放进 AppState，每个请求都有超时上限。
+`kxed-plugin-object-store` 是官方 S3 兼容对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，start 时把 `ObjectStores` 放进 AppState，每个请求都有超时上限。本机开发与测试可以换成进程内存存储，见[本机开发与测试](#本机开发与测试)。
 
 ```toml
 [dependencies]
@@ -80,6 +80,24 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 其他操作（列举、复制、条件写）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
+
+### 本机开发与测试
+
+`ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读 `object_store.s3.*`，本机开发和集成测试不必起 MinIO 或 RustFS 容器。handler 代码不变，按配置或命令行参数在 main 里二选一注册：
+
+```rust
+use kxed_plugin_object_store::ObjectStorePlugin;
+
+fn object_store_plugin(local_dev: bool) -> ObjectStorePlugin {
+    if local_dev {
+        ObjectStorePlugin::memory()
+    } else {
+        ObjectStorePlugin::new()
+    }
+}
+```
+
+内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `KXED_CONFIG_CHECK=1` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用依赖 `object_store` 并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `with_stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。
 
 存储超时返回 `ObjectStoreError::TimedOut`，`is_unavailable()` 把超时与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 

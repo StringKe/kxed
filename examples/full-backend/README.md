@@ -46,6 +46,8 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
 cargo run --locked -p kxed-example-full-backend
 ```
 
+进程占用 `127.0.0.1` 上的 HTTP `8080`、业务 TCP `9443`、业务 UDP `9444`，以及 `config/fabric.toml` 固定的 Fabric `7900/tcp` 与 `7901/udp`；同机还要跑其他 kxed 进程时，给它们换用别的端口，或用 `KXED__FABRIC__CLUSTER__BIND`、`KXED__FABRIC__GOSSIP__BIND` 等变量改这里的端口。
+
 `/plugins`、`/openapi.json` 与运维路径不需要凭据。其余路由（包括首页 `/` 与以后新增的路由）要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
 
 ```bash

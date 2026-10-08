@@ -1,8 +1,9 @@
-//! HTTP 层的可选能力：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2 与多语言文案。
+//! HTTP 层的可选能力：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2、多语言文案与请求校验。
 //! 静态文件、TLS 与 HTTP/2 不需要路由代码，编入 feature 后由配置打开，见 README。
 
 mod feed;
 mod greeting;
+mod signup;
 #[cfg(test)]
 mod tests;
 mod uploads;
@@ -29,6 +30,7 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
                 .route("/greeting", get(greeting::greeting))
                 .route("/locale", post(greeting::switch_locale))
                 .route("/rooms/{room}", get(greeting::room))
+                .route("/signup", post(signup::signup))
                 .route("/rooms/{room}/events", get(feed::events))
                 .route("/rooms/{room}/announce", post(feed::announce))
                 .route("/uploads", post(uploads::receive));

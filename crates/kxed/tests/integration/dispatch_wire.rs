@@ -99,8 +99,13 @@ fn app_config(seed: String) -> RuntimeConfig {
 /// 帧头键取 `routed` 的派生键，信封写 `identity`：两者不同即构造一份 identity 不符的帧。
 fn keyed_frame(routed: &str, identity: &'static str, version: u32, value: u32) -> Bytes {
     let args = kxed::__private::postcard_bytes(&value).expect("argument encoding");
-    kxed::__private::dispatch_request_bytes(kxed::key_of(routed), identity, version, args)
-        .expect("dispatch envelope")
+    kxed::__private::dispatch_request_bytes(
+        kxed::__private::key_of(routed),
+        identity,
+        version,
+        args,
+    )
+    .expect("dispatch envelope")
 }
 
 fn frame(identity: &'static str, version: u32, value: u32) -> Bytes {
@@ -172,7 +177,8 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     )
     .await
     .expect("a matching envelope is executed");
-    let decoded = kxed::postcard_from::<DispatchReply<u32, String>>(&reply).expect("reply decodes");
+    let decoded = kxed::__private::postcard_from::<DispatchReply<u32, String>>(&reply)
+        .expect("reply decodes");
     assert!(
         matches!(decoded, DispatchReply::Ok(42)),
         "dispatch round-trip did not return the handler result"

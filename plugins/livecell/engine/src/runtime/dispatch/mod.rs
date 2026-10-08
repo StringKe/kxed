@@ -4,7 +4,7 @@ mod notification;
 mod query;
 
 use super::{unwind, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
-use crate::{ClientKind, ClientMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
+use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
 pub(super) use failure::WrittenFieldFailure;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use tokio::time::Instant;
 /// 保证 mount 超时先判定，组件交给释放队列并计入 `mount_timeouts`，旧 page 保持原状。
 const MOUNT_VERDICT_GRACE: Duration = Duration::from_millis(100);
 
-/// `handle_encoded` 的结果：`bytes` 是 `response` 经 `encode_response` 判定后的编码，可直接发送。
+/// `handle_encoded` 与 `handle_decoded` 的结果：`bytes` 是 `response` 经 `encode_response` 判定后的编码，可直接发送。
 #[derive(Debug, PartialEq)]
 pub struct EncodedResponse {
     pub response: Arc<ServerMessage>,
@@ -43,6 +43,7 @@ impl LivecellRuntime {
         message: ClientMessage,
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
+        let message = self.checked(message)?;
         let handled = self.handle_command(message, viewer).await?;
         Ok(Arc::unwrap_or_clone(handled.response))
     }
@@ -53,6 +54,16 @@ impl LivecellRuntime {
         message: ClientMessage,
         viewer: &Viewer,
     ) -> Result<EncodedResponse, RuntimeError> {
+        let message = self.checked(message)?;
+        self.handle_decoded(message, viewer).await
+    }
+
+    /// 与 `handle_encoded` 相同，命令已由 `decode_command` 或 `check_command` 校验过。
+    pub async fn handle_decoded(
+        &self,
+        message: DecodedMessage,
+        viewer: &Viewer,
+    ) -> Result<EncodedResponse, RuntimeError> {
         let Handled { response, encoded } = self.handle_command(message, viewer).await?;
         let bytes = match encoded {
             Some(bytes) => bytes,
@@ -61,17 +72,16 @@ impl LivecellRuntime {
         Ok(EncodedResponse { response, bytes })
     }
 
+    fn checked(&self, message: ClientMessage) -> Result<DecodedMessage, RuntimeError> {
+        self.check_command(message)
+            .map_err(|_| RuntimeError::InvalidMessage)
+    }
+
     async fn handle_command(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         viewer: &Viewer,
     ) -> Result<Handled, RuntimeError> {
-        message
-            .validate_with_limits(
-                self.inner.config.max_request_bytes,
-                self.inner.config.max_operations_per_message,
-            )
-            .map_err(|_| RuntimeError::InvalidMessage)?;
         self.expire_page_if_stale(&message.page);
         if let Some(response) = self.replay_retired(&message, viewer).await {
             return response.map(Handled::from);
@@ -101,7 +111,9 @@ impl LivecellRuntime {
                     .command_busy
                     .fetch_add(1, Ordering::Relaxed);
             })?;
-        let mut state = self.lock_within_deadline(&page, &message.page).await?;
+        // 等页锁与执行共用一个截止时刻：命令总耗时以 command_timeout 加 mount 判定余量为界。
+        let deadline = Instant::now() + self.inner.config.command_timeout;
+        let mut state = self.lock_until(&page, &message.page, deadline).await?;
         // 排在摘除它的命令后面：原命令已在释放锁前写入 retired，同一 event_id 的重放据此拿回原结果。
         if state.retired {
             drop(state);
@@ -112,9 +124,17 @@ impl LivecellRuntime {
                     response.map(Handled::from)
                 });
         }
+        // 排队耗掉过半期限的命令不执行：执行到期会摘除 page，而这时的超时只因排队，回 Busy 让浏览器重发。
+        // Drop 是不重发的 pagehide beacon，照常执行。
+        if message.kind != ClientKind::Drop
+            && deadline.saturating_duration_since(Instant::now())
+                < self.inner.config.command_timeout / 2
+        {
+            drop(state);
+            return Err(self.queued_past_half_deadline(&message.page));
+        }
         let page_token = message.page.clone();
         let kind = message.kind;
-        let deadline = Instant::now() + self.inner.config.command_timeout;
         // 在仍持有页锁时收口 panic：排队的同一 event_id 拿到锁时只能看到已摘除的 page。
         let outcome = tokio::time::timeout_at(
             deadline + MOUNT_VERDICT_GRACE,
@@ -136,7 +156,7 @@ impl LivecellRuntime {
 
     async fn dispatch_live(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         state: &mut PageState,
         viewer: &Viewer,
         deadline: Instant,
@@ -230,14 +250,15 @@ impl LivecellRuntime {
     }
 }
 
-/// 去重环与调用方共享同一份响应，计长直接用收尾时的编码长度。
+/// 去重环与调用方共享同一份响应，计长直接用解码时的命令长度与收尾时的编码长度。
 pub(super) fn remember_processed(
     state: &mut PageState,
-    message: ClientMessage,
+    message: DecodedMessage,
     (response, encoded): (ServerMessage, Vec<u8>),
     limits: &LivecellLimits,
 ) -> Handled {
-    let bytes = crate::store::json_len(&message) + encoded.len();
+    let bytes = message.bytes() + encoded.len();
+    let message = message.into_message();
     let response = Arc::new(response);
     state.processed.push(
         message.event_id.clone(),

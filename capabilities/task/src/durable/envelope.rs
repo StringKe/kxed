@@ -105,9 +105,11 @@ impl Envelope {
     }
 
     pub fn options(&self) -> Result<TaskOptions, TaskStoreError> {
-        let mut options = TaskOptions::new(self.result_limit)
-            .map_err(|_| TaskStoreError::CorruptRecord)?
-            .with_retry(self.retry);
+        let options = TaskOptions::default().with_max_result(self.result_limit);
+        options
+            .validate()
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        let mut options = options.with_retry(self.retry);
         if let Some(key) = &self.idempotency_key {
             options = options.with_idempotency_key(key.clone());
         }
@@ -154,7 +156,7 @@ mod tests {
             Bytes::from_static(b"payload"),
             TaskOrigin::Instance(crate::InstanceTrigger::Now),
             None,
-            &TaskOptions::new(1024).unwrap(),
+            &TaskOptions::default().with_max_result(1024),
         );
         envelope.handoffs = MAX_HANDOFFS;
         let current = envelope.encode().unwrap();
@@ -188,7 +190,7 @@ mod tests {
             attempt in 0..MAX_TAKEOVERS,
             handoffs in 0..=MAX_HANDOFFS,
         ) {
-            let mut options = TaskOptions::new(result_limit).unwrap();
+            let mut options = TaskOptions::default().with_max_result(result_limit);
             if let Some(key) = key {
                 options = options.with_idempotency_key(IdempotencyKey::new(key).unwrap());
             }

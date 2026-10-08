@@ -1,5 +1,5 @@
 use super::{LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
-use crate::{ClientMessage, ServerMessage, Viewer};
+use crate::{ClientMessage, DecodedMessage, ServerMessage, Viewer};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -40,11 +40,12 @@ impl LivecellRuntime {
     /// 退役 page 的命令自身：Navigate、Drop 与事件内导航的结果在 page 摘除后仍要可重放。
     pub(super) fn remember_retired(
         &self,
-        message: ClientMessage,
+        message: DecodedMessage,
         viewer: Viewer,
         response: ServerMessage,
     ) -> Arc<ServerMessage> {
-        let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
+        let bytes = message.bytes() + crate::store::json_len(&response);
+        let message = message.into_message();
         let key = (message.page.clone(), message.event_id.clone());
         let response = Arc::new(response);
         let event = RetiredEvent {

@@ -44,9 +44,10 @@
 | `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
 | 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
 | 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
-| 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册或 `App::declare_plugin` 声明都计入，与认领 section 用同一组 plugin |
+| 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
 | plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
+| plugin 依赖图 | 同一 plugin 注册两次（含与框架自带的 Presence、Event、Resident、Task plugin 重名，以及 `App::plugins_with` 返回的类型与直接注册或另一组重名）；注册实例 `require` 的 plugin 没注册、`require_capability` 的 capability 没有提供者（例如 `AuthPlugin::with_sessions` 没有注册 `SessionPlugin`）；同一 capability 有两个提供者；依赖成环。与 start 构建 plugin 前共用同一个图解析函数 |
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
 
@@ -55,7 +56,8 @@
 下面这些只在 `start` 判定，预检 PASS 不代表它们没问题：
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
-- 只经 `App::declare_plugin` 声明、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
+- 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。
+- 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 section 框架不校验，由读取它的 plugin 判定。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
@@ -68,7 +70,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | 位置 | 放什么 | 预检如何执行 |
 |---|---|---|
 | section 校验 | 只看 section 自身的取值，例如 `session.cookie.protection.key_base64` 的解码与长度 | 注册与声明的 plugin 都随 section 一起判定 |
-| `Plugin::check_type_config` | 跨 section、但对这个 plugin 类型的任何实例都成立的判定 | `App::declare_plugin::<P>()` 只按类型声明时执行它 |
+| `Plugin::check_type_config` | 跨 section、但对这个 plugin 类型的任何实例都成立的判定 | `App::plugins_with` 或 `App::declare_plugin::<P>()` 只按类型声明时执行它 |
 | `Plugin::check_config` | 还要结合构造参数或注册清单才能判定的项；只读配置、不连外部服务 | 对每个注册实例调用；plugin 在自己的 build 或 start 开头调用同一函数。默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config` |
 
 官方 plugin 的类型级判定：
@@ -89,13 +91,13 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 不读这个 section。
 - `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads`，`token_key_base64` 缺失或不合格时失败。
-- `FlyAccountPlugin` 挂载的账户路由由它在 build 期逐条登记为匿名路径（前缀下应用自己的路由不在其中）；`auth.required_paths` 覆盖了某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
+- `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
 
 ### 进程内数据面的集群判定
 
-配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
+配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
 
 ### section 的归属
 
@@ -103,7 +105,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### run() 之前读配置的应用
 
-在 `run()` 之前连库、迁移的应用用 `kxed::config_check_requested()` 判断预检模式并跳过这些步骤。预检分支与正式启动从同一个构造 `App` 的函数出发，带上相同的路由、具名监听与 `http_bind`、`ws_bind`、`management_bind` 覆盖；不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 用 `App::declare_plugin::<P>()` 按类型声明，预检把声明当作注册来认领 section 并做 Livecell 转发判定，正式启动再用 `App::plugin` 注册实例，声明过却没注册实例时 `start` 在启动 plugin 之前失败。只声明的 plugin 没有实例，预检执行它的 `Plugin::check_type_config`，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，不连库的预检判定不了。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
+预检只执行 `run()` 内的判定，`run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型认领 section、做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。`main` 因此只有一条路径，不需要按 `kxed::config_check_requested()` 分支。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
 
 ### 集群一致键
 
@@ -244,7 +246,7 @@ ConfigLoader::with_default
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | 缺省取 `server.udp.bind`；名字规则与未注册时的处理同 TCP |
 | `server.udp.idle_timeout` | `KXED__SERVER__UDP__IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h` |
 | `server.udp.max_bindings` | `KXED__SERVER__UDP__MAX_BINDINGS` | `4096`，范围 1..=262144；UDP Presence binding 上限，当前值见 `kxed_udp_binding_limit` 与 `kxed_udp_bindings`，超限拒绝计入 `kxed_udp_binding_admission_reject_total{reason}` |
-| `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
+| `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（默认 65536，与 [BENCH 第 2.1 节](BENCH.md#21-有界资源) 一致；每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
@@ -290,7 +292,7 @@ ConfigLoader::with_default
 | `tasks.dead_letter_retention` | `KXED__TASKS__DEAD_LETTER_RETENTION` | `7d`，范围 `1m`..=`365d`；`#[task(dead_letter)]` 的死信保留时长 |
 | `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个；环境变量里的队列名写小写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
-| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search` 与 `auth` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
+| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search`、`auth` 与 `object_store` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`（内核分配端口），有 seeds 时取 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 从 bind 或 pod IP 推导 |

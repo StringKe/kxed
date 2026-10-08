@@ -34,7 +34,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
         due: Instant::now(),
         deadline: None,
         context_deadline: None,
-        options: TaskOptions::new(64).unwrap().with_retry(retry),
+        options: TaskOptions::default().with_max_result(64).with_retry(retry),
         durable: None,
         attempt: 0,
         actor: kxed_core::audit::Actor::system(),

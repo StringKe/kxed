@@ -53,35 +53,36 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         ),
     );
     let path = &resident.tokens;
+    let private = &resident.private;
     let self_ty = (*input.self_ty).clone();
     quote! {
         #input
 
-        impl #path::HandlesRegistered<#message> for #self_ty {}
+        impl #private::HandlesRegistered<#message> for #self_ty {}
 
         impl #path::ResidentMessage<#self_ty> for #message {
             type Reply = #reply;
 
             fn into_call(self) -> ::core::option::Option<<#self_ty as #path::Resident>::Call> {
-                #path::encode_message(#path::key_of(#name), &self)
+                #private::encode_message(#private::key_of(#name), &self)
             }
 
             fn from_reply(
                 reply: <#self_ty as #path::Resident>::Reply,
             ) -> ::core::option::Option<#reply> {
-                #path::decode_reply(reply)
+                #private::decode_reply(reply)
             }
         }
 
-        #path::__inventory::submit! {
-            #path::MessageHandlerReg {
+        #private::__inventory::submit! {
+            #private::MessageHandlerReg {
                 resident: ::core::any::TypeId::of::<#self_ty>,
                 namespace: <#self_ty as #path::Resident>::NAMESPACE,
-                key: #path::key_of(#name),
+                key: #private::key_of(#name),
                 message: #name,
                 shape: #shape,
-                decodes: #path::decodes::<#message>,
-                handle: #path::erased_handle::<#self_ty, #message>,
+                decodes: #private::decodes::<#message>,
+                handle: #private::erased_handle::<#self_ty, #message>,
             }
         }
     }

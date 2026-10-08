@@ -195,6 +195,37 @@ async fn encoded_responses_share_the_dedup_entry_and_match_a_fresh_encoding() {
     assert_eq!(retired.bytes, first.bytes);
 }
 
+#[tokio::test]
+async fn a_decoded_command_charges_its_wire_length_to_the_dedup_ring() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits::default()).unwrap();
+    runtime.page("/wide", || Wide).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/wide", None, viewer.clone()).await.unwrap();
+    let built = event(&mounted, 0);
+    let compact = serde_json::to_vec(&built).unwrap();
+    assert_eq!(
+        runtime.check_command(built.clone()).unwrap().bytes(),
+        compact.len()
+    );
+    let mut padded = compact.clone();
+    padded.extend_from_slice(b"      ");
+    let decoded = runtime.decode_command(&padded).unwrap();
+    assert_eq!((decoded.bytes(), &*decoded), (padded.len(), &built));
+
+    let handled = runtime.handle_decoded(decoded, &viewer).await.unwrap();
+    assert_eq!(handled.response.error, None);
+    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let state = cell.lock().await;
+    assert_eq!(
+        state.processed.bytes(),
+        padded.len() + handled.bytes.len(),
+        "the ring charges the decoded length and the one response encoding"
+    );
+    drop(state);
+    let replay = runtime.handle_encoded(built, &viewer).await.unwrap();
+    assert_eq!(replay.bytes, handled.bytes);
+}
+
 #[test]
 fn the_replay_index_follows_eviction_and_overwrites() {
     let mut ring = crate::runtime::replay::ReplayRing::<String, u32>::default();

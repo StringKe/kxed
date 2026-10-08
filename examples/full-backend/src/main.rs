@@ -87,7 +87,7 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
         .cron(
             jobs::CronHeartbeat,
             CronSchedule::parse("0/30 * * * * *")?,
-            TaskOptions::new(64)?,
+            TaskOptions::default(),
         )
         .ws("/ws", websocket)
         .tcp("main", TcpService::new(tcp))

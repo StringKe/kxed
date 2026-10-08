@@ -138,7 +138,7 @@ async fn routing_without_a_declared_affinity_still_sees_none() {
         .submit(
             EchoTask(vec![1, 2, 3]),
             InstanceTrigger::Now,
-            TaskOptions::new(128).unwrap(),
+            TaskOptions::default().with_max_result(128),
         )
         .await
         .unwrap();
@@ -161,8 +161,8 @@ async fn a_declared_affinity_reaches_the_adapter_byte_exact() {
         .submit(
             EchoTask(vec![4, 5]),
             InstanceTrigger::Now,
-            TaskOptions::new(128)
-                .unwrap()
+            TaskOptions::default()
+                .with_max_result(128)
                 .with_affinity(room_affinity()),
         )
         .await
@@ -183,8 +183,8 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
     let adapter = Arc::new(RecordingAdapter::default());
     let service = TaskService::with_adapter(TaskSettings::default(), adapter.clone()).unwrap();
     service.register_normal::<FlakyTask>().unwrap();
-    let options = TaskOptions::new(128)
-        .unwrap()
+    let options = TaskOptions::default()
+        .with_max_result(128)
         .with_retry(
             RetryPolicy::fixed(3, Duration::from_secs(1))
                 .unwrap()

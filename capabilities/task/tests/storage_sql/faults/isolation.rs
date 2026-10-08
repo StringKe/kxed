@@ -207,7 +207,7 @@ async fn a_graph_root_that_cannot_finish_holds_only_its_own_lease() {
         .submit(
             Fold::new(0),
             InstanceTrigger::Now,
-            TaskOptions::new(512).unwrap(),
+            TaskOptions::default().with_max_result(512),
         )
         .await
         .unwrap();

@@ -19,11 +19,31 @@ pub(crate) struct CratePath {
     pub(crate) tokens: proc_macro2::TokenStream,
     /// 同一路径的字符串形式，供 `serde(crate = ..)` 与 `tokio::main(crate = ..)` 这类只收字面量的参数使用。
     pub(crate) root: String,
+    /// 宏展开入口所在的路径：facade 收在 `__private`，不与业务类型混在根命名空间；capability crate 仍在根路径。
+    pub(crate) private: proc_macro2::TokenStream,
+    private_root: String,
 }
 
 impl CratePath {
     pub(crate) fn serde(&self) -> LitStr {
-        LitStr::new(&format!("{}::__serde", self.root), Span::call_site())
+        LitStr::new(
+            &format!("{}::__serde", self.private_root),
+            Span::call_site(),
+        )
+    }
+
+    fn new(tokens: proc_macro2::TokenStream, root: String, facade: bool) -> Self {
+        let (private, private_root) = if facade {
+            (quote!(#tokens::__private), format!("{root}::__private"))
+        } else {
+            (tokens.clone(), root.clone())
+        };
+        Self {
+            tokens,
+            root,
+            private,
+            private_root,
+        }
     }
 }
 
@@ -75,34 +95,29 @@ fn capability_or_facade(package: &'static str, macros: &str) -> Result<CratePath
 
 fn dependency_path(package: &'static str) -> Result<CratePath, proc_macro_crate::Error> {
     let found = crate_name(package)?;
+    let facade = package == FACADE_PACKAGE;
     Ok(match found {
-        FoundCrate::Itself => itself_path(package),
-        FoundCrate::Name(name) => external_path(&name.replace('-', "_")),
+        FoundCrate::Itself => itself_path(package, facade),
+        FoundCrate::Name(name) => external_path(&name.replace('-', "_"), facade),
     })
 }
 
-fn itself_path(package: &'static str) -> CratePath {
+fn itself_path(package: &'static str, facade: bool) -> CratePath {
     let rust_name = package.replace('-', "_");
     let library_target = std::env::var("CARGO_CRATE_NAME").is_ok_and(|name| name == rust_name)
         && std::env::var_os("CARGO_BIN_NAME").is_none()
         && std::env::var_os("UNSTABLE_RUSTDOC_TEST_PATH").is_none();
     if library_target {
-        CratePath {
-            tokens: quote!(crate),
-            root: "crate".to_owned(),
-        }
+        CratePath::new(quote!(crate), "crate".to_owned(), facade)
     } else {
         // integration、example、bin target 与 rustdoc 示例通过 package 的 library 名称回到同一 crate。
-        external_path(&rust_name)
+        external_path(&rust_name, facade)
     }
 }
 
-fn external_path(rust_name: &str) -> CratePath {
+fn external_path(rust_name: &str, facade: bool) -> CratePath {
     let ident = Ident::new(rust_name, Span::call_site());
-    CratePath {
-        tokens: quote!(::#ident),
-        root: format!("::{rust_name}"),
-    }
+    CratePath::new(quote!(::#ident), format!("::{rust_name}"), facade)
 }
 
 pub(crate) fn parse_integer<T>(
@@ -241,7 +256,7 @@ pub(crate) fn is_app_ctx(ty: &syn::Type) -> bool {
 }
 
 pub(crate) fn add_serde_derives(mut input: ItemStruct, facade: &CratePath) -> ItemStruct {
-    let path = &facade.tokens;
+    let path = &facade.private;
     let has_serialize = has_derive(&input, "Serialize");
     let has_deserialize = has_derive(&input, "Deserialize");
     match (has_serialize, has_deserialize) {

@@ -1,3 +1,4 @@
+use kxed::__private::{__inventory, EventOn, OnDelivery};
 use kxed::prelude::*;
 
 #[event]
@@ -16,19 +17,15 @@ async fn notify(_event: Settled) {}
 
 #[test]
 fn once_handlers_register_with_emitter_only_delivery() {
-    let mut deliveries = kxed::__inventory::iter::<kxed::EventOn>
+    let mut deliveries = __inventory::iter::<EventOn>
         .into_iter()
         .filter(|handler| handler.identity == <Settled as Event>::IDENTITY)
         .map(|handler| handler.delivery)
         .collect::<Vec<_>>();
-    deliveries.sort_by_key(|delivery| *delivery == kxed::OnDelivery::Once);
+    deliveries.sort_by_key(|delivery| *delivery == OnDelivery::Once);
     assert_eq!(
         deliveries,
-        [
-            kxed::OnDelivery::EachProcess,
-            kxed::OnDelivery::Once,
-            kxed::OnDelivery::Once
-        ]
+        [OnDelivery::EachProcess, OnDelivery::Once, OnDelivery::Once]
     );
     let _ = Settled { order: 1 }.order;
 }

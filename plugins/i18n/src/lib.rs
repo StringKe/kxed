@@ -19,6 +19,7 @@ mod config;
 mod metrics;
 mod plugin;
 mod request;
+mod validation;
 
 pub use config::I18nConfig;
 pub use kxed_i18n::{

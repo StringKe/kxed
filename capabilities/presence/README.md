@@ -84,8 +84,8 @@ topic membership 由上层 assembly 维护，每个进程只知道本机连接�
 | `limit` | 1..=`MAX_TOPIC_MEMBERS`（1024），越界返回 `TopicMembersError::InvalidLimit` |
 | topic 名 | 1..=`MAX_TOPIC_NAME_BYTES`（1024）字节，越界返回 `TopicMembersError::InvalidTopic` |
 | 单进程应答 | 最多 `limit` 个 uid，且整条应答不超过一个 Fabric 帧（`MAX_PAYLOAD`，64 KiB） |
-| 对端期限 | 调用方给出，`TOPIC_MEMBERS_DEADLINE` 为 2 秒；各对端并发询问，总耗时约等于最慢的一个 |
-| 每进程在途查询 | `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64），满额时不排队，返回 `TopicMembersError::Busy`；每个在途查询向每个对端占一个 ask 槽，64 个至多占每 session 1024 个槽的 1/16 |
+| 对端期限 | 调用方给出，`TOPIC_MEMBERS_DEADLINE` 为 2 秒；窗口不小于对端数时各对端并发询问，总耗时约等于最慢的一个；窗口较小时按窗口滚动询问，总耗时至多 ⌈对端数 ÷ 窗口⌉ × 期限 |
+| 每进程对端 ask 预算 | `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`（64）：全部在途查询发往对端的 ask 合计至多 64 个，即全进程共用的 1024 个 ask 槽（`ASK_SLOTS`）的 1/16，满额查询不会让 Resident、Task 与 Livecell 转发拿不到 ask 槽。每个查询取 `min(对端数, 64)` 个名额（没有对端时取 1 个）作为并发窗口；剩余名额不足时用剩下的，但少于 `min(对端数, 8)` 时不排队，返回 `TopicMembersError::Busy`。成员上限 32 个进程时最多 31 个对端，窗口 8 时最坏 4 轮，按默认期限约 8 秒。在途查询数因此也不超过 64 |
 
 `TopicMembersError` 实现 `CallFailure` 与到 `AppErr` 的转换，handler 里可直接 `?`：`InvalidTopic` 与 `InvalidLimit` 是 `Settled`，转为 400，code 是 `presence_invalid_topic` 或 `presence_invalid_limit`；`Busy` 是 `NotExecuted`，转为 503，code 是 `presence_topic_members_busy`，查询没有发出，可以重试。
 

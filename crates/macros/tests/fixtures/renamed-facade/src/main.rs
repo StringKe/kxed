@@ -16,17 +16,25 @@ async fn main() {
     payloads::round_trips();
     let identity = FacadeEvent::IDENTITY;
     backend::tokio::task::yield_now().await;
-    assert!(backend::__inventory::iter::<backend::EventCodecReg>
-        .into_iter()
-        .any(|registration| registration.identity == identity));
-    assert!(backend::__inventory::iter::<backend::EventOn>
-        .into_iter()
-        .any(|registration| registration.identity == identity));
-    assert!(backend::__inventory::iter::<backend::__WireShape>
-        .into_iter()
-        .any(|shape| shape.surface == backend::__WireSurface::Event
-            && shape.identity == identity
-            && shape.shape == FacadeEvent::__KXED_EVENT_SHAPE));
+    assert!(
+        backend::__private::__inventory::iter::<backend::__private::EventCodecReg>
+            .into_iter()
+            .any(|registration| registration.identity == identity)
+    );
+    assert!(
+        backend::__private::__inventory::iter::<backend::__private::EventOn>
+            .into_iter()
+            .any(|registration| registration.identity == identity)
+    );
+    assert!(
+        backend::__private::__inventory::iter::<backend::__private::__WireShape>
+            .into_iter()
+            .any(
+                |shape| shape.surface == backend::__private::__WireSurface::Event
+                    && shape.identity == identity
+                    && shape.shape == FacadeEvent::__KXED_EVENT_SHAPE
+            )
+    );
     let ctx = backend::AppCtx::new(backend::plugin::AppState::default());
     assert_eq!(
         ctx.emit(FacadeEvent { value: 7 }),

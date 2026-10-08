@@ -229,7 +229,7 @@ async fn local_dispatch_uses_the_default_deadline_and_cancels_work() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_dispatch_is_registered_under_the_key_derived_from_its_identity() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
-    let key = crate::key_of(concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch"));
+    let key = kxed_core::key_of(concat!(env!("CARGO_CRATE_NAME"), "::pinned_dispatch"));
     let registration =
         crate::mailbox::dispatch_registration(key).expect("the derived key is the registered one");
     assert_eq!(registration.key, key);

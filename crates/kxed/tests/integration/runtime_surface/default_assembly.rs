@@ -99,7 +99,10 @@ impl kxed::plugin::Plugin for TaskBarrierProbe {
     async fn drain(&mut self, ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
         ctx.require_state::<TaskService>()?;
         let submitted = AppCtx::new(ctx.app_state())
-            .submit(DrainOrderTask(1), TaskOptions::new(64).unwrap())
+            .submit(
+                DrainOrderTask(1),
+                TaskOptions::default().with_max_result(64),
+            )
             .await;
         let closed = matches!(submitted, Err(kxed::TaskSubmitError::Closed));
         *self.observed.lock().unwrap() = Some(closed);
