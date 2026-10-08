@@ -18,7 +18,7 @@
 
 ## 启动
 
-需要 Docker Engine、Docker Compose v2 与 `openssl`。image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
+需要 Docker Engine、Docker Compose 2.24.4 或更新版本与 `openssl`；自有应用的 override 用到的 `!override` 标签从 2.24.4 起才能解析，`validate.sh` 按这个版本检查。image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
 
 ```bash
 key_file="$(mktemp)"

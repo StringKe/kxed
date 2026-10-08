@@ -14,6 +14,9 @@ mod config_keys_tests;
 mod curl;
 mod diagnostics;
 mod features;
+mod fixtures;
+#[cfg(test)]
+mod fixtures_tests;
 mod layout;
 mod licenses;
 mod links;
@@ -59,15 +62,36 @@ pub use tracked::{join, Tracked};
 
 const LAYOUT: &str = "docs/LAYOUT.md";
 
+const RULES: &[&str] = &[
+    "docs/LAYOUT.md matches the tree",
+    "Markdown links, anchors, repository paths and feature names resolve",
+    "the README patch table covers the root manifest",
+    "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
+    "third_party/README.md lists exactly the crates that reference the patch marker",
+    "every third_party copy carries a license text",
+    "Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
+    "the English README, GUIDE and MODEL match their originals",
+    "full-backend curl examples carry authorization",
+    "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names and error codes match the code",
+    "cited commit hashes are in HEAD's history",
+    "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations",
+    "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
+    "the docs/SCALING.md process-local table matches ProcessLocalSurface",
+    "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
+    "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
+    "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
+];
+
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
     let tracked = Tracked::from_git(&root)?;
     let known = features::known(&root)?;
     let failures = check(&root, &tracked, &known)?;
     if failures.is_empty() {
-        println!(
-            "PASS: {LAYOUT} matches the tree; Markdown links, anchors, repository paths and feature names resolve; the README patch table covers the root manifest; no document outside the history files still mentions a retired patch table, patch marker or removed renamed copy; third_party/README.md lists exactly the crates that reference the patch marker; every third_party copy carries a license text; Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason; the English README, GUIDE and MODEL match their originals; full-backend curl examples carry authorization; alert counts and tests, breaking-change upgrade links, the commits that introduced each upgrade section, the publish order table, the prerequisite table, metric names and error codes match the code; cited commit hashes are in HEAD's history; the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations; config keys quoted in prose are listed in a key table or are a ConfigSection namespace; the docs/SCALING.md process-local table matches ProcessLocalSurface; copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs; quoted error texts are produced by a tests/ui snapshot or a Rust source line"
-        );
+        println!("PASS: docs check ({} rules)", RULES.len());
+        for rule in RULES {
+            println!("  - {rule}");
+        }
         return Ok(());
     }
     for failure in &failures {
@@ -125,6 +149,10 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         ));
     }
     failures.extend(config_keys::run(root, tracked)?);
+    if tracked.is_file(fixtures::README) {
+        let present = tracked.child_dirs(fixtures::FIXTURES);
+        failures.extend(fixtures::check(&read(root, fixtures::README)?, &present));
+    }
     Ok(failures)
 }
 

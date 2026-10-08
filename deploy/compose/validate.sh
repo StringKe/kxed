@@ -4,8 +4,15 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 compose_root="$root/deploy/compose"
 
-if ! docker compose version >/dev/null 2>&1; then
-  echo "FAIL: Docker Compose v2 is required" >&2
+minimum_compose="2.24.4"
+if ! compose_version="$(docker compose version --short 2>/dev/null)"; then
+  echo "FAIL: Docker Compose $minimum_compose or newer is required" >&2
+  exit 1
+fi
+IFS=. read -r major minor patch <<<"${compose_version#v}"
+patch="${patch%%[!0-9]*}"
+if ((major < 2 || (major == 2 && (minor < 24 || (minor == 24 && ${patch:-0} < 4))))); then
+  echo "FAIL: Docker Compose $compose_version is older than $minimum_compose, which the !override tag in deploy/README.md needs" >&2
   exit 1
 fi
 
