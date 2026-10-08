@@ -15,8 +15,8 @@ pub enum FailureClass {
 }
 
 /// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task、Resident
-/// 与官方 plugin 的错误实现，`AppErr` 按状态码实现。框架结局只有一套规则：可重试的一律 503（响应层补 `Retry-After`），
-/// 可能已执行的不得是 503，调用方不能凭状态码盲目重发。
+/// 与官方 plugin 的错误实现；`AppErr` 用转换时记下的分类，没有时按状态码。可重试的一律 503（响应层补 `Retry-After`），
+/// 可能已执行的不得是 503。业务错误枚举用 `#[derive(CallFailure)]` 按变体声明 code 与分类。
 pub trait CallFailure: std::error::Error {
     /// 写进 `AppErr` 与 JSON 响应 `error` 字段的稳定机器码。
     fn code(&self) -> &'static str;
@@ -56,10 +56,12 @@ pub fn call_failure_status(failure: &dyn CallFailure, otherwise: StatusCode) -> 
     otherwise
 }
 
-/// `From<..> for AppErr` 的共用推导：状态按 [`call_failure_status`]，code 取 [`CallFailure::code`]，message 取 `Display`。
+/// `From<..> for AppErr` 的共用推导：状态按 [`call_failure_status`]，code 取 [`CallFailure::code`]，message 取 `Display`，
+/// 分类与 `may_have_executed` 经 [`AppErr::with_failure`] 保留。
 pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
     AppErr::new(call_failure_status(failure, otherwise), failure.to_string())
         .with_code(failure.code())
+        .with_failure(failure)
 }
 
 #[cfg(test)]

@@ -1,3 +1,4 @@
+mod call_failure;
 mod dispatch;
 mod events;
 mod handles;
@@ -6,6 +7,7 @@ mod runtime_entry;
 mod serde_derive;
 mod task;
 
+pub(crate) use call_failure::expand as call_failure;
 pub(crate) use dispatch::expand as dispatch;
 pub(crate) use events::{expand_event as event, expand_on as on};
 pub(crate) use handles::expand as handles;

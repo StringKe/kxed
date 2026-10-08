@@ -1,0 +1,17 @@
+error: every variant needs #[call_failure(code = "..")] or #[call_failure(transparent)]
+ --> tests/ui/fail/call_failure_attributes.rs:5:5
+  |
+5 |     Plain,
+  |     ^^^^^
+
+error: executed applies to class = settled only; not_executed never ran and indeterminate may have run
+  --> tests/ui/fail/call_failure_attributes.rs:10:67
+   |
+10 |     #[call_failure(code = "ran", class = not_executed, executed = true)]
+   |                                                                   ^^^^
+
+error: call_failure code must be non-empty [a-z0-9_]
+  --> tests/ui/fail/call_failure_attributes.rs:16:27
+   |
+16 |     #[call_failure(code = "Sold-Out")]
+   |                           ^^^^^^^^^^

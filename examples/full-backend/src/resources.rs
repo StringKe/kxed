@@ -59,7 +59,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
     let cached = cache.get(&key).await?;
     cache.invalidate(&key).await?;
     if cached.as_deref() != Some(value.as_slice()) {
-        return Err(internal("cache verification failed"));
+        return Err(AppErr::internal("cache verification failed"));
     }
 
     let backend = match ctx.require_state::<CacheScope>()?.locality() {
@@ -85,10 +85,6 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
 /// 配置根取编译期 crate 目录只为仓库内从任意目录启动；image 与部署经 `KXED_CONFIG_DIR` 指定配置目录。
 pub(super) fn config_loader() -> ConfigLoader {
     ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn internal(message: &'static str) -> AppErr {
-    AppErr::internal(message)
 }
 
 #[cfg(test)]

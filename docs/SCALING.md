@@ -42,6 +42,7 @@
 | 结局 | code 与状态码 | 分类 | 出现条件 | 处理 |
 |---|---|---|---|---|
 | `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
+| `emit` 的 `Reject::Busy` | `busy`，503 | `NotExecuted` | 本机 subscriber 全部拒收（队列满）且对端也回 `Busy`；N=1 同样的本机状态返回 `Ok`，只计 `kxed_event_drop_total` | 退避重发，本机 handler 不会重复执行；必须送达的事件改用 `emit_durable` |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted`、`ReplyUndeliverable` | `dispatch_interrupted`、`dispatch_reply_undeliverable`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开，或应答超出帧上限 | 只在函数幂等时重发 |

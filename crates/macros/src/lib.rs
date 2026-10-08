@@ -57,6 +57,14 @@ pub fn derive_deserialize(item: TokenStream) -> TokenStream {
     expand::serde_derive(item, expand::SerdeDirection::Deserialize)
 }
 
+/// 按变体声明业务错误的 `CallFailure`：`#[call_failure(code = "..", class = settled)]`，`class` 缺省 `settled`，
+/// `may_have_executed` 按分类推导（`settled` 为真，可用 `executed = false` 声明执行前就拒绝）；
+/// `#[call_failure(transparent, from)]` 委托唯一字段（如 `DispatchError`）并生成 `From`。
+#[proc_macro_derive(CallFailure, attributes(call_failure))]
+pub fn derive_call_failure(item: TokenStream) -> TokenStream {
+    expand::call_failure(item)
+}
+
 /// facade 以 `kxed::tokio::main` 导出；转发给 Tokio 的 `main` 并指定 `crate = "kxed::tokio"`。
 #[proc_macro_attribute]
 pub fn tokio_main(attr: TokenStream, item: TokenStream) -> TokenStream {

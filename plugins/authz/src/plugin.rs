@@ -1,8 +1,10 @@
+use crate::engine::compile;
 use crate::layer::transform;
 use crate::{AuthorizationConfig, AuthorizationMetrics, AuthorizationService};
 use kxed_core::access::GuardAccessRegistry;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    ProcessLocalProbe,
 };
 use kxed_plugin_auth::{AuthCapability, AuthConfig, AuthGuards};
 
@@ -24,6 +26,16 @@ impl Plugin for AuthorizationPlugin {
         dependencies
             .require_capability::<AuthCapability>()
             .provide_capability::<AuthorizationCapability>();
+    }
+
+    /// `AuthPlugin` 的默认 guard 就是 `auth.default_guard`，策略编译与 start 同一结论；undeclared guard 要看 `AuthGuards` 实例，留在 start。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        let auth = probe.config::<AuthConfig>()?;
+        compile(
+            &*probe.config::<AuthorizationConfig>()?,
+            &auth.default_guard,
+        )
+        .map(drop)
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {

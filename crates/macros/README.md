@@ -19,6 +19,8 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 `kxed::prelude` 里的 `#[derive(Serialize, Deserialize)]` 也由本包实现，应用不必写 `#[serde(crate = "kxed::serde")]`，其余 `#[serde(..)]` 属性照常生效。`Serialize` 支持泛型与带生命周期的类型；`Deserialize` 不支持泛型类型，编译期报错，这类类型改用 `kxed::serde::Deserialize` 加 `#[serde(crate = "kxed::serde")]`。实现方式见 [`docs/DESIGN.md`](../../docs/DESIGN.md) 的 facade 一节。
 
+`#[derive(CallFailure)]`（`kxed::CallFailure`）为错误枚举生成 `CallFailure`：每个变体写 `#[call_failure(code = "..")]`，可加 `class = not_executed | indeterminate | settled`（缺省 `settled`）与只对 `settled` 有效的 `executed = false`；`may_have_executed()` 缺省按分类推导，`settled` 为真。`#[call_failure(transparent)]` 把三个方法委托给唯一字段，加 `from` 再生成 `From<字段类型>`。展开先找直接依赖的 `kxed-core`，找不到再用 facade。属性表见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
+
 ## 参数
 
 | Macro | 参数 |

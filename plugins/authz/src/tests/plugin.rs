@@ -99,9 +99,23 @@ async fn rules_are_compared_after_resolving_the_default_guard() {
 #[tokio::test]
 async fn grouping_for_a_guard_without_policies_fails_startup() {
     let grouping = json!([{"guard": "ops", "subject": "alice", "role": "admin", "domain": "t"}]);
-    let error = boot_error("authorization.grouping", grouping).await;
+    let error = boot_error("authorization.grouping", grouping.clone()).await;
     assert!(
         error.contains("grouping names guard ops without policies"),
+        "{error}"
+    );
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("authorization.grouping", grouping)
+        .unwrap()
+        .load()
+        .unwrap();
+    let probe = kxed_core::plugin::ProcessLocalProbe::new(repository, Vec::new());
+    let checked = <AuthorizationPlugin as kxed_core::plugin::Plugin>::check_type_config(&probe);
+    let error = checked.expect_err("the config check rejects what start rejects");
+    assert!(
+        error
+            .to_string()
+            .contains("grouping names guard ops without policies"),
         "{error}"
     );
 }

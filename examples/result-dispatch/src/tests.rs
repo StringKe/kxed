@@ -9,13 +9,22 @@ use tokio::net::TcpStream;
 
 #[test]
 fn business_errors_are_settled_and_framework_errors_keep_their_class() {
-    for error in [
-        QuoteError::UnknownSku("durian".into()),
-        QuoteError::InvalidQuantity { max: 1 },
+    for (error, code) in [
+        (QuoteError::UnknownSku("durian".into()), "unknown_sku"),
+        (QuoteError::InvalidQuantity { max: 1 }, "invalid_quantity"),
     ] {
+        assert_eq!(error.code(), code, "{error}");
         assert_eq!(error.class(), FailureClass::Settled, "{error}");
-        assert!(error.may_have_executed(), "{error}");
+        assert!(
+            error.may_have_executed() && !error.is_retryable(),
+            "{error}"
+        );
     }
+    let panicked = QuoteError::from(DispatchError::Panic);
+    assert_eq!(panicked.class(), FailureClass::Indeterminate);
+    assert!(panicked.may_have_executed());
+    let unavailable = QuoteError::from(DispatchError::Unavailable);
+    assert!(unavailable.is_retryable() && !unavailable.may_have_executed());
     let cases = [
         (
             DispatchError::Unavailable,

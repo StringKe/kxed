@@ -269,6 +269,21 @@ async fn nested_unknown_field_prevents_plugin_startup() {
     }
 }
 
+#[test]
+fn the_config_check_rejects_what_start_would_reject() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let check = |repository| {
+        SecurityPlugin::check_type_config(&ProcessLocalProbe::new(repository, Vec::new()))
+    };
+    check(repository(&[])).expect("defaults pass the check");
+    let error = check(repository(&[(
+        "security.cors.allow_origins",
+        json!(["https://example.com/private"]),
+    )]))
+    .expect_err("an origin with a path fails the check");
+    assert!(error.to_string().contains("without path"), "{error}");
+}
+
 fn assert_rejected(repository: ConfigRepository, expected: &str) {
     let error = repository
         .section::<SecurityConfig>()

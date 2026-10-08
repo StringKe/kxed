@@ -4,17 +4,15 @@ use kxed::prelude::*;
 use kxed::{CallFailure, FailureClass};
 
 /// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `DispatchError` 转来。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// 业务变体缺省是 `settled` 且可能已执行（函数跑过才返回它），`Dispatch` 沿用 `DispatchError` 自己的分类。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, CallFailure)]
 pub(crate) enum QuoteError {
+    #[call_failure(code = "unknown_sku")]
     UnknownSku(String),
+    #[call_failure(code = "invalid_quantity")]
     InvalidQuantity { max: u32 },
+    #[call_failure(transparent, from)]
     Dispatch(DispatchError),
-}
-
-impl From<DispatchError> for QuoteError {
-    fn from(error: DispatchError) -> Self {
-        Self::Dispatch(error)
-    }
 }
 
 impl std::fmt::Display for QuoteError {
@@ -28,31 +26,6 @@ impl std::fmt::Display for QuoteError {
 }
 
 impl std::error::Error for QuoteError {}
-
-/// 业务错误是函数执行后的确定结局，重发得到同一结果；框架错误按 `DispatchError` 自己的分类。
-impl CallFailure for QuoteError {
-    fn code(&self) -> &'static str {
-        match self {
-            Self::UnknownSku(_) => "unknown_sku",
-            Self::InvalidQuantity { .. } => "invalid_quantity",
-            Self::Dispatch(error) => error.code(),
-        }
-    }
-
-    fn class(&self) -> FailureClass {
-        match self {
-            Self::Dispatch(error) => error.class(),
-            Self::UnknownSku(_) | Self::InvalidQuantity { .. } => FailureClass::Settled,
-        }
-    }
-
-    fn may_have_executed(&self) -> bool {
-        match self {
-            Self::Dispatch(error) => error.may_have_executed(),
-            Self::UnknownSku(_) | Self::InvalidQuantity { .. } => true,
-        }
-    }
-}
 
 impl QuoteError {
     pub(crate) fn status(&self) -> StatusCode {

@@ -7,7 +7,7 @@ use bytes::Bytes;
 pub struct Uid(pub Bytes);
 
 /// 一次投递没有被接纳的原因。每个变体都表示该路径的有界发送 queue 没有接纳这一帧，
-/// 目标 handler 未执行；broadcast 的 `Busy` 例外，它是部分投递，已接纳的目标不回滚。
+/// 目标 handler 未执行；broadcast 的部分投递不用 `Reject` 表达，见 `BroadcastError::PartiallyDelivered`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Reject {

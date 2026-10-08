@@ -24,7 +24,7 @@ use tower_http::sensitive_headers::{
 };
 use tower_http::set_header::SetResponseHeaderLayer;
 
-struct PreparedSecurity {
+pub(crate) struct PreparedSecurity {
     body_limit: usize,
     rate_period: Duration,
     rate_burst: u32,
@@ -148,7 +148,7 @@ async fn count_body_limit(metrics: SecurityMetrics, mut request: Request, next: 
     response
 }
 
-fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
+pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
     let cors = build_cors(config)?;
     let headers = &config.headers;
     let response_headers = vec![

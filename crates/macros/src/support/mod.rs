@@ -10,6 +10,7 @@ use syn::parse::Parser;
 use syn::{parse_quote, punctuated::Punctuated, Attribute, Ident, ItemStruct, LitStr, Meta, Token};
 
 const FACADE_PACKAGE: &str = "kxed";
+const CORE_PACKAGE: &str = "kxed-core";
 const EVENT_PACKAGE: &str = "kxed-event";
 const TASK_PACKAGE: &str = "kxed-task";
 const RESIDENT_PACKAGE: &str = "kxed-resident";
@@ -35,6 +36,11 @@ pub(crate) fn facade_path() -> Result<CratePath, TokenStream> {
         .to_compile_error()
         .into()
     })
+}
+
+/// `CallFailure` 与 `FailureClass` 在 `kxed-core` 与 facade 根路径同名导出，直接依赖哪个就展开到哪个。
+pub(crate) fn core_path() -> Result<CratePath, TokenStream> {
+    capability_or_facade(CORE_PACKAGE, "#[derive(CallFailure)]")
 }
 
 pub(crate) fn event_path() -> Result<CratePath, TokenStream> {

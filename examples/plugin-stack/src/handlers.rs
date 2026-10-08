@@ -1,4 +1,4 @@
-use crate::{logged, AppConfig};
+use crate::AppConfig;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::ConfigRepository;
@@ -7,8 +7,6 @@ use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
 use kxed_plugin_cache::Cache;
 use kxed_plugin_seaorm::{DatabaseConnection, DbError};
 use kxed_plugin_session::{Session, SessionError, SessionStoreLocality, SessionStoreScope};
-
-const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
 #[derive(Serialize)]
 pub(crate) struct BackendInfo {
@@ -58,9 +56,7 @@ pub(crate) struct Profile {
 }
 
 pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
-    let app = ctx
-        .config::<AppConfig>()
-        .map_err(|error| logged(INTERNAL, "application configuration unavailable", error))?;
+    let app = ctx.config::<AppConfig>()?;
     let repository = ctx.require_state::<ConfigRepository>()?;
     let session_store = ctx.require_state::<SessionStoreScope>()?;
     Ok(Json(BackendInfo {
@@ -75,36 +71,34 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
 }
 
 pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
-    let app = ctx
-        .config::<AppConfig>()
-        .map_err(|error| logged(INTERNAL, "application configuration unavailable", error))?;
+    let app = ctx.config::<AppConfig>()?;
     if !app.demo_token_issuer {
         return Err(AppErr::new(StatusCode::NOT_FOUND, "route not found"));
     }
-    let auth = ctx
-        .config::<AuthConfig>()
-        .map_err(|error| logged(INTERNAL, "authentication configuration unavailable", error))?;
+    let auth = ctx.config::<AuthConfig>()?;
     let key = auth
         .jwt
         .keys
         .first()
-        .ok_or_else(|| internal("JWT signing key unavailable"))?;
+        .ok_or_else(|| AppErr::internal("JWT signing key unavailable"))?;
     if key.algorithm != JwtAlgorithm::Hs256 {
-        return Err(internal("example token issuer requires HS256"));
+        return Err(AppErr::internal("example token issuer requires HS256"));
     }
     let JwtKeyMaterial::HmacBase64 { value } = &key.material else {
-        return Err(internal("example token issuer requires an HMAC key"));
+        return Err(AppErr::internal(
+            "example token issuer requires an HMAC key",
+        ));
     };
     let issuer = auth
         .jwt
         .issuers
         .first()
-        .ok_or_else(|| internal("JWT issuer unavailable"))?;
+        .ok_or_else(|| AppErr::internal("JWT issuer unavailable"))?;
     let audience = auth
         .jwt
         .audiences
         .first()
-        .ok_or_else(|| internal("JWT audience unavailable"))?;
+        .ok_or_else(|| AppErr::internal("JWT audience unavailable"))?;
     let mut header = Header::new(Algorithm::HS256);
     header.kid.clone_from(&key.kid);
     let expires_in = 600;
@@ -117,9 +111,9 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         exp: kxed_plugin_auth::jsonwebtoken::get_current_timestamp() + expires_in,
     };
     let encoding = EncodingKey::from_base64_secret(value.expose_secret())
-        .map_err(|error| logged(INTERNAL, "JWT signing key is invalid", error))?;
+        .map_err(|error| AppErr::internal(format_args!("JWT signing key is invalid: {error}")))?;
     let access_token = encode(&header, &claims, &encoding)
-        .map_err(|error| logged(INTERNAL, "JWT signing failed", error))?;
+        .map_err(|error| AppErr::internal(format_args!("JWT signing failed: {error}")))?;
     Ok(Json(TokenResponse {
         access_token,
         token_type: "Bearer",
@@ -184,8 +178,4 @@ pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr
         tenant: identity.tenant().unwrap_or_default().to_owned(),
         scheme: identity.scheme().to_owned(),
     }))
-}
-
-fn internal(message: &'static str) -> AppErr {
-    AppErr::internal(message)
 }

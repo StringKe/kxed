@@ -6,7 +6,7 @@ use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
-    PluginResult, PluginRun, PluginStop,
+    PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};
@@ -56,8 +56,13 @@ impl Plugin for SeaOrmPlugin {
         dependencies.provide_capability::<DatabaseCapability>();
     }
 
+    /// 实体审计列只看 `audit` 配置与编译期登记的实体，预检与 start 共用。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        check_entities(probe.config::<AuditConfig>()?.actor_id_kind())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
+        Self::check_type_config(&ctx.process_local_probe()?)?;
         let config = ctx.config::<DatabaseConfig>()?;
         let started = Instant::now();
         let startup_timeout = config.startup_timeout;

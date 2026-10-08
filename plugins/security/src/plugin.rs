@@ -126,6 +126,11 @@ impl Plugin for SecurityPlugin {
         })
     }
 
+    /// 与 start 的 `build_transform` 共用 `prepare`：响应头、CORS 与 CSRF 来源在预检阶段给出同一结论。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        crate::layer::prepare(&*probe.config::<SecurityConfig>()?).map(drop)
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SecurityConfig>()?;
         let metrics = SecurityMetrics::default();

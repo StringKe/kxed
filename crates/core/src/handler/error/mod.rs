@@ -6,6 +6,7 @@ mod wire;
 pub use response::AppErrCode;
 
 use super::log_gate::LogGate;
+use super::{CallFailure, FailureClass};
 use crate::Reject;
 use axum::http::StatusCode;
 use std::borrow::Cow;
@@ -37,6 +38,22 @@ pub struct AppErr {
     retry_after_secs: Option<u32>,
     details: Vec<(Cow<'static, str>, String)>,
     fields: Vec<(String, String)>,
+    failure: Option<Failure>,
+}
+
+/// 从 `CallFailure` 转来时记下的重发语义：500 本身分不出 panic 与确定性错误。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Failure {
+    class: FailureClass,
+    executed: bool,
+}
+
+impl Failure {
+    /// 与 [`super::call_failure_status`] 同一组约束：只有 `NotExecuted` 是 503，且它不会已执行。
+    fn fits(self, status: StatusCode) -> bool {
+        let retryable = self.class == FailureClass::NotExecuted;
+        retryable == (status == StatusCode::SERVICE_UNAVAILABLE) && !(retryable && self.executed)
+    }
 }
 
 impl AppErr {
@@ -48,7 +65,25 @@ impl AppErr {
             retry_after_secs: None,
             details: Vec::new(),
             fields: Vec::new(),
+            failure: None,
         }
+    }
+
+    /// 记下 `failure` 的 `class()` 与 `may_have_executed()`，此后 `CallFailure for AppErr` 用它们而不按状态码推导，
+    /// 跨进程传输时一并保留。分类与状态码矛盾（可重试却不是 503，或不可重试却是 503）时不记录，debug 构建 panic。
+    #[must_use]
+    pub fn with_failure(mut self, failure: &dyn CallFailure) -> Self {
+        let failure = Failure {
+            class: failure.class(),
+            executed: failure.may_have_executed(),
+        };
+        debug_assert!(
+            failure.fits(self.status),
+            "{failure:?} contradicts status {}",
+            self.status
+        );
+        self.failure = failure.fits(self.status).then_some(failure);
+        self
     }
 
     /// 字段级校验错误，JSON 响应体按字段聚合为 `fields: {field: [message, ..]}`；同一字段可多次调用。
@@ -195,8 +230,9 @@ impl std::error::Error for AppErr {}
 /// 没有 `'static` code 的 `AppErr`（未设置，或从 wire 解码）共用的 code。
 const UNCODED: &str = "app_error";
 
-/// 分类是构造者用状态码做的断言：503 未执行，502/504 结果未知；500 分不出 panic 与确定性错误，按不重发的 `Settled` 处理。
-impl super::CallFailure for AppErr {
+/// 经 [`AppErr::with_failure`]（`app_err_of` 等框架转换都经过它）记下的分类优先；没有时按状态码断言：
+/// 503 未执行，502/504 结果未知，其余按不重发的 `Settled` 处理。
+impl CallFailure for AppErr {
     fn code(&self) -> &'static str {
         match self.code {
             Some(Cow::Borrowed(code)) => code,
@@ -204,14 +240,22 @@ impl super::CallFailure for AppErr {
         }
     }
 
-    fn class(&self) -> super::FailureClass {
-        match self.status {
-            StatusCode::SERVICE_UNAVAILABLE => super::FailureClass::NotExecuted,
-            StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => {
-                super::FailureClass::Indeterminate
-            }
-            _ => super::FailureClass::Settled,
+    fn class(&self) -> FailureClass {
+        if let Some(failure) = self.failure {
+            return failure.class;
         }
+        match self.status {
+            StatusCode::SERVICE_UNAVAILABLE => FailureClass::NotExecuted,
+            StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => FailureClass::Indeterminate,
+            _ => FailureClass::Settled,
+        }
+    }
+
+    fn may_have_executed(&self) -> bool {
+        self.failure.map_or_else(
+            || self.class() == FailureClass::Indeterminate,
+            |failure| failure.executed,
+        )
     }
 }
 

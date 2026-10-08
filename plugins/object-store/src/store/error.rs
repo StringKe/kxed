@@ -60,6 +60,7 @@ impl From<ObjectStoreError> for AppErr {
         };
         AppErr::new(call_failure_status(&error, StatusCode::NOT_FOUND), message)
             .with_code(error.code())
+            .with_failure(&error)
     }
 }
 

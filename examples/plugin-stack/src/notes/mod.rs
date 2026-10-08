@@ -2,7 +2,6 @@ pub mod entity;
 mod migration;
 mod touch;
 
-use crate::logged;
 use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;
@@ -118,11 +117,9 @@ pub(crate) async fn touch_note(
         // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
         other => {
             visible(&db, id).await?;
-            Err(logged(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "note touch failed",
-                format!("{other:?}"),
-            ))
+            Err(AppErr::internal(format_args!(
+                "note touch failed: {other:?}"
+            )))
         }
     }
 }

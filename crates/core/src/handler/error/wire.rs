@@ -1,7 +1,8 @@
 //! dispatch 应答与 Resident 业务错误把 `AppErr` 编进 wire，形状是
-//! `(status, message, code, retry_after_secs, details, fields)` 六元组。
+//! `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，
+//! `failure` 是 `Option<(FailureClass, bool)>`，即转换时记下的分类与 `may_have_executed`。
 
-use super::{is_reserved_key, AppErr};
+use super::{is_reserved_key, AppErr, Failure, FailureClass};
 use axum::http::StatusCode;
 use std::borrow::Cow;
 
@@ -12,6 +13,7 @@ type Owned = (
     Option<u32>,
     Vec<(String, String)>,
     Vec<(String, String)>,
+    Option<(FailureClass, bool)>,
 );
 
 impl serde::Serialize for AppErr {
@@ -32,6 +34,8 @@ impl serde::Serialize for AppErr {
                 self.retry_after_secs,
                 details,
                 &self.fields,
+                self.failure
+                    .map(|failure| (failure.class, failure.executed)),
             ),
             serializer,
         )
@@ -43,12 +47,18 @@ impl<'de> serde::Deserialize<'de> for AppErr {
     where
         D: serde::Deserializer<'de>,
     {
-        let (status, message, code, retry_after_secs, details, fields) =
+        let (status, message, code, retry_after_secs, details, fields, failure) =
             <Owned as serde::Deserialize>::deserialize(deserializer)?;
         let status = StatusCode::from_u16(status).map_err(serde::de::Error::custom)?;
         if let Some((key, _)) = details.iter().find(|(key, _)| is_reserved_key(key)) {
             return Err(serde::de::Error::custom(format_args!(
                 "AppErr detail key {key:?} is reserved"
+            )));
+        }
+        let failure = failure.map(|(class, executed)| Failure { class, executed });
+        if let Some(failure) = failure.filter(|failure| !failure.fits(status)) {
+            return Err(serde::de::Error::custom(format_args!(
+                "AppErr failure {failure:?} contradicts status {status}"
             )));
         }
         Ok(Self {
@@ -61,6 +71,7 @@ impl<'de> serde::Deserialize<'de> for AppErr {
                 .map(|(key, value)| (Cow::Owned(key), value))
                 .collect(),
             fields,
+            failure,
         })
     }
 }

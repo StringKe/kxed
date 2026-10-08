@@ -103,10 +103,110 @@ fn app_errors_classify_by_their_status() {
     let conflict = AppErr::new(StatusCode::CONFLICT, "order is already paid");
     assert_eq!(conflict.class(), FailureClass::Settled);
     assert_eq!(CallFailure::code(&conflict), "app_error");
-    let wire = serde_json::json!([409, "x", "order_paid", null, [], []]);
+    let wire = serde_json::json!([409, "x", "order_paid", null, [], [], null]);
     let decoded: AppErr = serde_json::from_value(wire).unwrap();
     assert_eq!(decoded.code(), Some("order_paid"));
     assert_eq!(CallFailure::code(&decoded), "app_error");
+}
+
+/// 执行侧 panic 这类 500 来源是 `Indeterminate`：转成 `AppErr` 后仍要可重发（幂等时）且报告可能已执行。
+#[derive(Debug)]
+struct Outcome(crate::FailureClass, bool);
+
+impl std::fmt::Display for Outcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}", self.0)
+    }
+}
+
+impl std::error::Error for Outcome {}
+
+impl crate::CallFailure for Outcome {
+    fn code(&self) -> &'static str {
+        "outcome"
+    }
+
+    fn class(&self) -> crate::FailureClass {
+        self.0
+    }
+
+    fn may_have_executed(&self) -> bool {
+        self.1
+    }
+}
+
+#[test]
+fn converted_failures_keep_their_class_and_execution_on_a_500() {
+    use crate::{app_err_of, CallFailure, FailureClass};
+    let cases = [
+        (
+            Outcome(FailureClass::Indeterminate, true),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            Outcome(FailureClass::Settled, true),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            Outcome(FailureClass::Settled, false),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+        (
+            Outcome(FailureClass::NotExecuted, false),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+    ];
+    for (failure, otherwise) in cases {
+        let error = app_err_of(&failure, otherwise);
+        assert_eq!(error.class(), failure.0, "{failure:?}");
+        assert_eq!(error.may_have_executed(), failure.1, "{failure:?}");
+        let encoded = serde_json::to_vec(&error).unwrap();
+        let decoded: AppErr = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(decoded, error, "{failure:?}");
+        assert_eq!(decoded.class(), failure.0, "{failure:?}");
+        assert_eq!(decoded.may_have_executed(), failure.1, "{failure:?}");
+    }
+    let plain = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "x");
+    assert_eq!(plain.class(), FailureClass::Settled);
+    assert!(!plain.may_have_executed());
+}
+
+#[test]
+fn a_failure_that_contradicts_the_status_is_rejected_on_decode() {
+    for wire in [
+        serde_json::json!([500, "x", null, null, [], [], ["not_executed", false]]),
+        serde_json::json!([503, "x", null, null, [], [], ["settled", true]]),
+        serde_json::json!([503, "x", null, null, [], [], ["not_executed", true]]),
+    ] {
+        assert!(
+            serde_json::from_value::<AppErr>(wire.clone()).is_err(),
+            "{wire}"
+        );
+    }
+    let accepted = serde_json::json!([503, "x", null, null, [], [], ["not_executed", false]]);
+    assert!(serde_json::from_value::<AppErr>(accepted).is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_indeterminate_500_is_resent_only_when_the_call_is_idempotent() {
+    use crate::{app_err_of, CallRetry, FailureClass};
+    use std::cell::Cell;
+    let run = |idempotent: bool| async move {
+        let calls = Cell::new(0);
+        let outcome = CallRetry::new(3)
+            .idempotent(idempotent)
+            .run(|| {
+                calls.set(calls.get() + 1);
+                let first = calls.get() == 1;
+                let panicked = Outcome(FailureClass::Indeterminate, true);
+                let error = app_err_of(&panicked, StatusCode::INTERNAL_SERVER_ERROR);
+                std::future::ready(if first { Err(error) } else { Ok(()) })
+            })
+            .await;
+        (outcome.is_ok(), calls.get())
+    };
+    assert_eq!(run(false).await, (false, 1));
+    assert_eq!(run(true).await, (true, 2));
 }
 
 #[test]

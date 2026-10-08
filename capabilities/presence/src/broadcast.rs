@@ -57,6 +57,7 @@ impl From<BroadcastError> for AppErr {
                 AppErr::new(StatusCode::GATEWAY_TIMEOUT, error.to_string())
                     .with_code(CallFailure::code(&error))
                     .with_detail("reason", CallFailure::code(&reject))
+                    .with_failure(&error)
             }
         }
     }

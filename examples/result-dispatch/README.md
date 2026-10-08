@@ -35,9 +35,23 @@ pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Q
 返回值必须是 `Result<T, E>`，`E` 还要实现 `From<DispatchError>`。错误有两个来源：
 
 - 业务错误：函数自己返回的 `Err(E)`，由执行进程原样送回，调用方拿到的是同一个枚举值，不会变成字符串。
-- 框架错误：选路、传输、超时这类失败，框架产生 `DispatchError`，再经 `From<DispatchError>` 转成 `E`。`E = AppErr` 时直接得到带 code 的 HTTP 错误。
+- 框架错误：选路、传输、超时这类失败，框架产生 `DispatchError`，再经 `From<DispatchError>` 转成 `E`。`E = AppErr` 时直接得到带 code 的 HTTP 错误，`DispatchError` 的分类与 `may_have_executed()` 随之保留，例如 `dispatch_panic` 仍是 `Indeterminate`。
 
-`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，并实现 `CallFailure`：业务错误是 `Settled`，框架错误沿用 `DispatchError` 自己的分类。
+`src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，`CallFailure` 由 `#[derive(CallFailure)]` 按变体声明：
+
+```rust
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, CallFailure)]
+pub(crate) enum QuoteError {
+    #[call_failure(code = "unknown_sku")]
+    UnknownSku(String),
+    #[call_failure(code = "invalid_quantity")]
+    InvalidQuantity { max: u32 },
+    #[call_failure(transparent, from)]
+    Dispatch(DispatchError),
+}
+```
+
+业务变体的 `class` 缺省为 `settled`，`may_have_executed()` 为真，因为函数执行后才会返回它们；执行前就拒绝的变体写 `executed = false`，可重发的写 `class = not_executed`。`transparent` 把 code 与分类交给 `DispatchError`，`from` 同时生成 `From<DispatchError>`。`Display` 与 `std::error::Error` 仍要自己实现。
 
 ### 3. 按分类重发
 

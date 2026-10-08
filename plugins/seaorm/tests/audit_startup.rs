@@ -1,7 +1,7 @@
-//! 审计实体的 id 类型族与 `audit.actor_id_type` 不一致时，`SeaOrmPlugin::start` 在连库之前 fail-closed。
+//! 审计实体的 id 类型族与 `audit.actor_id_type` 不一致时，预检与 `SeaOrmPlugin::start` 在连库之前 fail-closed。
 #![cfg(feature = "sqlite")]
 
-use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
+use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_core::{ConfigLoader, ConfigRepository};
 use kxed_plugin_seaorm::sea_orm::EntityName;
 use kxed_plugin_seaorm::SeaOrmPlugin;
@@ -69,6 +69,26 @@ async fn mismatched_entities_fail_before_the_database_connects() {
         );
         assert!(!message.contains("database connection failed"), "{message}");
     }
+}
+
+#[test]
+fn the_config_check_rejects_what_start_rejects() {
+    let url = "sqlite::memory:";
+    let check = |actor_id_type| {
+        let probe = ProcessLocalProbe::new(repository(url, actor_id_type), Vec::new());
+        <SeaOrmPlugin as Plugin>::check_type_config(&probe)
+    };
+    let table = invoice::Entity.table_name();
+    for actor_id_type in [None, Some("varchar")] {
+        let message = check(actor_id_type)
+            .expect_err("the config check must reject mismatched entities")
+            .to_string();
+        assert!(
+            message.contains(&format!("{table} (id = Uuid)")),
+            "{message}"
+        );
+    }
+    check(Some("uuid")).unwrap();
 }
 
 #[tokio::test]

@@ -236,7 +236,7 @@ impl PresenceRuntime {
         Ok(())
     }
 
-    /// owner 未确认时返回 `Unconfirmed`：帧可能已送达，调用方不能自动重发。
+    /// 已知 owner 时只入队、不等确认；route 为空的收敛期候选未确认时返回 `Unconfirmed`：帧可能已送达，调用方不能自动重发。
     pub async fn push_bytes(&self, uid: &Uid, bytes: Bytes) -> Result<(), kxed_core::PushError> {
         if self.closed.load(Ordering::Acquire) {
             return Err(Reject::Closed.into());
