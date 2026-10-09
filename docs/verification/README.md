@@ -8,6 +8,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-09 本机 2e23ac7e 结构重构门禁与真实库轮次](2026-10-09-2e23ac7e-refactor-gate-rounds.md) | `2e23ac7e` | `cargo xtask gate` 全部步骤 PASS；task-sql（pg 331 个、mysql 325 个）、task-kv（redis、valkey 各 100 个）、cache（redis、valkey）、session-sql（pg）PASS；perf-smoke、reliability、AWS、TiDB 与 task-sql 的 pause、clock、blackhole 轮次未运行，UNKNOWN |
 | [2026-10-09 本机 82389240 1 vCPU 容器冒烟首次运行](2026-10-09-82389240-perf-1vcpu-container.md) | `82389240` 加第 19 轮未提交改动 | `perf-smoke --one-vcpu` 3 次都跑完，都因 `kxed-gates` 延时 Task admit、cancel 低于 1,000/s 的 `FAIL_RATE` 多数判 FAIL；18 项比值 3 次中位数记为趋势样本，`ONE_VCPU_CEILINGS` 未填，UNKNOWN |
 | [2026-10-09 本机 82389240 S24 新路径校准与 S3、S25 锚点对照](2026-10-09-82389240-s24-s25-calibration.md) | `82389240` 加第 19 轮未提交改动；锚点 `87ebe624`、`6366f964` | S24 新计时路径 3 次中位数 5,483 至 5,515µs，全部 PASS，上限 10,500µs 保持（负载 35 至 41，2 倍规则会放宽）；S25 工作区比两个锚点高 4.9% 与 3.8%，记为测量波动，上限 1.576 保持；S3 不高于锚点；`87ebe624` 第 1 轮 S25 过载恢复 FAIL，与比值无关 |
 | [2026-10-09 第 19 轮定向轮次 82389240](2026-10-09-82389240-round19-rounds.md) | `82389240` 加第 19 轮未提交改动 | task-sql（pg 331 个）与 search-sync（pg）PASS；advisory 三份锁 PASS；`readme-consumer --edition 2024` 的仓库外工程构建运行 PASS，`guide-check` 以 edition 2024 重建三个教程工程 PASS；MySQL、TiDB 与 task-sql 的 pause、clock、blackhole 轮次未运行，UNKNOWN |
