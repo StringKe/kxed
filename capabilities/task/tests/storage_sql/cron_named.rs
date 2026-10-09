@@ -2,8 +2,8 @@ use super::cron_service::every_second;
 use super::service_support::{options, settings, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
-    CronCancelOutcome, CronSchedule, CronScheduleError, CronScheduleInfo, TaskService, TaskSpec,
-    MAX_CRON_NAME_BYTES,
+    CronCancelOutcome, CronHandle, CronSchedule, CronScheduleError, CronScheduleId,
+    CronScheduleInfo, TaskService, TaskSpec, MAX_CRON_NAME_BYTES,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -129,7 +129,7 @@ async fn adding_the_app_marker_keeps_the_cursor() {
     let before = listed(&host.service).await;
     let marked = host
         .service
-        .declare_app_cron("probe", probe(), every_minute(), options())
+        .declare_app_cron("probe", probe(), every_minute(), options(), 0)
         .await
         .unwrap();
     assert_eq!(marked.id(), unmarked.id());
@@ -151,12 +151,12 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     let idle = idle_host(&fixture, 1).await;
     let kept = idle
         .service
-        .declare_app_cron("kept", probe(), every_minute(), options())
+        .declare_app_cron("kept", probe(), every_minute(), options(), 0)
         .await
         .unwrap();
     let dropped = idle
         .service
-        .declare_app_cron("dropped", probe(), every_minute(), options())
+        .declare_app_cron("dropped", probe(), every_minute(), options(), 0)
         .await
         .unwrap();
     let runtime = idle
@@ -172,7 +172,7 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     let declared = [(Probe::IDENTITY, "kept")];
     assert!(idle
         .service
-        .retire_undeclared_app_crons(&declared)
+        .retire_undeclared_app_crons(&declared, 0)
         .await
         .unwrap()
         .is_empty());
@@ -182,7 +182,7 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     let scheduler = Host::with_settings(Arc::new(fixture.reconnect().await), 2, settings()).await;
     let retired = scheduler
         .service
-        .retire_undeclared_app_crons(&declared)
+        .retire_undeclared_app_crons(&declared, 0)
         .await
         .unwrap();
     assert_eq!(retired, vec![dropped.id()]);
@@ -197,11 +197,79 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     assert_eq!(remaining, expected);
     assert!(scheduler
         .service
-        .retire_undeclared_app_crons(&declared)
+        .retire_undeclared_app_crons(&declared, 0)
         .await
         .unwrap()
         .is_empty());
     scheduler.service.shutdown().await.unwrap();
+}
+
+/// 滚动发布中旧代次的进程重启：不改写、不取消更高代次声明的计划；更高代次删掉声明后照常取消。
+#[tokio::test]
+async fn an_older_generation_neither_rewrites_nor_retires_newer_app_plans() {
+    let fixture = DatabaseFixture::new().await;
+    let kept = [(Probe::IDENTITY, "kept")];
+    let both = [(Probe::IDENTITY, "kept"), (Probe::IDENTITY, "added")];
+
+    let v1 = scheduler_host(&fixture, 1).await;
+    let first = declare_at(&v1, "kept", every_minute(), 1).await;
+    v1.service.shutdown().await.unwrap();
+
+    let v2 = scheduler_host(&fixture, 2).await;
+    let changed = declare_at(&v2, "kept", every_two_seconds(), 2).await;
+    assert_eq!(changed.id(), first.id());
+    let added = declare_at(&v2, "added", every_minute(), 2).await;
+    let retired = v2.service.retire_undeclared_app_crons(&both, 2).await;
+    assert!(retired.unwrap().is_empty());
+    let newer = plans(&v2.service).await;
+    v2.service.shutdown().await.unwrap();
+
+    let restarted = scheduler_host(&fixture, 3).await;
+    let old = declare_at(&restarted, "kept", every_minute(), 1).await;
+    assert_eq!(old.id(), first.id());
+    let retired = restarted
+        .service
+        .retire_undeclared_app_crons(&kept, 1)
+        .await;
+    assert!(retired.unwrap().is_empty());
+    assert_eq!(
+        plans(&restarted.service).await,
+        newer,
+        "the older generation leaves the newer plans as they are"
+    );
+    restarted.service.shutdown().await.unwrap();
+
+    let v3 = scheduler_host(&fixture, 4).await;
+    declare_at(&v3, "kept", every_two_seconds(), 3).await;
+    let retired = v3.service.retire_undeclared_app_crons(&kept, 3).await;
+    assert_eq!(retired.unwrap(), vec![added.id()]);
+    let remaining = plans(&v3.service).await;
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].0, first.id());
+    v3.service.shutdown().await.unwrap();
+}
+
+async fn scheduler_host(fixture: &DatabaseFixture, host: u32) -> Host {
+    Host::with_settings(Arc::new(fixture.reconnect().await), host, settings()).await
+}
+
+async fn declare_at(
+    host: &Host,
+    name: &str,
+    schedule: CronSchedule,
+    generation: u64,
+) -> CronHandle<Probe> {
+    let service = &host.service;
+    service
+        .declare_app_cron(name, probe(), schedule, options(), generation)
+        .await
+        .unwrap()
+}
+
+/// 计划的 id 与表达式；`next_due` 随扫描推进，不参与比较。
+async fn plans(service: &TaskService) -> Vec<(CronScheduleId, String)> {
+    let listed = listed(service).await.into_iter();
+    listed.map(|plan| (plan.id, plan.expression)).collect()
 }
 
 #[tokio::test]

@@ -52,12 +52,14 @@ async fn abandoned_admissions_leave_no_begin_queued_on_the_pool() {
     let held = store.database.begin().await.unwrap();
     let runtime = tokio::runtime::Handle::current().metrics();
     let baseline = runtime.num_alive_tasks();
+    let caller_limit = Duration::from_millis(100);
     for _ in 0..8 {
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(100);
+        let deadline = tokio::time::Instant::now() + caller_limit;
         let admitted = store.admit_within(admission(b"abandoned"), deadline).await;
         assert_eq!(admitted, Err(TaskStoreError::Overloaded));
     }
-    let drained = tokio::time::timeout(Duration::from_millis(1_500), async {
+    let bound = kxed_core::testing::geometric_midpoint(caller_limit, config.connect_timeout);
+    let drained = tokio::time::timeout(bound, async {
         while runtime.num_alive_tasks() > baseline {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -214,7 +216,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     tokio::time::sleep(Duration::from_millis(5_500)).await;
     assert_eq!(
         tokio::time::timeout(
-            Duration::from_secs(2),
+            kxed_core::testing::EVENT_LIMIT,
             store.cancel(id, Bytes::new(), Duration::from_secs(1), Actor::system())
         )
         .await

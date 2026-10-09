@@ -6,6 +6,7 @@ mod clock_jump;
 mod config;
 mod contract;
 mod cron;
+mod cron_named;
 mod cron_upgrade;
 mod graph;
 mod graph_service;

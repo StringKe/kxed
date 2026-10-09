@@ -130,7 +130,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     );
     let mut zoned_seed = vec![1];
     zoned_seed.extend_from_slice(&zoned.encode().expect("seed template"));
-    let named = |name: &str, managed: bool| {
+    let named = |name: &str, managed: bool, generation: u64| {
         let template = Template::new(
             TaskMode::Normal,
             CronSchedule::parse("*/5 * * * *").expect("seed schedule"),
@@ -138,7 +138,8 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             &options,
         )
         .with_name(name)
-        .managed(managed);
+        .managed(managed)
+        .generation(generation);
         let mut seed = vec![1];
         seed.extend_from_slice(&template.encode().expect("seed template"));
         seed
@@ -178,9 +179,10 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_stored_record", envelope_seed),
         ("task_stored_record", template_seed),
         ("task_stored_record", zoned_seed),
-        ("task_stored_record", named("nightly", false)),
-        ("task_stored_record", named("nightly", true)),
-        ("task_stored_record", named(&longest_name, true)),
+        ("task_stored_record", named("nightly", false, 0)),
+        ("task_stored_record", named("nightly", true, 0)),
+        ("task_stored_record", named("nightly", true, 7)),
+        ("task_stored_record", named(&longest_name, true, 0)),
     ]);
     seeds
 }

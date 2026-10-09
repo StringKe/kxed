@@ -29,10 +29,17 @@ pub(crate) struct Template {
     /// 尾字段，只跟在名字之后写出：`App::cron` 声明的计划，启动对账只取消这一类。
     #[serde(skip_serializing_if = "is_false")]
     managed: bool,
+    /// 尾字段，只跟在 App 标记之后写出：声明者的 `App::cron` 代次，启动对账不取消代次更高的计划。
+    #[serde(skip_serializing_if = "is_zero")]
+    generation: u64,
 }
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 impl Template {
@@ -54,6 +61,7 @@ impl Template {
             timeout: options.timeout(),
             name: None,
             managed: false,
+            generation: 0,
         }
     }
 
@@ -65,6 +73,15 @@ impl Template {
     /// 只对命名模板生效：未命名模板不写名字的标记，单独写出的这一位会被读成名字。
     pub fn managed(mut self, managed: bool) -> Self {
         self.managed = managed && self.name.is_some();
+        if !self.managed {
+            self.generation = 0;
+        }
+        self
+    }
+
+    /// 只对带 App 标记的模板生效，理由同 [`Template::managed`]。
+    pub fn generation(mut self, generation: u64) -> Self {
+        self.generation = if self.managed { generation } else { 0 };
         self
     }
 
@@ -74,6 +91,10 @@ impl Template {
 
     pub fn is_managed(&self) -> bool {
         self.managed
+    }
+
+    pub fn declared_generation(&self) -> u64 {
+        self.generation
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
@@ -101,6 +122,7 @@ impl Template {
             timeout: self.timeout,
             name: self.name.clone(),
             managed: self.managed,
+            generation: self.generation,
         };
         legacy.encode().map(Some)
     }
@@ -119,10 +141,11 @@ impl Template {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
         }
-        // 两个尾字段缺省时不写：命名模板缺 `managed` 补一个零字节，未命名模板两个都缺补两个，其余截断仍按损坏拒绝。
+        // 尾字段缺省时不写：缺几个就补几个零字节（代次、App 标记、名字依次缺省），其余截断仍按损坏拒绝。
         let template: Self = postcard::from_bytes(input)
             .or_else(|_| postcard::from_bytes(&[input, &[0_u8][..]].concat()))
             .or_else(|_| postcard::from_bytes(&[input, &[0_u8, 0][..]].concat()))
+            .or_else(|_| postcard::from_bytes(&[input, &[0_u8, 0, 0][..]].concat()))
             .map_err(|_| TaskStoreError::CorruptRecord)?;
         let expected = format_of(&template.schedule);
         let engine = |format: u8| format == ENGINE_FORMAT || format == ENGINE_CLAIMED_FORMAT;
@@ -130,7 +153,8 @@ impl Template {
             return Err(TaskStoreError::CorruptRecord);
         }
         let named = template.name.as_deref().map(crate::cron::name_fits);
-        if named == Some(false) || (template.managed && named.is_none()) {
+        let orphan_generation = template.generation != 0 && !template.managed;
+        if named == Some(false) || (template.managed && named.is_none()) || orphan_generation {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -151,6 +175,7 @@ impl Template {
             && self.timeout == stored.timeout
             && self.name == stored.name
             && self.managed == stored.managed
+            && self.generation == stored.generation
             && self.schedule.same_occurrences(&stored.schedule)
     }
 

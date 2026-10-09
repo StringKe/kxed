@@ -1,5 +1,6 @@
 use super::{catalog, columns, DEAD_INDEX};
 use crate::storage::sql::claim::{ClaimCandidate, WindowKey};
+use crate::storage::sql::cron::schema::DECLARED_INDEX;
 use crate::storage::sql::driver::{self, Dialect, Driver};
 use crate::storage::sql::{SqlTaskStore, TABLE};
 use crate::storage::TaskStoreError;
@@ -143,9 +144,10 @@ async fn under_a_migration_lock_a_failed_alter_is_returned_without_rechecking() 
 #[tokio::test]
 async fn a_table_without_the_later_columns_and_their_index_is_completed_at_startup() {
     let legacy = Legacy::new().await;
-    // 早于这些列的表：没有死信索引，due 索引不含 priority。
+    // 早于这些列的表：没有死信索引与 Cron 声明索引，due 索引不含 priority。
     for statement in [
         format!("DROP INDEX {}", DEAD_INDEX.name),
+        format!("DROP INDEX {}", DECLARED_INDEX.name),
         "DROP INDEX kxed_task_due".to_owned(),
         format!("CREATE INDEX kxed_task_due ON {TABLE} (namespace, state, due_unix_millis, id) WHERE state < 6"),
     ] {

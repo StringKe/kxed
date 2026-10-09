@@ -12,6 +12,7 @@ const MAX_DECLARE_ROUNDS: usize = 8;
 impl TaskService {
     /// 同名记录内容相同时原样返回；内容不同时以读到的代次与游标为条件 `replace_cron`，替换落空（被推进或被并发改写）就重读。
     /// 已取消或不存在时 `register_cron` 新建，并发注册方先写入导致冲突时同样重读，重读后按内容决定返回或替换。
+    /// `managed` 是 `App::cron` 代次：记录由更高代次的 `App::cron` 声明时原样返回，滚动发布中重启的旧进程不改写新版本的计划。
     pub(in crate::service) async fn declare_stored<T: TaskSpec>(
         &self,
         durable: &DurableRuntime,
@@ -19,7 +20,7 @@ impl TaskService {
         payload: Bytes,
         schedule: CronSchedule,
         options: TaskOptions,
-        managed: bool,
+        managed: Option<u64>,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         if T::MODE == crate::TaskMode::Normal
             && !self
@@ -32,7 +33,8 @@ impl TaskService {
         }
         let template = Template::new(T::MODE, schedule.persisted(), payload, &options)
             .with_name(name)
-            .managed(managed);
+            .managed(managed.is_some())
+            .generation(managed.unwrap_or(0));
         let id = template
             .id(T::IDENTITY, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
@@ -65,10 +67,28 @@ impl TaskService {
                 if record.admission.fingerprint == fingerprint && record.admission.input == input {
                     return Ok(self.stored_cron_handle(record));
                 }
-                // 只差 App 标记是同一个计划：沿用旧游标，升级后首次声明不丢停机期间的积压。
-                resume = Template::decode(&record.admission.input)
-                    .ok()
-                    .map(|stored| stored.managed(template.is_managed()))
+                let stored = Template::decode(&record.admission.input).ok();
+                let newer = stored.as_ref().filter(|stored| {
+                    template.is_managed()
+                        && stored.is_managed()
+                        && stored.declared_generation() > template.declared_generation()
+                });
+                if let Some(stored) = newer {
+                    tracing::warn!(
+                        name,
+                        stored_generation = stored.declared_generation(),
+                        process_generation = template.declared_generation(),
+                        "App::cron kept the schedule declared by a higher generation; raise App::cron_generation for this release to apply its plan"
+                    );
+                    return Ok(self.stored_cron_handle(record));
+                }
+                // 只差 App 标记或代次是同一个计划：沿用旧游标，升级后首次声明不丢停机期间的积压。
+                resume = stored
+                    .map(|stored| {
+                        stored
+                            .managed(template.is_managed())
+                            .generation(template.declared_generation())
+                    })
                     .filter(|stored| template.same_plan(stored))
                     .and(record.next_due_unix_millis);
                 previous = Some((record.incarnation, record.next_due_unix_millis));

@@ -42,8 +42,8 @@ pub(super) fn trace_type(dialect: SqlDialect) -> &'static str {
 
 pub(super) struct Catalog {
     pub(super) objects: bool,
-    /// 表与其余索引齐全的 `kxed_task_records` 上仍缺的后加索引。
-    pub(super) indexes: Vec<&'static Index>,
+    /// 表与其余索引齐全时仍缺的后加索引与所在的表。
+    pub(super) indexes: Vec<(&'static str, &'static Index)>,
     /// 已存在的表上缺少的审计列与后加整数列；尚未建立的表随建表带上全部列。
     pub(super) missing: Vec<(&'static str, &'static str)>,
 }
@@ -56,7 +56,7 @@ impl Catalog {
     pub(super) fn lacks(&self, index: &Index) -> bool {
         self.indexes
             .iter()
-            .any(|missing| missing.name == index.name)
+            .any(|(_, missing)| missing.name == index.name)
     }
 }
 
@@ -77,7 +77,7 @@ pub(super) async fn inspect(
 async fn objects(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
-) -> Result<(bool, Vec<&'static Index>), TaskStoreError> {
+) -> Result<(bool, Vec<(&'static str, &'static Index)>), TaskStoreError> {
     // 已有 schema 上的 CREATE INDEX IF NOT EXISTS 仍会锁表，扩容时必须避开 DDL。
     let mut query = Query::select()
         .expr_as(
@@ -89,7 +89,7 @@ async fn objects(
             "wide_count",
         )
         .to_owned();
-    for index in ADDED_INDEXES {
+    for (_, index) in ADDED_INDEXES {
         let name = format!("'{}'", index.name);
         query.expr_as(
             Expr::cust(format!("({})", driver.catalog(TABLES, &name))),
@@ -109,9 +109,9 @@ async fn objects(
     let wide = count("wide_count")? == 10;
     let mut missing = Vec::new();
     if narrow && !wide {
-        for index in ADDED_INDEXES {
+        for (table, index) in ADDED_INDEXES {
             if builds(driver, index) && count(index.name)? != 6 {
-                missing.push(index);
+                missing.push((table, index));
             }
         }
     }

@@ -45,8 +45,16 @@ const DEAD_INDEX: Index = Index {
 /// 字面量须与死信状态码相同；死信查询带上这条字面谓词才能使用死信索引。
 pub(super) const DEAD: &str = "state = 11";
 
-/// 晚于其余索引加入的索引，在已有表上逐个补建。
-const ADDED_INDEXES: [&Index; 3] = [&LEASE_INDEX, &FORMAT_INDEX, &DEAD_INDEX];
+/// 晚于其余索引加入的索引与所在的表，在已有表上逐个补建。
+const ADDED_INDEXES: [(&str, &Index); 4] = [
+    (super::TABLE, &LEASE_INDEX),
+    (super::TABLE, &FORMAT_INDEX),
+    (super::TABLE, &DEAD_INDEX),
+    (
+        super::cron::schema::TABLE,
+        &super::cron::schema::DECLARED_INDEX,
+    ),
+];
 
 fn builds(driver: &dyn Driver, index: &Index) -> bool {
     !index.partial_only || driver.partial_indexes()
@@ -122,8 +130,8 @@ async fn migrate_all(
         columns::add(database, driver, kind, &catalog.missing).await?;
     } else {
         columns::add(database, driver, kind, &catalog.missing).await?;
-        for index in &catalog.indexes {
-            add_index(database, driver, kind, index).await?;
+        for (table, index) in &catalog.indexes {
+            add_index(database, driver, kind, table, index).await?;
         }
     }
     if catalog::inspect(database, driver, kind).await?.complete() {
@@ -219,9 +227,10 @@ async fn add_index(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
     kind: ActorIdKind,
+    table: &str,
     index: &Index,
 ) -> Result<(), TaskStoreError> {
-    let statement = driver.add_index("kxed_task_records", index);
+    let statement = driver.add_index(table, index);
     if let Err(error) = database.execute_unprepared(&statement).await {
         // 没有迁移锁的数据库上另一个进程可能刚建了同一索引，复查到索引已存在即视为成功。
         if driver.migration_lock().is_some()

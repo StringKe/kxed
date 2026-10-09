@@ -69,7 +69,7 @@ async fn build(
     {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    for index in super::catalog::inspect(database, driver, kind)
+    for (table, index) in super::catalog::inspect(database, driver, kind)
         .await?
         .indexes
     {
@@ -81,13 +81,11 @@ async fn build(
         if exists(database, invalid).await? {
             // 别处正在构建的索引同样是 INVALID，删掉会白费那次构建；不删，启动返回 Unavailable。
             let building = format!(
-                "SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p JOIN pg_catalog.pg_class c ON c.oid = p.relid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = '{}'",
-                super::super::TABLE
+                "SELECT 1 FROM pg_catalog.pg_stat_progress_create_index p JOIN pg_catalog.pg_class c ON c.oid = p.relid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relname = '{table}'"
             );
             if exists(database, building).await? {
                 return Err(crate::storage::backend::unavailable(format!(
-                    "another session is building an index on {}",
-                    super::super::TABLE
+                    "another session is building an index on {table}"
                 )));
             }
             let statement = format!("DROP INDEX CONCURRENTLY IF EXISTS {}", index.name);
@@ -96,14 +94,10 @@ async fn build(
                 .await
                 .map_err(unavailable)?;
         }
-        raw_sql(AssertSqlSafe(create_index(
-            super::super::TABLE,
-            index,
-            true,
-        )))
-        .execute(&mut *session)
-        .await
-        .map_err(unavailable)?;
+        raw_sql(AssertSqlSafe(create_index(table, index, true)))
+            .execute(&mut *session)
+            .await
+            .map_err(unavailable)?;
     }
     raw_sql(pgsql::SESSION_MIGRATION_UNLOCK)
         .execute(&mut *session)

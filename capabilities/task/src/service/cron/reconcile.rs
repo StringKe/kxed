@@ -4,12 +4,13 @@ use crate::storage::{CronList, TaskStoreError};
 use crate::{CronControlError, CronScheduleId, MAX_CRON_SCHEDULE_PAGE};
 
 impl TaskService {
-    /// `App::cron` 的启动对账：取消 `App::cron` 建过、这次启动不再声明的命名计划，返回取消掉的 id。
+    /// `App::cron` 的启动对账：取消 `App::cron` 建过、这次启动不再声明、且声明代次不高于 `generation` 的命名计划，返回取消掉的 id。
     /// `declared` 是 `(Task identity, 计划名)`；运行期 `declare_cron` 与 `schedule_cron` 建的计划不带 App 标记，不受影响。
-    /// 只在具备 scheduling 资格的持久模式进程上执行：管理命令与只接纳请求的进程不改动计划。显式内存模式不对账，N>1 时删掉的 `App::cron` 会被仍在运行的进程重宣告而继续触发，见 SPEC 第 7.5 节。
+    /// 只在具备 scheduling 资格的持久模式进程上执行。逐页读、逐页取消，不累积整份列表；显式内存模式不对账，见 SPEC 第 7.5 节。
     pub async fn retire_undeclared_app_crons(
         &self,
         declared: &[(&str, &str)],
+        generation: u64,
     ) -> Result<Vec<CronScheduleId>, CronControlError> {
         let Some(durable) = self.inner.durable.get() else {
             return Ok(Vec::new());
@@ -38,6 +39,7 @@ impl TaskService {
                         continue;
                     };
                     let undeclared = template.is_managed()
+                        && template.declared_generation() <= generation
                         && template.name().is_some_and(|name| {
                             !declared.iter().any(|(identity, declared_name)| {
                                 *identity == task_type.identity && *declared_name == name

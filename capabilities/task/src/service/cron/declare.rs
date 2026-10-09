@@ -34,19 +34,21 @@ impl TaskService {
         schedule: CronSchedule,
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        self.declare::<T>(name, task, schedule, options, false)
-            .await
+        self.declare::<T>(name, task, schedule, options, None).await
     }
 
-    /// `App::cron` 的入口：计划带「由 App 声明」的标记，[`TaskService::retire_undeclared_app_crons`] 只取消这一类。
+    /// `App::cron` 的入口：计划带「由 App 声明」的标记与声明者的代次，[`TaskService::retire_undeclared_app_crons`] 只取消这一类。
+    /// 持久模式下同名记录已由更高代次声明时不改写，原样返回它的 handle。
     pub async fn declare_app_cron<T: TaskSpec>(
         &self,
         name: &str,
         task: T,
         schedule: CronSchedule,
         options: TaskOptions,
+        generation: u64,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        self.declare::<T>(name, task, schedule, options, true).await
+        self.declare::<T>(name, task, schedule, options, Some(generation))
+            .await
     }
 
     async fn declare<T: TaskSpec>(
@@ -55,7 +57,7 @@ impl TaskService {
         task: T,
         schedule: CronSchedule,
         options: TaskOptions,
-        managed: bool,
+        managed: Option<u64>,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         Self::check_cron_declaration::<T>(name, &options)?;
         let (options, runner, payload) = self.prepare_cron(&task, options)?;

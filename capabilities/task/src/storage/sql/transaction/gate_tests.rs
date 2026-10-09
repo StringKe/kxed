@@ -39,7 +39,7 @@ async fn saturated_background_reads_leave_a_permit_for_control_reads() {
     }
     assert!(!readers.is_empty());
     let inspect = store.inspect(TaskId::from_bytes([10; 16]));
-    let inspected = tokio::time::timeout(Duration::from_secs(1), inspect)
+    let inspected = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, inspect)
         .await
         .expect("control read waited behind background reads");
     assert!(matches!(inspected, Ok(crate::storage::Inspection::Absent)));

@@ -9,11 +9,34 @@ end
 
 local function cron_queue(record)
     local key = base .. ':cron-ready:' .. record.type_hash
+    local index = base .. ':cron-index:' .. record.type_hash
     if record.state == 0 then
         redis.call('ZADD', key, tonumber(record.next_due), record.id)
+        redis.call('ZADD', index, 0, record.id)
     else
         redis.call('ZREM', key, record.id)
+        redis.call('ZREM', index, record.id)
     end
+end
+
+-- 升级前写入的计划只在就绪集合里；索引成员少于就绪集合时分批补齐一次，此后两者由 cron_queue 同步维护。
+local function backfill_index(declaration)
+    local ready = base .. ':cron-ready:' .. declaration
+    local index = base .. ':cron-index:' .. declaration
+    if redis.call('ZCARD', index) >= redis.call('ZCARD', ready) then return index end
+    local start = 0
+    while true do
+        local ids = redis.call('ZRANGE', ready, start, start + 511)
+        if #ids == 0 then break end
+        local args = {}
+        for _, id in ipairs(ids) do
+            table.insert(args, 0)
+            table.insert(args, id)
+        end
+        redis.call('ZADD', index, unpack(args))
+        start = start + #ids
+    end
+    return index
 end
 
 if op == 'register' then
@@ -89,16 +112,23 @@ if op == 'occurrences' then
 end
 
 if op == 'list' then
-    -- 就绪集合只含仍会触发的计划；按 id 排序以与 SQL 的分页游标一致，代价是读出该声明的全部 id。
-    local ids = redis.call('ZRANGE', base .. ':cron-ready:' .. request.declaration, 0, -1)
-    table.sort(ids)
+    -- 字典序索引按 id 分页，与 SQL 的游标一致，每页只读 limit 个成员；不再 Active 的成员顺手移出，每个只付一次代价。
+    local index = backfill_index(request.declaration)
+    local minimum = request.after and '(' .. request.after or '-'
     local records = {}
-    for _, id in ipairs(ids) do
-        if not request.after or id > request.after then
+    while #records < request.limit do
+        local wanted = request.limit - #records
+        local ids = redis.call('ZRANGEBYLEX', index, minimum, '+', 'LIMIT', 0, wanted)
+        for _, id in ipairs(ids) do
             local record = load(cron_key(id))
-            if record and record.state == 0 then table.insert(records, cron_reply(record)) end
-            if #records >= request.limit then break end
+            if record and record.state == 0 then
+                table.insert(records, cron_reply(record))
+            else
+                redis.call('ZREM', index, id)
+            end
+            minimum = '(' .. id
         end
+        if #ids < wanted then break end
     end
     return records
 end

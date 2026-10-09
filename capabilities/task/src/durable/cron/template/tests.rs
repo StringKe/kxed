@@ -95,6 +95,46 @@ fn the_app_marker_round_trips_only_on_named_templates() {
 }
 
 #[test]
+fn the_app_generation_round_trips_only_behind_the_marker() {
+    let base = || template("*/5 * * * *").with_name("digest");
+    let current = base().managed(true).generation(7);
+    let decoded = Template::decode(&current.encode().unwrap()).unwrap();
+    assert!(decoded.is_managed());
+    assert_eq!(decoded.declared_generation(), 7);
+    assert!(decoded.same_plan(&current));
+
+    let unversioned = base().managed(true);
+    let decoded = Template::decode(&unversioned.encode().unwrap()).unwrap();
+    assert_eq!(decoded.declared_generation(), 0);
+    assert!(!decoded.same_plan(&current));
+    assert!(decoded.generation(7).same_plan(&current));
+
+    let runtime = base().generation(7);
+    assert_eq!(runtime.declared_generation(), 0);
+    assert_eq!(runtime.encode().unwrap(), base().encode().unwrap());
+    assert_eq!(
+        current.id("t", 1).unwrap(),
+        base().id("t", 1).unwrap(),
+        "the generation is not part of a named id"
+    );
+    assert_eq!(current.managed(false).declared_generation(), 0);
+}
+
+#[test]
+fn a_generation_without_the_app_marker_is_corrupt() {
+    let mut bytes = template("*/5 * * * *")
+        .with_name("digest")
+        .encode()
+        .unwrap()
+        .to_vec();
+    bytes.extend_from_slice(&[0, 7]);
+    assert!(Template::decode(&bytes).is_err());
+    bytes.truncate(bytes.len() - 2);
+    bytes.extend_from_slice(&[1, 7]);
+    assert_eq!(Template::decode(&bytes).unwrap().declared_generation(), 7);
+}
+
+#[test]
 fn a_named_template_accepts_the_longest_name_and_rejects_a_longer_one() {
     let longest = "n".repeat(crate::MAX_CRON_NAME_BYTES);
     let fits = template("*/5 * * * *").with_name(&longest).managed(true);

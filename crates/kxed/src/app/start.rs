@@ -143,7 +143,7 @@ impl App {
         let scheduled = tokio::select! {
             biased;
             _ = &mut aborted => None,
-            result = schedule_crons(service, crons, &self.cron_names) => Some(result),
+            result = schedule_crons(service, crons, &self.cron_names, self.cron_generation.unwrap_or(0)) => Some(result),
         };
         match scheduled {
             Some(Ok(())) => {}
@@ -270,6 +270,7 @@ async fn schedule_crons(
     service: Option<Arc<crate::TaskService>>,
     crons: Vec<CronRegistration>,
     declared: &[(&'static str, &'static str)],
+    generation: u64,
 ) -> Result<()> {
     let Some(service) = service else {
         if crons.is_empty() {
@@ -278,10 +279,13 @@ async fn schedule_crons(
         return Err("App::cron requires the TaskService".into());
     };
     for schedule in crons {
-        schedule(service.clone()).await?;
+        schedule(service.clone(), generation).await?;
     }
     // 对账只清理不再声明的计划，存储暂时不可用时不拖垮启动，下次启动再对账。
-    match service.retire_undeclared_app_crons(declared).await {
+    match service
+        .retire_undeclared_app_crons(declared, generation)
+        .await
+    {
         Ok(retired) if !retired.is_empty() => {
             let ids: Vec<String> = retired.iter().map(ToString::to_string).collect();
             tracing::info!(schedules = %ids.join(","), "cancelled Cron schedules no longer declared by App::cron");

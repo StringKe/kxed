@@ -52,6 +52,7 @@ pub struct App {
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
+    pub(crate) cron_generation: Option<u64>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
 }
@@ -65,7 +66,8 @@ pub(crate) struct DeclaredPlugin {
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
 pub(crate) type CronRegistration = Box<
-    dyn FnOnce(Arc<TaskService>) -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>> + Send,
+    dyn FnOnce(Arc<TaskService>, u64) -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>>
+        + Send,
 >;
 
 impl App {
@@ -92,6 +94,7 @@ impl App {
             provided: Vec::new(),
             crons: Vec::new(),
             cron_names: Vec::new(),
+            cron_generation: None,
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,
         }
@@ -301,7 +304,12 @@ impl Default for App {
 const METRICS_SLOT: &str = "metrics_text/metrics_renderer";
 
 /// 单值 setter 静默覆盖会让先注册的 handler 或地址无声失效，第二次调用记为启动错误，由 `start` 报告。
-fn set_once<T>(slot: &mut Option<T>, value: T, method: &'static str, errors: &mut Vec<String>) {
+pub(super) fn set_once<T>(
+    slot: &mut Option<T>,
+    value: T,
+    method: &'static str,
+    errors: &mut Vec<String>,
+) {
     if slot.is_some() {
         errors.push(format!(
             "App::{method} was called more than once; each App takes a single {method}"
