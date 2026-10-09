@@ -16,7 +16,7 @@
 
 ## 配置
 
-`ConfigLoader` 从 `config/*.toml` 按文件路径建立 namespace。加载顺序是基础配置、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}`、`KXED__...` process environment 和代码 override。示例用 `CARGO_MANIFEST_DIR` 固定配置根，因此可从仓库任意目录启动；这是仓库内示例专用的写法，部署到其他机器的应用用 `RuntimeConfig::load()` 按工作目录读取，或用 `KXED_CONFIG_DIR` 指定配置目录。
+`ConfigLoader` 从 `config/*.toml` 按文件路径建立 namespace。加载顺序是基础配置、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}`、`KXED__...` process environment 和代码 override。示例用 `CARGO_MANIFEST_DIR` 固定配置根，因此可从仓库任意目录启动；这是仓库内示例专用的写法，部署到其他机器的应用不调用 `App::config`，框架按工作目录读取，或用 `KXED_CONFIG_DIR` 指定配置目录。
 
 例如修改 HTTP bind：
 
@@ -25,7 +25,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-基础配置里的 JWT HMAC key 与 session cookie key 为空，缺少 key 时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。显式选择的环境必须有 `config/environments/{KXED_ENV}` 目录或 `.env.{KXED_ENV}` 文件，拼错的名字让启动失败；`config/environments/staging` 只放非 secret 的 `app.toml`。
+基础配置里没有 JWT secret，session cookie key 为空，缺少时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。显式选择的环境必须有 `config/environments/{KXED_ENV}` 目录或 `.env.{KXED_ENV}` 文件，拼错的名字让启动失败；`config/environments/staging` 只放非 secret 的 `app.toml`。
 
 ### Local resources
 
@@ -38,17 +38,18 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 - `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 让启动失败。
 - `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary；注入 `redis.url` 后 session 与 cache 的 `backend = "auto"` 选中 Redis。
 
-database、session cookie 和 JWT key 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。前三个值可直接使用 environment 注入：
+database、session cookie 和 JWT secret 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。全部可直接使用 environment 注入：
 
 ```bash
 KXED_ENV=external \
 KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
+KXED__AUTH__JWT__SECRET="${JWT_SECRET_BASE64:?JWT_SECRET_BASE64 is required}" \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-JWT keys 是结构化列表。调用方应使用 secret 管理设施把含 `[[jwt.keys]]` 的 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，替换基础配置的空 key；不要在命令行暴露 key。配置根在源码树内，`.gitignore` 因此忽略 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
+`auth.jwt.secret` 是单个 HS256 密钥的 base64，解码后至少 32 bytes；RS256 或密钥轮换改用 `auth.jwt.keys` 列表，两者只能设一个。也可以用 secret 管理设施把 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`。配置根在源码树内，`.gitignore` 因此忽略 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。四个值都必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
 
 ## 运行
 
@@ -65,7 +66,7 @@ curl --fail http://127.0.0.1:18080/cache/alice
 curl --fail http://127.0.0.1:18080/database
 ```
 
-`POST /token` 是匿名的本机演示入口，用配置里的第一把 JWT key 签发固定身份（subject `1001`、tenant `example`、role `admin`，有效期 10 分钟）。`app.demo_token_issuer` 默认关闭，只有 `config/environments/local` 与 `config/environments/test` 打开；其他 `KXED_ENV`（包括 external 与自定义环境）以及不含这两个 overlay 的配置目录对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
+`POST /token` 是匿名的本机演示入口，用 `auth.jwt.secret` 签发固定身份（subject `1001`、tenant `example`、role `admin`，有效期 10 分钟）。`app.demo_token_issuer` 默认关闭，只有 `config/environments/local` 与 `config/environments/test` 打开；其他 `KXED_ENV`（包括 external 与自定义环境）以及不含这两个 overlay 的配置目录对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
 
 ```bash
 TOKEN="$(curl --silent --fail -X POST http://127.0.0.1:18080/token \
@@ -78,7 +79,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。`notes::migrate` 经 `migrate_serialized` 执行迁移，多副本同时首次启动时只有取得迁移锁的会话建表，其余会话看到迁移已记录，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。handler 用 `DbResultExt` 的 `.db()?` 与 `.map_err(SessionError::from)?` 转换数据库与 session 错误，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见[教程第 2 节](../../docs/GUIDE.md#2-http-路由)。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。`notes::migrate` 经 `migrate_serialized` 执行迁移，多副本同时首次启动时只有取得迁移锁的会话建表，其余会话看到迁移已记录，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。handler 对 SeaORM 与 session 的结果直接写 `?`，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见 [HTTP 教程的路由与错误写法](../../docs/guide/02-http.md#路由与错误写法)。
 
 | 路由 | 行为 |
 |---|---|
@@ -112,7 +113,7 @@ curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
 cargo run --locked -p kxed-example-plugin-stack -- touch-note 1
 ```
 
-`admin::touch_note` 用 `compose()` 得到与服务进程相同的路由与 plugin 组合，再调用 `App::run_command`：命令进程按同一份配置启动全部 plugin（`NotesPlugin` 照常经 `migrate_serialized` 迁移），但不领取 Task、不排程 Cron、不加入集群，提交的 `TouchNote` 写进共享 Task 存储后打印 `submitted <TaskId>` 并停机，由服务进程执行。服务进程在 `build_app` 里读 `app` section，命令进程不经过这里，所以 `src/settings.rs` 用 `kxed::config_section!(AppConfig)` 登记它，命令进程在 `config.strict` 下同样认领 `app`。入口改写的配置键见 [GUIDE 的一次性管理命令](../../docs/GUIDE.md#一次性管理命令)。
+`admin::touch_note` 用 `compose()` 得到与服务进程相同的路由与 plugin 组合，再调用 `App::run_command`：命令进程按同一份配置启动全部 plugin（`NotesPlugin` 照常经 `migrate_serialized` 迁移），但不领取 Task、不排程 Cron、不加入集群，提交的 `TouchNote` 写进共享 Task 存储后打印 `submitted <TaskId>` 并停机，由服务进程执行。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。入口改写的配置键见 [管理命令教程](../../docs/guide/09-commands.md)。
 
 ## 行为验证
 

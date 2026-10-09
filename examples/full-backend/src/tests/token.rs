@@ -20,7 +20,7 @@ fn sign(subject: &str, role: Option<&str>) -> String {
         .read_process_environment(false)
         .load()
         .unwrap();
-    let key = repository.get::<String>("access.jwt_key_base64").unwrap();
+    let key = repository.get::<String>("auth.jwt.secret").unwrap();
     let expires = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap()

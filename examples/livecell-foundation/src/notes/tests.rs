@@ -4,7 +4,7 @@ use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::serde_json::{json, Value};
 use kxed::testing::TestApp;
-use kxed::{App, TaskOutcome};
+use kxed::App;
 use std::future::Future;
 
 fn block<T>(future: impl Future<Output = T>) -> T {
@@ -128,8 +128,8 @@ async fn the_export_action_queues_a_task_once_livecell_has_started() {
     let app = TestApp::start(App::new().provide(notes.clone()).plugin(plugin))
         .await
         .unwrap();
-    let outcome = notes.export().await.unwrap().result().await.unwrap();
-    assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(2)));
+    let exported = notes.export().await.unwrap().output().await.unwrap();
+    assert_eq!(exported, 2);
     assert_eq!(titles(&notes).last(), Some(&json!("Export of 2 notes")));
     app.shutdown().await.unwrap();
 }

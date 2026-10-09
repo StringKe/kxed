@@ -84,13 +84,13 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 
-配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用用 `RuntimeConfig::load()` 按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
+配置根按编译期的 crate 目录定位（`src/main.rs` 里的 `App::config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))`），所以从仓库任何目录启动都读到本示例的 `config/` 与 `.env`，这是仓库内示例专用的写法。自己的应用不调用 `App::config`，框架按工作目录读取，部署时用 `KXED_CONFIG_DIR` 指定配置目录，见 [配置教程](../../docs/guide/08-config.md)。
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
-`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，报错不回显配置值：
+`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归没有注册的 `SeaOrmPlugin`，`src/main.rs` 用 `App::provide_with` 读一次，让预检也覆盖它：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
@@ -103,8 +103,8 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时 `SeaOrmAc
 - `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、`SqlAuthStore::migrate`（审计 id 类型取 `audit.actor_id_type`）、`SqlSessionStore::migrate`、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`KXED_CONFIG_CHECK=1` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；要连库的 Session、Auth 与 Fly 账户 plugin 在 `App::plugins_with` 的闭包里构造，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：SQLite 连接、账户表与订单表的建表顺序。
 - `src/seed.rs`：种子租户、账户与成员关系。
-- `src/orders/`：订单 `ResourceContract`，校验与提交面由 `form()` 派生。
-  - `store.rs`：全部带租户与行级条件的 SQL。
+- `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
+  - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
 
 ## 验证

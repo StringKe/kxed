@@ -1,8 +1,8 @@
 //! 示例自带的 `config/livecell.toml` 与 main 交给 `LivecellPlugin` 的目录一起装进 runtime：清单里的每种语言都有文案。
 
+use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::fly;
 use kxed::plugins::livecell::{LivecellRuntime, LivecellSection, Locale};
-use kxed::ConfigLoader;
 
 #[test]
 fn the_shipped_language_list_is_covered_by_the_fly_catalog() {

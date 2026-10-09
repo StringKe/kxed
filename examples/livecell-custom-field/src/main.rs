@@ -8,15 +8,12 @@ mod tests;
 
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::*;
-use kxed::RuntimeConfig;
 
-const HTTP_BIND: &str = "127.0.0.1:18081";
-
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .runtime_config(App::exit_on_config_error(RuntimeConfig::ephemeral())?)
-        .http_bind(HTTP_BIND.parse()?)
+        // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用不调用 `config`，按工作目录读取。
+        .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
         .plugin(LivecellPlugin::new().page("/", page::Feedback::default)?)
         .run()
         .await

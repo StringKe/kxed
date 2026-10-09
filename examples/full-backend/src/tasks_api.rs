@@ -1,13 +1,11 @@
 use crate::access::Operator;
-use crate::submission::with_client_key;
-use kxed::axum::http::HeaderMap;
+use kxed::axum::http::{HeaderMap, HeaderName};
 use kxed::prelude::*;
-use kxed::{CancelOutcome, TaskId, TaskStatus};
-use kxed::{TaskHandle, TaskService};
-use std::str::FromStr;
+use kxed::task::{CancelOutcome, TaskHandle, TaskOutcome};
 use std::time::Duration;
 
 const MAX_SLEEP_MS: u64 = 60_000;
+const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -23,7 +21,7 @@ pub(super) struct TaskIdResponse {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct StatusResponse {
-    status: &'static str,
+    status: String,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -37,20 +35,33 @@ pub(super) struct OutcomeResponse {
 pub(super) struct CancelResponse {
     cancel: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    status: Option<&'static str>,
+    status: Option<String>,
 }
 
-// 取消由 runtime 终止 future，业务无需重复实现取消轮询。
-#[task(output = u64, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct SleepTask {
     millis: u64,
 }
 
+// 取消由 runtime 终止 future，业务无需重复实现取消轮询。
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for SleepTask {
     async fn run(self, _: &TaskCtx) -> Result<u64, AppErr> {
         tokio::time::sleep(Duration::from_millis(self.millis)).await;
         Ok(self.millis)
     }
+}
+
+/// 幂等键由客户端给出：按内容派生会把两次正当的相同提交合并成一个 Task。键的长度与字符在 `.await` 时校验。
+pub(super) fn client_key(headers: &HeaderMap) -> Result<Option<&str>, AppErr> {
+    headers
+        .get(IDEMPOTENCY_KEY)
+        .map(|value| {
+            value
+                .to_str()
+                .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))
+        })
+        .transpose()
 }
 
 #[utoipa::path(
@@ -69,8 +80,11 @@ pub(super) async fn submit_sleep(
             "ms must be in 0..={MAX_SLEEP_MS}"
         )));
     }
-    let options = with_client_key(TaskOptions::default(), &headers)?;
-    let handle = ctx.submit(SleepTask { millis: query.ms }, options).await?;
+    let mut submit = ctx.submit(SleepTask { millis: query.ms });
+    if let Some(key) = client_key(&headers)? {
+        submit = submit.key(key);
+    }
+    let handle = submit.await?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),
     }))
@@ -88,11 +102,11 @@ pub(super) async fn task_status(
     let handle = task_handle(&ctx, &id).await?;
     let status = handle.status().await?;
     Ok(Json(StatusResponse {
-        status: status_name(status),
+        status: status.to_string(),
     }))
 }
 
-/// `result` 会长轮询到终态，调用方要么先确认状态、要么只对短任务取结果，
+/// `outcome` 会长轮询到终态，调用方要么先确认状态、要么只对短任务取结果，
 /// 否则会先撞上 `server.http.handler_timeout`。
 #[utoipa::path(
     get, path = "/tasks/{id}/result", tag = "tasks",
@@ -105,7 +119,7 @@ pub(super) async fn task_result(
     ctx: AppCtx,
 ) -> Result<Json<OutcomeResponse>, AppErr> {
     let handle = task_handle(&ctx, &id).await?;
-    let outcome = handle.result().await?;
+    let outcome = handle.outcome().await?;
     let response = match outcome.as_ref() {
         TaskOutcome::Succeeded(value) => OutcomeResponse {
             outcome: "succeeded",
@@ -136,37 +150,19 @@ pub(super) async fn cancel_task(
         },
         CancelOutcome::TooLate { status } => CancelResponse {
             cancel: "too_late",
-            status: Some(status_name(status)),
+            status: Some(status.to_string()),
         },
     };
     Ok(Json(response))
 }
 
 async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    Ok(service.lookup::<SleepTask>(TaskId::from_str(id)?).await?)
+    Ok(ctx.lookup_task::<SleepTask>(id).await?)
 }
 
 const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {
     OutcomeResponse {
         outcome,
         value: None,
-    }
-}
-
-pub(super) const fn status_name(status: TaskStatus) -> &'static str {
-    match status {
-        TaskStatus::Scheduled => "scheduled",
-        TaskStatus::Queued => "queued",
-        TaskStatus::Running => "running",
-        TaskStatus::Mapping => "mapping",
-        TaskStatus::WaitingChildren => "waiting_children",
-        TaskStatus::Reducing => "reducing",
-        TaskStatus::Succeeded => "succeeded",
-        TaskStatus::Failed => "failed",
-        TaskStatus::Cancelled => "cancelled",
-        TaskStatus::DeadlineExceeded => "deadline_exceeded",
-        TaskStatus::Lost => "lost",
-        TaskStatus::Dead => "dead",
     }
 }

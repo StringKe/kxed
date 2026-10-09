@@ -1,7 +1,9 @@
 use crate::support;
+use kxed::app::Running;
+use kxed::config::{ConfigError, SecretString};
+use kxed::identity::{GuardName, Identity};
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
-use kxed::{Identity, Running, SecretString};
 use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
 use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
@@ -23,9 +25,7 @@ fn configured_stack_boots_and_serves_plugin_state() {
 }
 
 async fn stack_behavior() {
-    let config = RuntimeConfig::from_repository(support::repository("test", true)).unwrap();
-    let running = kxed_example_plugin_stack::build_app(config)
-        .unwrap()
+    let running = kxed_example_plugin_stack::build_app(support::ephemeral("test"))
         .start()
         .await
         .unwrap();
@@ -61,7 +61,7 @@ async fn stack_behavior() {
         .ping()
         .await
         .unwrap();
-    let identity = Identity::new(kxed::GuardName::new("user").unwrap(), "1001", "test")
+    let identity = Identity::new(GuardName::new("user").unwrap(), "1001", "test")
         .unwrap()
         .with_tenant("example")
         .unwrap();
@@ -91,7 +91,7 @@ async fn stack_behavior() {
 
 #[test]
 fn external_config_fails_closed_without_secrets() {
-    let repository = support::repository("external", false);
+    let repository = support::repository("external");
     let app = repository
         .section::<kxed_example_plugin_stack::AppConfig>()
         .unwrap();
@@ -106,16 +106,16 @@ fn external_config_fails_closed_without_secrets() {
 
 #[test]
 fn custom_environments_require_injected_secrets() {
-    let repository = support::repository("staging", false);
+    let repository = support::repository("staging");
     assert!(repository
         .section::<kxed_plugin_auth::AuthConfig>()
         .is_err());
     assert!(repository.section::<SessionConfig>().is_err());
 
-    let injected = support::injected_secrets_repository("staging");
+    let injected = support::injected_secrets("staging").load().unwrap();
     let auth = injected.section::<kxed_plugin_auth::AuthConfig>().unwrap();
-    assert_eq!(auth.jwt.keys.len(), 1);
-    assert_eq!(auth.jwt.keys[0].kid.as_deref(), Some("injected"));
+    assert!(auth.jwt.secret.is_some());
+    assert!(auth.jwt.keys.is_empty());
     injected.section::<SessionConfig>().unwrap();
 
     let misspelled = ConfigLoader::new()
@@ -126,10 +126,7 @@ fn custom_environments_require_injected_secrets() {
         .read_process_environment(false)
         .load();
     assert!(
-        matches!(
-            misspelled,
-            Err(kxed::ConfigError::MissingEnvironment { .. })
-        ),
+        matches!(misspelled, Err(ConfigError::MissingEnvironment { .. })),
         "{:?}",
         misspelled.err()
     );

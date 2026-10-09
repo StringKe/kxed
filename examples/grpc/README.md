@@ -1,6 +1,6 @@
 # grpc
 
-用 `.proto` 生成 tonic service，挂到 kxed 的公网 HTTP 端口，service 方法通过 `AppCtx` 读应用 state、提交 Task，错误经 `kxed::grpc::status` 转成 gRPC 状态。gRPC 与普通 HTTP 路由共用同一个端口，请求照常经过框架的准入、连接名额、gRPC 消息上限与停机收尾。
+用 `.proto` 生成 tonic service，挂到 kxed 的公网 HTTP 端口，service 方法通过 `kxed::grpc::ctx` 取得 `AppCtx`，读应用 state、提交 Task，错误经 `kxed::grpc::status` 转成 gRPC 状态。gRPC 与普通 HTTP 路由共用同一个端口，请求照常经过框架的准入、连接名额、gRPC 消息上限与停机收尾。
 
 ## 运行
 
@@ -49,20 +49,22 @@ tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router
 生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor。框架在准入时把 `RequestContext` 放进 HTTP 请求扩展，tonic 把扩展原样带进 `tonic::Request`，所以一行取得：
 
 ```rust
-let ctx = AppCtx::from_extensions(request.extensions()).map_err(kxed::grpc::status)?;
+let ctx = kxed::grpc::ctx(&request)?;
 ```
+
+请求没有经过 kxed 的 pipeline 时返回 `UNAVAILABLE`，`kxed-error` 为 `request_context_unavailable`。
 
 得到的 `AppCtx` 与 HTTP handler 收到的相同：带本次请求的 request id 与 identity，能读 `App::provide` 和 plugin 注入的 state，也能调用提交 Task、发布 Event、取 Resident 与推送的扩展 trait。本示例的 `SayHello` 用它读 `Greeted` 计数器，`Archive` 用它提交 `ArchiveGreeting` Task。service 结构体本身不持有 `AppCtx`：进程级 state 在启动后才就绪，请求级的 identity 每次调用都不同。
 
 ### 4. 错误转成 gRPC 状态
 
-`kxed::grpc::status` 收任何能转成 `AppErr` 的错误（`AppErr` 本身、`TaskSubmitError`、`ResidentError`、`RateLimitError` 等），所以能力调用写成 `.map_err(kxed::grpc::status)?`。它先按 `CallFailure` 分类决定 gRPC code：可重发的 503 回 `UNAVAILABLE`，结果未知（Task 提交的 `commit_unknown` 等 502、504）回 `UNKNOWN`，客户端按 `kxed-task-id` 查询而不是直接重提；结局已定的按 HTTP 状态映射，完整对照见 [GUIDE 的 gRPC 一节](../../docs/GUIDE.md#grpc)。错误码写进元数据 `kxed-error`，退避写进 `retry-after`。`Archive` 的 Task 输入上限是 64 字节，名字过长时提交失败，客户端收到 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large`。
+`kxed::grpc::status` 收任何能转成 `AppErr` 的错误（`AppErr` 本身、`TaskSubmitError`、`ResidentError`、`RateLimitError` 等），所以能力调用写成 `.map_err(kxed::grpc::status)?`。它先按 `CallFailure` 分类决定 gRPC code：可重发的 503 回 `UNAVAILABLE`，结果未知（Task 提交的 `commit_unknown` 等 502、504）回 `UNKNOWN`，客户端按 `kxed-task-id` 查询而不是直接重提；结局已定的按 HTTP 状态映射，完整对照见 [教程的 gRPC 一节](../../docs/guide/15-tls-grpc.md#grpc)。错误码写进元数据 `kxed-error`，退避写进 `retry-after`。`Archive` 的 Task 输入上限是 64 字节，名字过长时提交失败，客户端收到 `RESOURCE_EXHAUSTED` 与 `kxed-error: task_too_large`。
 
 ### 5. 限额与流式开关
 
 默认 `server.http.grpc.streaming = false`：整个请求体不超过 `server.http.grpc.max_message_bytes`，超限回 HTTP 413，`handler_timeout` 照常计时，适合一元调用与短的服务端流。客户端流、双向流或长时间的服务端流打开 `server.http.grpc.streaming = true`，此时不计 `handler_timeout`，按帧检查单条消息上限，超限回 `RESOURCE_EXHAUSTED`。规则见 [SPEC 第 1.1 节](../../docs/SPEC.md#11-能力边界) 的 gRPC 一行。
 
-生产环境在进程内开 TLS（facade feature `tls`，`server.tls.*`）或由负载均衡器终止 TLS 后用 h2c 转发，见 [GUIDE 第 12 节](../../docs/GUIDE.md#http2-与-tls)。
+生产环境在进程内开 TLS（facade feature `tls`，`server.tls.*`）或由负载均衡器终止 TLS 后用 h2c 转发，见 [教程的 TLS 一篇](../../docs/guide/15-tls-grpc.md#进程内-tls)。
 
 ## 测试
 

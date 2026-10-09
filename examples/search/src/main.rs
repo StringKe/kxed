@@ -19,21 +19,18 @@ const DEFAULTS: [(&str, &str); 2] = [
     ("search.engine", "memory"),
 ];
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let mut loader = ConfigLoader::new().with_default("search.sync.enabled", true)?;
     for (path, value) in DEFAULTS {
         loader = loader.with_default(path, value)?;
     }
-    App::exit_on_config_error(app(loader))?.run().await
+    app().config(loader).run().await
 }
 
-pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
-    let repository = loader.load()?;
-    let runtime = RuntimeConfig::from_repository(repository)?;
+pub(crate) fn app() -> App {
     let registry = SyncRegistry::new().register::<article::Article>();
-    Ok(App::new()
-        .runtime_config(runtime)
+    App::new()
         .plugin(SeaOrmPlugin::new())
         .plugin(SearchPlugin::new().with_sync(registry))
         .plugin(CatalogPlugin)
@@ -42,5 +39,5 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
                 .route("/articles", post(handlers::create))
                 .route("/articles/{id}", delete(handlers::remove))
                 .route("/articles/search", get(handlers::query));
-        }))
+        })
 }

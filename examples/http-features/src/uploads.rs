@@ -1,4 +1,4 @@
-use kxed::extract::{Multipart, MultipartError};
+use kxed::http::extract::{Multipart, MultipartError};
 use kxed::prelude::*;
 
 /// 请求总量由 `server.http.max_body_bytes` 约束，单个字段的大小与字段数由 handler 在读取循环里自己累计。

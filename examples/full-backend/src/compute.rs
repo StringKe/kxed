@@ -1,10 +1,11 @@
 use super::access::Operator;
-use super::submission::with_client_key;
-use super::tasks_api::status_name;
+use super::tasks_api::client_key;
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed::prelude::*;
-use kxed::TaskStatus;
+use kxed::task::{
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskOutcome, TaskStatus,
+};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
@@ -27,13 +28,13 @@ struct ComputeResult {
     pids: usize,
 }
 
-#[task(output = ComputeOutput, max_input = 256, max_result = 256)]
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 struct ComputeChild {
     sequence: usize,
     character: Option<char>,
 }
 
+#[task(max_input = 256, max_result = 256)]
 impl NormalTask for ComputeChild {
     async fn run(self, _: &TaskCtx) -> std::result::Result<ComputeOutput, AppErr> {
         tokio::time::sleep(MAPPER_DELAY).await;
@@ -48,11 +49,12 @@ impl NormalTask for ComputeChild {
     }
 }
 
-#[task(child = ComputeChild, max_input = 8192, max_result = 256)]
+#[derive(Serialize, Deserialize)]
 struct ComputeFanout {
     text: String,
 }
 
+#[task(max_input = 8192, max_result = 256)]
 impl MapTask for ComputeFanout {
     type Child = ComputeChild;
 
@@ -61,16 +63,12 @@ impl MapTask for ComputeFanout {
     }
 }
 
-#[task(
-    child = ComputeChild,
-    output = ComputeResult,
-    max_input = 8192,
-    max_result = 8192
-)]
+#[derive(Serialize, Deserialize)]
 struct ComputeJob {
     text: String,
 }
 
+#[task(max_input = 8192, max_result = 8192)]
 impl MapReduceTask for ComputeJob {
     type Child = ComputeChild;
 
@@ -126,17 +124,18 @@ pub(super) async fn compute_report(
 ) -> std::result::Result<(HeaderMap, String), AppErr> {
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
-    let map_options = with_client_key(TaskOptions::default(), &headers)?;
-    let reduce_options = with_client_key(TaskOptions::default(), &headers)?;
-    let map = ctx
-        .submit(ComputeFanout { text: text.clone() }, map_options)
-        .await?;
-    let mapped = map.result().await?;
+    let key = client_key(&headers)?;
+    let mut map = ctx.submit(ComputeFanout { text: text.clone() });
+    let mut reduce = ctx.submit(ComputeJob { text });
+    if let Some(key) = key {
+        map = map.key(key);
+        reduce = reduce.key(key);
+    }
+    let mapped = map.await?.outcome().await?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
         return Err(unfinished("map", mapped.status()));
     }
-    let reduced = ctx.submit(ComputeJob { text }, reduce_options).await?;
-    let outcome = reduced.result().await?;
+    let outcome = reduce.await?.outcome().await?;
     let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
         return Err(unfinished("reduce", outcome.status()));
     };
@@ -162,7 +161,7 @@ async fn emit_partitions(
 
 /// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。
 fn unfinished(stage: &str, status: TaskStatus) -> AppErr {
-    let message = format!("{stage} ended as {}", status_name(status));
+    let message = format!("{stage} ended as {status}");
     AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message).with_code("compute_unfinished")
 }
 
@@ -196,7 +195,7 @@ fn partitions(text: &str) -> std::result::Result<Vec<ComputeChild>, AppErr> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed::TaskSpec;
+    use kxed::task::TaskSpec;
 
     #[test]
     fn partitions_preserve_unicode_and_supply_parallel_work() {
@@ -209,7 +208,7 @@ mod tests {
         assert_eq!(text, "Straße");
     }
 
-    /// postcard 的 String 长度前缀最多 3 字节，结果里的 usize 最多 10 字节。
+    /// 载荷是带字段名的 CBOR：每个结构体多出 map 头与字段名，字符串头最多 3 字节，整数最多 9 字节。
     #[test]
     fn encoded_limits_cover_the_widest_accepted_input() {
         let widest_upper = (0..=char::MAX as u32)
@@ -217,11 +216,11 @@ mod tests {
             .map(|character| character.to_uppercase().map(char::len_utf8).sum::<usize>())
             .max()
             .unwrap();
-        let input = 4 * MAX_PARTITIONS + 3;
+        let input = 4 * MAX_PARTITIONS + 9;
         assert!(input <= ComputeFanout::MAX_ENCODED_INPUT_BYTES);
         assert!(input <= ComputeJob::MAX_ENCODED_INPUT_BYTES);
-        assert!(widest_upper * MAX_PARTITIONS + 13 <= ComputeJob::MAX_ENCODED_RESULT_BYTES);
-        assert!(widest_upper + 20 <= ComputeChild::MAX_ENCODED_RESULT_BYTES);
+        assert!(widest_upper * MAX_PARTITIONS + 23 <= ComputeJob::MAX_ENCODED_RESULT_BYTES);
+        assert!(widest_upper + 40 <= ComputeChild::MAX_ENCODED_RESULT_BYTES);
     }
 
     #[test]

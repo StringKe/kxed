@@ -1,55 +1,34 @@
 //! 应用自己的两项配置。两项都没有默认值：源码里的种子密码就是真实凭据，
 //! 各进程不一致的 TOTP 密钥让一个进程写入的密钥在另一个进程解不开。
 
+use kxed::config::SecretString;
 use kxed::plugins::livecell::fly::seaorm::account::{TotpKey, MIN_PASSWORD_CHARS};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
-use kxed::ConfigError;
-use kxed::SecretString;
 
-#[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_tenant)]
 pub struct FlyTenantConfig {
     /// 64 个十六进制字符，所有进程取同一个值。
     pub totp_key: SecretString,
     pub seed_password: SecretString,
 }
 
-kxed::config_section!(FlyTenantConfig);
-
-impl ConfigSection for FlyTenantConfig {
-    const NAMESPACE: &'static str = "fly_tenant";
-
-    fn defaults() -> Value {
-        json!({ "totp_key": "", "seed_password": "" })
+fn check_tenant(config: &FlyTenantConfig) -> Result<(), String> {
+    if TotpKey::from_hex(config.totp_key.expose_secret()).is_err() {
+        return Err("totp_key must be 64 hexadecimal characters shared by every process".into());
     }
-
-    fn validate(&self) -> Result<(), ConfigError> {
-        if TotpKey::from_hex(self.totp_key.expose_secret()).is_err() {
-            return Err(section_error(
-                "totp_key must be 64 hexadecimal characters shared by every process",
-            ));
-        }
-        if self.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
-            return Err(section_error(format!(
-                "seed_password must be at least {MIN_PASSWORD_CHARS} characters"
-            )));
-        }
-        Ok(())
+    if config.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(format!(
+            "seed_password must be at least {MIN_PASSWORD_CHARS} characters"
+        ));
     }
+    Ok(())
 }
 
 impl FlyTenantConfig {
     pub fn totp_key(&self) -> TotpKey {
         TotpKey::from_hex(self.totp_key.expose_secret())
             .expect("validated when the section was read")
-    }
-}
-
-fn section_error(message: impl Into<String>) -> ConfigError {
-    ConfigError::Section {
-        namespace: FlyTenantConfig::NAMESPACE,
-        message: message.into(),
     }
 }
 

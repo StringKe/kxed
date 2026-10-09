@@ -3,7 +3,7 @@ mod plugins;
 use kxed::prelude::*;
 use plugins::{AuditPlugin, LifecycleState, StatePlugin, WorkAdmission, WorkControl, WorkPlugin};
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {

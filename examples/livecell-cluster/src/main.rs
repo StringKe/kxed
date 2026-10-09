@@ -5,22 +5,21 @@ mod page;
 mod upload;
 
 use config::LivecellClusterConfig;
+use kxed::config::ConfigRepository;
 use kxed::plugins::livecell::{LivecellPlugin, UploadTokenKey};
 use kxed::prelude::*;
-use kxed::{ConfigRepository, RuntimeConfig};
 use page::ClusterPage;
 
-/// 共享卷挂起时卡在 spawn_blocking 里的写入既不返回也不能取消，`run_blocking` 停机后只再等有限时间就放弃这些线程。
-fn main() -> kxed::Result<()> {
-    App::exit_on_config_error(app())?.run_blocking()
+/// 上传处理器、页面的 token 密钥与广播路由在构造 App 时就要定下来，所以先读一次配置。
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    let repository = ConfigLoader::new().load()?;
+    app(&repository)?.run().await
 }
 
-fn app() -> kxed::Result<App> {
-    let repository = ConfigLoader::new().load()?;
+fn app(repository: &ConfigRepository) -> kxed::Result<App> {
     let config = repository.section::<LivecellClusterConfig>()?;
-    let (app, plugin, token_key) =
-        uploads(App::new(), LivecellPlugin::new(), &repository, &config)?;
-    let runtime_config = RuntimeConfig::from_repository(repository)?;
+    let (app, plugin, token_key) = uploads(App::new(), LivecellPlugin::new(), repository, &config)?;
     let broadcast_token = config.broadcast_token().map(str::to_owned);
 
     let plugin = plugin.page("/", move || ClusterPage {
@@ -30,7 +29,6 @@ fn app() -> kxed::Result<App> {
     let realtime = plugin.runtime();
 
     Ok(app
-        .runtime_config(runtime_config)
         .routes(|router| {
             if let Some(token) = &broadcast_token {
                 broadcast::install(router, realtime, token);

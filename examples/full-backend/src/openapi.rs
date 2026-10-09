@@ -40,7 +40,7 @@ impl Modify for OperatorJwt {
         let scheme = HttpBuilder::new()
             .scheme(HttpAuthScheme::Bearer)
             .bearer_format("JWT")
-            .description(Some("HS256 JWT signed with access.jwt_key_base64; side-effect routes require the role=operator claim"))
+            .description(Some("HS256 JWT signed with auth.jwt.secret; side-effect routes require the role=operator claim"))
             .build();
         openapi
             .components

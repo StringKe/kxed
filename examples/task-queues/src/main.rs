@@ -9,47 +9,32 @@ mod jobs;
 mod tests;
 
 use kxed::prelude::*;
-use kxed::CronSchedule;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("replay-dead-letters") {
         let replayed = command::run(ConfigLoader::new()).await?;
         println!("replayed {} dead letters", replayed.len());
         return Ok(());
     }
-    App::exit_on_config_error(app(ConfigLoader::new()))?
-        .run()
-        .await
-}
-
-/// 队列写在代码默认值里，`tasks` 段的 `[queues.reports]` 或 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY` 可以覆盖。
-/// 服务进程与管理命令都经它加载配置，两边看到同一组队列。
-pub(crate) fn with_queue_defaults(loader: ConfigLoader) -> kxed::Result<ConfigLoader> {
-    Ok(loader.with_default("tasks.queues.reports.concurrency", 2)?)
+    app().run().await
 }
 
 /// 运维 token 取自 `task_queues.admin_token`，未设置或不足 `admin::MIN_TOKEN_BYTES` 字节时拒绝启动。
 /// 同一个 Task 类型的两份计划用名字区分；删掉其中一行后，下次启动取消对应的计划。
-pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
-    let repository = with_queue_defaults(loader)?.load()?;
-    let admin_token = admin::AdminToken::new(repository.section::<config::TaskQueuesConfig>()?)?;
-    let runtime = RuntimeConfig::from_repository(repository)?;
-    Ok(App::new()
-        .runtime_config(runtime)
+pub(crate) fn app() -> App {
+    App::new()
         .provide(jobs::Gateway::default())
-        .provide(admin_token)
+        .provide_with(|config| Ok(admin::AdminToken::new(config.section()?)?))
         .cron_named(
             jobs::DAILY_SALES,
+            "0 0 2 * * *",
             jobs::ExportReport::named(jobs::DAILY_SALES),
-            CronSchedule::parse("0 0 2 * * *")?,
-            TaskOptions::default(),
         )
         .cron_named(
             jobs::MONTHLY_LEDGER,
+            "0 0 4 1 * *",
             jobs::ExportReport::named(jobs::MONTHLY_LEDGER),
-            CronSchedule::parse("0 0 4 1 * *")?,
-            TaskOptions::default(),
         )
         .routes(|router| {
             router
@@ -58,5 +43,5 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
                 .route("/reports/{name}", post(jobs::export_report))
                 .route("/gateway/{state}", post(jobs::set_gateway));
             admin::routes(router);
-        }))
+        })
 }

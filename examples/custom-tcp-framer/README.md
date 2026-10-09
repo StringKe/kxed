@@ -9,4 +9,4 @@ printf 'hello\n' | nc 127.0.0.1 9443
 
 监听地址取 `server.tcp.listeners.lines.bind`，缺省沿用 `server.tcp.bind`（`127.0.0.1:9443`），环境变量写 `KXED__SERVER__TCP__LISTENERS__LINES__BIND`。
 
-`TcpService::codec` 接收一个工厂，每条连接各建一个实现 `kxed::codec::Decoder` 与 `Encoder<Bytes>` 的 codec，这两个 trait 是 tokio-util codec 的再导出。示例的 `NewlineCodec` 记住已扫描过的前缀，partial read 之后只扫描新到的字节，同时支持一次 read 中的多个 frame；`max_frame_len` 限制不完整 wire frame 占用的内存。解码后的 payload 与默认分帧一样最大为 `kxed::limits::MAX_TCP_PAYLOAD`，即 65536 bytes，超出时返回 `Reject::TooLarge`。`encode` 必须追加恰好一个完整 wire frame，并拒绝协议自身无法表示的 payload，例如含换行的内容。
+`TcpService::codec` 接收一个工厂，每条连接各建一个实现 `kxed::net::codec::Decoder` 与 `Encoder<Bytes>` 的 codec，这两个 trait 是 tokio-util codec 的再导出。示例的 `NewlineCodec` 记住已扫描过的前缀，partial read 之后只扫描新到的字节，同时支持一次 read 中的多个 frame；`max_frame_len` 限制不完整 wire frame 占用的内存。解码后的 payload 与默认分帧一样最大为 `kxed::limits::MAX_TCP_PAYLOAD`，即 65536 bytes，超出时返回 `Reject::TooLarge`。`encode` 必须追加恰好一个完整 wire frame，并拒绝协议自身无法表示的 payload，例如含换行的内容。

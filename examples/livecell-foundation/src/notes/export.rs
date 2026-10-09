@@ -5,11 +5,13 @@ use super::Notes;
 use kxed::plugins::livecell::fly::ResourceError;
 use kxed::plugins::livecell::resource_error_of;
 use kxed::prelude::*;
-use kxed::{tracing, TaskHandle};
+use kxed::task::TaskHandle;
+use kxed::tracing;
 
-#[task(output = u64, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct ExportNotes;
 
+#[task]
 impl NormalTask for ExportNotes {
     async fn run(self, ctx: &TaskCtx) -> Result<u64, AppErr> {
         let notes = ctx.require_state::<Notes>()?;
@@ -22,7 +24,7 @@ impl Notes {
     pub(crate) async fn export(&self) -> Result<TaskHandle<ExportNotes>, ResourceError> {
         self.app
             .require()?
-            .submit(ExportNotes, TaskOptions::default())
+            .submit(ExportNotes)
             .await
             .map_err(|error| {
                 tracing::warn!(%error, "note export was not queued");

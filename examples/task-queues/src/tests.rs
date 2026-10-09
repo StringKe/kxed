@@ -1,8 +1,8 @@
 use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use kxed::task::{TaskId, TaskSpec, TaskStatus};
 use kxed::testing::{TestApp, EVENT_LIMIT};
-use kxed::{TaskId, TaskService, TaskSpec, TaskStatus};
 
 const TOKEN: &str = "operator-secret-token";
 
@@ -25,7 +25,7 @@ fn loader(storage_url: &str) -> ConfigLoader {
 }
 
 async fn start_on(storage_url: &str) -> TestApp {
-    TestApp::start(super::app(loader(storage_url)).unwrap())
+    TestApp::start(super::app().config(loader(storage_url)))
         .await
         .unwrap()
 }
@@ -51,14 +51,8 @@ async fn submitted(app: &TestApp, path: &str) -> TaskId {
 }
 
 async fn settle<T: TaskSpec>(app: &TestApp, id: TaskId) -> TaskStatus {
-    let handle = app
-        .app()
-        .require_state::<TaskService>()
-        .unwrap()
-        .lookup::<T>(id)
-        .await
-        .unwrap();
-    kxed::tokio::time::timeout(EVENT_LIMIT, handle.result())
+    let handle = app.lookup_task::<T>(&id.to_string()).await.unwrap();
+    kxed::tokio::time::timeout(EVENT_LIMIT, handle.outcome())
         .await
         .expect("the task reaches a terminal state")
         .unwrap();
@@ -70,9 +64,9 @@ async fn gateway(app: &TestApp, state: &str) {
     assert_eq!(status, 204);
 }
 
-/// 空 token 会让不带 `Authorization` 的请求通过比较，未设置、空串与过短的 token 都拒绝构造应用，报错不回显 token。
+/// 空 token 会让不带 `Authorization` 的请求通过比较，未设置、空串与过短的 token 都在预检与启动前被拒，报错不回显 token。
 #[test]
-fn missing_empty_or_short_admin_tokens_refuse_to_build_the_app() {
+fn missing_empty_or_short_admin_tokens_fail_the_config_check() {
     let configured = |token: &str| {
         ConfigLoader::testing()
             .with_override("task_queues.admin_token", token)
@@ -83,10 +77,9 @@ fn missing_empty_or_short_admin_tokens_refuse_to_build_the_app() {
         configured(""),
         configured("short-token"),
     ] {
-        let error = super::app(loader)
-            .err()
-            .expect("the app refuses the token")
-            .to_string();
+        let report = super::app().config(loader).check_config();
+        assert!(!report.is_ok(), "{report}");
+        let error = report.errors.join("\n");
         assert!(
             error.contains("task_queues") && error.contains("at least 16 bytes"),
             "{error}"
@@ -202,8 +195,7 @@ async fn purged_dead_letters_leave_the_list_and_reports_run_in_their_queue() {
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn both_report_schedules_are_declared_by_name() {
     let app = start().await;
-    let service = app.app().require_state::<TaskService>().unwrap();
-    let mut names: Vec<String> = service
+    let mut names: Vec<String> = app
         .cron_schedules::<ExportReport>(None, 16)
         .await
         .unwrap()

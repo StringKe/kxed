@@ -1,31 +1,23 @@
 pub mod http_client;
 
+use kxed::config::ConfigRepository;
 use kxed::prelude::*;
-use kxed::ConfigRepository;
 
-pub fn repository(environment: &str, ephemeral: bool) -> ConfigRepository {
-    let loader = loader(environment);
-    if !ephemeral {
-        return loader.load().unwrap();
-    }
-    ephemeral_binds(loader).load().unwrap()
+pub fn repository(environment: &str) -> ConfigRepository {
+    loader(environment).load().unwrap()
 }
 
-/// 模拟部署在自定义环境里注入独立的 session 与 JWT secret。
-pub fn injected_secrets_repository(environment: &str) -> ConfigRepository {
+/// 进程可以真正启动的 loader：监听全部改到回环临时端口，Task 存储换成内存 SQLite。
+pub fn ephemeral(environment: &str) -> ConfigLoader {
     ephemeral_binds(loader(environment))
+}
+
+/// 模拟部署在自定义环境里注入独立的 session key 与 JWT secret。
+pub fn injected_secrets(environment: &str) -> ConfigLoader {
+    ephemeral(environment)
         .with_override("session.cookie.protection.key_base64", "c3RhZ2luZy1pbmplY3RlZC1zZXNzaW9uLXNpZ25pbmcta2V5LTAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWI=")
         .unwrap()
-        .with_override(
-            "auth.jwt.keys",
-            kxed::serde_json::json!([{
-                "kid": "injected",
-                "algorithm": "HS256",
-                "material": { "format": "hmac_base64", "value": "c3RhZ2luZy1pbmplY3RlZC1qd3QtaG1hYy1rZXktMDEyMzQ1Njc4OWFiY2RlZg==" }
-            }]),
-        )
-        .unwrap()
-        .load()
+        .with_override("auth.jwt.secret", "c3RhZ2luZy1pbmplY3RlZC1qd3QtaG1hYy1rZXktMDEyMzQ1Njc4OWFiY2RlZg==")
         .unwrap()
 }
 
@@ -38,7 +30,7 @@ pub fn loader(environment: &str) -> ConfigLoader {
         .read_process_environment(false)
 }
 
-pub fn ephemeral_binds(loader: ConfigLoader) -> ConfigLoader {
+fn ephemeral_binds(loader: ConfigLoader) -> ConfigLoader {
     loader
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()

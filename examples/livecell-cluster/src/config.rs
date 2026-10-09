@@ -1,31 +1,23 @@
 //! 示例自己的 `livecell_cluster` 配置段，与框架配置同样来自 `config/`、`.env` 与 `KXED__LIVECELL_CLUSTER__*`。
-//! 两项都没有默认值：共享目录若默认取相对路径，多进程会各写各的 CWD；broadcast token 为空时不注册门禁路由。
+//! 两项默认都为空：共享目录若默认取相对路径，多进程会各写各的 CWD；broadcast token 为空时不注册门禁路由。
 
+use kxed::config::SecretString;
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
-use kxed::SecretString;
 
-#[derive(Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[derive(Deserialize, ConfigSection)]
 pub struct LivecellClusterConfig {
     #[cfg_attr(feature = "object-store", allow(dead_code))]
+    #[config(default = "")]
     pub shared_dir: String,
-    pub broadcast_token: SecretString,
-}
-
-kxed::config_section!(LivecellClusterConfig);
-
-impl ConfigSection for LivecellClusterConfig {
-    const NAMESPACE: &'static str = "livecell_cluster";
-
-    fn defaults() -> Value {
-        json!({ "shared_dir": "", "broadcast_token": "" })
-    }
+    pub broadcast_token: Option<SecretString>,
 }
 
 impl LivecellClusterConfig {
     pub fn broadcast_token(&self) -> Option<&str> {
-        Some(self.broadcast_token.expose_secret()).filter(|token| !token.is_empty())
+        self.broadcast_token
+            .as_ref()
+            .map(|token| token.expose_secret())
+            .filter(|token| !token.is_empty())
     }
 }
 

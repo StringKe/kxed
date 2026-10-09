@@ -1,6 +1,6 @@
 use kxed::axum::response::{IntoResponse, Response};
+use kxed::error::FailureClass;
 use kxed::prelude::*;
-use kxed::{CallFailure, FailureClass};
 
 /// 业务错误与框架错误共用一个类型：业务变体由执行进程原样送回，`Dispatch` 由调用进程从 `DispatchError` 转来。
 /// 业务变体缺省是 `settled` 且可能已执行（函数跑过才返回它），`Dispatch` 沿用 `DispatchError` 自己的分类与状态码。

@@ -19,7 +19,7 @@
 
 ### 1. 声明函数
 
-`src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。首参是上下文 `&AppCtx`：调用方写 `quote(&ctx, sku, quantity)`，用自己的上下文选路；函数体内它是执行进程的上下文，不带调用方的请求身份。其余参数和返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`：
+`src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。首参是上下文 `&AppCtx`：调用方写 `quote(&ctx, sku, quantity)`，用自己的上下文选路；函数体内它是执行进程的上下文，不带调用方的请求身份。其余参数和返回值按业务载荷编码（CBOR，按字段名）传输，所以类型要实现 `Serialize` 与 `Deserialize`：
 
 ```rust
 #[dispatch]
@@ -62,7 +62,7 @@ pub(crate) enum QuoteError {
 | 分类 | 含义 | `CallRetry` 的处理 |
 | --- | --- | --- |
 | `not_executed` | 函数确定没有执行 | 退避后重发 |
-| `indeterminate` | 函数可能已执行，结果未知 | 只在 `idempotent(true)` 时重发 |
+| `indeterminate` | 函数可能已执行，结果未知 | 只在声明了 `.idempotent()` 时重发 |
 | `settled` | 结局已定，重发得到同样结果 | 不重发 |
 
 | `DispatchError` | code | HTTP 状态 | 分类 |
@@ -79,7 +79,7 @@ pub(crate) enum QuoteError {
 | `Encode`、`Decode` | `dispatch_encode`、`dispatch_decode` | 500 | `settled`（参数无法编码或执行侧解不开） |
 | `NotRegistered` | `dispatch_not_registered` | 500 | `settled` |
 
-`src/main.rs` 的 `QUOTE_RETRY` 是 `CallRetry::new(3).backoff(100ms).idempotent(true)`：最多 3 次，第 n 次失败后等 n × 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数不设 `idempotent(true)`，结果未知时不重发，改为查询业务状态确认结果。
+`src/main.rs` 的 `QUOTE_RETRY` 是 `CallRetry::new(3).backoff(100ms).idempotent()`：最多 3 次，第 n 次失败后等 n × 100 ms。`quote` 只读价目表，是幂等调用，所以超时和中断也重发。有副作用的函数不写 `.idempotent()`，结果未知时不重发，改为查询业务状态确认结果。
 
 ### 4. 返回 HTTP 响应
 

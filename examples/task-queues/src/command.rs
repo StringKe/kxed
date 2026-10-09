@@ -2,14 +2,15 @@
 
 use crate::jobs::ChargeCard;
 use kxed::prelude::*;
-use kxed::{DeadLetterQuery, TaskId, TaskService, TaskSpec};
+use kxed::task::{DeadLetterQuery, TaskId, TaskService, TaskSpec};
 
 const PAGE: usize = 256;
 
-/// 命令进程的入口：按服务进程同一组队列默认值加载配置，再经 `run_command` 执行命令体。
+/// 命令进程的入口：与服务进程读同一组配置来源，再经 `run_command` 执行命令体。
 pub(crate) async fn run(loader: ConfigLoader) -> kxed::Result<Vec<TaskId>> {
     App::new()
-        .run_command(crate::with_queue_defaults(loader)?, replay_dead_letters)
+        .config(loader)
+        .run_command(replay_dead_letters)
         .await
 }
 

@@ -6,29 +6,25 @@ mod pricing;
 mod tests;
 
 use error::QuoteFailure;
+use kxed::error::CallRetry;
 use kxed::prelude::*;
-use kxed::CallRetry;
 use pricing::Quote;
 use std::time::Duration;
 
 /// `quote` 只读价目表，是幂等调用，所以结果未知（超时、中断）时也重发。
 pub(crate) const QUOTE_RETRY: CallRetry = CallRetry::new(3)
     .backoff(Duration::from_millis(100))
-    .idempotent(true);
+    .idempotent();
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    App::exit_on_config_error(app(ConfigLoader::new()))?
-        .run()
-        .await
+    app().run().await
 }
 
-pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
-    let repository = loader.load()?;
-    let runtime = RuntimeConfig::from_repository(repository)?;
-    Ok(App::new().runtime_config(runtime).routes(|router| {
+pub(crate) fn app() -> App {
+    App::new().routes(|router| {
         router.route("/quotes/{sku}/{quantity}", get(get_quote));
-    }))
+    })
 }
 
 #[derive(Serialize)]

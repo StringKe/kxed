@@ -3,12 +3,12 @@
 
 use crate::access::Operator;
 use kxed::prelude::*;
-use kxed::{CronCancelOutcome, CronScheduleId, TaskService};
+use kxed::task::{CronCancelOutcome, CronScheduleId};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，`CronSchedule::parse`
-/// 会补齐年段。冒烟需要在几十秒的窗口里观察到足够多的 occurrence。
+/// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，解析时补齐年段。
+/// 冒烟需要在几十秒的窗口里观察到足够多的 occurrence。
 const TICK_EXPRESSION: &str = "* * * * * *";
 
 static CRON_TICKS: AtomicU64 = AtomicU64::new(0);
@@ -27,9 +27,10 @@ pub(super) struct CronCancelResponse {
     cancel: String,
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct CronTick;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for CronTick {
     async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
         CRON_TICKS.fetch_add(1, Ordering::Relaxed);
@@ -42,10 +43,7 @@ pub(super) async fn create_tick_schedule(
     _operator: Operator,
     ctx: AppCtx,
 ) -> Result<Json<ScheduleIdResponse>, AppErr> {
-    let schedule = CronSchedule::parse(TICK_EXPRESSION)?;
-    let handle = ctx
-        .schedule_cron(CronTick, schedule, TaskOptions::default())
-        .await?;
+    let handle = ctx.schedule_cron(TICK_EXPRESSION, CronTick).await?;
     Ok(Json(ScheduleIdResponse {
         id: handle.id().to_string(),
     }))
@@ -61,8 +59,7 @@ pub(super) async fn cancel_schedule(
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    let handle = service
+    let handle = ctx
         .lookup_schedule::<CronTick>(CronScheduleId::from_str(&id)?)
         .await?;
     let outcome = handle.cancel().await?;

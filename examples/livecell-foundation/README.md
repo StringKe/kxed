@@ -10,7 +10,7 @@
 cargo run --locked -p kxed-example-livecell-foundation
 ```
 
-进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。配置与其他示例一样经 `ConfigLoader` 读 `config/`、`.env` 与 `KXED__*` 环境变量：`server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口；`tasks.toml` 把 Task 存储放在内存 SQLite；`security.toml` 放宽本机限流，供浏览器回归并发打开页面。端口被占用时设 `KXED__SERVER__HTTP__BIND=127.0.0.1:18081`。配置根按编译期的 crate 目录定位（`ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))`），只为仓库内从任意目录启动；自己的应用用 `RuntimeConfig::load()` 按工作目录读取，见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
+进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。配置与其他示例一样经 `ConfigLoader` 读 `config/`、`.env` 与 `KXED__*` 环境变量：`server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口；`tasks.toml` 把 Task 存储放在内存 SQLite；`security.toml` 放宽本机限流，供浏览器回归并发打开页面。端口被占用时设 `KXED__SERVER__HTTP__BIND=127.0.0.1:18082`。配置根按编译期的 crate 目录定位（`App::config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))`），只为仓库内从任意目录启动；自己的应用不调用 `App::config`，框架按工作目录读取，见 [配置教程](../../docs/guide/08-config.md)。
 
 浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
 

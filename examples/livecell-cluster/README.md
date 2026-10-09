@@ -4,7 +4,7 @@ Livecell 在 `N>1` 下的行为证明：page 状态只在铸造它的进程内�
 
 页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `livecell_cluster.shared_dir` 指定的共享目录、在设置了 `livecell_cluster.broadcast_token` 时注册一条只供门禁使用的 `POST /cluster-broadcast` HTTP 路由。该路由每次调用都触发全集群 relay 扇出，所以默认不注册，注册后只接受 `Authorization: Bearer <token>`，其他请求返回 `401`，GET 返回 `405`；push 失败时响应体只有固定文案，错误原文写入日志。部署模板不要设置这个键。
 
-两项都是示例自己的 `livecell_cluster` 配置段（`src/config.rs`），与框架配置一样来自配置目录下的 `[livecell_cluster]` 段、`.env` 或 `KXED__LIVECELL_CLUSTER__SHARED_DIR`、`KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN`，写法见 [上手教程第 7 节](../../docs/GUIDE.md#7-配置)。
+两项都是示例自己的 `livecell_cluster` 配置段（`src/config.rs`），与框架配置一样来自配置目录下的 `[livecell_cluster]` 段、`.env` 或 `KXED__LIVECELL_CLUSTER__SHARED_DIR`、`KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN`，写法见 [配置教程](../../docs/guide/08-config.md)。
 
 共享目录的上传有三层上限：单个文件 5 MiB，每个 page 4 个文件，整个目录 256 个文件、256 MiB。page id 每次挂载都会新发，所以目录总量超出时按修改时间淘汰最早的文件。文件先写到以 `.` 开头的临时名再 rename，其他节点读不到半写的文件。临时文件同样计入目录预算；进程在写入中被强制结束时留下的临时文件，超过 10 分钟后由任一节点的下一次上传删除。
 
@@ -159,8 +159,8 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 
 ## 关键代码
 
-- `src/main.rs` 的 `main`：进程入口是 `App::run_blocking`，它在启动前安装默认日志，默认输出 info 以上，`RUST_LOG` 可覆盖，stdout 非阻塞写入，写不及时丢新行，不阻塞 tokio worker。`run_blocking`：停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
-- `src/main.rs` 的 `app`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让框架配置与示例自己的 `LivecellClusterConfig` 都走同一个 Repository；`shared_dir` 为空即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`broadcast_token` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
+- `src/main.rs` 的 `main`：进程入口是 `#[kxed::main]` 加 `App::run`，启动前安装默认日志，默认输出 info 以上，`RUST_LOG` 可覆盖，stdout 非阻塞写入，写不及时丢新行，不阻塞 tokio worker。停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
+- `src/main.rs` 的 `app`：上传处理器、页面的 token 密钥与广播路由在构造 App 时就要定下来，所以 `main` 先用 `ConfigLoader::new().load()` 读一次配置，`App` 按同一个缺省 loader 再读框架配置；`shared_dir` 为空即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`broadcast_token` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
 - `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 先比对 Bearer token，再调用 `LivecellRuntime::push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
 - `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。
 
@@ -184,7 +184,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 
 page 归属与 Resident 归属是两套独立机制，之间没有集成信号。`mount` 不得承载「在线设备登记」「入座」这类要求全局唯一性的副作用，这类语义必须落在 Resident 上。
 
-共享卷挂起时，卡在 `spawn_blocking` 里的写入既不返回也不能取消。收到 SIGTERM 后 `App::run_blocking` 照常在 shutdown 预算内收尾，runtime 再最多等 10 s 就放弃这些线程、进程正常退出，不会挂到编排器 SIGKILL。被放弃的写入可能已经留下以 `.` 开头的临时文件，由任一节点在 10 分钟后的下一次上传回收；放弃时已经 rename 成功的文件保留在共享目录，按目录预算淘汰。
+共享卷挂起时，卡在 `spawn_blocking` 里的写入既不返回也不能取消。收到 SIGTERM 后 `App::run` 照常在 shutdown 预算内收尾，runtime 再最多等 10 s 就放弃这些线程、进程正常退出，不会挂到编排器 SIGKILL。被放弃的写入可能已经留下以 `.` 开头的临时文件，由任一节点在 10 分钟后的下一次上传回收；放弃时已经 rename 成功的文件保留在共享目录，按目录预算淘汰。
 
 ## 验证
 

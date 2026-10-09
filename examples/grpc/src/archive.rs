@@ -16,11 +16,12 @@ impl Archived {
 }
 
 /// 输入上限压到 64 字节，名字过长时提交本身失败，示例借此演示 `TaskSubmitError` 到 gRPC 状态的映射。
-#[task(identity = "grpc.archive-greeting", max_input = 64)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct ArchiveGreeting {
     pub(crate) name: String,
 }
 
+#[task(max_input = 64)]
 impl NormalTask for ArchiveGreeting {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let archived = ctx.require_state::<Archived>()?;

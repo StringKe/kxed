@@ -1,9 +1,9 @@
 use super::error::QuoteError;
+use kxed::error::{CallRetry, FailureClass};
 use kxed::prelude::*;
 use kxed::serde_json::Value;
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
-use kxed::{CallRetry, FailureClass};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 #[test]
@@ -15,7 +15,7 @@ fn business_errors_are_settled_and_framework_errors_keep_their_class() {
         assert_eq!(error.code(), code, "{error}");
         assert_eq!(error.class(), FailureClass::Settled, "{error}");
         assert!(
-            error.may_have_executed() && !error.is_retryable(),
+            error.may_have_executed() && !error.class().can_retry(true),
             "{error}"
         );
     }
@@ -23,7 +23,7 @@ fn business_errors_are_settled_and_framework_errors_keep_their_class() {
     assert_eq!(panicked.class(), FailureClass::Indeterminate);
     assert!(panicked.may_have_executed());
     let unavailable = QuoteError::from(DispatchError::Unavailable);
-    assert!(unavailable.is_retryable() && !unavailable.may_have_executed());
+    assert!(unavailable.class().can_retry(false) && !unavailable.may_have_executed());
     let cases = [
         (
             DispatchError::Unavailable,
@@ -98,8 +98,12 @@ fn business_errors_convert_with_their_declared_status_and_keep_the_class() {
 
 async fn attempts_until(idempotent: bool, failure: QuoteError, failures: u32) -> (bool, u32) {
     let calls = AtomicU32::new(0);
-    let result = CallRetry::new(3)
-        .idempotent(idempotent)
+    let retry = if idempotent {
+        CallRetry::new(3).idempotent()
+    } else {
+        CallRetry::new(3)
+    };
+    let result = retry
         .run(|| {
             let call = calls.fetch_add(1, Ordering::SeqCst);
             let failure = failure.clone();
@@ -163,7 +167,7 @@ async fn one_process_executes_locally_and_returns_business_errors_unchanged() {
     ] {
         loader = loader.with_override(path, "127.0.0.1:0").unwrap();
     }
-    let running = super::app(loader).unwrap().start().await.unwrap();
+    let running = super::app().config(loader).start().await.unwrap();
     let address = running.http_addr();
     let pid = u64::from(std::process::id());
 

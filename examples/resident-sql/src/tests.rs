@@ -1,8 +1,8 @@
 use super::{schema, store};
+use kxed::config::ConfigLoader;
 use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
-use kxed::ConfigLoader;
 
 fn sqlite_url(directory: &tempfile::TempDir, file: &str) -> String {
     format!(

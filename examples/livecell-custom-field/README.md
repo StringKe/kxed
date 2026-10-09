@@ -10,9 +10,9 @@
 cargo run --locked -p kxed-example-livecell-custom-field
 ```
 
-进程监听 `127.0.0.1:18081`，不读配置文件也不需要环境变量。浏览器打开 `http://127.0.0.1:18081/`。
+进程监听 `127.0.0.1:18081`，不需要环境变量。浏览器打开 `http://127.0.0.1:18081/`。
 
-示例入口用 `RuntimeConfig::ephemeral()`，不读配置；应用入口照 [`docs/LIVECELL-COMPONENT.md`](../../docs/LIVECELL-COMPONENT.md) 第 1.3 节改用 `RuntimeConfig::load()`，不要照抄 `ephemeral()`。
+`config/server.toml` 给出 HTTP 端口，业务 TCP、UDP 与 Fabric 内部端口取回环上的临时端口，`config/tasks.toml` 把 Task 存储放在内存 SQLite，所以能与 `livecell-foundation` 同时运行。配置根按编译期的 crate 目录定位（`App::config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))`），只为仓库内从任意目录启动；应用入口照 [`docs/LIVECELL-COMPONENT.md`](../../docs/LIVECELL-COMPONENT.md) 第 1.3 节不调用 `App::config`，框架按工作目录读取。
 
 ## 看什么
 

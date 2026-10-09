@@ -9,8 +9,9 @@ fn the_touch_note_command_submits_a_task_and_exits() {
         .build()
         .unwrap()
         .block_on(async {
-            let loader = support::ephemeral_binds(support::loader("test"));
-            admin::touch_note(loader, 1).await.unwrap();
+            admin::touch_note(support::ephemeral("test"), 1)
+                .await
+                .unwrap();
         });
 }
 

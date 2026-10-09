@@ -26,7 +26,7 @@ pub async fn open(config: &DatabaseConfig) -> Result<Db, DbErr> {
 /// 单连接内存库：每条新连接都是一个新的空库，用例只能用一条连接。
 #[cfg(test)]
 pub async fn memory() -> Db {
-    let config = kxed::ConfigLoader::testing()
+    let config = kxed::config::ConfigLoader::testing()
         .with_override("database.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("database.max_connections", 1))
         .and_then(|loader| loader.load())

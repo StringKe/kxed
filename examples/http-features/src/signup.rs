@@ -1,4 +1,4 @@
-use kxed::extract::Valid;
+use kxed::http::extract::Valid;
 use kxed::prelude::*;
 
 #[derive(Deserialize, garde::Validate)]

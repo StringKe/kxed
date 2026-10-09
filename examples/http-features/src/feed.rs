@@ -1,5 +1,5 @@
+use kxed::http::sse::{Sse, TopicStream};
 use kxed::prelude::*;
-use kxed::sse::{Sse, TopicStream};
 
 #[event]
 pub(crate) struct Announcement {

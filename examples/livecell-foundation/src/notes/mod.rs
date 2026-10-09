@@ -7,8 +7,7 @@ mod export;
 mod tests;
 
 use kxed::plugins::livecell::fly::{
-    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
-    ResourceRoutes,
+    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, MemoryRecords, RecordSource, Rule, Schema, Table, TableQuery,
@@ -140,12 +139,12 @@ impl ResourceContract for Notes {
             .component(body_field())
     }
 
-    fn access<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
@@ -161,97 +160,80 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn find<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
-        Box::pin(async move {
-            self.data()
-                .rows
-                .iter()
-                .find(|row| Self::record_id(row) == *id)
-                .cloned()
-                .ok_or_else(|| ResourceError::not_found("Note not found"))
-        })
+    async fn find(&self, _viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        self.data()
+            .rows
+            .iter()
+            .find(|row| Self::record_id(row) == *id)
+            .cloned()
+            .ok_or_else(|| ResourceError::not_found("Note not found"))
     }
 
-    fn create<'a>(&'a self, _viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
+    async fn create(&self, _viewer: &Viewer, data: &Value) -> Result<u64, ResourceError> {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
-        Box::pin(async move {
-            checked(&title, &body)?;
-            Ok(self.data().insert(title, body))
-        })
+        checked(&title, &body)?;
+        Ok(self.data().insert(title, body))
     }
 
-    fn update<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        id: &'a u64,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
+    async fn update(&self, _viewer: &Viewer, id: &u64, data: &Value) -> Result<(), ResourceError> {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
-        Box::pin(async move {
-            checked(&title, &body)?;
-            let mut notes = self.data();
-            let Some(row) = notes
-                .rows
-                .iter_mut()
-                .find(|row| Self::record_id(row) == *id)
-            else {
-                return Err(ResourceError::not_found("Note not found"));
-            };
-            row["title"] = json!(title);
-            row["body"] = json!(body);
-            Ok(())
-        })
+        checked(&title, &body)?;
+        let mut notes = self.data();
+        let Some(row) = notes
+            .rows
+            .iter_mut()
+            .find(|row| Self::record_id(row) == *id)
+        else {
+            return Err(ResourceError::not_found("Note not found"));
+        };
+        row["title"] = json!(title);
+        row["body"] = json!(body);
+        Ok(())
     }
 
-    fn delete<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            let mut notes = self.data();
-            let before = notes.rows.len();
-            notes.rows.retain(|row| Self::record_id(row) != *id);
-            if notes.rows.len() == before {
-                return Err(ResourceError::not_found("Note not found"));
-            }
-            Ok(())
-        })
+    async fn delete(&self, _viewer: &Viewer, id: &u64) -> Result<(), ResourceError> {
+        let mut notes = self.data();
+        let before = notes.rows.len();
+        notes.rows.retain(|row| Self::record_id(row) != *id);
+        if notes.rows.len() == before {
+            return Err(ResourceError::not_found("Note not found"));
+        }
+        Ok(())
     }
 
     fn actions() -> Vec<ResourceAction> {
         actions::definitions()
     }
 
-    fn authorize_action<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        action: &'a str,
-        id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, bool> {
-        Box::pin(async move {
-            Ok(match (action, id) {
-                ("add_sample" | "export", None) => true,
-                ("rename" | "append_suffix", Some(id)) => self
-                    .data()
-                    .rows
-                    .iter()
-                    .any(|row| Self::record_id(row) == *id),
-                _ => false,
-            })
+    async fn authorize_action(
+        &self,
+        _viewer: &Viewer,
+        action: &str,
+        id: Option<&u64>,
+    ) -> Result<bool, ResourceError> {
+        Ok(match (action, id) {
+            ("add_sample" | "export", None) => true,
+            ("rename" | "append_suffix", Some(id)) => self
+                .data()
+                .rows
+                .iter()
+                .any(|row| Self::record_id(row) == *id),
+            _ => false,
         })
     }
 
-    fn run_action<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        action: &'a str,
-        target: &'a ActionTarget<u64>,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            match (action, target) {
-                ("export", ActionTarget::Page) => self.export().await.map(drop),
-                _ => self.apply_action(action, target, data),
-            }
-        })
+    async fn run_action(
+        &self,
+        _viewer: &Viewer,
+        action: &str,
+        target: &ActionTarget<u64>,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        match (action, target) {
+            ("export", ActionTarget::Page) => self.export().await.map(drop),
+            _ => self.apply_action(action, target, data),
+        }
     }
 }

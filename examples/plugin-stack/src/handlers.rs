@@ -2,10 +2,10 @@ use crate::AppConfig;
 use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
-use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
+use kxed_plugin_auth::AuthConfig;
 use kxed_plugin_cache::Cache;
 use kxed_plugin_seaorm::DatabaseConnection;
-use kxed_plugin_session::{Session, SessionError, SessionStoreLocality, SessionStoreScope};
+use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
 
 #[derive(Serialize)]
 pub(crate) struct BackendInfo {
@@ -75,19 +75,11 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         return Err(AppErr::not_found("route not found"));
     }
     let auth = ctx.config::<AuthConfig>()?;
-    let key = auth
+    let secret = auth
         .jwt
-        .keys
-        .first()
-        .ok_or_else(|| AppErr::internal("JWT signing key unavailable"))?;
-    if key.algorithm != JwtAlgorithm::Hs256 {
-        return Err(AppErr::internal("example token issuer requires HS256"));
-    }
-    let JwtKeyMaterial::HmacBase64 { value } = &key.material else {
-        return Err(AppErr::internal(
-            "example token issuer requires an HMAC key",
-        ));
-    };
+        .secret
+        .as_ref()
+        .ok_or_else(|| AppErr::internal("example token issuer requires auth.jwt.secret"))?;
     let issuer = auth
         .jwt
         .issuers
@@ -98,8 +90,7 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         .audiences
         .first()
         .ok_or_else(|| AppErr::internal("JWT audience unavailable"))?;
-    let mut header = Header::new(Algorithm::HS256);
-    header.kid.clone_from(&key.kid);
+    let header = Header::new(Algorithm::HS256);
     let expires_in = 600;
     let claims = Claims {
         sub: "1001",
@@ -109,7 +100,7 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         aud: audience,
         exp: kxed_plugin_auth::jsonwebtoken::get_current_timestamp() + expires_in,
     };
-    let encoding = EncodingKey::from_base64_secret(value.expose_secret())
+    let encoding = EncodingKey::from_base64_secret(secret.expose_secret())
         .map_err(|error| AppErr::internal(format_args!("JWT signing key is invalid: {error}")))?;
     let access_token = encode(&header, &claims, &encoding)
         .map_err(|error| AppErr::internal(format_args!("JWT signing failed: {error}")))?;
@@ -123,14 +114,10 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
 pub(crate) async fn session_visits(session: Session) -> Result<Json<VisitCount>, AppErr> {
     let visits = session
         .get::<u64>("visits")
-        .await
-        .map_err(SessionError::from)?
+        .await?
         .unwrap_or_default()
         .saturating_add(1);
-    session
-        .insert("visits", visits)
-        .await
-        .map_err(SessionError::from)?;
+    session.insert("visits", visits).await?;
     Ok(Json(VisitCount { visits }))
 }
 

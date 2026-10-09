@@ -61,7 +61,7 @@ fn spawn(dir: &Path, name: &str, gossip: SocketAddr, seed: SocketAddr, executes:
     };
     let started = Instant::now();
     node.http = loop {
-        if let Ok(addrs) = kxed::AddrFile::read(&addr_file) {
+        if let Ok(addrs) = kxed::app::AddrFile::read(&addr_file) {
             break addrs.http;
         }
         if let Some(status) = node.child.try_wait().expect("poll process") {

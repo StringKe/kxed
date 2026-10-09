@@ -5,14 +5,16 @@ mod jobs;
 mod openapi;
 mod resources;
 mod rooms;
-mod submission;
 mod tasks_api;
 #[cfg(test)]
 mod tests;
 
 use access::Operator;
+use kxed::bytes::BytesMut;
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
-use kxed::{tracing, Bytes, BytesMut};
+use kxed::presence::BroadcastError;
+use kxed::tracing;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
@@ -54,16 +56,15 @@ async fn record_audit(_event: AuditEvent) {
     AUDIT_EVENTS.fetch_add(1, Ordering::Relaxed);
 }
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let runtime = App::exit_on_config_error(resources::load_runtime())?;
-    build_app(runtime)?.run().await
+    build_app(resources::config_loader())?.run().await
 }
 
-fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
+fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let app = App::new()
         .version(env!("CARGO_PKG_VERSION"))
-        .runtime_config(runtime)
+        .config(access::require_auth(loader)?)
         .routes(|router| {
             router
                 .route("/", get(index))
@@ -84,11 +85,7 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 .route("/broadcast/{topic}", post(broadcast_to_topic));
         })
         .axum_router(openapi::router())
-        .cron(
-            jobs::CronHeartbeat,
-            CronSchedule::parse("0/30 * * * * *")?,
-            TaskOptions::default(),
-        )
+        .cron("0/30 * * * * *", jobs::CronHeartbeat)
         .ws("/ws", websocket)
         .tcp("main", TcpService::new(tcp))
         .udp("main", UdpService::new(udp))
@@ -140,7 +137,7 @@ async fn push_to_user(
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<&'static str, AppErr> {
     ctx.push(
-        Uid(Bytes::from(user)),
+        user,
         ServerMessage {
             message_type: ServerMessageType::HttpPush,
             text: message.text,
@@ -178,7 +175,7 @@ async fn broadcast_to_topic(
 /// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
 async fn websocket(mut socket: Ws) -> std::result::Result<(), AppErr> {
     let identity = socket.identity().ok_or_else(AppErr::unauthorized)?;
-    socket.bind(Uid(Bytes::copy_from_slice(identity.subject().as_bytes())))?;
+    socket.bind(identity.subject())?;
     socket.join("lobby")?;
     socket.send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))?;
 

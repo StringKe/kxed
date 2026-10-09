@@ -1,6 +1,6 @@
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::{TaskId, TaskPriority, TaskService};
+use kxed::task::TaskPriority;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 模拟的支付网关：下线期间扣款以业务错误失败并进入死信，恢复后由运维重放。
@@ -16,16 +16,12 @@ impl Default for Gateway {
     }
 }
 
-#[task(
-    identity = "task-queues.charge-card",
-    dead_letter,
-    priority = "high",
-    max_input = 256
-)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct ChargeCard {
     pub(crate) order: u64,
 }
 
+#[task(dead_letter, priority = "high", max_input = 256)]
 impl NormalTask for ChargeCard {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let gateway = ctx.require_state::<Gateway>()?;
@@ -39,7 +35,7 @@ impl NormalTask for ChargeCard {
     }
 }
 
-#[task(identity = "task-queues.export-report", queue = "reports", priority = "low", output = String, max_input = 256, max_result = 256)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct ExportReport {
     pub(crate) name: String,
 }
@@ -56,6 +52,7 @@ impl ExportReport {
 }
 
 /// 导出期间占用 `reports` 队列的名额，扣款所在的默认队列不受影响。
+#[task(queue = "reports", priority = "low", max_input = 256, max_result = 256)]
 impl NormalTask for ExportReport {
     async fn run(self, _: &TaskCtx) -> Result<String, AppErr> {
         kxed::tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -67,9 +64,7 @@ pub(crate) async fn charge(
     ctx: AppCtx,
     Path(order): Path<u64>,
 ) -> Result<(StatusCode, Json<Value>), AppErr> {
-    let handle = ctx
-        .submit(ChargeCard { order }, TaskOptions::default())
-        .await?;
+    let handle = ctx.submit(ChargeCard { order }).await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({ "task_id": handle.id().to_string() })),
@@ -91,12 +86,11 @@ pub(crate) async fn export_report(
     if name.is_empty() || name.len() > 64 {
         return Err(AppErr::bad_request("report name must be 1..=64 bytes"));
     }
-    let options = if params.urgent {
-        TaskOptions::default().with_priority(TaskPriority::High)
-    } else {
-        TaskOptions::default()
-    };
-    let handle = ctx.submit(ExportReport { name }, options).await?;
+    let mut submit = ctx.submit(ExportReport { name });
+    if params.urgent {
+        submit = submit.priority(TaskPriority::High);
+    }
+    let handle = submit.await?;
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({ "task_id": handle.id().to_string() })),
@@ -107,11 +101,7 @@ pub(crate) async fn charge_status(
     ctx: AppCtx,
     Path(id): Path<String>,
 ) -> Result<Json<Value>, AppErr> {
-    let id = id.parse::<TaskId>()?;
-    let handle = ctx
-        .require_state::<TaskService>()?
-        .lookup::<ChargeCard>(id)
-        .await?;
+    let handle = ctx.lookup_task::<ChargeCard>(&id).await?;
     Ok(Json(json!({ "status": handle.status().await? })))
 }
 

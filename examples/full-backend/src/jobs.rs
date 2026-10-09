@@ -1,5 +1,5 @@
 use super::access::Operator;
-use super::submission::with_client_key;
+use super::tasks_api::client_key;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::HeaderMap;
 use kxed::prelude::*;
@@ -15,16 +15,17 @@ pub(super) struct DispatchQuery {
     at: Option<bool>,
 }
 
-#[task(output = (), max_input = 4096, max_result = 4096)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct DeliverReport {
     uid: String,
     report: String,
 }
 
+#[task(max_input = 4096, max_result = 4096)]
 impl NormalTask for DeliverReport {
     async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
         ctx.push(
-            Uid(Bytes::from(self.uid)),
+            self.uid,
             ServerMessage {
                 message_type: ServerMessageType::ReportReady,
                 text: self.report,
@@ -35,9 +36,10 @@ impl NormalTask for DeliverReport {
     }
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct CronHeartbeat;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for CronHeartbeat {
     async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
         ctx.emit(AuditEvent {
@@ -72,24 +74,22 @@ pub(super) async fn dispatch_report(
         uid: user,
         report: message.text,
     };
-    let options = TaskOptions::default();
-    let options = with_client_key(options, &headers)?;
-    let result = match query.delay_ms {
-        None => ctx.submit(task, options).await,
+    let mut submit = ctx.submit(task);
+    if let Some(key) = client_key(&headers)? {
+        submit = submit.key(key);
+    }
+    submit = match query.delay_ms {
+        None => submit,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
             return Err(AppErr::bad_request(format!(
                 "delay_ms must be in 1..={MAX_DELAY_MS}"
             )));
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
-            let at = SystemTime::now() + Duration::from_millis(delay_ms);
-            ctx.submit_at(task, at, options).await
+            submit.at(SystemTime::now() + Duration::from_millis(delay_ms))
         }
-        Some(delay_ms) => {
-            ctx.submit_after(task, Duration::from_millis(delay_ms), options)
-                .await
-        }
+        Some(delay_ms) => submit.after(Duration::from_millis(delay_ms)),
     };
-    result?;
+    submit.await?;
     Ok("queued\n")
 }

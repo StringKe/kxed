@@ -1,7 +1,9 @@
-use kxed::codec::{Decoder, Encoder};
+use kxed::bytes::BytesMut;
+use kxed::error::Reject;
 use kxed::limits::MAX_TCP_PAYLOAD;
+use kxed::net::codec::{Decoder, Encoder};
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
-use kxed::BytesMut;
 
 /// 每帧以 `\n` 结束。`scanned` 是已确认不含换行的前缀长度，partial read 之后只扫描新到的字节。
 #[derive(Debug, Default)]
@@ -54,7 +56,7 @@ impl Encoder<Bytes> for NewlineCodec {
     }
 }
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {

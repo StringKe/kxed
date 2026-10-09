@@ -1,8 +1,8 @@
 use kxed::plugins::cache::{Cache, CacheLocality, CachePlugin, CacheScope};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
-use kxed::plugins::seaorm::{DatabaseConnection, DbResultExt, SeaOrmPlugin};
+use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
-use kxed::plugins::session::{Session, SessionError, SessionPlugin};
+use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -16,10 +16,6 @@ pub(super) struct ResourceStatus {
     cache: &'static str,
     database: &'static str,
     redis: &'static str,
-}
-
-pub(super) fn load_runtime() -> kxed::Result<RuntimeConfig> {
-    super::access::runtime(|| Ok(config_loader()))
 }
 
 /// RedisPlugin 总是注册：`redis.url` 为空时不提供连接池，Cache、Session 与限流的 `backend = "auto"` 落到进程内实现。
@@ -41,14 +37,10 @@ pub(super) fn install(app: App) -> App {
 pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
     let visits = session
         .get::<u64>("visits")
-        .await
-        .map_err(SessionError::from)?
+        .await?
         .unwrap_or_default()
         .saturating_add(1);
-    session
-        .insert("visits", visits)
-        .await
-        .map_err(SessionError::from)?;
+    session.insert("visits", visits).await?;
 
     let cache = ctx.require_state::<Cache>()?;
     // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入；Redis 后端下多个进程共用 key 空间，key 带进程号。
@@ -71,7 +63,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         None => "not_configured",
     };
     let database = ctx.require_state::<DatabaseConnection>()?;
-    database.ping().await.db()?;
+    database.ping().await?;
 
     Ok(Json(ResourceStatus {
         visits,

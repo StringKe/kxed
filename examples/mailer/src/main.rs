@@ -11,34 +11,27 @@ use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use mail::MailConfig;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("token") {
         let (Some(subject), Some(email)) = (args.next(), args.next()) else {
             return Err("usage: kxed-mailer token <uid> <email>".into());
         };
-        let key = access::jwt_key(ConfigLoader::new())?;
-        println!("{}", access::sign(&key, &subject, &email)?);
+        let secret = access::jwt_secret(ConfigLoader::new())?;
+        println!(
+            "{}",
+            access::sign(secret.expose_secret(), &subject, &email)?
+        );
         return Ok(());
     }
-    App::exit_on_config_error(app(|| Ok(ConfigLoader::new())))?
-        .run()
-        .await
+    app(ConfigLoader::new())?.run().await
 }
 
-/// 加载两次同一组来源：第一次只取签名密钥，第二次把 JWT 校验作为 override 写入。
-pub(crate) fn app(loader: impl Fn() -> kxed::Result<ConfigLoader>) -> kxed::Result<App> {
-    let key = access::jwt_key(loader()?)?;
-    let mut overridden = loader()?;
-    for (path, value) in access::overrides(&key) {
-        overridden = overridden.with_override(path, value)?;
-    }
-    let runtime = RuntimeConfig::from_repository(overridden.load()?)?;
-    let mailer = runtime.repository().section::<MailConfig>()?.mailer();
+pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     Ok(App::new()
-        .runtime_config(runtime)
-        .provide(mailer)
+        .config(access::require_auth(loader)?)
+        .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
         .plugin(AuthPlugin::new())
         .routes(|router| {
             router

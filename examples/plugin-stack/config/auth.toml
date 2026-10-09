@@ -36,8 +36,3 @@ tenant_claim = "tenant"
 name = "role"
 claim = "role"
 required = true
-
-[[jwt.keys]]
-kid = "primary"
-algorithm = "HS256"
-material = { format = "hmac_base64", value = "" }

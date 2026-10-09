@@ -1,7 +1,8 @@
+use kxed::app::Running;
+use kxed::config::ConfigLoader;
 use kxed::serde_json::{json, Value};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
-use kxed::ConfigLoader;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -58,7 +59,7 @@ async fn search_until(address: SocketAddr, path: &str, expected: &[&str]) -> Val
     }
 }
 
-async fn start(directory: &Path, engine: &str) -> kxed::Running {
+async fn start(directory: &Path, engine: &str) -> Running {
     let url = format!(
         "sqlite://{}?mode=rwc",
         directory.join("articles.sqlite").display()
@@ -75,7 +76,7 @@ async fn start(directory: &Path, engine: &str) -> kxed::Running {
     ] {
         loader = loader.with_override(path, value).unwrap();
     }
-    super::app(loader).unwrap().start().await.unwrap()
+    super::app().config(loader).start().await.unwrap()
 }
 
 async fn post(address: SocketAddr, title: &str, category: &str) -> i64 {

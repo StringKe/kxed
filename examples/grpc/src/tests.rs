@@ -1,9 +1,9 @@
 use crate::archive::{ArchiveGreeting, Archived};
 use crate::proto::greeter_client::GreeterClient;
 use crate::proto::{ArchiveRequest, CountdownRequest, HelloRequest};
+use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::testing::EVENT_LIMIT;
-use kxed::{TaskId, TaskService};
 use tonic::transport::{Channel, Endpoint};
 use tonic::Code;
 
@@ -84,15 +84,11 @@ async fn submitted_tasks_run_and_submit_errors_keep_their_code() {
         name: name.to_owned(),
     };
     let reply = client.archive(archive("Ada")).await.unwrap().into_inner();
-    let id: TaskId = reply.task_id.parse().unwrap();
     let handle = running
-        .app()
-        .require_state::<TaskService>()
-        .unwrap()
-        .lookup::<ArchiveGreeting>(id)
+        .lookup_task::<ArchiveGreeting>(&reply.task_id)
         .await
         .unwrap();
-    kxed::tokio::time::timeout(EVENT_LIMIT, handle.result())
+    kxed::tokio::time::timeout(EVENT_LIMIT, handle.output())
         .await
         .expect("the archive task reaches a terminal state")
         .unwrap();

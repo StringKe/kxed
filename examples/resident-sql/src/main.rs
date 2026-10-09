@@ -13,17 +13,14 @@ use kxed::prelude::*;
 
 const DEFAULT_DATABASE: &str = "sqlite://resident-sql.sqlite?mode=rwc";
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let loader = ConfigLoader::new().with_default("database.url", DEFAULT_DATABASE)?;
-    App::exit_on_config_error(app(loader))?.run().await
+    app(ConfigLoader::new())?.run().await
 }
 
 pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
-    let repository = loader.load()?;
-    let runtime = RuntimeConfig::from_repository(repository)?;
     Ok(App::new()
-        .runtime_config(runtime)
+        .config(loader.with_default("database.url", DEFAULT_DATABASE)?)
         .plugin(SeaOrmPlugin::new())
         .plugin(schema::SchemaPlugin)
         .routes(|router| {
@@ -32,13 +29,11 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
 }
 
 async fn increment(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
-    let value = counter.call(Increment).await?;
+    let value = ctx.resident::<Counter>(id).call(Increment).await?;
     Ok(format!("{value}\n"))
 }
 
 async fn read(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let counter = ctx.resident::<Counter>(ResidentId::new(id)?)?;
-    let value = counter.call(Get).await?;
+    let value = ctx.resident::<Counter>(id).call(Get).await?;
     Ok(format!("{value}\n"))
 }

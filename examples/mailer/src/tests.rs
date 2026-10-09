@@ -7,7 +7,6 @@ use kxed::serde_json::{json, Value};
 use kxed::testing::{TestApp, EVENT_LIMIT};
 use kxed::tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use kxed::tokio::net::{TcpListener, TcpStream};
-use kxed::{TaskId, TaskOutcome, TaskService};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -157,13 +156,13 @@ fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
     }
     Ok(loader
         .with_override("tasks.storage.url", "sqlite::memory:")?
-        .with_override("access.jwt_key_base64", JWT_KEY)?
+        .with_override("auth.jwt.secret", JWT_KEY)?
         .with_override("mail.smtp_host", address.ip().to_string())?
         .with_override("mail.smtp_port", address.port())?)
 }
 
 async fn start(address: SocketAddr) -> TestApp {
-    TestApp::start(super::app(|| loader(address)).unwrap())
+    TestApp::start(super::app(loader(address).unwrap()).unwrap())
         .await
         .unwrap()
 }
@@ -236,22 +235,14 @@ async fn a_receipt_goes_to_the_requesters_own_address() {
         .unwrap();
     assert_eq!(response.status().as_u16(), 202);
     let body: Value = kxed::serde_json::from_str(&response.text().await.unwrap()).unwrap();
-    let id: TaskId = body["task_id"].as_str().unwrap().parse().unwrap();
     let handle = app
-        .app()
-        .require_state::<TaskService>()
-        .unwrap()
-        .lookup::<SendReceipt>(id)
+        .lookup_task::<SendReceipt>(body["task_id"].as_str().unwrap())
         .await
         .unwrap();
-    let outcome = kxed::tokio::time::timeout(EVENT_LIMIT, handle.result())
+    kxed::tokio::time::timeout(EVENT_LIMIT, handle.output())
         .await
         .expect("the receipt task settles")
         .unwrap();
-    assert!(
-        matches!(outcome.as_ref(), TaskOutcome::Succeeded(())),
-        "{outcome:?}"
-    );
     let delivered = inbox.lock().unwrap()[0].clone();
     assert!(delivered.contains("Receipt for order 42"), "{delivered}");
     assert!(delivered.contains("ada@example.com"), "{delivered}");

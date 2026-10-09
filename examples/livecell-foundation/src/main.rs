@@ -7,10 +7,9 @@ mod upload;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
-use kxed::{ConfigLoader, RuntimeConfig};
 use pages::{detail, editors, events, panel, plan, users, widgets, PageA, PageB, PagePrivate};
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     pages::SAVES.store(0, std::sync::atomic::Ordering::Release);
     let users = users::Users::seed();
@@ -33,7 +32,8 @@ async fn main() -> kxed::Result<()> {
     admin::register(&plugin.runtime(), notes.clone())?;
     let clock = clock::ClockPlugin::new(plugin.runtime());
     App::new()
-        .runtime_config(App::exit_on_config_error(runtime_config())?)
+        // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用不调用 `config`，按工作目录读取。
+        .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
         .provide(notes)
         .routes(|router| {
             router.route(
@@ -51,12 +51,4 @@ async fn main() -> kxed::Result<()> {
         .plugin(clock)
         .run()
         .await
-}
-
-/// 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用用 `RuntimeConfig::load()` 按工作目录读取。
-fn runtime_config() -> kxed::Result<RuntimeConfig> {
-    let repository = ConfigLoader::new()
-        .root(env!("CARGO_MANIFEST_DIR"))
-        .load()?;
-    RuntimeConfig::from_repository(repository)
 }

@@ -8,20 +8,20 @@
 - 业务 UDP request/reply
 - `#[task]` 的 Normal、Map、MapReduce 与 Now、At、After、Cron
 - 有界 Map/MapReduce child 与按序 reduce
-- `#[event]` 和每进程 `#[on]`
+- `#[event]` 和在发布进程执行一次的 `#[on]`
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
 - `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和 Redis plugin
 - 由 handler 注解生成的 `/openapi.json`
 - 应用指标追加到核心 `/metrics`
 
-这个普通示例除生成 OpenAPI 文档的 `utoipa` 外只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics 与 `TaskAffinity`、`IdempotencyKey`、`kxed::task::storage` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
+这个普通示例除生成 OpenAPI 文档的 `utoipa` 外只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics 与 `kxed::task::{TaskAffinity, RetryPolicy}` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
 
 ## 配置
 
-`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用用 `RuntimeConfig::load()` 按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `access.toml` 的演示 JWT 签名密钥，不需要外部服务。
+`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用不调用 `App::config`，缺省按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `auth.toml` 的演示 JWT 签名密钥，不需要外部服务。
 
-`access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__ACCESS__JWT_KEY_BASE64`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `access.toml`、`session.toml` 提供。
+`auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__AUTH__JWT__SECRET`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `auth.toml`（`[jwt] secret = ".."`）、`session.toml` 提供。
 
 `RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由 `redis.url` 决定：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 都取缺省的 `auto`，`redis.url` 为空时落到进程内实现，非空时三者都用同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`config/security.toml` 声明 `trusted_proxy.policy = "peer"`，示例按直连部署取连接对端作限流来源。
 
@@ -32,11 +32,11 @@ KXED_ENV=external \
 KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
-KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is required}" \
+KXED__AUTH__JWT__SECRET="${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}" \
   cargo run --locked -p kxed-example-full-backend
 ```
 
-这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而 `server.http.bind` 不是回环地址时，进程以配置错误拒绝启动（预检同样以 78 退出），公开的演示密钥不会出现在对外端口上。
+这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而 `server.http.bind` 不是回环地址时，`access.rs` 经 `App::provide_with` 登记的判定让进程以配置错误拒绝启动（预检执行同一判定，以 78 退出），公开的演示密钥不会出现在对外端口上。
 
 `cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
@@ -101,7 +101,7 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。带键的提交在 504 后直接用原 `Idempotency-Key` 重提即可，存储按键返回已落盘的 Task，不会产生第二个；原写入确实没有落盘时，重提接纳一个新 TaskId，此后原 id 一直 404。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，`GET` 一直 404，原 Task 要用同键重提取回。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，按 Task 声明分域，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
-每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron`（`AppCtxTasks`）排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
+每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
 `run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
@@ -113,7 +113,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 
 ## 安全边界
 
-`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+`access.rs` 安装 `AuthPlugin`，只接受用 `auth.jwt.secret` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
 
 | 入口 | 无凭据 | 普通用户 token | `role=operator` token |
 | --- | --- | --- | --- |
@@ -140,19 +140,19 @@ curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alp
 
 提交失败（接纳关闭、接纳超时、存储不可用或提交结果未知）时，封盘的回合留在房间里，下一次 tick 用同一回合号、同一金额和同一幂等键 `settle-room:{fence}:{round}:{room}` 重交；已经提交成功的那次由幂等键复用，不会产生第二个结算。`fence` 取 `ResidentCtx::fence()`：回合号每次激活从 1 重来，fence 让新激活的回合不会撞上前一次激活在结果保留期内的记录。提交成功后该回合进入待回执集合。
 
-`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `Settled { fence, round, amount }` 消息（`GameRoom` 为 `Score`、`Settled`、`Snapshot` 三种消息各实现一个 `Handles`，`call(Snapshot)` 直接拿到 `RoomSnapshot`），房间按 `(fence, round)` 精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放、未知回合与其他激活的回执被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s)` 并显式选入 `RetryableFailure::Business`（默认只重试确定未执行的 attempt），`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里；房间 id 非法（400）与 Resident 返回的 `Settled` 业务错误按 `NormalTask::should_retry` 的默认判定首次即结算为 `Business`，不耗尽重试预算。tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每次 tick 最多重交一个：结果保留期（`tasks.results.ttl`）内重交只拿回已失败的旧句柄，保留期过后才真正重跑，回执到达后该回合移出集合。房间归属迁移后这些内存记账随旧激活一起丢失；真实业务应把回合持久化，由新激活从存储读回。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
+`SettleRoom` 提交时带 `.affinity(TaskAffinity::new(GameRoom::NAME, room_id))`：namespace 取该 Resident 的名字 `NAME`（缺省是类型名 `GameRoom`）、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `Settled { fence, round, amount }` 消息（`GameRoom` 为 `Score`、`Settled`、`Snapshot` 三种消息各实现一个 `Handles`，`call(Snapshot)` 直接拿到 `RoomSnapshot`），房间按 `(fence, round)` 精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放、未知回合与其他激活的回执被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s).idempotent()`：确定未执行的失败与结果未知的失败都重试（房间按 `(fence, round)` 去重，重复回执被忽略），`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里；房间 id 非法（400）与 Resident 返回的其他 `Settled` 错误首次即结算，不耗尽重试预算。tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每次 tick 最多重交一个：结果保留期（`tasks.results.ttl`）内重交只拿回已失败的旧句柄，保留期过后才真正重跑，回执到达后该回合移出集合。房间归属迁移后这些内存记账随旧激活一起丢失；真实业务应把回合持久化，由新激活从存储读回。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
 
 两类调用方都没有重试循环：HTTP handler 与结算 Task 都是直接 `call`。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（见 `config/residents.toml`）在同一个调用 deadline 内吸收；重试次数没用完也不会为了重试而超时。到达 handler 的 `Unavailable` 因此是「当前确实没有可用 owner」，与 `Busy`、`Superseded`、`Closed` 一样按 503 交给调用方退避，这些错误都证明本次调用没进 handler。`Timeout` 返回 504，`Interrupted` 与 `ReplyUndeliverable` 返回 502：owner 可能已经执行，`score` 没有幂等键，客户端按 503 重发会让同一笔得分入账两次，滚动发布时的在途请求正是这种情况。
 
 `N=1`（默认配置）下候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发，affinity 算出的目标也是本机，结算 Task 走本地执行。`kxed_placement_primed` 立即为 `1`，不存在归属迁移。
 
-`N>1` 下同一份代码不变：每个 `(namespace, room_id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活该房间并触发它的 tick；带 affinity 的结算 Task 被路由到同一个进程。放置视图变化时房间以 `Relocated` 停用，新 owner 重跑 `activate` 从业务存储重建状态。框架不搬运内存，这个示例没有持久层，所以重建就是从零开始。视图 degraded 或 quorum 不成立时，激活与调用一律 `Unavailable`，重试预算耗尽后 HTTP 返回 503。
+`N>1` 下同一份代码不变：每个 `(GameRoom::NAME, room_id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活该房间并触发它的 tick；带 affinity 的结算 Task 被路由到同一个进程。放置视图变化时房间以 `Relocated` 停用，新 owner 重跑 `activate` 从业务存储重建状态。框架不搬运内存，这个示例没有持久层，所以重建就是从零开始。视图 degraded 或 quorum 不成立时，激活与调用一律 `Unavailable`，重试预算耗尽后 HTTP 返回 503。
 
 `/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retried_total` 与 `kxed_placement_primed` 覆盖这条链路；`cargo xtask default-process-smoke` 在真实进程上断言结算结果与这几个计数器。
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx` 上的 `AppCtxTasks` 方法与 `TaskService`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_schedule`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
 
 ```bash
 auth="authorization: Bearer $(cargo xtask full-backend-token)"
@@ -177,7 +177,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 
 执行进程退出不影响其他实例查询已接纳的任务。租约到期后，存活执行进程重新领取并运行任务，最终结果继续由同一个 TaskId 查询。执行至少一次，业务写入必须保证幂等。
 
-`CronScheduleId` 由 `(声明, 版本, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，该 counter 与 `full_backend_audit_events_total` 一起出现在 `/metrics`。
+`CronScheduleId` 由 `(声明, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，该 counter 与 `full_backend_audit_events_total` 一起出现在 `/metrics`。
 
 `cargo xtask task-cluster-smoke` 启动两个真实进程（HTTP `18281`/`18282`，`placement.quorum=2`，互为 seed），显式连接同一个临时 SQLite 文件。验证跨进程状态、取消、结果、未知 id、成功后取消与 Cron 新代次；随后确认实际执行进程并发送 SIGKILL，验证存活进程接管 Task、返回真实结果并继续运行和取消持久 Cron。
 
@@ -187,10 +187,10 @@ build context 必须是仓库根目录，以便 Cargo workspace path dependency 
 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
-export KXED__ACCESS__JWT_KEY_BASE64="$(head -c 48 /dev/urandom | base64)"
+export KXED__AUTH__JWT__SECRET="$(head -c 48 /dev/urandom | base64)"
 export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 docker run --rm \
-  --env KXED__ACCESS__JWT_KEY_BASE64 \
+  --env KXED__AUTH__JWT__SECRET \
   --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
   --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
@@ -199,7 +199,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `auth.jwt.secret` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

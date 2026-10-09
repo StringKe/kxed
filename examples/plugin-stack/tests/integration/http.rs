@@ -1,6 +1,5 @@
 use crate::support;
 use crate::support::http_client::request;
-use kxed::prelude::*;
 use kxed::serde_json::Value;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use std::net::SocketAddr;
@@ -15,9 +14,7 @@ fn public_http_pipeline_exercises_the_complete_local_stack() {
 }
 
 async fn http_behavior() {
-    let config = RuntimeConfig::from_repository(support::repository("test", true)).unwrap();
-    let running = kxed_example_plugin_stack::build_app(config)
-        .unwrap()
+    let running = kxed_example_plugin_stack::build_app(support::ephemeral("test"))
         .start()
         .await
         .unwrap();
@@ -118,11 +115,8 @@ fn demo_token_issuer_stays_closed_outside_local_and_test() {
         .build()
         .unwrap()
         .block_on(async {
-            let config =
-                RuntimeConfig::from_repository(support::injected_secrets_repository("staging"))
-                    .unwrap();
-            let running = kxed_example_plugin_stack::build_app(config)
-                .unwrap()
+            let loader = support::injected_secrets("staging");
+            let running = kxed_example_plugin_stack::build_app(loader)
                 .start()
                 .await
                 .unwrap();

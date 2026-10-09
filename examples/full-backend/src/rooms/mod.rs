@@ -6,7 +6,9 @@ mod ledger;
 use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::prelude::*;
-use kxed::{tracing, IdempotencyKey, RetryPolicy, RetryableFailure, TaskAffinity};
+use kxed::resident::ResidentRef;
+use kxed::task::{RetryPolicy, TaskAffinity};
+use kxed::tracing;
 use ledger::{RoomLedger, Settlement};
 use std::time::Duration;
 
@@ -44,14 +46,7 @@ pub(super) struct RoomSnapshot {
     fence: u64,
 }
 
-#[resident(
-    namespace = "full_backend.game_room",
-    max_call = 256,
-    max_reply = 256,
-    idle = "10m",
-    tick = "1s",
-    version = 4
-)]
+#[resident(max_call = 256, max_reply = 256, idle = "10m", tick = "1s")]
 impl Resident for GameRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(GameRoom {
@@ -115,17 +110,28 @@ async fn submit_settlement(
     room: &str,
     settlement: Settlement,
 ) -> Result<(), AppErr> {
+    let Settlement {
+        fence,
+        round,
+        amount,
+    } = settlement;
     let task = SettleRoom {
         room: room.to_owned(),
-        fence: settlement.fence,
-        round: settlement.round,
-        amount: settlement.amount,
+        fence,
+        round,
+        amount,
     };
-    ctx.submit(task, settle_options(room, settlement)?).await?;
+    // affinity 与房间实体用同一份 HRW 判据落到同一个进程；幂等键带 fence，新激活从 1 重来的回合号不撞旧记录。
+    // 回写房间的 call 结果未知时也重发：房间按 (fence, round) 去重，重复回执被忽略。
+    ctx.submit(task)
+        .affinity(TaskAffinity::new(GameRoom::NAME, room.to_owned())?)
+        .key(format!("settle-room:{fence}:{round}:{room}"))
+        .retry(RetryPolicy::fixed(5, Duration::from_secs(1)).idempotent())
+        .await?;
     Ok(())
 }
 
-#[task(output = (), max_input = 512, max_result = 256)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct SettleRoom {
     room: String,
     fence: u64,
@@ -133,17 +139,18 @@ pub(super) struct SettleRoom {
     amount: u64,
 }
 
+#[task(max_input = 512, max_result = 256)]
 impl NormalTask for SettleRoom {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let room = room_ref(ctx.app(), &self.room)?;
         // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
         // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
-        room.call(Settled {
-            fence: self.fence,
-            round: self.round,
-            amount: self.amount,
-        })
-        .await?;
+        ctx.resident::<GameRoom>(self.room.as_str())
+            .call(Settled {
+                fence: self.fence,
+                round: self.round,
+                amount: self.amount,
+            })
+            .await?;
         let event = ServerMessage {
             message_type: ServerMessageType::RoomSettled,
             text: format!("{} round {} +{}", self.room, self.round, self.amount),
@@ -153,22 +160,6 @@ impl NormalTask for SettleRoom {
         }
         Ok(())
     }
-}
-
-/// affinity 的 namespace 取 `GameRoom::NAMESPACE`、key 取房间 id，于是这个 Task 与
-/// 房间实体用同一份 HRW 判据落到同一个进程；放置面不可用时框架退化到本机执行。
-/// 幂等键带 fence，重交同一回合复用已提交的那次，新激活从 1 重来的回合号不撞旧记录。
-fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, AppErr> {
-    let affinity = TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned())?;
-    let Settlement { fence, round, .. } = settlement;
-    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}"))?;
-    // 回写房间的 call 失败是业务错误，默认策略只重试确定未执行的 attempt，这里显式选入；Settled 分类仍首次即结算。
-    let failures = [RetryableFailure::NotExecuted, RetryableFailure::Business];
-    let retry = RetryPolicy::fixed(5, Duration::from_secs(1)).with_retryable_failures(&failures);
-    Ok(TaskOptions::default()
-        .with_affinity(affinity)
-        .with_idempotency_key(key)
-        .with_retry(retry))
 }
 
 #[utoipa::path(
@@ -181,8 +172,7 @@ pub(super) async fn score(
     Path(room): Path<String>,
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
-    let room = room_ref(&ctx, &room)?;
-    room.call(Score(request.points)).await?;
+    room_ref(&ctx, room)?.call(Score(request.points)).await?;
     Ok("accepted\n")
 }
 
@@ -195,13 +185,12 @@ pub(super) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<String, AppErr> {
-    let room = room_ref(&ctx, &room)?;
     let RoomSnapshot {
         round,
         pending,
         settled,
         fence,
-    } = room.call(Snapshot).await?;
+    } = room_ref(&ctx, room)?.call(Snapshot).await?;
     Ok(format!(
         "round={round} pending={pending} settled={settled} fence={fence}\n"
     ))
@@ -212,11 +201,12 @@ pub(super) struct ScoreRequest {
     points: u64,
 }
 
-fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, AppErr> {
+/// 结算的幂等键带房间 id，长度上限比 Resident id 的上限更紧，在入口拒绝；其余非法 id 由调用返回 400。
+fn room_ref(ctx: &AppCtx, room: String) -> Result<ResidentRef<GameRoom>, AppErr> {
     if room.len() > MAX_ROOM_BYTES {
         return Err(AppErr::bad_request(format!(
             "room id exceeds {MAX_ROOM_BYTES} bytes"
         )));
     }
-    Ok(ctx.resident::<GameRoom>(ResidentId::new(room)?)?)
+    Ok(ctx.resident::<GameRoom>(room))
 }

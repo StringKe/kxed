@@ -3,7 +3,7 @@ mod local_keys;
 mod openapi;
 mod token;
 
-use super::{access, build_app, resources};
+use super::{build_app, resources};
 use frame::{read_frame, write_frame};
 use kxed::prelude::*;
 use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
@@ -17,7 +17,7 @@ fn run<F: Future<Output = ()>>(scenario: impl FnOnce(TestApp) -> F) {
         .build()
         .unwrap()
         .block_on(async move {
-            let running = TestApp::start(build_app(runtime_config()).unwrap())
+            let running = TestApp::start(build_app(local_loader()).unwrap())
                 .await
                 .unwrap();
             scenario(running).await;
@@ -76,25 +76,27 @@ async fn upgrade(
     }
 }
 
-fn runtime_config() -> RuntimeConfig {
-    access::runtime(|| {
-        let mut loader = resources::config_loader()
-            .environment("local")?
-            .read_dotenv(false)
-            .read_process_environment(false);
-        for (key, value) in [
-            ("tasks.storage.url", "sqlite::memory:"),
-            ("server.http.bind", "127.0.0.1:0"),
-            ("server.tcp.listeners.main.bind", "127.0.0.1:0"),
-            ("server.udp.listeners.main.bind", "127.0.0.1:0"),
-            ("fabric.cluster.bind", "127.0.0.1:0"),
-            ("fabric.gossip.bind", "127.0.0.1:0"),
-        ] {
-            loader = loader.with_override(key, value)?;
-        }
-        Ok(loader)
-    })
-    .unwrap()
+fn local_loader() -> ConfigLoader {
+    let mut loader = loader("local");
+    for (key, value) in [
+        ("tasks.storage.url", "sqlite::memory:"),
+        ("server.http.bind", "127.0.0.1:0"),
+        ("server.tcp.listeners.main.bind", "127.0.0.1:0"),
+        ("server.udp.listeners.main.bind", "127.0.0.1:0"),
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+    ] {
+        loader = loader.with_override(key, value).unwrap();
+    }
+    loader
+}
+
+fn loader(environment: &str) -> ConfigLoader {
+    resources::config_loader()
+        .environment(environment)
+        .unwrap()
+        .read_dotenv(false)
+        .read_process_environment(false)
 }
 
 fn text_body(text: &str) -> String {
@@ -285,24 +287,24 @@ fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
 
 #[test]
 fn startup_fails_closed_without_the_signing_key() {
-    let missing = access::runtime(|| {
-        Ok(resources::config_loader()
-            .environment("production")?
-            .read_dotenv(false)
-            .read_process_environment(false))
-    });
-    assert!(missing.is_err());
-    let empty = access::runtime(|| {
-        resources::config_loader()
-            .environment("production")?
-            .read_dotenv(false)
-            .read_process_environment(false)
-            .with_override("access.jwt_key_base64", "")
-    });
-    let message = empty.err().unwrap().to_string();
+    let missing = build_app(loader("production")).unwrap().check_config();
     assert!(
-        message.contains("jwt_key_base64 must not be empty"),
-        "{message}"
+        missing
+            .errors
+            .iter()
+            .any(|error| error.contains("requires jwt.secret")),
+        "{missing}"
+    );
+    let empty = loader("production")
+        .with_override("auth.jwt.secret", "")
+        .unwrap();
+    let empty = build_app(empty).unwrap().check_config();
+    assert!(
+        empty
+            .errors
+            .iter()
+            .any(|error| error.contains("JWT key material is empty")),
+        "{empty}"
     );
 }
 

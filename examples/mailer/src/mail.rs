@@ -1,7 +1,7 @@
 use crate::access;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::{ConfigError, IdempotencyKey, TaskId};
+use kxed::task::TaskId;
 use lettre::message::Mailbox;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
@@ -10,31 +10,21 @@ pub(crate) type Mailer = AsyncSmtpTransport<Tokio1Executor>;
 const FROM: &str = "Shop <shop@example.com>";
 
 /// `mail.smtp_host` 与 `mail.smtp_port`（环境变量 `KXED__MAIL__SMTP_HOST`、`KXED__MAIL__SMTP_PORT`），默认连本机 2525。
-#[derive(Deserialize)]
+#[derive(Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
+#[config(check = check_mail)]
 pub(crate) struct MailConfig {
+    #[config(default = "127.0.0.1")]
     smtp_host: String,
+    #[config(default = 2525)]
     smtp_port: u16,
 }
 
-kxed::config_section!(MailConfig);
-
-impl ConfigSection for MailConfig {
-    const NAMESPACE: &'static str = "mail";
-
-    fn defaults() -> Value {
-        json!({ "smtp_host": "127.0.0.1", "smtp_port": 2525 })
+fn check_mail(config: &MailConfig) -> Result<(), String> {
+    if config.smtp_host.trim().is_empty() || config.smtp_port == 0 {
+        return Err("smtp_host must not be empty and smtp_port must not be 0".into());
     }
-
-    fn validate(&self) -> Result<(), ConfigError> {
-        if self.smtp_host.trim().is_empty() || self.smtp_port == 0 {
-            return Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "smtp_host must not be empty and smtp_port must not be 0".to_owned(),
-            });
-        }
-        Ok(())
-    }
+    Ok(())
 }
 
 impl MailConfig {
@@ -46,19 +36,15 @@ impl MailConfig {
     }
 }
 
-/// 与 durable 投递同一重试策略写在声明上，每个提交点只需给幂等键。
-#[task(
-    identity = "mailer.send-receipt",
-    dead_letter,
-    retry = "at_least_once",
-    max_input = 512
-)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct SendReceipt {
     pub(crate) customer: String,
     pub(crate) order_id: u64,
     pub(crate) email: String,
 }
 
+/// 与 durable 投递同一重试策略写在声明上，提交点不必再写重试。
+#[task(dead_letter, retry = "at_least_once", max_input = 512)]
 impl NormalTask for SendReceipt {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         let mailer = ctx.require_state::<Mailer>()?;
@@ -102,7 +88,7 @@ pub(crate) async fn send_receipt(
     }
 }
 
-/// 声明的 `at_least_once` 会重跑可能已运行的 handler，提交必须带幂等键。
+/// 幂等键让同一用户对同一订单的重复请求只排一次 Task。
 pub(crate) async fn queue_receipt(
     ctx: &AppCtx,
     customer: String,
@@ -110,14 +96,13 @@ pub(crate) async fn queue_receipt(
     email: String,
 ) -> Result<TaskId, AppErr> {
     // 键里带请求者：只按订单号作键时，另一个用户先提交同一订单号就能占住这个键。
-    let key = IdempotencyKey::new(format!("receipt:{customer}:{order_id}"))?;
-    let options = TaskOptions::default().with_idempotency_key(key);
+    let key = format!("receipt:{customer}:{order_id}");
     let receipt = SendReceipt {
         customer,
         order_id,
         email,
     };
-    Ok(ctx.submit(receipt, options).await?.id())
+    Ok(ctx.submit(receipt).key(key).await?.id())
 }
 
 pub(crate) async fn order_receipt(

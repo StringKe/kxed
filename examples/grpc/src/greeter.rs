@@ -5,8 +5,7 @@ use crate::proto::{
 };
 use futures_util::{stream, Stream};
 use kxed::grpc::status;
-use kxed::prelude::{AppCtx, TaskOptions};
-use kxed::{AppCtxTasks as _, AxumRouter};
+use kxed::prelude::*;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tonic::{Request, Response, Status};
@@ -19,7 +18,7 @@ const COUNTDOWN_MAX: u32 = 100;
 pub(crate) struct Greeted(AtomicU64);
 
 /// 生成的 server 经 tonic `Routes` 转成 axum router 再挂进公网 graph，请求照常经过框架的准入与 gRPC 消息上限。
-pub(crate) fn router() -> AxumRouter {
+pub(crate) fn router() -> kxed::axum::Router {
     tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router()
 }
 
@@ -33,8 +32,7 @@ impl Greeter for GreeterService {
         &self,
         request: Request<HelloRequest>,
     ) -> Result<Response<HelloReply>, Status> {
-        // 框架在准入时把请求上下文放进 HTTP 请求扩展，tonic 把扩展原样带进 `tonic::Request`。
-        let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+        let ctx = kxed::grpc::ctx(&request)?;
         let name = request.into_inner().name;
         if name.is_empty() {
             return Err(Status::invalid_argument("name is required"));
@@ -76,12 +74,9 @@ impl Greeter for GreeterService {
         &self,
         request: Request<ArchiveRequest>,
     ) -> Result<Response<ArchiveReply>, Status> {
-        let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+        let ctx = kxed::grpc::ctx(&request)?;
         let name = request.into_inner().name;
-        let handle = ctx
-            .submit(ArchiveGreeting { name }, TaskOptions::default())
-            .await
-            .map_err(status)?;
+        let handle = ctx.submit(ArchiveGreeting { name }).await.map_err(status)?;
         Ok(Response::new(ArchiveReply {
             task_id: handle.id().to_string(),
         }))

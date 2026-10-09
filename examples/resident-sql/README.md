@@ -12,7 +12,7 @@ curl -X POST http://127.0.0.1:8080/counters/visits
 curl http://127.0.0.1:8080/counters/visits
 ```
 
-多进程时，所有进程把 `KXED__DATABASE__URL` 指向同一个 PostgreSQL，Fabric 端口与 seeds 的设置见 `docs/GUIDE.md` 第 8 节：
+多进程时，所有进程把 `KXED__DATABASE__URL` 指向同一个 PostgreSQL，Fabric 端口与 seeds 的设置见 [教程的多进程一篇](../../docs/guide/10-cluster.md)：
 
 ```bash
 KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked -p kxed-example-resident-sql
@@ -34,8 +34,8 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 | 情况 | 状态码 |
 | --- | --- |
 | 实体不可用、繁忙、被抢占；激活时认领被更新的激活抢先或数据库暂不可用 | 503，调用没有写入，可以重试 |
-| 激活时其他数据库错误 | 按 DbError 分类：唯一键或外键冲突 409，记录不存在 404，连接中断 504，其他 500 |
+| 激活时其他数据库错误 | `DbErr` 经 `?` 转成 `AppErr` 时按类分：唯一键或外键冲突 409，记录不存在 404，连接中断 504，其他 500 |
 | 增量写入被更新的激活抢先 | 409，未写入 |
-| 增量写入出错 | 按 DbError 分类：数据库暂不可用或繁忙 503，未执行；连接中断 504 与其他错误 500 可能已经落库，不要盲目重发 |
+| 增量写入出错 | 同上分类：数据库暂不可用或繁忙 503，未执行；连接中断 504 与其他错误 500 可能已经落库，不要盲目重发 |
 | 超时 | 504，可能已经执行 |
 | 中断、应答无法送达 | 502，可能已经执行 |

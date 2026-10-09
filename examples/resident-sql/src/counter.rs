@@ -2,7 +2,7 @@
 //! fence 认领行，前任此后的写入因 fence 不符影响 0 行，调用 `supersede` 让出，不会覆盖新 owner 的计数。
 
 use super::store;
-use kxed::plugins::seaorm::{DatabaseConnection, DbError, DbResultExt};
+use kxed::plugins::seaorm::DatabaseConnection;
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -18,17 +18,12 @@ pub(crate) struct Increment;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(crate) struct Get;
 
-#[resident(
-    namespace = "resident_sql.counter",
-    max_call = 64,
-    max_reply = 64,
-    idle = "5m"
-)]
+#[resident(max_call = 64, max_reply = 64, idle = "5m")]
 impl Resident for Counter {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let db = ctx.require_state::<DatabaseConnection>()?;
         let id = ctx.id().as_str().to_owned();
-        match store::claim(&db, &id, ctx.fence()).await.db()? {
+        match store::claim(&db, &id, ctx.fence()).await? {
             Some(value) => Ok(Counter { id, value, db }),
             // 认领失败时 handler 没有运行、没有写入，503 让 `?` 与 `CallRetry` 都按未执行重发到新 owner。
             None => {
@@ -69,7 +64,7 @@ impl Handles<Increment> for Counter {
             }
             Err(error) => {
                 ctx.supersede();
-                Err(DbError::from(error).into())
+                Err(error.into())
             }
         }
     }

@@ -1,6 +1,7 @@
 mod pages;
 
 use super::uploads::MAX_FIELD_BYTES;
+use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::testing::EVENT_LIMIT;
@@ -28,11 +29,7 @@ async fn start(overrides: &[(&str, Value)]) -> Running {
     {
         loader = loader.with_override(path, value).expect("override");
     }
-    super::app(loader)
-        .expect("app")
-        .start()
-        .await
-        .expect("start")
+    super::app().config(loader).start().await.expect("start")
 }
 
 fn client() -> reqwest::Client {

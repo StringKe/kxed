@@ -32,11 +32,6 @@ pub struct Draft {
     pub amount: i64,
 }
 
-pub fn failed(error: DbErr) -> ResourceError {
-    kxed::tracing::warn!(%error, "orders query failed");
-    ResourceError::failed("Orders are temporarily unavailable")
-}
-
 pub async fn scope(
     accounts: &SeaOrmAccountService,
     viewer: &Viewer,
@@ -207,8 +202,7 @@ impl Store {
             .filter(Column::TenantId.eq(scope.tenant.as_str()))
             .filter(Column::Reference.eq(draft.reference.as_str()))
             .one(&self.db)
-            .await
-            .map_err(failed)?;
+            .await?;
         match existing {
             Some(row)
                 if row.created_by == scope.user
