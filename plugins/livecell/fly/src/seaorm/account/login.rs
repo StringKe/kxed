@@ -8,6 +8,9 @@ use sea_orm::{ColumnTrait, ConnectionTrait, EntityTrait, QueryFilter};
 use std::net::IpAddr;
 use subtle::ConstantTimeEq;
 
+/// warn 按窗口合并，告警规则按这个计数判断满额是否持续。
+const SATURATED_METRIC: &str = "kxed_fly_login_limit_saturated_total";
+
 async fn reserved<C: ConnectionTrait>(
     db: &C,
     bucket: &str,
@@ -127,11 +130,15 @@ impl SeaOrmAccountService {
     /// 账户额度已满：硬锁只落在已经对这个账户失败过的来源上，本窗口内第一次来的来源仍可尝试一次。
     /// 分散来源的攻击因此每个来源只剩一次猜测，却锁不住在别处输入正确密码的真实用户。
     async fn saturated(&self, account_bucket: &str, pair_bucket: &str) -> Result<(), AccountError> {
-        tracing::warn!(
-            bucket = account_bucket,
-            limit = MAX_ACCOUNT_FAILURES,
-            "account-wide login failures reached the limit; only first attempts per source are admitted"
-        );
+        metrics::counter!(SATURATED_METRIC, "limit" => "account").increment(1);
+        if let Some(suppressed) = self.account_saturated_warnings.admit() {
+            tracing::warn!(
+                bucket = account_bucket,
+                limit = MAX_ACCOUNT_FAILURES,
+                suppressed,
+                "account-wide login failures reached the limit; only first attempts per source are admitted"
+            );
+        }
         let attempts = limits::failures(&self.db, pair_bucket)
             .await
             .map_err(unavailable)?;
@@ -167,11 +174,15 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?
         {
-            tracing::warn!(
-                user = id,
-                limit = MAX_CHALLENGE_FAILURES,
-                "second-factor failures reached the limit"
-            );
+            metrics::counter!(SATURATED_METRIC, "limit" => "second_factor").increment(1);
+            if let Some(suppressed) = self.challenge_saturated_warnings.admit() {
+                tracing::warn!(
+                    user = id,
+                    limit = MAX_CHALLENGE_FAILURES,
+                    suppressed,
+                    "second-factor failures reached the limit"
+                );
+            }
             return Err(AccountError::RateLimited);
         }
         let secret = self.open_secret(id, &sealed)?;

@@ -23,6 +23,7 @@ percent-encoding = { workspace = true, default-features = true }
 pulldown-cmark = { workspace = true, features = ["html"] }
 regex = { version = "1", default-features = false, features = ["std", "perf-dfa"] }
 serde_json = { workspace = true, default-features = true }
+unicase = "2.10.0"
 
 [dev-dependencies]
 tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }

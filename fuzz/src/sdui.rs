@@ -76,12 +76,24 @@ const RICH_TEXT: Whitelist = Whitelist {
 };
 
 /// 渲染结果只能含 writer 自己的标签与属性，链接与图片地址按浏览器的解析方式不能落到 http、https、mailto 以外的 scheme。
+/// 唯一会写 id 的是脚注，id 只能是固定前缀加十六进制，用户输入抢不到页面上应用自己的 id。
 pub fn sdui_markdown(data: &[u8]) -> bool {
     let Ok(source) = std::str::from_utf8(data) else {
         return false;
     };
     let html = markdown_to_html(source);
     check_markup(&html, &MARKDOWN);
+    for (start, _) in html.match_indices(" id=\"") {
+        let value = &html[start + 5..];
+        let value = &value[..value.find('"').expect("the writer closes every attribute")];
+        let hex = value
+            .strip_prefix("kxed-fn-")
+            .unwrap_or_else(|| panic!("element id {value:?} lacks the footnote prefix"));
+        assert!(
+            !hex.is_empty() && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+            "footnote id {value:?} is not lowercase hex"
+        );
+    }
     !html.is_empty()
 }
 

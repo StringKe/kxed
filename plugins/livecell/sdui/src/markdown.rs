@@ -13,7 +13,9 @@ const ALLOWED_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 /// 因此这里不需要再套一层 HTML 清洗库。
 pub fn markdown_to_html(source: &str) -> String {
     let mut filter = SafeEvents::default();
-    let events = Parser::new_ext(source, extensions()).filter(move |event| filter.keep(event));
+    let events = Parser::new_ext(source, extensions())
+        .filter(move |event| filter.keep(event))
+        .map(namespaced_footnote);
     let mut output = String::new();
     html::push_html(&mut output, events);
     output
@@ -35,6 +37,7 @@ pub fn markdown_body(source: &str) -> Html {
 
 fn extensions() -> Options {
     // heading attributes 不开：那个扩展让源文本决定 id 与 class，等于把主题槽位交给用户输入。
+    // 脚注同样会把标签写进 id 与 href，由 `namespaced_footnote` 改写。
     let mut options = Options::empty();
     options.insert(Options::ENABLE_TABLES);
     options.insert(Options::ENABLE_STRIKETHROUGH);
@@ -42,6 +45,31 @@ fn extensions() -> Options {
     options.insert(Options::ENABLE_FOOTNOTES);
     options
 }
+
+const FOOTNOTE_ID_PREFIX: &str = "kxed-fn-";
+
+/// 脚注标签原样进 id 会让正文抢占页面上应用自己的 id（morph 目标、锚点）。改写成固定前缀加折叠后
+/// 标签的 UTF-8 十六进制；折叠用 pulldown-cmark 匹配标签的同一套 unicase，它认作同一脚注的引用与定义得到同一 id。
+fn namespaced_footnote(event: Event<'_>) -> Event<'_> {
+    match event {
+        Event::FootnoteReference(label) => Event::FootnoteReference(footnote_id(&label).into()),
+        Event::Start(Tag::FootnoteDefinition(label)) => {
+            Event::Start(Tag::FootnoteDefinition(footnote_id(&label).into()))
+        }
+        other => other,
+    }
+}
+
+fn footnote_id(label: &str) -> String {
+    let mut id = String::from(FOOTNOTE_ID_PREFIX);
+    for byte in unicase::UniCase::new(label).to_folded_case().bytes() {
+        id.push(char::from(HEX[usize::from(byte >> 4)]));
+        id.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    id
+}
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// 有状态的事件过滤器。`TagEnd` 不再携带 URL，结束事件是否放行只能查开始时的判定，
 /// 因此 Link 与 Image 的判定按嵌套顺序入栈，`HtmlBlock` 内的全部事件按深度整段丢弃。
@@ -99,7 +127,28 @@ fn is_safe_url(url: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_safe_url, markdown_to_html};
+    use super::{footnote_id, is_safe_url, markdown_to_html};
+
+    #[test]
+    fn footnote_ids_carry_a_fixed_prefix_and_never_collide() {
+        assert_eq!(footnote_id("feed"), "kxed-fn-66656564");
+        assert_eq!(footnote_id("Feed"), footnote_id("feed"));
+        assert_ne!(footnote_id("a.b"), footnote_id("a-b"));
+        let html = markdown_to_html("x[^feed]\n\n[^feed]: y");
+        assert!(
+            !html.contains("\"feed\"") && !html.contains("\"#feed\""),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn footnote_reference_and_definition_share_an_id_under_unicode_case_folding() {
+        let html = markdown_to_html("x[^SS]\n\n[^ß]: y");
+        let id = footnote_id("ß");
+        assert_eq!(footnote_id("SS"), id);
+        assert!(html.contains(&format!("href=\"#{id}\"")), "{html}");
+        assert!(html.contains(&format!("id=\"{id}\"")), "{html}");
+    }
 
     #[test]
     fn nested_link_and_image_verdicts_close_their_own_tags() {

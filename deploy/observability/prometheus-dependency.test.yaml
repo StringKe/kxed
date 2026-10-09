@@ -247,3 +247,48 @@ tests:
             exp_annotations:
               summary: kxed Livecell uploads are stored local to one process in a cluster
               description: This process joined a multi-node mesh while its Livecell UploadHandler declares ProcessLocal or no UploadLocality, so files it stores are invisible to the other processes and pages served elsewhere cannot read them. Write uploads to storage that every process can read and declare UploadLocality Shared on the handler.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-1",limit="second_factor"}'
+        values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-2",limit="account"}'
+        values: '0+0x12'
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-3",limit="account"}'
+        values: '_x3 1x10'
+      - series: 'kxed_fly_login_limit_saturated_total{job="kxed",instance="app-4",limit="second_factor"}'
+        values: '_x3 1 3x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              limit: second_factor
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              limit: account
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+          - exp_labels:
+              instance: app-4
+              job: kxed
+              limit: second_factor
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its second-factor failure limit (limit=second_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the second-factor limit.
+      - eval_time: 12m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts: []

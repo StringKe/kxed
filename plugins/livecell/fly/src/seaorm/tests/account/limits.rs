@@ -71,6 +71,9 @@ fn spread(index: i64) -> Option<IpAddr> {
 /// 12 个来源各错满（用户名, 来源）额度，失败总数越过账户额度：攻击来源被锁，
 /// 每个新来源只剩一次尝试，真实用户在新来源输入正确密码照常登录，已登录会话的密码复核不受影响。
 pub(super) async fn many_sources(db: &DatabaseConnection) {
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let exported = recorder.handle();
+    let _recorder = metrics::set_default_local_recorder(&recorder);
     let fixture = fixture(db).await;
     let accounts = &fixture.accounts;
     let attackers = MAX_ACCOUNT_FAILURES / MAX_PAIR_FAILURES + 2;
@@ -104,6 +107,12 @@ pub(super) async fn many_sources(db: &DatabaseConnection) {
     assert!(authenticated(
         accounts.login("bob", PASSWORD, source(9)).await
     ));
+    let saturated = "kxed_fly_login_limit_saturated_total{limit=\"account\"} ";
+    let rendered = exported.render();
+    let count = rendered
+        .lines()
+        .find_map(|line| line.strip_prefix(saturated)?.trim().parse::<f64>().ok());
+    assert!(count.is_some_and(|count| count >= 1.0), "{rendered}");
 }
 
 /// 一个用户名从各自的来源段先错满（用户名, 来源）额度，再撞满账户额度后各试一次，记下全部响应。

@@ -42,13 +42,29 @@ fn strikethrough_and_footnotes_reach_their_own_tags() {
 
     let noted = markdown_to_html("text[^a]\n\n[^a]: note");
     assert!(
-        noted.contains("<sup class=\"footnote-reference\"><a href=\"#a\">1</a></sup>"),
+        noted.contains("<sup class=\"footnote-reference\"><a href=\"#kxed-fn-61\">1</a></sup>"),
         "{noted}"
     );
     assert!(
-        noted.contains("<div class=\"footnote-definition\" id=\"a\">"),
+        noted.contains("<div class=\"footnote-definition\" id=\"kxed-fn-61\">"),
         "{noted}"
     );
+}
+
+#[test]
+fn footnote_labels_cannot_claim_an_application_id() {
+    let html = markdown_to_html("see[^Feed] and[^b]\n\n[^feed]: user text\n\n[^b]: other");
+    assert!(!html.contains("id=\"feed\""), "{html}");
+    assert!(!html.contains("id=\"Feed\""), "{html}");
+    assert!(
+        html.contains("<a href=\"#kxed-fn-66656564\">1</a>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<div class=\"footnote-definition\" id=\"kxed-fn-66656564\">"),
+        "{html}"
+    );
+    assert!(html.contains("<a href=\"#kxed-fn-62\">2</a>"), "{html}");
 }
 
 #[test]

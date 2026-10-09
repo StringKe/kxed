@@ -38,3 +38,13 @@ groups:
         annotations:
           summary: kxed cancelled streaming gRPC calls during shutdown
           description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.
+
+      # 同代次以最后启动的进程为准，滚动发布里漏改 tasks.cron.generation 的旧版本进程重启时会取消新版本的计划，日志只有一条 warn。
+      # 对账在首次抓取前完成，新 instance 的首个样本就非零而 increase 为 0，由 unless offset 分支覆盖。
+      - alert: KxedCronPlansRetiredAtStart
+        expr: increase(kxed_task_cron_reconcile_retired_total[15m]) > 0 or (kxed_task_cron_reconcile_retired_total > 0 unless kxed_task_cron_reconcile_retired_total offset 15m)
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed cancelled App::cron plans at startup
+          description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.

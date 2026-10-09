@@ -24,10 +24,11 @@ use crate::account::{
     AccountChallenge, AccountError, AccountFuture, AccountLogin, AccountPrincipal, AccountProfile,
     AccountService, AccountTenant, TotpEnrollment,
 };
-use kxed_livecell_sdui::Viewer;
+use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
 use sea_orm::{DatabaseConnection, DbErr, EntityTrait};
 use std::net::IpAddr;
+use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 失败计数的窗口。窗口过后计数从头开始。
@@ -40,6 +41,9 @@ pub struct SeaOrmAccountService {
     passwords: Passwords,
     totp_key: TotpKey,
     issuer: String,
+    /// 满额 warn 的触发次数由攻击者控制，按调用点每窗口只写一条，省略次数随下一条带出。
+    account_saturated_warnings: WarnWindow,
+    challenge_saturated_warnings: WarnWindow,
 }
 
 impl SeaOrmAccountService {
@@ -54,6 +58,8 @@ impl SeaOrmAccountService {
             passwords: Passwords::new(PasswordParams::default())?,
             totp_key,
             issuer: issuer.into(),
+            account_saturated_warnings: WarnWindow::default(),
+            challenge_saturated_warnings: WarnWindow::default(),
         })
     }
 
@@ -74,14 +80,26 @@ impl SeaOrmAccountService {
     /// 解不开说明密钥配置与写入时不一致，按存储不可用处理。
     fn open_secret(&self, id: i64, sealed: &str) -> Result<Vec<u8>, AccountError> {
         self.totp_key.open(id, sealed).ok_or_else(|| {
-            tracing::warn!(user = id, "stored TOTP secret could not be decrypted");
+            if let Some(suppressed) = UNDECRYPTABLE_SECRETS.admit() {
+                tracing::warn!(
+                    user = id,
+                    suppressed,
+                    "stored TOTP secret could not be decrypted"
+                );
+            }
             AccountError::Unavailable
         })
     }
 }
 
+/// 库故障或密钥配置错误时每次登录请求都会走到这里，逐条 warn 会让日志量随请求速率增长。
+static STORE_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+static UNDECRYPTABLE_SECRETS: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+
 fn unavailable(error: DbErr) -> AccountError {
-    tracing::warn!(%error, "account store query failed");
+    if let Some(suppressed) = STORE_FAILURES.admit() {
+        tracing::warn!(%error, suppressed, "account store query failed");
+    }
     AccountError::Unavailable
 }
 

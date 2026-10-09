@@ -76,3 +76,45 @@ tests:
             exp_annotations:
               summary: kxed cancelled streaming gRPC calls during shutdown
               description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-1"}'
+        values: '0x5 1x30'
+      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-2"}'
+        values: '0x35'
+      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-3"}'
+        values: '_x6 2x29'
+      - series: 'kxed_task_cron_reconcile_retired_total{job="kxed",instance="app-4"}'
+        values: '_x6 1 2x28'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedCronPlansRetiredAtStart
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedCronPlansRetiredAtStart
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+          - exp_labels:
+              job: kxed
+              instance: app-3
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+          - exp_labels:
+              job: kxed
+              instance: app-4
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+      - eval_time: 30m
+        alertname: KxedCronPlansRetiredAtStart
+        exp_alerts: []

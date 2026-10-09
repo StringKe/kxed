@@ -11,7 +11,7 @@ readme = "README.md"
 [features]
 default = []
 fuzz = ["seaorm"]
-seaorm =["dep:sea-orm","dep:tokio", "dep:tracing", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
+seaorm =["dep:sea-orm","dep:tokio", "dep:tracing", "dep:metrics", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
 seaorm-postgres = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
@@ -28,6 +28,7 @@ sha2 = { version = "0.11", optional = true }
 subtle = { workspace = true, default-features = true, optional = true }
 futures-util = { workspace = true, features = ["alloc"] }
 kxed-livecell-sdui.workspace = true
+metrics = { workspace = true, default-features = true, optional = true }
 percent-encoding = { workspace = true, default-features = true }
 serde_json = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
@@ -38,6 +39,7 @@ tokio = { workspace = true, default-features = true, features = ["rt", "sync", "
 tracing = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
+metrics-exporter-prometheus.workspace = true
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "test-util"] }
 
 [package.metadata.docs.rs]
