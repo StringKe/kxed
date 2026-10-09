@@ -16,7 +16,8 @@ pub(crate) const DEFAULT_MAX_FRAME_LEN: usize = MAX_TCP_PAYLOAD + 4;
 /// 不调用 [`TcpService::codec`] 时按 `u32le payload_length | payload` 分帧，
 /// 与 `LengthDelimitedCodec::builder().little_endian().length_field_type::<u32>()` 的 wire 相同。
 /// ```no_run
-/// use kxed::codec::LengthDelimitedCodec;
+/// use kxed::net::codec::LengthDelimitedCodec;
+/// use kxed::net::{Tcp, TcpService};
 /// use kxed::prelude::*;
 ///
 /// async fn echo(mut socket: Tcp) -> Result<(), AppErr> {
