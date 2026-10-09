@@ -167,6 +167,11 @@ impl SeaOrmAccountService {
             .await
             .map_err(unavailable)?
         {
+            tracing::warn!(
+                user = id,
+                limit = MAX_CHALLENGE_FAILURES,
+                "second-factor failures reached the limit"
+            );
             return Err(AccountError::RateLimited);
         }
         let secret = self.open_secret(id, &sealed)?;
