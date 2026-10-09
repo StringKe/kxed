@@ -55,6 +55,8 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
+`server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及 `App::run_command` 的命令进程）不做上表三项检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到非回环地址时启动既不失败也不告警。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
+
 ### 进程内 TLS、压缩与静态文件
 
 进程内 TLS（facade feature `tls` 或 `tls-ring`，配置见 [配置参考](docs/CONFIGURATION.md)）在 Transport start 绑定监听的同一阶段加载证书。证书读不到、不是 PEM 或私钥与证书不匹配时启动失败，错误只含键名与路径，不回显 PEM 内容。运行期按 `server.tls.reload_interval` 轮询两个文件：内容变化且有效时只有新连接使用新证书，无效时继续用旧证书并写 warn；Kubernetes Secret 卷的原子替换因此不需要重启。握手在连接 task 内完成并占用已准入的连接槽，超时按 `server.tls.handshake_timeout`。management 端口始终明文，应只绑私网。Caddy 或 NGINX 在入口终止 TLS 仍是可选部署方式。

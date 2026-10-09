@@ -16,7 +16,7 @@
 
 ## 配置
 
-`ConfigLoader` 从 `config/*.toml` 按文件路径建立 namespace。加载顺序是基础配置、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}`、`KXED__...` process environment 和代码 override。示例用 `CARGO_MANIFEST_DIR` 固定配置根，因此可从仓库任意目录启动；这是仓库内示例专用的写法，部署到其他机器的应用不调用 `App::config`，框架按工作目录读取，或用 `KXED_CONFIG_DIR` 指定配置目录。
+`ConfigLoader` 从 `config/**/*.toml` 按文件路径建立 namespace。加载顺序是基础配置、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}`、`KXED__...` process environment 和代码 override。示例用 `CARGO_MANIFEST_DIR` 固定配置根，因此可从仓库任意目录启动；这是仓库内示例专用的写法，部署到其他机器的应用不调用 `App::config`，框架按工作目录读取，或用 `KXED_CONFIG_DIR` 指定配置目录。
 
 例如修改 HTTP bind：
 

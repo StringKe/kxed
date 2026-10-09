@@ -144,7 +144,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 ## Password verification 与 lifecycle
 
-`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
+`PasswordVerifier::verify` 接收拥有所有权的 `SecretString` 与 PHC hash。只接受 Argon2id v19，解析完整 `Params`，对 memory、iteration 与 parallelism 应用 framework 上限，再由 Argon2 校验 output、salt 和其余 PHC 结构。正确 password 返回 `Ok(true)`，错误 password 返回 `Ok(false)`，畸形或超限 hash 返回 `PasswordVerifyError::HashRejected`。登录时用 `verify_or_placeholder(password, Option<String>)`：账户不存在传 `None`，插件按最近一次校验通过上限检查的真实哈希参数（之前没有时取 Argon2 缺省参数 m=19456、t=2、p=1）做一次同成本的 Argon2id 运算并返回 `Ok(false)`，名额、长度与停机的判定与真实校验相同；进程内第一次真实校验之前按缺省参数运算，应用调高了参数时这段时间里耗时会暴露账户是否存在。`auth.password.max_concurrency` 已满、plugin 的托管任务数已满（cookie 旧 ID 的退避重试至多占其中 64 个，见 `docs/AUTH.md`）或进程级 blocking 队列已满时立即返回 `Busy`，drain 或 shutdown 开始后返回 `Unavailable`。
 
 Argon2 在 `kxed-core` 的 process-scoped bounded blocking worker 上运行。drain 和 shutdown 会关闭新验证，但 Rust 无法抢占已经开始的同步 Argon2。caller 被取消后，plugin task group 仍持有该 work；manager deadline 可以停止等待并报告 lifecycle error，process worker 会继续到受上述 memory 与 work 硬上限约束的计算自行完成。应用不得把这些上限配置成超出自身 shutdown 与资源预算的值。
 

@@ -27,7 +27,7 @@ use std::sync::{LazyLock, Mutex};
 
 /// 本教程用进程内的表替代真实存储：它不跨进程共享，真实业务这里是数据库或
 /// 其他全集群可读的存储，`activate` 才能在新 owner 上真正重建状态。
-static STORE: LazyLock<Mutex<HashMap<String, RoomState>>> =
+static STORE: LazyLock<Mutex<HashMap<String, Stored>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Default)]
@@ -36,20 +36,30 @@ struct RoomState {
     last: String,
 }
 
-fn load(room: &str) -> RoomState {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .get(room)
-        .cloned()
-        .unwrap_or_default()
+#[derive(Default)]
+struct Stored {
+    fence: u64,
+    state: RoomState,
 }
 
-fn save(room: &str, state: &RoomState) {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .insert(room.to_owned(), state.clone());
+/// 先把 fence 抬到本次激活的值再读状态，前任 owner 之后的写入就不再生效。
+fn claim(room: &str, fence: u64) -> RoomState {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    stored.fence = stored.fence.max(fence);
+    stored.state.clone()
+}
+
+/// 对应 SQL 的 `UPDATE .. SET fence = $fence .. WHERE fence <= $fence`，被更大的 fence 挡住时返回 false。
+fn save(room: &str, fence: u64, state: &RoomState) -> bool {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    if stored.fence > fence {
+        return false;
+    }
+    stored.fence = fence;
+    stored.state = state.clone();
+    true
 }
 
 pub(crate) struct ChatRoom {
@@ -76,7 +86,7 @@ pub(crate) struct RoomSnapshot {
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
-        let state = load(&room);
+        let state = claim(&room, ctx.fence());
         Ok(ChatRoom {
             room,
             state,
@@ -84,16 +94,19 @@ impl Resident for ChatRoom {
         })
     }
 
-    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
         if self.unsaved > 0 {
-            save(&self.room, &self.state);
+            if !save(&self.room, ctx.fence(), &self.state) {
+                ctx.supersede();
+            }
             self.unsaved = 0;
         }
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
-        save(&self.room, &self.state);
+    /// 写入被挡住说明新 owner 已经接管，状态以新 owner 为准，这里不再重试。
+    async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+        save(&self.room, ctx.fence(), &self.state);
         self.unsaved = 0;
     }
 }
@@ -170,7 +183,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-代码与单进程完全相同，多进程只需要配置。本机跑通只需要下面「必须配的四项」，其余都有缺省值；seeds、quorum、degraded 等术语见 [术语表的部署与运维](../GLOSSARY.md#部署与运维)。
+代码与单进程完全相同，多进程只需要配置。本机跑通只需要下面「必须配的项」，其余都有缺省值；seeds、quorum、degraded 等术语见 [术语表的部署与运维](../GLOSSARY.md#部署与运维)。
 
 ## 验证
 
@@ -232,20 +245,20 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 503
 ```
 
-## 必须配的四项
+## 必须配的项
 
 | 配置 | 本篇怎么设 | 不设或设错的结果 |
 |---|---|---|
 | `fabric.seeds` | 每个进程写对方的 gossip 地址。gossip 地址缺省取 cluster bind 的同一 IP、端口加 1，所以本机只需要给 cluster bind | 不设时两个进程各自按单进程运行；地址写错时进程连不上对方，放置视图 degraded，房间调用返回 503 |
 | `fabric.placement.expected_nodes` | 写集群里的进程数 | `seeds` 非空却没给它时启动失败 |
-| 共享 Task 存储 | 两个进程的 `tasks.storage.url` 指向同一个数据源，`tasks.storage.namespace` 相同 | 相对路径或内存 SQLite 让 `TaskPlugin` 拒绝启动 |
+| 共享 Task 存储（应用有 `#[task]`、Cron 或 `#[on(E, durable)]` 时） | 两个进程的 `tasks.storage.url` 指向同一个数据源，`tasks.storage.namespace` 相同 | 没有这些声明时框架不打开 Task 存储，这一项不生效；有声明时相对路径或内存 SQLite 让 `TaskPlugin` 拒绝启动 |
 | 各进程的监听地址 | 每个进程一个 HTTP bind 与一个 Fabric cluster bind；注册了业务 TCP 或 UDP 监听的应用，再给每个进程各配 `server.tcp.listeners.<name>.bind`、`server.udp.listeners.<name>.bind` | 两个进程争同一端口，后启动的绑定失败 |
 
 quorum 由 `expected_nodes` 推出多数派：2 个进程是 2，3 个是 2，5 个是 3。两进程部署没有放置容错，任一进程失联房间调用就返回 503。扩缩容时只改进程数与 `expected_nodes`。持久 Cron 由共享数据库协调，不依赖 quorum。推导规则见 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。
 
 ## 共享 Task 存储
 
-本机让两个进程打开同一个 SQLite 文件：上面的命令用绝对路径 `sqlite://$PWD/tasks.sqlite?mode=rwc`，并给出相同的 namespace `chat`。
+本篇的房间没有 Task 声明，框架不打开 Task 存储，命令里的两个 `KXED__TASKS__STORAGE__*` 此时不生效；按 [Task](04-tasks.md) 篇加上 `#[task]` 后它们才起作用。本机让两个进程打开同一个 SQLite 文件：上面的命令用绝对路径 `sqlite://$PWD/tasks.sqlite?mode=rwc`，并给出相同的 namespace `chat`。
 
 配置了 `fabric.seeds` 的进程用相对路径或内存 SQLite 时启动失败。确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，判定规则见 [扩容指南的进程内数据的判定](../SCALING.md#进程内数据的判定)。
 

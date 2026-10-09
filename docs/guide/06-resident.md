@@ -27,7 +27,7 @@ use std::sync::{LazyLock, Mutex};
 
 /// 本教程用进程内的表替代真实存储：它不跨进程共享，真实业务这里是数据库或
 /// 其他全集群可读的存储，`activate` 才能在新 owner 上真正重建状态。
-static STORE: LazyLock<Mutex<HashMap<String, RoomState>>> =
+static STORE: LazyLock<Mutex<HashMap<String, Stored>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Default)]
@@ -36,20 +36,30 @@ struct RoomState {
     last: String,
 }
 
-fn load(room: &str) -> RoomState {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .get(room)
-        .cloned()
-        .unwrap_or_default()
+#[derive(Default)]
+struct Stored {
+    fence: u64,
+    state: RoomState,
 }
 
-fn save(room: &str, state: &RoomState) {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .insert(room.to_owned(), state.clone());
+/// 先把 fence 抬到本次激活的值再读状态，前任 owner 之后的写入就不再生效。
+fn claim(room: &str, fence: u64) -> RoomState {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    stored.fence = stored.fence.max(fence);
+    stored.state.clone()
+}
+
+/// 对应 SQL 的 `UPDATE .. SET fence = $fence .. WHERE fence <= $fence`，被更大的 fence 挡住时返回 false。
+fn save(room: &str, fence: u64, state: &RoomState) -> bool {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    if stored.fence > fence {
+        return false;
+    }
+    stored.fence = fence;
+    stored.state = state.clone();
+    true
 }
 
 pub(crate) struct ChatRoom {
@@ -76,7 +86,7 @@ pub(crate) struct RoomSnapshot {
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
-        let state = load(&room);
+        let state = claim(&room, ctx.fence());
         Ok(ChatRoom {
             room,
             state,
@@ -84,16 +94,19 @@ impl Resident for ChatRoom {
         })
     }
 
-    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
         if self.unsaved > 0 {
-            save(&self.room, &self.state);
+            if !save(&self.room, ctx.fence(), &self.state) {
+                ctx.supersede();
+            }
             self.unsaved = 0;
         }
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
-        save(&self.room, &self.state);
+    /// 写入被挡住说明新 owner 已经接管，状态以新 owner 为准，这里不再重试。
+    async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+        save(&self.room, ctx.fence(), &self.state);
         self.unsaved = 0;
     }
 }
@@ -202,13 +215,13 @@ kxed_resident_tick_total <n>
 
 `activate` 是唯一的重建入口。归属迁到别的进程时框架不搬运内存：旧 owner 以 `Relocated` 停用并调用 `deactivate`，新 owner 重跑一次 `activate`，从业务存储读回状态。
 
-真实存储要挡住前任 owner 的迟到写入：每次写入都带上 `ctx.fence()` 做条件更新，`activate` 先抬 fence 再读状态。完整的 SQL 写法见 [`examples/resident-sql`](../../examples/resident-sql/README.md)，fence 的合同见 [`RESIDENT.md` 的生命周期](../RESIDENT.md#3-生命周期)。
+存储要挡住前任 owner 的迟到写入：`activate` 先用 `claim` 把 fence 抬到本次激活的值再读状态，`tick` 与 `deactivate` 的落盘都带同一个 `ctx.fence()` 做条件写。`tick` 的写入被挡住时调用 `ctx.supersede()` 让本次激活停用；`deactivate` 时归属已经交出，被挡住的保存直接放弃。把 `claim` 与 `save` 换成数据库时保持同样的条件，完整的 SQL 写法见 [`examples/resident-sql`](../../examples/resident-sql/README.md)，fence 的合同见 [`RESIDENT.md` 的生命周期](../RESIDENT.md#3-生命周期)。
 
 `tick` 与各个 `handle` 在同一个 actor 里轮流执行，独占 `&mut self`，不用加锁，也只在当前 owner 上触发。第一次 tick 等满一个间隔，进程卡住后不补跑积压的 tick，详见 [周期回调 tick](../RESIDENT.md#31-周期回调-tick)。
 
 ## 调用与错误
 
-`ctx.resident::<ChatRoom>(room)` 取句柄不会失败，`AppCtx`、`TaskCtx`、`ResidentCtx` 与 `Ws` 上写法相同。句柄可以 clone、跨 await 持有。`call` 直接得到这条消息声明的 reply，截止时间是 `residents.call_timeout`；`call_until` 显式给截止时间，`notify` 只投递不等 reply。
+`ctx.resident::<ChatRoom>(room)` 取句柄不会失败，`AppCtx`、`TaskCtx`、`ResidentCtx` 与 `Ws` 上写法相同。句柄可以 clone、跨 await 持有。`call` 直接得到这条消息声明的 reply，截止时间是 `residents.call_timeout`；`call_until(message, Duration)` 显式给从现在起的等待时长（相对时长，不是 `SystemTime` 时刻），`notify` 只投递不等 reply。
 
 调用方不写重试循环：成员变化窗口里 owner 暂时不可用或忙，框架在同一个截止时间内自动重试。HTTP handler 里对结果直接写 `?`：
 

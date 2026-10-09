@@ -125,6 +125,8 @@ Compose 与 EC2 的 Caddy 只压缩 CSS、JavaScript、纯文本、JSON、XML、
 - 已设 `KXED__SERVER__MANAGEMENT__BIND`。`/healthz`、`/readyz`、`/metrics` 只在这个端口应答，业务端口对它们返回 404。
 - 注册了 `SecurityPlugin` 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 不是缺省的 `unset`，取值按拓扑见[来源地址与限流](#来源地址与限流)。
 
+`KXED__SERVER__PUBLIC__ENABLED=false` 的 background 进程不做这三条检查，`KXED__SERVER__HTTP__BIND` 上无认证提供同样三个运维端点，绑非回环地址也照常启动。Compose、EC2 与 Kubernetes 的 background 都把它绑在 `127.0.0.1:8080`，原因见 [`SECURITY.md`](../SECURITY.md#http-与-websocket-默认防线)。
+
 image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 Kubernetes 的全部 healthcheck、liveness 脚本、探针与 Prometheus 抓取都指向 `9090`；入口代理只把 `/readyz` 转到 `9090` 供负载均衡器判断就绪，不转发 `/healthz` 与 `/metrics`。
 
 ## 密钥生成

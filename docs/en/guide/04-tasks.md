@@ -109,7 +109,7 @@ Durable records find their handler by the declared `name`, which defaults to the
 | Form | Effect |
 |---|---|
 | `.at(when)`, `.after(delay)` | Run at an absolute time or after a delay |
-| `.key(k)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests |
+| `.key(k)`, `.maybe_key(option)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests. Use `maybe_key` when the key comes from an optional request header; `None` sets no key |
 | `.retry(policy)` | Overrides the declared retry policy; `RetryPolicy::none()` turns retries off |
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
@@ -141,7 +141,7 @@ Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config
 | `id()` | The opaque `TaskId`; hand it to the caller after `to_string()` |
 | `status().await` | A snapshot of the current state; does not block |
 | `output().await` | Waits for the final state; returns the output of `run` on success, and every other outcome is a `TaskOutputError`, which a handler uses with `?` directly |
-| `outcome().await` | Waits for the final state and returns the full `TaskOutcome`; use it when each outcome needs its own handling |
+| `outcome().await` | Waits for the final state and returns `Result<Arc<TaskOutcome>, ResultReadError>`, with the full `TaskOutcome` in `Ok`; use it when each outcome needs its own handling |
 | `cancel().await` | Requests cancellation; dropping a handle does not cancel the Task |
 
 A business error from `output()` converts back into `AppErr` unchanged, while cancellation, deadline and loss each have fixed status codes and codes, see [SPEC section 7.2](../../SPEC.md#72-taskidhandle状态和结果).
@@ -162,7 +162,7 @@ Whether to retry depends only on the class of the failure: failures that certain
 
 A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown.
 
-A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation reports `RetryNeedsCallFailure`. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
+A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation fails with the first line `` `String` does not implement `CallFailure`, so its failure class is unknown `` (with your error type in place of `String`), and the `required by a bound` line points at `RetryNeedsCallFailure`. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
 
 The idempotent tier means the handler's side effects on external systems may happen more than once. Deduplicate with `ctx.delivery_key()`: every attempt of the same record gets the same key, which is the `.key(..)` of the submission when one was given.
 

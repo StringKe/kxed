@@ -78,7 +78,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 - 任何原因的停用都先关闭 inbox 并处理排队中、handler 从未见过的消息，再调用 `deactivate`：`Superseded` 下 Call 收到 `Superseded`，其余原因下 Call 原样交回，按 `Unavailable` 重试；Notify 计入 `kxed_resident_mailbox_dropped_total`。`deactivate` 运行期间新到的 Call 被 inbox 拒绝，同样按 `Unavailable` 重试或重定向。排队调用因此不会等收尾跑完，也不会在调用方截止时刻到期后被报成终局 `Timeout`。
 - 生效的 idle timeout 是 `R::IDLE_TIMEOUT`，声明省略 `idle` 时改用进程级 `residents.idle_timeout`；在该时长内没有调用即以 `Idle` 停用，`Duration::ZERO` 表示常驻。直接实现 trait 时写出的 `IDLE_TIMEOUT` 或 `TICK_INTERVAL` 超出 `Instant` 表示范围（例如 `Duration::from_secs(u64::MAX)`），分别按常驻与不安排 tick 处理。
 - `ctx.stop()` 与 `ResidentRef::stop` 以 `Stopped` 停用，下一次调用重新 `activate`。`ResidentRef::stop` 只作用于本机，不重定向；停用请求排在已入队的调用之后，等待回复最多 `residents.call_timeout`，超时返回 `Timeout`，请求仍留在邮箱里按序生效。`activate` 拿到的 `ctx` 可以交给后台任务，在 actor 外调用 `stop()` 或 `supersede()` 同样会唤醒正在等待的 actor，之后出队的调用不再在本次激活上执行。
-- `ctx.fence()` 是 64 位 token，供业务对外部存储做 `UPDATE ... SET fence = $fence, ... WHERE id = $1 AND fence <= $fence` 的乐观锁防脑裂写入，语义见第 3.2 节。同一次激活内 `ctx.fence()` 不变，多次写入与 `deactivate` 的保存都带同一个值，所以相等必须放行；存储里的 fence 更大才表示已被新 owner 接管，此时更新 0 行。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。`activate` 必须先做一次带本次 fence 的条件写，把存储里的 fence 抬到本次激活的值，再读回状态；最直接的写法是单条 `UPDATE ... SET fence = $fence WHERE id = $1 AND fence <= $fence RETURNING state`，更新 0 行即已被接管。只读不写的新 owner 挡不住前任的迟到写入；先读后抬 fence 同样不行，前任在读与抬 fence 之间提交的写入会被新 owner 基于旧读取的下一次写入覆盖，这次更新就此丢失。
+- `ctx.fence()` 是 64 位 token，供业务对外部存储做 `UPDATE ... SET fence = $fence, ... WHERE id = $1 AND fence <= $fence` 的乐观锁防脑裂写入，语义见第 3.2 节。同一次激活内 `ctx.fence()` 不变，多次写入与 `deactivate(reason, ctx)` 的保存都带同一个值，所以相等必须放行；存储里的 fence 更大才表示已被新 owner 接管，此时更新 0 行。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。`activate` 必须先做一次带本次 fence 的条件写，把存储里的 fence 抬到本次激活的值，再读回状态；最直接的写法是单条 `UPDATE ... SET fence = $fence WHERE id = $1 AND fence <= $fence RETURNING state`，更新 0 行即已被接管。只读不写的新 owner 挡不住前任的迟到写入；先读后抬 fence 同样不行，前任在读与抬 fence 之间提交的写入会被新 owner 基于旧读取的下一次写入覆盖，这次更新就此丢失。
 - `ResidentPlugin::begin_drain` 拒绝新的冷激活与新的接管握手，但不动已激活实体：本机保留 `resident_hosting`、留在候选集里，已激活实体继续接受调用，直到 Resident 自己的 `drain` 撤销 `resident_hosting` 并开始停用。依赖 Resident 的 plugin（Task、业务 plugin、Transport 等在途请求）先于它 drain，这段时间里仍可调用已激活实体。整个进程的 `begin_drain` 轮跑完之后才会执行第一个 `drain` hook。
 - plugin drain 或 shutdown 以 `Shutdown` 停用全部实体；`ResidentPlugin` 没有任何声明时立即空转，不 provide service、不 spawn task。drain 的等待与收尾：
   - actor 是每实体一条的裸 task，不在 PluginManager 的 managed task 组里，drain 因此显式等待：广播撤销归属并发 shutdown 信号后，以 `min(call_timeout + deactivate_timeout + PluginStop::slice(0.1, 250ms), PluginStop::remaining() - PluginStop::slice(0.1, 250ms))` 为预算轮询在册实体数直到归零。
@@ -96,6 +96,45 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
   - `ResidentService::Drop` 的语义不变，仍然只做同步归属撤销与容量清理，不 abort。
 - 默认 assembly 里 `TaskPlugin` 注册在 `ResidentPlugin` 之后，逆序 drain 时先于 Resident 完成 drain 与关停。Resident 的 drain 窗口里以及 `deactivate(Shutdown)` 中提交 Task 一律返回 `Closed`；停用时要保存的状态直接写存储，不经 Task 异步落盘。
 - `ResidentPlugin` 在依赖图上排在 `TransportPlugin` 之前 start，逆拓扑 drain 时因此排在 Transport 之后：`Shutdown` 触发的 `deactivate` 运行时，本进程持有的全部客户端连接已经关闭（见 [`DESIGN.md`](DESIGN.md) 第 19 节步骤 3）。`deactivate` 不得依赖向自己的客户端推送告别帧。需要在停用前通知客户端的业务在自己的 custom plugin 里实现 `begin_drain`：Transport 的 `begin_drain` 只停止接纳新连接与新请求，已建连接保留到 Transport 的 `drain`，而全部 `begin_drain` 都排在任何 `drain` 之前，custom plugin 的 `begin_drain` 因此总能向已建连接发出最后一帧。
+
+状态先缓存在内存、由 `tick` 与 `deactivate` 批量写回时，两处都从参数里的 `ctx` 取 fence 与依赖。`deactivate` 收到的 `ctx` 与本次激活的 `activate`、`handle`、`tick` 是同一份，fence 相同；它运行时归属已经撤销，写入被更大的 fence 挡住说明新 owner 已经接管，状态以新 owner 为准：
+
+<!-- 不编译：`store::claim` 与 `store::commit` 是应用自己的 SQL，写法见 examples/resident-sql/src/store.rs -->
+```rust,ignore
+#[resident(name = "game.room", idle = "5m", tick = "5s")]
+impl Resident for Room {
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
+        let db = ctx.require_state::<DatabaseConnection>()?;
+        let Some(state) = store::claim(&db, ctx.id().as_str(), ctx.fence()).await? else {
+            ctx.supersede();
+            return Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "room is claimed by a newer activation"));
+        };
+        Ok(Room { db, state, dirty: false })
+    }
+
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
+        self.flush(ctx).await
+    }
+
+    async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+        if let Err(error) = self.flush(ctx).await {
+            tracing::warn!(%error, "room state was not saved before deactivation");
+        }
+    }
+}
+
+impl Room {
+    async fn flush(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
+        if self.dirty {
+            if !store::commit(&self.db, ctx.id().as_str(), ctx.fence(), &self.state).await? {
+                ctx.supersede();
+            }
+            self.dirty = false;
+        }
+        Ok(())
+    }
+}
+```
 
 ### 3.1 周期回调 tick
 
@@ -150,7 +189,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ## 4. 调用语义
 
-`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until` 显式指定；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
+`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until(message, Duration)` 显式指定从现在起的等待时长（相对时长，不是绝对时刻）；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
 
 调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。下表各条都证明 handler 没执行过，区别在于怎么重试：
 
@@ -188,8 +227,8 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 |---|---|---|
 | `NotExecuted` | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
 | `Indeterminate`（`may_have_executed()` 为真） | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
-| `Settled` | `Business`（`may_have_executed()` 为真）、`InvalidId` 与其余确定性错误 | 结局已确定，重发得到同样结果 |
-| 取业务错误的分类 | `Activate(E)` | `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：`class()` 与 `may_have_executed()` 取 `E` 的 `CallFailure` 实现，与它透传成 `AppErr` 的状态码一致；包着没有记录分类的 500 时是 `Indeterminate` |
+| `Settled` | `InvalidId`、`TooLarge`、`Codec` | 结局已确定，重发得到同样结果 |
+| 取业务错误的分类 | `Business(E)`、`Activate(E)` | 能否重发只有业务知道：`class()` 与 `may_have_executed()` 取 `E` 的 `CallFailure` 实现，与它透传成 `AppErr` 的状态码一致，`?` 前后结论相同。业务 503 是 `NotExecuted`，`CallRetry` 会重发，handler 已提交副作用时不要返回 503；包着没有记录分类的 500 时是 `Indeterminate` |
 
 `ResidentCallError<E>` 在 `E: CallFailure` 时实现 `CallFailure`；缺省的 `AppErr` 满足，自定义错误类型要 `CallRetry`、`class()` 或 `may_have_executed()` 时为它实现 `CallFailure`；这些方法只有 trait 一份实现，`ResidentCallError` 与 `ResidentError` 上没有同名的 inherent 方法。`activate` 被重发前已做过的 fencing 写不需要回滚：新激活用更大的 fence 认领同一行（第 3 节）。
 

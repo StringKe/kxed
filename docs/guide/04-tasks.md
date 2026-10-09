@@ -109,7 +109,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | 写法 | 作用 |
 |---|---|
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
-| `.key(k)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要 |
+| `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
@@ -141,7 +141,7 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 | `id()` | 不透明的 `TaskId`，`to_string()` 后交给调用方 |
 | `status().await` | 当前状态的快照，不阻塞 |
 | `output().await` | 等到终态，成功时返回 `run` 的输出，其余结局是 `TaskOutputError`，handler 里直接 `?` |
-| `outcome().await` | 等到终态，返回完整的 `TaskOutcome`，需要区分每种结局时用 |
+| `outcome().await` | 等到终态，返回 `Result<Arc<TaskOutcome>, ResultReadError>`，`Ok` 里是完整的 `TaskOutcome`，需要区分每种结局时用 |
 | `cancel().await` | 请求取消；drop 一个 handle 不取消 Task |
 
 `output()` 的业务错误原样转回 `AppErr`，取消、截止与丢失各有固定的状态码与 code，见 [SPEC 第 7.2 节](../SPEC.md#72-taskidhandle状态和结果)。
@@ -162,7 +162,7 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 
 handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。
 
-声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译报 `RetryNeedsCallFailure`。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
+声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
 
 idempotent 档会让 handler 对外部系统的副作用可能执行多次。用 `ctx.delivery_key()` 去重：同一条记录的每次 attempt 拿到同一个键，提交带了 `.key(..)` 时就是它。
 

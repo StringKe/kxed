@@ -61,7 +61,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 
 ## 维护与交接
 
-kxed 由单人维护。接手维护或做较大改动前，按下表取得上下文；这些文档由 `docs-check`、`code-shape` 与 `manifest-check` 核对，与代码保持一致。
+kxed 由单人维护。接手维护或做较大改动前，按下表取得上下文。机器核对只覆盖可比对的事实：目录树、链接、feature、配置键、指标、错误码、补丁清单、发布顺序与已删除 API 名由 `docs-check` 核对，文件形状由 `code-shape` 核对，依赖方向由 `manifest-check` 核对；设计取舍、已知问题与 rustdoc 的语义靠人工复核。
 
 | 需要的上下文 | 入口 |
 | --- | --- |

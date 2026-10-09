@@ -14,12 +14,12 @@
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
-| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
+| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
@@ -166,7 +166,7 @@ AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), validator)
 
 ```rust
 // id 类型取自 audit.actor_id_type，与审计列和账户主键一致
-SqlAuthStore::migrate(&database, config.section::<AuditConfig>()?.actor_id_kind()).await?;
+SqlAuthStore::migrate(&database, config.config::<AuditConfig>()?.actor_id_kind()).await?;
 let store = SqlAuthStore::new(database.clone(), "app").await?;
 AuthPlugin::new().with_store(Arc::new(store), validator)
 ```
@@ -1073,7 +1073,7 @@ rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for|UnclaimedN
 
 ```rust
 let runtime = RuntimeConfig::load()?;
-let database = db::open(&*runtime.repository().section::<DatabaseConfig>()?).await?;
+let database = db::open(&*runtime.repository().config::<DatabaseConfig>()?).await?;
 ```
 
 改后：
@@ -1082,7 +1082,7 @@ let database = db::open(&*runtime.repository().section::<DatabaseConfig>()?).awa
 App::new()
     .plugin(SecurityPlugin::new())
     .plugins_with(|config| async move {
-        let database = db::open(&*config.section::<DatabaseConfig>()?).await?;
+        let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
         SqlSessionStore::migrate(&database).await?;
         let sessions = SqlSessionStore::new(database).await?;
         Ok((SessionPlugin::sql(sessions),))
@@ -2518,7 +2518,7 @@ rg -n 'impl\s+(kxed::)?(config::)?ConfigSection\s+for|config_section!' -g '*.rs'
 |---|---|
 | `App::run_blocking()` 与同步 `fn main` | `#[kxed::main]` 加 `run().await` |
 | `kxed::RuntimeConfig`（含 `load`、`from_repository`、`section`）、`App::runtime_config` | `App::new().config(ConfigLoader::new().root(..))` 指定配置来源；读应用配置用下面的 `provide_with` |
-| `App::exit_on_config_error`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 不再需要在 `run()` 之前读配置：`App::provide_with(\|config\| Ok(config.section::<C>()?.build()))` 在预检与 `start` 里各执行一次，错误报在预检报告里 |
+| `App::exit_on_config_error`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 不再需要在 `run()` 之前读配置：`App::provide_with(\|config\| Ok(config.config::<C>()?.build()))` 在预检与 `start` 里各执行一次，错误报在预检报告里 |
 
 `provide_with` 的闭包同步执行、不做 I/O；要连库的依赖放进 `App::plugins_with`。`App::config` 重复调用时 `start` 失败。
 
@@ -2526,7 +2526,7 @@ rg -n 'impl\s+(kxed::)?(config::)?ConfigSection\s+for|config_section!' -g '*.rs'
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+        .provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))
         .run()
         .await
 }
@@ -2740,3 +2740,70 @@ rg -n 'DeadLetterQuery|TaskBacklog|dead_letters|backlog\(\)' -g '*.rs'
 ```
 
 迁移：按上表改字段名；运维接口把它们原样序列化成 JSON 时，同步核对对外字段名。
+
+## business-failure-class
+
+引入提交：`57564e37`（2026-10-09）
+
+包着业务错误的框架类型一律取业务错误自己的失败分类，从哪个入口读、`?` 前后都是同一个结论：
+
+| 类型与变体 | 原来的 `class()` 与 `may_have_executed()` | 现在 |
+|---|---|---|
+| `TaskFailure` 的 `Business`、`Map`、`Reduce`、`RetryExhausted` | 固定 `Settled`，`may_have_executed()` 为 true | 取业务错误自己的值，与 `TaskOutputError::Business` 及 `?` 转出的 `AppErr` 一致 |
+| `ResidentCallError::Business` | 固定 `Settled`，`may_have_executed()` 为 true | 取业务错误自己的值，与 `Activate` 及 `?` 转出的 `AppErr` 一致 |
+
+`TaskFailure<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，原来的约束是 `E: Error`。code（`task_business`、`resident_business` 等）不变。
+
+业务 503 因此是 `NotExecuted`：对 `handle.outcome()` 里的 `TaskFailure` 或 `ResidentCallError::Business` 做 `CallRetry` 时会重发，与客户端拿到 503 后重发的结论相同。handler 已提交副作用之后返回的业务错误不要用 503；要表达「已执行、结局已定」时返回 4xx，或用 `#[derive(CallFailure)]` 声明 `Settled` 变体。
+
+```bash
+rg -n 'TaskFailure|ResidentCallError::Business|CallRetry|\.class\(\)|may_have_executed' -g '*.rs'
+```
+
+迁移：逐个核对按 `class()` 或 `may_have_executed()` 判断 `TaskFailure`、`ResidentCallError::Business` 的地方，原来依赖它们固定为 `Settled` 的分支改为按业务错误自己的分类处理；`TaskFailure<E>` 的 `E` 没有实现 `CallFailure` 时，先转成 `AppErr` 再判定。
+
+## resident-deactivate-ctx
+
+引入提交：`57564e37`（2026-10-09）
+
+`Resident::deactivate` 增加 `ctx: &ResidentCtx` 参数，与 `activate`、`handle`、`tick` 拿到同一次激活的上下文：落盘用 `ctx.fence()` 做条件写，依赖用 `ctx.require_state::<T>()` 取，不必在 `activate` 里把 `ctx` 克隆进字段。
+
+改前：
+
+```rust
+async fn deactivate(&mut self, _reason: DeactivateReason) {
+    save(&self.room, &self.state);
+}
+```
+
+改后：
+
+```rust
+async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+    save(&self.room, ctx.fence(), &self.state);
+}
+```
+
+```bash
+rg -n 'fn deactivate' -g '*.rs'
+```
+
+迁移：每个 `deactivate` 实现补上第三个参数；原来在 `activate` 里克隆 `ResidentCtx` 只为在 `deactivate` 里取 fence 或 state 的字段可以删除。完整写法见 [RESIDENT 第 3 节](RESIDENT.md#3-生命周期)。
+
+## config-repository-config
+
+引入提交：`57564e37`（2026-10-09）
+
+`ConfigRepository::section::<T>()` 改名 `config::<T>()`，与 handler、plugin 上下文的 `ctx.config::<T>()` 同名同义；返回类型、缓存与错误不变。`ConfigError::section(namespace, message)` 是另一个方法，不受影响。
+
+| 旧写法 | 新写法 |
+|---|---|
+| `.provide_with(\|config\| Ok(config.section::<MailConfig>()?.mailer()))` | `.provide_with(\|config\| Ok(config.config::<MailConfig>()?.mailer()))` |
+| `repository.section::<DatabaseConfig>()?.connect().await?` | `repository.config::<DatabaseConfig>()?.connect().await?` |
+| `config.section()?`（类型由上下文推断） | `config.config()?` |
+
+```bash
+rg -n '\.section(::<|\(\))' -g '*.rs' -g '*.md'
+```
+
+迁移：按上表把 `ConfigRepository` 上的 `section` 调用改为 `config`；搜索结果里的 `ConfigError::section(..)` 保持不变。

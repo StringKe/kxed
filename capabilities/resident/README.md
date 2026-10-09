@@ -23,7 +23,7 @@ impl Resident for Counter {
         Ok(Counter::default())
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {}
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {}
 }
 
 #[handles]

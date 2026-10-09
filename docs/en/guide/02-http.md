@@ -184,7 +184,7 @@ A handler returns `Result<_, AppErr>`. The common constructors:
 
 Errors of the framework and the official plugins all work with `?` directly: Task, Resident and Event call errors, `CacheError`, `AuthError`, `ObjectStoreError` and so on. With a seaorm feature enabled, SeaORM's `DbErr` also works with `?` directly, and so does the `SessionError` returned by the methods of the session plugin's `Session` extractor. The status codes and codes of official plugin errors are in [SPEC section 3.2](../../SPEC.md#32-官方插件和请求-pipeline), and framework errors in [SPEC section 12](../../SPEC.md#12-有界接纳和错误语义).
 
-Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`. garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
+Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`. garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml`; a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
 
 ## Context methods
 
@@ -199,7 +199,7 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
-Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.section::<MailConfig>()?)))` when it is built from configuration. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
+Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
 
 ## Automated tests
 
@@ -222,6 +222,8 @@ async fn echo_counts_bytes() {
     running.shutdown().await.unwrap();
 }
 ```
+
+This test lives in the binary's own modules: put it in `src/tests.rs`, start the file with `use crate::web;` and `use kxed::prelude::*;`, add the line `#[cfg(test)] mod tests;` to `src/main.rs`, and run `cargo test`. Do not put it under `tests/`: integration tests there cannot reach the `pub(crate)` `web::echo` of a binary crate.
 
 | `TestApp` method | Effect |
 |---|---|

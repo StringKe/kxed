@@ -131,7 +131,7 @@ ConfigLoader::with_default
 
 The file path is the namespace: `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. `KXED_ENV` selects the environment and defaults to `local`. How to write lists, lists of objects and environment directories is in [the configuration reference's sources and precedence](../../CONFIGURATION.md#来源与优先级).
 
-To use another configuration directory or override keys in tests, hand your own loader to `App::new().config(ConfigLoader::new()..)`.
+To use another configuration directory or override keys in tests, hand your own loader to `App::new().config(ConfigLoader::new()..)`. `App::config` only sets the configuration source; a section is always read with `config::<T>()`, as `ctx.config::<T>()` in a handler and as `config.config::<T>()` on the argument of a `provide_with` closure.
 
 ## Building a service from configuration
 
@@ -140,7 +140,7 @@ When a service a handler needs depends on configuration, build it once at startu
 <!-- not compiled: shows the shape only; MailConfig and Mailer are defined by the application -->
 ```rust,ignore
 App::new()
-    .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+    .provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))
     .run()
     .await
 ```
@@ -168,7 +168,7 @@ Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | Default deadline of `ResidentRef::call` |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | Empty | Comma-separated gossip addresses of other processes, see [Running several processes](10-cluster.md) |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | `ChatConfig` on this page |
-| `database.url` | `KXED__DATABASE__URL` | Empty | `SeaOrmPlugin` on the [Search](12-search.md) page |
+| `database.url` | `KXED__DATABASE__URL` | Empty | `SeaOrmPlugin`, shared by Search, Fly and business tables; see the [SeaORM plugin](../../../plugins/seaorm/README.md) |
 
 Every configuration key, its default and the constraints between keys are in the [configuration reference](../../CONFIGURATION.md). To make a process only a caller of rooms, set `residents.hosting.enabled` to `false`; the related constraints are in [derived defaults and key constraints](../../CONFIGURATION.md#推导默认值与键间约束).
 

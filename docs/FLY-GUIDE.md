@@ -359,23 +359,13 @@ impl ResourceContract for Articles {
 
 ```rust
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livecell::sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, RenderContext,
-};
+use kxed::plugins::livecell::sdui::{Html, LiveComponent, RenderContext};
 
 pub(crate) struct Home;
 
 impl LiveComponent for Home {
     fn title(&self) -> Option<String> {
         Some("Newsroom".to_string())
-    }
-
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unknown event {}", event.target))) })
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -532,7 +522,7 @@ Back to Articles
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)，部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)：共享目录模式用 `livecell_cluster.upload_token_secret` 派生的 `UploadTokenKey` 签发 token，`object-store` feature 用 `livecell.uploads.token_key_base64`，两种模式的文件字段都挂 `verify_token`。部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
@@ -897,7 +887,7 @@ async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     App::new()
-        .provide_with(|config| Ok(config.section::<DatabaseConfig>()?))
+        .provide_with(|config| Ok(config.config::<DatabaseConfig>()?))
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, pages))
@@ -909,13 +899,13 @@ async fn connect(
     config: ConfigRepository,
     pages: LivecellRuntime,
 ) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
-    let database = db::open(&*config.section::<DatabaseConfig>()?).await?;
-    let newsroom = config.section::<NewsroomConfig>()?;
+    let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
+    let newsroom = config.config::<NewsroomConfig>()?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());
     seed::seed(&service, &store, newsroom.seed_password.expose_secret()).await?;
-    SqlAuthStore::migrate(&database, config.section::<AuditConfig>()?.actor_id_kind()).await?;
+    SqlAuthStore::migrate(&database, config.config::<AuditConfig>()?.actor_id_kind()).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "newsroom").await?;
     SqlSessionStore::migrate(&database).await?;
     let sessions = SqlSessionStore::new(database).await?;
@@ -936,7 +926,7 @@ async fn connect(
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
 
-两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，预检本来不读这一段，所以 `main` 用 `provide_with` 读一次：闭包在预检里同样执行，缺 `database.url` 时预检就报错，读到的值顺带作为 state 提供。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，预检本来不读这一段，所以 `main` 用 `provide_with` 读一次：闭包在预检里同样执行，缺 `database.url` 时预检就报错；读到的值顺带以 `Arc<DatabaseConfig>` 类型（`config::<DatabaseConfig>()` 的返回类型）作为 state 提供，本教程不读取这个 state。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
 
 `KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 

@@ -78,15 +78,12 @@ pub(crate) struct Login {
     password: String,
 }
 
-/// Checked for unknown user names: same parameters, matches nobody's password, so neither the latency nor the 503 when verification slots are full depends on whether the name exists.
-const PLACEHOLDER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
-
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
-    let hash = account.map_or(PLACEHOLDER_HASH, |account| account.password_hash);
-    let verifier = ctx.require_state::<PasswordVerifier>()?;
-    let matched = verifier
-        .verify(SecretString::from(login.password), hash.to_owned())
+    let hash = account.map(|account| account.password_hash.to_owned());
+    let matched = ctx
+        .require_state::<PasswordVerifier>()?
+        .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
@@ -148,7 +145,9 @@ async fn main() -> kxed::Result<()> {
 
 The account table and password hashes belong to the application: the plugin only provides `PasswordVerifier` to check Argon2id hashes, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
 
-`login` calls `verify` for unknown user names too, against a placeholder hash with the same parameters, and answers them with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The user name in a login form comes from an unauthenticated request, so do not use it as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
+`login` passes a missing account to `verify_or_placeholder` as `None`: the plugin runs one Argon2id computation of the same cost with the parameters of the most recently verified real hash and returns false, so the application keeps no placeholder hash of its own. It answers unknown names with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The exception is the time before the first real verification in the process: the placeholder then runs with the Argon2 default parameters, so if the application uses higher hash parameters the two cases take different time.
+
+The user name in a login form comes from an unauthenticated request, so do not use it as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
 
 ## Verification
 

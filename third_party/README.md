@@ -33,7 +33,7 @@
 
 **回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本（去掉 `package = "kxed-chitchat"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）逐行报出仍提到 `kxed-chitchat` 或 `third_party/chitchat` 的 Markdown（含[发布流程](../docs/RELEASING.md#发布前提)的前提表与第 0 行），按报告改到清空；不含这两种写法的副本说明（根 README「依赖补丁」节与 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁) 供应链段落里 chitchat 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n 'chitchat' -g '*.md'` 为准一并删掉，历史记录（`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`）保留原文。删的是最后一个副本时另见文末「删除最后一个副本」。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `chitchat` 改回上游 `chitchat` 的该版本（去掉 `package = "kxed-chitchat"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则（`tools/xtask/src/docs_check/patch_retirement.rs`）逐行报出仍提到 `kxed-chitchat` 或 `third_party/chitchat` 的 Markdown（含[发布流程](../docs/RELEASING.md#发布前提)的前提表与第 0 行），按报告改到清空；不含这两种写法的副本说明（根 README「依赖补丁」节与 [SECURITY.md](../SECURITY.md#依赖与-advisory-门禁) 供应链段落里 chitchat 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n 'chitchat' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，代码注释与 rustdoc 里的副本说明同样要删，历史记录（`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`）保留原文。删的是最后一个副本时另见文末「删除最后一个副本」。
 
 ## fred 10.1.0
 
@@ -79,7 +79,7 @@
 
 **回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
-**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则逐行报出仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），按报告改到清空；不含这两种写法的副本说明（根 README「依赖补丁」节、SECURITY.md 供应链段落与 `capabilities/task/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md'` 为准一并删掉，历史记录保留原文。各处修复分别核对，只修了一部分时保留副本与其余补丁。删的是最后一个副本时另见文末「删除最后一个副本」。
+**删除条件。** 上游发布包含同一修复的版本后，删除副本与根 `Cargo.toml` `exclude` 里的对应项，把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`），再运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则逐行报出仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），按报告改到清空；不含这两种写法的副本说明（根 README「依赖补丁」节、SECURITY.md 供应链段落与 `capabilities/task/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，历史记录保留原文。各处修复分别核对，只修了一部分时保留副本与其余补丁。删的是最后一个副本时另见文末「删除最后一个副本」。
 
 ## sqlx-core 0.9.0
 

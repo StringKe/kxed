@@ -111,7 +111,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## `#[derive(CallFailure)]`
 
-每个变体写 `#[call_failure(code = "..")]`，再按需写 `class`、`executed`、`status`、`message`，或用 `transparent` 把全部行为委托给唯一字段。属性的取值、互相约束与生成的 `From<E> for AppErr`、`Display` 见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)，四种失败分类的含义见 [术语表](../../docs/GLOSSARY.md#失败分类)。
+每个变体写 `#[call_failure(code = "..")]`，再按需写 `class`、`executed`、`status`、`message`，或用 `transparent` 把全部行为委托给唯一字段；`transparent` 变体再写 `from` 时生成 `From<字段类型>`，不用手写转换。属性的取值、互相约束与生成的 `From<E> for AppErr`、`Display` 见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)，三种失败分类的含义见 [术语表](../../docs/GLOSSARY.md#失败分类)。
 
 ## `#[dispatch]`
 

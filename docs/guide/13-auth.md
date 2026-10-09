@@ -78,15 +78,12 @@ pub(crate) struct Login {
     password: String,
 }
 
-/// 用户名不存在时校验这个参数相同、谁的密码都对不上的哈希，耗时与校验名额满时的 503 都不随用户名是否存在而变。
-const PLACEHOLDER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
-
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
-    let hash = account.map_or(PLACEHOLDER_HASH, |account| account.password_hash);
-    let verifier = ctx.require_state::<PasswordVerifier>()?;
-    let matched = verifier
-        .verify(SecretString::from(login.password), hash.to_owned())
+    let hash = account.map(|account| account.password_hash.to_owned());
+    let matched = ctx
+        .require_state::<PasswordVerifier>()?
+        .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
@@ -148,7 +145,9 @@ async fn main() -> kxed::Result<()> {
 
 账户表与密码哈希属于应用：插件只提供 `PasswordVerifier` 校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
 
-`login` 对不存在的用户名也调用一次 `verify`，校验的是参数相同的占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。登录表单里的用户名由未认证的请求决定，不要拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
+`login` 把查不到的账户当作 `None` 交给 `verify_or_placeholder`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
+
+登录表单里的用户名由未认证的请求决定，不要拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
 
 ## 验证
 

@@ -8,6 +8,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-09 本机 590d3818 第 21 轮收口定向验证](2026-10-09-590d3818-r21-closeout.md) | `590d3818` 加第 21 轮未提交改动 | fmt、两组 check、全 workspace clippy 与 nextest（5,247 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、doctest、examples、guide-check、release 的 compose、镜像源下的 `tests/deploy/static.sh`、livecell-cluster-smoke、`presence_peer_frame` 60 秒 fuzz、S9 驱动、auth 与 fly（pg、mysql）PASS；完整 gate、perf-smoke、AWS、reliability、fuzz replay、TiDB、task-sql 与 MySQL 的 search 轮次未运行，UNKNOWN |
 | [2026-10-09 本机 a7161b52 第 20 轮收口定向验证](2026-10-09-a7161b52-r20-closeout.md) | `a7161b52` 加第 20 轮未提交改动 | fmt、两组 check、受影响包 clippy 与 nextest（2,482 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、examples、guide-check、release 的 compose 与 deploy-static、seaorm（pg、mysql）PASS；完整 gate、perf-smoke、AWS、reliability、fuzz replay、TiDB 与 task-sql 未运行，UNKNOWN |
 | [2026-10-09 本机 2e23ac7e 结构重构门禁与真实库轮次](2026-10-09-2e23ac7e-refactor-gate-rounds.md) | `2e23ac7e` | `cargo xtask gate` 全部步骤 PASS；task-sql（pg 331 个、mysql 325 个）、task-kv（redis、valkey 各 100 个）、cache（redis、valkey）、session-sql（pg）PASS；perf-smoke、reliability、AWS、TiDB 与 task-sql 的 pause、clock、blackhole 轮次未运行，UNKNOWN |
 | [2026-10-09 本机 82389240 1 vCPU 容器冒烟首次运行](2026-10-09-82389240-perf-1vcpu-container.md) | `82389240` 加第 19 轮未提交改动 | `perf-smoke --one-vcpu` 3 次都跑完，都因 `kxed-gates` 延时 Task admit、cancel 低于 1,000/s 的 `FAIL_RATE` 多数判 FAIL；18 项比值 3 次中位数记为趋势样本，`ONE_VCPU_CEILINGS` 未填，UNKNOWN |

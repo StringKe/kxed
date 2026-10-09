@@ -225,7 +225,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
-`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`：session、cache 与限流的 `backend = "auto"` 都选中这个 Redis，session、cache 与限流计数都在共享 Redis 里，`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。`split` 的 background workload 不对外服务 HTTP，写 `cache,session`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`：session、cache 与限流的 `backend = "auto"` 都选中这个 Redis，session、cache 与限流计数都在共享 Redis 里，`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
 
 `startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。
 

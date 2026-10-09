@@ -27,7 +27,7 @@ use std::sync::{LazyLock, Mutex};
 
 /// This guide uses an in-process table instead of real storage. It is not shared across processes; a real
 /// business uses a database or other cluster-readable storage here, so `activate` can rebuild state on a new owner.
-static STORE: LazyLock<Mutex<HashMap<String, RoomState>>> =
+static STORE: LazyLock<Mutex<HashMap<String, Stored>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Default)]
@@ -36,20 +36,30 @@ struct RoomState {
     last: String,
 }
 
-fn load(room: &str) -> RoomState {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .get(room)
-        .cloned()
-        .unwrap_or_default()
+#[derive(Default)]
+struct Stored {
+    fence: u64,
+    state: RoomState,
 }
 
-fn save(room: &str, state: &RoomState) {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .insert(room.to_owned(), state.clone());
+/// Raises the fence to this activation's value before reading, so later writes from the previous owner no longer apply.
+fn claim(room: &str, fence: u64) -> RoomState {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    stored.fence = stored.fence.max(fence);
+    stored.state.clone()
+}
+
+/// The SQL equivalent is `UPDATE .. SET fence = $fence .. WHERE fence <= $fence`; returns false when a larger fence blocks the write.
+fn save(room: &str, fence: u64, state: &RoomState) -> bool {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    if stored.fence > fence {
+        return false;
+    }
+    stored.fence = fence;
+    stored.state = state.clone();
+    true
 }
 
 pub(crate) struct ChatRoom {
@@ -76,7 +86,7 @@ pub(crate) struct RoomSnapshot {
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
-        let state = load(&room);
+        let state = claim(&room, ctx.fence());
         Ok(ChatRoom {
             room,
             state,
@@ -84,16 +94,19 @@ impl Resident for ChatRoom {
         })
     }
 
-    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
         if self.unsaved > 0 {
-            save(&self.room, &self.state);
+            if !save(&self.room, ctx.fence(), &self.state) {
+                ctx.supersede();
+            }
             self.unsaved = 0;
         }
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
-        save(&self.room, &self.state);
+    /// A blocked write means a new owner has taken over and its state wins, so this does not retry.
+    async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+        save(&self.room, ctx.fence(), &self.state);
         self.unsaved = 0;
     }
 }
@@ -170,7 +183,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-The code is exactly the same as for one process; several processes need only configuration. Running this page on one machine needs only the "four required settings" below, and everything else has defaults; terms such as seeds, quorum and degraded are in the [glossary's deployment and operations section](../../GLOSSARY.md#部署与运维).
+The code is exactly the same as for one process; several processes need only configuration. Running this page on one machine needs only the "required settings" below, and everything else has defaults; terms such as seeds, quorum and degraded are in the [glossary's deployment and operations section](../../GLOSSARY.md#部署与运维).
 
 ## Verification
 
@@ -232,20 +245,20 @@ Expected output: the live processes drop to 1, below `quorum = 2`, and the room 
 503
 ```
 
-## The four required settings
+## Required settings
 
 | Setting | How this page sets it | When it is missing or wrong |
 |---|---|---|
 | `fabric.seeds` | Each process lists the other's gossip address. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed | Without it each process runs as a single process; with a wrong address the processes never reach each other, the placement view is degraded and room calls return 503 |
 | `fabric.placement.expected_nodes` | The number of processes in the cluster | Non-empty `seeds` without it fails startup |
-| Shared Task storage | Both processes point `tasks.storage.url` at the same data source with the same `tasks.storage.namespace` | A relative path or in-memory SQLite makes `TaskPlugin` refuse to start |
+| Shared Task storage (when the application has `#[task]`, Cron or `#[on(E, durable)]`) | Both processes point `tasks.storage.url` at the same data source with the same `tasks.storage.namespace` | Without such declarations the framework does not open Task storage and this setting has no effect; with them, a relative path or in-memory SQLite makes `TaskPlugin` refuse to start |
 | Per-process listener addresses | Each process has its own HTTP bind and Fabric cluster bind; an application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind` | Both processes compete for one port and the one started later fails to bind |
 
 Quorum is the majority derived from `expected_nodes`: 2 for 2 processes, 2 for 3 and 3 for 5. A two-process deployment has no placement fault tolerance: when either process is unreachable, room calls return 503. Scaling changes only the number of processes and `expected_nodes`. Durable Cron is coordinated through the shared database and does not depend on quorum. The derivation rules are in [derived defaults and key constraints](../../CONFIGURATION.md#推导默认值与键间约束).
 
 ## Shared Task storage
 
-On one machine both processes open the same SQLite file: the commands above use the absolute path `sqlite://$PWD/tasks.sqlite?mode=rwc` and the same namespace `chat`.
+The rooms on this page declare no Task, so the framework does not open Task storage and the two `KXED__TASKS__STORAGE__*` variables in the commands have no effect yet; they apply once `#[task]` is added as in the [Task](04-tasks.md) page. On one machine both processes open the same SQLite file: the commands above use the absolute path `sqlite://$PWD/tasks.sqlite?mode=rwc` and the same namespace `chat`.
 
 A process configured with `fabric.seeds` fails startup with a relative path or in-memory SQLite. When one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`; the rules are in the [scaling guide's process-local data rules](../../SCALING.md#进程内数据的判定).
 

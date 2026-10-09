@@ -114,8 +114,16 @@
 - 已有 Task 存储与新版本不兼容，开发库删除重建或换 `tasks.storage.namespace`。见 [dev-storage-rebuild](docs/UPGRADING.md#dev-storage-rebuild)。
 - `DeadLetterQuery::identity`、`DeadLetter::identity` 与 `TaskBacklog::identity` 改名 `name`，与声明参数 `name` 同名。见 [task-name-fields](docs/UPGRADING.md#task-name-fields)。
 - `#[derive(ConfigSection)]` 的 `check = f` 只收 `fn(&Self) -> Result<(), String>`，返回 `Result<(), &str>` 等其他类型时编译失败，报错首行写出要求的签名并指向函数名。见 [config-section-derive](docs/UPGRADING.md#config-section-derive)。
+- `TaskFailure` 的 `Business`、`Map`、`Reduce`、`RetryExhausted` 与 `ResidentCallError::Business` 的 `class()`、`may_have_executed()` 改取业务错误自己的分类，原来固定为 `Settled`，`outcome()`、`output()`、Resident 调用与 `?` 之后结论一致；`TaskFailure<E>` 只在 `E: CallFailure` 时实现 `CallFailure`。见 [business-failure-class](docs/UPGRADING.md#business-failure-class)。
+- `Resident::deactivate` 增加 `ctx: &ResidentCtx` 参数，落盘直接用 `ctx.fence()` 做条件写。见 [resident-deactivate-ctx](docs/UPGRADING.md#resident-deactivate-ctx)。
+- `ConfigRepository::section::<T>()` 改名 `config::<T>()`，与 handler、plugin 上下文的 `config::<T>()` 同名，`provide_with` 与 `plugins_with` 闭包里读 section 写法一致。见 [config-repository-config](docs/UPGRADING.md#config-repository-config)。
 
 ### 新增
+
+- `LiveComponent::event` 有默认实现，按未知 target 返回 404 `component_not_found`，只渲染的页面不必再写事件分发。
+- `PasswordVerifier::verify_or_placeholder(password, Option<String>)`：账户不存在时传 `None`，按最近一次校验的真实哈希参数做一次同成本运算并返回 false，应用不再自备占位哈希。
+- `Submit::maybe_key` 与 `EmitDurable::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
+- fuzz：新增 `presence_peer_frame` target，覆盖 Presence 对端 put、evict 与 sync 帧的解码。
 
 - `#[kxed::main]`：自建多线程 Tokio runtime 运行 `async fn main`，停机后至多再等 10 秒；`App::config(ConfigLoader)` 指定配置来源，`App::provide_with(|config| ..)` 由配置构造 state，预检同样执行它。
 - `#[derive(ConfigSection)]`（kxed-core 同时再导出）：namespace 缺省取类型名，`#[config(default = ..)]` 给缺省值，没写的字段为必填，缺失时错误写出配置文件与环境变量名；`ConfigError::section(namespace, message)`。
@@ -129,7 +137,7 @@
 - 持久 Cron 的错过触发与防重叠策略：`CronSchedule::with_misfire(CronMisfire::{CatchUp, Latest, Skip})` 与 `with_overlap(CronOverlap::{Allow, Skip, Queue})`，写进计划模板，共用存储的全部进程按同一份执行；`Skip` 的宽限期是新配置键 `tasks.cron.misfire_grace`（缺省 1m，登记为集群一致键）；显式内存模式收到非缺省策略时返回新增的 `TriggerError::CronPolicyNeedsStorage`。缺省行为不变。
 - durable 订阅者的名字：`#[on(E, durable, name = "..", aliases = [..])]` 固定投递记录找回订阅者用的名字，并接回改名前的旧名；缺省名字是函数名；名字与别名在整个 binary 内重名时启动失败。
 - `AppErr::bad_request`、`not_found`、`conflict`、`unprocessable` 四个构造，与 `AppErr::new(对应状态码, m)` 相同；prelude 与 `kxed::http::StatusCode` 导出 `StatusCode`。
-- examples/grpc：从 `.proto` 生成 tonic service（protox 加 `tonic-prost-build`，不需要 protoc），与业务路由共用公网端口，service 方法从请求扩展取 `AppCtx`；GUIDE 第 12 节新增 gRPC 小节。
+- examples/grpc：从 `.proto` 生成 tonic service（protox 加 `tonic-prost-build`，不需要 protoc），与业务路由共用公网端口，service 方法从请求扩展取 `AppCtx`；写法见上手教程 [TLS 与 gRPC](docs/guide/15-tls-grpc.md#grpc)。
 - SDUI：`NotificationTheme::render_in(notifications, locale)` 按 locale 取内置文案 `sdui-close-notification`，`NotificationTheme::renderer()` 按通知所在 page 的 locale 渲染关闭键，`close_label` 设定后对所有 locale 生效。
 - `cargo xtask readme-consumer` 新增 `--edition <year>`，把「快速开始」工程换成指定 edition 后生成。
 - `cargo xtask code-shape` 拒绝 `X.rs` 与含 `.rs` 的同名目录 `X/` 并存（入口文件、`tests/` 与 `benches/` 等 cargo 自动发现的位置除外）以及 `#[path]` 改名模块；`docs-check` 新增 non_exhaustive 清单规则，带 `#[non_exhaustive]` 的公开错误类型必须列在 DESIGN 第 3 节。
@@ -211,7 +219,7 @@
 - `#[derive(CallFailure)]`（`kxed::CallFailure`，prelude 同样导出）：按变体写 `#[call_failure(code = "..", class = .., executed = ..)]`，`class` 缺省为 `settled`，`may_have_executed()` 按分类推导；`#[call_failure(transparent, from)]` 委托唯一字段（如 `DispatchError`）并生成 `From`。另新增 `AppErr::with_failure(&dyn CallFailure)`，记下任意失败的分类。
 - `ProcessLocalProbe::with_http_body_limit` 与 `ProcessLocalProbe::http_body_limit`：plugin 在预检与 build 中读到同一个核心 `server.http.max_body_bytes`。
 - 预检覆盖更多只读配置判定，与 start 用同一函数：`TemplatesPlugin` 判定 `templates.dir` 是已存在的目录、`templates.autoreload = true` 时编入了 `autoreload` feature；`SecurityPlugin` 判定响应头、CORS 与 CSRF 来源；`SeaOrmPlugin` 判定实体审计列与 `audit.actor_id_kind` 一致；`AuthorizationPlugin` 编译 `policies` 与 `grouping`（undeclared guard 仍在 start 判定）。
-- 示例 [http-features](examples/http-features/README.md)：Server-Sent Events 的 `Sse::from_topic`、multipart 上传、`static_files.mounts`、进程内 TLS 与 HTTP/2（h2c 与 ALPN），带真实进程集成测试；上手教程新增第 12 节「HTTP 扩展：SSE、上传、静态文件、TLS 与 HTTP/2」，原第 12、13 节顺延为第 13、14 节。
+- 示例 [http-features](examples/http-features/README.md)：Server-Sent Events 的 `Sse::from_topic`、multipart 上传、`static_files.mounts`、进程内 TLS 与 HTTP/2（h2c 与 ALPN），带真实进程集成测试；写法见上手教程 [HTTP 扩展](docs/guide/14-http-extras.md)。
 - `kxed::plugins::livecell::negotiate`（`kxed-plugin-livecell` 同名再导出）：普通 HTTP handler 按 cookie、账户偏好与 `Accept-Language` 协商 locale，不必直接依赖 `kxed-livecell`。
 - fuzz：新增 `sdui_notification_payload`（富通知载荷的 decode、strip 与跨节点 reseal）与 `task_cron_and_ids`（Cron 表达式与 `TaskId`、`CronScheduleId`、`CronOccurrenceId` 文本）两个 target；`kxed-livecell-sdui` 新增内部 `fuzz` feature。
 - `benchmark/aws/run.sh push-bin` 结束时在全部测试机与控制机上清一次页缓存，新增 `run.sh drop-caches` 子命令；[BENCH 第 3.8 节](docs/BENCH.md#38-实例放置与单实例基线) 把它写成 ssh 放置的测量前提，`d12a3841` 起的记录按此测量。
@@ -233,7 +241,7 @@
 - i18n：`RequestLocale::switch_cookie(tag, secure)` 与 `LocaleCookie` 写 `kxed_locale` cookie，examples/http-features 新增 `POST /locale`；`kxed-i18n` 新增 `cookie_locale`、`locale_set_cookie`、`LOCALE_COOKIE_MAX_AGE`、`check_setup`、`Catalog::empty`、`Catalog::fallback` 与 `I18n::admit`；启用 `i18n` feature 时 `/metrics` 输出 `kxed_i18n_missing_total{locale}`。
 - Event 跨进程信封、Presence 控制帧与 topic 成员查询、Task 远端执行请求与应答（含带租约帧）、dispatch 请求帧与 `DispatchReply` 新增 postcard wire golden 用例，与 `HELLO_VERSION` 绑定，布局一变即失败并要求抬升版本；Task 控制帧、Cron 准入、取消与 seen window 交接帧新增 crate 内字节 golden。Task 结算唤醒帧没有 golden，登记在 [已知问题](docs/KNOWN-ISSUES.md#缺少验证证据)。
 - `cargo xtask docs-check` 新增两条规则：`docs/RELEASING.md` 写的可发布 crate 数与 workspace manifest 一致；文档在「首行是」「报」之后引用的报错原文必须能由 `tests/ui` 的 `.stderr` 快照或 Rust 源码的某一行产生。`manifest-check` 强制 `kxed-i18n` 不依赖任何 workspace 成员、`kxed-livecell` 只依赖 `kxed-i18n`。
-- `App::plugins_with(|config| async { Ok((P1, P2, ..)) })` 与 `kxed::PluginSet`（1 到 8 个 plugin 的元组）：预检不执行闭包，按元组类型认领 section 并执行 `check_type_config`；`start` 在配置校验之后、Fabric 启动之前执行闭包，失败时不启动任何 plugin。连库应用的 `main` 不再需要预检分支与 `declare_plugin` 清单，写法见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)；`declare_plugin` 保留为底层 API。
+- `App::plugins_with(|config| async { Ok((P1, P2, ..)) })` 与 `kxed::app::PluginSet`（1 到 8 个 plugin 的元组）：预检不执行闭包，按元组类型认领 section 并执行 `check_type_config`；`start` 在配置校验之后、Fabric 启动之前执行闭包，失败时不启动任何 plugin。连库应用的 `main` 不再需要预检分支与 `declare_plugin` 清单，写法见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)；`declare_plugin` 保留为底层 API。
 - `#[resident]` 的 `max_call`、`max_reply` 可省，缺省各 16 KiB，与 `#[task]` 一致，最简写法是 `#[resident] impl Resident for T { .. }`。
 - `kxed-livecell` 新增 `DecodedMessage` 与 `LivecellRuntime::decode_command`、`check_command`、`handle_decoded`：命令帧只在解码时校验一次，原始字节长度同时用于请求限额与去重环计长；`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都改走这条路径，`handle`、`handle_encoded` 与 `decode_message` 的签名和结论不变。
 - `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()`：进程内存对象存储，不读 `object_store.s3.*`，用于单进程开发与测试；它是进程内数据面，集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动，`ObjectStores::is_process_local()` 报告这一点。
@@ -345,7 +353,7 @@
 - HTTP 在途请求体预算（`server.http.max_in_flight_body_bytes`）的计数从 Semaphore 改为原子计数，取用失败即拒绝；配置、503 与 `request_body_budget_exhausted` 合同不变。
 - `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败。
 - 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。
-- 示例 mailer：路由要求 HS256 JWT，回执只发往 token 里必填的 `email` claim，请求体不再指定收件人；幂等键改为 `receipt:<JWT subject>:<订单号>`；SMTP 连接或读写中断返回 502 `mail_interrupted`（`Indeterminate`），只有 4xx 回复返回 503；重试选入与 durable 投递相同的五类；新增 `kxed-mailer token <uid> <email>` 本机签发演示 token。GUIDE 与 SPEC 的 Normal Task 发信写法同步为五类重试。
+- 示例 mailer：路由要求 HS256 JWT，回执只发往 token 里必填的 `email` claim，请求体不再指定收件人；幂等键改为 `receipt:<JWT subject>:<订单号>`；SMTP 连接或读写中断返回 502 `mail_interrupted`（`Indeterminate`），只有 4xx 回复返回 503；重试选入与 durable 投递相同的五类；新增 `kxed-mailer token <uid> <email>` 本机签发演示 token。上手教程与 SPEC 的 Normal Task 发信写法同步为五类重试。
 - Task：`TaskService::backlog()` 整次普查的期限改为 `tasks.storage.startup_timeout`（`TaskSettings::storage_startup_deadline`，缺省 10s，上限 300s），不再受 `tasks.control_timeout`（缺省不超过 1s）约束，大积压下不再恒返回 `Timeout`；超过期限仍返回 `TaskControlError::Timeout`。
 - Task：`App::cron` 启动对账取消计划的日志由 info 升为 warn，并带上当前的 `generation`；部署文档补上每次发布递增 `KXED__TASKS__CRON__GENERATION` 的步骤与回滚做法。
 - Event：durable 投递遇到 Event identity 或版本不符（`VersionMismatch`）时，与 `HandlerMissing` 共用全进程每 10 秒一条的 warn，写出两边的 identity 与版本。
@@ -355,12 +363,16 @@
 - 进程内 cache 后端的期限改由 Moka 逐条 `Expiry` 计算，`time_to_live` 与 `time_to_idle` 的可观测语义不变。
 - 部署：自有应用 Dockerfile 模板把构建期预检移到 `USER` 之后，以运行用户执行；`deploy/compose/validate.sh` 检查 Docker Compose 不低于 2.24.4（`!reset` 与 `!override` 的最低版本）。
 - 文档：SPEC 与 BENCH 第 2.1 节写明 `emit_durable` 按订阅者依次提交的成本模型；SCALING 跨进程结局表补 `TopicMembersError::Busy`，Cache 后端对照补 `insert_if_absent` 与 `increment` 的互斥范围；术语表失败分类合成一张表；DESIGN 的 `non_exhaustive` 豁免清单补 `CancelOutcome` 与 `CronCancelOutcome`。
-- 文档：GUIDE 第 4 节「重试与错误分类」开头加决策表；KNOWN-ISSUES 拆为「影响应用的已知问题」与「仓库验证缺口」两部分，`#缺少验证证据` 锚点不变；kxed facade 的 rustdoc 首页改为引入 `crates/kxed/README.md`，新增「按主题找入口」；README 与教程说明 edition 取 2021 的原因；GUIDE 与 FLY-GUIDE 的下一步表补上 fly-tenant、livecell-cluster、custom-tcp-framer、plugin-lifecycle 示例。
+- 示例 livecell-cluster：共享目录模式新增必填配置 `livecell_cluster.upload_token_secret`（至少 32 字节，缺失或过短时启动失败），上传 token 改由 `UploadTokenKey` 签名，形如 `shared:<文件名>/<MAC>` 并绑定租户，两种构建都校验 token。
+- 部署：Compose `split` 的 background 运维端口 `server.http.bind` 改绑 `127.0.0.1:8080`，与 k8s、EC2 一致；k8s `split` 的 background 与 public 同挂含 `redis.toml` 的 Secret，`fabric.allow_process_local` 改为只写 `cache`。
+- 文档：上手教程 [重试与错误分类](docs/guide/04-tasks.md#重试与错误分类) 开头加决策表；KNOWN-ISSUES 拆为「影响应用的已知问题」与「仓库验证缺口」两部分，`#缺少验证证据` 锚点不变；kxed facade 的 rustdoc 首页改为引入 `crates/kxed/README.md`，新增「按主题找入口」；README 与教程说明 edition 取 2021 的原因；上手教程与 FLY-GUIDE 的下一步表补上 fly-tenant、livecell-cluster、custom-tcp-framer、plugin-lifecycle 示例。
 
 ### 修复
 
 - Event：给不在 crate 根的已上线 durable 订阅者补 `identity` 后，按原缺省身份 `<crate 名>::fn` 写下的在途投递原来找不到订阅者，重试用尽后进死信；宏在 `DurableOnName` 里另登记缺省身份，查找顺序为持久身份、别名、声明处路径、缺省身份，只加 `identity` 不再需要 `aliases`。同一 crate 两个同名函数都写了 `identity` 时缺省身份归属不明，两边都不登记。
 - seaorm：未归类的库错误（500 `database_error`）的 `may_have_executed()` 为 true，`?` 转成 `AppErr` 前后结论一致。
+- Presence：对端 put、evict 与 sync 帧带尾随字节时整帧拒绝；远端 uid 按 `MAX_UID_BYTES` 检查，与本机 connect 的上限相同。
+- Fly 账户 store 查询失败、Task SQL 存储的读写失败（`Task storage backend call failed`）、连接池过载与放弃事务的回滚失败，以及示例 plugin-stack、fly-tenant 的数据库错误日志只记 `ErrorCause` 的 kind 与 code，不再输出 `DbErr` 原文。
 
 - Fly：`SeaOrmAccountService` 的（用户名, 来源）失败计数改按小写用户名的 SHA-256 摘要计，桶 key 由 `account:<id>:<source>` 改为 `name:<sha256>:<source>`；不存在的用户名同样计数，另有一份账户维度桶 `account-name:<sha256>`，并做同成本的 Argon2 校验，登录响应序列不再透露用户名是否存在。表结构不变，旧行最多 300 秒内过期。
 - Task Redis 存储：`list_cron` 回填升级前的 Cron 索引时每次脚本至多补 512 个成员，进度记在 `:cron-backfill:<声明摘要>`，单次 Lua 脚本阻塞 Redis 的时间有上界。

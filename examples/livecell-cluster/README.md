@@ -2,9 +2,9 @@
 
 Livecell 在 `N>1` 下的行为证明：page 状态只在铸造它的进程内存里，浏览器却可以把后续请求打到任意一个进程。这个 example 是 `cargo xtask livecell-cluster-smoke` 的被测应用，同一份代码在 `N=1` 与 `N>1` 下不变，只有配置不同。
 
-页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `livecell_cluster.shared_dir` 指定的共享目录、在设置了 `livecell_cluster.broadcast_token` 时注册一条只供门禁使用的 `POST /cluster-broadcast` HTTP 路由。该路由每次调用都触发全集群 relay 扇出，所以默认不注册，注册后只接受 `Authorization: Bearer <token>`，其他请求返回 `401`，GET 返回 `405`；push 失败时响应体只有固定文案，错误原文写入日志。部署模板不要设置这个键。
+页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `livecell_cluster.shared_dir` 指定的共享目录并用 `livecell_cluster.upload_token_secret` 签发上传 token、在设置了 `livecell_cluster.broadcast_token` 时注册一条只供门禁使用的 `POST /cluster-broadcast` HTTP 路由。该路由每次调用都触发全集群 relay 扇出，所以默认不注册，注册后只接受 `Authorization: Bearer <token>`，其他请求返回 `401`，GET 返回 `405`；push 失败时响应体只有固定文案，错误原文写入日志。部署模板不要设置这个键。
 
-两项都是示例自己的 `livecell_cluster` 配置段（`src/config.rs`），与框架配置一样来自配置目录下的 `[livecell_cluster]` 段、`.env` 或 `KXED__LIVECELL_CLUSTER__SHARED_DIR`、`KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN`，写法见 [配置教程](../../docs/guide/08-config.md)。
+三项都是示例自己的 `livecell_cluster` 配置段（`src/config.rs`），与框架配置一样来自配置目录下的 `[livecell_cluster]` 段、`.env` 或 `KXED__LIVECELL_CLUSTER__SHARED_DIR`、`KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET`、`KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN`，写法见 [配置教程](../../docs/guide/08-config.md)。
 
 共享目录的上传有三层上限：单个文件 5 MiB，每个 page 4 个文件，整个目录 256 个文件、256 MiB。page id 每次挂载都会新发，所以目录总量超出时按修改时间淘汰最早的文件。文件先写到以 `.` 开头的临时名再 rename，其他节点读不到半写的文件。临时文件同样计入目录预算；进程在写入中被强制结束时留下的临时文件，超过 10 分钟后由任一节点的下一次上传删除。
 
@@ -35,7 +35,10 @@ WebSocket 跨节点代理（浏览器把 WebSocket 连到非 owner 节点、由�
 ```bash
 cargo build --locked -p kxed-example-livecell-cluster
 mkdir -p /tmp/kxed-livecell-shared
+export KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET="$(openssl rand -hex 32)"
 ```
+
+两个终端都要带上同一个 `KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET`：在第一个终端生成后，把值复制到第二个终端再 `export` 一次。
 
 Node A（第一个终端，仓库根目录）：
 
@@ -64,6 +67,7 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 每个变量都必须给：
 
 - `KXED__LIVECELL_CLUSTER__SHARED_DIR` 没有默认值，未设置或为空时 `src/main.rs` 直接退出。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库，见下文「对象存储上传」。
+- `KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET` 没有默认值，未设置或短于 32 字节时 `src/main.rs` 直接退出。上传 token 由浏览器写回字段值，签名绑定文件与租户；各进程密钥不同时，一个进程签发的 token 在另一个进程验不过。
 - `KXED__SERVER__HTTP__BIND` 的默认值是 `127.0.0.1:8080`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。这个 example 没有注册业务 TCP、UDP 监听，不需要配置它们。
 - 两个 `FABRIC` 绑定与 `KXED__FABRIC__SEEDS` 互指，让两个进程发现彼此。
 - `KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2` 是硬性要求：`fabric.seeds` 非空时必须声明集群规模，放置 quorum 取 `expected_nodes / 2 + 1`，这里是 2；缺它时启动失败，因为 quorum 为 1 时被隔离的进程会继续自认 owner。
@@ -160,9 +164,9 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 ## 关键代码
 
 - `src/main.rs` 的 `main`：进程入口是 `#[kxed::main]` 加 `App::run`，启动前安装默认日志，默认输出 info 以上，`RUST_LOG` 可覆盖，stdout 非阻塞写入，写不及时丢新行，不阻塞 tokio worker。停机完成后 runtime 至多再等 10 s（框架常量 `RUNTIME_SHUTDOWN_GRACE`）就返回。
-- `src/main.rs` 的 `app`：上传处理器、页面的 token 密钥与广播路由在构造 App 时就要定下来，所以 `main` 先用 `ConfigLoader::new().load()` 读一次配置，`App` 按同一个缺省 loader 再读框架配置；`shared_dir` 为空即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`broadcast_token` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
+- `src/main.rs` 的 `app`：上传处理器、页面的 token 密钥与广播路由在构造 App 时就要定下来，所以 `main` 先用 `ConfigLoader::new().load()` 读一次配置，`App` 按同一个缺省 loader 再读框架配置；`shared_dir` 为空或 `upload_token_secret` 不足 32 字节即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`broadcast_token` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
 - `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 先比对 Bearer token，再调用 `LivecellRuntime::push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
-- `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。
+- `src/upload/mod.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `UploadTokenKey::sign` 签出的 `shared:<filename>/<MAC>` 作为 token，MAC 覆盖文件引用与上传者的租户。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。
 
   | 条件 | 行为 | 指标或日志 |
   |---|---|---|
@@ -176,7 +180,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
   - handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。
 - `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
-- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返；`object-store` feature 下 `avatar` 字段用 `livecell.uploads.token_key_base64` 派生的 `UploadTokenKey` 挂 `verify_token`，只认本集群为同一租户签发的上传 token。
+- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返；`avatar` 字段用 `UploadTokenKey` 挂 `verify_token`，只认本集群为同一租户签发的上传 token，共享目录模式的密钥取自 `livecell_cluster.upload_token_secret`；开启 `object-store` feature 时密钥取自 `livecell.uploads.token_key_base64`。
 
 ## 能保与不能保
 

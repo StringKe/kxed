@@ -19,7 +19,7 @@
 
 ## 配置
 
-`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用不调用 `App::config`，缺省按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `auth.toml` 的演示 JWT 签名密钥，不需要外部服务。
+`ConfigLoader` 统一加载 `config/**/*.toml`（文件路径即 namespace）、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用不调用 `App::config`，缺省按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `auth.toml` 的演示 JWT 签名密钥，不需要外部服务。
 
 `auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__AUTH__JWT__SECRET`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `auth.toml`（`[jwt] secret = ".."`）、`session.toml` 提供。
 

@@ -37,7 +37,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发；类型在 `kxed::error::Reject` | [上手教程的路由与错误写法](guide/02-http.md#路由与错误写法)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
-| Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_business`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
+| Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
@@ -54,7 +54,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 #### 失败分类
 
-失败判定只有 `CallFailure::class()` 一个入口，一个错误只回答一次「能不能重试」。框架错误与 plugin 错误转成 `AppErr` 时记下来源的分类，`?` 之后结论不变。
+失败判定只有 `CallFailure::class()` 一个入口，一个错误只回答一次「能不能重试」。框架错误与 plugin 错误转成 `AppErr` 时记下来源的分类，`?` 之后结论不变。包着业务错误的框架类型（`TaskFailure`、`TaskOutputError`、`ResidentCallError` 的 `Business` 与 `Activate`、dispatch 的 `E`）一律取业务错误自己的分类，从哪个入口读都是同一个结论。
 
 | 方法 | 回答什么 | 判定 |
 | --- | --- | --- |

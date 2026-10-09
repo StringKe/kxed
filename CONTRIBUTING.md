@@ -62,7 +62,7 @@
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
-| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 和 `deploy/observability/*.yaml` 不得出现该模块 `REMOVED` 名单里的名字；名字两端是标识符字符时按整词匹配，失败信息写出现行写法 |
+| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown、`deploy/observability/*.yaml`，以及生产 `.rs` 文件的 `///` 与 `//!` 行（不含 `third_party/`、`tools/xtask/`、`fuzz/`、`tests/` 目录与 `tests.rs`、`*_tests.rs`）不得出现该模块 `REMOVED` 名单里的名字；名字两端是标识符字符时按整词匹配，与现存 API 同名的旧方法按 `Type::method` 限定路径登记，失败信息写出现行写法 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
@@ -196,7 +196,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
 | `msrv` | 1s 以内 | `doctest` | 9s |
-| `fmt` | 2s | `examples-and-guides` | 102s（`examples` 25s，`guide-check` 102s，取自教程拆成分篇独立工程之前） |
+| `fmt` | 2s | `examples-and-guides` | 244s（`examples` 28s，`guide-check` 244s，取自 [2026-10-09 `2e23ac7e` 的 gate](docs/verification/2026-10-09-2e23ac7e-refactor-gate-rounds.md#门禁)） |
 | `xtask-test` | 6s | `browser-check` | 1s |
 | `code-shape` | 1s 以内 | `browser-test` | 1s |
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
@@ -204,7 +204,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `advisory` | 5s | `smoke-build` | 62s |
 | `fuzz-check` | 未计时 | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
 | `clippy` | 20s | `browser-regression` | 14s |
-| `test-build` | 44s | 合计 | 约 6 分钟 |
+| `test-build` | 44s | 合计 | 约 8 分半 |
 | `test` | 56-64s | | |
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。

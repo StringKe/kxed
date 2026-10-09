@@ -131,7 +131,7 @@ ConfigLoader::with_default
 
 文件路径就是 namespace，`config/plugins/mail.toml` 对应 `plugins.mail`。环境变量用双下划线分层，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。`KXED_ENV` 选环境，缺省是 `local`。列表、对象列表与环境目录的写法见 [配置参考的来源与优先级](../CONFIGURATION.md#来源与优先级)。
 
-换配置目录或在测试里覆盖键时，把自己的 loader 交给 `App::new().config(ConfigLoader::new()..)`。
+换配置目录或在测试里覆盖键时，把自己的 loader 交给 `App::new().config(ConfigLoader::new()..)`。`App::config` 只设置配置来源；读 section 一律写 `config::<T>()`，handler 里是 `ctx.config::<T>()`，`provide_with` 闭包里是参数上的 `config.config::<T>()`。
 
 ## 用配置构造 service
 
@@ -140,7 +140,7 @@ handler 要的 service 依赖配置时，用 `provide_with` 在启动时构造�
 <!-- 不编译：只示意写法，MailConfig 与 Mailer 由应用定义 -->
 ```rust,ignore
 App::new()
-    .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+    .provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))
     .run()
     .await
 ```
@@ -168,7 +168,7 @@ App::new()
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | `ResidentRef::call` 的默认截止时间 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址，见[跑多进程](10-cluster.md) |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本篇的 `ChatConfig` |
-| `database.url` | `KXED__DATABASE__URL` | 空 | [Search](12-search.md) 的 `SeaOrmPlugin` |
+| `database.url` | `KXED__DATABASE__URL` | 空 | `SeaOrmPlugin`，Search、Fly 与业务表共用，见 [SeaORM plugin](../../plugins/seaorm/README.md) |
 
 全部配置键、缺省值和键之间的约束见 [配置参考](../CONFIGURATION.md)。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 设为 `false`，相关约束见 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。
 

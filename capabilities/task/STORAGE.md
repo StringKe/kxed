@@ -55,7 +55,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。健康检查只在启动时执行一次。
 
-运行期的驱动错误（认证失败、DNS、库不存在、只读副本、Redis 的 `NOPERM` 或 `OOM` 等）都按暂时的 `Unavailable` 退避重试，不改变 readiness，由 `kxed_task_storage_errors_total` 与 `KxedTaskStorageFailing` 告警暴露。驱动原文写入 warn 日志，每进程每 30 秒至多一条，期间其余错误降为 debug 并计入下一条的 `suppressed` 字段。读到损坏或格式不支持的记录时写 error 日志并带 `task_id`，元数据本身无法解析的 Redis 记录无法给出 id。
+运行期的驱动错误（认证失败、DNS、库不存在、只读副本、Redis 的 `NOPERM` 或 `OOM` 等）都按暂时的 `Unavailable` 退避重试，不改变 readiness，由 `kxed_task_storage_errors_total` 与 `KxedTaskStorageFailing` 告警暴露。错误原因写入 warn 日志：SQL 存储的 `DbErr` 只记 `kind` 与 `code`（SQLSTATE 或 SQLite 扩展码），不含连接串与 SQL，Redis 与 Valkey 记驱动原文；每进程每 30 秒至多一条，期间其余错误降为 debug 并计入下一条的 `suppressed` 字段。读到损坏或格式不支持的记录时写 error 日志并带 `task_id`，元数据本身无法解析的 Redis 记录无法给出 id。
 
 Task 存储故障不摘 readiness 是有意的取舍：提交按请求返回可重试错误，领取按存储间隔退避。默认 SQLite 或共享数据库故障时摘掉 readiness 会让全部副本同时下线，与 Task 无关的 HTTP 与 WebSocket 也一起不可用。承载业务主数据的 SeaORM 与 Redis plugin 则摘 readiness。
 

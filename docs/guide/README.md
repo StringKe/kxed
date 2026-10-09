@@ -34,8 +34,9 @@
 | 接下来要做的事 | 读这一份 |
 |---|---|
 | 给应用加现成或能从配置同步构造的业务 state（Mailer、HTTP client） | `App::provide` 或 `App::provide_with`，见 [HTTP 路由的上下文方法](02-http.md#上下文的方法) |
-| 给应用加数据库连接池、后台常驻 service、健康检查、停机收尾或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，第 1 节五分钟能跑通一个 Plugin |
-| 选用 Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
+| 连关系数据库、建业务表与启动迁移 | [SeaORM plugin](../../plugins/seaorm/README.md)：`SeaOrmPlugin` 提供连接池、健康探测与关闭，[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 用 `migrate_serialized`；完整用法见 [检索](12-search.md) |
+| 给应用加后台常驻 service、健康检查、停机收尾或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，第 1 节五分钟能跑通一个 Plugin |
+| 选用 SeaORM、Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
 | 查任一配置键的默认值、环境变量写法与预检范围 | [配置参考](../CONFIGURATION.md) |
 | 公网暴露、来源地址采信与集群信任边界 | [`SECURITY.md`](../../SECURITY.md) |
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](../RESIDENT.md) |

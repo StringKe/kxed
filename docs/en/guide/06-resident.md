@@ -27,7 +27,7 @@ use std::sync::{LazyLock, Mutex};
 
 /// This guide uses an in-process table instead of real storage. It is not shared across processes; a real
 /// business uses a database or other cluster-readable storage here, so `activate` can rebuild state on a new owner.
-static STORE: LazyLock<Mutex<HashMap<String, RoomState>>> =
+static STORE: LazyLock<Mutex<HashMap<String, Stored>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 #[derive(Clone, Default)]
@@ -36,20 +36,30 @@ struct RoomState {
     last: String,
 }
 
-fn load(room: &str) -> RoomState {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .get(room)
-        .cloned()
-        .unwrap_or_default()
+#[derive(Default)]
+struct Stored {
+    fence: u64,
+    state: RoomState,
 }
 
-fn save(room: &str, state: &RoomState) {
-    STORE
-        .lock()
-        .expect("room store lock")
-        .insert(room.to_owned(), state.clone());
+/// Raises the fence to this activation's value before reading, so later writes from the previous owner no longer apply.
+fn claim(room: &str, fence: u64) -> RoomState {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    stored.fence = stored.fence.max(fence);
+    stored.state.clone()
+}
+
+/// The SQL equivalent is `UPDATE .. SET fence = $fence .. WHERE fence <= $fence`; returns false when a larger fence blocks the write.
+fn save(room: &str, fence: u64, state: &RoomState) -> bool {
+    let mut store = STORE.lock().expect("room store lock");
+    let stored = store.entry(room.to_owned()).or_default();
+    if stored.fence > fence {
+        return false;
+    }
+    stored.fence = fence;
+    stored.state = state.clone();
+    true
 }
 
 pub(crate) struct ChatRoom {
@@ -76,7 +86,7 @@ pub(crate) struct RoomSnapshot {
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
-        let state = load(&room);
+        let state = claim(&room, ctx.fence());
         Ok(ChatRoom {
             room,
             state,
@@ -84,16 +94,19 @@ impl Resident for ChatRoom {
         })
     }
 
-    async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+    async fn tick(&mut self, ctx: &ResidentCtx) -> Result<(), AppErr> {
         if self.unsaved > 0 {
-            save(&self.room, &self.state);
+            if !save(&self.room, ctx.fence(), &self.state) {
+                ctx.supersede();
+            }
             self.unsaved = 0;
         }
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
-        save(&self.room, &self.state);
+    /// A blocked write means a new owner has taken over and its state wins, so this does not retry.
+    async fn deactivate(&mut self, _reason: DeactivateReason, ctx: &ResidentCtx) {
+        save(&self.room, ctx.fence(), &self.state);
         self.unsaved = 0;
     }
 }
@@ -202,13 +215,13 @@ This example writes only `name`, `idle` and `tick`; every other parameter has a 
 
 `activate` is the only rebuild entry point. The framework never moves memory when ownership moves to another process: the old owner deactivates with `Relocated` and calls `deactivate`, and the new owner runs `activate` again and reads state back from business storage.
 
-Real storage must reject late writes from the previous owner: every write carries `ctx.fence()` as a conditional update, and `activate` raises the fence before reading state. The full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md), and the fence contract in [the lifecycle section of `RESIDENT.md`](../../RESIDENT.md#3-生命周期).
+Storage must reject late writes from the previous owner: `activate` first uses `claim` to raise the fence to this activation's value and then reads state, and the saves in `tick` and `deactivate` both carry the same `ctx.fence()` as a conditional write. When the `tick` write is blocked it calls `ctx.supersede()` to deactivate this activation; in `deactivate` ownership has already been handed over, so a blocked save is simply dropped. Keep the same conditions when `claim` and `save` become a database; the full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md), and the fence contract in [the lifecycle section of `RESIDENT.md`](../../RESIDENT.md#3-生命周期).
 
 `tick` and every `handle` take turns in the same actor and own `&mut self` exclusively, so no locks are needed, and they fire only on the current owner. The first tick waits a full interval, and ticks missed while the process was stalled are not replayed; details are in [the periodic tick callback](../../RESIDENT.md#31-周期回调-tick).
 
 ## Calls and errors
 
-Getting a handle with `ctx.resident::<ChatRoom>(room)` cannot fail, and it is written the same way on `AppCtx`, `TaskCtx`, `ResidentCtx` and `Ws`. The handle can be cloned and held across awaits. `call` returns the reply declared for that message directly, with `residents.call_timeout` as its deadline; `call_until` gives an explicit deadline, and `notify` delivers without waiting for a reply.
+Getting a handle with `ctx.resident::<ChatRoom>(room)` cannot fail, and it is written the same way on `AppCtx`, `TaskCtx`, `ResidentCtx` and `Ws`. The handle can be cloned and held across awaits. `call` returns the reply declared for that message directly, with `residents.call_timeout` as its deadline; `call_until(message, Duration)` gives an explicit wait measured from now (a relative duration, not a `SystemTime` instant), and `notify` delivers without waiting for a reply.
 
 Callers write no retry loop: while membership changes and the owner is briefly unavailable or busy, the framework retries automatically within the same deadline. An HTTP handler writes `?` on the result directly:
 

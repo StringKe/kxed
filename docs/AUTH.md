@@ -325,7 +325,7 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 | 发起重置或验证 | 生成一次性令牌，只存摘要并设到期与使用次数，限流；用自己的 Task 或 Event 发送邮件 | 无 |
 | 确认身份 | 校验令牌后写入新密码哈希，同时更换账户的安全戳 | `AuthSessionValidator::valid` 每次比较安全戳，旧 token 与 session 在下一次验证时失效，见[签发与使用](#签发与使用) |
 | 立即下线 | 改密后调用 `AuthSessions::revoke(subject, RevokeScope::All)`，不等下一次验证 | `revoke` 与 `RevokeScope`，见[撤销与活动](#撤销与活动) |
-| 校验旧密码 | 自己保存 Argon2id PHC 哈希 | `PasswordVerifier::verify`，只校验、不生成哈希 |
+| 校验旧密码 | 自己保存 Argon2id PHC 哈希 | `PasswordVerifier::verify`，只校验、不生成哈希；登录时用 `PasswordVerifier::verify_or_placeholder`，账户不存在传 `None`，占位运算取最近一次真实校验的哈希参数，容量拒绝不随账户是否存在而变；进程内第一次真实校验之前按 Argon2 缺省参数运算，应用调高了参数时这段时间里两类账户的耗时不同 |
 | 重置后登录 | 令牌通过后由业务验证账户与租户资格 | `login` 或 `issue_token`，见[签发与使用](#签发与使用) |
 | 邮箱验证状态、邮件 MFA | 在业务 service 里保存状态，并在 `login` 或 `issue_token` 之前判定 | 无：`AuthPrincipal` 只含 subject、租户与安全戳，不表达验证状态 |
 

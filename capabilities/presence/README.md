@@ -65,7 +65,7 @@ TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理
 | `online_count()` | 集群内在线 uid 数 | 本进程表副本中 owner 仍是 live 成员的 canonical route 条数；按 route 计，termination 窗口里尚未 unbind 的 uid 仍计入，`is_online` 对它已返回 false |
 | `local_online_count()` | 本进程在线 uid 数 | 本进程连接表中至少有一条未关闭连接的 uid 数 |
 
-本进程视图是强一致的：`bind_user` 返回后立即可见，`unbind_user` 返回后立即消失，连接进入 termination 窗口（sink 已关闭、尚未 unbind）时按离线计，与此时推送返回 `Closed` 一致。集群视图是最终一致的：远端 bind 与 unbind 经 Put、Evict 增量广播到达，漏投的对端靠周期全量快照（`FULL_SYNC_INTERVAL`，5 秒）补齐；进程崩溃或被 membership 移出后，它名下的 route 立即不再计入，随后由清扫删除。因此远端变化在本进程可见之前有一个通常为毫秒级、最长约一个全量快照周期的窗口，集群分区期间各侧只看到自己能同步到的成员。查询结果只用于展示与路由决策（显示在线列表、离线时改走其他通知渠道），不能替代推送的结局：判断在线后推送仍可能返回 `NoRoute`。runtime 关闭后四个查询都按无人在线返回。
+本进程视图是强一致的：`bind_user` 返回后立即可见，`unbind_user` 返回后立即消失，连接进入 termination 窗口（sink 已关闭、尚未 unbind）时按离线计，与此时推送返回 `Closed` 一致。集群视图是最终一致的：远端 bind 与 unbind 经 Put、Evict 增量广播到达，漏投的对端靠周期全量快照（`FULL_SYNC_INTERVAL`，5 秒）补齐，带尾随字节或 uid 超过 `MAX_UID_BYTES` 的对端帧按 `NoRoute` 拒绝，不写进路由表；进程崩溃或被 membership 移出后，它名下的 route 立即不再计入，随后由清扫删除。因此远端变化在本进程可见之前有一个通常为毫秒级、最长约一个全量快照周期的窗口，集群分区期间各侧只看到自己能同步到的成员。查询结果只用于展示与路由决策（显示在线列表、离线时改走其他通知渠道），不能替代推送的结局：判断在线后推送仍可能返回 `NoRoute`。runtime 关闭后四个查询都按无人在线返回。
 
 ## topic 成员查询
 

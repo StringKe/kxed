@@ -43,7 +43,7 @@ There is one way to write the entry point: `#[kxed::main] async fn main() -> kxe
 
 Code writes `use kxed::prelude::*;`. Names outside the prelude live in topic modules such as `kxed::task`, `kxed::config` and `kxed::http`; the only types at the root path are `App`, `AppCtx`, `AppErr`, `Result`, `CallFailure` and the attribute macros, next to the topic modules and the re-exported dependency crates (`kxed::serde_json`, `kxed::tracing`, `kxed::axum` and so on). The module table is in [SPEC section 2](../../SPEC.md#2-应用依赖和入口).
 
-The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade, for example `kxed::serde_json::json!` and `kxed::metrics::counter!`.
+The application usually declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade, for example `kxed::serde_json::json!` and `kxed::metrics::counter!`. There are two exceptions: an application that enables the `validate` feature and writes `#[derive(garde::Validate)]` depends directly on `garde` at the same version as kxed's root `Cargo.toml` (see [request validation](02-http.md)); a type with generic parameters cannot use the prelude's `Deserialize` and uses `kxed::serde::Deserialize` with `#[serde(crate = "kxed::serde")]` instead.
 
 `App::new()` is the composition root and assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically. `run()` starts the process and, on SIGINT or SIGTERM, shuts down in reverse order.
 

@@ -165,6 +165,8 @@ cargo run
 
 打开 `http://127.0.0.1:8080/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
 
+`LiveComponent` 只有 `render` 必须实现。`Booking` 写了 `event` 是因为字段带 `.live()`；只渲染的页面不写 `event`，默认实现把收到的事件按未知 target 拒绝，返回 404 `component_not_found`。
+
 ## 2. 选层：runtime 还是 schema
 
 `kxed-livecell` <- `kxed-livecell-sdui` 是单向依赖。

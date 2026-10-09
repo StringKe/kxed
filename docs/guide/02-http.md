@@ -184,7 +184,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 框架与官方 plugin 的错误都能直接 `?`：Task、Resident、Event 的调用错误，`CacheError`、`AuthError`、`ObjectStoreError` 等。打开 seaorm 系 feature 后 SeaORM 的 `DbErr` 也直接 `?`，session plugin 的 `Session` extractor 方法返回的 `SessionError` 同样如此。官方 plugin 错误的状态码与 code 见 [SPEC 第 3.2 节](../SPEC.md#32-官方插件和请求-pipeline)，框架错误见 [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)。
 
-请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
+请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`；版本不一致时编译报 garde 的 trait 不匹配。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
 
 ## 上下文的方法
 
@@ -199,7 +199,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
-业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.section::<MailConfig>()?)))`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
+业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
 
 ## 自动化测试
 
@@ -222,6 +222,8 @@ async fn echo_counts_bytes() {
     running.shutdown().await.unwrap();
 }
 ```
+
+这段测试放在 binary 自己的模块里：写进 `src/tests.rs`，文件开头写 `use crate::web;` 与 `use kxed::prelude::*;`，再在 `src/main.rs` 加一行 `#[cfg(test)] mod tests;`，然后运行 `cargo test`。不要放进 `tests/` 目录，那里的集成测试引用不到 binary crate 里 `pub(crate)` 的 `web::echo`。
 
 | `TestApp` 方法 | 作用 |
 |---|---|
