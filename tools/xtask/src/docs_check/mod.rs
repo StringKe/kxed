@@ -22,6 +22,9 @@ mod licenses;
 mod links;
 mod markdown;
 mod metrics;
+mod non_exhaustive;
+#[cfg(test)]
+mod non_exhaustive_tests;
 mod patch_markers;
 #[cfg(test)]
 mod patch_markers_tests;
@@ -80,6 +83,7 @@ const RULES: &[&str] = &[
     "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
     "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
     "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
+    "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
 ];
 
 pub fn run() -> Result<()> {
@@ -149,6 +153,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         ));
     }
     failures.extend(config_keys::run(root, tracked)?);
+    failures.extend(non_exhaustive::run(root, tracked)?);
     if tracked.is_file(fixtures::README) {
         let present = tracked.child_dirs(fixtures::FIXTURES);
         failures.extend(fixtures::check(&read(root, fixtures::README)?, &present));

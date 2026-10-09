@@ -1,0 +1,132 @@
+use super::non_exhaustive::{check, listed, Marked, EXEMPT};
+
+const SOURCE: &str = r#"
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum PushError {
+    #[non_exhaustive]
+    Closed { reason: String },
+}
+
+#[non_exhaustive]
+#[derive(
+    Debug,
+    Clone,
+)]
+/// 说明
+pub struct ResidentSettingsError {
+    pub key: String,
+}
+
+#[non_exhaustive]
+pub(crate) enum HiddenError {}
+
+#[non_exhaustive]
+pub struct TopicMembers {}
+"#;
+
+fn marked_with_exemptions(source: &str) -> Marked {
+    let mut marked = Marked::default();
+    marked.scan(source);
+    for name in EXEMPT {
+        marked.scan(&format!("#[non_exhaustive]\npub enum {name} {{}}\n"));
+    }
+    marked
+}
+
+fn design(listed: &str, exempt: &str) -> String {
+    format!("# Design\n\n公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：{listed}。{exempt}不加属性，见 `LIVECELL.md`。\n")
+}
+
+#[test]
+fn the_scan_reads_public_items_after_stacked_attributes() {
+    let mut marked = Marked::default();
+    marked.scan(SOURCE);
+    assert_eq!(marked.enums.iter().collect::<Vec<_>>(), ["PushError"]);
+    assert_eq!(
+        marked.structs.iter().collect::<Vec<_>>(),
+        ["ResidentSettingsError", "TopicMembers"]
+    );
+}
+
+#[test]
+fn the_list_splits_at_the_first_full_stop() {
+    let text = design(
+        "core 的 `PushError`、`ResidentSettingsError`",
+        "`TaskOutcome` 与 Fabric 的 `ConfigError` ",
+    );
+    let listed = listed(&text).unwrap();
+    assert_eq!(listed.line, 3);
+    assert_eq!(
+        listed.marked.iter().collect::<Vec<_>>(),
+        ["PushError", "ResidentSettingsError"]
+    );
+    assert_eq!(
+        listed.unmarked.iter().collect::<Vec<_>>(),
+        ["ConfigError", "TaskOutcome"]
+    );
+}
+
+#[test]
+fn a_matching_list_passes() {
+    let marked = marked_with_exemptions(SOURCE);
+    let text = design("`PushError`、`ResidentSettingsError`", "`TaskOutcome` ");
+    assert_eq!(check(&text, &marked), Vec::<String>::new());
+}
+
+#[test]
+fn an_unlisted_enum_and_a_stale_entry_are_reported() {
+    let mut marked = marked_with_exemptions(SOURCE);
+    marked.scan("#[non_exhaustive]\npub enum BroadcastError {}\n");
+    let text = design(
+        "`PushError`、`ResidentSettingsError`、`RetiredError`",
+        "`TaskOutcome` ",
+    );
+    let failures = check(&text, &marked);
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].starts_with("docs/DESIGN.md:3: `BroadcastError` is a public #[non_exhaustive] type but is missing from the list"), "{failures:?}");
+    assert!(
+        failures[1].contains("`RetiredError` is listed as #[non_exhaustive] but no public type"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn an_exempt_entry_that_carries_the_attribute_is_reported() {
+    let marked = marked_with_exemptions(SOURCE);
+    let text = design(
+        "`PushError`、`ResidentSettingsError`",
+        "`PushError` 以外的 `TopicMembers` ",
+    );
+    let failures = check(&text, &marked);
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(
+        failures[0].contains("`TopicMembers` is listed as left without #[non_exhaustive]"),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn exemptions_must_name_unlisted_marked_enums() {
+    let mut marked = Marked::default();
+    marked.scan(SOURCE);
+    let text = design("`PushError`、`ResidentSettingsError`", "");
+    let failures = check(&text, &marked);
+    assert_eq!(failures.len(), EXEMPT.len(), "{failures:?}");
+    assert!(
+        failures
+            .iter()
+            .all(|failure| failure.contains("drop the exemption")),
+        "{failures:?}"
+    );
+}
+
+#[test]
+fn a_missing_paragraph_is_reported() {
+    let failures = check("# Design\n", &Marked::default());
+    assert_eq!(failures.len(), 1);
+    assert!(
+        failures[0].contains("has no paragraph starting with"),
+        "{failures:?}"
+    );
+}

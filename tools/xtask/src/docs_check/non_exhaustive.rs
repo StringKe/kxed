@@ -1,0 +1,162 @@
+//! SPEC 指定 DESIGN 第 3 节的 `#[non_exhaustive]` 清单是唯一来源；与生产代码里带属性的公开类型逐名对齐，
+//! 漏列的错误类型会让读者按清单误判能否穷尽 `match`。
+
+use super::{read, sources, Tracked};
+use anyhow::Result;
+use std::collections::BTreeSet;
+
+pub const DESIGN: &str = "docs/DESIGN.md";
+const OPENING: &str = "公开错误类型统一是 `#[non_exhaustive]`";
+/// 带属性但不是错误的公开枚举，封闭性由各自合同说明，不进 DESIGN 清单；每个名字都要在源码里真实存在。
+pub const EXEMPT: &[&str] = &[
+    "AuthorizeReason",
+    "ClientKind",
+    "CodeLanguage",
+    "ConnectOutcome",
+    "Effect",
+    "EnvironmentSource",
+    "LiveErrorKind",
+    "LogFormat",
+    "MountReason",
+    "RelayTarget",
+    "RemountReason",
+    "ResidentSettingRule",
+    "ResourceErrorKind",
+    "RichTextTool",
+    "RichTextToolGroup",
+    "TaskStoreLocality",
+    "TokenScope",
+    "UnavailableCause",
+];
+const LOOKAHEAD: usize = 12;
+
+/// 源码里带 `#[non_exhaustive]` 的 `pub enum` 与 `pub struct` 名；`pub(crate)` 等受限可见性不算公开。
+#[derive(Debug, Default)]
+pub struct Marked {
+    pub enums: BTreeSet<String>,
+    pub structs: BTreeSet<String>,
+}
+
+impl Marked {
+    pub fn scan(&mut self, source: &str) {
+        let lines: Vec<&str> = source.lines().collect();
+        for (index, line) in lines.iter().enumerate() {
+            if line.trim() != "#[non_exhaustive]" {
+                continue;
+            }
+            if let Some((kind, name)) = item(&lines[index + 1..]) {
+                match kind {
+                    "enum" => self.enums.insert(name.to_owned()),
+                    _ => self.structs.insert(name.to_owned()),
+                };
+            }
+        }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.enums.contains(name) || self.structs.contains(name)
+    }
+}
+
+/// 跳过其余属性（含跨行属性）与注释，取紧随其后的 item；变体上的属性后面不是 item，返回 None。
+fn item<'a>(lines: &[&'a str]) -> Option<(&'static str, &'a str)> {
+    let mut in_attribute = false;
+    for line in lines.iter().take(LOOKAHEAD).map(|line| line.trim()) {
+        if in_attribute {
+            in_attribute = !line.ends_with(']');
+            continue;
+        }
+        if line.starts_with("#[") {
+            in_attribute = !line.ends_with(']');
+            continue;
+        }
+        if line.is_empty() || line.starts_with("//") {
+            continue;
+        }
+        let (kind, rest) = match line.strip_prefix("pub enum ") {
+            Some(rest) => ("enum", rest),
+            None => ("struct", line.strip_prefix("pub struct ")?),
+        };
+        let end = rest
+            .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+            .unwrap_or(rest.len());
+        return (end > 0).then_some((kind, &rest[..end]));
+    }
+    None
+}
+
+/// 清单段落所在行，前半句列带属性的类型，第一个句号之后列刻意不加属性的类型。
+#[derive(Debug)]
+pub struct Listed {
+    pub line: usize,
+    pub marked: BTreeSet<String>,
+    pub unmarked: BTreeSet<String>,
+}
+
+pub fn listed(design: &str) -> Option<Listed> {
+    let (index, text) = design
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.starts_with(OPENING))?;
+    let (marked, unmarked) = text.split_once('。').unwrap_or((text, ""));
+    Some(Listed {
+        line: index + 1,
+        marked: type_names(marked),
+        unmarked: type_names(unmarked),
+    })
+}
+
+fn type_names(text: &str) -> BTreeSet<String> {
+    text.split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|span| {
+            span.starts_with(|character: char| character.is_ascii_uppercase())
+                && span
+                    .chars()
+                    .all(|character| character.is_ascii_alphanumeric() || character == '_')
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+pub fn check(design: &str, marked: &Marked) -> Vec<String> {
+    let Some(listed) = listed(design) else {
+        return vec![format!("{DESIGN} has no paragraph starting with `{OPENING}`; update docs_check/non_exhaustive.rs to find the non_exhaustive list")];
+    };
+    let at = format!("{DESIGN}:{}", listed.line);
+    let mut failures = Vec::new();
+    let errors = marked.structs.iter().filter(|name| name.ends_with("Error"));
+    for name in marked.enums.iter().chain(errors) {
+        if !listed.marked.contains(name) && !EXEMPT.contains(&name.as_str()) {
+            failures.push(format!("{at}: `{name}` is a public #[non_exhaustive] type but is missing from the list; add it, or exempt a non-error enum in docs_check/non_exhaustive.rs"));
+        }
+    }
+    for name in &listed.marked {
+        if !marked.contains(name) {
+            failures.push(format!("{at}: `{name}` is listed as #[non_exhaustive] but no public type of that name carries the attribute"));
+        }
+    }
+    for name in listed.unmarked.difference(&listed.marked) {
+        if marked.contains(name) {
+            failures.push(format!("{at}: `{name}` is listed as left without #[non_exhaustive] but its public type carries the attribute"));
+        }
+    }
+    for name in EXEMPT {
+        if !marked.enums.contains(*name) || listed.marked.contains(*name) {
+            failures.push(format!("{at}: docs_check/non_exhaustive.rs exempts `{name}`, but it is not an unlisted public #[non_exhaustive] enum; drop the exemption"));
+        }
+    }
+    failures
+}
+
+pub fn run(root: &std::path::Path, tracked: &Tracked) -> Result<Vec<String>> {
+    if !tracked.is_file(DESIGN) {
+        return Ok(Vec::new());
+    }
+    let mut marked = Marked::default();
+    for path in tracked.files().filter(|path| sources::is_production(path)) {
+        marked.scan(&read(root, path)?);
+    }
+    Ok(check(&read(root, DESIGN)?, &marked))
+}

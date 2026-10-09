@@ -10,6 +10,8 @@ use std::time::Duration;
 use support::cron::{every_second, FixedPlacement};
 use support::{options, settle, EchoTask};
 
+const BACKOFF_WINDOW: Duration = Duration::from_millis(500);
+
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.ready_items = 8;
@@ -311,12 +313,12 @@ async fn unavailable_ownership_backs_off_instead_of_spinning() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let baseline = calls.load(Ordering::Acquire);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    tokio::time::sleep(BACKOFF_WINDOW).await;
 
     let observed = calls.load(Ordering::Acquire) - baseline;
     assert!(
         observed <= 20,
-        "quorum 不成立时 500ms 内重判 {observed} 次，说明没有退避而是在空转"
+        "quorum 不成立时 {BACKOFF_WINDOW:?} 内重判 {observed} 次，说明没有退避而是在空转"
     );
     service.shutdown().await.unwrap();
 }

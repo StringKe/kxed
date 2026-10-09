@@ -1,11 +1,5 @@
-#[path = "../support/app_context.rs"]
-mod business;
 use crate::support;
 
-use business::{
-    BusinessConfig, BusinessMap, BusinessPlugin, BusinessReduce, BusinessService, ReadBusiness,
-    Snapshot,
-};
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
@@ -16,6 +10,10 @@ use kxed_task::{
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use support::adapters::ForwardAdapter;
+use support::app_context::{
+    BusinessConfig, BusinessMap, BusinessPlugin, BusinessReduce, BusinessService, ReadBusiness,
+    Snapshot,
+};
 
 fn options() -> TaskOptions {
     TaskOptions::default().with_max_result(256)

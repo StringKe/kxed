@@ -1,4 +1,5 @@
 mod comments;
+mod layout;
 mod limits;
 mod waits;
 
@@ -38,9 +39,15 @@ pub fn run(args: Vec<String>) -> Result<()> {
     for path in &files {
         failures.extend(audit_path(path)?);
     }
+    let names: Vec<String> = files
+        .iter()
+        .filter_map(|path| path.strip_prefix(&root).ok())
+        .filter_map(|path| path.to_str().map(str::to_owned))
+        .collect();
+    failures.extend(layout::paired_failures(&names));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, shared test limits are not copied and tests do not wait under literal durations",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied and tests do not wait under literal durations",
             files.len()
         );
         return Ok(());
@@ -132,8 +139,11 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
     failures.extend(comments::failures(&shown, &lines, MAX_COMMENT_LINES));
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
+    failures.extend(layout::renamed_path_modules(&shown, &lines));
     Ok(failures)
 }
 
+#[cfg(test)]
+mod layout_tests;
 #[cfg(test)]
 mod tests;

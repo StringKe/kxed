@@ -253,7 +253,7 @@ async fn an_unreachable_engine_slows_the_managed_loop() {
     ));
     let (signal, stop) = PluginStopSignal::new();
     let task = tokio::spawn(relay.clone().run(stop));
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep(ROUND_WINDOW).await;
     signal.cancel();
     task.await.unwrap().unwrap();
     let batches = sample_plain(&handle, "kxed_search_sync_batches_total").unwrap();

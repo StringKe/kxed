@@ -1,5 +1,6 @@
 #![allow(clippy::type_complexity)]
 #![allow(clippy::derive_partial_eq_without_eq)]
+// kxed patch: 副本不在 workspace 内，不受 workspace 的 unsafe_code lint 约束，在 crate 根禁止 unsafe。
 #![forbid(unsafe_code)]
 
 mod configuration;

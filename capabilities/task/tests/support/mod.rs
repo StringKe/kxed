@@ -2,6 +2,7 @@
 
 pub mod actor;
 pub mod adapters;
+pub mod app_context;
 pub mod cron;
 #[cfg(feature = "storage-sqlite")]
 pub mod durable;
