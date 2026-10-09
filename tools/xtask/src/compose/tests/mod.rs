@@ -159,7 +159,41 @@ fn only_caddy_requires_the_net_bind_service_capability() {
 
 fn behind_proxy(mut app: Value) -> Value {
     app["environment"]["KXED__SECURITY__TRUSTED_PROXY__POLICY"] = json!("forwarded_headers");
+    app["environment"]["KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES"] = json!("172.31.1.0/24");
     app
+}
+
+/// 代理后的全部连接都来自代理地址：不豁免代理网段会让全体客户端共用一份来源配额，
+/// 把来源上限放大到总上限又让单个客户端能占满全部名额。
+#[test]
+fn proxy_topologies_exempt_the_proxy_network_instead_of_raising_the_source_quota() {
+    let exempt = "KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES";
+    let model = |change: &dyn Fn(&mut serde_json::Map<String, Value>)| {
+        let mut app = behind_proxy(hardened("application:test"));
+        change(app["environment"].as_object_mut().unwrap());
+        let nginx = hardened(&format!("nginx@sha256:{}", "a".repeat(64)));
+        json!({"services": {"app": app, "nginx": nginx}})
+    };
+    validate_model("nginx", &model(&|_| {}), "application:test").unwrap();
+    let raised = model(&|env| {
+        env.insert(
+            "KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE".to_owned(),
+            json!("4096"),
+        );
+    });
+    let error = validate_model("nginx", &raised, "application:test").unwrap_err();
+    assert!(error.to_string().contains("MAX_PER_SOURCE"), "{error}");
+    for missing in [
+        model(&|env| {
+            env.remove(exempt);
+        }),
+        model(&|env| {
+            env.insert(exempt.to_owned(), json!(" "));
+        }),
+    ] {
+        let error = validate_model("nginx", &missing, "application:test").unwrap_err();
+        assert!(error.to_string().contains(exempt), "{error}");
+    }
 }
 
 #[test]

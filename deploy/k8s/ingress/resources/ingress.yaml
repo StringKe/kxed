@@ -10,6 +10,8 @@ metadata:
     # controller 默认 1m，低于应用请求体上限的 2MiB 默认值；对齐后 1MiB 到 2MiB 的上传不会在入口被拒。
     nginx.ingress.kubernetes.io/proxy-body-size: "2m"
     nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "2"
+    # 应用豁免了 Pod 网段，单个客户端 IP 的并发连接上限由 controller 限制，取值与框架 max_per_source 默认值一致。
+    nginx.ingress.kubernetes.io/limit-connections: "256"
 spec:
   ingressClassName: nginx
   rules:

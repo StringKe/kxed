@@ -30,13 +30,15 @@ services:
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
-      # 全部 WS 与业务 TCP 连接都从 NGINX 容器的同一个地址进来，按来源计的连接上限放到与总上限相同。
-      KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE: "4096"
+      # 全部连接都从 NGINX 容器进来，豁免代理网段；单客户端的长连接上限由 nginx.conf 的 limit_conn 承担。
+      KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES: ${KXED_COMPOSE_SUBNET:-172.31.1.0/24}
       KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:19443
       KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:19444
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
+      # App::cron 代次取发布序号，每次发布递增；回退到旧 image 时设得比当前更高，旧声明才重新生效。
+      KXED__TASKS__CRON__GENERATION: ${KXED_CRON_GENERATION:-1}
       KXED__TASKS__STORAGE__URL: sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
@@ -96,6 +98,12 @@ services:
       retries: 12
       start_period: 2s
     restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${KXED_COMPOSE_SUBNET:-172.31.1.0/24}
 
 volumes:
   tasks:

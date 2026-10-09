@@ -5,9 +5,10 @@ use super::tables::{login_limit, user};
 use super::{now, FAILURE_WINDOW_SECONDS};
 use sea_orm::sea_query::{CaseStatement, Expr, ExprTrait};
 use sea_orm::{ColumnTrait, ConnectionTrait, DbErr, EntityTrait, QueryFilter, Set};
+use sha2::{Digest, Sha256};
 use std::net::{IpAddr, Ipv6Addr};
 
-/// 同一来源对同一账户。猜一个账户的密码最先撞上它。
+/// 同一来源对同一用户名。猜一个账户的密码最先撞上它。
 pub const MAX_PAIR_FAILURES: i64 = 5;
 /// 同一来源对全部账户。换着用户名猜也躲不开。
 pub const MAX_SOURCE_FAILURES: i64 = 20;
@@ -29,12 +30,23 @@ pub(super) fn source_bucket(source: Option<IpAddr>) -> String {
     }
 }
 
-pub(super) fn pair_bucket(user: i64, source: Option<IpAddr>) -> String {
-    format!("account:{user}:{}", source_bucket(source))
+/// 按用户名摘要而不是账户 id 计：不存在的用户名也要在同一次数上被限流，否则 429 与 401 的差别会暴露账户是否存在。
+/// 小写后再取摘要，MySQL 默认排序规则下大小写变体命中同一账户，不能各得一份额度。
+fn name_digest(username: &str) -> String {
+    const_hex::encode(Sha256::digest(username.to_lowercase().as_bytes()))
+}
+
+pub(super) fn pair_bucket(username: &str, source: Option<IpAddr>) -> String {
+    format!("name:{}:{}", name_digest(username), source_bucket(source))
 }
 
 pub(super) fn account_bucket(user: i64) -> String {
     format!("account:{user}")
+}
+
+/// 不存在的用户名也有自己的账户维度计数，满额后的表现与真实账户一致。
+pub(super) fn unknown_account_bucket(username: &str) -> String {
+    format!("account-name:{}", name_digest(username))
 }
 
 pub(super) fn reauth_bucket(user: i64) -> String {

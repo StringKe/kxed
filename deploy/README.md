@@ -55,7 +55,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 2. 把 Task 存储、业务库与 Search 同步表恢复到同一时间点。Task 与业务数据取自不同时间点时，业务事务与它提交的 Task 可能只恢复了一边。
 3. 用原来的 `tasks.storage.namespace` 启动，namespace 不同的进程看不到恢复的数据。
 
-恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发，接管时最多补 `TaskSettings::cron_catch_up_limit`（默认 32，没有配置键）个，超出的跳过；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
+恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发：持久计划从恢复的游标起按各自的 misfire 策略处理，缺省 `CronMisfire::CatchUp` 逐个补跑全部积压（每轮每条计划至多 `TaskSettings::cron_catch_up_limit`，即 32 个，分多轮补完），`Latest` 只补最后一个，`Skip` 跳过落后超过 `tasks.cron.misfire_grace` 的部分，见 [GUIDE 的停机积压与重叠](../docs/GUIDE.md#停机积压与重叠)；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
 
 ### 回退到上一版 binary
 
@@ -69,10 +69,11 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
 | dispatch、Task、Event 或 Resident 的 wire 形状变化 | 形状不符的对端之间调用返回 `NoRoute`，`KxedFabricWireShapeMismatch` 告警 | 整批替换，或只回退没有改消息类型的 release |
 | 类型名不变、serde 布局变化（如 `AppErr` 增减元素） | 对端不报 `NoRoute`：旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
+| 新版本增删或改了 `App::cron`，发布时递增了 `tasks.cron.generation` | 旧进程沿用旧代次时不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成比当前更高的值，同一份旧产物不必重新构建；需要保留新计划时沿用旧值。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
 
-上面几项都不涉及时，回退与升级相同，可以滚动。
+除最后一行要决定代次外，上面几项都不涉及时，回退与升级相同，可以滚动。
 
-产物按 revision 保留，回退只是切换到上一份：
+产物按 revision 保留，回退时切换到上一份产物，代次在部署配置里改：
 
 - EC2：每个 release 放在 `/opt/kxed/releases/<revision>/`，含 binary 与它的 `kxed.sha256`；`/opt/kxed/bin/kxed-full-backend` 是指向当前 release binary 的符号链接，`kxed.service` 始终执行这个路径。回退时把链接指回上一个 revision、把该 revision 的 `kxed.sha256` 装到 `/etc/kxed/kxed.sha256`，再 `systemctl restart kxed`。安装步骤见 [EC2](ec2/README.md#安装应用)。
 - Kubernetes：overlay 固定在 registry digest 上，回退就是用上一版的 digest 重新 apply，或 `kubectl -n kxed rollout undo deployment/<name>`；跨上表中需要整批替换的变化时按 [Kubernetes](k8s/README.md) 滚动策略一节的整批替换执行。
@@ -90,6 +91,17 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Compose `n1`、`split` 等直连拓扑，Kubernetes 的 `app` 与 `split` 直连 overlay | `peer` | 没有可信代理，header 完全由客户端控制 |
 
 EC2 代理前面还有 ALB 时，代理看到的对端是 ALB 节点，要在代理上配置 ALB 网段的真实来源还原，否则同一 ALB 节点后的客户端共用一个桶。`peer` 拓扑在入口之后时，`security.rate_limit` 实际是整个进程公开 HTTP 与 WebSocket upgrade 的合并上限（默认 100 rps、burst 200），按容量把它调到与 `server.http.max_in_flight` 相称的值；进程收到却不采信的转发头计入 `kxed_security_forwarded_header_ignored_total`。
+
+WebSocket、SSE、流式 gRPC 与业务 TCP 的连接准入按连接对端计来源，不读转发头。经代理接入时全部连接的对端都是代理，所以代理网段要写进 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES`，单个客户端的长连接上限改由代理承担；不豁免时全体客户端共用 `max_per_source`（默认 256）一份配额，把它调到 `connections.max` 又让一个客户端能占满整个进程。
+
+| 拓扑 | 豁免网段 | 单客户端上限 |
+|---|---|---|
+| Compose `nginx`、`full-stack` | 代理所在网络的固定 subnet（`172.31.1.0/24`、`172.31.3.0/24`，与本机网络冲突时用 `KXED_COMPOSE_SUBNET` 覆盖） | `nginx.conf` 的 `limit_conn` 在 HTTP 与 stream 上各限 256 |
+| Compose `caddy` | 固定 subnet `172.31.2.0/24`；回环发布的 TCP 经 docker-proxy 以网桥网关为来源，同样在网段内 | Caddy 没有按客户端的连接数上限，需要时改用 NGINX 拓扑或在前面的负载均衡上限制 |
+| EC2 NGINX、Caddy preset | 代理经 loopback 转发，落在默认的 `127.0.0.0/8` 里，不需要写这个键 | NGINX preset 的 `limit_conn` 限 256；Caddy preset 同上，没有按客户端的上限，直连的业务 TCP 仍按客户端地址计 `max_per_source` |
+| Kubernetes `forwarded-headers` overlay | 写成 kind 的 Pod 网段 `10.244.0.0/16`，部署前在自己的 overlay 里改成集群的 Pod 网段（controller 用 `hostNetwork` 时改成节点网段） | Ingress 的 `nginx.ingress.kubernetes.io/limit-connections: "256"`；Envoy Gateway 的 `connectionLimit` 只限整个 listener 的连接总数，没有按客户端的上限 |
+
+NGINX 的 `$binary_remote_addr` 按完整地址计数，不像框架那样把 IPv6 聚合到 /64，同一 /64 内换后缀的客户端各得一份 256。
 
 ## 运维端口
 

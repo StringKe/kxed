@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 /// 每个 workload 都把探针放在不经 Service 暴露的运维端口，业务端口对这两条路径返回 404。
 const OPERATIONS_PATHS: [&str; 2] = ["/healthz", "/readyz"];
+const CLIENT_LIMIT: &str = "nginx.ingress.kubernetes.io/limit-connections";
 
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     if overlay.contains("gateway-api") {
@@ -214,6 +215,10 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
     contract(
         super::helpers::at(ingress, &["spec", "defaultBackend"]).is_none_or(Value::is_null),
         "Ingress/kxed-http must not expose a default backend",
+    )?;
+    contract(
+        text(ingress, &["metadata", "annotations", CLIENT_LIMIT]) == Some("256"),
+        format!("Ingress/kxed-http must set {CLIENT_LIMIT}: the workload exempts the controller network, so the controller caps each client"),
     )?;
     let rules = sequence(ingress, &["spec", "rules"], "Ingress/kxed-http rules")?;
     contract(

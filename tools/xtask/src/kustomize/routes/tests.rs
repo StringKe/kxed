@@ -73,7 +73,10 @@ fn valid_documents() -> Vec<Value> {
         document(json!({
             "apiVersion": "networking.k8s.io/v1",
             "kind": "Ingress",
-            "metadata": {"name": "kxed-http"},
+            "metadata": {
+                "name": "kxed-http",
+                "annotations": {"nginx.ingress.kubernetes.io/limit-connections": "256"}
+            },
             "spec": {
                 "ingressClassName": "nginx",
                 "rules": [{"http": {"paths": public_paths()}}]
@@ -195,6 +198,20 @@ fn the_client_keepalive_detects_a_silent_peer_like_the_application() {
             error.to_string().contains("kxed-client-keepalive"),
             "{error:#}"
         );
+    }
+}
+
+/// 工作负载豁免了 controller 网段，controller 不限单客户端连接数时一个客户端就能占满全进程的连接名额。
+#[test]
+fn the_ingress_caps_connections_per_client() {
+    for annotations in [
+        json!({}),
+        json!({"nginx.ingress.kubernetes.io/limit-connections": "0"}),
+    ] {
+        let mut documents = valid_documents();
+        documents[0]["metadata"]["annotations"] = document(annotations);
+        let error = validate_ingress(&documents).unwrap_err();
+        assert!(error.to_string().contains("limit-connections"), "{error:#}");
     }
 }
 

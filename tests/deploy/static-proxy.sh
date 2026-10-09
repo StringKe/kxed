@@ -19,7 +19,13 @@ for nginx_config in deploy/ec2/nginx/nginx.conf deploy/compose/nginx/nginx.conf 
   require_match '^        listen 9443 so_keepalive=30s:10s:3;$' "$nginx_config"
   require_match '^            proxy_request_buffering off;$' "$nginx_config"
   require_match '^            proxy_max_temp_file_size 0;$' "$nginx_config"
+  require_match '^    limit_conn_zone \x24binary_remote_addr zone=kxed_client:10m;$' "$nginx_config"
+  require_match '^    limit_conn_zone \x24binary_remote_addr zone=kxed_tcp_client:10m;$' "$nginx_config"
+  require_match '^    limit_conn_status 429;$' "$nginx_config"
+  require_match '^            limit_conn kxed_client 256;$' "$nginx_config"
+  require_match '^        limit_conn kxed_tcp_client 256;$' "$nginx_config"
 done
+require_match '^    nginx\.ingress\.kubernetes\.io/limit-connections: "256"$' deploy/k8s/ingress/resources/ingress.yaml
 require_match '^    nginx\.ingress\.kubernetes\.io/proxy-request-buffering: "off"$' deploy/k8s/ingress/resources/ingress.yaml
 require_match '^    nginx\.ingress\.kubernetes\.io/proxy-body-size: "2m"$' deploy/k8s/ingress/resources/ingress.yaml
 require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile

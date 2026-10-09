@@ -63,12 +63,13 @@ sudo systemctl restart kxed
 ```bash
 sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
 sudo cp -R examples/full-backend/config/. /etc/kxed/config/
+sudo rm -r /etc/kxed/config/environments/local
 sudo chown -R root:kxed /etc/kxed/config
 sudo chmod -R u=rwX,g=rX,o= /etc/kxed/config
 sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 ```
 
-`environments/local/` 带演示密钥，只在 `KXED_ENV=local` 时加载，production 不读取它。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
+`environments/local/` 带仓库里公开的演示密钥，安装时删掉它，与 image 一致；full-backend 选中 `local` 而 HTTP 绑在回环之外时也拒绝启动。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
 overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `access.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
 
@@ -140,7 +141,7 @@ printf 'url = "%s"\n' "$KXED_REDIS_URL" \
 
 字段与连接池见 [external 示例](../../examples/full-backend/config/environments/external/redis.toml)。cache 与 session 写进同一个 Redis，cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，按两者的总量设置该 Redis 的 `maxmemory`。淘汰策略二选一：`noeviction` 下内存写满后 cache 与 session 的写入都报错；`volatile-*` 策略淘汰带过期时间的键，会话与缓存一样可能被提前淘汰，用户因此重新登录。不对外服务 HTTP 的 `kxed-background.env` 写 `cache,session,rate_limit`，不需要 Redis。N=1 preset 不加这个键。
 
-对外服务 HTTP 的 NGINX 与 Caddy preset 都写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`：同机代理覆盖 `X-Forwarded-For`，限流按客户端地址分桶。`kxed-background.env` 关闭了公开连接，不需要这个键。取值原则见 [来源地址与限流](../README.md#来源地址与限流)。
+对外服务 HTTP 的 NGINX 与 Caddy preset 都写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`：同机代理覆盖 `X-Forwarded-For`，限流按客户端地址分桶。`kxed-background.env` 关闭了公开连接，不需要这个键。取值原则见 [来源地址与限流](../README.md#来源地址与限流)。代理经 loopback 转发，连接准入看到的来源在 `server.connections.exempt_sources` 默认的 `127.0.0.0/8` 里，不需要另写；单客户端的长连接上限由 `nginx/nginx.conf` 的 `limit_conn`（HTTP 与 stream 各 256）承担，Caddy 没有按客户端的连接数上限。
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 

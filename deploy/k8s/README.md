@@ -71,7 +71,7 @@ kubectl -n kxed create secret generic kxed-resources \
 
 仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的三个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime` 与 `cargo xtask k8s-rolling` 独占的 `kind-kxed-rolling`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
 
-`app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。
+`app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。同一个 component 把 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 写成 kind 的 Pod 网段 `10.244.0.0/16`：WebSocket、SSE 与流式 gRPC 的连接准入按连接对端计来源，经 controller 进入的连接对端都是 controller Pod。部署到其他集群时在自己的 overlay 里改成集群的 Pod 网段，controller 用 `hostNetwork` 时改成节点网段。豁免后单客户端的连接上限由 Ingress 的 `nginx.ingress.kubernetes.io/limit-connections: "256"` 承担；Envoy Gateway 的 `ClientTrafficPolicy.connection.connectionLimit` 只限 listener 的连接总数，没有按客户端的上限，见 [来源地址与限流](../README.md#来源地址与限流)。
 
 最右一项只有在请求确实经过 controller 时才可信：能直连 Pod `8080` 的来源可以自己写这一项，伪造任意客户端地址，绕过限流与 Fly 登录失败计数。因此 `forwarded-headers` component 同时收窄 `kxed-ingress` NetworkPolicy，`8080` 只接受带 `kxed.io/http-ingress=true` 标签的 namespace。部署前给转发 HTTP 的 Pod 所在 namespace 打标签，ingress-nginx 是 controller 所在 namespace，Envoy Gateway 是 Envoy proxy Pod 所在的 namespace（默认 `envoy-gateway-system`，不是 Gateway 资源所在的 `kxed`）：`kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`。不打标签时经 controller 的 HTTP 请求全部超时。controller 用 `hostNetwork` 运行时，流量来源是节点地址，namespaceSelector 选不中，要在自己的 overlay 里把这条规则的 `from` 改成节点网段的 `ipBlock`。`9443/9444` 的业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，仍对任意来源放行。`app` 与 `split` 不引入该 component，限流按连接对端计 key，`8080` 不收窄。
 
@@ -185,9 +185,10 @@ Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UD
 | `proxy-read-timeout`、`proxy-send-timeout` | 3600 秒，与 EC2 和 Compose 的 NGINX 一致 | 服务端只在连接空闲 15 秒时发 WebSocket Ping，controller 默认的 60 秒会断开空闲 WebSocket |
 | `proxy-request-buffering` | `"off"`，请求体直接流向应用 | controller 默认先缓冲完整请求体，超过 `client-body-buffer-size`（默认 8k）的部分同步写入临时文件，`aio_write` 只覆盖上游响应的临时文件，慢盘时这次写会挡住同一 worker 上的全部连接 |
 | `proxy-body-size` | `"2m"`，与 EC2 和 Compose 的 NGINX `client_max_body_size 2m` 一致 | controller 默认 1m，低于应用 `server.http.max_body_bytes`、`security.body_limit_bytes` 与 Livecell `max_upload_bytes` 的 2MiB 默认值，1MiB 到 2MiB 的上传会先被 controller 以 413 拒绝，应用日志与 `kxed_security_reject_total` 都看不到；应用调大上限时同步调大这一项 |
+| `limit-connections` | `"256"`，与应用 `server.connections.max_per_source` 的默认值一致 | `forwarded-headers` component 豁免了 Pod 网段，应用不再按来源限制经 controller 的长连接，单个客户端 IP 的并发连接上限改由 controller 承担 |
 | `proxy-next-upstream-tries` | `"2"`，只换一次 Pod | controller 默认对连接级错误在 Pod 间最多试 3 次，Pod 连接数满后「接入即关」时，全体 Pod 过载下每个请求会多出两轮连接 |
 
-换用其他 controller 时按它的注解设置同等超时与请求体上限、关闭请求体缓冲并限制重投次数。Gateway API 示例的 ClientTrafficPolicy 与 BackendTrafficPolicy 没有设请求体上限；平台在 Gateway 上另设上限时，取值不低于应用的上限。
+换用其他 controller 时按它的注解设置同等超时、请求体上限与单客户端连接上限、关闭请求体缓冲并限制重投次数。Gateway API 示例的 ClientTrafficPolicy 与 BackendTrafficPolicy 没有设请求体上限；平台在 Gateway 上另设上限时，取值不低于应用的上限。
 
 ingress-nginx 到 Pod 的上游 keep-alive 空闲上限默认 60 秒，长于应用 30 秒的读头时限，controller 可能把请求写到应用正在关闭的连接上而回 502。部署前在 controller 的 ConfigMap（官方 manifest 中为 `ingress-nginx/ingress-nginx-controller`）设置 `upstream-keepalive-timeout: "20"`；这是 controller 全局项，Ingress 注解改不了，本目录的 Ingress 资源因此无法携带它。换用其他 controller 时同样把上游空闲上限设到 30 秒以下。
 

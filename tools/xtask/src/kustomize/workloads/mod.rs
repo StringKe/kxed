@@ -15,6 +15,7 @@ const UDP_MAIN: &str = "KXED__SERVER__UDP__LISTENERS__MAIN__BIND";
 const RETIRED_TCP: &str = "KXED__SERVER__TCP__BIND";
 const RETIRED_UDP: &str = "KXED__SERVER__UDP__BIND";
 const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
+const EXEMPT_KEY: &str = "KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES";
 
 #[cfg(test)]
 mod tests;
@@ -113,6 +114,10 @@ fn validate_ingress_trust(
     contract(
         value(TRUSTED_PROXY_KEY) == Some(policy),
         format!("Deployment/{name} must set {TRUSTED_PROXY_KEY}={policy}"),
+    )?;
+    contract(
+        policy == "peer" || value(EXEMPT_KEY).is_some_and(|sources| !sources.trim().is_empty()),
+        format!("Deployment/{name} must set {EXEMPT_KEY} to the proxy network; otherwise every client behind the proxy shares one per-source connection quota"),
     )?;
     match value(PROCESS_LOCAL_KEY) {
         Some(surfaces) => process_local_surfaces(surfaces)

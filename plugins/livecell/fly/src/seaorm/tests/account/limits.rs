@@ -1,8 +1,10 @@
-//! 登录限流的三个维度：（账户, 来源）、来源、账户。硬锁只落在出过错的来源上，换用户名也躲不开来源计数。
+//! 登录限流的三个维度：（用户名, 来源）、来源、账户。硬锁只落在出过错的来源上，换用户名也躲不开来源计数。
 
 use super::{fixture, source, Fixture, PASSWORD};
 use crate::account::{AccountError, AccountLogin, AccountService};
-use crate::seaorm::account::{MAX_ACCOUNT_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES};
+use crate::seaorm::account::{
+    SeaOrmAccountService, MAX_ACCOUNT_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES,
+};
 use futures_util::future::join_all;
 use sea_orm::DatabaseConnection;
 use std::net::IpAddr;
@@ -66,7 +68,7 @@ fn spread(index: i64) -> Option<IpAddr> {
     ]))
 }
 
-/// 12 个来源各错满（账户, 来源）额度，失败总数越过账户额度：攻击来源被锁，
+/// 12 个来源各错满（用户名, 来源）额度，失败总数越过账户额度：攻击来源被锁，
 /// 每个新来源只剩一次尝试，真实用户在新来源输入正确密码照常登录，已登录会话的密码复核不受影响。
 pub(super) async fn many_sources(db: &DatabaseConnection) {
     let fixture = fixture(db).await;
@@ -104,6 +106,53 @@ pub(super) async fn many_sources(db: &DatabaseConnection) {
     ));
 }
 
+/// 一个用户名从各自的来源段先错满（用户名, 来源）额度，再撞满账户额度后各试一次，记下全部响应。
+async fn probe(
+    accounts: &SeaOrmAccountService,
+    username: &str,
+    base: i64,
+) -> Vec<Result<(), AccountError>> {
+    let attempt = |source| async move { accounts.login(username, WRONG, source).await.map(drop) };
+    let mut outcomes = Vec::new();
+    for _ in 0..=MAX_PAIR_FAILURES {
+        outcomes.push(attempt(spread(base)).await);
+    }
+    let attackers = MAX_ACCOUNT_FAILURES / MAX_PAIR_FAILURES + 2;
+    for index in 1..=attackers {
+        for _ in 0..MAX_PAIR_FAILURES {
+            outcomes.push(attempt(spread(base + index)).await);
+        }
+    }
+    let fresh = spread(base + attackers + 1);
+    for _ in 0..2 {
+        outcomes.push(attempt(fresh).await);
+    }
+    outcomes
+}
+
+/// 存在与不存在的用户名得到同一串响应：第 6 次同样限流，账户额度满后同样只放行新来源的第一次。
+pub(super) async fn unknown_username_is_indistinguishable(db: &DatabaseConnection) {
+    let accounts = fixture(db).await.accounts;
+    let known = probe(&accounts, "bob", 0).await;
+    let unknown = probe(&accounts, "nobody-at-all", 100).await;
+    assert_eq!(known, unknown);
+    assert_eq!(
+        known[MAX_PAIR_FAILURES as usize],
+        Err(AccountError::RateLimited)
+    );
+    assert_eq!(
+        known[known.len() - 2..],
+        [
+            Err(AccountError::InvalidCredentials),
+            Err(AccountError::RateLimited)
+        ]
+    );
+    assert_eq!(
+        accounts.login("BOB", WRONG, spread(0)).await.unwrap_err(),
+        AccountError::RateLimited
+    );
+}
+
 /// 攻击者用自己的账户登录成功只退回自己这一次，之前的失败仍然算数。
 pub(super) async fn success_keeps_source_count(db: &DatabaseConnection) {
     let accounts = fixture(db).await.accounts;
@@ -136,7 +185,7 @@ fn v6(subnet: u16, host: u16) -> Option<IpAddr> {
     ]))
 }
 
-/// 同一 /64 换后缀仍是同一来源：单个 /64 只能用掉账户额度里（账户, 来源）那 5 次，锁不住账户。
+/// 同一 /64 换后缀仍是同一来源：单个 /64 只能用掉账户额度里（用户名, 来源）那 5 次，锁不住账户。
 pub(super) async fn ipv6_prefix(db: &DatabaseConnection) {
     let accounts = fixture(db).await.accounts;
     for host in 0..MAX_PAIR_FAILURES as u16 {

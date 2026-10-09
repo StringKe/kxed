@@ -32,6 +32,8 @@ services:
       KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "false"
       KXED__TASKS__SCHEDULING__ENABLED: "false"
+      # App::cron 代次取发布序号，同一次发布的全部进程相同；回退到旧 image 时设得比当前更高。
+      KXED__TASKS__CRON__GENERATION: ${KXED_CRON_GENERATION:-1}
       # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个 preset 把
       # public 进程的 execution 关掉，声明了 #[resident] 的应用必须不把它放在此进程。
       KXED__RESIDENTS__HOSTING__ENABLED: "false"
@@ -115,6 +117,7 @@ services:
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__TASKS__CRON__GENERATION: ${KXED_CRON_GENERATION:-1}
       KXED__FABRIC__CLUSTER_ID: kxed-compose
       KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
       KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7900

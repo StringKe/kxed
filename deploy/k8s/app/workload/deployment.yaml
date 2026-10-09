@@ -136,7 +136,8 @@ spec:
               value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
-            # Ingress、Gateway 与 LoadBalancer 的 SNAT 让大量客户端共用少数来源地址，按来源计的连接上限放到与总上限相同。
+            # 业务 TCP 经 LoadBalancer 直达 Pod，SNAT 让大量客户端共用少数节点地址，按来源计的连接上限放到与总上限相同；
+            # 经 Ingress、Gateway 的连接由 forwarded-headers component 豁免代理网段。
             - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
               value: "4096"
             # 基础层只经 ClusterIP 直连，限流按连接对端计 key；ingress 与 gateway-api overlay 改为 forwarded_headers。
@@ -148,6 +149,9 @@ spec:
               value: 0.0.0.0:9444
             - name: KXED__TASKS__CONCURRENCY
               value: "256"
+            # App::cron 代次取发布序号，每次发布与换 digest 一起递增；回退到旧 digest 时设得比当前更高，旧声明才重新生效。
+            - name: KXED__TASKS__CRON__GENERATION
+              value: "1"
           ports:
             - name: http
               containerPort: 8080

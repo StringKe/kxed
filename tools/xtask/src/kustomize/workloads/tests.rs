@@ -56,12 +56,23 @@ fn trust(entries: &[(&str, &str)], component: &str, behind_proxy: bool) -> anyho
 fn only_http_behind_an_ingress_trusts_forwarded_headers() {
     let policy = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
     let local = "KXED__FABRIC__ALLOW_PROCESS_LOCAL";
+    let exempt = "KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES";
     trust(
-        &[(policy, "forwarded_headers"), (local, "cache")],
+        &[
+            (policy, "forwarded_headers"),
+            (exempt, "10.244.0.0/16"),
+            (local, "cache"),
+        ],
         "app",
         true,
     )
     .unwrap();
+    for sources in [None, Some("")] {
+        let mut entries = vec![(policy, "forwarded_headers"), (local, "cache")];
+        entries.extend(sources.map(|sources| (exempt, sources)));
+        let error = trust(&entries, "app", true).unwrap_err().to_string();
+        assert!(error.contains(exempt), "{entries:?}: {error}");
+    }
     trust(&[(policy, "peer"), (local, "cache")], "app", false).unwrap();
     trust(
         &[(policy, "peer"), (local, "cache,session")],

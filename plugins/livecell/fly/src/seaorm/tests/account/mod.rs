@@ -33,6 +33,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::ipv6_prefix(db).await;
     limits::unknown_source(db).await;
     limits::concurrent_guesses(db).await;
+    limits::unknown_username_is_indistinguishable(db).await;
     memberships(db).await;
     administration(db).await;
     drop_tables(db).await;

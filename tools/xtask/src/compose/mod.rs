@@ -1,4 +1,5 @@
 mod operations;
+mod proxy;
 pub(crate) mod secrets;
 mod storage;
 #[cfg(test)]
@@ -155,7 +156,7 @@ fn validate_application(
         name,
     )?;
     storage::config_layer(topology, name, service, env)?;
-    validate_trusted_proxy(topology, name, env)?;
+    proxy::validate(topology, name, env)?;
     operations::validate(topology, name, service, env, topology == "split")?;
     storage::application(topology, name, service, env)?;
     validate_access_key(topology, name, service, env)?;
@@ -169,21 +170,6 @@ fn validate_application(
         )?;
     }
     Ok(())
-}
-
-/// 代理拓扑的入口覆盖写入 `X-Forwarded-For`，按来源分桶才不会让单个客户端耗尽全进程限流；
-/// 直连拓扑的来源 header 由客户端控制，只能按对端地址分桶。公网绑定未声明策略时进程拒绝启动。
-fn validate_trusted_proxy(topology: &str, name: &str, env: &Map<String, Value>) -> Result<()> {
-    let key = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
-    let expected = if matches!(topology, "nginx" | "caddy" | "full-stack") {
-        "forwarded_headers"
-    } else {
-        "peer"
-    };
-    contract(
-        env.get(key).and_then(Value::as_str) == Some(expected),
-        format!("{topology}/{name} must set {key}={expected}: forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For, peer otherwise"),
-    )
 }
 
 /// JWT 与 cookie 签名密钥：image 配置不带可用值，配置目录拓扑挂载 secret 文件，其余拓扑从运行者环境注入，缺失时进程拒绝启动。

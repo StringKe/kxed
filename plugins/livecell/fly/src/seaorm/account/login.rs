@@ -72,7 +72,7 @@ pub(super) async fn consume_code<C: ConnectionTrait>(
 }
 
 impl SeaOrmAccountService {
-    /// 先占来源额度，用户名不存在也占；账户存在时再占（账户, 来源）与账户额度。
+    /// 用户名存在与否走同一串占额度与同成本校验，响应序列和耗时都不透露账户是否存在。
     pub(super) async fn sign_in(
         &self,
         username: &str,
@@ -87,26 +87,23 @@ impl SeaOrmAccountService {
             .one(&self.db)
             .await
             .map_err(unavailable)?;
-        let Some(found) = found else {
-            self.passwords.verify(password, None).await?;
-            return Err(AccountError::InvalidCredentials);
-        };
-        let pair_bucket = limits::pair_bucket(found.id, source);
-        let account_bucket = limits::account_bucket(found.id);
+        let pair_bucket = limits::pair_bucket(username, source);
+        let account_bucket = found.as_ref().map_or_else(
+            || limits::unknown_account_bucket(username),
+            |found| limits::account_bucket(found.id),
+        );
         reserved(&self.db, &pair_bucket, MAX_PAIR_FAILURES).await?;
         if !limits::reserve(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES)
             .await
             .map_err(unavailable)?
         {
-            self.saturated(found.id, &pair_bucket).await?;
+            self.saturated(&account_bucket, &pair_bucket).await?;
         }
-        if !self
-            .passwords
-            .verify(password, Some(found.password_hash))
-            .await?
-        {
+        let hash = found.as_ref().map(|found| found.password_hash.clone());
+        let verified = self.passwords.verify(password, hash).await?;
+        let Some(found) = found.filter(|_| verified) else {
             return Err(AccountError::InvalidCredentials);
-        }
+        };
         limits::reset(&self.db, &pair_bucket)
             .await
             .map_err(unavailable)?;
@@ -129,9 +126,9 @@ impl SeaOrmAccountService {
 
     /// 账户额度已满：硬锁只落在已经对这个账户失败过的来源上，本窗口内第一次来的来源仍可尝试一次。
     /// 分散来源的攻击因此每个来源只剩一次猜测，却锁不住在别处输入正确密码的真实用户。
-    async fn saturated(&self, id: i64, pair_bucket: &str) -> Result<(), AccountError> {
+    async fn saturated(&self, account_bucket: &str, pair_bucket: &str) -> Result<(), AccountError> {
         tracing::warn!(
-            user = id,
+            bucket = account_bucket,
             limit = MAX_ACCOUNT_FAILURES,
             "account-wide login failures reached the limit; only first attempts per source are admitted"
         );

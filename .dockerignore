@@ -23,3 +23,4 @@
 **/target
 **/node_modules
 **/kxed-tasks.sqlite*
+examples/full-backend/config/environments/local

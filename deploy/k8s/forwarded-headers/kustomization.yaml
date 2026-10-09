@@ -19,6 +19,9 @@ patches:
                 env:
                   - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
                     value: forwarded_headers
+                  # 全部 HTTP 与 WS 都从 controller 或 Envoy Pod 进来，豁免 Pod 网段（kind 默认值，按集群覆盖）；单客户端上限在代理上做。
+                  - name: KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES
+                    value: 10.244.0.0/16,127.0.0.0/8,::1/128
   # 直连 Pod 的来源能自己写 X-Forwarded-For 最右项，8080 只放行打了标签的 controller 或 Envoy proxy namespace。
   - target:
       kind: NetworkPolicy
