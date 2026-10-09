@@ -35,6 +35,8 @@ pub use message::{Handles, HandlesRegistered, ResidentMessage};
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;
 pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
+#[doc(hidden)]
+pub use plugin::check_hosting;
 pub use plugin::{ResidentCapability, ResidentPlugin};
 pub use reference::{ResidentCallFuture, ResidentNotifyFuture, ResidentRef};
 pub use service::ResidentService;

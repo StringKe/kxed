@@ -9,6 +9,7 @@ use kxed_core::plugin::{
     CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError,
     PluginResult, PluginRun, PluginStop,
 };
+use kxed_core::ProcessCapabilities;
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
 use std::time::Duration;
@@ -85,7 +86,7 @@ impl Plugin for ResidentPlugin {
             return Ok(());
         }
         let fabric = ctx.require_state::<FabricHandle>()?;
-        hosting_requires_task_execution(&fabric, self.settings.hosting_enabled)?;
+        check_hosting(&self.settings, fabric.capabilities())?;
         // 不发布这个 kv，本机就不在自己的候选集里，degraded 恒真、租约永不
         // 刷新，连 N=1 的调用都会拿到 Unavailable。
         fabric.set_resident_hosting(self.settings.hosting_enabled);
@@ -248,14 +249,16 @@ impl Drop for ResidentPlugin {
     }
 }
 
-/// `resident_hosts()` 要求候选节点同时具备 `TASK_EXECUTION`，所以关掉 Task
-/// 执行面却仍宣称 `resident_hosting=true` 的进程永远进不了自己的候选集：本机
-/// 调用恒 `Unavailable`，对端还会因为这条 kv 误以为它是候选。启动期拒绝。
-fn hosting_requires_task_execution(fabric: &FabricHandle, hosting_enabled: bool) -> PluginResult {
-    if !hosting_enabled
-        || fabric
-            .capabilities()
-            .contains(kxed_fabric::NodeCapabilities::TASK_EXECUTION)
+/// `resident_hosts()` 要求候选节点同时具备 `TASK_EXECUTION`，关掉 Task 执行面却仍宣称 hosting 的进程本机调用恒 `Unavailable`，
+/// 对端还会误以为它是候选。没有 `#[resident]` 声明时 `start` 空转，这条判定也不成立；预检与 `start` 共用本函数才给出同一结论。
+#[doc(hidden)]
+pub fn check_hosting(
+    settings: &ResidentSettings,
+    capabilities: ProcessCapabilities,
+) -> PluginResult {
+    if !ResidentPlugin::has_declarations()
+        || !settings.hosting_enabled
+        || capabilities.contains(ProcessCapabilities::TASK_EXECUTION)
     {
         return Ok(());
     }

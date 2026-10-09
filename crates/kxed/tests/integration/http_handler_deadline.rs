@@ -12,8 +12,12 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+const HANDLER_TIMEOUT: Duration = Duration::from_millis(200);
+/// 比 handler 期限长 5 倍以上，响应时刻的上界才能取两者的几何中点。
+const SLOW_HANDLER: Duration = Duration::from_secs(5);
+
 async fn slow() -> &'static str {
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep(SLOW_HANDLER).await;
     "late"
 }
 
@@ -46,7 +50,7 @@ async fn start() -> Running {
     App::new()
         .runtime_config(transport_config(&[(
             "server.http.handler_timeout",
-            json!("200ms"),
+            json!(format!("{}ms", HANDLER_TIMEOUT.as_millis())),
         )]))
         .axum_router(
             AxumRouter::new()
@@ -90,7 +94,7 @@ async fn a_handler_past_its_deadline_answers_504_and_closes_the_connection() {
 
     assert!(response.starts_with("HTTP/1.1 504"), "{response}");
     assert!(
-        elapsed < Duration::from_secs(1),
+        elapsed < kxed_core::testing::geometric_midpoint(HANDLER_TIMEOUT, SLOW_HANDLER),
         "answered after {elapsed:?}"
     );
     let lower = response.to_ascii_lowercase();

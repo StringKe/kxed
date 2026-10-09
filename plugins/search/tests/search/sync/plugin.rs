@@ -173,7 +173,7 @@ async fn plugin_relay_delivers_changes_until_shutdown() {
             break;
         }
         assert!(
-            started.elapsed() < Duration::from_secs(10),
+            started.elapsed() < crate::support::EVENT_LIMIT,
             "relay did not drain: {status:?}"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;

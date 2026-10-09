@@ -24,10 +24,19 @@ pub enum TaskRegistrationError {
     InvalidIdentity { key: u64 },
     #[error("Task key {key} has an invalid schema version")]
     InvalidVersion { key: u64 },
-    #[error("Task key {key} has an invalid input limit")]
-    InvalidInputLimit { key: u64 },
-    #[error("Task key {key} has an invalid result limit")]
-    InvalidResultLimit { key: u64 },
+    #[error("Task {identity} declares max_input = {declared}; it must be between 1 and {limit} bytes (MAX_TASK_INPUT_BYTES), so pass larger data by reference")]
+    InvalidInputLimit {
+        identity: &'static str,
+        declared: usize,
+        limit: usize,
+    },
+    #[error("Task {identity} declares max_result = {declared}; it must be between {min} and {limit} bytes (MAX_TASK_RESULT_BYTES), so return larger data by reference")]
+    InvalidResultLimit {
+        identity: &'static str,
+        declared: usize,
+        min: usize,
+        limit: usize,
+    },
     #[error(
         "Task key {key} exceeds the limit of {} registered declarations",
         crate::storage::MAX_STORE_DECLARATIONS

@@ -135,8 +135,9 @@ fn oversized_array_indexes_are_rejected_before_any_allocation() {
         FieldApply::Rejected
     );
     assert_eq!(store, json!({}));
-    // 拒绝必须发生在扩容之前：整个判定只看路径本身，与下标大小无关。
-    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    // 拒绝必须发生在扩容之前：判定只看路径是微秒级，按下标扩容 1 亿个元素要数 GB 与数秒。
+    const NO_ALLOCATION_BOUND: std::time::Duration = std::time::Duration::from_secs(1);
+    assert!(started.elapsed() < NO_ALLOCATION_BOUND);
     assert_eq!(
         apply_field_operation(&mut store, &update("field:a.4095.b", json!("x"))),
         FieldApply::Written

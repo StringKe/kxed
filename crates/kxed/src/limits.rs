@@ -1,4 +1,4 @@
-//! 框架的硬上限、下限与缺省值。根命名空间不再平铺这些常量，按需 `use kxed::limits::*`。
+//! 框架的硬上限、下限与缺省值集中在这里，根命名空间保持只放常用 API，按需 `use kxed::limits::*`。
 
 pub use crate::assembly::MAX_TCP_FRAME_LEN;
 pub use crate::protocol::{MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD};
@@ -20,5 +20,6 @@ pub use kxed_resident::{
 pub use kxed_task::{
     DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_QUEUE, DEFAULT_TASK_RESULT_BYTES,
     MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES, MAX_IDEMPOTENCY_KEY_BYTES,
-    MAX_TASK_KEY_BYTES, MAX_TASK_QUEUES,
+    MAX_TASK_INPUT_BYTES, MAX_TASK_KEY_BYTES, MAX_TASK_QUEUES, MAX_TASK_RESULT_BYTES,
+    MIN_ENCODED_RESULT_BYTES,
 };

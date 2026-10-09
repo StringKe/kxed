@@ -47,9 +47,19 @@ impl CronStore for FaultStore {
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
                     left.checked_sub(1)
                 });
+        let now = tokio::time::Instant::now();
+        let mut retry = self.cron_scan_retry.lock().unwrap();
         match failing {
-            Ok(_) => Box::pin(async { Err(TaskStoreError::Unavailable) }),
-            Err(_) => self.inner.scan_cron(request),
+            Ok(_) => {
+                *retry = (Some(now), None);
+                Box::pin(async { Err(TaskStoreError::Unavailable) })
+            }
+            Err(_) => {
+                if retry.0.is_some() && retry.1.is_none() {
+                    retry.1 = Some(now);
+                }
+                self.inner.scan_cron(request)
+            }
         }
     }
     fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {

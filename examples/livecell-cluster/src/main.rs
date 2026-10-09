@@ -1,8 +1,10 @@
 mod broadcast;
+mod config;
 mod page;
 #[cfg(not(feature = "object-store"))]
 mod upload;
 
+use config::LivecellClusterConfig;
 use kxed::plugins::livecell::{LivecellPlugin, UploadTokenKey};
 use kxed::prelude::*;
 use kxed::{ConfigRepository, RuntimeConfig};
@@ -15,11 +17,11 @@ fn main() -> kxed::Result<()> {
 
 fn app() -> kxed::Result<App> {
     let repository = ConfigLoader::new().load()?;
-    let (app, plugin, token_key) = uploads(App::new(), LivecellPlugin::new(), &repository)?;
+    let config = repository.section::<LivecellClusterConfig>()?;
+    let (app, plugin, token_key) =
+        uploads(App::new(), LivecellPlugin::new(), &repository, &config)?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
-    let broadcast_token = std::env::var(broadcast::TOKEN_ENV)
-        .ok()
-        .filter(|token| !token.is_empty());
+    let broadcast_token = config.broadcast_token().map(str::to_owned);
 
     let plugin = plugin.page("/", move || ClusterPage {
         token_key: token_key.clone(),
@@ -46,6 +48,7 @@ fn uploads(
     app: App,
     plugin: LivecellPlugin,
     repository: &ConfigRepository,
+    _config: &LivecellClusterConfig,
 ) -> kxed::Result<Uploads> {
     use kxed::plugins::livecell::ObjectStoreUploadSettings;
     use kxed::plugins::object_store::ObjectStorePlugin;
@@ -66,9 +69,12 @@ fn uploads(
     app: App,
     plugin: LivecellPlugin,
     _repository: &ConfigRepository,
+    config: &LivecellClusterConfig,
 ) -> kxed::Result<Uploads> {
-    let shared_dir = std::env::var("KXED_EXAMPLE_SHARED_DIR")
-        .map_err(|_| "set KXED_EXAMPLE_SHARED_DIR to a cluster-shared directory")?;
+    let shared_dir = config.shared_dir.clone();
+    if shared_dir.is_empty() {
+        return Err("set livecell_cluster.shared_dir (KXED__LIVECELL_CLUSTER__SHARED_DIR) to a cluster-shared directory".into());
+    }
     Ok((
         app,
         plugin.upload_handler(upload::handler(shared_dir.into())),

@@ -32,12 +32,21 @@ async fn every_registration_error_is_listed_once() {
     assert!(message.contains(expected[0]), "{message}");
 }
 
+/// 不认识的取值按预检失败处理：按未设处理会让构建期的 `RUN KXED_CONFIG_CHECK=on` 正式启动并挂在监听上。
 #[test]
-fn the_check_variable_accepts_the_usual_truthy_spellings() {
+fn the_check_variable_runs_stays_off_or_fails_on_unknown_values() {
+    use super::{parse_request, CheckRequest};
     for value in ["1", "true", "TRUE", "yes", "Yes", " 1 "] {
-        assert!(super::requests_check(value), "{value:?}");
+        assert_eq!(parse_request(value), CheckRequest::On, "{value:?}");
     }
-    for value in ["", "0", "false", "no", "on", "2"] {
-        assert!(!super::requests_check(value), "{value:?}");
+    for value in ["", " ", "0", "false", "FALSE", "no"] {
+        assert_eq!(parse_request(value), CheckRequest::Off, "{value:?}");
+    }
+    for value in ["on", "y", "2", "enabled"] {
+        assert_eq!(
+            parse_request(value),
+            CheckRequest::Unrecognized,
+            "{value:?}"
+        );
     }
 }

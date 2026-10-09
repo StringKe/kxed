@@ -151,7 +151,9 @@ async fn an_over_limit_field_path_is_rejected_and_the_page_survives() {
         )
         .await
         .unwrap();
-    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    // 按下标扩容 1 亿个元素要数 GB 与数秒，路径判定是微秒级。
+    const NO_ALLOCATION_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+    assert!(started.elapsed() < NO_ALLOCATION_BOUND);
     let error = rejected.error.as_ref().expect("resource limit error");
     assert_eq!(error.code, "resource_limit");
     assert_eq!(rejected.revision, 1);

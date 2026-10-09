@@ -20,10 +20,12 @@ fn loader(storage_url: &str) -> ConfigLoader {
     loader
         .with_override("tasks.storage.url", storage_url)
         .unwrap()
+        .with_override("task_queues.admin_token", TOKEN)
+        .unwrap()
 }
 
 async fn start_on(storage_url: &str) -> TestApp {
-    TestApp::start(super::app(loader(storage_url), TOKEN.to_owned()).unwrap())
+    TestApp::start(super::app(loader(storage_url)).unwrap())
         .await
         .unwrap()
 }
@@ -68,15 +70,51 @@ async fn gateway(app: &TestApp, state: &str) {
     assert_eq!(status, 204);
 }
 
-/// 空 token 会让不带 `Authorization` 的请求通过比较，空串与过短的 token 都拒绝构造应用。
+/// 空 token 会让不带 `Authorization` 的请求通过比较，未设置、空串与过短的 token 都拒绝构造应用，报错不回显 token。
 #[test]
-fn empty_or_short_admin_tokens_refuse_to_build_the_app() {
-    for token in ["", "short-token"] {
-        let error = super::app(ConfigLoader::testing(), token.to_owned())
+fn missing_empty_or_short_admin_tokens_refuse_to_build_the_app() {
+    let configured = |token: &str| {
+        ConfigLoader::testing()
+            .with_override("task_queues.admin_token", token)
+            .unwrap()
+    };
+    for loader in [
+        ConfigLoader::testing(),
+        configured(""),
+        configured("short-token"),
+    ] {
+        let error = super::app(loader)
             .err()
-            .expect("the app refuses the token");
-        assert!(error.to_string().contains("at least 16 bytes"), "{error}");
+            .expect("the app refuses the token")
+            .to_string();
+        assert!(
+            error.contains("task_queues") && error.contains("at least 16 bytes"),
+            "{error}"
+        );
+        assert!(!error.contains("short-token"), "{error}");
     }
+}
+
+/// 运维 token 与其他配置一样经 `.env` 与 `KXED__TASK_QUEUES__ADMIN_TOKEN` 读取。
+#[test]
+fn the_admin_token_is_read_from_kxed_variables() {
+    let root = std::env::temp_dir().join(format!("task-queues-dotenv-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join(".env"),
+        format!("KXED__TASK_QUEUES__ADMIN_TOKEN={TOKEN}\n"),
+    )
+    .unwrap();
+    let repository = ConfigLoader::testing()
+        .root(root.clone())
+        .read_dotenv(true)
+        .load();
+    let _ = std::fs::remove_dir_all(&root);
+    let config = repository
+        .unwrap()
+        .section::<super::config::TaskQueuesConfig>()
+        .unwrap();
+    assert_eq!(config.admin_token.expose_secret(), TOKEN);
 }
 
 /// 网关下线时扣款进入死信；运维路由要求 token，列出死信后重放成新 Task，旧 id 查不到。

@@ -138,7 +138,7 @@ async fn stop_behind_a_backlog_times_out_and_still_takes_effect() {
     );
     while service.active() != 0 {
         assert!(
-            started.elapsed() < Duration::from_secs(5),
+            started.elapsed() < kxed_core::testing::EVENT_LIMIT,
             "the queued stop never ran"
         );
         tokio::time::sleep(Duration::from_millis(50)).await;

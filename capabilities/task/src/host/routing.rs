@@ -55,6 +55,12 @@ pub const REQUEST_ENVELOPE_OVERHEAD: usize = 10
     + (1 + kxed_core::trace::TRACE_CONTEXT_LEN)
     + 60;
 
+/// `TaskSpec::MAX_ENCODED_INPUT_BYTES`（`#[task(max_input)]`）能声明的最大值。
+pub const MAX_TASK_INPUT_BYTES: usize = MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD;
+
+/// `TaskSpec::MAX_ENCODED_RESULT_BYTES`（`#[task(max_result)]`）能声明的最大值。
+pub const MAX_TASK_RESULT_BYTES: usize = MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD;
+
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
 /// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskCtx`；
 /// `identity` / `version` 让远端在滚动升级期 fail-closed，而不是让 postcard 错解 payload。

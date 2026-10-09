@@ -1,7 +1,6 @@
 use super::TaskRegistrationError;
 use crate::{
-    TaskMode, TaskSpec, MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES,
-    REPLY_ENVELOPE_OVERHEAD, REQUEST_ENVELOPE_OVERHEAD,
+    TaskMode, TaskSpec, MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES,
 };
 
 pub(super) fn valid_identity(identity: &str) -> bool {
@@ -23,17 +22,22 @@ pub(super) fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> 
         return Err(TaskRegistrationError::InvalidVersion { key });
     }
     // N=1 与 N>1 共用声明上限，输入与完整执行信封必须能够装进同一帧。
-    if T::MAX_ENCODED_INPUT_BYTES == 0
-        || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD
-    {
-        return Err(TaskRegistrationError::InvalidInputLimit { key });
+    if !(1..=MAX_TASK_INPUT_BYTES).contains(&T::MAX_ENCODED_INPUT_BYTES) {
+        return Err(TaskRegistrationError::InvalidInputLimit {
+            identity: T::IDENTITY,
+            declared: T::MAX_ENCODED_INPUT_BYTES,
+            limit: MAX_TASK_INPUT_BYTES,
+        });
     }
     // 结果还要再套一层 RemoteExecuteReply：满额声明必须留出信封开销，
     // 否则远端编不出应答，coordinator 只能按「未尝试」处置。
-    if T::MAX_ENCODED_RESULT_BYTES < MIN_ENCODED_RESULT_BYTES
-        || T::MAX_ENCODED_RESULT_BYTES > MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD
-    {
-        return Err(TaskRegistrationError::InvalidResultLimit { key });
+    if !(MIN_ENCODED_RESULT_BYTES..=MAX_TASK_RESULT_BYTES).contains(&T::MAX_ENCODED_RESULT_BYTES) {
+        return Err(TaskRegistrationError::InvalidResultLimit {
+            identity: T::IDENTITY,
+            declared: T::MAX_ENCODED_RESULT_BYTES,
+            min: MIN_ENCODED_RESULT_BYTES,
+            limit: MAX_TASK_RESULT_BYTES,
+        });
     }
     // child 由图生命周期结算并计入图报告，不进死信；图 root 只有一次 attempt。
     if T::DEAD_LETTER && T::MODE != TaskMode::Normal {

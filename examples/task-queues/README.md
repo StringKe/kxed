@@ -17,10 +17,10 @@
 
 ## 运行
 
-运维路由要求 bearer token，`TASK_QUEUES_ADMIN_TOKEN` 未设置或不足 16 字节时进程拒绝启动：
+运维路由要求 bearer token。token 是应用自己的 `task_queues.admin_token` 配置段（`src/config.rs`），与框架配置一样可以写在配置目录下的 `[task_queues]` 段、`.env` 或 `KXED__TASK_QUEUES__ADMIN_TOKEN`；未设置或不足 16 字节时进程拒绝启动，`KXED_CONFIG_CHECK=1` 预检同样以 78 退出，报错不回显取值：
 
 ```bash
-export TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16)
+export KXED__TASK_QUEUES__ADMIN_TOKEN=$(openssl rand -hex 16)
 cargo run --locked -p kxed-example-task-queues
 ```
 
@@ -29,9 +29,9 @@ cargo run --locked -p kxed-example-task-queues
 ```bash
 curl --fail -X POST http://127.0.0.1:8080/gateway/down
 curl --fail -X POST http://127.0.0.1:8080/charges/42
-curl --fail -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead
+curl --fail -H "Authorization: Bearer $KXED__TASK_QUEUES__ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead
 curl --fail -X POST http://127.0.0.1:8080/gateway/up
-curl --fail -X POST -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead/<id>/requeue
+curl --fail -X POST -H "Authorization: Bearer $KXED__TASK_QUEUES__ADMIN_TOKEN" http://127.0.0.1:8080/admin/tasks/dead/<id>/requeue
 ```
 
 也可以不经 HTTP，用同一个 binary 的管理命令一次重放全部扣款死信：
@@ -40,7 +40,7 @@ curl --fail -X POST -H "Authorization: Bearer $TASK_QUEUES_ADMIN_TOKEN" http://1
 cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 ```
 
-命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，先分页列出 `ChargeCard` 的全部死信再逐条 `requeue_dead`，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行。
+命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，先分页列出 `ChargeCard` 的全部死信再逐条 `requeue_dead`，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行；配置里设了 token 时同样校验长度。
 
 ## 运维路由
 
@@ -60,4 +60,4 @@ cargo test --locked -p kxed-example-task-queues
 cargo xtask code-shape
 ```
 
-测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证空串与过短 token 拒绝构造应用、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。另有两个用例：两份报表计划按名字各列出一条；服务进程停机后用 `replay-dead-letters` 命令在同一个 SQLite 文件上重放死信，服务进程重启后新 Task 成功、死信列表为空。
+测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证未设置、空串与过短的 token 拒绝构造应用且报错不回显 token、`.env` 里的 `KXED__TASK_QUEUES__ADMIN_TOKEN` 被读入、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。另有两个用例：两份报表计划按名字各列出一条；服务进程停机后用 `replay-dead-letters` 命令在同一个 SQLite 文件上重放死信，服务进程重启后新 Task 成功、死信列表为空。

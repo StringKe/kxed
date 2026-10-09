@@ -200,8 +200,13 @@ async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
     for client in pool.clients() {
         let started = Instant::now();
         let _ = client.ping::<String>(None).await;
+        // 快的一侧是 command_timeout（300ms），慢的一侧是黑洞连接上无限挂起，由 EVENT_LIMIT 兜底。
         assert!(
-            started.elapsed() < Duration::from_secs(2),
+            started.elapsed()
+                < kxed_core::testing::geometric_midpoint(
+                    Duration::from_millis(300),
+                    kxed_core::testing::EVENT_LIMIT
+                ),
             "{:?}",
             started.elapsed()
         );

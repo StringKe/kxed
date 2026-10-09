@@ -290,6 +290,24 @@ fn literal_wait_durations_are_rejected_in_test_directories() {
 }
 
 #[test]
+fn literal_elapsed_upper_bounds_are_rejected_outside_loop_windows() {
+    let lines = [
+        "    assert!(started.elapsed() < Duration::from_secs(5));",
+        "        started.elapsed() <= std::time::Duration::from_millis(1_500),",
+        "    while started.elapsed() < Duration::from_secs(12) {",
+        "    assert!(started.elapsed() < geometric_midpoint(fast, slow));",
+        "    assert!(started.elapsed() < Duration::from_millis(400));",
+    ];
+    let failures = waits::failures(Path::new("crates/x/tests/bound.rs"), &lines);
+    let flagged: Vec<_> = failures
+        .iter()
+        .map(|failure| failure.split(':').nth(1).unwrap())
+        .collect();
+    assert_eq!(flagged, ["1", "2"], "{failures:?}");
+    assert!(waits::failures(Path::new("crates/x/src/bound.rs"), &lines).is_empty());
+}
+
+#[test]
 fn the_shared_limit_table_matches_the_canonical_definitions() {
     let source =
         std::fs::read_to_string(crate::support::workspace_root().join(limits::CANONICAL)).unwrap();

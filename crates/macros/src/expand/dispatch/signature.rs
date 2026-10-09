@@ -87,7 +87,7 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
             return Err(syn::Error::new_spanned(
                 ty,
                 format!(
-                    "#[dispatch] first parameter must be `&AppCtx`, found `{}`",
+                    "#[dispatch] first parameter must be `&AppCtx`, found `{}`; the type path must end in `AppCtx`, a type alias is not accepted",
                     ty.to_token_stream().to_string().replace("& ", "&")
                 ),
             ))

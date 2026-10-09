@@ -89,7 +89,7 @@ pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<C
             ("KXED__FABRIC__SEEDS", format!("127.0.0.1:{}", peer.gossip)),
             ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
             ("KXED__LIVECELL__FORWARD__GONE_GRACE", "500ms".to_owned()),
-            ("KXED_EXAMPLE_SHARED_DIR", shared_str.to_owned()),
+            ("KXED__LIVECELL_CLUSTER__SHARED_DIR", shared_str.to_owned()),
         ]);
         env
     };
@@ -116,7 +116,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, String)]) -> Resul
         .current_dir(log_path.parent().context("process log has no directory")?)
         .env_clear()
         .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
-        .env("KXED_EXAMPLE_BROADCAST_TOKEN", BROADCAST_TOKEN)
+        .env("KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN", BROADCAST_TOKEN)
         .envs(envs.iter().map(|(key, value)| (*key, value)))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));

@@ -155,6 +155,25 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
     ));
 }
 
+/// 记录按 postcard 编码长度判定：上限取 Task 输入上限与 `tasks.ready.bytes` 中较小的一个。
+#[test]
+fn a_delivery_record_fits_by_its_encoded_length() {
+    use super::task::input_limit;
+    use kxed_task::{TaskSpec, MAX_TASK_INPUT_BYTES};
+
+    assert_eq!(
+        DurableEventDelivery::MAX_ENCODED_INPUT_BYTES,
+        MAX_TASK_INPUT_BYTES
+    );
+    assert_eq!(input_limit(usize::MAX), MAX_TASK_INPUT_BYTES);
+    let mut full = record("app::mail");
+    let encoded = postcard::to_allocvec(&full).unwrap().len();
+    assert!(full.fits(encoded) && !full.fits(encoded - 1));
+    full.payload = vec![0; MAX_TASK_INPUT_BYTES];
+    assert!(!full.fits(input_limit(usize::MAX)));
+    assert!(!record("app::mail").fits(input_limit(4)));
+}
+
 #[test]
 fn the_idempotency_key_is_fixed_per_event_and_handler() {
     let (first, second) = (next_event_id(), next_event_id());

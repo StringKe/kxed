@@ -258,7 +258,8 @@ async fn a_gracefully_stopping_owner_hands_over_without_waiting_for_its_lease() 
         owner_fabric.shutdown().await;
         stopped
     };
-    let handover = drive_handover(&owner, &successor, &id, hold / 2);
+    let limit = kxed_core::testing::geometric_midpoint(settings.placement_lease_ttl, hold);
+    let handover = drive_handover(&owner, &successor, &id, limit);
     let (stopped, activated) = tokio::join!(stopping, handover);
     stopped.unwrap();
     let confirmed = confirmed.await.expect("departure watcher");

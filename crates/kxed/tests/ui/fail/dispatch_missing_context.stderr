@@ -4,7 +4,7 @@ error: #[dispatch] requires the first parameter to be the context; write ctx: &A
 4 | async fn ping() -> std::result::Result<u32, AppErr> {
   |          ^^^^
 
-error: #[dispatch] first parameter must be `&AppCtx`, found `u32`
+error: #[dispatch] first parameter must be `&AppCtx`, found `u32`; the type path must end in `AppCtx`, a type alias is not accepted
  --> tests/ui/fail/dispatch_missing_context.rs:9:26
   |
 9 | async fn price(quantity: u32) -> std::result::Result<u32, AppErr> {

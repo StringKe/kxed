@@ -121,7 +121,7 @@ impl RotatedCookie {
 }
 
 /// session 层连同外侧的状态收口与内侧的新 ID 下发合成一个 layer：路由上只多一层装箱的 Route，
-/// 每个请求不再为三个 `from_fn` 各克隆一次下游、各装箱一次 `Next`。
+/// 每个请求只克隆一次下游、装箱一次 `Next`，避免三个独立 `from_fn` 各做一遍。
 pub(crate) fn around<L>(
     graphs: PublicHttpGraphs,
     session: L,

@@ -1,6 +1,7 @@
 use crate::support;
 
 use bytes::Bytes;
+use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_task::{
     InstanceTrigger, RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest,
     RemoteRejection, TaskAffinity, TaskFailure, TaskId, TaskOptions, TaskOrigin, TaskOutcome,
@@ -109,7 +110,7 @@ async fn a_remote_execution_occupies_a_running_slot() {
 #[tokio::test]
 async fn a_remote_execution_without_capacity_is_rejected_immediately() {
     let mut config = settings(1, 64 * 1024);
-    config.admission_deadline = Duration::from_secs(5);
+    config.admission_deadline = UNTESTED_LEASE;
     let service = Arc::new(
         TaskService::with_adapter_and_placement(
             config,
@@ -131,29 +132,28 @@ async fn a_remote_execution_without_capacity_is_rejected_immediately() {
     let running = tokio::spawn(async move { reply(&held, wire).await });
     settle().await;
 
-    let started = std::time::Instant::now();
-    let second = reply(
-        &service,
-        request(
-            &GateTask {
-                id: 9_104,
-                padding: Vec::new(),
-                cooperative: false,
-            },
-            0,
+    // 占着额度的那条在 gate 打开前不会结束，admission 期限又远长于守护上限：拿到回复只能是立即拒绝。
+    let second = tokio::time::timeout(
+        EVENT_LIMIT,
+        reply(
+            &service,
+            request(
+                &GateTask {
+                    id: 9_104,
+                    padding: Vec::new(),
+                    cooperative: false,
+                },
+                0,
+            ),
         ),
     )
-    .await;
+    .await
+    .expect("rejected without waiting for capacity or the admission deadline");
 
     assert!(matches!(
         second,
         RemoteExecuteReply::Rejected(RemoteRejection::Busy)
     ));
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "拒绝耗时 {:?}",
-        started.elapsed()
-    );
     gate(9_103).open();
     assert!(matches!(
         running.await.unwrap(),

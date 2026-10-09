@@ -67,7 +67,7 @@ fn varint_len(value: u64) -> usize {
     (u64::BITS - value.leading_zeros()).div_ceil(7).max(1) as usize
 }
 
-/// payload 以 tail 形式附在头后面，不再套一层长度前缀：帧尾即 payload 尾，
+/// payload 以 tail 形式附在头后面，不带长度前缀：帧尾即 payload 尾，
 /// 解码方直接切片，省掉一次拷贝。
 #[doc(hidden)]
 pub fn encode_event_frame(identity: &str, version: u32, payload: &Bytes) -> Result<Bytes, Reject> {

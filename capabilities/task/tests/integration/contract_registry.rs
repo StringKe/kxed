@@ -5,6 +5,7 @@ use kxed_task::{
     MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptions,
     TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError,
     TaskSettings, TaskSpec, TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES,
+    MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES,
     REQUEST_ENVELOPE_OVERHEAD,
 };
 use serde::{Deserialize, Serialize};
@@ -282,30 +283,49 @@ spec!(
 #[tokio::test(start_paused = true)]
 async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     let service = TaskService::new(settings()).unwrap();
+    let huge_input = service.register_normal::<HugeInput>().unwrap_err();
     assert_eq!(
-        service.register_normal::<HugeInput>(),
-        Err(TaskRegistrationError::InvalidInputLimit {
-            key: HugeInput::KEY
-        })
+        huge_input,
+        TaskRegistrationError::InvalidInputLimit {
+            identity: "test.huge-input",
+            declared: HugeInput::MAX_ENCODED_INPUT_BYTES,
+            limit: MAX_TASK_INPUT_BYTES,
+        }
+    );
+    let message = huge_input.to_string();
+    assert!(message.contains("test.huge-input"), "{message}");
+    assert!(
+        message.contains(&MAX_TASK_INPUT_BYTES.to_string()),
+        "{message}"
     );
     assert_eq!(
         service.register_normal::<HugeResult>(),
         Err(TaskRegistrationError::InvalidResultLimit {
-            key: HugeResult::KEY
+            identity: "test.huge-result",
+            declared: MAX_REMOTE_ENCODED_BYTES + 1,
+            min: MIN_ENCODED_RESULT_BYTES,
+            limit: MAX_TASK_RESULT_BYTES,
         })
     );
     assert_eq!(
         service.register_normal::<EnvelopeResult>(),
         Err(TaskRegistrationError::InvalidResultLimit {
-            key: EnvelopeResult::KEY
+            identity: "test.envelope-result",
+            declared: MAX_REMOTE_ENCODED_BYTES,
+            min: MIN_ENCODED_RESULT_BYTES,
+            limit: MAX_TASK_RESULT_BYTES,
         })
     );
     assert_eq!(
         service.register_normal::<EnvelopeInput>(),
         Err(TaskRegistrationError::InvalidInputLimit {
-            key: EnvelopeInput::KEY
+            identity: "test.envelope-input",
+            declared: MAX_TASK_INPUT_BYTES + 1,
+            limit: MAX_TASK_INPUT_BYTES,
         })
     );
+    assert_eq!(MAX_TASK_INPUT_BYTES, 63_001);
+    assert_eq!(MAX_TASK_RESULT_BYTES, 64_504);
     service.shutdown().await.unwrap();
 }
 

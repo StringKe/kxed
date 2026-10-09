@@ -1,10 +1,10 @@
-error: #[dispatch] first parameter must be `&AppCtx`, found `AppCtx`
+error: #[dispatch] first parameter must be `&AppCtx`, found `AppCtx`; the type path must end in `AppCtx`, a type alias is not accepted
  --> tests/ui/fail/dispatch_context_by_value.rs:4:21
   |
 4 | async fn price(ctx: AppCtx, quantity: u32) -> std::result::Result<u32, AppErr> {
   |                     ^^^^^^
 
-error: #[dispatch] first parameter must be `&AppCtx`, found `&mut AppCtx`
+error: #[dispatch] first parameter must be `&AppCtx`, found `&mut AppCtx`; the type path must end in `AppCtx`, a type alias is not accepted
   --> tests/ui/fail/dispatch_context_by_value.rs:10:24
    |
 10 | async fn discount(ctx: &mut AppCtx, quantity: u32) -> std::result::Result<u32, AppErr> {

@@ -45,9 +45,8 @@ impl TaskSpec for DurableEventDelivery {
     const IDENTITY: &'static str = DURABLE_EVENT_IDENTITY;
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
-    /// Task 能接受的最大输入；payload 加 identity 与 handler 名超出时 `emit_durable` 返回 `InputTooLarge`。
-    const MAX_ENCODED_INPUT_BYTES: usize =
-        kxed_task::MAX_REMOTE_ENCODED_BYTES - kxed_task::REQUEST_ENVELOPE_OVERHEAD;
+    /// 整条记录（payload 加 identity、handler 名与 version）超出时 `emit_durable` 返回 `Encode(Reject::TooLarge)`。
+    const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
     const DEAD_LETTER: bool = true;
     /// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键。
@@ -114,6 +113,18 @@ pub(super) async fn deliver(
             class: Some(FailureClass::Settled),
         } => Err(DurableDeliveryError::Settled(message)),
         EventOnOutcome::Failed { message, .. } => Err(DurableDeliveryError::Failed(message)),
+    }
+}
+
+/// 与 `TaskService::submit` 编码输入时的上限一致：声明上限与 `tasks.ready.bytes` 取小。
+pub(super) fn input_limit(ready_bytes: usize) -> usize {
+    DurableEventDelivery::MAX_ENCODED_INPUT_BYTES.min(ready_bytes)
+}
+
+impl DurableEventDelivery {
+    /// 提交前逐条核对：handler 名长度不同，任一条装不下就整次拒收，不留下前面已接纳的部分投递。
+    pub(super) fn fits(&self, limit: usize) -> bool {
+        postcard::experimental::serialized_size(self).is_ok_and(|size| size <= limit)
     }
 }
 

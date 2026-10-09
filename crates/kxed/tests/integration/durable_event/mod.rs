@@ -10,6 +10,7 @@ use std::time::Duration;
 
 mod derived;
 mod in_process;
+mod payload_limit;
 mod processes;
 
 pub(super) use kxed_core::testing::EVENT_LIMIT;

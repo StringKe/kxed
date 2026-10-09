@@ -163,7 +163,7 @@ pub(crate) fn with_feature(manifest: &str, feature: &str) -> Result<String> {
     Ok(lines.join("\n") + "\n")
 }
 
-/// README 固定 edition 2021；换成别的 edition 时要求恰好一行 `edition = ".."`，避免静默测了未改动的工程。
+/// README 写 `cargo new` 默认的 edition；换成别的 edition 时要求恰好一行 `edition = ".."`，避免静默测了未改动的工程。
 pub(crate) fn with_edition(manifest: &str, year: &str) -> Result<String> {
     let mut replaced = 0;
     let lines: Vec<String> = manifest

@@ -20,7 +20,9 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
         .iter()
         .enumerate()
         .filter(|(index, line)| {
-            polling_deadline(line) || literal_timeout(line, lines.get(index + 1).copied())
+            polling_deadline(line)
+                || literal_timeout(line, lines.get(index + 1).copied())
+                || literal_upper_bound(line)
         })
         .map(|(index, _)| {
             format!(
@@ -50,6 +52,15 @@ fn polling_deadline(line: &str) -> bool {
         return false;
     };
     literal_duration(&line[start + "Instant::now() + ".len()..])
+}
+
+/// `while` 条件是循环窗口不是断言；断言里的耗时上界要写成两个期限的几何中点或具名常量。
+fn literal_upper_bound(line: &str) -> bool {
+    !line.trim_start().starts_with("while ")
+        && ["elapsed() < ", "elapsed() <= "].iter().any(|operator| {
+            line.match_indices(operator)
+                .any(|(start, _)| literal_duration(&line[start + operator.len()..]))
+        })
 }
 
 /// 第一个实参换到下一行时一并读取。

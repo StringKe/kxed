@@ -89,7 +89,8 @@ pub async fn a_blocked_claim_is_bounded_by_the_lease(fixture: &Fixture) {
         .await
         .expect("the round is bounded by its lease");
     assert_eq!(result, Err(SearchError::Unavailable));
-    assert!(started.elapsed() < Duration::from_secs(3));
+    let bound = kxed_core::testing::geometric_midpoint(short.lease, crate::support::EVENT_LIMIT);
+    assert!(started.elapsed() < bound, "{:?}", started.elapsed());
     blocker.rollback().await.unwrap();
 
     tokio::time::sleep(Duration::from_millis(1_100)).await;

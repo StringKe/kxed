@@ -3,15 +3,13 @@
 
 mod admin;
 mod command;
+mod config;
 mod jobs;
 #[cfg(test)]
 mod tests;
 
 use kxed::prelude::*;
 use kxed::CronSchedule;
-
-/// 运维路由校验的 bearer token 取自这个环境变量，未设置或不足 `admin::MIN_TOKEN_BYTES` 字节时拒绝启动。
-const ADMIN_TOKEN_ENV: &str = "TASK_QUEUES_ADMIN_TOKEN";
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
@@ -20,11 +18,7 @@ async fn main() -> kxed::Result<()> {
         println!("replayed {} dead letters", replayed.len());
         return Ok(());
     }
-    let token = App::exit_on_config_error(
-        std::env::var(ADMIN_TOKEN_ENV)
-            .map_err(|_| format!("{ADMIN_TOKEN_ENV} must be set to protect /admin/tasks")),
-    )?;
-    App::exit_on_config_error(app(ConfigLoader::new(), token))?
+    App::exit_on_config_error(app(ConfigLoader::new()))?
         .run()
         .await
 }
@@ -35,10 +29,12 @@ pub(crate) fn with_queue_defaults(loader: ConfigLoader) -> kxed::Result<ConfigLo
     Ok(loader.with_default("tasks.queues.reports.concurrency", 2)?)
 }
 
+/// 运维 token 取自 `task_queues.admin_token`，未设置或不足 `admin::MIN_TOKEN_BYTES` 字节时拒绝启动。
 /// 同一个 Task 类型的两份计划用名字区分；删掉其中一行后，下次启动取消对应的计划。
-pub(crate) fn app(loader: ConfigLoader, admin_token: String) -> kxed::Result<App> {
-    let admin_token = admin::AdminToken::new(admin_token)?;
-    let runtime = RuntimeConfig::from_repository(with_queue_defaults(loader)?.load()?)?;
+pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
+    let repository = with_queue_defaults(loader)?.load()?;
+    let admin_token = admin::AdminToken::new(repository.section::<config::TaskQueuesConfig>()?)?;
+    let runtime = RuntimeConfig::from_repository(repository)?;
     Ok(App::new()
         .runtime_config(runtime)
         .provide(jobs::Gateway::default())

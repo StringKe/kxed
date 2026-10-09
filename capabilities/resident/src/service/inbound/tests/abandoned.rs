@@ -71,10 +71,11 @@ async fn a_remote_call_whose_caller_budget_ran_out_in_the_queue_never_runs() {
     probe.entered.notified().await;
 
     let started = tokio::time::Instant::now();
-    let reply = remote_call(&service, Duration::from_millis(200)).await;
+    let budget = Duration::from_millis(200);
+    let reply = remote_call(&service, budget).await;
     assert_eq!(reply, ResidentCallReply::Timeout);
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < kxed_core::testing::geometric_midpoint(budget, PATIENT),
         "owner 没有按调用方预算结束等待: {:?}",
         started.elapsed()
     );

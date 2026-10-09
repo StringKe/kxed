@@ -1,4 +1,4 @@
-error: #[dispatch] first parameter must be `&AppCtx`, found `&Ctx`
+error: #[dispatch] first parameter must be `&AppCtx`, found `&Ctx`; the type path must end in `AppCtx`, a type alias is not accepted
  --> tests/ui/fail/dispatch_context_alias.rs:6:30
   |
 6 | async fn through_alias(_ctx: &Ctx, value: u32) -> Result<u32, AppErr> {

@@ -1,10 +1,10 @@
 use super::key::{current_delivery_key, idempotency_key, keyed_event_id, next_event_id};
-use super::task::{delivery_options, DurableEventDelivery};
+use super::task::{delivery_options, input_limit, DurableEventDelivery};
 use crate::{AppCtx, CallFailure, Event, FailureClass, Reject, TaskService, TaskSubmitError};
 use axum::http::StatusCode;
-use kxed_event::{durable_subscribers, event_payload_limit, postcard_bytes};
+use kxed_event::{durable_subscribers, postcard_bytes};
 use kxed_task::storage::{TaskStoreLocality, TaskStoreScope};
-use kxed_task::{IdempotencyKey, InstanceTrigger, TaskOptions, TaskOptionsError};
+use kxed_task::{IdempotencyKey, InstanceTrigger, TaskOptions, TaskOptionsError, TaskSpec};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -34,6 +34,11 @@ impl std::fmt::Display for EmitDurableError {
                 .write_str("durable events need persistent Task storage; set tasks.storage.url"),
             Self::TransactionUnsupported => formatter.write_str(
                 "emit_durable_in needs SQL Task storage on the same database as the connection",
+            ),
+            Self::Encode(Reject::TooLarge) => write!(
+                formatter,
+                "durable event is too large: each delivery record (payload, event identity and subscriber name) must fit the Task input limit, the smaller of {} bytes and tasks.ready.bytes, which is below the plain emit limit",
+                DurableEventDelivery::MAX_ENCODED_INPUT_BYTES
             ),
             Self::Encode(reject) => {
                 write!(formatter, "durable event could not be encoded: {reject:?}")
@@ -214,9 +219,6 @@ pub(super) fn prepare<E: Event>(
         return Err(EmitDurableError::DurableStorageRequired);
     }
     let payload = postcard_bytes(event).map_err(EmitDurableError::Encode)?;
-    if payload.len() > event_payload_limit(E::IDENTITY.len()) {
-        return Err(EmitDurableError::Encode(Reject::TooLarge));
-    }
     let event_id = key.map_or_else(next_event_id, |key| keyed_event_id(E::IDENTITY, key));
     let deliveries = durable_subscribers(E::IDENTITY)
         .iter()
@@ -232,6 +234,10 @@ pub(super) fn prepare<E: Event>(
         })
         .collect::<Result<Vec<_>, TaskOptionsError>>()
         .map_err(|error| EmitDurableError::Submit(TaskSubmitError::InvalidOptions(error)))?;
+    let limit = input_limit(service.settings().ready_bytes);
+    if deliveries.iter().any(|(task, _)| !task.fits(limit)) {
+        return Err(EmitDurableError::Encode(Reject::TooLarge));
+    }
     Ok((service, deliveries))
 }
 

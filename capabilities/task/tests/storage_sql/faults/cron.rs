@@ -75,8 +75,10 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut config = settings();
+    let poll = Duration::from_secs(3);
     config.storage_lease_duration = Duration::from_secs(30);
-    config.storage_poll_interval = Some(Duration::from_secs(3));
+    config.storage_poll_interval = Some(poll);
+    let retry_backoff = config.control_deadline();
     let host = Host::with_settings(store.clone(), 1, config).await;
     let schedule = host
         .service
@@ -90,15 +92,17 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
         )
         .await
         .unwrap();
-    // 启动时的扫描已过，到期在 2 秒内；下一轮 3 秒处的扫描失败后要在 6 秒那轮之前补上。
+    // 失败后的重扫间隔是 `control_deadline` 与轮询间隔取小（400ms 对 3s），从失败那一刻量起，不含库的耗时。
     store.fail_cron_scans.store(1, Ordering::Release);
-    let registered = tokio::time::Instant::now();
     wait_occurrences(&schedule, 1).await;
     assert_eq!(store.fail_cron_scans.load(Ordering::Acquire), 0);
+    let (Some(failed), Some(rescanned)) = *store.cron_scan_retry.lock().unwrap() else {
+        panic!("the occurrence ran without a failed scan followed by a rescan");
+    };
     assert!(
-        registered.elapsed() < Duration::from_millis(4_500),
+        rescanned - failed < kxed_core::testing::geometric_midpoint(retry_backoff, poll),
         "暂时性 cron 扫描失败后必须短退避重试，实际 {:?}",
-        registered.elapsed()
+        rescanned - failed
     );
     host.service.shutdown().await.unwrap();
 }

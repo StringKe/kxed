@@ -145,5 +145,8 @@ async fn the_configured_dispatch_timeout_bounds_a_macro_call() {
     running.shutdown().await.unwrap();
 
     assert_eq!(result.unwrap_err().status().as_u16(), 504);
-    assert!(elapsed < Duration::from_secs(1), "took {elapsed:?}");
+    // 区分配置的 200ms 与缺省的 5s `dispatch.timeout`。
+    let bound =
+        kxed_core::testing::geometric_midpoint(Duration::from_millis(200), Duration::from_secs(5));
+    assert!(elapsed < bound, "took {elapsed:?}");
 }

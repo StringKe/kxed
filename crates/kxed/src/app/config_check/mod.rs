@@ -13,21 +13,42 @@ use identities::declared_identities;
 pub use identities::{DeclaredIdentity, IdentityKind};
 
 /// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
-/// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。
+/// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。空值、`0`、`false`、`no` 正常启动，其他取值按预检失败退出 78。
 pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 const EX_CONFIG: i32 = 78;
 
-/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行。连库与迁移优先放进 [`App::plugins_with`]，预检不执行它；
+/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行，不认识的取值也算。连库与迁移优先放进 [`App::plugins_with`]，预检不执行它；
 /// 必须在 `run` 之前连外部服务的代码据此跳过，让预检仍然不碰外部服务。
 pub fn config_check_requested() -> bool {
-    std::env::var(CONFIG_CHECK_VARIABLE).is_ok_and(|value| requests_check(&value))
+    check_request() != CheckRequest::Off
 }
 
-/// 构建期写成 `true` 时若按未设处理，进程会正式启动并停在监听上，构建挂住而不是失败。
-fn requests_check(value: &str) -> bool {
-    ["1", "true", "yes"]
-        .iter()
-        .any(|accepted| value.trim().eq_ignore_ascii_case(accepted))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CheckRequest {
+    Off,
+    On,
+    Unrecognized,
+}
+
+fn check_request() -> CheckRequest {
+    std::env::var(CONFIG_CHECK_VARIABLE).map_or(CheckRequest::Off, |value| parse_request(&value))
+}
+
+/// 构建期写的 `RUN KXED_CONFIG_CHECK=on` 若按未设处理，进程会正式启动并停在监听上，构建挂住而不是失败。
+fn parse_request(value: &str) -> CheckRequest {
+    let value = value.trim();
+    let is = |words: [&str; 3]| words.iter().any(|word| value.eq_ignore_ascii_case(word));
+    if value.is_empty() || is(["0", "false", "no"]) {
+        CheckRequest::Off
+    } else if is(["1", "true", "yes"]) {
+        CheckRequest::On
+    } else {
+        CheckRequest::Unrecognized
+    }
+}
+
+fn unrecognized_value() -> String {
+    format!("{CONFIG_CHECK_VARIABLE} must be 1, true or yes to run the config check, or empty, 0, false or no to start normally")
 }
 
 /// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。
@@ -80,7 +101,7 @@ impl fmt::Display for ConfigReport {
 
 impl App {
     /// 加载并校验配置：framework section 与本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 认领的 section，以及与 `start` 同一判定的
-    /// App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、plugin 配置、plugin 依赖图、进程内数据面和未认领 namespace。
+    /// App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面和未认领 namespace。
     /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
@@ -160,6 +181,10 @@ impl App {
             &registered,
             parts.fabric.capabilities,
         ));
+        if let Err(error) = kxed_resident::check_hosting(&parts.resident, parts.fabric.capabilities)
+        {
+            report.errors.push(error.to_string());
+        }
         report.push_unique(self.plugin_errors(parts, registered));
         for check in kxed_core::section_checks() {
             for key in check.cluster_consistent {
@@ -182,10 +207,14 @@ impl App {
 
     /// `KXED_CONFIG_CHECK=1` 时打印报告并以 0 或 78 结束进程。
     pub(super) fn exit_if_config_check(&self) {
-        if !config_check_requested() {
+        let request = check_request();
+        if request == CheckRequest::Off {
             return;
         }
-        let report = self.check_config();
+        let mut report = self.check_config();
+        if request == CheckRequest::Unrecognized {
+            report.errors.insert(0, unrecognized_value());
+        }
         print!("{report}");
         std::process::exit(if report.is_ok() { 0 } else { EX_CONFIG });
     }
@@ -195,7 +224,11 @@ impl App {
     pub fn exit_on_config_error<T, E: fmt::Display>(result: Result<T, E>) -> Result<T, E> {
         match result {
             Err(error) if config_check_requested() => {
-                print!("{}", ConfigReport::failed(&error));
+                let mut report = ConfigReport::failed(&error);
+                if check_request() == CheckRequest::Unrecognized {
+                    report.errors.insert(0, unrecognized_value());
+                }
+                print!("{report}");
                 std::process::exit(EX_CONFIG);
             }
             other => other,

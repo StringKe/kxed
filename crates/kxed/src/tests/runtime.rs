@@ -48,8 +48,10 @@ async fn child_shutdown_timeout_is_shared_across_all_tasks() {
     assert!(error
         .to_string()
         .contains("child task drain exceeded the shutdown deadline"));
+    // paused 时钟下耗时确定：共享一个 shutdown deadline 时远低于它，32 个子任务逐个套用期限时远高于它。
+    const SHARED_DEADLINE_BOUND: Duration = Duration::from_secs(2);
     assert!(
-        started.elapsed() < Duration::from_secs(2),
+        started.elapsed() < SHARED_DEADLINE_BOUND,
         "child timeouts were applied serially: {:?}",
         started.elapsed()
     );

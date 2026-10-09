@@ -1,9 +1,11 @@
 //! 积压与死信运维路由。重放与清理会改写 Task 记录，全部路由都要求 `Authorization: Bearer <token>`。
 
+use crate::config::{token_error, TaskQueuesConfig};
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
+use kxed::{ConfigError, DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 /// 与 `TaskService::dead_letters` 和 `purge_dead` 的单页上限一致。
@@ -12,16 +14,14 @@ const MAX_PAGE: usize = 256;
 /// 空串会让不带 `Authorization` 的请求通过比较，过短的 token 可被穷举。
 pub(crate) const MIN_TOKEN_BYTES: usize = 16;
 
-pub(crate) struct AdminToken(String);
+pub(crate) struct AdminToken(Arc<TaskQueuesConfig>);
 
 impl AdminToken {
-    pub(crate) fn new(token: String) -> Result<Self, String> {
-        if token.len() < MIN_TOKEN_BYTES {
-            return Err(format!(
-                "the admin token must hold at least {MIN_TOKEN_BYTES} bytes"
-            ));
+    pub(crate) fn new(config: Arc<TaskQueuesConfig>) -> Result<Self, ConfigError> {
+        if config.admin_token.expose_secret().len() < MIN_TOKEN_BYTES {
+            return Err(token_error("admin_token must be set and"));
         }
-        Ok(Self(token))
+        Ok(Self(config))
     }
 }
 
@@ -155,7 +155,8 @@ fn authorize(ctx: &AppCtx, headers: &HeaderMap) -> Result<(), AppErr> {
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .unwrap_or_default();
-    if constant_time_eq(presented.as_bytes(), expected.0.as_bytes()) {
+    let expected = expected.0.admin_token.expose_secret().as_bytes();
+    if constant_time_eq(presented.as_bytes(), expected) {
         Ok(())
     } else {
         Err(AppErr::new(

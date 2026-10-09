@@ -79,7 +79,11 @@ async fn a_pool_of_256_lends_every_connection_and_times_out_the_next() {
         .expect_err("the 257th borrow must wait out the acquire deadline");
     assert!(matches!(error, DbErr::ConnectionAcquire(_)), "{error}");
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(2),
+        started.elapsed()
+            < kxed_core::testing::geometric_midpoint(
+                std::time::Duration::from_millis(200),
+                kxed_core::testing::EVENT_LIMIT
+            ),
         "{:?}",
         started.elapsed()
     );

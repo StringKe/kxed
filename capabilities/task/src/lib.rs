@@ -51,8 +51,8 @@ pub use handle::{TaskHandle, TaskResult};
 pub use host::{
     decode_remote_reply, InstalledTaskAdapter, LocalTaskAdapter, RemoteExecuteError,
     RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection, TaskRoute,
-    TaskRouteAdapter, ACTOR_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES, REPLY_ENVELOPE_OVERHEAD,
-    REQUEST_ENVELOPE_OVERHEAD,
+    TaskRouteAdapter, ACTOR_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES, MAX_TASK_INPUT_BYTES,
+    MAX_TASK_RESULT_BYTES, REPLY_ENVELOPE_OVERHEAD, REQUEST_ENVELOPE_OVERHEAD,
 };
 pub use host::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,

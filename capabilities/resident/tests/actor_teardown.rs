@@ -60,7 +60,6 @@ async fn activate_is_interrupted_by_shutdown() {
     let service = Arc::new(
         ResidentService::new(teardown_settings(), kxed_core::plugin::AppState::default()).unwrap(),
     );
-    let started = std::time::Instant::now();
     service
         .of::<WedgedActivate>(ResidentId::new("room-activating").unwrap())
         .notify(Unit)
@@ -74,10 +73,7 @@ async fn activate_is_interrupted_by_shutdown() {
         "卡住的 activate 没有被 shutdown 中断",
     )
     .await;
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "退出不得依赖 activate_timeout 到期"
-    );
+    // wait_until 的 EVENT_LIMIT 短于 activate_timeout，加上计数 activate_timeout == 0，证明退出不依赖它到期。
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.activate_interrupted, 1);
     assert_eq!(snapshot.activate_timeout, 0);

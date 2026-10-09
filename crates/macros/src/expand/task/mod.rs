@@ -102,11 +102,17 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #task::RetryPolicy = #task::RetryPolicy::#constructor();)
     });
+    let declared_mode = arguments.mode.expect("validated mode");
+    let retried_error = match (declared_mode, &arguments.child) {
+        (Mode::Map | Mode::MapReduce, Some(child)) => {
+            quote_spanned!(child.span()=> <#child as #task::TaskSpec>::Error)
+        }
+        _ => error.clone(),
+    };
     let classified = matches!(arguments.retry, Some(args::Retry::AtLeastOnce))
-        .then(|| classified_error(task, &error))
+        .then(|| classified_error(task, &retried_error))
         .unwrap_or_default();
     let call_failure = call_failure_probe(task, &error);
-    let declared_mode = arguments.mode.expect("validated mode");
     let (mode, output, register) = match declared_mode {
         Mode::Normal => {
             let output = arguments.output.expect("validated output");
@@ -198,14 +204,15 @@ fn render(
 }
 
 /// 声明级 `retry` 与 durable 订阅同一要求：错误类型没有失败分类时，确定性错误也会被重试，所以在编译期拒绝。
+/// Map 与 MapReduce 根只跑一次，被重试的是 child，检查的是 child 的错误类型。
 fn classified_error(
     task: &proc_macro2::TokenStream,
     error: &proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     quote_spanned! {error.span()=>
         const _: fn() = || {
-            fn __kxed_retry_requires_call_failure<E: #task::CallFailure>() {}
-            __kxed_retry_requires_call_failure::<#error>();
+            fn retried_error_must_implement_call_failure<E: #task::CallFailure>() {}
+            retried_error_must_implement_call_failure::<#error>();
         };
     }
 }

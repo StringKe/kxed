@@ -241,8 +241,9 @@ async fn the_call_deadline_wins_over_the_remaining_retry_budget() {
         .await
         .expect("tcp_pair");
     let owner = fabric_b.local_id();
+    let (deadline, backoff) = (Duration::from_millis(300), Duration::from_secs(2));
     let service = Arc::new(ResidentService::with_fixed_foreign(
-        retrying_settings(8, Duration::from_millis(300), Duration::from_secs(2)),
+        retrying_settings(8, deadline, backoff),
         AppState::default(),
         fabric_a.clone(),
         owner,
@@ -255,7 +256,7 @@ async fn the_call_deadline_wins_over_the_remaining_retry_budget() {
         Err(ResidentCallError::Unavailable)
     );
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < kxed_core::testing::geometric_midpoint(deadline, backoff),
         "退避越过 deadline 时必须立刻返回"
     );
     assert_eq!(calls.load(Ordering::Relaxed), 1);

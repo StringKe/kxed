@@ -70,6 +70,8 @@ pub(crate) struct FaultStore {
     fail_claims: AtomicUsize,
     interrupt_claims: AtomicBool,
     fail_cron_scans: AtomicUsize,
+    /// 注入失败的那次 cron 扫描与其后第一次扫描的时刻，用例据此量失败后的重扫间隔。
+    cron_scan_retry: std::sync::Mutex<(Option<tokio::time::Instant>, Option<tokio::time::Instant>)>,
     corrupt_cron_scan: AtomicBool,
     claim_overshoot: AtomicUsize,
     claims_in_flight: AtomicUsize,
@@ -134,6 +136,7 @@ impl FaultStore {
             fail_claims: AtomicUsize::new(0),
             interrupt_claims: AtomicBool::new(false),
             fail_cron_scans: AtomicUsize::new(0),
+            cron_scan_retry: std::sync::Mutex::new((None, None)),
             corrupt_cron_scan: AtomicBool::new(false),
             claim_overshoot: AtomicUsize::new(0),
             claims_in_flight: AtomicUsize::new(0),
