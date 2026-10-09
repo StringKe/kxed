@@ -144,9 +144,11 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
         .with_guard("admin")
         .with_auth_session(alice["session"].as_str().unwrap());
     assert!(FlyAccounts::valid(&accounts, &viewer).await.unwrap());
-    assert!(!FlyAccounts::valid(&accounts, &viewer.clone().with_guard("user"))
-        .await
-        .unwrap());
+    assert!(
+        !FlyAccounts::valid(&accounts, &viewer.clone().with_guard("user"))
+            .await
+            .unwrap()
+    );
     running.shutdown().await.unwrap();
 }
 
