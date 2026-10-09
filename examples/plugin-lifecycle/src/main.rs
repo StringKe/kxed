@@ -18,39 +18,31 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
-async fn status(
-    ctx: AppCtx,
-) -> std::result::Result<Json<plugins::StatusSnapshot>, (StatusCode, &'static str)> {
-    let state = ctx.state::<LifecycleState>().ok_or((
-        StatusCode::SERVICE_UNAVAILABLE,
-        "plugin state unavailable\n",
-    ))?;
+async fn status(ctx: AppCtx) -> std::result::Result<Json<plugins::StatusSnapshot>, AppErr> {
+    let state = ctx.require_state::<LifecycleState>()?;
     Ok(Json(state.snapshot()))
 }
 
-async fn enqueue_work(Path(millis): Path<u64>, ctx: AppCtx) -> (StatusCode, String) {
+async fn enqueue_work(
+    Path(millis): Path<u64>,
+    ctx: AppCtx,
+) -> std::result::Result<(StatusCode, String), AppErr> {
     if !(1..=3_000).contains(&millis) {
-        return (
+        return Ok((
             StatusCode::BAD_REQUEST,
             "millis must be between 1 and 3000\n".to_owned(),
-        );
+        ));
     }
-    let Some(state) = ctx.state::<LifecycleState>() else {
-        return unavailable("plugin state unavailable");
-    };
-    let Some(work) = ctx.state::<WorkControl>() else {
-        return unavailable("work scope unavailable");
-    };
-    match work.submit(state, millis) {
+    let state = ctx.require_state::<LifecycleState>()?;
+    let work = ctx.require_state::<WorkControl>()?;
+    Ok(match work.submit(state, millis) {
         WorkAdmission::Accepted(id) => (StatusCode::ACCEPTED, format!("accepted work {id}\n")),
         WorkAdmission::Full => (
             StatusCode::TOO_MANY_REQUESTS,
             "work capacity is full\n".to_owned(),
         ),
-        WorkAdmission::Unavailable(message) => unavailable(&message),
-    }
-}
-
-fn unavailable(message: &str) -> (StatusCode, String) {
-    (StatusCode::SERVICE_UNAVAILABLE, format!("{message}\n"))
+        WorkAdmission::Unavailable(message) => {
+            (StatusCode::SERVICE_UNAVAILABLE, format!("{message}\n"))
+        }
+    })
 }

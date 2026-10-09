@@ -12,7 +12,7 @@ mod tests;
 use identities::declared_identities;
 pub use identities::{DeclaredIdentity, IdentityKind};
 
-/// 设为 `1` 时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
+/// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
 /// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。
 pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 const EX_CONFIG: i32 = 78;
@@ -20,7 +20,14 @@ const EX_CONFIG: i32 = 78;
 /// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行。连库与迁移优先放进 [`App::plugins_with`]，预检不执行它；
 /// 必须在 `run` 之前连外部服务的代码据此跳过，让预检仍然不碰外部服务。
 pub fn config_check_requested() -> bool {
-    std::env::var(CONFIG_CHECK_VARIABLE).as_deref() == Ok("1")
+    std::env::var(CONFIG_CHECK_VARIABLE).is_ok_and(|value| requests_check(&value))
+}
+
+/// 构建期写成 `true` 时若按未设处理，进程会正式启动并停在监听上，构建挂住而不是失败。
+fn requests_check(value: &str) -> bool {
+    ["1", "true", "yes"]
+        .iter()
+        .any(|accepted| value.trim().eq_ignore_ascii_case(accepted))
 }
 
 /// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。

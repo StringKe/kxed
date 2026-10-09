@@ -246,6 +246,7 @@ impl ResidentCtx {
     }
 
     /// 缺失时返回 500 并写出缺少的类型名，与 [`AppCtx::require_state`] 相同。
+    #[track_caller]
     pub fn require_state<S: Send + Sync + 'static>(&self) -> Result<Arc<S>, kxed_core::AppErr> {
         self.app.require_state::<S>()
     }

@@ -62,6 +62,7 @@ impl TaskService {
                         })?
                         .map_err(CronControlError::Storage)?;
                     if cancelled {
+                        self.inner.runtime.metrics.record_cron_reconcile_retired();
                         retired.push(id);
                     }
                 }

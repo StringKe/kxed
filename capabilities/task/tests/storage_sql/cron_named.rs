@@ -186,21 +186,22 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
         .await
         .unwrap();
     assert_eq!(retired, vec![dropped.id()]);
-    let mut remaining: Vec<_> = listed(&scheduler.service)
-        .await
-        .into_iter()
-        .map(|schedule| schedule.id)
-        .collect();
+    let metrics = scheduler.service.render_metrics();
+    assert!(
+        metrics.contains("\nkxed_task_cron_reconcile_retired_total 1\n"),
+        "{metrics}"
+    );
+    let schedules = listed(&scheduler.service).await;
+    let mut remaining: Vec<_> = schedules.iter().map(|schedule| schedule.id).collect();
     remaining.sort();
     let mut expected = vec![kept.id(), runtime.id(), content.id()];
     expected.sort();
     assert_eq!(remaining, expected);
-    assert!(scheduler
+    let again = scheduler
         .service
         .retire_undeclared_app_crons(&declared, 0)
-        .await
-        .unwrap()
-        .is_empty());
+        .await;
+    assert!(again.unwrap().is_empty());
     scheduler.service.shutdown().await.unwrap();
 }
 

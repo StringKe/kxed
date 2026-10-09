@@ -37,6 +37,7 @@ pub(crate) struct CronControlMetrics {
     fence: [AtomicU64; 4],
     tombstone: [AtomicU64; 2],
     corrupt: AtomicU64,
+    reconcile_retired: AtomicU64,
 }
 
 impl CronControlMetrics {
@@ -68,12 +69,22 @@ impl CronControlMetrics {
         self.corrupt.fetch_add(1, Ordering::Relaxed);
     }
 
+    pub fn record_reconcile_retired(&self) {
+        self.reconcile_retired.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn render(&self, output: &mut String) {
         write_counter(
             output,
             "kxed_task_cron_corrupt_total",
             "Cron records that could not be decoded.",
             self.corrupt.load(Ordering::Relaxed),
+        );
+        write_counter(
+            output,
+            "kxed_task_cron_reconcile_retired_total",
+            "App::cron schedules cancelled at start because this process no longer declares them.",
+            self.reconcile_retired.load(Ordering::Relaxed),
         );
         write_single_labeled(
             output,

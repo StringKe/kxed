@@ -31,3 +31,13 @@ async fn every_registration_error_is_listed_once() {
     let message = started.err().expect("start fails").to_string();
     assert!(message.contains(expected[0]), "{message}");
 }
+
+#[test]
+fn the_check_variable_accepts_the_usual_truthy_spellings() {
+    for value in ["1", "true", "TRUE", "yes", "Yes", " 1 "] {
+        assert!(super::requests_check(value), "{value:?}");
+    }
+    for value in ["", "0", "false", "no", "on", "2"] {
+        assert!(!super::requests_check(value), "{value:?}");
+    }
+}
