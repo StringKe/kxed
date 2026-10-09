@@ -3,7 +3,6 @@
 
 use crate::resource::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceFuture,
 };
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
@@ -79,12 +78,8 @@ impl ResourceContract for Drafts {
         record.clone()
     }
 
-    fn access<'a>(
-        &'a self,
-        _: &'a Viewer,
-        _: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
@@ -95,34 +90,29 @@ impl ResourceContract for Drafts {
         })
     }
 
-    fn find<'a>(&'a self, _: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
-        let found = self
-            .data()
+    async fn find(&self, _: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        self.data()
             .rows
             .iter()
             .find(|row| Self::record_id(row) == *id)
-            .cloned();
-        Box::pin(async move { found.ok_or_else(|| ResourceError::not_found("Draft not found")) })
+            .cloned()
+            .ok_or_else(|| ResourceError::not_found("Draft not found"))
     }
 
-    fn create<'a>(&'a self, _: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
-        Box::pin(async move {
-            self.take_failure()?;
-            self.data().created.push(data.clone());
-            Ok(2)
-        })
+    async fn create(&self, _: &Viewer, data: &Value) -> Result<u64, ResourceError> {
+        self.take_failure()?;
+        self.data().created.push(data.clone());
+        Ok(2)
     }
 
-    fn update<'a>(&'a self, _: &'a Viewer, _: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            self.take_failure()?;
-            self.data().updated.push(data.clone());
-            Ok(())
-        })
+    async fn update(&self, _: &Viewer, _: &u64, data: &Value) -> Result<(), ResourceError> {
+        self.take_failure()?;
+        self.data().updated.push(data.clone());
+        Ok(())
     }
 
-    fn delete<'a>(&'a self, _: &'a Viewer, _: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("Drafts are kept")) })
+    async fn delete(&self, _: &Viewer, _: &u64) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("Drafts are kept"))
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -135,26 +125,24 @@ impl ResourceContract for Drafts {
         ]
     }
 
-    fn authorize_action<'a>(
-        &'a self,
-        _: &'a Viewer,
-        _: &'a str,
-        _: Option<&'a u64>,
-    ) -> ResourceFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn authorize_action(
+        &self,
+        _: &Viewer,
+        _: &str,
+        _: Option<&u64>,
+    ) -> Result<bool, ResourceError> {
+        Ok(true)
     }
 
-    fn run_action<'a>(
-        &'a self,
-        _: &'a Viewer,
-        _: &'a str,
-        _: &'a ActionTarget<u64>,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            self.take_failure()?;
-            self.data().actions.push(data.clone());
-            Ok(())
-        })
+    async fn run_action(
+        &self,
+        _: &Viewer,
+        _: &str,
+        _: &ActionTarget<u64>,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        self.take_failure()?;
+        self.data().actions.push(data.clone());
+        Ok(())
     }
 }

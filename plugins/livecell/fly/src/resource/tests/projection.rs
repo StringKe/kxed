@@ -1,7 +1,7 @@
 //! 只写必需方法、记录是领域结构体的资源：`record_value` 与 `table` 走默认实现，
 //! 记录投影只带身份与表单字段，租户与密码哈希这类列不进渲染面。
 
-use crate::resource::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture};
+use crate::resource::{ResourceAccess, ResourceContract, ResourceError};
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{MemoryRecords, RecordSource, TableCapabilities, TableState};
 use kxed_livecell_sdui::{TextInput, Viewer};
@@ -54,32 +54,28 @@ impl ResourceContract for Accounts {
             .component(TextInput::make("password").sensitive())
     }
 
-    fn access<'a>(
-        &'a self,
-        _: &'a Viewer,
-        _: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
     }
 
     fn records(&self, _: &Viewer) -> Arc<dyn RecordSource> {
         Arc::new(MemoryRecords::new(vec![Self::record_value(&account())]))
     }
 
-    fn find<'a>(&'a self, _: &'a Viewer, _: &'a u64) -> ResourceFuture<'a, Account> {
-        Box::pin(async { Ok(account()) })
+    async fn find(&self, _: &Viewer, _: &u64) -> Result<Account, ResourceError> {
+        Ok(account())
     }
 
-    fn create<'a>(&'a self, _: &'a Viewer, _: &'a Value) -> ResourceFuture<'a, u64> {
-        Box::pin(async { Err(ResourceError::denied("read only")) })
+    async fn create(&self, _: &Viewer, _: &Value) -> Result<u64, ResourceError> {
+        Err(ResourceError::denied("read only"))
     }
 
-    fn update<'a>(&'a self, _: &'a Viewer, _: &'a u64, _: &'a Value) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("read only")) })
+    async fn update(&self, _: &Viewer, _: &u64, _: &Value) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("read only"))
     }
 
-    fn delete<'a>(&'a self, _: &'a Viewer, _: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("read only")) })
+    async fn delete(&self, _: &Viewer, _: &u64) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("read only"))
     }
 }
 

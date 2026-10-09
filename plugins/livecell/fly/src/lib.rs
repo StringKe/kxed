@@ -24,6 +24,6 @@ pub use relation::RelationPages;
 pub use resource::{
     authorize_bounded, ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage,
     RecordTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceErrorKind, ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage, ACTION_DELETE,
-    ACTION_SAVE, AUTHORIZE_CONCURRENCY,
+    ResourceErrorKind, ResourceOperation, ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SAVE,
+    AUTHORIZE_CONCURRENCY,
 };

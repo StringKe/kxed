@@ -6,17 +6,16 @@ use super::{
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
-use kxed_livecell_sdui::{cell_text, ComponentFuture, MountReason, Viewer};
+use kxed_livecell_sdui::{cell_text, MountReason, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::fmt::Display;
+use std::future::Future;
 use std::str::FromStr;
 use std::sync::Arc;
 
-/// 数据操作返回的 future。只在 `mount` 与 event handler 里被 await，render 保持同步。
-pub type ResourceFuture<'a, T> = ComponentFuture<'a, Result<T, ResourceError>>;
-
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。
+/// 实现方把数据操作写成 `async fn`；声明成 `impl Future + Send` 是为了页面的 mount 与 event future 可跨线程。
 pub trait ResourceContract: Send + Sync + 'static {
     /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，默认的 `record_value` 经 `Serialize` 投影。
     type Record: Serialize + Send + 'static;
@@ -119,69 +118,80 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
 
     /// 每次加载和事件重新读取权限；不能把角色或租户归属从浏览器字段中取回。
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, ResourceAccess>;
+    fn access(
+        &self,
+        viewer: &Viewer,
+        id: Option<&Self::Id>,
+    ) -> impl Future<Output = Result<ResourceAccess, ResourceError>> + Send;
 
     /// 数据源必须将 viewer 的租户与行级条件应用于查询及总数统计。
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource>;
 
-    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id)
-        -> ResourceFuture<'a, Self::Record>;
+    fn find(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+    ) -> impl Future<Output = Result<Self::Record, ResourceError>> + Send;
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, Self::Id>;
+    fn create(
+        &self,
+        viewer: &Viewer,
+        data: &Value,
+    ) -> impl Future<Output = Result<Self::Id, ResourceError>> + Send;
 
     /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()>;
+    fn update(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+        data: &Value,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send;
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()>;
+    fn delete(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send;
 
     fn actions() -> Vec<ResourceAction> {
         Vec::new()
     }
 
     /// 默认拒绝；批量动作在任何写入前逐条重新检查，不能用按钮可见性替代权限。
-    fn authorize_action<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _action: &'a str,
-        _id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, bool> {
-        Box::pin(async { Ok(false) })
+    fn authorize_action(
+        &self,
+        _viewer: &Viewer,
+        _action: &str,
+        _id: Option<&Self::Id>,
+    ) -> impl Future<Output = Result<bool, ResourceError>> + Send {
+        async { Ok(false) }
     }
 
     /// 批量 service 自行控制事务；每次写入仍需带租户、行级条件及业务幂等条件。
-    fn run_action<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _action: &'a str,
-        _target: &'a ActionTarget<Self::Id>,
-        _data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async {
+    fn run_action(
+        &self,
+        _viewer: &Viewer,
+        _action: &str,
+        _target: &ActionTarget<Self::Id>,
+        _data: &Value,
+    ) -> impl Future<Output = Result<(), ResourceError>> + Send {
+        async {
             Err(ResourceError::builtin(
                 ResourceErrorKind::Denied,
                 "fly-action-denied",
             ))
-        })
+        }
     }
 
     /// 表单页每次 mount 之后调用一次，`form` 是初始值，返回值就是最终初始值。占号、写草稿、
     /// 发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行：`Navigate` 是
     /// SPA 换页，`Remount` 是换进程重建，重复执行会写出第二份草稿、第二个占号与第二条通知。
-    fn mount_form<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
+    fn mount_form(
+        &self,
+        _viewer: &Viewer,
         _reason: MountReason,
         form: Value,
-    ) -> ResourceFuture<'a, Value> {
-        Box::pin(async move { Ok(form) })
+    ) -> impl Future<Output = Result<Value, ResourceError>> + Send {
+        async move { Ok(form) }
     }
 }

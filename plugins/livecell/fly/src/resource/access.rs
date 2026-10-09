@@ -1,4 +1,4 @@
-use super::{ResourceContract, ResourceError, ResourceErrorKind, ResourceFuture};
+use super::{ResourceContract, ResourceError, ResourceErrorKind};
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed_livecell_sdui::Viewer;
 use std::future::Future;
@@ -73,11 +73,11 @@ pub(crate) fn settle_row<T>(
     }
 }
 
-pub(super) fn authorize<'a, R: ResourceContract>(
-    resource: &'a R,
-    viewer: &'a Viewer,
-    id: Option<&'a R::Id>,
+pub(super) async fn authorize<R: ResourceContract>(
+    resource: &R,
+    viewer: &Viewer,
+    id: Option<&R::Id>,
     operation: ResourceOperation,
-) -> ResourceFuture<'a, ResourceAccess> {
-    Box::pin(async move { resource.access(viewer, id).await?.require(operation) })
+) -> Result<ResourceAccess, ResourceError> {
+    resource.access(viewer, id).await?.require(operation)
 }

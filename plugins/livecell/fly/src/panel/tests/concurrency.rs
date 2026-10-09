@@ -1,7 +1,7 @@
 use crate::panel::{Panel, PanelAccess, PanelFuture};
 use crate::resource::tests::support::Notes;
 use crate::{
-    ResourceAccess, ResourceContract, ResourceFuture, ResourceRoutes, AUTHORIZE_CONCURRENCY,
+    ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, AUTHORIZE_CONCURRENCY,
 };
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::Schema;
@@ -70,37 +70,32 @@ impl<const N: usize> ResourceContract for Probe<N> {
         Notes::record_id(record)
     }
 
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        self.0.access(viewer, id)
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        self.0.access(viewer, id).await
     }
 
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
         self.0.records(viewer)
     }
 
-    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
-        self.0.find(viewer, id)
+    async fn find(&self, viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        self.0.find(viewer, id).await
     }
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
-        self.0.create(viewer, data)
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<u64, ResourceError> {
+        self.0.create(viewer, data).await
     }
 
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a u64,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        self.0.update(viewer, id, data)
+    async fn update(&self, viewer: &Viewer, id: &u64, data: &Value) -> Result<(), ResourceError> {
+        self.0.update(viewer, id, data).await
     }
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
-        self.0.delete(viewer, id)
+    async fn delete(&self, viewer: &Viewer, id: &u64) -> Result<(), ResourceError> {
+        self.0.delete(viewer, id).await
     }
 }
 

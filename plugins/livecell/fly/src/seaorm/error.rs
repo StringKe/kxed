@@ -148,25 +148,31 @@ impl From<StoreError> for ResourceError {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Resource(error) => error,
-            StoreError::Database(error) => {
-                if error.sql_err().is_some() {
-                    return Self::builtin(ResourceErrorKind::Conflict, "fly-error-data-conflict");
-                }
-                if matches!(error, DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated) {
-                    return Self::builtin(ResourceErrorKind::NotFound, "fly-record-not-found");
-                }
-                tracing::error!(error = ?error, "Fly database operation failed");
-                if not_executed(&error) {
-                    return Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed");
-                }
-                Self::operation(ResourceErrorKind::Unconfirmed)
-            }
+            StoreError::Database(error) => error.into(),
         }
     }
 }
 
-/// 与 `resource_error_of(DbError::from(error))` 同一口径：拿不到连接或数据库明确回滚时确定没有执行，其余按
-/// `Indeterminate`，页面提示先核对再重试；锁等待超时等瞬时拒绝例外，`DbError` 判 `Failed`，这里偏保守。
+/// Resource service 里对 SeaORM 结果直接用 `?`：约束冲突是 `Conflict`，记录缺失是 `NotFound`，
+/// 确定没有执行是 `Failed`，其余可能已经生效，按 `Unconfirmed` 提示先核对再重试。库错误原文只进日志。
+impl From<DbErr> for ResourceError {
+    fn from(error: DbErr) -> Self {
+        if error.sql_err().is_some() {
+            return Self::builtin(ResourceErrorKind::Conflict, "fly-error-data-conflict");
+        }
+        if matches!(error, DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated) {
+            return Self::builtin(ResourceErrorKind::NotFound, "fly-record-not-found");
+        }
+        tracing::error!(error = ?error, "Fly database operation failed");
+        if not_executed(&error) {
+            return Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed");
+        }
+        Self::operation(ResourceErrorKind::Unconfirmed)
+    }
+}
+
+/// 拿不到连接、连接池拒绝或数据库明确回滚时确定没有执行；锁等待超时等瞬时拒绝在 core 的 `AppErr`
+/// 分类里是 `NotExecuted`，这里仍按可能已执行处理，偏保守。
 fn not_executed(error: &DbErr) -> bool {
     match error {
         DbErr::ConnectionAcquire(_) | DbErr::Conn(_) => true,

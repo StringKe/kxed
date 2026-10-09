@@ -1,7 +1,7 @@
 use super::{Access, Counter, Flaky};
 use crate::panel::Panel;
 use crate::resource::tests::support::Notes;
-use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
+use crate::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
 use kxed_livecell_sdui::{LiveErrorKind, LivecellRuntime, MountError, Schema, Viewer};
 use serde_json::Value;
@@ -137,12 +137,12 @@ impl ResourceContract for Widgets {
         Schema::new()
     }
 
-    fn access<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
@@ -151,25 +151,25 @@ impl ResourceContract for Widgets {
         })
     }
 
-    fn find<'a>(&'a self, _viewer: &'a Viewer, _id: &'a u64) -> ResourceFuture<'a, Value> {
-        Box::pin(async { Err(ResourceError::not_found("Widget not found")) })
+    async fn find(&self, _viewer: &Viewer, _id: &u64) -> Result<Value, ResourceError> {
+        Err(ResourceError::not_found("Widget not found"))
     }
 
-    fn create<'a>(&'a self, _viewer: &'a Viewer, _data: &'a Value) -> ResourceFuture<'a, u64> {
-        Box::pin(async { Ok(1) })
+    async fn create(&self, _viewer: &Viewer, _data: &Value) -> Result<u64, ResourceError> {
+        Ok(1)
     }
 
-    fn update<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: &'a u64,
-        _data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+    async fn update(
+        &self,
+        _viewer: &Viewer,
+        _id: &u64,
+        _data: &Value,
+    ) -> Result<(), ResourceError> {
+        Ok(())
     }
 
-    fn delete<'a>(&'a self, _viewer: &'a Viewer, _id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Ok(()) })
+    async fn delete(&self, _viewer: &Viewer, _id: &u64) -> Result<(), ResourceError> {
+        Ok(())
     }
 }
 

@@ -2,7 +2,7 @@
 //! 在真实库上保持租户条件，提交面只收表单字段，记录身份与 `record_key` 一致。
 
 use super::*;
-use crate::{ResourceAccess, ResourceContract, ResourceErrorKind, ResourceFuture};
+use crate::{ResourceAccess, ResourceContract, ResourceErrorKind};
 use kxed_livecell_sdui::schema::Schema;
 use kxed_livecell_sdui::table::{RecordSource, TableQuery};
 use kxed_livecell_sdui::TextInput;
@@ -25,43 +25,41 @@ impl ResourceContract for Notes {
             .component(TextInput::make("score"))
     }
 
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        _id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async move {
-            if viewer.tenant().is_some() {
-                Ok(ResourceAccess::all())
-            } else {
-                Err(ResourceError::denied("Tenant required"))
-            }
-        })
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        _id: Option<&Self::Id>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        if viewer.tenant().is_some() {
+            Ok(ResourceAccess::all())
+        } else {
+            Err(ResourceError::denied("Tenant required"))
+        }
     }
 
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
         self.0.records(viewer)
     }
 
-    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, note::Model> {
-        Box::pin(async move { self.0.find(viewer, id.0).await.map_err(Into::into) })
+    async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<note::Model, ResourceError> {
+        Ok(self.0.find(viewer, id.0).await?)
     }
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, Self::Id> {
-        Box::pin(async move { self.0.create(viewer, data).await.map_err(Into::into) })
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
+        Ok(self.0.create(viewer, data).await?)
     }
 
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.0.update(viewer, id.0, data).await.map_err(Into::into) })
+    async fn update(
+        &self,
+        viewer: &Viewer,
+        id: &Self::Id,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        Ok(self.0.update(viewer, id.0, data).await?)
     }
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.0.delete(viewer, id.0).await.map_err(Into::into) })
+    async fn delete(&self, viewer: &Viewer, id: &Self::Id) -> Result<(), ResourceError> {
+        Ok(self.0.delete(viewer, id.0).await?)
     }
 }
 

@@ -6,8 +6,7 @@ use kxed_livecell_fly::{
     authorize_bounded, PanelAccess, PanelFuture,
 };
 use kxed_plugin_auth::{
-    AuthError, AuthFuture, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession,
-    UnavailableCause,
+    AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
 };
 use kxed_plugin_session::Session;
 use std::sync::{Arc, RwLock};
@@ -163,19 +162,15 @@ impl FlyAccounts {
 }
 
 impl AuthSessionValidator for FlyAccounts {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            let Some(stamp) = &session.principal.security_stamp else {
-                return Ok(false);
-            };
-            let viewer = crate::assembly::viewer(Some(&session.identity()?));
-            self.service
-                .session_valid(&viewer, stamp)
-                .await
-                .map_err(|error| {
-                    AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error)
-                })
-        })
+    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+        let Some(stamp) = &session.principal.security_stamp else {
+            return Ok(false);
+        };
+        let viewer = crate::assembly::viewer(Some(&session.identity()?));
+        self.service
+            .session_valid(&viewer, stamp)
+            .await
+            .map_err(|error| AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error))
     }
 }
 

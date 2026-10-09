@@ -24,18 +24,23 @@ fn a_lost_commit_reply_is_unconfirmed_rather_than_retryable() {
     assert!(!error.message().contains("connection reset"), "{error}");
 }
 
-/// 与 `resource_error_of(DbError::from(..))` 同一口径：拿不到连接是 Failed，其余未归类的库错误是 Unconfirmed。
 #[test]
-fn unclassified_database_errors_follow_the_retry_class() {
+fn database_errors_convert_with_question_mark_by_whether_they_ran() {
     use crate::seaorm::StoreError;
     use sea_orm::{ConnAcquireErr, DbErr};
-    let acquire = ResourceError::from(StoreError::Database(DbErr::ConnectionAcquire(
-        ConnAcquireErr::Timeout,
-    )));
-    assert_eq!(acquire.kind(), ResourceErrorKind::Failed);
-    let custom = ResourceError::from(StoreError::Database(DbErr::Custom("broken".into())));
+    fn find() -> Result<(), ResourceError> {
+        let acquired: Result<(), DbErr> = Err(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout));
+        acquired?;
+        Ok(())
+    }
+    assert_eq!(find().unwrap_err().kind(), ResourceErrorKind::Failed);
+    let missing = ResourceError::from(DbErr::RecordNotFound("note".into()));
+    assert_eq!(missing.kind(), ResourceErrorKind::NotFound);
+    let custom = ResourceError::from(DbErr::Custom("broken".into()));
     assert_eq!(custom.kind(), ResourceErrorKind::Unconfirmed);
     assert!(!custom.message().contains("broken"), "{custom}");
+    let wrapped = ResourceError::from(StoreError::Database(DbErr::Custom("broken".into())));
+    assert_eq!(wrapped, custom);
 }
 
 #[tokio::test(start_paused = true)]

@@ -11,7 +11,7 @@ pub(crate) mod tests;
 
 pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE_CONCURRENCY};
 pub use actions::{ActionScope, ActionTarget, ResourceAction};
-pub use contract::{ResourceContract, ResourceFuture};
+pub use contract::ResourceContract;
 pub use error::{ResourceError, ResourceErrorKind};
 pub use pages::{AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ViewPage};
 pub use routes::ResourceRoutes;

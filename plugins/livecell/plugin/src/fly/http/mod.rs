@@ -79,8 +79,8 @@ impl From<kxed_plugin_auth::AuthError> for Failure {
     }
 }
 
-impl From<kxed_plugin_session::tower_sessions::session::Error> for Failure {
-    fn from(_: kxed_plugin_session::tower_sessions::session::Error) -> Self {
+impl From<kxed_plugin_session::SessionError> for Failure {
+    fn from(_: kxed_plugin_session::SessionError) -> Self {
         Self(AccountError::Unavailable)
     }
 }

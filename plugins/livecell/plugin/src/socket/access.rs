@@ -1,4 +1,6 @@
 use super::rejection::Echo;
+#[cfg(feature = "auth")]
+use kxed_core::AppCtxAccess as _;
 use kxed_core::{AppErr, Identity, Ws};
 use kxed_livecell::{LivecellRuntime, Viewer};
 use std::sync::Arc;
@@ -105,7 +107,6 @@ async fn check(socket: &Ws, viewer: &Viewer, activity: bool) -> Result<(), AppEr
     #[cfg(feature = "auth")]
     if let Some(identity) = identity.filter(|identity| identity.auth_session().is_some()) {
         let guards = socket
-            .app()
             .state::<kxed_plugin_auth::AuthGuards>()
             .ok_or_else(unavailable)?;
         let auth = guards

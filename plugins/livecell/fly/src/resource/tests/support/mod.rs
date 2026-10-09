@@ -8,8 +8,7 @@ mod load;
 pub use derived::Drafts;
 
 use crate::resource::{
-    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
-    ResourceRoutes,
+    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
 use kxed_livecell_sdui::schema::{Rule, Schema};
@@ -178,27 +177,25 @@ impl ResourceContract for Notes {
         record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            self.track(|data| &mut data.access_load).await;
-            let mut data = self.data();
-            if id.is_none() {
-                data.action_load.open_window();
-            }
-            if data.access_failures > 0 {
-                data.access_failures -= 1;
-                return Err(ResourceError::failed("Permissions unavailable"));
-            }
-            data.check_present(id)?;
-            Ok(id
-                .and_then(|id| data.record_access.get(id).copied())
-                .unwrap_or(data.access))
-        })
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        self.check_viewer(viewer)?;
+        self.track(|data| &mut data.access_load).await;
+        let mut data = self.data();
+        if id.is_none() {
+            data.action_load.open_window();
+        }
+        if data.access_failures > 0 {
+            data.access_failures -= 1;
+            return Err(ResourceError::failed("Permissions unavailable"));
+        }
+        data.check_present(id)?;
+        Ok(id
+            .and_then(|id| data.record_access.get(id).copied())
+            .unwrap_or(data.access))
     }
 
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
@@ -226,118 +223,100 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            self.data()
-                .rows
-                .iter()
-                .find(|row| Self::record_id(row) == *id)
-                .cloned()
-                .ok_or_else(|| ResourceError::not_found("Note not found"))
-        })
+    async fn find(&self, viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        self.check_viewer(viewer)?;
+        self.data()
+            .rows
+            .iter()
+            .find(|row| Self::record_id(row) == *id)
+            .cloned()
+            .ok_or_else(|| ResourceError::not_found("Note not found"))
     }
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<u64, ResourceError> {
         let title = cell_text(data.get("title"));
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            let mut notes = self.data();
-            let id = notes.next_id;
-            notes.next_id += 1;
-            notes.rows.push(json!({"id": id, "title": title}));
-            notes.create_failure.take().map_or(Ok(id), Err)
-        })
+        self.check_viewer(viewer)?;
+        let mut notes = self.data();
+        let id = notes.next_id;
+        notes.next_id += 1;
+        notes.rows.push(json!({"id": id, "title": title}));
+        notes.create_failure.take().map_or(Ok(id), Err)
     }
 
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a u64,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
+    async fn update(&self, viewer: &Viewer, id: &u64, data: &Value) -> Result<(), ResourceError> {
         let title = cell_text(data.get("title"));
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            let mut notes = self.data();
-            let Some(row) = notes
-                .rows
-                .iter_mut()
-                .find(|row| Self::record_id(row) == *id)
-            else {
-                return Err(ResourceError::not_found("Note not found"));
-            };
-            row["title"] = json!(title);
-            Ok(())
-        })
+        self.check_viewer(viewer)?;
+        let mut notes = self.data();
+        let Some(row) = notes
+            .rows
+            .iter_mut()
+            .find(|row| Self::record_id(row) == *id)
+        else {
+            return Err(ResourceError::not_found("Note not found"));
+        };
+        row["title"] = json!(title);
+        Ok(())
     }
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            let mut notes = self.data();
-            let before = notes.rows.len();
-            notes.rows.retain(|row| Self::record_id(row) != *id);
-            if notes.rows.len() == before {
-                return Err(ResourceError::not_found("Note not found"));
-            }
-            Ok(())
-        })
+    async fn delete(&self, viewer: &Viewer, id: &u64) -> Result<(), ResourceError> {
+        self.check_viewer(viewer)?;
+        let mut notes = self.data();
+        let before = notes.rows.len();
+        notes.rows.retain(|row| Self::record_id(row) != *id);
+        if notes.rows.len() == before {
+            return Err(ResourceError::not_found("Note not found"));
+        }
+        Ok(())
     }
 
     fn actions() -> Vec<ResourceAction> {
         actions::definitions()
     }
 
-    fn authorize_action<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        action: &'a str,
-        id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, bool> {
-        Box::pin(async move {
-            self.check_viewer(viewer)?;
-            self.track(|data| &mut data.action_load).await;
-            if self.data().action_authorization_failure {
-                return Err(ResourceError::denied("Action permissions unavailable"));
-            }
-            self.data().check_present(id)?;
-            Ok(self
-                .data()
-                .action_access
-                .get(&(action.to_string(), id.copied()))
-                .copied()
-                .unwrap_or(false))
-        })
+    async fn authorize_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        id: Option<&u64>,
+    ) -> Result<bool, ResourceError> {
+        self.check_viewer(viewer)?;
+        self.track(|data| &mut data.action_load).await;
+        if self.data().action_authorization_failure {
+            return Err(ResourceError::denied("Action permissions unavailable"));
+        }
+        self.data().check_present(id)?;
+        Ok(self
+            .data()
+            .action_access
+            .get(&(action.to_string(), id.copied()))
+            .copied()
+            .unwrap_or(false))
     }
 
-    fn run_action<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        action: &'a str,
-        target: &'a ActionTarget<u64>,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.apply_action(viewer, action, target, data) })
+    async fn run_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        target: &ActionTarget<u64>,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        self.apply_action(viewer, action, target, data)
     }
 
     /// 记录每次 mount 的来源，并按来源决定要不要占号。重挂不是业务的一次开始，
     /// 因此只有 `Initial` 才走这条一次性副作用。
-    fn mount_form<'a>(
-        &'a self,
-        viewer: &'a Viewer,
+    async fn mount_form(
+        &self,
+        viewer: &Viewer,
         reason: MountReason,
         form: Value,
-    ) -> ResourceFuture<'a, Value> {
-        if let Err(error) = self.check_viewer(viewer) {
-            return Box::pin(async move { Err(error) });
-        }
+    ) -> Result<Value, ResourceError> {
+        self.check_viewer(viewer)?;
         let mut data = self.data();
         data.mounts.push(reason);
         if reason == MountReason::Initial {
             data.drafts += 1;
         }
-        drop(data);
-        Box::pin(async move { Ok(form) })
+        Ok(form)
     }
 }

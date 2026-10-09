@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
 
-/// 页面动作调用 kxed 能力失败时的 Resource 失败，按 [`CallFailure::retry_class`]（与 Task、durable 订阅同一判定）：`NotExecuted` 是 `Failed`，
+/// 页面动作调用 kxed 能力失败时的 Resource 失败，按 [`CallFailure::class`]（与 Task、durable 订阅同一判定）：`NotExecuted` 是 `Failed`，
 /// `Indeterminate` 是 `Unconfirmed`（可能已生效，重提前先核对），`Settled` 按状态码归到 NotFound、Denied、Conflict、Invalid，
 /// 5xx 在 `may_have_executed` 时归 `Unconfirmed`、否则归 `Failed`。文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文。
 pub fn resource_error_of(error: impl Into<AppErr>) -> ResourceError {
@@ -11,7 +11,7 @@ pub fn resource_error_of(error: impl Into<AppErr>) -> ResourceError {
 }
 
 fn kind_of(error: &AppErr) -> ResourceErrorKind {
-    match error.retry_class() {
+    match error.class() {
         FailureClass::NotExecuted => ResourceErrorKind::Failed,
         FailureClass::Indeterminate => ResourceErrorKind::Unconfirmed,
         FailureClass::Settled => match error.status() {

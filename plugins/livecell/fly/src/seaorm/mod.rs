@@ -26,9 +26,9 @@ pub use many_to_many::ManyToMany;
 pub use scope::DataScope;
 pub use sea_orm;
 
-use crate::{ResourceError, ResourceFuture};
+use crate::ResourceError;
 use audit::Audit;
-use kxed_livecell_sdui::{record_loader, RecordSource, TableQuery, Viewer};
+use kxed_livecell_sdui::{record_loader, ComponentFuture, RecordSource, TableQuery, Viewer};
 use sea_orm::{
     ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
     PrimaryKeyTrait, TransactionTrait,
@@ -39,7 +39,8 @@ use std::{collections::BTreeMap, future::Future, sync::Arc};
 use tokio::sync::OnceCell;
 
 pub type EntityKey<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
-type ScopeResolver<E> = Arc<dyn Fn(Viewer) -> ResourceFuture<'static, DataScope<E>> + Send + Sync>;
+type ScopeFuture<E> = ComponentFuture<'static, Result<DataScope<E>, ResourceError>>;
+type ScopeResolver<E> = Arc<dyn Fn(Viewer) -> ScopeFuture<E> + Send + Sync>;
 type Projection<E> = Arc<dyn Fn(&<E as EntityTrait>::Model) -> Value + Send + Sync>;
 
 #[derive(Clone)]
