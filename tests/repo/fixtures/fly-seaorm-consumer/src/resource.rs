@@ -6,7 +6,7 @@ use kxed_livecell_fly::sdui::{
 use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
 use kxed_livecell_fly::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
-    ResourceFuture, ResourceRoutes,
+    ResourceRoutes,
 };
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -43,47 +43,36 @@ impl ResourceContract for Notes {
         record_key::<model::Entity>(record)
     }
 
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        _id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async move {
-            if viewer.is_authenticated() && viewer.tenant().is_some() {
-                Ok(ResourceAccess::all())
-            } else {
-                Err(ResourceError::denied("Member required"))
-            }
-        })
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        _id: Option<&Self::Id>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        if viewer.is_authenticated() && viewer.tenant().is_some() {
+            Ok(ResourceAccess::all())
+        } else {
+            Err(ResourceError::denied("Member required"))
+        }
     }
 
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
         self.0.records(viewer)
     }
 
-    fn find<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-    ) -> ResourceFuture<'a, Self::Record> {
-        Box::pin(async move { self.0.find(viewer, id.0).await.map_err(Into::into) })
+    async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
+        Ok(self.0.find(viewer, id.0).await?)
     }
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, Self::Id> {
-        Box::pin(async move { self.0.create(viewer, data).await.map_err(Into::into) })
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
+        Ok(self.0.create(viewer, data).await?)
     }
 
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.0.update(viewer, id.0, data).await.map_err(Into::into) })
+    async fn update(&self, viewer: &Viewer, id: &Self::Id, data: &Value) -> Result<(), ResourceError> {
+        Ok(self.0.update(viewer, id.0, data).await?)
     }
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()> {
-        Box::pin(async move { self.0.delete(viewer, id.0).await.map_err(Into::into) })
+    async fn delete(&self, viewer: &Viewer, id: &Self::Id) -> Result<(), ResourceError> {
+        Ok(self.0.delete(viewer, id.0).await?)
     }
 
     fn actions() -> Vec<ResourceAction> {
@@ -103,36 +92,29 @@ impl ResourceContract for Notes {
         ]
     }
 
-    fn authorize_action<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        action: &'a str,
-        id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, bool> {
-        Box::pin(async move {
-            let Some(id) = id.filter(|_| action == "rename" && viewer.is_authenticated()) else {
-                return Ok(false);
-            };
-            self.0
-                .find(viewer, id.0)
-                .await
-                .map(|_| true)
-                .map_err(Into::into)
-        })
+    async fn authorize_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        id: Option<&Self::Id>,
+    ) -> Result<bool, ResourceError> {
+        let Some(id) = id.filter(|_| action == "rename" && viewer.is_authenticated()) else {
+            return Ok(false);
+        };
+        self.0.find(viewer, id.0).await?;
+        Ok(true)
     }
 
-    fn run_action<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        action: &'a str,
-        target: &'a ActionTarget<Self::Id>,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            let ("rename", ActionTarget::Record(id)) = (action, target) else {
-                return Err(ResourceError::denied("Action denied"));
-            };
-            self.0.update(viewer, id.0, data).await.map_err(Into::into)
-        })
+    async fn run_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        target: &ActionTarget<Self::Id>,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        let ("rename", ActionTarget::Record(id)) = (action, target) else {
+            return Err(ResourceError::denied("Action denied"));
+        };
+        Ok(self.0.update(viewer, id.0, data).await?)
     }
 }

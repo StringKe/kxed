@@ -1,5 +1,6 @@
 use backend::prelude::*;
-use backend::TaskService;
+use backend::task::TaskService;
+use backend::testing::TestApp;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -18,13 +19,14 @@ async fn observe(ctx: &AppCtx, event: Notice) {
     }
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Work {
     value: u32,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Work {
-    async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
         TASK_VALUE.store(self.value, Ordering::Release);
         Ok(())
     }
@@ -56,47 +58,37 @@ async fn wait_for(value: &AtomicU32, expected: u32) {
     });
 }
 
-#[backend::tokio::main]
+#[backend::main]
 async fn main() -> backend::Result<()> {
-    let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral()?)
-        .start()
-        .await?;
+    let running = TestApp::start(App::new()).await?;
     let ctx = running.app().clone();
-    let options = TaskOptions::default().with_max_result(64);
 
     ctx.emit(Notice { value: 7 }).expect("event admission");
-    ctx.submit(Work { value: 11 }, options.clone())
+    ctx.submit(Work { value: 11 })
         .await
         .expect("task admission")
-        .result()
+        .output()
         .await
-        .expect("task result");
+        .expect("task output");
     assert_eq!(add_one(&ctx, 41).await?, 42);
     assert_eq!(add_with_state(&ctx, 8).await?, 9);
     wait_for(&EVENT_VALUE, 7).await;
     wait_for(&TASK_VALUE, 11).await;
-    ctx.submit_after(
-        Work { value: 12 },
-        Duration::from_millis(1),
-        options.clone(),
-    )
-    .await
-    .expect("delayed task admission")
-    .result()
-    .await
-    .expect("delayed result");
+    ctx.submit(Work { value: 12 })
+        .after(Duration::from_millis(1))
+        .await
+        .expect("delayed task admission")
+        .output()
+        .await
+        .expect("delayed output");
     wait_for(&TASK_VALUE, 12).await;
-    ctx.submit_at(
-        Work { value: 13 },
-        std::time::SystemTime::now() + Duration::from_millis(1),
-        options,
-    )
-    .await
-    .expect("scheduled task admission")
-    .result()
-    .await
-    .expect("scheduled result");
+    ctx.submit(Work { value: 13 })
+        .at(std::time::SystemTime::now() + Duration::from_millis(1))
+        .await
+        .expect("scheduled task admission")
+        .output()
+        .await
+        .expect("scheduled output");
     wait_for(&TASK_VALUE, 13).await;
 
     running.shutdown().await?;

@@ -1,10 +1,11 @@
+use kxed::config::ConfigLoader;
 use kxed::plugins::redis::RedisPlugin;
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::App;
 
 // facade 固定编入 ring（sea-orm），redis-rustls 再编入 aws-lc-rs；start 必须报连接错误而不是 rustls panic。
-#[tokio::main]
+#[kxed::main]
 async fn main() {
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("redis.url", "rediss://127.0.0.1:1")
         .and_then(|loader| loader.with_override("redis.startup_timeout", "2s"))
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
@@ -12,10 +13,9 @@ async fn main() {
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(|loader| loader.load())
-        .expect("config repository");
+        .expect("config loader");
     let started = App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(RedisPlugin::new())
         .start()

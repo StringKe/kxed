@@ -6,8 +6,7 @@ use kxed_livecell_fly::sdui::{
 };
 use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
 use kxed_livecell_fly::{
-    RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
-    ACTION_SAVE,
+    RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, ACTION_SAVE,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -47,65 +46,34 @@ impl ResourceContract for Comments {
         record_key::<relations::Entity>(record)
     }
 
-    fn access<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: Option<&'a Self::Id>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async move {
-            if !viewer.is_authenticated() || viewer.tenant().is_none() {
-                return Err(ResourceError::denied("Member required"));
-            }
-            self.parents.find(viewer, self.owner.0).await?;
-            if let Some(id) = id {
-                self.relation.find(viewer, self.owner.0, id.0).await?;
-            }
-            Ok(ResourceAccess::all())
-        })
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        id: Option<&Self::Id>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        if !viewer.is_authenticated() || viewer.tenant().is_none() {
+            return Err(ResourceError::denied("Member required"));
+        }
+        self.parents.find(viewer, self.owner.0).await?;
+        if let Some(id) = id {
+            self.relation.find(viewer, self.owner.0, id.0).await?;
+        }
+        Ok(ResourceAccess::all())
     }
     fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
         self.relation.records(viewer, self.owner.0)
     }
-    fn find<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-    ) -> ResourceFuture<'a, Self::Record> {
-        Box::pin(async move {
-            self.relation
-                .find(viewer, self.owner.0, id.0)
-                .await
-                .map_err(Into::into)
-        })
+    async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {
+        Ok(self.relation.find(viewer, self.owner.0, id.0).await?)
     }
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, Self::Id> {
-        Box::pin(async move {
-            self.relation
-                .create(viewer, self.owner.0, data)
-                .await
-                .map_err(Into::into)
-        })
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<Self::Id, ResourceError> {
+        Ok(self.relation.create(viewer, self.owner.0, data).await?)
     }
-    fn update<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        id: &'a Self::Id,
-        data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            self.relation
-                .update(viewer, self.owner.0, id.0, data)
-                .await
-                .map_err(Into::into)
-        })
+    async fn update(&self, viewer: &Viewer, id: &Self::Id, data: &Value) -> Result<(), ResourceError> {
+        Ok(self.relation.update(viewer, self.owner.0, id.0, data).await?)
     }
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            self.relation
-                .delete(viewer, self.owner.0, id.0)
-                .await
-                .map_err(Into::into)
-        })
+    async fn delete(&self, viewer: &Viewer, id: &Self::Id) -> Result<(), ResourceError> {
+        Ok(self.relation.delete(viewer, self.owner.0, id.0).await?)
     }
 }
 

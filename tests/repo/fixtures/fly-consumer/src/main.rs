@@ -3,8 +3,8 @@ use kxed_livecell_fly::sdui::{
     TableState, TextColumn, TextEntry, Viewer,
 };
 use kxed_livecell_fly::{
-    ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
-    ResourceOperation, ResourceRoutes, ViewPage,
+    ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
+    ResourceRoutes, ViewPage,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -43,47 +43,38 @@ impl ResourceContract for Catalog {
         record["id"].as_u64().expect("catalog id")
     }
 
-    fn access<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async {
-            Ok(ResourceAccess::none()
-                .allow(ResourceOperation::List)
-                .allow(ResourceOperation::View))
-        })
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::none()
+            .allow(ResourceOperation::List)
+            .allow(ResourceOperation::View))
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
         Arc::new(MemoryRecords::new(vec![item()]))
     }
 
-    fn find<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
-        Box::pin(async move {
-            if *id == 7 {
-                Ok(item())
-            } else {
-                Err(ResourceError::not_found("No item"))
-            }
-        })
+    async fn find(&self, _viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {
+        if *id == 7 {
+            Ok(item())
+        } else {
+            Err(ResourceError::not_found("No item"))
+        }
     }
 
-    fn create<'a>(&'a self, _viewer: &'a Viewer, _data: &'a Value) -> ResourceFuture<'a, u64> {
-        Box::pin(async { Err(ResourceError::denied("Read-only catalog")) })
+    async fn create(&self, _viewer: &Viewer, _data: &Value) -> Result<u64, ResourceError> {
+        Err(ResourceError::denied("Read-only catalog"))
     }
 
-    fn update<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: &'a u64,
-        _data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("Read-only catalog")) })
+    async fn update(&self, _viewer: &Viewer, _id: &u64, _data: &Value) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("Read-only catalog"))
     }
 
-    fn delete<'a>(&'a self, _viewer: &'a Viewer, _id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("Read-only catalog")) })
+    async fn delete(&self, _viewer: &Viewer, _id: &u64) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("Read-only catalog"))
     }
 }
 

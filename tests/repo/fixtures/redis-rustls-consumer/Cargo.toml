@@ -6,4 +6,3 @@ publish = false
 
 [dependencies]
 kxed = { version = "=0.1.0", features = ["redis-rustls"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

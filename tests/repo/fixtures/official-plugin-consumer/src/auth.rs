@@ -1,7 +1,7 @@
 use kxed_core::{audit::AuditConfig, testing::PluginHarness, ConfigLoader, ExposeSecret};
 use kxed_plugin_auth::{
     sea_orm::{ConnectOptions, Database},
-    AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     RevokeScope, SqlAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
@@ -11,8 +11,8 @@ use std::sync::Arc;
 struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 
@@ -28,7 +28,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(store, Arc::new(Accounts))
+                .with_store(store, Accounts)
                 .with_sessions(),
         )
         .boot()

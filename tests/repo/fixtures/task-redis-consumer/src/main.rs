@@ -1,4 +1,6 @@
+use kxed::config::ConfigLoader;
 use kxed::task::storage::{RedisTaskStore, RedisTaskStoreConfig, TaskStore};
+use kxed::App;
 
 fn accepts_complete_contract<T: TaskStore>() {}
 
@@ -11,10 +13,9 @@ fn main() {
     };
     config.validate().unwrap();
     let _plugin = kxed_task::TaskPlugin::new(Default::default()).with_redis_storage(config);
-    let repository = kxed::ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "redis://127.0.0.1:6379/0")
-        .unwrap()
-        .load()
         .unwrap();
-    kxed::RuntimeConfig::from_repository(repository).unwrap();
+    let report = App::new().config(loader).check_config();
+    assert!(report.is_ok(), "{report}");
 }

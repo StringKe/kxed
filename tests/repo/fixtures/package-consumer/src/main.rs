@@ -1,20 +1,23 @@
 use kxed::prelude::*;
+use kxed::task::TaskService;
+use kxed::testing::TestApp;
 
 #[event]
 struct Notice {
     value: u32,
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Work;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Work {
-    async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
         Ok(())
     }
 }
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let routes = kxed::plugins::livecell::fly::ResourceRoutes::new("/articles");
     assert_eq!(routes.view("7"), "/articles/7");
@@ -22,16 +25,13 @@ async fn main() -> kxed::Result<()> {
         kxed::plugins::livecell::fly::seaorm::RecordKey(7_i64).to_string(),
         "7"
     );
-    let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral()?)
-        .routes(|router| {
-            router.route("/", get(|| async { "ok" }));
-        })
-        .start()
-        .await?;
+    let running = TestApp::start(App::new().routes(|router| {
+        router.route("/", get(|| async { "ok" }));
+    }))
+    .await?;
     assert_ne!(running.http_addr().port(), 0);
     assert!(running.plugin_statuses().iter().all(|status| status.ready));
-    running.state::<kxed::TaskService>().expect("TaskService");
+    running.require_state::<TaskService>()?;
     running.shutdown().await?;
     println!("PASS: packaged kxed default assembly lifecycle");
     Ok(())

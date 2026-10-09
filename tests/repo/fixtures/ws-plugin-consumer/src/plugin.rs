@@ -2,9 +2,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use bytes::Bytes;
 use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginResult, PluginRun, PluginStop};
-use kxed_core::{AppCtx, AppErr, RequestContext, Uid, Ws, WsRoutes, RESERVED_HTTP_PATHS};
+use kxed_core::{AppCtx, AppCtxAccess, AppErr, RequestContext, Ws, WsRoutes, RESERVED_HTTP_PATHS};
 use std::sync::{Arc, Mutex};
 
 pub const ECHO_PATH: &str = "/ws/echo";
@@ -131,11 +130,8 @@ struct EchoRequest {
 }
 
 pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
-    let greeting = socket
-        .app()
-        .state::<Greeting>()
-        .ok_or_else(|| AppErr::internal("greeting state is missing"))?;
-    socket.bind(Uid(Bytes::from_static(b"fixture-user")))?;
+    let greeting = socket.require_state::<Greeting>()?;
+    socket.bind("fixture-user")?;
     socket.join("lobby")?;
     while let Some(frame) = socket.recv().await? {
         let request: EchoRequest = frame.json()?;
