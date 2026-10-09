@@ -33,7 +33,7 @@ impl Session {
         metrics: Arc<Metrics>,
         ask_handlers: Arc<Semaphore>,
         failure_hook: SessionFailureHook,
-        shape_mismatch: Box<[u64]>,
+        shape_mismatch: bool,
     ) -> Arc<Self> {
         let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
         let (reply_tx, reply_rx) = bounded::<QueuedReply>(REPLY_Q);

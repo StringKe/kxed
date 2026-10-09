@@ -1,12 +1,11 @@
-//! HELLO 形状表：两端按 id 逐项比对 payload 的类型形状指纹，只拒绝两端都声明且
-//! 不同的项，新增 kind 不影响其余流量。布局与 id 命名空间见 `docs/FABRIC-TRANSPORT.md`。
+//! HELLO 形状表：两端按 id 逐项比对 payload 的类型形状指纹，两端都声明且不同的项只进诊断，
+//! 不参与选路与拒绝。布局与 id 命名空间见 `docs/FABRIC-TRANSPORT.md`。
 
 use crate::config::ConfigError;
 use crate::types::KIND_RESERVED;
 use std::sync::Arc;
 
-/// 一个可比对的 wire 面。`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind，
-/// 由 Fabric 在选 peer、定向发送与入站时自动执行；更大的 id 属于宿主命名空间，只交换与查询。
+/// 一个可比对的 wire 面。`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind，更大的 id 属于宿主命名空间。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WireShape {
     pub id: u64,
@@ -65,10 +64,6 @@ impl WireShapes {
 
     pub(crate) fn len(&self) -> usize {
         self.0.len()
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.0.is_empty()
     }
 
     /// 两表都声明且形状不同的 id，升序。

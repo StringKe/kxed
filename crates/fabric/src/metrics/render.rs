@@ -80,8 +80,7 @@ const SCALARS: &[Scalar] = &[
     counter("kxed_fabric_user_convergence_acked_full_total", "Acked user pushes rejected because the convergence fan-out was full.", |m| &m.user_convergence_acked_full),
     counter("kxed_fabric_task_reject_total", "Fabric-owned task spawns refused because all task slots were taken.", |m| &m.task_reject),
     counter("kxed_fabric_task_failure_total", "Fabric-owned tasks that failed terminally.", |m| &m.task_failure),
-    counter("kxed_fabric_wire_shape_mismatch_total", "Frames refused because both ends declared a different wire shape for the kind.", |m| &m.wire_shape_mismatch),
-    gauge("kxed_fabric_wire_shape_mismatch_peers", "Open sessions whose peer declared a different wire shape for at least one id.", |m| &m.wire_shape_mismatch_peers),
+    gauge("kxed_fabric_wire_shape_mismatch_peers", "Open sessions whose peer declared a different wire shape for at least one id; diagnostic only, frames still flow.", |m| &m.wire_shape_mismatch_peers),
 ];
 
 impl Metrics {

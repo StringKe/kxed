@@ -31,10 +31,10 @@ async fn ask(from: &FabricHandle, to: &FabricHandle, kind: u16) -> Result<Bytes,
     .await
 }
 
-/// 两端对 kind 40 声明了不同形状：定向 ask 在发送前按 NoRoute 拒绝并计数，
-/// 同一 session 上形状一致的 kind 41 与只有一端声明的 kind 42 照常应答。
+/// 两端对 kind 40 与宿主 id 声明了不同形状：形状表只做诊断，session 计入 peers gauge，
+/// 每个 kind 照常双向应答。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_kind_with_different_shapes_is_refused_and_the_rest_flows() {
+async fn different_shapes_are_reported_and_every_kind_still_flows() {
     let left = shaped(vec![
         shape(40, 1),
         shape(41, 5),
@@ -45,38 +45,27 @@ async fn a_kind_with_different_shapes_is_refused_and_the_rest_flows() {
     let right = shaped(vec![shape(40, 2), shape(41, 5), shape(HOST_ID, 2)]).await;
     connect_direct(&left, &right).await.unwrap();
 
-    assert!(matches!(ask(&left, &right, 40).await, Err(AskErr::NoRoute)));
-    let metrics = left.render_metrics();
-    assert!(
-        metrics.contains("kxed_fabric_wire_shape_mismatch_total 1\n"),
-        "{metrics}"
+    for kind in [40, 41, 42] {
+        assert_eq!(
+            ask(&left, &right, kind).await.unwrap(),
+            Bytes::from_static(b"shape")
+        );
+    }
+    assert_eq!(
+        ask(&right, &left, 40).await.unwrap(),
+        Bytes::from_static(b"shape")
     );
+    let metrics = left.render_metrics();
     assert!(
         metrics.contains("kxed_fabric_wire_shape_mismatch_peers 1\n"),
         "{metrics}"
-    );
-    assert_eq!(
-        ask(&left, &right, 41).await.unwrap(),
-        Bytes::from_static(b"shape")
-    );
-    assert_eq!(
-        ask(&left, &right, 42).await.unwrap(),
-        Bytes::from_static(b"shape")
-    );
-    assert!(matches!(ask(&right, &left, 40).await, Err(AskErr::NoRoute)));
-
-    assert!(!left.peer_wire_shape_matches(right.local_id(), HOST_ID));
-    assert!(left.peer_wire_shape_matches(right.local_id(), 42));
-    assert!(
-        left.peer_wire_shape_matches(NodeId(99), HOST_ID),
-        "没有 session 的对端无从比对"
     );
     left.shutdown().await;
     right.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn shapes_declared_on_one_end_only_never_refuse() {
+async fn shapes_declared_on_one_end_only_are_not_a_mismatch() {
     let left = shaped(vec![shape(40, 1), shape(HOST_ID, 1)]).await;
     let right = shaped(Vec::new()).await;
     connect_direct(&left, &right).await.unwrap();
@@ -88,7 +77,6 @@ async fn shapes_declared_on_one_end_only_never_refuse() {
         ask(&right, &left, 40).await.unwrap(),
         Bytes::from_static(b"shape")
     );
-    assert!(left.peer_wire_shape_matches(right.local_id(), HOST_ID));
     assert!(left
         .render_metrics()
         .contains("kxed_fabric_wire_shape_mismatch_peers 0\n"));

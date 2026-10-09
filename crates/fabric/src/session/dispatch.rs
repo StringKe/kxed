@@ -41,33 +41,13 @@ pub(super) fn dispatch_direct(
 }
 
 impl Session {
-    /// 空表只有一次长度判断，热路径不为没有声明形状的部署付费。
-    pub(crate) fn shape_mismatched(&self, id: u64) -> bool {
-        !self.shape_mismatch.is_empty() && self.shape_mismatch.binary_search(&id).is_ok()
-    }
-
     pub(crate) fn has_shape_mismatch(&self) -> bool {
-        !self.shape_mismatch.is_empty()
-    }
-
-    /// 两端对该 kind 声明了不同形状时拒绝这一帧并计数，发送与入站共用同一口径。
-    pub(crate) fn shape_refuses(&self, kind: u16) -> bool {
-        let refused = self.shape_mismatched(u64::from(kind));
-        if refused {
-            self.metrics
-                .wire_shape_mismatch
-                .fetch_add(1, Ordering::Relaxed);
-        }
-        refused
+        self.shape_mismatch
     }
 }
 
-/// 入站 kind 在交给 handler 解码前的拒绝原因。形状不符是确定的未送达，回 NoRoute 让发送方换 executor；
-/// 本机不接纳该 kind 回 Busy。
+/// 入站 kind 在交给 handler 解码前的拒绝原因：本机不接纳该 kind 回 Busy。
 pub(super) fn kind_refusal(session: &Session, kind: u16) -> Option<Reject> {
-    if session.shape_refuses(kind) {
-        return Some(Reject::NoRoute);
-    }
     (!(session.accepting)(kind)).then_some(Reject::Busy)
 }
 

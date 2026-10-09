@@ -1,11 +1,11 @@
 use super::{boot_inner_with_shapes, session_accepting, session_failure_hook, FabricHandle, Inner};
 use crate::config::{ConfigError, FabricConfig};
 use crate::session::{PeerHello, SecureStream, Session};
-use crate::types::{MailboxHandler, NodeId};
+use crate::types::MailboxHandler;
 use crate::wire_shape::{WireShape, WireShapes};
 use std::sync::Arc;
 
-/// warn 里列出的不符 id 上限，完整集合由 `peer_wire_shape_matches` 逐项查询。
+/// warn 里列出的不符 id 上限。
 const LOGGED_MISMATCHES: usize = 16;
 
 impl FabricHandle {
@@ -23,19 +23,9 @@ impl FabricHandle {
         let shapes = WireShapes::new(shapes)?;
         boot_inner_with_shapes(config, handler, true, Arc::new(accepting), shapes).await
     }
-
-    /// 本机与 `peer` 当前 session 对 `id` 的形状是否一致。任一端未声明该 id、或尚无 session 时
-    /// 返回 true；宿主命名空间的 id 只能靠调用方据此跳过不符的执行者。
-    pub fn peer_wire_shape_matches(&self, peer: NodeId, id: u64) -> bool {
-        self.inner
-            .sessions
-            .lock()
-            .get(&peer)
-            .is_none_or(|session| !session.shape_mismatched(id))
-    }
 }
 
-/// 握手完成后由两端形状表求出不符项再启动 session，入站检查从第一帧起就生效。
+/// 形状表只做诊断：载荷按字段名编码，形状不同的两端仍能互通，不符项只写 warn 并计入 peers gauge。
 pub(super) fn start_session(
     inner: &Arc<Inner>,
     remote: PeerHello,
@@ -48,7 +38,7 @@ pub(super) fn start_session(
             peer = %remote.node,
             count = mismatch.len(),
             ids = ?&mismatch[..mismatch.len().min(LOGGED_MISMATCHES)],
-            "Fabric peer declares different wire shapes; these kinds are refused with NoRoute until both ends run the same build"
+            "Fabric peer declares different wire shapes; payloads still flow and decode by field name, check that both ends run the intended build"
         );
     }
     Session::start(
@@ -62,6 +52,6 @@ pub(super) fn start_session(
         inner.metrics.clone(),
         inner.ask_handlers.clone(),
         session_failure_hook(inner),
-        mismatch,
+        !mismatch.is_empty(),
     )
 }

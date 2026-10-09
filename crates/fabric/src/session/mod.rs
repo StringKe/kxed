@@ -22,7 +22,7 @@ const ASK_CREDIT_FLOOR: u32 = 16;
 /// 明文 preamble 的 magic；Noise 握手前就能识别非 Fabric 连接与版本不一致。
 const HELLO_MAGIC: [u8; 4] = *b"KXEN";
 /// preamble、握手、Hello、全部帧与 gossip 报文的 wire 版本。wire 字节变化必须抬升它，`tests/wire_golden.rs` 钉住每个版本的指纹。
-pub const HELLO_VERSION: u8 = 10;
+pub const HELLO_VERSION: u8 = 11;
 /// 加密通道内 Hello 的定长部分；其后是 wire 形状表。
 const HELLO_LEN: usize = 28;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
@@ -114,8 +114,8 @@ pub struct Session {
     next_task: AtomicU64,
     tasks: Mutex<HashMap<u64, SessionTask>>,
     remote_asks: Arc<RemoteAskRegistry>,
-    /// 两端 Hello 形状表都声明且形状不同的 id，升序；Fabric kind 命中时双向按 NoRoute 拒绝。
-    shape_mismatch: Box<[u64]>,
+    /// 两端 Hello 形状表有不同项；只进诊断，不参与选路与拒绝。
+    shape_mismatch: bool,
 }
 
 /// 请求的 credit 随 Reply 或 Reject 留到 writer 取走：handler 结束就归还的话，

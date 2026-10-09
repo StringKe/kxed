@@ -91,7 +91,7 @@ mod tests {
             let error = BroadcastError::PartiallyDelivered(reject);
             assert!(error.is_partial());
             assert_eq!(error.class(), FailureClass::Indeterminate);
-            assert!(!error.is_retryable() && error.may_have_executed());
+            assert!(!error.class().can_retry(false) && error.may_have_executed());
             let response = AppErr::from(error);
             assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
             assert_eq!(response.code(), Some("broadcast_partially_delivered"));

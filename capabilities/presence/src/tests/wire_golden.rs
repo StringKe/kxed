@@ -14,40 +14,40 @@ use serde::Serialize;
 const NODE: u128 = 1 << 64;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(
-    10,
-    &[
-        ("Put", concat!("027531", "80808080808080808002", "02", "03")),
-        (
-            "Evict",
-            concat!("027531", "80808080808080808002", "02", "03"),
-        ),
-        (
-            "SyncFrame::Begin",
-            concat!("00", "80808080808080808002", "02", "04", "05"),
-        ),
-        (
-            "SyncFrame::Entry",
-            concat!("01", "80808080808080808002", "02", "04", "027531", "03"),
-        ),
-        (
-            "SyncFrame::End",
-            concat!("02", "80808080808080808002", "02", "04", "05"),
-        ),
-        (
-            "SyncFrame::Empty",
-            concat!("03", "80808080808080808002", "02", "04"),
-        ),
-        ("MembersQuery", concat!("04726f6f6d", "8008")),
-        ("MembersReply", concat!("02", "027531", "027532", "00")),
-        ("MembersReply truncated", concat!("00", "01")),
-        (
-            "ClientFrame::Event",
-            concat!("00", "07070707", "07070707", "07070707", "07070707", "026869"),
-        ),
-        ("ClientFrame::Bytes", concat!("01", "03726177")),
-    ],
-)];
+/// 版本 11 只改了 Event payload 编码，Presence 帧字节与版本 10 相同。
+const PINNED: &[(u8, &[(&str, &str)])] = &[(10, SINCE_10), (11, SINCE_10)];
+
+const SINCE_10: &[(&str, &str)] = &[
+    ("Put", concat!("027531", "80808080808080808002", "02", "03")),
+    (
+        "Evict",
+        concat!("027531", "80808080808080808002", "02", "03"),
+    ),
+    (
+        "SyncFrame::Begin",
+        concat!("00", "80808080808080808002", "02", "04", "05"),
+    ),
+    (
+        "SyncFrame::Entry",
+        concat!("01", "80808080808080808002", "02", "04", "027531", "03"),
+    ),
+    (
+        "SyncFrame::End",
+        concat!("02", "80808080808080808002", "02", "04", "05"),
+    ),
+    (
+        "SyncFrame::Empty",
+        concat!("03", "80808080808080808002", "02", "04"),
+    ),
+    ("MembersQuery", concat!("04726f6f6d", "8008")),
+    ("MembersReply", concat!("02", "027531", "027532", "00")),
+    ("MembersReply truncated", concat!("00", "01")),
+    (
+        "ClientFrame::Event",
+        concat!("00", "07070707", "07070707", "07070707", "07070707", "026869"),
+    ),
+    ("ClientFrame::Bytes", concat!("01", "03726177")),
+];
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()

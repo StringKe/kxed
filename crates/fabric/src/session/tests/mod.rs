@@ -167,7 +167,7 @@ fn writer_harness(max: usize) -> WriterHarness {
         departure_hook: OnceLock::new(),
         peer_task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
         closed: AtomicBool::new(false),
-        shape_mismatch: Box::default(),
+        shape_mismatch: false,
         route_token: OnceLock::new(),
         close_notify: Notify::new(),
         asks: Arc::new(AskTable::new(metrics.clone())),
