@@ -5,8 +5,8 @@ use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
+use crate::protocol::Router;
 use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime};
-use crate::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
 

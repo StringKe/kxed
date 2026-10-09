@@ -2,7 +2,7 @@ use super::metrics::http::HttpRequestAdmissionRejects;
 use super::metrics::write_family;
 use super::source_quota::SourcePermit;
 use super::Runtime;
-use crate::Reject;
+use kxed_fabric::Reject;
 use std::fmt::Write as _;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};

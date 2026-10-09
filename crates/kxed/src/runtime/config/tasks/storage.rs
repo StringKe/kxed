@@ -1,4 +1,4 @@
-use crate::{ConfigError, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use kxed_task::storage::SqlTaskStoreConfig;
 use std::time::Duration;
 
@@ -109,7 +109,8 @@ pub(super) fn defaults() -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ConfigLoader, RuntimeConfig};
+    use crate::runtime::RuntimeConfig;
+    use kxed_core::ConfigLoader;
 
     #[test]
     fn redis_storage_requires_its_feature_and_never_falls_back_to_sqlite() {

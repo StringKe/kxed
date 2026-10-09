@@ -1,4 +1,4 @@
-use crate::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection};
 use tokio::sync::watch;
 
 mod dispatch;

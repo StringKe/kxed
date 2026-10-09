@@ -52,8 +52,7 @@ pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use metrics::build_info::MAX_APP_VERSION_BYTES;
 pub(crate) use metrics::http_latency::UNMATCHED_ROUTE;
-pub use public_config::RuntimeConfig;
-pub(crate) use public_config::RuntimeConfigParts;
+pub(crate) use public_config::{RuntimeConfig, RuntimeConfigParts};
 #[cfg(test)]
 pub(crate) use types::TrackedChildTask;
 pub(crate) use types::{

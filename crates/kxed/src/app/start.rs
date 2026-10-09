@@ -2,12 +2,14 @@ use super::builder::CronRegistration;
 use super::{App, Running};
 use crate::assembly::{AssemblySettings, TransportState};
 use crate::plugin::{PluginManager, PluginRegistry};
+use crate::runtime::RuntimeConfig;
 use crate::runtime::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricKernel,
     Runtime, RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
 };
-use crate::{Result, RuntimeConfig, TaskSettings};
+use crate::Result;
 use kxed_fabric::FabricHandle;
+use kxed_task::{TaskService, TaskSettings};
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::oneshot;
@@ -43,10 +45,7 @@ impl App {
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
             guard = APP_SLOT.clone().lock_owned() => guard,
         };
-        let runtime_config = match self.runtime_config.take() {
-            Some(config) => config,
-            None => RuntimeConfig::load()?,
-        };
+        let runtime_config = RuntimeConfig::from_repository(self.loader().load()?)?;
         let RuntimeConfigParts {
             fabric: config,
             repository,
@@ -63,7 +62,8 @@ impl App {
         if !section_errors.is_empty() {
             return Err(section_errors.join("; ").into());
         }
-        super::config_report::check_unclaimed(&repository, &registered, strict_config)?;
+        super::config_report::check_unclaimed(&repository, strict_config)?;
+        self.build_configured(&repository)?;
         let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
@@ -91,7 +91,7 @@ impl App {
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
-        plugins.provide_framework_state(crate::WsRoutes::default())?;
+        plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,
@@ -140,7 +140,7 @@ impl App {
             Err(error) => return Err(abandon_with(owner, error).await),
         };
         let crons = std::mem::take(&mut self.crons);
-        let service = owner.plugins().app_state().get::<crate::TaskService>();
+        let service = owner.plugins().app_state().get::<TaskService>();
         let scheduled = tokio::select! {
             biased;
             _ = &mut aborted => None,
@@ -268,7 +268,7 @@ async fn abandon_with(owner: RuntimeOwner, error: BoxError) -> BoxError {
 
 /// 排程要求 TaskService 已激活，所以只能在全部 plugin ready 之后进行。没有 `App::cron` 也要对账：删掉最后一个声明的计划同样要取消。
 async fn schedule_crons(
-    service: Option<Arc<crate::TaskService>>,
+    service: Option<Arc<TaskService>>,
     crons: Vec<CronRegistration>,
     declared: &[(&'static str, &'static str)],
     generation: u64,

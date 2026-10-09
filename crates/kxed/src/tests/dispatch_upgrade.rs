@@ -1,4 +1,4 @@
-//! 滚动升级期抬升 `#[dispatch]` version 后，打到旧版本进程的调用在 handler 之前被拒绝、确定未执行，调用方回落本机完成它。
+//! 滚动升级期旧版本进程还没有这个 `#[dispatch]`：打到它的调用在 handler 之前被拒绝、确定未执行，调用方回落本机完成它。
 
 use super::dispatch::{dispatch_runtime, wait_for_dispatch_mesh, StructuredDispatchError};
 use super::*;
@@ -14,7 +14,7 @@ async fn upgraded_dispatch(
     Ok(value + 1)
 }
 
-/// 旧版本进程对新 version 的帧只会回版本不符。
+/// 旧版本进程对不认识的键只会回 schema mismatch。
 struct OldVersion {
     asks: Arc<AtomicUsize>,
 }
@@ -54,7 +54,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     .expect("the old node did not become a dispatch candidate");
     let ctx = super::dispatch::caller_ctx(&caller);
 
-    let identity = concat!(env!("CARGO_CRATE_NAME"), "::upgraded_dispatch");
+    let identity = "upgraded_dispatch";
     let registration = crate::mailbox::dispatch_registration(kxed_core::key_of(identity))
         .expect("upgraded_dispatch is registered");
     let busy = crate::mailbox::dispatch_route(&ctx).expect("local route");
@@ -74,7 +74,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
         .unwrap_or_else(|error| panic!("a refused call must be rerouted: {error:?}"));
     drop(busy);
     drop(ctx);
-    let decoded = crate::postcard_from::<DispatchReply<u32, StructuredDispatchError>>(&reply)
+    let decoded = kxed_event::decode_payload::<DispatchReply<u32, StructuredDispatchError>>(&reply)
         .expect("reply decodes");
 
     caller.shutdown().await.expect("caller shutdown");

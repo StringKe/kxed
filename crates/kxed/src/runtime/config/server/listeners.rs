@@ -1,5 +1,5 @@
 use super::config_addr;
-use crate::ConfigError;
+use kxed_core::ConfigError;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 

@@ -106,7 +106,7 @@ async fn websocket_connection_inherits_upgrade_request_context() {
     .await
     .expect("runtime");
     let request = RequestContext::new("upgrade", runtime.plugin_state.clone());
-    let guard = crate::GuardName::new("user").expect("guard");
+    let guard = GuardName::new("user").expect("guard");
     let identity = Arc::new(Identity::new(guard, "subject", "test").expect("identity"));
     request
         .set_identity(identity.clone())
@@ -224,7 +224,7 @@ async fn oversized_websocket_json_only_skips_the_websocket_sink_of_a_shared_uid(
     let event = JsonExpansionProbe {
         payload: "\"\\".repeat(20_000),
     };
-    let postcard = postcard::to_allocvec(&event).expect("postcard");
+    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
     let drops_before = runtime.presence.conns.wire_drops();
     assert_eq!(
         runtime
@@ -237,7 +237,7 @@ async fn oversized_websocket_json_only_skips_the_websocket_sink_of_a_shared_uid(
     else {
         panic!("binary connection did not receive a typed Event");
     };
-    assert_eq!(body, postcard);
+    assert_eq!(body, encoded);
     assert!(ws_receiver.try_recv().is_err());
 
     ws.close().expect("close WebSocket");

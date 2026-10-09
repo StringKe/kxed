@@ -1,6 +1,7 @@
 use super::App;
 use crate::assembly::{DefaultAssembly, TransportPlugin};
-use crate::{ConfigLoader, ConfigRepository, RuntimeConfig};
+use crate::runtime::RuntimeConfig;
+use kxed_core::ConfigRepository;
 use std::fmt;
 
 mod identities;
@@ -12,16 +13,10 @@ mod tests;
 use identities::declared_identities;
 pub use identities::{DeclaredIdentity, IdentityKind};
 
-/// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`run_blocking` 与 `supervise` 只检查配置：打印 [`ConfigReport`] 后退出，
+/// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`supervise` 与 `run_command` 只检查配置：打印 [`ConfigReport`] 后退出，
 /// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。空值、`0`、`false`、`no` 正常启动，其他取值按预检失败退出 78。
-pub const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
+const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 const EX_CONFIG: i32 = 78;
-
-/// 本进程是否以 [`CONFIG_CHECK_VARIABLE`] 运行，不认识的取值也算。连库与迁移优先放进 [`App::plugins_with`]，预检不执行它；
-/// 必须在 `run` 之前连外部服务的代码据此跳过，让预检仍然不碰外部服务。
-pub fn config_check_requested() -> bool {
-    check_request() != CheckRequest::Off
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CheckRequest {
@@ -57,12 +52,11 @@ pub struct ConfigReport {
     pub environment: String,
     pub files: Vec<String>,
     pub errors: Vec<String>,
-    /// 没有 schema 认领的 namespace，含未用 `config_section!` 登记的 section 与 owner plugin 没注册的 section；
-    /// `config.strict` 为 true 时它们合成一条 `errors`，与 `start` 的失败相同。
+    /// 编入 binary 的 section 都不认领的 namespace，通常是拼错的键；`config.strict` 为 true 时它们合成一条 `errors`，与 `start` 的失败相同。
     pub unclaimed: Vec<String>,
     /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
     pub cluster_consistent: Vec<(String, String)>,
-    /// 跨进程与落库记录按 identity 找 handler；派生 identity 随 crate 名和类型名变化，
+    /// 跨进程与落库记录按 identity 找 handler；缺省 identity 随类型名或函数名变化，
     /// 上线前对比新旧 binary 的这一段即可发现改名，按 (kind, owner, identity) 排序。
     pub identities: Vec<DeclaredIdentity>,
 }
@@ -100,7 +94,7 @@ impl fmt::Display for ConfigReport {
 }
 
 impl App {
-    /// 加载并校验配置：framework section 与本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 认领的 section，以及与 `start` 同一判定的
+    /// 加载并校验配置：framework 与应用自己的 section、本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 的 section、`provide_with` 的闭包，以及与 `start` 同一判定的
     /// App 登记与 setter 覆盖值、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面和未认领 namespace。
     /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
@@ -108,28 +102,20 @@ impl App {
             identities: declared_identities(),
             ..ConfigReport::default()
         };
-        let runtime = match &self.runtime_config {
-            Some(config) => config.clone(),
-            None => {
-                let loaded = ConfigLoader::new().load().map_err(Into::into).and_then(
-                    |repository| -> crate::Result<RuntimeConfig> {
-                        report.describe(&repository);
-                        RuntimeConfig::from_repository(repository)
-                    },
-                );
-                match loaded {
-                    Ok(config) => config,
-                    Err(error) => {
-                        report.errors.push(error.to_string());
-                        return report;
-                    }
-                }
+        let loaded = self.loader().load().map_err(Into::into).and_then(
+            |repository| -> crate::Result<RuntimeConfig> {
+                report.describe(&repository);
+                RuntimeConfig::from_repository(repository)
+            },
+        );
+        let runtime = match loaded {
+            Ok(config) => config,
+            Err(error) => {
+                report.errors.push(error.to_string());
+                return report;
             }
         };
         let repository = runtime.repository();
-        if self.runtime_config.is_some() {
-            report.describe(repository);
-        }
         let (tcp, udp) = runtime.listener_binds();
         let listeners = [
             self.tcp.check_configured("tcp", tcp),
@@ -150,9 +136,10 @@ impl App {
             &registered,
         ));
         report.unclaimed = repository.unclaimed_namespaces();
-        if let Err(error) = super::config_report::check_unclaimed(repository, &registered, strict) {
+        if let Err(error) = super::config_report::check_unclaimed(repository, strict) {
             report.errors.push(error.to_string());
         }
+        report.push_unique(self.configured_errors(repository));
         let mut parts = runtime.clone().into_parts();
         // `start` 在第一条登记错误处停下，预检把 App 与路由表攒下的登记错误全部列出。
         let registrations = self
@@ -218,32 +205,9 @@ impl App {
         print!("{report}");
         std::process::exit(if report.is_ok() { 0 } else { EX_CONFIG });
     }
-
-    /// 包住 `run()` 之前读配置的结果：预检模式下出错时打印 FAIL 报告并以 78 退出，与 `run()` 内的预检一致，其余情况原样返回。
-    /// 报告只含这一条错误，`run()` 内的其余检查不再执行。
-    pub fn exit_on_config_error<T, E: fmt::Display>(result: Result<T, E>) -> Result<T, E> {
-        match result {
-            Err(error) if config_check_requested() => {
-                let mut report = ConfigReport::failed(&error);
-                if check_request() == CheckRequest::Unrecognized {
-                    report.errors.insert(0, unrecognized_value());
-                }
-                print!("{report}");
-                std::process::exit(EX_CONFIG);
-            }
-            other => other,
-        }
-    }
 }
 
 impl ConfigReport {
-    pub(super) fn failed(error: &dyn fmt::Display) -> Self {
-        Self {
-            errors: vec![error.to_string()],
-            ..Self::default()
-        }
-    }
-
     /// 同一条错误可能由多个判定各报一次（登记错误与 `start` 的首条判定、plugin 的预检与启动判定），报告只列一次。
     fn push_unique(&mut self, errors: impl IntoIterator<Item = String>) {
         for error in errors {

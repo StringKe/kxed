@@ -36,7 +36,7 @@ pub(crate) fn spawn_placement_sampler(
 /// 本进程 `ResidentService` 的接管门控是否已放行；还没有注册 Resident 能力时为 `None`。
 pub(crate) fn takeover_settled(state: &AppState) -> Option<bool> {
     state
-        .get::<crate::ResidentService>()
+        .get::<kxed_resident::ResidentService>()
         .map(|service| service.placement_metrics_snapshot().takeover_settled)
 }
 

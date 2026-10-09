@@ -127,8 +127,7 @@ mod tests {
     use crate::plugin::PluginStopSignal;
     use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
     use kxed_task::{
-        InstanceTrigger, NormalTask, TaskCtx, TaskMode, TaskOptions, TaskService, TaskSettings,
-        TaskSpec,
+        AppCtxTasks as _, NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec,
     };
 
     #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -139,7 +138,6 @@ mod tests {
         type Error = String;
         const KEY: u64 = 64_001;
         const IDENTITY: &'static str = "kxed.view.blocked";
-        const VERSION: u32 = 1;
         const MODE: TaskMode = TaskMode::Normal;
         const MAX_ENCODED_INPUT_BYTES: usize = 64;
         const MAX_ENCODED_RESULT_BYTES: usize = 64;
@@ -165,17 +163,13 @@ mod tests {
         let mut settings = TaskSettings::default();
         settings.running_concurrency = 1;
         settings.graph_per_root_in_flight = 1;
-        let service = Arc::new(TaskService::new(settings).expect("task service"));
+        let service = TaskService::new(settings).expect("task service");
         service.register_normal::<BlockedTask>().expect("register");
+        let state = crate::plugin::AppState::with_framework_state(service).expect("app state");
+        let app = crate::AppCtx::new(state);
+        let service = app.state::<TaskService>().expect("task service");
         for _ in 0..2 {
-            service
-                .submit(
-                    BlockedTask,
-                    InstanceTrigger::Now,
-                    TaskOptions::default().with_max_result(64),
-                )
-                .await
-                .expect("submit");
+            app.submit(BlockedTask).await.expect("submit");
         }
         let (signal, stop) = PluginStopSignal::new();
         let dispatch = Arc::new(crate::mailbox::DispatchLoad::default());

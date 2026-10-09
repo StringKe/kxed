@@ -1,6 +1,6 @@
 use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
 use crate::runtime::{Runtime, RuntimeOwner};
-use crate::{plugin, AppCtx, ConfigError, ConfigRepository, ConfigSection, Result};
+use crate::{plugin, AppCtx, Result};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -8,6 +8,7 @@ use std::time::Instant;
 
 const FABRIC_FAILURE_SOURCE: &str = "fabric";
 
+/// `App::start` 返回的运行中进程：`state`、`require_state` 与 `config` 经 prelude 的 `AppCtxAccess` 读到与 handler 相同的值。
 pub struct Running {
     pub http: SocketAddr,
     pub ws: Option<SocketAddr>,
@@ -40,28 +41,6 @@ impl Running {
 
     pub fn management_addr(&self) -> Option<SocketAddr> {
         self.management
-    }
-
-    /// 没有 request scope 的应用上下文，与后台任务拿到的相同。
-    pub fn app(&self) -> &AppCtx {
-        &self.app
-    }
-
-    pub fn state<T>(&self) -> Option<Arc<T>>
-    where
-        T: Send + Sync + 'static,
-    {
-        self.runtime.plugin_state.get::<T>()
-    }
-
-    pub fn config<T>(&self) -> std::result::Result<Arc<T>, ConfigError>
-    where
-        T: ConfigSection,
-    {
-        let repository = self
-            .state::<ConfigRepository>()
-            .ok_or(ConfigError::Unavailable)?;
-        repository.section::<T>()
     }
 
     pub fn lifecycle_phase(&self) -> LifecyclePhase {
@@ -126,6 +105,13 @@ impl Running {
             "runtime shutdown finished"
         );
         result
+    }
+}
+
+/// 没有 request scope 的应用上下文，与后台任务拿到的相同。
+impl AsRef<AppCtx> for Running {
+    fn as_ref(&self) -> &AppCtx {
+        &self.app
     }
 }
 

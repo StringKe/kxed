@@ -1,7 +1,7 @@
 use super::MAX_TCP_FRAME_LEN;
 use crate::app::Listeners;
 use crate::plugin::PluginResult;
-use crate::{Router, TcpService, UdpService};
+use crate::protocol::{Router, TcpService, UdpService};
 
 pub(super) fn check_registrations(
     router: Option<&Router>,

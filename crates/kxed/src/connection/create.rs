@@ -1,7 +1,8 @@
 use super::{ConnCtx, ConnInner, ConnectionTermination, ConnectionWire};
 use crate::outbound::{ClientFrameReceiver, ClientFrameSender};
 use crate::runtime::Runtime;
-use crate::{AppCtx, RequestContext};
+use crate::AppCtx;
+use kxed_core::RequestContext;
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;

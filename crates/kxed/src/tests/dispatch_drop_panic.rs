@@ -29,7 +29,7 @@ async fn abandoned_dispatch(
 }
 
 fn abandoned_frame() -> (u16, Bytes) {
-    let identity = concat!(env!("CARGO_CRATE_NAME"), "::abandoned_dispatch");
+    let identity = "abandoned_dispatch";
     let registration = crate::mailbox::dispatch_registration(kxed_core::key_of(identity))
         .expect("abandoned_dispatch is registered");
     let frame = crate::__private::dispatch_request(

@@ -4,10 +4,11 @@ pub(super) mod drops;
 use super::types::Runtime;
 use crate::outbound::datagram::{DatagramSender, UdpFrameSink};
 use crate::protocol::MAX_UDP_PAYLOAD;
-use crate::{Bytes, Reject, Uid};
 #[cfg(test)]
 use bindings::UDP_BINDING_SHARDS;
 use bindings::{UdpBinding, UdpPeer, UDP_EXPIRY_BATCH};
+use bytes::Bytes;
+use kxed_fabric::{Reject, Uid};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

@@ -1,35 +1,33 @@
-use kxed_core::FailureClass;
+use kxed_core::{CallFailure, FailureClass};
 use kxed_event::{durable_handler, invoke_durable, Bytes, EventOnOutcome};
 use kxed_task::{
-    NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskOptions, TaskOptionsError,
-    TaskRegistrationError, TaskService, TaskSpec,
+    NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskRegistrationError, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(crate) const DURABLE_EVENT_IDENTITY: &str = "kxed.event.durable";
+pub(crate) const DURABLE_EVENT_NAME: &str = "kxed.event.durable";
 
-/// 记录只保存 handler 名与 Event 的原始 payload，执行时按名字找回 `#[on(E, durable)]` 订阅者。
+/// 记录只保存 Event 名、订阅者名与 Event 的原始 payload，执行时按名字找回 `#[on(E, durable)]` 订阅者。
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct DurableEventDelivery {
-    pub(super) identity: String,
-    pub(super) version: u32,
+    pub(super) event: String,
     pub(super) handler: String,
-    pub(super) payload: Vec<u8>,
+    pub(super) payload: Bytes,
 }
 
-/// 找不到订阅者或版本不符时，滚动升级里另一个版本的进程可能还认得这条记录，按退避重试到用完次数再进死信；
-/// `Settled` 与解码失败重试也不会成功，直接进入死信。变体只追加在末尾：死信里存的是 postcard 编码的变体序号。
+/// 找不到订阅者或订阅者改听了另一个 Event 时，滚动升级里另一个版本的进程可能还认得这条记录，按退避重试到用完次数再进死信；
+/// `Settled` 与解码失败重试也不会成功，直接进入死信。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DurableDeliveryError {
     HandlerMissing {
         handler: String,
     },
-    VersionMismatch {
+    EventMismatch {
         handler: String,
-        delivered: u32,
-        expected: u32,
+        delivered: String,
+        expected: String,
     },
     Rejected {
         handler: String,
@@ -38,46 +36,88 @@ pub(crate) enum DurableDeliveryError {
     Settled(String),
 }
 
+impl std::fmt::Display for DurableDeliveryError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::HandlerMissing { handler } => {
+                write!(formatter, "durable subscriber {handler} is not declared in this binary")
+            }
+            Self::EventMismatch {
+                handler,
+                delivered,
+                expected,
+            } => write!(
+                formatter,
+                "durable subscriber {handler} listens to {expected}, the delivery carries {delivered}"
+            ),
+            Self::Rejected { handler } => {
+                write!(formatter, "durable subscriber {handler} could not decode the event")
+            }
+            Self::Failed(message) | Self::Settled(message) => formatter.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for DurableDeliveryError {}
+
+/// 订阅者可能已经运行过的失败只在幂等档重试；找不到订阅者同样走幂等档，等另一个版本的进程接手。
+impl CallFailure for DurableDeliveryError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::HandlerMissing { .. } => "event_durable_handler_missing",
+            Self::EventMismatch { .. } => "event_durable_event_mismatch",
+            Self::Rejected { .. } => "event_durable_rejected",
+            Self::Failed(_) => "event_durable_failed",
+            Self::Settled(_) => "event_durable_settled",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::HandlerMissing { .. } | Self::EventMismatch { .. } | Self::Failed(_) => {
+                FailureClass::Indeterminate
+            }
+            Self::Rejected { .. } | Self::Settled(_) => FailureClass::Settled,
+        }
+    }
+}
+
 impl TaskSpec for DurableEventDelivery {
     type Output = ();
     type Error = DurableDeliveryError;
-    const KEY: u64 = kxed_task::key_of(DURABLE_EVENT_IDENTITY);
-    const IDENTITY: &'static str = DURABLE_EVENT_IDENTITY;
-    const VERSION: u32 = 1;
+    const KEY: u64 = kxed_task::key_of(DURABLE_EVENT_NAME);
+    const IDENTITY: &'static str = DURABLE_EVENT_NAME;
     const MODE: TaskMode = TaskMode::Normal;
-    /// 整条记录（payload 加 identity、handler 名与 version）超出时 `emit_durable` 返回 `Encode(Reject::TooLarge)`。
+    /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit_durable` 返回 `Encode(Reject::TooLarge)`。
     const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
     const DEAD_LETTER: bool = true;
-    /// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键。
     const RETRY: RetryPolicy = RetryPolicy::at_least_once();
+
+    fn call_failure(error: &DurableDeliveryError) -> Option<&(dyn CallFailure + 'static)> {
+        Some(error)
+    }
 }
 
 impl NormalTask for DurableEventDelivery {
     async fn run(self, ctx: &TaskCtx) -> Result<(), DurableDeliveryError> {
-        deliver(self, ctx.app().clone(), ctx.idempotency_key().cloned()).await
-    }
-
-    fn should_retry(error: &DurableDeliveryError) -> bool {
-        matches!(
-            error,
-            DurableDeliveryError::Failed(_)
-                | DurableDeliveryError::HandlerMissing { .. }
-                | DurableDeliveryError::VersionMismatch { .. }
-        )
+        let app = AsRef::<kxed_core::AppCtx>::as_ref(ctx).clone();
+        let task: &(dyn std::any::Any + Send + Sync) = ctx;
+        deliver(self, app, Some(task)).await
     }
 }
 
+/// `task` 是投递 Task 的 `TaskCtx`，首参写 `&TaskCtx` 的订阅者从这里取回它。
 pub(super) async fn deliver(
     record: DurableEventDelivery,
     app: kxed_core::AppCtx,
-    key: Option<kxed_task::IdempotencyKey>,
+    task: Option<&(dyn std::any::Any + Send + Sync)>,
 ) -> Result<(), DurableDeliveryError> {
     let Some(handler) = durable_handler(&record.handler) else {
         if throttled() {
             tracing::warn!(
                 handler = %record.handler,
-                "durable event delivery names a subscriber this binary does not declare; it retries with backoff and then moves to the dead letters. If the subscriber was renamed or moved, add aliases = [\"{}\"] to its #[on(.., durable, identity = \"..\")] and requeue the dead letters with TaskService::requeue_dead",
+                "durable event delivery names a subscriber this binary does not declare; it retries with backoff and then moves to the dead letters. If the subscriber was renamed or moved, add aliases = [\"{}\"] to its #[on(.., durable, name = \"..\")] and requeue the dead letters with TaskService::requeue_dead",
                 record.handler
             );
         }
@@ -85,25 +125,22 @@ pub(super) async fn deliver(
             handler: record.handler,
         });
     };
-    if handler.identity != record.identity || handler.version != record.version {
+    if handler.event != record.event {
         if throttled() {
             tracing::warn!(
                 handler = %record.handler,
-                delivered_event = %record.identity,
-                delivered_version = record.version,
-                expected_event = handler.identity,
-                expected_version = handler.version,
-                "durable event delivery carries an event identity or version this subscriber does not accept; it retries with backoff so a process of the other release can take it, and then moves to the dead letters"
+                delivered_event = %record.event,
+                expected_event = handler.event,
+                "durable event delivery carries an event this subscriber does not listen to; it retries with backoff so a process of the other release can take it, and then moves to the dead letters"
             );
         }
-        return Err(DurableDeliveryError::VersionMismatch {
+        return Err(DurableDeliveryError::EventMismatch {
             handler: record.handler,
-            delivered: record.version,
-            expected: handler.version,
+            delivered: record.event,
+            expected: handler.event.to_owned(),
         });
     }
-    let invocation = invoke_durable(handler, Bytes::from(record.payload), app);
-    match super::key::within_delivery(key, invocation).await {
+    match invoke_durable(handler, record.payload, app, task).await {
         EventOnOutcome::Handled => Ok(()),
         EventOnOutcome::DecodeRejected => Err(DurableDeliveryError::Rejected {
             handler: record.handler,
@@ -122,15 +159,10 @@ pub(super) fn input_limit(ready_bytes: usize) -> usize {
 }
 
 impl DurableEventDelivery {
-    /// 提交前逐条核对：handler 名长度不同，任一条装不下就整次拒收，不留下前面已接纳的部分投递。
+    /// 提交前逐条核对：订阅者名长度不同，任一条装不下就整次拒收，不留下前面已接纳的部分投递。
     pub(super) fn fits(&self, limit: usize) -> bool {
-        postcard::experimental::serialized_size(self).is_ok_and(|size| size <= limit)
+        crate::serialization::payload_encode(self, limit).is_ok()
     }
-}
-
-pub(super) fn delivery_options(idempotency_key: String) -> Result<TaskOptions, TaskOptionsError> {
-    Ok(TaskOptions::default()
-        .with_idempotency_key(kxed_task::IdempotencyKey::new(idempotency_key)?))
 }
 
 /// 一次改名或升级会让大量在途记录同时找不到订阅者，全进程每 10 秒只写一条。
@@ -157,12 +189,13 @@ fn register(service: &TaskService) -> Result<(), TaskRegistrationError> {
 kxed_task::__inventory::submit! {
     kxed_task::TaskDeclaration {
         key: <DurableEventDelivery as TaskSpec>::KEY,
-        identity: DURABLE_EVENT_IDENTITY,
+        identity: DURABLE_EVENT_NAME,
         explicit: true,
         aliases: &[],
         source: "kxed::assembly::durable_event::DurableEventDelivery",
-        version: <DurableEventDelivery as TaskSpec>::VERSION,
+        version: 1,
         mode: TaskMode::Normal,
+        queue: <DurableEventDelivery as TaskSpec>::QUEUE,
         register,
     }
 }
@@ -170,8 +203,8 @@ kxed_task::__inventory::submit! {
 kxed_task::__inventory::submit! {
     kxed_core::WireShape {
         surface: kxed_core::WireSurface::Task,
-        identity: DURABLE_EVENT_IDENTITY,
-        version: <DurableEventDelivery as TaskSpec>::VERSION,
-        shape: kxed_task::key_of("kxed.event.durable:identity:String,version:u32,handler:String,payload:Vec<u8>"),
+        identity: DURABLE_EVENT_NAME,
+        version: 1,
+        shape: kxed_task::key_of("kxed.event.durable:event:String,handler:String,payload:bytes"),
     }
 }

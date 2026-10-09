@@ -8,9 +8,10 @@ pub(crate) use stall::render_outbound_metrics;
 pub(crate) use stall::OUTBOUND_STALL_LIMIT;
 
 use crate::connection::ConnectionTermination;
-use crate::{AppErr, Reject};
+use crate::AppErr;
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
+use kxed_fabric::Reject;
 use kxed_presence::{ClientFrame, FrameRetentionLease, CONNECTION_OUTBOUND_CAPACITY};
 use std::sync::Arc;
 use tokio::sync::mpsc;

@@ -1,14 +1,10 @@
 use super::*;
+use kxed_task::AppCtxTasks as _;
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 32,
-    max_result = 64
-)]
+#[derive(serde::Serialize, serde::Deserialize)]
 struct EventScopeTask;
 
+#[task(max_input = 32, max_result = 64)]
 impl NormalTask for EventScopeTask {
     async fn run(self, _ctx: &TaskCtx) -> std::result::Result<(), String> {
         Ok(())
@@ -18,18 +14,15 @@ impl NormalTask for EventScopeTask {
 #[tokio::test]
 async fn event_handler_cannot_submit_a_task() {
     let service = TaskService::new(TaskSettings::default()).expect("task service");
+    let state = kxed_core::plugin::AppState::with_framework_state(service).expect("app state");
+    let app = AppCtx::new(state);
     let submitted =
         kxed_core::within_execution_origin(kxed_core::ExecutionOrigin::EventHandler, async {
-            service
-                .submit(
-                    EventScopeTask,
-                    InstanceTrigger::Now,
-                    TaskOptions::default().with_max_result(64),
-                )
-                .await
+            app.submit(EventScopeTask).await
         })
         .await;
     assert!(matches!(submitted, Err(TaskSubmitError::ForbiddenOrigin)));
+    let service = app.state::<TaskService>().expect("task service");
     service.shutdown().await.expect("task shutdown");
 }
 
@@ -110,7 +103,7 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     let event = JsonExpansionProbe {
         payload: "\"\\".repeat(20_000),
     };
-    let postcard = postcard::to_allocvec(&event).expect("postcard");
+    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
     let tell_before = runtime.fabric.metrics().tell_ok_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "mixed-wire-topic", &event),
@@ -125,7 +118,7 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     else {
         panic!("binary topic member did not receive a typed Event");
     };
-    assert_eq!(body, postcard);
+    assert_eq!(body, encoded);
     assert!(ws_receiver.try_recv().is_err());
     assert!(runtime
         .render_metrics()
@@ -136,7 +129,7 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     runtime.shutdown().await.expect("shutdown");
 }
 
-/// postcard 照常编码，只有 JSON 编码报错。
+/// 二进制载荷照常编码，只有 JSON 编码报错。
 #[derive(Clone)]
 struct JsonFuse;
 

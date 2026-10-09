@@ -3,7 +3,7 @@ use super::dispatch_guard::run_local_until;
 use super::dispatch_wire::{
     encode_argument_into, encode_reply_into, varint_len, DispatchReply, DISPATCH_KEY_BYTES,
 };
-use crate::Bytes;
+use bytes::Bytes;
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use kxed_fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
@@ -19,7 +19,7 @@ thread_local! {
 /// 超过它的缓冲区用完即释放，每个线程只常驻轻量调用需要的一块。
 const RETAINED_CAPACITY: usize = 16 * 1024;
 
-/// `#[dispatch]` 选中本机时的执行入口。参数与应答仍经 postcard 往返，信封只判定长度：
+/// `#[dispatch]` 选中本机时的执行入口。参数与应答仍经一次编解码往返，信封只判定长度：
 /// 帧上限、编码失败、解码失败、panic 收口与操作者作用域都和远端执行相同，省掉的是信封编解码与操作者 wire。
 /// 参数在返回 future 之前同步编码，future 不借用 `args`，调用方 future 的 `Send` 不受参数类型影响。
 #[doc(hidden)]
@@ -100,7 +100,7 @@ pub(super) fn envelope_len(
 }
 
 pub(super) fn decode_recycled<T: DeserializeOwned>(buffer: Vec<u8>) -> Option<T> {
-    let decoded = crate::postcard_from::<T>(&buffer);
+    let decoded = kxed_event::decode_payload::<T>(&buffer);
     recycle(buffer);
     decoded
 }
@@ -142,7 +142,7 @@ mod tests {
             for identity in identities {
                 for version in [0, 1, 127, 128, u32::MAX] {
                     for len in lengths {
-                        let payload = crate::Bytes::from(vec![0; len]);
+                        let payload = bytes::Bytes::from(vec![0; len]);
                         let frame = as_actor(actor.clone(), async {
                             super::super::dispatch_request_bytes(7, identity, version, payload)
                                 .expect("envelope under the frame limit")

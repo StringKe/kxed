@@ -1,6 +1,6 @@
 use super::super::limits::MAX_HTTP_BODY_LIMIT;
 use super::{bounded_count, config_error, ConfigError, ServerSection};
-use crate::ConfigSection;
+use kxed_core::ConfigSection;
 
 /// 4MiB 与 gRPC 生态的默认单消息上限一致。
 pub(super) const DEFAULT_GRPC_MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;

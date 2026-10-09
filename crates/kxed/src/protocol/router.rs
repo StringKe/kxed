@@ -1,7 +1,9 @@
+use crate::protocol::Ws;
 use crate::runtime::WsRoute;
-use crate::{AppErr, AxumRouter, Ws};
+use crate::AppErr;
 use axum::handler::Handler;
 use axum::routing::MethodRouter;
+use axum::Router as AxumRouter;
 use kxed_core::is_reserved_http_path;
 use std::future::Future;
 use std::sync::Arc;

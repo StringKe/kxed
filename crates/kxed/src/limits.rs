@@ -1,4 +1,4 @@
-//! 框架的硬上限、下限与缺省值集中在这里，根命名空间保持只放常用 API，按需 `use kxed::limits::*`。
+//! 框架的硬上限、下限与缺省值集中在这里，主题模块只放 API，按需 `use kxed::limits::*`。
 
 pub use crate::assembly::MAX_TCP_FRAME_LEN;
 pub use crate::protocol::{MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD};
@@ -9,6 +9,7 @@ pub use crate::runtime::{
     MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_BINDING_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
     MIN_TASK_CRON_RESUME_FENCE,
 };
+pub use kxed_presence::{MAX_CONCURRENT_TOPIC_MEMBER_QUERIES, MAX_TOPIC_MEMBERS};
 pub use kxed_resident::{
     IDLE_TIMEOUT_UNSET, MAX_RESIDENT_CALL_ATTEMPTS, MAX_RESIDENT_CALL_INITIAL_BACKOFF,
     MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_CONCURRENCY,
@@ -23,3 +24,4 @@ pub use kxed_task::{
     MAX_TASK_INPUT_BYTES, MAX_TASK_KEY_BYTES, MAX_TASK_QUEUES, MAX_TASK_RESULT_BYTES,
     MIN_ENCODED_RESULT_BYTES,
 };
+pub use kxed_task::{MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE};

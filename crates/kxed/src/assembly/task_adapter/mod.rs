@@ -51,7 +51,7 @@ impl FabricTaskAdapter {
             .map(|(node, _)| node)
     }
 
-    /// 与 Resident 归属共用同一次 HRW：namespace 取 `Resident::NAMESPACE`、id 取实体 id 文本。
+    /// 与 Resident 归属共用同一次 HRW：namespace 取 `Resident::NAME`、id 取实体 id 文本。
     /// drain 中的 host 仍是 Resident 候选但不收新 Task，从 HRW 输入里剔除它只移动它名下的 key。
     /// 放置面 degraded 或剩余候选为空时返回 `None`，表示这一刻没有亲和判定可言。
     fn affine_owner(&self, affinity: &TaskAffinity, excluded: &[NodeId]) -> Option<NodeId> {

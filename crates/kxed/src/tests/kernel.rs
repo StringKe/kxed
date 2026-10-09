@@ -155,7 +155,7 @@ fn kernel_probe_app(
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let shutdown_saw_running = Arc::new(AtomicBool::new(false));
     let app = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("ephemeral config"))
+        .config(RuntimeConfig::ephemeral().expect("ephemeral config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(KernelOwnershipProbe {
             fabric: None,

@@ -1,10 +1,14 @@
 use super::listeners::Listeners;
+use super::provide::ConfiguredState;
 use crate::plugin::{
     Plugin, PluginId, PluginManager, PluginRegistry, PluginResult, ProcessLocalProbe,
 };
 use crate::protocol::http::MetricsRenderer;
+use crate::protocol::{Router, TcpService, UdpService, Ws};
 use crate::runtime::ListenerBinds;
-use crate::{AppErr, AxumRouter, Router, RuntimeConfig, TaskService, TcpService, UdpService, Ws};
+use crate::AppErr;
+use kxed_core::ConfigLoader;
+use kxed_task::TaskService;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::Location;
@@ -20,7 +24,7 @@ use std::time::Duration;
 ///     "ok\n"
 /// }
 ///
-/// #[kxed::tokio::main]
+/// #[kxed::main]
 /// async fn main() -> kxed::Result<()> {
 ///     App::new()
 ///         .version(env!("CARGO_PKG_VERSION"))
@@ -40,7 +44,7 @@ pub struct App {
     pub(crate) tcp_binds: Option<ListenerBinds>,
     pub(crate) udp_binds: Option<ListenerBinds>,
     pub(crate) management_addr: Option<SocketAddr>,
-    pub(crate) runtime_config: Option<RuntimeConfig>,
+    pub(crate) config_loader: Option<ConfigLoader>,
     pub(crate) task_concurrency: Option<usize>,
     pub(crate) task_store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
     pub(crate) udp_idle_timeout: Option<Duration>,
@@ -50,6 +54,7 @@ pub struct App {
     pub(crate) deferred: Vec<super::deferred::DeferredPlugins>,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
+    pub(crate) configured: Vec<ConfiguredState>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
     pub(crate) startup_errors: Vec<String>,
@@ -81,7 +86,7 @@ impl App {
             tcp_binds: None,
             udp_binds: None,
             management_addr: None,
-            runtime_config: None,
+            config_loader: None,
             task_concurrency: None,
             task_store: None,
             udp_idle_timeout: None,
@@ -91,6 +96,7 @@ impl App {
             deferred: Vec::new(),
             version: None,
             provided: Vec::new(),
+            configured: Vec::new(),
             crons: Vec::new(),
             cron_names: Vec::new(),
             startup_errors: Vec::new(),
@@ -110,25 +116,12 @@ impl App {
         self
     }
 
-    /// 注入业务 state：handler 与 plugin 按类型用 `state::<T>()` 读到同一个实例，不必为此写 Plugin。
-    /// 同一类型只能提供一次，与 plugin 提供的类型重复时 `start` 失败。
-    pub fn provide<T>(mut self, value: T) -> Self
-    where
-        T: Send + Sync + 'static,
-    {
-        self.provided
-            .push(Box::new(move |plugins: &mut PluginManager| {
-                plugins.provide(value).map(drop)
-            }));
-        self
-    }
-
     pub fn routes(mut self, configure: impl FnOnce(&mut Router)) -> Self {
         configure(&mut self.router);
         self
     }
 
-    pub fn axum_router(mut self, router: AxumRouter) -> Self {
+    pub fn axum_router(mut self, router: axum::Router) -> Self {
         self.router.merge_axum(router);
         self
     }
@@ -195,12 +188,6 @@ impl App {
     pub fn management_bind(mut self, addr: SocketAddr) -> Self {
         let slot = &mut self.management_addr;
         set_once(slot, addr, "management_bind", &mut self.startup_errors);
-        self
-    }
-
-    pub fn runtime_config(mut self, config: RuntimeConfig) -> Self {
-        let slot = &mut self.runtime_config;
-        set_once(slot, config, "runtime_config", &mut self.startup_errors);
         self
     }
 

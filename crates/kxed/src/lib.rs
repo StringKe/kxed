@@ -4,7 +4,7 @@
 extern crate self as kxed;
 
 mod api;
-mod app;
+pub mod app;
 mod assembly;
 mod connection;
 mod context;
@@ -37,6 +37,7 @@ mod topic;
 mod tests;
 
 pub use axum;
+pub use bytes;
 pub use metrics;
 pub use serde;
 pub use serde_json;
@@ -44,7 +45,7 @@ pub use tower_http;
 pub use tracing;
 
 /// Tokio 原样再导出，`main` 与 `test` 换成自带 `crate = "kxed::tokio"` 的包装：
-/// 只依赖 kxed、没有把 `tokio` 引入作用域的应用也能直接写 `#[kxed::tokio::main]`。
+/// 不启动 App 的进程也能直接写 `#[kxed::tokio::main]`；启动 App 的进程写 `#[kxed::main]`。
 pub mod tokio {
     pub use ::tokio::*;
     #[doc(hidden)]
@@ -52,59 +53,21 @@ pub mod tokio {
     pub use kxed_macros::{tokio_main as main, tokio_test as test};
 }
 
-/// handler 常用 extractor；`multipart` feature 打开 axum 的 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
-pub mod extract {
-    #[cfg(feature = "multipart")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-    pub use axum::extract::{multipart::MultipartError, Multipart};
-    pub use axum::extract::{Json, Path, Query, State};
-    pub use axum::Form;
-    #[cfg(feature = "validate")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-    pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
-}
-
-/// 与 [`extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，
+/// 与 [`http::extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，
 /// 写 `#[derive(garde::Validate)]` 的应用要在 Cargo.toml 直接依赖同版本的 `garde`。
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use kxed_core::garde;
 
-/// `TcpService::codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
-pub mod codec {
-    pub use tokio_util::codec::{
-        AnyDelimiterCodec, BytesCodec, Decoder, Encoder, LengthDelimitedCodec, LinesCodec,
-    };
-}
-
 pub use api::{AppErr, Result};
-pub use app::{
-    config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, PluginSet,
-    Running, Supervised, CONFIG_CHECK_VARIABLE,
-};
-pub use axum::http::StatusCode;
-pub use axum::Router as AxumRouter;
-pub use bytes::{Bytes, BytesMut};
-pub use context::{AppCtx, AppCtxPresence, AppCtxPush};
-pub use protocol::http::sse;
-pub use protocol::{Router, Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
-pub use runtime::RuntimeConfig;
-
-pub use kxed_core::access;
+pub use app::builder::App;
 #[cfg(not(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
     feature = "seaorm-sqlite"
 )))]
 pub use kxed_core::audit;
-pub use kxed_core::{
-    app_err_of, config_schema_error, config_section, Authenticated, CallFailure, CallRetry,
-    ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, ConnectionSink,
-    EnvironmentSource, ExposeSecret, FailureClass, Guard, GuardName, GuardNameError,
-    HttpDrainSignal, Identity, IdentityError, IdentitySet, IdentitySetError, PushError,
-    RequestContext, Retried, Secret, SecretString, WsRoutes,
-};
-pub use kxed_fabric::{Reject, Uid};
+pub use kxed_core::{access, AppCtx, CallFailure};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -119,68 +82,133 @@ pub use kxed_fabric::{Reject, Uid};
     )))
 )]
 pub use kxed_plugin_seaorm::audit;
-pub use kxed_presence::{
-    BroadcastError, TopicMembers, TopicMembersError, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
-    MAX_TOPIC_MEMBERS,
-};
 
-/// Event 能力：`ctx.emit` 与 [`AppCtxDurableEvents::emit_durable`] 的类型和错误。
-pub mod event {
-    pub use crate::assembly::{AppCtxDurableEvents, EmitDurableError};
-    pub use kxed_event::{
-        event, on, AppCtxEvents, EncodedEvent, Event, EventCapability, EventJsonError,
-        EventMetricsSnapshot, EventPlugin, EventService,
+/// `kxed.toml`、`config/<env>.toml` 与 `KXED__*` 环境变量合成的配置，以及 `KXED_CONFIG_CHECK` 预检报告。
+pub mod config {
+    pub use crate::app::config_check::{ConfigReport, DeclaredIdentity, IdentityKind};
+    pub use kxed_core::{
+        config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
+        ConfigSources, EnvironmentSource, ExposeSecret, Secret, SecretString,
     };
 }
-#[doc(no_inline)]
-pub use event::*;
-pub use kxed_macros::{event, on};
 
-/// Resident 能力：`ResidentRef::call` 与 `notify` 失败返回 [`ResidentCallError`]，
-/// `ctx.resident` 与 `ResidentId::new` 分别返回 [`ResidentError`] 与 [`ResidentIdError`]。
+/// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
+pub mod http {
+    pub use crate::protocol::http::sse;
+    pub use crate::protocol::Router;
+    pub use axum::http::StatusCode;
+    pub use kxed_core::{HttpDrainSignal, RequestContext};
+
+    /// handler 常用 extractor；`multipart` feature 打开 axum 的 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
+    pub mod extract {
+        #[cfg(feature = "multipart")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+        pub use axum::extract::{multipart::MultipartError, Multipart};
+        pub use axum::extract::{Json, Path, Query, State};
+        pub use axum::Form;
+        #[cfg(feature = "validate")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
+        pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
+    }
+}
+
+/// WebSocket、业务 TCP 与 UDP 的连接、监听服务与连接身份 `Uid`。
+pub mod net {
+    pub use crate::protocol::{Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
+    pub use kxed_core::{ConnectionSink, WsRoutes};
+    pub use kxed_fabric::Uid;
+
+    /// `TcpService::codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
+    pub mod codec {
+        pub use tokio_util::codec::{
+            AnyDelimiterCodec, BytesCodec, Decoder, Encoder, LengthDelimitedCodec, LinesCodec,
+        };
+    }
+}
+
+/// 认证结果与 Guard：plugin 写入 `Identity`，handler 用 `Authenticated` 取出。
+pub mod identity {
+    pub use kxed_core::{
+        Authenticated, Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
+        IdentitySetError,
+    };
+}
+
+/// 失败分类与重试：[`CallFailure`](trait@crate::CallFailure) 的实现者按 [`FailureClass`](crate::error::FailureClass) 决定能否重试。
+pub mod error {
+    pub use kxed_core::{app_err_of, CallRetry, FailureClass, Retried};
+    pub use kxed_fabric::Reject;
+}
+
+/// `#[dispatch]` 函数在选路、传输与超时上的失败。
+pub mod dispatch {
+    pub use crate::mailbox::DispatchError;
+}
+
+/// 面向 uid 与 topic 的推送、广播和在线查询。
+pub mod presence {
+    pub use crate::context::{AppCtxPresence, AppCtxPush};
+    pub use kxed_core::PushError;
+    pub use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
+}
+
+/// Event 能力：`ctx.emit` 与 `ctx.emit_durable` 的类型和错误。
+pub mod event {
+    pub use crate::assembly::{AppCtxDurableEvents, EmitDurable, EmitDurableError};
+    pub use kxed_event::{AppCtxEvents, Event, EventMetricsSnapshot, EventService};
+}
+
+/// Resident 能力：`ctx.resident::<R>(id)` 返回 `ResidentRef`，`call` 与 `notify` 失败返回 `ResidentCallError`，非法 id 也在这时报出。
 pub mod resident {
     pub use kxed_resident::{
-        handles, resident, AppCtxResidents, DeactivateReason, Handles, OwnershipToken,
-        PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallFuture,
-        ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError, ResidentId,
-        ResidentIdError, ResidentIdentity, ResidentMessage, ResidentMetricsSnapshot,
-        ResidentNotifyFuture, ResidentPlugin, ResidentRef, ResidentRegistrationError,
-        ResidentService, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
-        ResidentSettingsError,
+        AppCtxResidents, DeactivateReason, Handles, OwnershipToken, PlacementMetricsSnapshot,
+        PlacementWatch, Resident, ResidentCallError, ResidentCallFuture, ResidentCtx,
+        ResidentError, ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot,
+        ResidentNotifyFuture, ResidentRef, ResidentService,
     };
 }
-pub use kxed_resident::{handles, resident};
-#[doc(no_inline)]
-pub use resident::*;
 
-/// Task 与 Cron 能力：提交返回 `TaskSubmitError`，`TaskHandle::result` 返回 `ResultReadError`，
-/// `TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`，Cron 对应 `Cron*Error`。
+/// Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；
+/// `TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
 pub mod task {
     pub use kxed_task::storage;
+    pub use kxed_task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
     pub use kxed_task::{
-        task, AfterTrigger, AppCtxTasks, AtTrigger, CancelOutcome, CancellationToken, ChildKey,
-        ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle, CronLookupError,
-        CronMisfire, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap,
-        CronReadError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
-        DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey,
-        InstanceTrigger, MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask,
-        NormalTask, ParseCronOccurrenceIdError, ParseCronScheduleIdError, ParseTaskIdError,
-        QueueSettings, ReduceCtx, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
-        TaskBacklog, TaskControlError, TaskCtx, TaskDeclaration, TaskFailure, TaskFuture,
-        TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskMode, TaskOptions, TaskOptionsError,
-        TaskOrigin, TaskOutcome, TaskPlugin, TaskPriority, TaskRegistrationError,
-        TaskRegistryError, TaskResult, TaskService, TaskServiceError, TaskSettingRule,
-        TaskSettings, TaskSettingsError, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError,
-        Tasks, TriggerError, MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
+        AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, MapChildOutcome, MapCtx,
+        MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
+        TaskOrigin, TaskSpec,
+    };
+    pub use kxed_task::{
+        CancelOutcome, DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery,
+        ParseTaskIdError, ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure,
+        TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError,
+        TaskResult, TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
+    };
+    pub use kxed_task::{
+        CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,
+        CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap, CronReadError,
+        CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo, IntoCronSchedule,
+        ParseCronOccurrenceIdError, ParseCronScheduleIdError,
+    };
+    pub use kxed_task::{
+        IdempotencyKey, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
     };
 }
-pub use kxed_task::task;
-#[doc(no_inline)]
-pub use task::*;
+
+/// 启动 App 的进程入口：自建多线程 Tokio runtime 运行 `async fn main`，停机后 runtime 至多再等 10s，卡住的阻塞任务不会让进程挂住。
+/// ```no_run
+/// use kxed::prelude::*;
+///
+/// #[kxed::main]
+/// async fn main() -> kxed::Result<()> {
+///     App::new().run().await
+/// }
+/// ```
+pub use kxed_macros::main;
 
 /// 被标注的 `async fn` 首参是 `&AppCtx`，调用它就是一次 dispatch：调用方传自己的上下文选路，`N=1` 在本进程执行，`N>1` 由有执行资格的进程执行；函数体内首参是执行进程的上下文，不带调用方身份。
 /// # Errors
-/// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
+/// 函数自己的 `Err(E)` 原样送回调用方；选路、传输与超时失败产生 [`dispatch::DispatchError`]，再经 `From<DispatchError>` 转成 `E`。
 /// ```no_run
 /// use kxed::prelude::*;
 ///
@@ -208,47 +236,52 @@ pub use task::*;
 pub use kxed_macros::dispatch;
 /// 与 [`CallFailure`](trait@CallFailure) trait 同名的 derive：业务错误枚举按变体声明 code 与分类，见 `#[call_failure(..)]`。
 pub use kxed_macros::CallFailure;
-pub use mailbox::DispatchError;
+pub use kxed_macros::{event, handles, on, resident, task};
 
 /// 宏展开的实现入口，不属于公开 API，任何版本都可能变化。与 capability crate 根路径同名的项
 /// 让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::app::supervised::run_main;
     pub use crate::mailbox::{
         dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
         dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
         dispatch_request_bytes, dispatch_route, DispatchCall, DispatchError, DispatchFut,
         DispatchProbe, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
-        DispatchRoute, ExactLocal, PostcardLocal, SelectExact, SelectPostcard, WireExact,
+        DispatchRoute, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
         DISPATCH_KIND,
     };
-    pub use crate::serialization::{postcard_bytes, postcard_bytes_prefixed};
+    pub use crate::serialization::postcard_bytes_prefixed;
     pub use bytes::Bytes;
     pub use inventory;
-    pub use kxed_core::{key_of, AppCtx, AppErr, CallFailure, FailureClass, WireShape, WireSurface};
+    pub use kxed_core::{config_section, ConfigError, ConfigSection};
+    pub use kxed_core::{
+        key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, WireShape, WireSurface,
+    };
     pub use kxed_core::{
         AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape,
         WireSurface as __WireSurface,
     };
     pub use kxed_event::__inventory;
     pub use kxed_event::{
-        __event_codec, event_json_result, postcard_from, DurableOnName, Event, EventCodecReg,
-        EventJsonError, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
+        __event_codec, decode_payload, event_json_result, payload_bytes, postcard_from,
+        DurableOnName, Event, EventCodecReg, EventJsonError, EventJsonResult, EventOn,
+        EventOnOutcome, OnCall, OnDelivery, OnFut,
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{
         accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
         erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
         MessageHandlerReg, Resident, ResidentCall, ResidentCtx, ResidentDecl, ResidentMessage,
-        ResidentReply,
+        ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
         MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority,
         TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
+    pub use serde_json as __serde_json;
 }
-pub(crate) use kxed_event::{__event_codec, event_json_result, postcard_from};
 
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/PLUGIN.md")]

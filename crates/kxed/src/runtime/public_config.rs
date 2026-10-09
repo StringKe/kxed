@@ -2,13 +2,17 @@ use super::config::{
     process_capabilities, DispatchSection, ResidentsSection, ServerBindings, ServerSection,
     StaticFilesSection, TaskStorageBackend, TasksSection,
 };
-use crate::{ConfigLoader, ConfigRepository, Result};
+use crate::Result;
+#[cfg(any(test, feature = "testing"))]
+use kxed_core::ConfigLoader;
+use kxed_core::ConfigRepository;
 use kxed_fabric::FabricConfig as InternalFabricConfig;
 use kxed_resident::ResidentSettings;
 use kxed_task::TaskSettings;
 
+/// 框架 section 一次读全后的进程配置；应用只经 [`crate::App::config`] 传入 `ConfigLoader`。
 #[derive(Clone)]
-pub struct RuntimeConfig {
+pub(crate) struct RuntimeConfig {
     pub(crate) inner: InternalFabricConfig,
     repository: ConfigRepository,
     server: ServerBindings,
@@ -27,11 +31,7 @@ pub(crate) struct RuntimeConfigParts {
 }
 
 impl RuntimeConfig {
-    pub fn load() -> Result<Self> {
-        Self::from_repository(ConfigLoader::new().load()?)
-    }
-
-    pub fn from_repository(repository: ConfigRepository) -> Result<Self> {
+    pub(crate) fn from_repository(repository: ConfigRepository) -> Result<Self> {
         let server = repository.section::<ServerSection>()?;
         let tasks = repository.section::<TasksSection>()?;
         let residents = repository.section::<ResidentsSection>()?;
@@ -61,20 +61,19 @@ impl RuntimeConfig {
         })
     }
 
-    /// 测试和 embedding 场景使用 loopback listener 与临时内部 runtime port。
-    pub fn ephemeral() -> Result<Self> {
-        let repository = ConfigLoader::testing()
+    /// 测试场景的配置：loopback listener、临时内部 runtime port 与内存 SQLite Task 存储。
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn ephemeral() -> Result<ConfigLoader> {
+        Ok(ConfigLoader::testing()
             .with_override("fabric.cluster.bind", "127.0.0.1:0")?
             .with_override("fabric.gossip.bind", "127.0.0.1:0")?
             .with_override("server.http.bind", "127.0.0.1:0")?
             .with_override("server.tcp.bind", "127.0.0.1:0")?
             .with_override("server.udp.bind", "127.0.0.1:0")?
-            .with_override("tasks.storage.url", "sqlite::memory:")?
-            .load()?;
-        Self::from_repository(repository)
+            .with_override("tasks.storage.url", "sqlite::memory:")?)
     }
 
-    pub fn repository(&self) -> &ConfigRepository {
+    pub(crate) fn repository(&self) -> &ConfigRepository {
         &self.repository
     }
 

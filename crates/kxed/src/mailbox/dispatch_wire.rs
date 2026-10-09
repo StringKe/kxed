@@ -1,8 +1,12 @@
 use super::dispatch::{dispatch_error_from_reject, DispatchError, DispatchFut, DispatchReg};
-use crate::serialization::{postcard_bytes_prefixed, postcard_encode};
-use crate::{AppCtx, Bytes, Reject};
+use crate::serialization::{
+    payload_encode, payload_encode_reusing, postcard_bytes_prefixed, PayloadError,
+};
+use crate::AppCtx;
+use bytes::Bytes;
 use kxed_core::audit::{as_actor, current_actor, Actor};
 use kxed_fabric::AskHandlerError;
+use kxed_fabric::Reject;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -76,7 +80,7 @@ pub fn dispatch_request_bytes(
     )
 }
 
-/// `#[dispatch]` 调用方的编码入口。超出帧上限是 413，类型本身无法用 postcard 编码是 500。
+/// `#[dispatch]` 调用方的编码入口。超出帧上限是 413，类型本身无法编码是 500。
 #[doc(hidden)]
 pub fn dispatch_request<A: Serialize + ?Sized>(
     key: u64,
@@ -84,8 +88,8 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, DispatchError> {
-    let payload = postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
-        .map_err(|error| argument_error(identity, &error))?;
+    let payload = payload_encode(args, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| argument_error(identity, error))?;
     dispatch_request_bytes(key, identity, version, payload).map_err(dispatch_error_from_reject)
 }
 
@@ -95,11 +99,11 @@ pub(super) fn encode_argument_into<A: Serialize + ?Sized>(
     args: &A,
     buffer: Vec<u8>,
 ) -> std::result::Result<Vec<u8>, DispatchError> {
-    crate::serialization::postcard_encode_reusing(args, buffer, kxed_fabric::MAX_PAYLOAD)
-        .map_err(|error| argument_error(identity, &error))
+    payload_encode_reusing(args, buffer, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| argument_error(identity, error))
 }
 
-fn argument_error(identity: &'static str, error: &postcard::Error) -> DispatchError {
+fn argument_error(identity: &'static str, error: PayloadError) -> DispatchError {
     if exceeds_frame(identity, "argument", error) {
         DispatchError::TooLarge
     } else {
@@ -122,7 +126,7 @@ pub fn dispatch_reply_bytes<T: Serialize, E: Serialize>(
     identity: &'static str,
     reply: &DispatchReply<T, E>,
 ) -> std::result::Result<Bytes, AskHandlerError> {
-    postcard_encode(reply, kxed_fabric::MAX_PAYLOAD).map_err(|error| reply_error(identity, &error))
+    payload_encode(reply, kxed_fabric::MAX_PAYLOAD).map_err(|error| reply_error(identity, error))
 }
 
 /// 本机选路的应答编码，结局与 `dispatch_reply_bytes` 相同，只是写进复用的缓冲区。
@@ -131,11 +135,11 @@ pub(super) fn encode_reply_into<T: Serialize, E: Serialize>(
     reply: &DispatchReply<T, E>,
     buffer: Vec<u8>,
 ) -> std::result::Result<Vec<u8>, AskHandlerError> {
-    crate::serialization::postcard_encode_reusing(reply, buffer, kxed_fabric::MAX_PAYLOAD)
-        .map_err(|error| reply_error(identity, &error))
+    payload_encode_reusing(reply, buffer, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| reply_error(identity, error))
 }
 
-fn reply_error(identity: &'static str, error: &postcard::Error) -> AskHandlerError {
+fn reply_error(identity: &'static str, error: PayloadError) -> AskHandlerError {
     if exceeds_frame(identity, "reply", error) {
         AskHandlerError::TooLarge
     } else {
@@ -143,18 +147,19 @@ fn reply_error(identity: &'static str, error: &postcard::Error) -> AskHandlerErr
     }
 }
 
-/// 超出帧上限是调用方可预期的容量结果；其余编码失败说明类型不支持 postcard，记一条 warn。
-fn exceeds_frame(identity: &'static str, part: &'static str, error: &postcard::Error) -> bool {
-    if matches!(error, postcard::Error::SerializeBufferFull) {
+/// 超出帧上限是调用方可预期的容量结果；其余编码失败说明类型本身不能编码，记一条 warn。
+fn exceeds_frame(identity: &'static str, part: &'static str, error: PayloadError) -> bool {
+    let PayloadError::Invalid(error) = error else {
         return true;
-    }
+    };
     tracing::warn!(
         category = "codec",
         status = "rejected",
         identity,
         part,
+        format = "cbor",
         error = %error,
-        "dispatch value cannot be encoded with postcard"
+        "dispatch value cannot be encoded"
     );
     false
 }
@@ -183,7 +188,7 @@ pub(crate) fn invoke_dispatch(
     app: AppCtx,
     frame: Bytes,
 ) -> DispatchFut {
-    let Some(request) = crate::postcard_from::<DispatchRequest>(&frame) else {
+    let Some(request) = kxed_event::postcard_from::<DispatchRequest>(&frame) else {
         return schema_mismatch(MismatchReason::Decode);
     };
     if request.identity != registration.name {

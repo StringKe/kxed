@@ -91,7 +91,7 @@ impl Logging {
         }
         #[cfg(feature = "otel")]
         {
-            let repository = crate::ConfigLoader::new()
+            let repository = kxed_core::ConfigLoader::new()
                 .load()
                 .map_err(LoggingError::Config)?;
             logging = logging.telemetry(&repository)?;
@@ -102,7 +102,10 @@ impl Logging {
     /// 按给定配置的 `telemetry` 段决定是否导出 OTLP traces 与 HTTP 指标。
     #[cfg(feature = "otel")]
     #[cfg_attr(docsrs, doc(cfg(feature = "otel")))]
-    pub fn telemetry(mut self, repository: &crate::ConfigRepository) -> Result<Self, LoggingError> {
+    pub fn telemetry(
+        mut self,
+        repository: &kxed_core::ConfigRepository,
+    ) -> Result<Self, LoggingError> {
         self.telemetry = repository
             .section::<crate::telemetry::TelemetrySection>()
             .and_then(|section| section.settings())
@@ -214,7 +217,7 @@ pub enum LoggingError {
     NonUnicodeEnvironment(&'static str),
     AlreadyInstalled,
     /// `telemetry` 配置段无法加载或校验失败。
-    Config(crate::ConfigError),
+    Config(kxed_core::ConfigError),
     /// OTLP exporter 无法构建。
     Exporter(String),
 }

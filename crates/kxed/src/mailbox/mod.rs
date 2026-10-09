@@ -24,7 +24,7 @@ pub use dispatch::{
     DispatchReg, DispatchRemoteError, DispatchRoute, DISPATCH_KIND,
 };
 pub use dispatch_exact::{
-    DispatchProbe, ExactLocal, PostcardLocal, SelectExact, SelectPostcard, WireExact,
+    DispatchProbe, EncodedLocal, ExactLocal, SelectEncoded, SelectExact, WireExact,
 };
 pub(crate) use dispatch_load::DispatchLoad;
 pub use dispatch_local::dispatch_local_until;
@@ -38,11 +38,13 @@ use crate::events::fanout_local;
 use crate::log_window::LogWindow;
 use crate::runtime::{ReceiverRejectMetrics, Runtime};
 use crate::topic::TopicFanout;
-use crate::{Bytes, EventService, Reject};
+use crate::AppCtx;
+use bytes::Bytes;
 use dispatch_guard::ContainedDispatch;
 use dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
+use kxed_event::EventService;
 use kxed_fabric::{
-    AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, NodeCapabilities,
+    AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, NodeCapabilities, Reject,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
@@ -92,28 +94,11 @@ impl AppMailbox {
         }
     }
 
-    fn peer_shape_matches(
-        &self,
-        source: Option<kxed_fabric::NodeId>,
-        registration: &DispatchReg,
-    ) -> bool {
-        source.is_none_or(|peer| {
-            let id = crate::runtime::wire_shapes::host_id(
-                kxed_core::WireSurface::Dispatch,
-                registration.name,
-                registration.version,
-            );
-            self.fabric.peer_wire_shape_matches(peer, id)
-        })
-    }
-
     fn dispatch(&self, envelope: Envelope) -> DispatchFut {
         let routed = dispatch_wire::split_key(&envelope.payload);
-        // 本机没有这个键或对端声明的形状不同（滚动升级期）：在 handler 之前拒绝，调用方确认未执行后改投。
+        // 本机没有这个键（滚动升级期）：在 handler 之前拒绝，调用方确认未执行后改投。
         let Some((registration, frame)) = routed.and_then(|(key, frame)| {
-            dispatch_registration(key)
-                .filter(|registration| self.peer_shape_matches(envelope.source, registration))
-                .map(|registration| (registration, frame))
+            dispatch_registration(key).map(|registration| (registration, frame))
         }) else {
             return refuse(dispatch_wire::SCHEMA_MISMATCH_PAYLOAD);
         };
@@ -121,7 +106,7 @@ impl AppMailbox {
             return refuse(b"closed");
         };
         let active = self.dispatch_load.enter();
-        let app = crate::AppCtx::new(runtime.plugin_state.clone());
+        let app = AppCtx::new(runtime.plugin_state.clone());
         let handler = ContainedDispatch::new(
             dispatch_wire::invoke_dispatch(registration, app, frame),
             self.runtime.clone(),

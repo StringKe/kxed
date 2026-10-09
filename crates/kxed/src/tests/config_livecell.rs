@@ -1,6 +1,6 @@
 // livecell.* 配置合同的测试。feature 开启时走 typed section 合同；feature 关闭时
 // 命名空间不被识别，键必须是惰性的，不得影响进程启动。
-use crate::{ConfigLoader, ConfigRepository};
+use kxed_core::{ConfigLoader, ConfigRepository};
 
 fn repository_with(overrides: &[(&str, serde_json::Value)]) -> ConfigRepository {
     let mut loader = ConfigLoader::testing();
@@ -13,7 +13,7 @@ fn repository_with(overrides: &[(&str, serde_json::Value)]) -> ConfigRepository 
 #[cfg(feature = "livecell")]
 mod typed_section_contract {
     use crate::plugins::livecell::{LivecellSection, SwitchMode};
-    use crate::ConfigError;
+    use kxed_core::ConfigError;
     use serde_json::json;
     use std::time::Duration;
 
@@ -155,7 +155,7 @@ mod typed_section_contract {
 #[cfg(not(feature = "livecell"))]
 mod feature_off_contract {
     use super::repository_with;
-    use crate::RuntimeConfig;
+    use crate::runtime::RuntimeConfig;
     use serde_json::json;
 
     #[test]

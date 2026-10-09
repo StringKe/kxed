@@ -3,10 +3,9 @@
 use super::emit::{prepare, submit_each};
 use super::keyed_tests::runtime;
 use super::{AppCtxDurableEvents, EmitDurableError};
-use crate::{event, on, App, AppCtx, AppErr, IdempotencyKey, InstanceTrigger};
-use crate::{TaskService, TaskSubmitError};
+use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_task::TaskId;
+use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskId, TaskSubmitError};
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
@@ -53,15 +52,11 @@ async fn wait_for_both(n: u64) {
 
 /// 不经发布入口直接提交同一组投递：同 key 时存储按幂等键返回已接纳的那条 Task。
 async fn admitted_ids(app: &AppCtx, event: &Paired, key: &IdempotencyKey) -> Vec<(String, TaskId)> {
-    let (service, deliveries) = prepare(app, event, Some(key)).expect("prepare");
-    let service: &TaskService = &service;
+    let deliveries = prepare(app, event, Some(key)).expect("prepare");
     let mut ids = Vec::new();
-    for (task, options) in deliveries {
+    for (task, key) in deliveries {
         let handler = task.handler.clone();
-        let handle = service
-            .submit(task, InstanceTrigger::Now, options)
-            .await
-            .expect("admit");
+        let handle = app.submit(task).key(key).await.expect("admit");
         ids.push((handler, handle.id()));
     }
     ids
@@ -71,20 +66,19 @@ async fn admitted_ids(app: &AppCtx, event: &Paired, key: &IdempotencyKey) -> Vec
 async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
     let directory = tempfile::tempdir().expect("tempdir");
     let running = App::new()
-        .runtime_config(runtime(&directory.path().join("tasks.sqlite")))
+        .config(runtime(&directory.path().join("tasks.sqlite")))
         .start()
         .await
         .expect("start");
-    let app = running.app();
+    let app: &AppCtx = running.as_ref();
     let order = IdempotencyKey::new("order-partial").expect("key");
     let event = Paired { n: 1 };
 
-    let (service, deliveries) = prepare(app, &event, Some(&order)).expect("prepare");
+    let deliveries = prepare(app, &event, Some(&order)).expect("prepare");
     assert_eq!(deliveries.len(), 2, "two durable subscribers");
-    let service: &TaskService = &service;
     let first = Mutex::new(None);
     let mut calls = 0;
-    let error = submit_each(deliveries, |task, options| {
+    let error = submit_each(deliveries, |task, key| {
         calls += 1;
         let (call, first) = (calls, &first);
         async move {
@@ -92,7 +86,7 @@ async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
                 return Err(TaskSubmitError::Closed);
             }
             let handler = task.handler.clone();
-            let handle = service.submit(task, InstanceTrigger::Now, options).await?;
+            let handle = app.submit(task).key(key).await?;
             *first.lock().expect("first") = Some((handler, handle.id()));
             Ok(())
         }
@@ -106,7 +100,8 @@ async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
     };
     assert_eq!(admitted, std::slice::from_ref(&first_handler));
 
-    app.emit_durable_with_key(order.clone(), Paired { n: 1 })
+    app.emit_durable(Paired { n: 1 })
+        .key("order-partial")
         .await
         .expect("a resend with the same key admits the rest");
     wait_for_both(1).await;
@@ -141,24 +136,27 @@ async fn a_redone_keyed_transaction_delivers_once() {
     let directory = tempfile::tempdir().expect("tempdir");
     let db = directory.path().join("tasks.sqlite");
     let running = App::new()
-        .runtime_config(runtime(&db))
+        .config(runtime(&db))
         .start()
         .await
         .expect("start");
-    let app = running.app();
+    let app: &AppCtx = running.as_ref();
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let connection = sea_orm::Database::connect(url).await.expect("connect");
-    let order = IdempotencyKey::new("order-in-txn").expect("key");
 
     let rolled_back = begin_immediate(&connection).await;
-    app.emit_durable_in_with_key(&rolled_back, order.clone(), Paired { n: 2 })
+    app.emit_durable(Paired { n: 2 })
+        .key("order-in-txn")
+        .within(&rolled_back)
         .await
         .expect("emit inside the transaction");
     rolled_back.rollback().await.expect("rollback");
 
     for round in ["first commit", "redo after an unknown commit"] {
         let transaction = begin_immediate(&connection).await;
-        app.emit_durable_in_with_key(&transaction, order.clone(), Paired { n: 2 })
+        app.emit_durable(Paired { n: 2 })
+            .key("order-in-txn")
+            .within(&transaction)
             .await
             .unwrap_or_else(|error| panic!("{round}: {error}"));
         transaction.commit().await.expect("commit");

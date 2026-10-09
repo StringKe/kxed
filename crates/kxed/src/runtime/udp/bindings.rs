@@ -95,8 +95,8 @@ impl UdpBindingRegistry {
         self.count() == 0
     }
 }
-use crate::Uid;
 use kxed_fabric::ConnId;
+use kxed_fabric::Uid;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::hash::BuildHasher;

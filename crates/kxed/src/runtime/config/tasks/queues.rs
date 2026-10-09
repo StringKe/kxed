@@ -1,9 +1,50 @@
-use kxed_task::QueueSettings;
+use kxed_task::{QueueSettings, TaskSettings};
 use std::collections::BTreeMap;
 
-/// `tasks.queues.<name>`：名字与并发的合法性由 `TaskSettings::validate` 统一判定。
+/// `tasks.queues`：声明过的队列自动存在，`default_concurrency` 是它们的缺省并发，
+/// `<name>.concurrency` 单独改某个队列；名字与并发的合法性由 `TaskSettings::validate` 统一判定。
+pub(super) struct QueuesSection {
+    default_concurrency: Option<usize>,
+    named: BTreeMap<String, QueueSection>,
+}
+
+/// 逐键按目标类型取值，不用 `serde(flatten)`：flatten 先缓冲成无类型值，环境变量给的数字文本就丢了类型提示。
+impl<'de> serde::Deserialize<'de> for QueuesSection {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Queues;
+
+        impl<'de> serde::de::Visitor<'de> for Queues {
+            type Value = QueuesSection;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a table of task queues")
+            }
+
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<QueuesSection, A::Error> {
+                let mut queues = QueuesSection {
+                    default_concurrency: None,
+                    named: BTreeMap::new(),
+                };
+                while let Some(name) = map.next_key::<String>()? {
+                    if name == "default_concurrency" {
+                        queues.default_concurrency = Some(map.next_value()?);
+                    } else {
+                        queues.named.insert(name, map.next_value()?);
+                    }
+                }
+                Ok(queues)
+            }
+        }
+
+        deserializer.deserialize_map(Queues)
+    }
+}
+
 #[derive(serde::Deserialize)]
-pub(super) struct QueueSection {
+struct QueueSection {
     concurrency: usize,
     #[serde(default = "consumed")]
     consume: bool,
@@ -13,18 +54,21 @@ const fn consumed() -> bool {
     true
 }
 
-pub(super) fn settings(queues: &BTreeMap<String, QueueSection>) -> Vec<QueueSettings> {
-    queues
+pub(super) fn apply(queues: &QueuesSection, settings: &mut TaskSettings) {
+    settings.default_queue_concurrency = queues.default_concurrency;
+    settings.queues = queues
+        .named
         .iter()
         .map(|(name, queue)| {
             QueueSettings::new(name.clone(), queue.concurrency).with_consume(queue.consume)
         })
-        .collect()
+        .collect();
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::{ConfigLoader, RuntimeConfig};
+    use crate::runtime::RuntimeConfig;
+    use kxed_core::ConfigLoader;
     use kxed_task::QueueSettings;
 
     fn loaded(root: &std::path::Path, files: bool, dotenv: bool) -> Vec<QueueSettings> {
@@ -78,6 +122,22 @@ mod tests {
             loaded(root.path(), true, true),
             [mail, QueueSettings::new("reports", 3)]
         );
+    }
+
+    /// `default_concurrency` 是声明队列的缺省并发，不会被当成一个叫这个名字的队列。
+    #[test]
+    fn default_concurrency_sets_the_declared_queue_default() {
+        let repository = ConfigLoader::testing()
+            .with_override("tasks.queues.default_concurrency", 3)
+            .unwrap()
+            .load()
+            .unwrap();
+        let settings = RuntimeConfig::from_repository(repository)
+            .unwrap()
+            .into_parts()
+            .task;
+        assert_eq!(settings.default_queue_concurrency, Some(3));
+        assert!(settings.queues.is_empty());
     }
 
     /// 并发超过 `tasks.concurrency` 或为 0 时按公开键拒绝启动，错误不回显配置值。

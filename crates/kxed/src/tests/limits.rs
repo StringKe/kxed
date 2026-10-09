@@ -114,7 +114,7 @@ async fn websocket_text_is_validated_once_per_shared_frame() {
         .expect("validated local text");
     let direct_json: serde_json::Value =
         serde_json::from_str(direct_text.as_str()).expect("direct JSON");
-    assert_eq!(direct_json["kind"], TopicWireProbe::KIND);
+    assert_eq!(direct_json["kind"], TopicWireProbe::NAME);
     assert_eq!(direct_json["body"], 1);
 
     let uid = Uid(Bytes::from_static(b"utf8-cache"));
@@ -173,17 +173,17 @@ async fn websocket_uses_final_json_size_without_restricting_tcp_or_udp() {
     let event = JsonExpansionProbe {
         payload: payload.clone(),
     };
-    let postcard = postcard::to_allocvec(&event).expect("postcard");
+    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
     let json = serde_json::to_vec(&JsonEnvelope {
-        kind: JsonExpansionProbe::KIND,
+        kind: JsonExpansionProbe::NAME,
         body: &event,
     })
     .expect("unbounded JSON reference");
-    assert!(postcard.len() <= kxed_fabric::MAX_PAYLOAD);
-    assert!(postcard.len() <= MAX_UDP_PAYLOAD);
+    assert!(encoded.len() <= kxed_fabric::MAX_PAYLOAD);
+    assert!(encoded.len() <= MAX_UDP_PAYLOAD);
     assert!(json.len() > kxed_fabric::MAX_PAYLOAD);
     assert_eq!(
-        event_json_result(JsonExpansionProbe::KIND, &event),
+        event_json_result(JsonExpansionProbe::NAME, &event),
         Err(EventJsonError::TooLarge)
     );
 
@@ -210,21 +210,22 @@ async fn websocket_uses_final_json_size_without_restricting_tcp_or_udp() {
     assert!(ws_receiver.try_recv().is_err());
 
     let (tcp, mut tcp_receiver) = new_connection(&runtime);
-    tcp.send(event.clone()).expect("TCP accepts postcard body");
+    tcp.send(event.clone())
+        .expect("TCP accepts the binary body");
     let ClientFrame::Event { body, .. } = tcp_receiver.try_recv().expect("TCP event") else {
         panic!("TCP did not receive a typed Event");
     };
-    assert_eq!(body, postcard);
+    assert_eq!(body, encoded);
 
     let (udp_out, mut udp_receiver) =
         DatagramSender::channel(runtime.process_outbound_bytes.clone());
     let listener = runtime.register_udp_out(udp_out);
     let src = "127.0.0.1:32002".parse().unwrap();
     let inbound = Bytes::from(vec![0_u8; MAX_UDP_PAYLOAD]);
-    let udp = crate::Udp::new(&runtime, listener, src, inbound);
-    udp.reply(event).expect("UDP accepts postcard body");
+    let udp = crate::protocol::Udp::new(&runtime, listener, src, inbound);
+    udp.reply(event).expect("UDP accepts the binary body");
     let datagram = udp_receiver.recv().await.expect("UDP event");
-    assert_eq!(datagram.bytes.as_ref(), postcard.as_slice());
+    assert_eq!(datagram.bytes.as_ref(), encoded.as_ref());
 
     ws.close().expect("close WebSocket context");
     tcp.close().expect("close TCP context");
@@ -245,11 +246,11 @@ async fn topic_wire_snapshot_updates_after_closed_websocket_prune() {
     ws.join(topic).expect("join WebSocket topic");
 
     TOPIC_JSON_SERIALIZES.store(0, Ordering::Relaxed);
-    TOPIC_POSTCARD_SERIALIZES.store(0, Ordering::Relaxed);
+    TOPIC_BINARY_SERIALIZES.store(0, Ordering::Relaxed);
     TOPIC_COPY_PROBE_COPIES.store(0, Ordering::Relaxed);
     broadcast_with_runtime(&runtime, topic, &TopicWireProbe).expect("mixed topic broadcast");
     assert_eq!(TOPIC_JSON_SERIALIZES.load(Ordering::Relaxed), 1);
-    assert_eq!(TOPIC_POSTCARD_SERIALIZES.load(Ordering::Relaxed), 1);
+    assert_eq!(TOPIC_BINARY_SERIALIZES.load(Ordering::Relaxed), 1);
     assert_eq!(TOPIC_COPY_PROBE_COPIES.load(Ordering::Relaxed), 0);
     tcp_receiver.try_recv().expect("TCP topic frame");
     let ws_frame = ws_receiver.try_recv().expect("WebSocket topic frame");
@@ -259,10 +260,10 @@ async fn topic_wire_snapshot_updates_after_closed_websocket_prune() {
     broadcast_with_runtime(&runtime, topic, &TopicWireProbe).expect("closed sink prune");
     tcp_receiver.try_recv().expect("TCP frame during prune");
     TOPIC_JSON_SERIALIZES.store(0, Ordering::Relaxed);
-    TOPIC_POSTCARD_SERIALIZES.store(0, Ordering::Relaxed);
+    TOPIC_BINARY_SERIALIZES.store(0, Ordering::Relaxed);
     broadcast_with_runtime(&runtime, topic, &TopicWireProbe).expect("binary-only broadcast");
     assert_eq!(TOPIC_JSON_SERIALIZES.load(Ordering::Relaxed), 0);
-    assert_eq!(TOPIC_POSTCARD_SERIALIZES.load(Ordering::Relaxed), 1);
+    assert_eq!(TOPIC_BINARY_SERIALIZES.load(Ordering::Relaxed), 1);
     assert_eq!(TOPIC_COPY_PROBE_COPIES.load(Ordering::Relaxed), 0);
     tcp_receiver.try_recv().expect("binary-only topic frame");
 

@@ -5,9 +5,11 @@ use crate::events::{
 use crate::outbound::{frame_send_reject, ClientFrameSender};
 use crate::runtime::{wait_for_watch, Runtime};
 use crate::topic::{TopicFanout, TOPICS_PER_CONNECTION_CAPACITY};
-use crate::{event_json_result, Event, EventJsonError, Reject, RequestContext, Uid};
+use crate::AppCtx;
 use axum::extract::ws::Utf8Bytes;
-use kxed_fabric::ConnId;
+use kxed_core::RequestContext;
+use kxed_event::{event_json_result, Event, EventJsonError};
+use kxed_fabric::{ConnId, Reject, Uid};
 use kxed_presence::{ClientFrame, PresenceRuntime};
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -30,7 +32,7 @@ pub(crate) struct ConnInner {
     out: ClientFrameSender,
     wire: ConnectionWire,
     request: Option<RequestContext>,
-    app: crate::AppCtx,
+    app: AppCtx,
     uid: Mutex<Option<Uid>>,
     joined: Mutex<HashMap<Arc<str>, tokio::sync::OwnedSemaphorePermit>>,
     pub(crate) termination: Arc<ConnectionTermination>,
@@ -63,7 +65,7 @@ impl ConnInner {
         match self.wire {
             ConnectionWire::Binary => self.send_admitted_frame(event_frame(event)?),
             ConnectionWire::WebSocket => {
-                let json = event_json_result(E::KIND, event).map_err(EventJsonError::reject)?;
+                let json = event_json_result(E::NAME, event).map_err(EventJsonError::reject)?;
                 let text = validated_websocket_text(json, || {}).map_err(event_json_reject)?;
                 self.out
                     .try_send_local_websocket_text(text)

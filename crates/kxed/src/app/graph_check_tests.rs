@@ -27,7 +27,7 @@ impl Plugin for StoreUser {
 }
 
 fn app() -> App {
-    App::new().runtime_config(runtime_with(&[]))
+    App::new().config(runtime_with(&[]))
 }
 
 /// 缺 capability、重复注册与和框架 plugin 重名都不连外部服务就能判定，预检与 start 报同一条；框架提供的 capability 不误报。

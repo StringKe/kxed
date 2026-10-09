@@ -8,12 +8,15 @@ use crate::events::{
     websocket_event_frame, UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS,
 };
 use crate::limits::*;
+use crate::mailbox::DispatchError;
 use crate::mailbox::{dispatch_error_from_ask, AppMailbox};
 use crate::outbound::datagram::DatagramSender;
 use crate::outbound::{CONNECTION_OUTBOUND_BYTE_CAPACITY, PROCESS_OUTBOUND_BYTE_CAPACITY};
 use crate::plugin::{Plugin, PluginError, PluginManager};
 use crate::protocol::http::serve as http_serve;
+use crate::protocol::Router;
 use crate::protocol::{mount_ws_routes, new_connection, new_ws_connection, track_http_requests};
+use crate::runtime::RuntimeConfig;
 use crate::runtime::{
     boot_runtime, boot_runtime_with, ConnectionProtocol, ConnectionReject, FabricKernel,
     FabricState, HttpTimeouts, Runtime, RuntimeOwner, RuntimeTask, TrackedChildTask,
@@ -21,12 +24,18 @@ use crate::runtime::{
 };
 use crate::topic::{TOPICS_PER_CONNECTION_CAPACITY, TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
 use axum::http::StatusCode;
+use axum::Router as AxumRouter;
+use bytes::Bytes;
+use kxed_core::{ConfigLoader, ConfigRepository, GuardName, Identity, RequestContext};
+use kxed_event::{event_json_result, Event, EventJsonError};
 use kxed_fabric::{
     AskErr, Dest, Envelope, FabricConfig as InternalFabricConfig, FabricHandle, MailboxHandler,
     NodeCapabilities, TopicId, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
     KIND_CONNECTION_PUSH,
 };
+use kxed_fabric::{Reject, Uid};
 use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_task::{NormalTask, TaskCtx, TaskService, TaskSettings, TaskSubmitError};
 use serde::Serialize;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -65,13 +74,9 @@ mod udp_bindings;
 
 static TOPIC_JSON_SERIALIZES: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
-static TOPIC_POSTCARD_SERIALIZES: std::sync::atomic::AtomicUsize =
+static TOPIC_BINARY_SERIALIZES: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 static TOPIC_WIRE_PROBE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-/// 手写 `impl Event` 的探针没有 `#[event]` 生成的版本来源，这些探针只验证
-/// 编解码与广播路径，用首个版本即可，不随业务事件抬升。
-const PROBE_VERSION: u32 = 1;
 
 struct TopicWireProbe;
 
@@ -83,19 +88,17 @@ impl Serialize for TopicWireProbe {
         if serializer.is_human_readable() {
             TOPIC_JSON_SERIALIZES.fetch_add(1, Ordering::Relaxed);
         } else {
-            TOPIC_POSTCARD_SERIALIZES.fetch_add(1, Ordering::Relaxed);
+            TOPIC_BINARY_SERIALIZES.fetch_add(1, Ordering::Relaxed);
         }
         serializer.serialize_u8(1)
     }
 }
 
 impl Event for TopicWireProbe {
-    const IDENTITY: &'static str = "kxed::tests::TopicWireProbe";
-    const KIND: &'static str = "TopicWireProbe";
-    const VERSION: u32 = PROBE_VERSION;
+    const NAME: &'static str = "TopicWireProbe";
 }
 
-static RETAINED_POSTCARD_BODY: [u8; 60 * 1024] = [7; 60 * 1024];
+static RETAINED_BINARY_BODY: [u8; 60 * 1024] = [7; 60 * 1024];
 
 struct RetainedBudgetProbe;
 
@@ -107,24 +110,20 @@ impl Serialize for RetainedBudgetProbe {
         if serializer.is_human_readable() {
             serializer.serialize_u8(1)
         } else {
-            serializer.serialize_bytes(&RETAINED_POSTCARD_BODY)
+            serializer.serialize_bytes(&RETAINED_BINARY_BODY)
         }
     }
 }
 
 impl Event for RetainedBudgetProbe {
-    const IDENTITY: &'static str = "kxed::tests::RetainedBudgetProbe";
-    const KIND: &'static str = "RetainedBudgetProbe";
-    const VERSION: u32 = PROBE_VERSION;
+    const NAME: &'static str = "RetainedBudgetProbe";
 }
 
 #[derive(Serialize)]
 struct BroadcastProbe;
 
 impl Event for BroadcastProbe {
-    const IDENTITY: &'static str = "kxed::tests::BroadcastProbe";
-    const KIND: &'static str = "BroadcastProbe";
-    const VERSION: u32 = PROBE_VERSION;
+    const NAME: &'static str = "BroadcastProbe";
 }
 
 #[event]

@@ -118,7 +118,8 @@ impl MailboxHandler for HandlerSlot {
 #[cfg(test)]
 mod tests {
     use super::{DispatchFut, HandlerSlot};
-    use crate::{Bytes, Reject};
+    use bytes::Bytes;
+    use kxed_fabric::Reject;
     use kxed_fabric::{
         Dest, Envelope, InboundMode, MailboxHandler, KIND_EVENT, KIND_PRESENCE_PUT,
         KIND_RESIDENT_RELEASE,

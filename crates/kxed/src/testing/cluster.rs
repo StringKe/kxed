@@ -2,7 +2,7 @@
 //! 实际端口从每个进程就绪后写出的 `server.addr_file` 读回，不预先挑选空闲端口。
 
 use super::freeze;
-use crate::AddrFile;
+use crate::app::AddrFile;
 use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};

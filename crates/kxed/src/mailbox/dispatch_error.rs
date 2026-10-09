@@ -1,8 +1,8 @@
 use super::dispatch_wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
-use crate::{AppErr, CallFailure, Reject};
+use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::{app_err_of, FailureClass};
-use kxed_fabric::{AskErr, AskHandlerError};
+use kxed_fabric::{AskErr, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
 
 /// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。
@@ -16,7 +16,7 @@ pub enum DispatchError {
     /// 执行进程加入后重发即可成功，与 `Reject::NoRoute`（目标不存在，404）不是同一种结局。
     NoExecutor,
     TooLarge,
-    /// 参数无法用 postcard 编码。
+    /// 参数类型本身无法编码。
     Encode,
     /// 执行侧解不开参数，在 handler 之前拒绝。
     Decode,
@@ -205,7 +205,11 @@ mod tests {
             assert_eq!(app.code(), Some(code), "{error:?}");
             assert_eq!(app.to_string(), error.to_string(), "{error:?}");
             assert_eq!(error.class(), class, "{error:?}");
-            assert_eq!(error.is_retryable(), status == 503, "{error:?}");
+            assert_eq!(
+                class == FailureClass::NotExecuted,
+                status == 503,
+                "{error:?}"
+            );
             assert_eq!(
                 (CallFailure::class(&app), app.may_have_executed()),
                 (class, error.may_have_executed()),
@@ -223,7 +227,7 @@ mod tests {
 
     /// 选路层的 `NoRoute` 在 dispatch 里只表示此刻没有执行进程，执行进程加入后重发会成功，不能沿用 404 Settled。
     #[test]
-    fn a_missing_executor_is_retryable_unlike_a_missing_delivery_route() {
+    fn a_missing_executor_is_not_executed_unlike_a_missing_delivery_route() {
         for error in [
             dispatch_error_from_reject(Reject::NoRoute),
             dispatch_error_from_ask(AskErr::NoRoute),

@@ -1,19 +1,22 @@
+/// 限长写入器：超过上限立即失败，不先编码出完整值再比长度。
 struct BoundedBuffer {
     bytes: Vec<u8>,
     limit: usize,
+    exceeded: bool,
 }
 
 impl BoundedBuffer {
     fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::with_capacity(limit.min(256)),
-            limit,
-        }
+        Self::reusing(Vec::with_capacity(limit.min(256)), limit)
     }
 
     fn reusing(mut bytes: Vec<u8>, limit: usize) -> Self {
         bytes.clear();
-        Self { bytes, limit }
+        Self {
+            bytes,
+            limit,
+            exceeded: false,
+        }
     }
 
     fn with_prefix(prefix: &[u8], limit: usize) -> std::result::Result<Self, Reject> {
@@ -26,12 +29,15 @@ impl BoundedBuffer {
     }
 
     fn append(&mut self, bytes: &[u8]) -> bool {
-        let Some(required) = self.bytes.len().checked_add(bytes.len()) else {
+        let fits = self
+            .bytes
+            .len()
+            .checked_add(bytes.len())
+            .filter(|required| *required <= self.limit);
+        let Some(required) = fits else {
+            self.exceeded = true;
             return false;
         };
-        if required > self.limit {
-            return false;
-        }
         if required > self.bytes.capacity() {
             let next = self
                 .bytes
@@ -66,14 +72,19 @@ impl postcard::ser_flavors::Flavor for BoundedBuffer {
     }
 }
 
-#[doc(hidden)]
-pub fn postcard_bytes<T>(value: &T) -> std::result::Result<Bytes, Reject>
-where
-    T: serde::Serialize + ?Sized,
-{
-    postcard_bytes_with_limit(value, kxed_fabric::MAX_PAYLOAD)
+impl std::io::Write for BoundedBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.append(bytes)
+            .then_some(bytes.len())
+            .ok_or_else(|| std::io::Error::other("encoded value exceeds its wire limit"))
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
+/// 框架信封用 postcard：形状由框架自己掌握，不需要自描述。
 #[doc(hidden)]
 pub fn postcard_bytes_prefixed<T>(value: &T, prefix: &[u8]) -> std::result::Result<Bytes, Reject>
 where
@@ -82,72 +93,42 @@ where
     let buffer = BoundedBuffer::with_prefix(prefix, kxed_fabric::MAX_PAYLOAD)?;
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, buffer)
         .map(Bytes::from)
-        .map_err(|error| encode_rejection(&error))
+        .map_err(|error| match error {
+            postcard::Error::SerializeBufferFull => Reject::TooLarge,
+            _ => Reject::Encode,
+        })
 }
 
-pub(crate) fn postcard_bytes_with_limit<T>(
-    value: &T,
-    limit: usize,
-) -> std::result::Result<Bytes, Reject>
+/// 业务载荷的编码失败：超出上限是调用方可预期的容量结局，`Invalid` 是类型本身不能编码，带上编码器原文供日志使用。
+pub(crate) enum PayloadError {
+    TooLarge,
+    Invalid(String),
+}
+
+/// 业务载荷用 CBOR：带字段名，加字段写 `#[serde(default)]` 就能与旧进程互通。
+pub(crate) fn payload_encode<T>(value: &T, limit: usize) -> std::result::Result<Bytes, PayloadError>
 where
     T: serde::Serialize + ?Sized,
 {
-    postcard_encode(value, limit).map_err(|error| encode_rejection(&error))
+    payload_encode_reusing(value, Vec::with_capacity(limit.min(256)), limit).map(Bytes::from)
 }
 
-/// 保留 postcard 原始错误：调用方需要区分超出帧上限与类型本身无法编码。
-pub(crate) fn postcard_encode<T>(
-    value: &T,
-    limit: usize,
-) -> std::result::Result<Bytes, postcard::Error>
-where
-    T: serde::Serialize + ?Sized,
-{
-    postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::new(limit))
-        .map(Bytes::from)
-}
-
-/// 编码进调用方交来的缓冲区，沿用它的容量；上限与错误和 `postcard_encode` 相同。
-pub(crate) fn postcard_encode_reusing<T>(
+/// 编码进调用方交来的缓冲区，沿用它的容量；上限与错误和 `payload_encode` 相同。
+pub(crate) fn payload_encode_reusing<T>(
     value: &T,
     buffer: Vec<u8>,
     limit: usize,
-) -> std::result::Result<Vec<u8>, postcard::Error>
+) -> std::result::Result<Vec<u8>, PayloadError>
 where
     T: serde::Serialize + ?Sized,
 {
-    postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::reusing(buffer, limit))
-}
-
-/// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。
-pub(crate) fn event_postcard_bytes<E: Event>(
-    event: &E,
-    limit: usize,
-) -> std::result::Result<Bytes, Reject> {
-    postcard_encode(event, limit).map_err(|error| {
-        let reject = encode_rejection(&error);
-        if reject == Reject::Encode {
-            tracing::warn!(
-                category = "codec",
-                status = "rejected",
-                protocol = "event",
-                event_identity = E::IDENTITY,
-                event_kind = E::KIND,
-                format = "postcard",
-                error = %error,
-                "event value cannot be encoded"
-            );
-        }
-        reject
-    })
-}
-
-fn encode_rejection(error: &postcard::Error) -> Reject {
-    match error {
-        postcard::Error::SerializeBufferFull => Reject::TooLarge,
-        _ => Reject::Encode,
+    let mut output = BoundedBuffer::reusing(buffer, limit);
+    match ciborium::ser::into_writer(value, &mut output) {
+        Ok(()) => Ok(output.bytes),
+        Err(_) if output.exceeded => Err(PayloadError::TooLarge),
+        Err(error) => Err(PayloadError::Invalid(error.to_string())),
     }
 }
 
-use crate::{Event, Reject};
 use bytes::Bytes;
+use kxed_fabric::Reject;

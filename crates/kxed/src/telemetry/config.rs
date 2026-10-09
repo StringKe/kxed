@@ -1,4 +1,4 @@
-use crate::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use std::collections::BTreeMap;
 use std::time::Duration;
 

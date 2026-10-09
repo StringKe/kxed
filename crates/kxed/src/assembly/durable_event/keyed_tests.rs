@@ -1,17 +1,18 @@
-//! 调用方 key 的 durable 发布在 SQLite Task 存储上去重，订阅者经 `durable_delivery_key` 拿到稳定投递键。
+//! 调用方 key 的 durable 发布在 SQLite Task 存储上去重，订阅者经 `TaskCtx::delivery_key` 拿到稳定投递键。
 
 use super::emit::prepare;
 use super::{AppCtxDurableEvents, EmitDurableError};
-use crate::{event, on, App, AppCtx, AppErr, ConfigLoader, IdempotencyKey, InstanceTrigger};
-use crate::{RuntimeConfig, TaskService, TaskSubmitError};
+use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::ConfigLoader;
+use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskCtx, TaskSubmitError};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-static DELIVERED: Mutex<Vec<(u64, Option<String>)>> = Mutex::new(Vec::new());
+static DELIVERED: Mutex<Vec<(u64, String)>> = Mutex::new(Vec::new());
 
-fn log() -> MutexGuard<'static, Vec<(u64, Option<String>)>> {
+fn log() -> MutexGuard<'static, Vec<(u64, String)>> {
     DELIVERED.lock().expect("delivery log")
 }
 
@@ -21,15 +22,12 @@ struct Keyed {
 }
 
 #[on(Keyed, durable)]
-async fn keyed_ledger(ctx: &AppCtx, event: Keyed) -> Result<(), AppErr> {
-    let key = ctx
-        .durable_delivery_key()
-        .map(|key| key.as_str().to_owned());
-    log().push((event.n, key));
+async fn keyed_ledger(ctx: &TaskCtx, event: Keyed) -> Result<(), AppErr> {
+    log().push((event.n, ctx.delivery_key().as_str().to_owned()));
     Ok(())
 }
 
-fn delivered(n: u64) -> Vec<Option<String>> {
+fn delivered(n: u64) -> Vec<String> {
     log()
         .iter()
         .filter(|(seen, _)| *seen == n)
@@ -37,7 +35,7 @@ fn delivered(n: u64) -> Vec<Option<String>> {
         .collect()
 }
 
-pub(super) fn runtime(db: &Path) -> RuntimeConfig {
+pub(super) fn runtime(db: &Path) -> ConfigLoader {
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
@@ -50,7 +48,7 @@ pub(super) fn runtime(db: &Path) -> RuntimeConfig {
     ] {
         loader = loader.with_override(path, value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 async fn wait_until(what: &str, done: impl Fn() -> bool) {
@@ -67,22 +65,18 @@ async fn wait_until(what: &str, done: impl Fn() -> bool) {
 async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
     let directory = tempfile::tempdir().expect("tempdir");
     let running = App::new()
-        .runtime_config(runtime(&directory.path().join("tasks.sqlite")))
+        .config(runtime(&directory.path().join("tasks.sqlite")))
         .start()
         .await
         .expect("start");
-    let app = running.app();
+    let app: &AppCtx = running.as_ref();
     let order = IdempotencyKey::new("order-1").expect("key");
 
     let mut admitted = Vec::new();
     for _ in 0..2 {
-        let (service, deliveries) = prepare(app, &Keyed { n: 1 }, Some(&order)).expect("prepare");
-        let service: &TaskService = &service;
-        for (task, options) in deliveries {
-            let handle = service
-                .submit(task, InstanceTrigger::Now, options)
-                .await
-                .expect("admit");
+        let deliveries = prepare(app, &Keyed { n: 1 }, Some(&order)).expect("prepare");
+        for (task, key) in deliveries {
+            let handle = app.submit(task).key(key).await.expect("admit");
             admitted.push(handle.id());
         }
     }
@@ -92,11 +86,13 @@ async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
         "the same key resolves to one Task"
     );
 
-    app.emit_durable_with_key(order.clone(), Keyed { n: 1 })
+    app.emit_durable(Keyed { n: 1 })
+        .key("order-1")
         .await
         .expect("a resend with the same key and content is accepted");
     let conflict = app
-        .emit_durable_with_key(order.clone(), Keyed { n: 2 })
+        .emit_durable(Keyed { n: 2 })
+        .key("order-1")
         .await
         .expect_err("the same key with other content conflicts");
     assert!(
@@ -114,18 +110,26 @@ async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
     })
     .await;
     let unkeyed = delivered(3);
-    assert!(unkeyed.iter().all(Option::is_some), "{unkeyed:?}");
     assert_ne!(unkeyed[0], unkeyed[1], "each plain emit is a new event");
     let keyed = delivered(1);
-    assert!(
-        keyed[0].is_some() && !unkeyed.contains(&keyed[0]),
-        "{keyed:?}"
-    );
+    assert!(!unkeyed.contains(&keyed[0]), "{keyed:?}");
     assert!(delivered(2).is_empty());
-    assert_eq!(
-        app.durable_delivery_key(),
-        None,
-        "outside a durable subscriber"
-    );
     running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn an_invalid_caller_key_is_rejected_when_awaited() {
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    let error = app
+        .emit_durable(Keyed { n: 4 })
+        .key("")
+        .await
+        .expect_err("an empty key is not an idempotency key");
+    assert!(
+        matches!(
+            error,
+            EmitDurableError::Submit(TaskSubmitError::InvalidOptions(_))
+        ),
+        "{error:?}"
+    );
 }

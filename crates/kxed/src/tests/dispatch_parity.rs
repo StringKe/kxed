@@ -7,18 +7,30 @@ use super::dispatch::{
 };
 use super::*;
 use kxed_core::audit::{as_actor, current_actor, Actor};
-use std::collections::BTreeMap;
 
-/// flatten 让 serde 以未知长度的 map 序列化，postcard 无法编码它。
-#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-struct Flattened {
-    #[serde(flatten)]
-    extra: BTreeMap<String, u32>,
+/// 编码器拒绝的值：两条路径都要在编码处失败，而不是把错误带到执行侧。
+#[derive(Debug)]
+struct Unencodable;
+
+impl serde::Serialize for Unencodable {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> std::result::Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("unencodable"))
+    }
 }
 
-fn flattened() -> Flattened {
-    Flattened {
-        extra: BTreeMap::from([("a".to_owned(), 1)]),
+impl<'de> serde::Deserialize<'de> for Unencodable {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> std::result::Result<Self, D::Error> {
+        <u8 as serde::Deserialize>::deserialize(decoder).map(|_| Self)
+    }
+}
+
+/// 能编码、解不开的值：解码失败在两条路径上都要落成同一个结局。
+#[derive(Debug, serde::Serialize)]
+struct Undecodable(u8);
+
+impl<'de> serde::Deserialize<'de> for Undecodable {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> std::result::Result<Self, D::Error> {
+        Err(serde::de::Error::custom("undecodable"))
     }
 }
 
@@ -59,32 +71,33 @@ async fn counted_argument(
 }
 
 #[dispatch]
-async fn flattened_argument(
+async fn unencodable_argument(
     _ctx: &AppCtx,
-    value: Flattened,
+    _value: Unencodable,
 ) -> std::result::Result<usize, StructuredDispatchError> {
-    Ok(value.extra.len())
+    Ok(1)
 }
 
 #[dispatch]
-async fn flattened_reply(_ctx: &AppCtx) -> std::result::Result<Flattened, StructuredDispatchError> {
-    Ok(flattened())
-}
-
-/// 宏按类型路径拒绝 `serde_json::Value`，别名识别不到，解码失败仍要在两条路径上一致。
-type JsonDocument = serde_json::Value;
-
-#[dispatch]
-async fn json_reply(_ctx: &AppCtx) -> std::result::Result<JsonDocument, StructuredDispatchError> {
-    Ok(serde_json::json!({ "a": 1 }))
-}
-
-#[dispatch]
-async fn json_argument(
+async fn unencodable_reply(
     _ctx: &AppCtx,
-    value: JsonDocument,
-) -> std::result::Result<bool, StructuredDispatchError> {
-    Ok(value.is_object())
+) -> std::result::Result<Unencodable, StructuredDispatchError> {
+    Ok(Unencodable)
+}
+
+#[dispatch]
+async fn undecodable_reply(
+    _ctx: &AppCtx,
+) -> std::result::Result<Undecodable, StructuredDispatchError> {
+    Ok(Undecodable(1))
+}
+
+#[dispatch]
+async fn undecodable_argument(
+    _ctx: &AppCtx,
+    value: Undecodable,
+) -> std::result::Result<u8, StructuredDispatchError> {
+    Ok(value.0)
 }
 
 /// 远端在执行进程 poll 时解码参数，本机也必须在 panic 收口范围内解码。
@@ -133,20 +146,20 @@ async fn panicking_reply(
     Ok(PanicOnEncode)
 }
 
-/// 长度前缀 3 字节加正文恰好等于帧上限：参数本身可编码，放进信封后才超限。
+/// CBOR 数组头 3 字节加每个 0 各 1 字节恰好等于帧上限：参数本身可编码，放进信封后才超限。
 fn argument_filling_frame() -> Vec<u8> {
     vec![0; kxed_fabric::MAX_PAYLOAD - 3]
 }
 
-/// 帧恰好等于帧上限的 `sized_argument` 参数长度。帧依次是 8 字节键、identity、version 1、参数字节与操作者；
-/// 参数字节与其中的 `Vec<u8>` 都在 16 KiB 以上，两层长度前缀各占 3 字节。
+/// 帧恰好等于帧上限的 `sized_argument` 参数长度。帧依次是 8 字节键、名字、version 1、参数字节与操作者；
+/// 参数字节的 postcard 长度前缀与其中 CBOR 数组头各占 3 字节，元素 0 各占 1 字节。
 fn envelope_filling_len(actor_wire: usize) -> usize {
-    let identity = concat!(env!("CARGO_CRATE_NAME"), "::sized_argument").len();
-    let identity_wire = identity + if identity < 128 { 1 } else { 2 };
-    kxed_fabric::MAX_PAYLOAD - 8 - identity_wire - 1 - 3 - 3 - actor_wire
+    let name = "sized_argument".len();
+    let name_wire = name + if name < 128 { 1 } else { 2 };
+    kxed_fabric::MAX_PAYLOAD - 8 - name_wire - 1 - 3 - 3 - actor_wire
 }
 
-/// `Some(("system", None))` 与 `Some(("admin", Some("42")))` 的 postcard 长度。
+/// 信封里 `Some(("system", None))` 与 `Some(("admin", Some("42")))` 的 postcard 长度。
 const SYSTEM_WIRE: usize = 9;
 const ADMIN_WIRE: usize = 11;
 
@@ -219,13 +232,10 @@ async fn observe(ctx: &AppCtx) -> Vec<String> {
         ),
         format!("{:?}", counted_argument(ctx, vec![0; over_frame]).await),
         OVERSIZED_ARGUMENT_CALLS.load(Ordering::Relaxed).to_string(),
-        format!("{:?}", flattened_argument(ctx, flattened()).await),
-        format!("{:?}", flattened_reply(ctx).await),
-        format!("{:?}", json_reply(ctx).await),
-        format!(
-            "{:?}",
-            json_argument(ctx, serde_json::json!({ "a": 1 })).await
-        ),
+        format!("{:?}", unencodable_argument(ctx, Unencodable).await),
+        format!("{:?}", unencodable_reply(ctx).await.map(|_| ())),
+        format!("{:?}", undecodable_reply(ctx).await.map(|_| ())),
+        format!("{:?}", undecodable_argument(ctx, Undecodable(1)).await),
         format!("{:?}", sized_argument(ctx, vec![7]).await),
         format!("{:?}", sized_argument(ctx, vec![0; system_fill]).await),
         format!("{:?}", sized_argument(ctx, vec![0; system_fill + 1]).await),
@@ -269,7 +279,7 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
         [2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7']
     );
     let decoded =
-        crate::postcard_from::<crate::__private::DispatchRequest>(envelope).expect("decode");
+        kxed_event::postcard_from::<crate::__private::DispatchRequest>(envelope).expect("decode");
     assert_eq!(
         (
             decoded.identity.as_str(),
@@ -283,8 +293,8 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     let system =
         crate::__private::dispatch_request_bytes(7, "id", 3, Bytes::new()).expect("envelope");
     assert!(system.ends_with(&[1, 6, b's', b'y', b's', b't', b'e', b'm', 0]));
-    let decoded =
-        crate::postcard_from::<crate::__private::DispatchRequest>(&system[8..]).expect("decode");
+    let decoded = kxed_event::postcard_from::<crate::__private::DispatchRequest>(&system[8..])
+        .expect("decode");
     let actor = decoded.actor.expect("actor");
     assert_eq!((actor.actor_type(), actor.id()), ("system", None));
 }

@@ -12,7 +12,7 @@ use crate::outbound::PROCESS_OUTBOUND_BYTE_CAPACITY;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::topic::TopicFanout;
-use crate::EventService;
+use kxed_event::EventService;
 use kxed_fabric::{FabricHandle, NodeCapabilities};
 use kxed_presence::PresenceRuntime;
 use parking_lot::Mutex;

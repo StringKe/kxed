@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// 声明 identity 的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 的 namespace 与 `#[handles]` 的消息名。
+/// 声明 identity 的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 与 `#[handles]` 的 `name`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum IdentityKind {
     Dispatch,
@@ -25,12 +25,11 @@ impl fmt::Display for IdentityKind {
 }
 
 /// 一条编译进 binary 的 identity 声明；`explicit` 为 false 表示 identity 由类型名派生。
-/// `owner` 只用于 `Message`：消息所属 Resident 的 namespace，消息键在这个 namespace 内派生。
+/// `owner` 只用于 `Message`：消息所属 Resident 的名字，消息键在这个名字内派生。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeclaredIdentity {
     pub kind: IdentityKind,
     pub identity: &'static str,
-    pub version: u32,
     pub explicit: bool,
     pub aliases: &'static [&'static str],
     pub owner: Option<&'static str>,
@@ -42,7 +41,7 @@ impl fmt::Display for DeclaredIdentity {
         if let Some(owner) = self.owner {
             write!(formatter, "{owner}/")?;
         }
-        write!(formatter, "{} v{}", self.identity, self.version)?;
+        formatter.write_str(self.identity)?;
         // 登记里没有消息名是否显式写出的事实，消息行不标来源。
         if self.kind != IdentityKind::Message {
             let origin = if self.explicit { "explicit" } else { "derived" };
@@ -61,7 +60,6 @@ pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
         .map(|task| DeclaredIdentity {
             kind: IdentityKind::Task,
             identity: task.identity,
-            version: task.version,
             explicit: task.explicit,
             aliases: task.aliases,
             owner: None,
@@ -71,7 +69,6 @@ pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
         .map(|dispatch| DeclaredIdentity {
             kind: IdentityKind::Dispatch,
             identity: dispatch.name,
-            version: dispatch.version,
             explicit: dispatch.explicit,
             aliases: &[],
             owner: None,
@@ -80,8 +77,7 @@ pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
         .into_iter()
         .map(|event| DeclaredIdentity {
             kind: IdentityKind::Event,
-            identity: event.identity,
-            version: event.version,
+            identity: event.name,
             explicit: event.explicit,
             aliases: &[],
             owner: None,
@@ -97,7 +93,7 @@ pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
     identities
 }
 
-/// 投递记录按这个名字找回订阅者，版本取所订阅 Event 的版本；没有 `identity = ".."` 时名字随 module 与函数名变化。
+/// 投递记录按这个名字找回订阅者；没有 `name = ".."` 时名字随函数名变化。
 fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
     inventory::iter::<kxed_event::EventOn>
         .into_iter()
@@ -107,7 +103,6 @@ fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
             DeclaredIdentity {
                 kind: IdentityKind::Durable,
                 identity: on.handler,
-                version: on.version,
                 explicit: named.is_some_and(|named| named.explicit),
                 aliases: named.map(|named| named.aliases).unwrap_or_default(),
                 owner: None,
@@ -115,53 +110,44 @@ fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
         })
 }
 
-/// 缺省 namespace 取类型名最后一段：与它不同就是 `namespace = ".."` 显式写出的。
+/// 缺省名字取类型名最后一段：与它不同就是 `name = ".."` 显式写出的。
 fn residents() -> impl Iterator<Item = DeclaredIdentity> {
     inventory::iter::<kxed_resident::ResidentDecl>
         .into_iter()
         .map(|resident| DeclaredIdentity {
             kind: IdentityKind::Resident,
-            identity: resident.namespace,
-            version: resident.version,
-            explicit: namespace_is_explicit(resident.namespace, resident.type_path),
+            identity: resident.name,
+            explicit: name_is_explicit(resident.name, resident.type_path),
             aliases: &[],
             owner: None,
         })
 }
 
-fn namespace_is_explicit(namespace: &str, type_path: &str) -> bool {
+fn name_is_explicit(name: &str, type_path: &str) -> bool {
     let type_name = type_path.rsplit("::").next().unwrap_or(type_path);
-    namespace != type_name
+    name != type_name
 }
 
 fn messages() -> impl Iterator<Item = DeclaredIdentity> {
     inventory::iter::<kxed_resident::MessageHandlerReg>
         .into_iter()
-        .map(|message| {
-            let version = inventory::iter::<kxed_resident::ResidentDecl>
-                .into_iter()
-                .find(|resident| resident.namespace == message.namespace)
-                .map_or(0, |resident| resident.version);
-            DeclaredIdentity {
-                kind: IdentityKind::Message,
-                identity: message.message,
-                version,
-                explicit: false,
-                aliases: &[],
-                owner: Some(message.namespace),
-            }
+        .map(|message| DeclaredIdentity {
+            kind: IdentityKind::Message,
+            identity: message.message,
+            explicit: false,
+            aliases: &[],
+            owner: Some(message.resident_name),
         })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{namespace_is_explicit, DeclaredIdentity, IdentityKind};
+    use super::{name_is_explicit, DeclaredIdentity, IdentityKind};
 
     fn row(kind: IdentityKind, identity: &'static str, owner: Option<&'static str>) -> String {
         DeclaredIdentity {
             kind,
             identity,
-            version: 2,
             explicit: false,
             aliases: &[],
             owner,
@@ -173,19 +159,19 @@ mod tests {
     fn resident_and_message_rows_name_what_a_rename_would_change() {
         assert_eq!(
             row(IdentityKind::Resident, "Room", None),
-            "resident Room v2 derived"
+            "resident Room derived"
         );
         assert_eq!(
             row(IdentityKind::Message, "Join", Some("Room")),
-            "message Room/Join v2"
+            "message Room/Join"
         );
         assert_eq!(
-            row(IdentityKind::Task, "app::Report", None),
-            "task app::Report v2 derived"
+            row(IdentityKind::Task, "Report", None),
+            "task Report derived"
         );
         assert_eq!(
-            row(IdentityKind::Durable, "app::orders::on_paid", None),
-            "durable app::orders::on_paid v2 derived"
+            row(IdentityKind::Durable, "on_paid", None),
+            "durable on_paid derived"
         );
     }
 
@@ -194,7 +180,7 @@ mod tests {
         n: u64,
     }
 
-    #[crate::on(ListedPaid, durable, identity = "listed.on_paid", aliases = ["listed::old::on_paid"])]
+    #[crate::on(ListedPaid, durable, name = "listed.on_paid", aliases = ["listed::old::on_paid"])]
     async fn listed_on_paid(_event: ListedPaid) -> Result<(), crate::AppErr> {
         Ok(())
     }
@@ -218,19 +204,15 @@ mod tests {
             ),
             "{rows:?}"
         );
-        let derived = concat!(
-            "durable ",
-            env!("CARGO_CRATE_NAME"),
-            "::listed_audit v1 derived"
-        );
+        let derived = "durable listed_audit v1 derived";
         assert!(rows.contains(&derived.to_owned()), "{rows:?}");
         let _ = ListedPaid { n: 0 }.n;
     }
 
     #[test]
-    fn a_namespace_other_than_the_type_name_is_explicit() {
-        assert!(!namespace_is_explicit("Room", "app::chat::Room"));
-        assert!(namespace_is_explicit("Room", "app::chat::ChatRoom"));
-        assert!(namespace_is_explicit("chat.room", "app::chat::Room"));
+    fn a_name_other_than_the_type_name_is_explicit() {
+        assert!(!name_is_explicit("Room", "app::chat::Room"));
+        assert!(name_is_explicit("Room", "app::chat::ChatRoom"));
+        assert!(name_is_explicit("chat.room", "app::chat::Room"));
     }
 }

@@ -1,7 +1,7 @@
 use super::builder::DeclaredPlugin;
 use super::App;
 use crate::plugin::{Plugin, PluginId, PluginRegistry, PluginResult, ProcessLocalProbe};
-use crate::ConfigRepository;
+use kxed_core::ConfigRepository;
 use std::future::Future;
 use std::pin::Pin;
 

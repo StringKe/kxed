@@ -15,6 +15,18 @@ const FORCED_EXIT_CODE: i32 = 1;
 /// `#[tokio::main]` 的进程因此可能在停机完成后永不退出。
 const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 
+/// `#[kxed::main]` 的展开入口：在自建的多线程 runtime 上运行 `main`，返回后 runtime 至多再等 10s，卡住的阻塞任务不会让进程挂住。
+#[doc(hidden)]
+pub fn run_main<T>(main: impl Future<Output = T>) -> T {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("kxed::main could not build the Tokio runtime");
+    let output = runtime.block_on(main);
+    runtime.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
+    output
+}
+
 /// 由 `App::supervise` 返回的进程入口：持有启动前注册的 SIGINT/SIGTERM，
 /// 启动后的业务步骤完成后用 `wait` 交还给与 `App::run` 相同的退出路径。
 pub struct Supervised {
@@ -40,18 +52,6 @@ impl App {
             Some(supervised) => supervised.wait().await,
             None => Ok(()),
         }
-    }
-
-    /// 同步 `main` 的进程入口：在 facade 自建的多线程 runtime 上 `run`，停机后 runtime 至多再等 10s 就返回，卡住的阻塞任务不会让进程挂住。
-    /// # Errors
-    /// runtime 创建失败或 [`Self::run`] 失败时返回错误。
-    pub fn run_blocking(self) -> Result<()> {
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?;
-        let result = runtime.block_on(self.run());
-        runtime.shutdown_timeout(RUNTIME_SHUTDOWN_GRACE);
-        result
     }
 
     /// `None` 表示启动期收到停机信号且回滚已正常完成，进程应以成功状态退出。

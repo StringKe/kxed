@@ -1,4 +1,5 @@
 use super::*;
+use kxed_core::ExposeSecret as _;
 
 #[test]
 fn task_storage_defaults_and_source_precedence_reach_typed_settings() {
@@ -141,7 +142,7 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_uses_sqlite_mem
     );
     assert_eq!(
         sql_storage(
-            RuntimeConfig::ephemeral()
+            RuntimeConfig::from_repository(RuntimeConfig::ephemeral().unwrap().load().unwrap())
                 .unwrap()
                 .into_parts()
                 .task_storage

@@ -1,5 +1,7 @@
 use super::status;
-use crate::{AppErr, CallFailure, FailureClass, StatusCode};
+use crate::{AppErr, CallFailure};
+use axum::http::StatusCode;
+use kxed_core::FailureClass;
 use std::time::Duration;
 use tonic::Code;
 
@@ -56,7 +58,11 @@ fn settled_errors_map_by_http_status() {
             AppErr::new(StatusCode::NOT_IMPLEMENTED, "later"),
             Code::Unimplemented,
         ),
-        (AppErr::internal("db down"), Code::Internal),
+        (
+            AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "corrupt")
+                .with_failure(&Classified(FailureClass::Settled)),
+            Code::Internal,
+        ),
     ];
     for (error, expected) in cases {
         let message = error.to_string();
@@ -91,6 +97,7 @@ fn retry_semantics_decide_unavailable_and_unknown() {
     let recorded = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
         .with_failure(&Classified(FailureClass::Indeterminate));
     assert_eq!(status(recorded).code(), Code::Unknown);
+    assert_eq!(status(AppErr::internal("db down")).code(), Code::Unknown);
     let recorded = AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy")
         .with_failure(&Classified(FailureClass::NotExecuted));
     assert_eq!(status(recorded).code(), Code::Unavailable);
@@ -120,10 +127,11 @@ fn explicit_retry_after_details_and_fields_reach_the_metadata() {
 }
 
 /// 能力错误不必先转 `AppErr`：`status` 收 `impl Into<AppErr>`，`map_err(kxed::grpc::status)` 直接可用。
+/// 没有分类的 io 错误结果未知，客户端看到 `Unknown`，先查询再决定是否重发。
 #[test]
 fn capability_errors_convert_through_their_app_err() {
     let failed: Result<(), std::io::Error> = Err(std::io::Error::other("/var/db"));
     let status = failed.map_err(status).unwrap_err();
-    assert_eq!(status.code(), Code::Internal);
+    assert_eq!(status.code(), Code::Unknown);
     assert_eq!(status.message(), "internal error");
 }

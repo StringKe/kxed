@@ -9,8 +9,9 @@ use crate::protocol::connection::{
 use crate::protocol::linger::linger_close;
 use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
 use crate::protocol::tls::TlsHandshake;
+use crate::protocol::Tcp;
 use crate::runtime::{wait_for_watch, ConnectionProtocol, Runtime, TcpFn};
-use crate::{RequestContext, Tcp};
+use kxed_core::RequestContext;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll};

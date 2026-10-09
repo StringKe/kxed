@@ -39,7 +39,7 @@ async fn the_config_check_runs_type_level_checks_of_declared_plugins() {
     let expected = "type_checked.limit must be at most 8";
     let config = |limit: u32| runtime_with(&[("type_checked.limit", json!(limit))]);
     let declared = App::new()
-        .runtime_config(config(1))
+        .config(config(1))
         .declare_plugin::<TypeCheckedPlugin>()
         .check_config();
     assert!(declared.is_ok(), "{declared}");
@@ -52,18 +52,14 @@ async fn the_config_check_runs_type_level_checks_of_declared_plugins() {
         },
     ];
     for app in apps {
-        let report = app(App::new().runtime_config(config(9))).check_config();
+        let report = app(App::new().config(config(9))).check_config();
         let reported = report
             .errors
             .iter()
             .filter(|error| error.contains(expected));
         assert_eq!(reported.count(), 1, "{report}");
     }
-    let started = start_outcome(
-        App::new()
-            .runtime_config(config(9))
-            .plugin(TypeCheckedPlugin),
-    );
+    let started = start_outcome(App::new().config(config(9)).plugin(TypeCheckedPlugin));
     let started = started.await.unwrap_err();
     assert!(started.contains(expected), "{started}");
 }
@@ -73,7 +69,7 @@ async fn the_config_check_runs_type_level_checks_of_declared_plugins() {
 fn the_config_check_fingerprints_the_cluster_wide_framework_keys() {
     let fingerprints = |overrides: &[(&str, serde_json::Value)]| {
         App::new()
-            .runtime_config(runtime_with(overrides))
+            .config(runtime_with(overrides))
             .check_config()
             .cluster_consistent
     };
@@ -112,7 +108,7 @@ fn the_config_check_fingerprints_the_session_cookie_key() {
             ),
         ];
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&overrides))
             .check_config()
             .cluster_consistent
             .into_iter()
@@ -134,7 +130,7 @@ fn a_declared_fly_account_plugin_checks_the_session_cookie() {
     let expected = "HTTP-only session cookie with path=/";
     let reported = |key: &str, value: serde_json::Value| {
         App::new()
-            .runtime_config(runtime_with(&[(key, value)]))
+            .config(runtime_with(&[(key, value)]))
             .declare_plugin::<SessionPlugin>()
             .declare_plugin::<AuthPlugin>()
             .declare_plugin::<FlyAccountPlugin>()
@@ -165,7 +161,7 @@ async fn a_livecell_plugin_registered_beside_deferred_plugins_is_checked_by_the_
             ("server.http.max_body_bytes", json!(1024)),
         ];
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&overrides))
             .plugin(LivecellPlugin::new())
             .plugins_with(move |_config| async move {
                 built.store(true, Ordering::SeqCst);
@@ -183,25 +179,18 @@ async fn a_livecell_plugin_registered_beside_deferred_plugins_is_checked_by_the_
     assert!(built.load(Ordering::SeqCst));
 }
 
-/// 预检之外的进程不受影响：出错原样交还调用方的 `?`，不退出进程。
-#[test]
-fn a_config_error_outside_the_check_is_returned_unchanged() {
-    assert!(!crate::config_check_requested());
-    assert_eq!(App::exit_on_config_error::<u8, String>(Ok(1)), Ok(1));
-    assert_eq!(
-        App::exit_on_config_error::<u8, String>(Err("database.url is missing".to_owned())),
-        Err("database.url is missing".to_owned())
-    );
-}
-
-/// 配置没能加载时报告里没有 environment 可报，只剩状态行与这条错误。
+/// 配置没能加载时报告里没有 environment 可报，状态行之后紧跟这条错误。
 #[test]
 fn a_report_for_an_unloaded_config_has_no_environment_line() {
-    let report = crate::ConfigReport::failed(&"database.url is missing");
-    assert_eq!(
-        report.to_string(),
-        "config check: FAIL\nerror: database.url is missing\n"
-    );
+    let root = tempfile::tempdir().expect("root");
+    let loader = kxed_core::ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .config_dir("missing");
+    let report = App::new().config(loader).check_config().to_string();
+    let head = "config check: FAIL\nerror: selected config directory";
+    assert!(report.starts_with(head), "{report}");
+    assert!(!report.contains("environment:"), "{report}");
 }
 
 /// 选中 memory store 时的内存预算只看配置：预检与 start 报同一条，默认值本身通过。
@@ -213,7 +202,7 @@ async fn the_config_check_rejects_a_session_memory_store_over_budget() {
         let mut all = vec![("server.http.bind", json!("127.0.0.1:0"))];
         all.extend_from_slice(overrides);
         App::new()
-            .runtime_config(runtime_with(&all))
+            .config(runtime_with(&all))
             .plugin(SessionPlugin::new())
     };
     let report = app(&[]).check_config();
@@ -241,7 +230,7 @@ async fn the_config_check_rejects_session_authentication_start_rejects() {
             ("session.cookie.path", json!(path)),
         ];
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&overrides))
             .plugin(SessionPlugin::new())
             .plugin(AuthPlugin::new().with_sessions())
     };
@@ -271,7 +260,7 @@ fn the_config_check_rejects_an_unbounded_redis_cache() {
             ("cache.time_to_live", time_to_live),
         ];
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&overrides))
             .plugin(RedisPlugin::new())
             .plugin(CachePlugin::new())
             .check_config()

@@ -1,5 +1,5 @@
 use super::{config_error, EnabledSection};
-use crate::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection};
 use kxed_task::TaskSettings;
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ pub(crate) struct TasksSection {
     cron: CronSection,
     storage: StorageSection,
     map: MapSection,
-    queues: std::collections::BTreeMap<String, queues::QueueSection>,
+    queues: queues::QueuesSection,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
     /// 未配置时取 1s 与 `storage.lease_duration / 3` 中较小者，只调短租期的部署不必同时改它。
@@ -147,7 +147,7 @@ impl TasksSection {
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval();
         settings.storage_startup_deadline = self.storage.startup_timeout;
-        settings.queues = queues::settings(&self.queues);
+        queues::apply(&self.queues, &mut settings);
         // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
         self.validate_public_limits()?;
         validate_task_settings(&settings)?;

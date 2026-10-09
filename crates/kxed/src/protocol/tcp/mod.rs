@@ -152,11 +152,6 @@ impl Tcp {
         error
     }
 
-    /// 所在进程的应用上下文；业务 TCP 没有 HTTP 认证层，不带身份。
-    pub fn app(&self) -> &AppCtx {
-        self.ctx.app()
-    }
-
     pub fn request_context(&self) -> Option<&RequestContext> {
         self.ctx.request_context()
     }
@@ -174,8 +169,8 @@ impl Tcp {
         self.ctx.send_bytes(bytes)
     }
 
-    pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
-        self.ctx.bind(uid)
+    pub fn bind(&self, uid: impl Into<Uid>) -> std::result::Result<(), Reject> {
+        self.ctx.bind(uid.into())
     }
 
     pub fn unbind(&self) -> std::result::Result<(), Reject> {
@@ -195,6 +190,7 @@ impl Tcp {
     }
 }
 
+/// 业务 TCP 没有 HTTP 认证层，不带身份；`state`、`config` 等经 `AppCtxAccess` 取所在进程的上下文。
 impl AsRef<AppCtx> for Tcp {
     fn as_ref(&self) -> &AppCtx {
         self.ctx.app()
@@ -204,10 +200,12 @@ impl AsRef<AppCtx> for Tcp {
 use super::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::connection::ConnCtx;
 use crate::runtime::wait_for_watch;
-use crate::{AppCtx, AppErr, Event, Reject, RequestContext, Uid};
+use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
-use kxed_core::ConnectionSink;
+use kxed_core::{ConnectionSink, RequestContext};
+use kxed_event::Event;
+use kxed_fabric::{Reject, Uid};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};

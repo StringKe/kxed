@@ -1,9 +1,9 @@
 use super::ConnInner;
-use crate::{Reject, RequestContext, Uid};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
-use kxed_core::ConnectionSink;
+use kxed_core::{ConnectionSink, RequestContext};
+use kxed_fabric::{Reject, Uid};
 use kxed_presence::ClientFrame;
 
 /// kernel 只认识 `ConnectionSink`：facade 在真实连接上实现它，只依赖 kxed-core 的

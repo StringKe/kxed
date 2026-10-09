@@ -1,5 +1,5 @@
 use crate::runtime::CompressionSettings;
-use crate::AxumRouter;
+use axum::Router as AxumRouter;
 
 /// 挂在公网 router 上、准入计数之内与 operations 端点之外；未启用时原样返回。
 #[cfg(not(feature = "compression"))]

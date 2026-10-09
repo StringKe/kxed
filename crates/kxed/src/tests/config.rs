@@ -99,7 +99,7 @@ fn documented_task_capacity_boundaries_are_accepted() {
 async fn builder_overrides_reject_invalid_runtime_limits() {
     for concurrency in [0, MAX_TASK_CONCURRENCY_LIMIT + 1] {
         let error = App::new()
-            .runtime_config(RuntimeConfig::ephemeral().unwrap())
+            .config(RuntimeConfig::ephemeral().unwrap())
             .task_concurrency(concurrency)
             .start()
             .await
@@ -109,7 +109,7 @@ async fn builder_overrides_reject_invalid_runtime_limits() {
     }
 
     let error = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(RuntimeConfig::ephemeral().unwrap())
         .task_concurrency(8)
         .start()
         .await
@@ -127,7 +127,7 @@ async fn builder_overrides_reject_invalid_runtime_limits() {
         MAX_UDP_IDLE_TIMEOUT_LIMIT + Duration::from_nanos(1),
     ] {
         let error = App::new()
-            .runtime_config(RuntimeConfig::ephemeral().unwrap())
+            .config(RuntimeConfig::ephemeral().unwrap())
             .udp_idle_timeout(timeout)
             .start()
             .await

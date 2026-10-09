@@ -3,7 +3,7 @@ use crate::App;
 
 fn misregistered() -> App {
     App::new()
-        .runtime_config(runtime_with(&[]))
+        .config(runtime_with(&[]))
         .version("1.0.0")
         .version("1.0.1")
         .routes(|router| {

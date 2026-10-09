@@ -9,9 +9,10 @@ use crate::protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
     track_http_requests,
 };
+use crate::protocol::{Router, TcpService, UdpService};
 use crate::runtime::{CompressionSettings, HttpListener, Runtime, RuntimeTask};
-use crate::{AxumRouter, Router, TcpService, UdpService};
 use axum::http::StatusCode;
+use axum::Router as AxumRouter;
 use kxed_core::{catch_route_conflict, claims_reserved_http_path};
 use std::net::SocketAddr;
 use std::sync::Arc;

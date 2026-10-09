@@ -233,8 +233,8 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::sea_orm_migration;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, DatabaseCapability,
-        DatabaseConfig, DatabaseConnection, DatabasePool, DbError, DbResultExt, ErrorCause,
-        SeaOrmPlugin, SqlDialect, SqliteJournalMode,
+        DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, SeaOrmPlugin, SqlDialect,
+        SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

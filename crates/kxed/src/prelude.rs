@@ -1,19 +1,20 @@
-//! 写 handler、Task、Resident 与监听服务时常用的名字。Fabric 内部类型、宏展开入口与运维设置不在这里，
-//! 需要时从 `kxed::task`、`kxed::event`、`kxed::resident` 分组模块、`kxed::` 根路径或 `kxed::limits` 引入。
+//! 写 handler、Task、Resident 与监听服务时常用的名字。其余公开名字按主题在 `kxed::task`、`kxed::event`、
+//! `kxed::resident`、`kxed::config`、`kxed::http`、`kxed::net` 等模块里，上限常量在 `kxed::limits`。
 
+pub use crate::config::{ConfigLoader, ConfigSection};
+pub use crate::dispatch::DispatchError;
+pub use crate::net::{Ws, WsFrame};
+pub use crate::resident::{Handles, Resident, ResidentCtx};
+pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx};
+/// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`，
+/// 错误上 `class()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
-    App, AppCtx, AppErr, BroadcastError, ChildKey, ChildOutcomeOf, ConfigLoader, ConfigSection,
-    CronMisfire, CronOverlap, CronSchedule, DispatchError, EmitDurableError, Event, Handles,
-    Identity, MapCtx, MapReduceTask, MapTask, NormalTask, PushError, ReduceCtx, Reject, Resident,
-    ResidentCallError, ResidentCtx, ResidentId, ResidentRef, Router, Running, RuntimeConfig,
-    TaskCtx, TaskOptions, TaskOutcome, Tcp, TcpService, Udp, UdpService, Uid, Ws, WsExt, WsFrame,
+    app::AppCtxAccess as _, config::ExposeSecret as _, event::AppCtxDurableEvents as _,
+    event::AppCtxEvents as _, net::WsExt as _, presence::AppCtxPresence as _,
+    presence::AppCtxPush as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
+    CallFailure as _,
 };
-/// 扩展 trait 只引入方法：任何上下文直接调用 `submit`、`emit`、`resident`、`push`，错误上 `class()`，
-/// secret 上 `expose_secret()`，trait 名不进入用户命名空间。
-pub use crate::{
-    AppCtxDurableEvents as _, AppCtxEvents as _, AppCtxPresence as _, AppCtxPush as _,
-    AppCtxResidents as _, AppCtxTasks as _, CallFailure as _, ExposeSecret as _,
-};
+pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
 pub use axum::extract::{Json, Path, Query, State};
 pub use axum::http::StatusCode;

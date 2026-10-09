@@ -1,5 +1,5 @@
 use super::{config_error, EnabledSection};
-use crate::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection};
 use kxed_resident::{
     ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
     ResidentSettingsError,
@@ -223,7 +223,8 @@ impl ConfigSection for ResidentsSection {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ConfigLoader, RuntimeConfig};
+    use crate::runtime::RuntimeConfig;
+    use kxed_core::ConfigLoader;
 
     fn rejection(overrides: &[(&str, &str)]) -> String {
         let mut loader = ConfigLoader::testing();

@@ -1,8 +1,9 @@
 use super::tests::{noop_ws, tcp};
-use crate::{App, RuntimeConfig};
+use crate::App;
+use kxed_core::ConfigLoader;
 
-pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
-    let mut loader = crate::ConfigLoader::testing();
+pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
+    let mut loader = ConfigLoader::testing();
     let base = [
         ("fabric.cluster.bind", serde_json::json!("127.0.0.1:0")),
         ("fabric.gossip.bind", serde_json::json!("127.0.0.1:0")),
@@ -12,11 +13,10 @@ pub(super) fn runtime_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeCo
     for (path, value) in base.iter().chain(overrides) {
         loader = loader.with_override(path, value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("repository")).expect("runtime config")
+    loader
 }
 
-/// 预检与 start 对同一份配置给出同一结论：公网绑定缺 SecurityPlugin、strict 下的未认领 namespace 都失败；
-/// 未认领的处理建议是改键名或登记 section，不是关 strict。
+/// 预检与 start 对同一份配置给出同一结论：公网绑定缺 SecurityPlugin、strict 下拼错的 namespace 都失败。
 #[tokio::test]
 async fn the_config_check_rejects_what_start_rejects() {
     let public = vec![("server.http.bind", serde_json::json!("0.0.0.0:0"))];
@@ -24,16 +24,16 @@ async fn the_config_check_rejects_what_start_rejects() {
         ("server.http.bind", serde_json::json!("127.0.0.1:0")),
         ("servr.http.bind", serde_json::json!("127.0.0.1:1")),
     ];
-    let remedy = "servr; fix the key, or register the application's own section with kxed::config_section! (or read it before run())";
-    for (overrides, expected) in [(public, "without SecurityPlugin"), (unclaimed, remedy)] {
-        let report = App::new()
-            .runtime_config(runtime_with(&overrides))
-            .check_config();
+    for (overrides, expected) in [
+        (public, "without SecurityPlugin"),
+        (unclaimed, "no ConfigSection: servr"),
+    ] {
+        let report = App::new().config(runtime_with(&overrides)).check_config();
         assert!(
             report.errors.iter().any(|error| error.contains(expected)),
             "{report}"
         );
-        let started = App::new().runtime_config(runtime_with(&overrides)).start();
+        let started = App::new().config(runtime_with(&overrides)).start();
         let message = started.await.err().expect("start fails").to_string();
         assert!(message.contains(expected), "{expected}: {message}");
     }
@@ -46,7 +46,7 @@ async fn the_config_check_rejects_the_registration_errors_start_rejects() {
     let cases: [(&str, Build); 7] = [
         ("/metrics are reserved by kxed", || {
             let metrics = axum::routing::get(|| async { "user metrics" });
-            App::new().axum_router(crate::AxumRouter::new().route("/metrics", metrics))
+            App::new().axum_router(axum::Router::new().route("/metrics", metrics))
         }),
         ("concurrency must be in 1..=", || {
             App::new().task_concurrency(0)
@@ -66,12 +66,12 @@ async fn the_config_check_rejects_the_registration_errors_start_rejects() {
         }),
     ];
     for (expected, app) in cases {
-        let report = app().runtime_config(runtime_with(&[])).check_config();
+        let report = app().config(runtime_with(&[])).check_config();
         assert!(
             report.errors.iter().any(|error| error.contains(expected)),
             "{expected}: {report}"
         );
-        let started = app().runtime_config(runtime_with(&[])).start();
+        let started = app().config(runtime_with(&[])).start();
         let message = started.await.err().expect("start fails").to_string();
         assert!(message.contains(expected), "{expected}: {message}");
     }
@@ -102,34 +102,35 @@ pub(super) async fn start_outcome(app: App) -> Result<(), String> {
     running.shutdown().await.map_err(|error| error.to_string())
 }
 
-/// 编入了 section 却没注册 owner plugin：`config.strict` 下预检与 start 都以未认领失败；注册后两边都通过。
+/// 编入 binary 的 section 都认领自己的 namespace：owner 没注册时两边都通过，注册后两边按同一 schema 校验。
 #[tokio::test]
-async fn the_config_check_claims_only_sections_of_registered_plugins() {
-    let overrides = [
+async fn compiled_sections_claim_their_namespace() {
+    let valid = [
         ("config.strict", serde_json::json!(true)),
-        ("presence.single_connection", serde_json::json!(true)),
         ("plugin_owned.limit", serde_json::json!(1)),
     ];
-    let report = App::new()
-        .runtime_config(runtime_with(&overrides))
-        .check_config();
-    assert_eq!(report.unclaimed, ["plugin_owned"], "{report}");
-    // 有 schema、只是 owner 没注册：两边都点名 owner 并建议注册，不建议改键名或关 strict。
-    let unregistered = "plugin_owned (OwnerPlugin); register the plugin";
-    assert!(
-        report
-            .errors
-            .iter()
-            .any(|error| error.contains(unregistered) && !error.contains("strict")),
-        "{report}"
-    );
-    let started = start_outcome(App::new().runtime_config(runtime_with(&overrides))).await;
-    assert!(started.unwrap_err().contains(unregistered));
+    let report = App::new().config(runtime_with(&valid)).check_config();
+    assert!(report.is_ok() && report.unclaimed.is_empty(), "{report}");
+    start_outcome(App::new().config(runtime_with(&valid)))
+        .await
+        .expect("a section of an unregistered plugin stays claimed");
 
-    // 预检分支只声明 owner 即认领；正式 App 只声明不注册时 start 在启动 plugin 之前失败。
+    let invalid = [("plugin_owned.limit", serde_json::json!("many"))];
+    let registered = || {
+        App::new()
+            .config(runtime_with(&invalid))
+            .plugin(OwnerPlugin)
+    };
+    let report = registered().check_config();
+    let names_key = |error: &String| error.contains("plugin_owned.limit");
+    assert!(report.errors.iter().any(names_key), "{report}");
+    let started = start_outcome(registered()).await.unwrap_err();
+    assert!(started.contains("plugin_owned.limit"), "{started}");
+
+    // 预检按声明校验；只声明不注册时 start 在启动 plugin 之前失败。
     let declared = || {
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&valid))
             .declare_plugin::<OwnerPlugin>()
     };
     let report = declared().check_config();
@@ -142,32 +143,9 @@ async fn the_config_check_claims_only_sections_of_registered_plugins() {
     start_outcome(declared().plugin(OwnerPlugin))
         .await
         .expect("a declared plugin that is registered starts");
-
-    // 应用在 run 之前自己读过的 section 两边都算认领，不论 owner 是否注册。
-    let read_by_main = runtime_with(&overrides);
-    read_by_main.repository().section::<PluginOwned>().unwrap();
-    let report = App::new()
-        .runtime_config(read_by_main.clone())
-        .check_config();
-    assert!(report.is_ok(), "{report}");
-    start_outcome(App::new().runtime_config(read_by_main))
-        .await
-        .expect("start accepts a section main already read");
-
-    let registered = || {
-        App::new()
-            .runtime_config(runtime_with(&overrides))
-            .plugin(OwnerPlugin)
-    };
-    let report = registered().check_config();
-    assert!(report.is_ok(), "{report}");
-    assert!(report.unclaimed.is_empty(), "{report}");
-    start_outcome(registered())
-        .await
-        .expect("start accepts what the check accepts");
 }
 
-fn clustered(acknowledged: &[&str]) -> RuntimeConfig {
+fn clustered(acknowledged: &[&str]) -> ConfigLoader {
     runtime_with(&[
         ("fabric.seeds", serde_json::json!(["127.0.0.1:9"])),
         ("fabric.placement.expected_nodes", serde_json::json!(2)),
@@ -184,19 +162,19 @@ fn clustered(acknowledged: &[&str]) -> RuntimeConfig {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_config_check_refuses_unacknowledged_process_local_task_storage() {
     let expected = "task_storage: this process starts as part of a cluster";
-    let report = App::new().runtime_config(clustered(&[])).check_config();
+    let report = App::new().config(clustered(&[])).check_config();
     assert!(
         report.errors.iter().any(|error| error.contains(expected)),
         "{report}"
     );
-    let started = start_outcome(App::new().runtime_config(clustered(&[]))).await;
+    let started = start_outcome(App::new().config(clustered(&[]))).await;
     assert!(started.unwrap_err().contains(expected));
 
     let report = App::new()
-        .runtime_config(clustered(&["task_storage"]))
+        .config(clustered(&["task_storage"]))
         .check_config();
     assert!(report.is_ok(), "{report}");
-    let started = start_outcome(App::new().runtime_config(clustered(&["task_storage"]))).await;
+    let started = start_outcome(App::new().config(clustered(&["task_storage"]))).await;
     assert!(started.is_ok(), "{started:?}");
 }
 
@@ -207,9 +185,7 @@ fn the_config_check_accepts_what_start_accepts() {
         ("servr.http.bind", serde_json::json!("127.0.0.1:1")),
         ("config.strict", serde_json::json!(false)),
     ];
-    let report = App::new()
-        .runtime_config(runtime_with(&lenient))
-        .check_config();
+    let report = App::new().config(runtime_with(&lenient)).check_config();
     assert!(report.is_ok(), "{report}");
     assert_eq!(report.unclaimed, ["servr"]);
     let acknowledged = [
@@ -221,7 +197,7 @@ fn the_config_check_accepts_what_start_accepts() {
         ("server.management.bind", serde_json::json!("127.0.0.1:0")),
     ];
     let report = App::new()
-        .runtime_config(runtime_with(&acknowledged))
+        .config(runtime_with(&acknowledged))
         .check_config();
     assert!(report.is_ok(), "{report}");
 }
@@ -231,7 +207,7 @@ fn the_config_check_accepts_what_start_accepts() {
 fn the_config_check_judges_the_app_bind_override() {
     let loopback = [("server.http.bind", serde_json::json!("127.0.0.1:0"))];
     let report = App::new()
-        .runtime_config(runtime_with(&loopback))
+        .config(runtime_with(&loopback))
         .http_bind("0.0.0.0:0".parse().unwrap())
         .check_config();
     assert!(
@@ -252,7 +228,7 @@ fn the_config_check_requires_a_trusted_proxy_policy_for_a_public_security_bind()
         ("server.management.bind", serde_json::json!("127.0.0.1:0")),
     ];
     let report = App::new()
-        .runtime_config(runtime_with(&public))
+        .config(runtime_with(&public))
         .plugin(SecurityPlugin::new())
         .check_config();
     assert!(
@@ -265,7 +241,7 @@ fn the_config_check_requires_a_trusted_proxy_policy_for_a_public_security_bind()
     let mut declared = public.to_vec();
     declared.push(("security.trusted_proxy.policy", serde_json::json!("peer")));
     let report = App::new()
-        .runtime_config(runtime_with(&declared))
+        .config(runtime_with(&declared))
         .plugin(SecurityPlugin::new())
         .check_config();
     assert!(report.is_ok(), "{report}");
@@ -273,14 +249,14 @@ fn the_config_check_requires_a_trusted_proxy_policy_for_a_public_security_bind()
     let mut registry = crate::plugin::PluginRegistry::new();
     registry.register(SecurityPlugin::new());
     let report = App::new()
-        .runtime_config(runtime_with(&declared))
+        .config(runtime_with(&declared))
         .plugins(registry)
         .check_config();
     assert!(report.is_ok(), "{report}");
     // 只声明的 SecurityPlugin 与认领 section 一样按已注册判定：同样要求 trusted_proxy，声明后通过。
     let declared_only = |overrides: &[(&str, serde_json::Value)]| {
         App::new()
-            .runtime_config(runtime_with(overrides))
+            .config(runtime_with(overrides))
             .declare_plugin::<SecurityPlugin>()
             .check_config()
     };
@@ -299,7 +275,7 @@ async fn the_config_check_refuses_an_unacknowledged_process_local_rate_limit() {
     let expected = "rate_limit: this process starts as part of a cluster";
     let app = |acknowledged: &[&str]| {
         App::new()
-            .runtime_config(clustered(acknowledged))
+            .config(clustered(acknowledged))
             .plugin(SecurityPlugin::new())
     };
     let report = app(&["task_storage"]).check_config();
@@ -328,7 +304,7 @@ fn the_config_check_judges_livecell_forward_like_build() {
             ("livecell.forward.enabled", serde_json::json!(forward)),
         ];
         App::new()
-            .runtime_config(runtime_with(&overrides))
+            .config(runtime_with(&overrides))
             .declare_plugin::<LivecellPlugin>()
             .check_config()
     };

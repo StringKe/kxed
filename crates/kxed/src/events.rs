@@ -1,28 +1,29 @@
 use crate::connection::{validate_binary_frame, ConnectionWire};
 use crate::protocol;
 use crate::runtime::Runtime;
-use crate::serialization::event_postcard_bytes;
 use crate::topic::{TopicFanout, TopicSnapshot};
-use crate::{__event_codec, event_json_result, Bytes, Event, EventJsonError, Reject, Uid};
 use axum::extract::ws::Utf8Bytes;
+use bytes::Bytes;
 use kxed_core::PushError;
-use kxed_event::event_json_from_parts;
-use kxed_fabric::{KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT};
+use kxed_event::{
+    __event_codec, encode_event, event_json_from_parts, event_json_result, Event, EventJsonError,
+};
+use kxed_fabric::{Reject, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT};
 use kxed_presence::{BroadcastError, ClientFrame, FrameJsonError, FrameSendError, FrameSink};
 use std::sync::Arc;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
-    let body = event_postcard_bytes(event, kxed_fabric::MAX_PAYLOAD)?;
-    Ok(ClientFrame::event(__event_codec(E::IDENTITY), body))
+    let body = encode_event(event, kxed_fabric::MAX_PAYLOAD)?;
+    Ok(ClientFrame::event(__event_codec(E::NAME), body))
 }
 
 pub(crate) fn websocket_event_frame<E: Event>(
     event: &E,
 ) -> std::result::Result<ClientFrame, Reject> {
-    let body = event_postcard_bytes(event, kxed_fabric::MAX_PAYLOAD)?;
-    let codec = __event_codec(E::IDENTITY);
+    let body = encode_event(event, kxed_fabric::MAX_PAYLOAD)?;
+    let codec = __event_codec(E::NAME);
     // JSON 超限退回与 `event_frame` 相同的帧，只跳过 WebSocket sink；编码失败在任何投递之前整体返回。
-    Ok(match event_json_result(E::KIND, event) {
+    Ok(match event_json_result(E::NAME, event) {
         Ok(websocket) => ClientFrame::event_with_websocket(codec, body, websocket),
         Err(EventJsonError::Encode) => return Err(Reject::Encode),
         Err(_) => ClientFrame::event(codec, body),

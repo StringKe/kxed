@@ -77,11 +77,6 @@ impl Udp {
         self.bytes
     }
 
-    /// 所在进程的应用上下文；数据报没有 request scope，也不带身份。
-    pub fn app(&self) -> &AppCtx {
-        &self.app
-    }
-
     fn runtime(&self) -> std::result::Result<Arc<Runtime>, Reject> {
         self.runtime.upgrade().ok_or(Reject::Closed)
     }
@@ -105,7 +100,7 @@ impl Udp {
     }
 
     pub fn reply<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
-        self.send(event_postcard_bytes(&event, MAX_UDP_PAYLOAD)?)
+        self.send(encode_event(&event, MAX_UDP_PAYLOAD)?)
     }
 
     pub fn reply_bytes(&self, bytes: Bytes) -> std::result::Result<(), Reject> {
@@ -113,11 +108,13 @@ impl Udp {
     }
 
     /// 把来源地址绑到用户：此后 `push(uid, ..)` 经这个监听发往该地址，回复不再受反放大预算约束。
-    pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
-        self.runtime()?.bind_udp(self.listener, self.src, uid)
+    pub fn bind(&self, uid: impl Into<Uid>) -> std::result::Result<(), Reject> {
+        self.runtime()?
+            .bind_udp(self.listener, self.src, uid.into())
     }
 }
 
+/// 数据报没有 request scope，也不带身份；`state`、`config` 等经 `AppCtxAccess` 取所在进程的上下文。
 impl AsRef<AppCtx> for Udp {
     fn as_ref(&self) -> &AppCtx {
         &self.app
@@ -125,9 +122,10 @@ impl AsRef<AppCtx> for Udp {
 }
 
 use crate::runtime::{Runtime, UdpFn};
-use crate::serialization::event_postcard_bytes;
-use crate::{AppCtx, AppErr, Event, Reject, Uid};
+use crate::{AppCtx, AppErr};
 use bytes::Bytes;
+use kxed_event::{encode_event, Event};
+use kxed_fabric::{Reject, Uid};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};

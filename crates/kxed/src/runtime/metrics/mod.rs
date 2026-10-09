@@ -59,16 +59,16 @@ impl Runtime {
         output.push_str(
             &self
                 .plugin_state
-                .get::<crate::TaskService>()
+                .get::<kxed_task::TaskService>()
                 .map(|service| service.render_metrics())
-                .unwrap_or_else(crate::TaskService::idle_metrics),
+                .unwrap_or_else(kxed_task::TaskService::idle_metrics),
         );
         output.push_str(
             &self
                 .plugin_state
-                .get::<crate::ResidentService>()
+                .get::<kxed_resident::ResidentService>()
                 .map(|service| service.render_metrics())
-                .unwrap_or_else(crate::ResidentService::idle_metrics),
+                .unwrap_or_else(kxed_resident::ResidentService::idle_metrics),
         );
         self.render_livecell_metrics(&mut output);
         self.render_official_plugin_metrics(&mut output);

@@ -1,6 +1,6 @@
 use super::TasksSection;
 use crate::runtime::config::config_error;
-use crate::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection};
 use kxed_task::{TaskSettingRule, TaskSettings, TaskSettingsError};
 
 /// facade 总是带持久存储启动，所以按持久要求校验；错误改用 consumer 写的 `tasks.*` 键，
@@ -66,7 +66,8 @@ fn public_key(field: &'static str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use crate::{ConfigLoader, RuntimeConfig};
+    use crate::runtime::RuntimeConfig;
+    use kxed_core::ConfigLoader;
 
     fn rejection(key: &str, value: &str) -> String {
         let repository = ConfigLoader::testing()

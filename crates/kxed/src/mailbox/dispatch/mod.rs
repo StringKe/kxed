@@ -7,12 +7,13 @@ use super::dispatch_load::DispatchReservation;
 use super::dispatch_wire::DISPATCH_TIMEOUT_PAYLOAD;
 use super::dispatch_wire::{invoke_dispatch, split_key, SCHEMA_MISMATCH_PAYLOAD};
 use crate::runtime::Runtime;
+use crate::AppCtx;
 #[cfg(test)]
 use crate::AppErr;
-use crate::{AppCtx, Bytes, Reject};
 #[cfg(test)]
 use axum::http::StatusCode;
-use kxed_fabric::{AskErr, AskHandlerError, Dest, NodeId};
+use bytes::Bytes;
+use kxed_fabric::{AskErr, AskHandlerError, Dest, NodeId, Reject};
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -32,7 +33,7 @@ pub const DISPATCH_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
 pub struct DispatchReg {
     pub key: u64,
     pub name: &'static str,
-    /// identity 由 `identity = ".."` 显式写出；为 false 时随 crate 名与函数名变化。
+    /// 名字由 `name = ".."` 显式写出；为 false 时取函数名。
     pub explicit: bool,
     /// 声明所在的 `module_path!()::function`，只用于冲突诊断。
     pub source: &'static str,

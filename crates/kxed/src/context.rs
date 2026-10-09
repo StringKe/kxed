@@ -1,8 +1,9 @@
 use crate::events::{broadcast_with_runtime, push_with_runtime};
 use crate::runtime::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
-use crate::{Event, Reject, RequestContext, Uid};
 use bytes::Bytes;
-use kxed_core::PushError;
+use kxed_core::{PushError, RequestContext};
+use kxed_event::Event;
+use kxed_fabric::{Reject, Uid};
 use kxed_presence::{TopicMembers, TopicMembersError};
 use std::future::Future;
 use std::pin::Pin;
@@ -247,7 +248,7 @@ pub trait AppCtxPush {
     /// `PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已送达，调用方不能自动重发；`Rejected` 表示确定没有送达。
     fn push<E: Event>(
         &self,
-        uid: Uid,
+        uid: impl Into<Uid>,
         event: E,
     ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static;
 
@@ -263,10 +264,10 @@ pub trait AppCtxPush {
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
     fn push<E: Event>(
         &self,
-        uid: Uid,
+        uid: impl Into<Uid>,
         event: E,
     ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static {
-        push_with_runtime(operational_runtime(self.as_ref()), uid, &event)
+        push_with_runtime(operational_runtime(self.as_ref()), uid.into(), &event)
     }
 
     fn broadcast<E: Event>(

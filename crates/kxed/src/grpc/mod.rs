@@ -1,11 +1,26 @@
 //! tonic service 的错误出口：把 `AppErr` 与能力错误转成 `tonic::Status`，保留重发语义与机器码。
-//! 映射表与元数据键见 GUIDE 第 12 节的 gRPC 一节。
+//! 映射表与元数据键见 `docs/guide/15-tls-grpc.md`。
 
-use crate::{AppErr, CallFailure, FailureClass, StatusCode};
+use crate::{AppCtx, AppErr, CallFailure};
+use axum::http::StatusCode;
+use kxed_core::FailureClass;
 use tonic::metadata::{
     AsciiMetadataKey, AsciiMetadataValue, BinaryMetadataKey, BinaryMetadataValue, MetadataMap,
 };
 use tonic::{Code, Status};
+
+/// tonic service 里的应用上下文，与 HTTP handler 参数 `AppCtx` 同一结论：state、config 与认证身份都在。
+/// 请求没有经过 kxed 的 pipeline 时返回 `Unavailable`，`kxed-error` 为 `request_context_unavailable`。
+/// ```
+/// let request = tonic::Request::new(());
+/// let status = kxed::grpc::ctx(&request).unwrap_err();
+/// assert_eq!(status.code(), tonic::Code::Unavailable);
+/// let code = status.metadata().get("kxed-error").unwrap().to_str().unwrap();
+/// assert_eq!(code, "request_context_unavailable");
+/// ```
+pub fn ctx<T>(request: &tonic::Request<T>) -> Result<AppCtx, Status> {
+    AppCtx::from_extensions(request.extensions()).map_err(status)
+}
 
 /// 与 HTTP 响应同一份信息：message 原样，code 写进 `kxed-error`，`Retry-After` 写进 `retry-after`，
 /// `with_detail` 字段写进 `kxed-<key>`（下划线换成连字符），字段错误按 JSON 写进 `kxed-fields`。

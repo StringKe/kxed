@@ -1,7 +1,10 @@
+//! 进程入口之外的 App 配套类型：启动后的 [`Running`]、`supervise` 返回的 [`Supervised`]、`plugins_with` 的 [`PluginSet`]
+//! 与地址文件 [`AddrFile`]；任何上下文读 state 与 config 的 [`AppCtxAccess`] 也在这里。
+
 mod addr_file;
-mod builder;
+pub(crate) mod builder;
 mod command;
-mod config_check;
+pub(crate) mod config_check;
 #[cfg(test)]
 mod config_check_tests;
 mod config_report;
@@ -13,6 +16,9 @@ mod listeners;
 mod log_setup;
 #[cfg(test)]
 mod plugin_config_tests;
+mod provide;
+#[cfg(test)]
+mod provide_tests;
 mod running;
 #[cfg(all(
     test,
@@ -20,16 +26,14 @@ mod running;
 ))]
 mod serve_check_tests;
 mod start;
-mod supervised;
+pub(crate) mod supervised;
 #[cfg(test)]
 mod tests;
 
 pub use addr_file::AddrFile;
-pub use builder::App;
-pub use config_check::{
-    config_check_requested, ConfigReport, DeclaredIdentity, IdentityKind, CONFIG_CHECK_VARIABLE,
-};
+pub(crate) use builder::App;
 pub use deferred::PluginSet;
+pub use kxed_core::AppCtxAccess;
 pub(crate) use listeners::Listeners;
 pub use running::Running;
 pub use supervised::Supervised;

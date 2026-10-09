@@ -17,7 +17,9 @@ pub use cluster::{TestCluster, TestClusterBuilder};
 pub use socket::{TestTcp, TestUdp};
 pub use ws::{TestWs, TestWsError};
 
-use crate::{App, Result, Running, RuntimeConfig};
+use crate::app::Running;
+use crate::runtime::RuntimeConfig;
+use crate::{App, Result};
 use std::ops::Deref;
 
 /// 在 loopback 临时端口上启动完整的 [`App`]，测试通过 `get`、`post`、`ws`、`tcp` 访问，结束时显式 `shutdown`。
@@ -29,13 +31,13 @@ pub struct TestApp {
 }
 
 impl TestApp {
-    /// 没有调用 `App::runtime_config` 时使用 [`RuntimeConfig::ephemeral`]：Fabric、HTTP、TCP、UDP
-    /// 都绑定 `127.0.0.1:0`，Task 存储为内存 SQLite。
+    /// 没有调用 `App::config` 时 Fabric、HTTP、TCP、UDP 都绑定 `127.0.0.1:0`，Task 存储为内存 SQLite，
+    /// 不读工作目录的配置文件与进程环境变量。
     pub async fn start(app: App) -> Result<Self> {
-        let app = if app.runtime_config.is_some() {
+        let app = if app.config_loader.is_some() {
             app
         } else {
-            app.runtime_config(RuntimeConfig::ephemeral()?)
+            app.config(RuntimeConfig::ephemeral()?)
         };
         let client = http::client()?;
         Ok(Self {

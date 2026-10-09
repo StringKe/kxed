@@ -1,44 +1,49 @@
-use super::emit::{submit_each, submit_together, EmitDurableError};
+use super::emit::{submit_each, submit_together, Prepared};
+use super::error::EmitDurableError;
 use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
-use kxed_task::IdempotencyKey;
-use kxed_task::NormalTask;
+use crate::{AppErr, CallFailure};
+use axum::http::StatusCode;
+use bytes::Bytes;
+use kxed_core::FailureClass;
+use kxed_fabric::Reject;
+use kxed_task::{IdempotencyKey, TaskSubmitError};
 
 fn record(handler: &str) -> DurableEventDelivery {
     DurableEventDelivery {
-        identity: "tests::Missing".to_owned(),
-        version: 1,
+        event: "Missing".to_owned(),
         handler: handler.to_owned(),
-        payload: Vec::new(),
+        payload: Bytes::new(),
     }
 }
 
+/// 找不到订阅者与普通失败可能等另一个版本的进程接手，走幂等档重试；结局已定的直接进死信。
 #[tokio::test]
 async fn a_record_whose_handler_is_gone_retries_for_another_version_to_take_it() {
     let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
-    let error = deliver(record("tests::renamed"), app, None)
+    let error = deliver(record("renamed"), app, None)
         .await
         .expect_err("no durable handler carries this name");
     assert_eq!(
         error,
         DurableDeliveryError::HandlerMissing {
-            handler: "tests::renamed".to_owned()
+            handler: "renamed".to_owned()
         }
     );
-    assert!(DurableEventDelivery::should_retry(&error));
-    assert!(!DurableEventDelivery::should_retry(
-        &DurableDeliveryError::Settled("final".to_owned())
-    ));
-    assert!(DurableEventDelivery::should_retry(
-        &DurableDeliveryError::Failed("transient".to_owned())
-    ));
+    let policy = <DurableEventDelivery as kxed_task::TaskSpec>::RETRY;
+    let retried = |error: &DurableDeliveryError| error.class().can_retry(policy.is_idempotent());
+    assert!(retried(&error));
+    assert!(retried(&DurableDeliveryError::Failed(
+        "transient".to_owned()
+    )));
+    assert!(!retried(&DurableDeliveryError::Settled("final".to_owned())));
+    assert!(!retried(&DurableDeliveryError::Rejected {
+        handler: "decode".to_owned()
+    }));
 }
 
 #[test]
 fn emit_durable_errors_classify_and_map_with_their_code() {
-    use crate::{AppErr, CallFailure, FailureClass, Reject, TaskSubmitError};
-    use axum::http::StatusCode;
-
     let storage = EmitDurableError::DurableStorageRequired;
     assert_eq!(storage.class(), FailureClass::Settled);
     assert!(!storage.may_have_executed());
@@ -55,18 +60,15 @@ fn emit_durable_errors_classify_and_map_with_their_code() {
     assert_eq!(closed.class(), CallFailure::class(&TaskSubmitError::Closed));
 }
 
-fn two_subscribers() -> Vec<(DurableEventDelivery, kxed_task::TaskOptions)> {
-    ["app::audit", "app::mail"]
+fn two_subscribers() -> Prepared {
+    ["audit", "mail"]
         .into_iter()
-        .map(|handler| (record(handler), kxed_task::TaskOptions::default()))
+        .map(|handler| (record(handler), format!("key-{handler}")))
         .collect()
 }
 
 #[tokio::test]
 async fn a_failure_after_an_admission_is_indeterminate_and_names_the_admitted() {
-    use crate::{AppErr, CallFailure, FailureClass, TaskSubmitError};
-    use axum::http::StatusCode;
-
     let mut calls = 0;
     let error = submit_each(two_subscribers(), |_, _| {
         calls += 1;
@@ -78,7 +80,7 @@ async fn a_failure_after_an_admission_is_indeterminate_and_names_the_admitted() 
     .await
     .expect_err("the second subscriber is not admitted");
     assert_eq!(error.class(), FailureClass::Indeterminate);
-    assert!(error.may_have_executed() && !error.is_retryable());
+    assert!(error.may_have_executed());
     let EmitDurableError::PartiallyAdmitted {
         admitted,
         error: inner,
@@ -86,18 +88,16 @@ async fn a_failure_after_an_admission_is_indeterminate_and_names_the_admitted() 
     else {
         panic!("expected PartiallyAdmitted, got {error:?}");
     };
-    assert_eq!(admitted, &["app::audit".to_owned()]);
+    assert_eq!(admitted, &["audit".to_owned()]);
     assert_eq!(inner, &TaskSubmitError::Closed);
     let response = AppErr::from(error);
     assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(response.code(), Some("event_partially_admitted"));
-    assert_eq!(response.detail("admitted"), Some("app::audit"));
+    assert_eq!(response.detail("admitted"), Some("audit"));
 }
 
 #[tokio::test]
 async fn a_failure_before_any_admission_keeps_the_submit_class() {
-    use crate::{CallFailure, FailureClass, TaskSubmitError};
-
     let mut calls = 0;
     let error = submit_each(two_subscribers(), |_, _| {
         calls += 1;
@@ -112,21 +112,19 @@ async fn a_failure_before_any_admission_keeps_the_submit_class() {
     ));
     assert_eq!(error.class(), FailureClass::NotExecuted);
 
-    let mut admitted = 0;
-    submit_each(two_subscribers(), |_, _| {
-        admitted += 1;
+    let mut keys = Vec::new();
+    submit_each(two_subscribers(), |_, key| {
+        keys.push(key);
         std::future::ready(Ok(()))
     })
     .await
     .expect("every subscriber is admitted");
-    assert_eq!(admitted, 2);
+    assert_eq!(keys, ["key-audit", "key-mail"]);
 }
 
 /// 事务内的接纳随回滚撤销，后面失败时不报 `PartiallyAdmitted`，保留可重发的分类。
 #[tokio::test]
 async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
-    use crate::{CallFailure, FailureClass, TaskSubmitError};
-
     let mut calls = 0;
     let error = submit_together(two_subscribers(), |_, _| {
         calls += 1;
@@ -155,7 +153,7 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
     ));
 }
 
-/// 记录按 postcard 编码长度判定：上限取 Task 输入上限与 `tasks.ready.bytes` 中较小的一个。
+/// 记录按编码长度判定：上限取 Task 输入上限与 `tasks.ready.bytes` 中较小的一个。
 #[test]
 fn a_delivery_record_fits_by_its_encoded_length() {
     use super::task::input_limit;
@@ -166,31 +164,32 @@ fn a_delivery_record_fits_by_its_encoded_length() {
         MAX_TASK_INPUT_BYTES
     );
     assert_eq!(input_limit(usize::MAX), MAX_TASK_INPUT_BYTES);
-    let mut full = record("app::mail");
-    let encoded = postcard::to_allocvec(&full).unwrap().len();
-    assert!(full.fits(encoded) && !full.fits(encoded - 1));
-    full.payload = vec![0; MAX_TASK_INPUT_BYTES];
+    let mut full = record("mail");
+    let mut encoded = Vec::new();
+    ciborium::ser::into_writer(&full, &mut encoded).unwrap();
+    assert!(full.fits(encoded.len()) && !full.fits(encoded.len() - 1));
+    full.payload = Bytes::from(vec![0; MAX_TASK_INPUT_BYTES]);
     assert!(!full.fits(input_limit(usize::MAX)));
-    assert!(!record("app::mail").fits(input_limit(4)));
+    assert!(!record("mail").fits(input_limit(4)));
 }
 
 #[test]
 fn the_idempotency_key_is_fixed_per_event_and_handler() {
     let (first, second) = (next_event_id(), next_event_id());
     assert_ne!(first, second);
-    let key = idempotency_key(&first, "app::audit");
-    assert_eq!(key, idempotency_key(&first, "app::audit"));
+    let key = idempotency_key(&first, "audit");
+    assert_eq!(key, idempotency_key(&first, "audit"));
     assert_eq!(key.len(), 64);
-    assert_ne!(key, idempotency_key(&first, "app::mail"));
-    assert_ne!(key, idempotency_key(&second, "app::audit"));
+    assert_ne!(key, idempotency_key(&first, "mail"));
+    assert_ne!(key, idempotency_key(&second, "audit"));
 }
 
 #[test]
 fn a_caller_key_fixes_the_event_id_within_one_event_type() {
     let order = IdempotencyKey::new("order-42").expect("key");
-    let again = keyed_event_id("app::OrderPaid", &order);
-    assert_eq!(again, keyed_event_id("app::OrderPaid", &order));
-    assert_ne!(again, keyed_event_id("app::OrderShipped", &order));
+    let again = keyed_event_id("OrderPaid", &order);
+    assert_eq!(again, keyed_event_id("OrderPaid", &order));
+    assert_ne!(again, keyed_event_id("OrderShipped", &order));
     let other = IdempotencyKey::new("order-43").expect("key");
-    assert_ne!(again, keyed_event_id("app::OrderPaid", &other));
+    assert_ne!(again, keyed_event_id("OrderPaid", &other));
 }

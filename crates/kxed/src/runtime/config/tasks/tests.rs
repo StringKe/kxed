@@ -1,5 +1,6 @@
 use super::*;
-use crate::{ConfigLoader, RuntimeConfig};
+use crate::runtime::RuntimeConfig;
+use kxed_core::ConfigLoader;
 
 fn section(mutate: impl FnOnce(&mut serde_json::Value)) -> TasksSection {
     let mut value = TasksSection::defaults();

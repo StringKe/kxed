@@ -12,9 +12,11 @@ use crate::plugin::{Plugin, PluginBuild, PluginDeclaration, PluginResult, Plugin
 use crate::plugin::{PluginError, PluginId};
 use crate::protocol::http::grpc_stream::GrpcDrain;
 use crate::protocol::MAX_TCP_PAYLOAD;
+use crate::protocol::{Router, TcpService, UdpService};
 use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
-use crate::{App, ConfigRepository, Router, TcpService, UdpService, WsRoutes};
+use crate::App;
 use bind::PendingTransport;
+use kxed_core::{ConfigRepository, WsRoutes};
 use registrations::{check_registrations, check_routes_and_listeners};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

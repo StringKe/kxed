@@ -2,10 +2,10 @@
 //! 执行时不在每进程订阅的 Task 接纳闸门里。
 
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
-use crate::{event, on, AppCtx, AppErr};
+use crate::{event, on, AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_event::Event;
-use kxed_task::NormalTask;
+use kxed_task::TaskSpec;
 
 #[event]
 struct DurableOutcome {
@@ -25,13 +25,18 @@ async fn answer(event: DurableOutcome) -> Result<(), AppErr> {
 
 async fn deliver_status(status: u16) -> Result<(), DurableDeliveryError> {
     let record = DurableEventDelivery {
-        identity: DurableOutcome::IDENTITY.to_owned(),
-        version: DurableOutcome::VERSION,
-        handler: concat!(module_path!(), "::answer").to_owned(),
-        payload: postcard::to_allocvec(&DurableOutcome { status }).expect("encode"),
+        event: DurableOutcome::NAME.to_owned(),
+        handler: "answer".to_owned(),
+        payload: kxed_event::payload_bytes(&DurableOutcome { status }).expect("encode"),
     };
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
     deliver(record, app, None).await
+}
+
+fn retried(error: &DurableDeliveryError) -> bool {
+    error
+        .class()
+        .can_retry(DurableEventDelivery::RETRY.is_idempotent())
 }
 
 #[tokio::test]
@@ -44,14 +49,14 @@ async fn a_settled_error_is_final_and_the_others_retry() {
         .await
         .expect_err("422 is a settled business error");
     assert_eq!(settled, DurableDeliveryError::Settled("probe".to_owned()));
-    assert!(!DurableEventDelivery::should_retry(&settled));
+    assert!(!retried(&settled));
 
-    // 没有记录分类的 500 多是瞬时故障，durable 投递按 `Indeterminate` 重试。
+    // 没有记录分类的 5xx 按状态码推出分类：503 确定没执行，其余结果未知，durable 投递都会重试。
     for status in [500, 503, 504] {
         let error = deliver_status(status)
             .await
             .expect_err("unclassified 5xx is retried");
         assert_eq!(error, DurableDeliveryError::Failed("probe".to_owned()));
-        assert!(DurableEventDelivery::should_retry(&error));
+        assert!(retried(&error));
     }
 }

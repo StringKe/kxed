@@ -1,5 +1,5 @@
 use super::config::{OtlpProtocol, TelemetrySettings};
-use crate::ExposeSecret;
+use kxed_core::ExposeSecret;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_otlp::{Protocol, WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::logs::SdkLoggerProvider;

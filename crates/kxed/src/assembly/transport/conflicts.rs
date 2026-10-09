@@ -5,8 +5,9 @@ use super::bind::listener_setting;
 use super::{public_enabled, TransportPlugin};
 use crate::app::Listeners;
 use crate::plugin::PluginResult;
+use crate::protocol::{TcpService, UdpService};
 use crate::runtime::{ListenerBinds, RuntimeConfigParts};
-use crate::{App, TcpService, UdpService};
+use crate::App;
 use std::net::SocketAddr;
 
 impl TransportPlugin {
@@ -114,8 +115,9 @@ impl ListenerPlan<'_> {
 mod tests {
     use super::ListenerPlan;
     use crate::app::Listeners;
+    use crate::protocol::{Tcp, TcpService, Udp, UdpService};
     use crate::runtime::ListenerBinds;
-    use crate::{AppErr, Tcp, TcpService, Udp, UdpService};
+    use crate::AppErr;
     use std::collections::BTreeMap;
     use std::net::SocketAddr;
     use std::panic::Location;

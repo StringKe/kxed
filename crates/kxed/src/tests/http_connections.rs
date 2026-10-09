@@ -3,8 +3,8 @@
 
 use crate::protocol::http::serve as http_serve;
 use crate::runtime::{HttpConnectionLimit, HTTP_CONNECTION_BUFFER_BYTES, HTTP_HEADER_READ_TIMEOUT};
-use crate::AxumRouter;
 use axum::routing::get;
+use axum::Router as AxumRouter;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -54,9 +54,9 @@ session-redis = ["session", "redis", "kxed-plugin-session/redis"]
 session-sqlite = ["session", "kxed-plugin-session/storage-sqlite"]
 session-postgres = ["session", "kxed-plugin-session/storage-postgres"]
 session-mysql = ["session", "kxed-plugin-session/storage-mysql"]
-seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres"]
-seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql"]
-seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
+seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "kxed-core/sea-orm", "task-postgres"]
+seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "kxed-core/sea-orm", "task-mysql"]
+seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "kxed-core/sea-orm"]
 seaorm-migration = ["kxed-plugin-seaorm?/migration"]
 seaorm-rust_decimal = ["kxed-plugin-seaorm?/with-rust_decimal"]
 seaorm-time = ["kxed-plugin-seaorm?/with-time"]
@@ -75,6 +75,7 @@ arc-swap = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true, features = ["ws"] }
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
+ciborium.workspace = true
 const-hex = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-core.workspace = true

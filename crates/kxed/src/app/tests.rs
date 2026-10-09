@@ -1,15 +1,22 @@
+use crate::net::{Tcp, TcpService, Udp, UdpService, Ws};
 use crate::plugin::{Plugin, PluginResult, PluginRun};
-use crate::{App, RuntimeConfig};
+use crate::runtime::RuntimeConfig;
+use crate::{App, AppErr};
+use kxed_core::ConfigLoader;
 use kxed_fabric::FabricHandle;
 use std::time::Duration;
 
 const FAILURE: &str = "Fabric service mesh-loop (7) exited before shutdown";
 
+fn ephemeral() -> ConfigLoader {
+    RuntimeConfig::ephemeral().expect("ephemeral config")
+}
+
 /// Fabric 自有 task 失败后 `/readyz` 永久 503，宿主必须像 plugin 终局失败一样得到通知并在停机时报告。
 #[tokio::test]
 async fn a_fabric_task_failure_resolves_terminal_failure() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(ephemeral())
         .start()
         .await
         .expect("app start");
@@ -33,7 +40,7 @@ async fn a_fabric_task_failure_resolves_terminal_failure() {
 #[tokio::test]
 async fn running_resets_the_fabric_peak() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(ephemeral())
         .start()
         .await
         .expect("app start");
@@ -42,7 +49,7 @@ async fn running_resets_the_fabric_peak() {
 }
 
 async fn start_error(app: App) -> String {
-    let app = app.runtime_config(RuntimeConfig::ephemeral().expect("runtime config"));
+    let app = app.config(ephemeral());
     match app.start().await {
         Ok(running) => {
             running.shutdown().await.expect("app shutdown");
@@ -52,24 +59,24 @@ async fn start_error(app: App) -> String {
     }
 }
 
-async fn noop_tcp(_: crate::Tcp) -> std::result::Result<(), crate::AppErr> {
+async fn noop_tcp(_: Tcp) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-async fn noop_udp(_: crate::Udp) -> std::result::Result<(), crate::AppErr> {
+async fn noop_udp(_: Udp) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-pub(super) async fn noop_ws(_: crate::Ws) -> std::result::Result<(), crate::AppErr> {
+pub(super) async fn noop_ws(_: Ws) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-pub(super) fn tcp() -> crate::TcpService {
-    crate::TcpService::new(noop_tcp)
+pub(super) fn tcp() -> TcpService {
+    TcpService::new(noop_tcp)
 }
 
-fn udp() -> crate::UdpService {
-    crate::UdpService::new(noop_udp)
+fn udp() -> UdpService {
+    UdpService::new(noop_udp)
 }
 
 /// 同名监听在绑定任何端口之前失败，错误带两处注册位置；不同名的监听各自绑定。
@@ -95,7 +102,7 @@ async fn a_listener_name_registered_twice_fails_before_binding_with_both_call_si
     assert!(invalid.contains("[a-z0-9_]"), "{invalid}");
 
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(ephemeral())
         .tcp("game", tcp())
         .tcp("admin", tcp())
         .udp("game", udp())
@@ -131,18 +138,16 @@ async fn repeated_single_slot_calls_fail_start_with_the_method_name() {
         let message = start_error(app).await;
         assert!(message.contains(expected), "{expected}: {message}");
     }
-    let twice = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"));
+    let twice = App::new().config(ephemeral()).config(ephemeral());
     let message = twice.start().await.err().expect("start fails").to_string();
-    assert!(message.contains("App::runtime_config"), "{message}");
+    assert!(message.contains("App::config"), "{message}");
 }
 
 #[tokio::test]
 async fn single_calls_of_every_slot_start() {
     let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(ephemeral())
         .tcp("main", tcp())
         .udp("main", udp())
         .metrics_text("a 1\n")
@@ -171,7 +176,7 @@ impl Plugin for FailFabricAfterReady {
 #[tokio::test]
 async fn app_run_exits_with_an_error_after_a_fabric_task_fails() {
     let run = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(ephemeral())
         .plugin(FailFabricAfterReady)
         .run();
     let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, run)

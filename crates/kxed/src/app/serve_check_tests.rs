@@ -11,24 +11,20 @@ fn local(overrides: &[(&'static str, Value)]) -> Vec<(&'static str, Value)> {
 /// 预检与 start 对同一份文件给出同一条错误；预检不绑定端口也能报出。
 async fn both_reject(build: fn() -> App, overrides: &[(&'static str, Value)], expected: &str) {
     let overrides = local(overrides);
-    let report = build()
-        .runtime_config(runtime_with(&overrides))
-        .check_config();
+    let report = build().config(runtime_with(&overrides)).check_config();
     assert!(
         report.errors.iter().any(|error| error.contains(expected)),
         "{expected}: {report}"
     );
-    let started = start_outcome(build().runtime_config(runtime_with(&overrides))).await;
+    let started = start_outcome(build().config(runtime_with(&overrides))).await;
     assert!(started.unwrap_err().contains(expected), "{expected}");
 }
 
 async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
     let overrides = local(overrides);
-    let report = build()
-        .runtime_config(runtime_with(&overrides))
-        .check_config();
+    let report = build().config(runtime_with(&overrides)).check_config();
     assert!(report.is_ok(), "{report}");
-    let started = start_outcome(build().runtime_config(runtime_with(&overrides))).await;
+    let started = start_outcome(build().config(runtime_with(&overrides))).await;
     assert!(started.is_ok(), "{started:?}");
 }
 

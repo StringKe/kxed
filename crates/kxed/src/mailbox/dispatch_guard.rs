@@ -1,7 +1,7 @@
 use super::dispatch::DispatchRemoteError;
 use super::DispatchFut;
 use crate::runtime::Runtime;
-use crate::Bytes;
+use bytes::Bytes;
 use futures_util::FutureExt;
 use kxed_fabric::AskHandlerError;
 use std::future::{poll_fn, Future};

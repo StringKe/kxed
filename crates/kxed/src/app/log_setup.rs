@@ -1,7 +1,7 @@
 use super::App;
 use crate::logging::{LogGuard, Logging};
 
-/// `run`、`run_blocking` 与 `supervise` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
+/// `run`、`supervise` 与 `run_command` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
 pub(crate) enum LogSetup {
     /// 按 `RUST_LOG` 与 `KXED_LOG_FORMAT`；进程已有全局 subscriber 时沿用它。
     FromEnv,
