@@ -22,25 +22,21 @@ const EVENT_PROCESS_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 
 type EventFanoutShard = Mutex<HashMap<&'static str, EventRoute>>;
 
-/// 订阅者与它们声明的 schema version 放在同一条记录里：跨进程 accept 必须在
-/// 投递前用同一份视图判定版本，两份状态分开存会各自漂移。
 #[derive(Clone)]
 pub(crate) struct EventRoute {
-    pub(crate) version: u32,
-    /// 每进程订阅者在前、`once` 订阅者在后；远端帧只投递前 `each` 个。
+    /// `every_process` 订阅者在前、once 订阅者在后；远端帧只投递前 `each` 个。
     subscribers: Arc<[EventSubscriber]>,
     each: usize,
 }
 
 impl EventRoute {
-    fn new(version: u32, mut subscribers: Vec<EventSubscriber>) -> Self {
-        subscribers.sort_by_key(|subscriber| subscriber.delivery != OnDelivery::EachProcess);
+    fn new(mut subscribers: Vec<EventSubscriber>) -> Self {
+        subscribers.sort_by_key(|subscriber| subscriber.delivery != OnDelivery::EveryProcess);
         let each = subscribers
             .iter()
-            .filter(|subscriber| subscriber.delivery == OnDelivery::EachProcess)
+            .filter(|subscriber| subscriber.delivery == OnDelivery::EveryProcess)
             .count();
         Self {
-            version,
             subscribers: Arc::from(subscribers),
             each,
         }
@@ -54,7 +50,7 @@ impl EventRoute {
         &self.subscribers[..self.each]
     }
 
-    /// 全部订阅者都是 `once` 时远端没有人会处理这一帧，emit 不再广播。
+    /// 全部订阅者都是 once 时远端没有人会处理这一帧，emit 不再广播。
     pub(crate) fn once_only(&self) -> bool {
         self.each == 0 && !self.subscribers.is_empty()
     }
@@ -78,7 +74,7 @@ impl EventFanout {
         metrics: Arc<EventMetrics>,
         app: AppCtx,
     ) -> (Self, Vec<SubscriberRunner>) {
-        let mut subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)> = HashMap::new();
+        let mut subscribers: HashMap<&'static str, Vec<EventSubscriber>> = HashMap::new();
         let mut runners = Vec::new();
         // durable 订阅者只经 Task 投递记录执行，普通 emit 的进程内队列不认识它们。
         let handlers = handlers
@@ -87,9 +83,8 @@ impl EventFanout {
         for handler in handlers {
             let (subscriber, receiver) = EventSubscriber::channel(handler.delivery);
             subscribers
-                .entry(handler.identity)
-                .or_insert_with(|| (handler.version, Vec::new()))
-                .1
+                .entry(handler.event)
+                .or_default()
                 .push(subscriber);
             runners.push(SubscriberRunner {
                 handler,
@@ -102,18 +97,18 @@ impl EventFanout {
     }
 
     fn from_subscribers(
-        subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)>,
+        subscribers: HashMap<&'static str, Vec<EventSubscriber>>,
         metrics: Arc<EventMetrics>,
     ) -> Self {
         let hash = std::collections::hash_map::RandomState::new();
         let shards: Box<[EventFanoutShard]> = (0..EVENT_FANOUT_SHARDS)
             .map(|_| Mutex::new(HashMap::new()))
             .collect();
-        for (identity, (version, subscribers)) in subscribers {
+        for (identity, subscribers) in subscribers {
             let index = hash.hash_one(identity) as usize % shards.len();
             shards[index]
                 .lock()
-                .insert(identity, EventRoute::new(version, subscribers));
+                .insert(identity, EventRoute::new(subscribers));
         }
         Self {
             inner: Arc::new(EventFanoutRegistry {
@@ -280,7 +275,6 @@ impl EventFanout {
             return;
         };
         let key = *key;
-        let version = current.version;
         let live = current
             .subscribers
             .iter()
@@ -290,7 +284,7 @@ impl EventFanout {
         if live.is_empty() {
             shard.remove(identity);
         } else if live.len() != current.subscribers.len() {
-            shard.insert(key, EventRoute::new(version, live));
+            shard.insert(key, EventRoute::new(live));
         }
     }
 

@@ -13,7 +13,7 @@ fn route_with(
         subscribers.push(subscriber);
         receivers.push((*delivery, receiver));
     }
-    let registrations = HashMap::from([("event::mixed", (1, subscribers))]);
+    let registrations = HashMap::from([("event::mixed", subscribers)]);
     (
         EventFanout::from_subscribers(registrations, Arc::new(EventMetrics::default())),
         receivers,
@@ -34,7 +34,7 @@ fn received(
 #[test]
 fn local_emit_reaches_once_and_each_but_a_remote_frame_reaches_only_each() {
     let (fanout, mut receivers) =
-        route_with(&[OnDelivery::Once, OnDelivery::EachProcess, OnDelivery::Once]);
+        route_with(&[OnDelivery::Once, OnDelivery::EveryProcess, OnDelivery::Once]);
     let route = fanout.route("event::mixed").expect("route");
     assert!(!route.once_only());
     assert_eq!(route.local().len(), 3);
@@ -42,15 +42,15 @@ fn local_emit_reaches_once_and_each_but_a_remote_frame_reaches_only_each() {
 
     assert!(fanout.dispatch_local("event::mixed", route.local(), Bytes::from_static(b"x")));
     assert_eq!(received(&mut receivers, OnDelivery::Once), 2);
-    assert_eq!(received(&mut receivers, OnDelivery::EachProcess), 1);
+    assert_eq!(received(&mut receivers, OnDelivery::EveryProcess), 1);
 
     assert!(fanout.dispatch_remote("event::mixed", route.remote(), b"x", None));
     assert_eq!(received(&mut receivers, OnDelivery::Once), 0);
-    assert_eq!(received(&mut receivers, OnDelivery::EachProcess), 1);
+    assert_eq!(received(&mut receivers, OnDelivery::EveryProcess), 1);
 }
 
 #[test]
-fn an_identity_with_only_once_handlers_has_no_remote_receivers() {
+fn an_event_with_only_once_handlers_has_no_remote_receivers() {
     let (fanout, mut receivers) = route_with(&[OnDelivery::Once]);
     let route = fanout.route("event::mixed").expect("route");
     assert!(route.once_only());
@@ -58,13 +58,16 @@ fn an_identity_with_only_once_handlers_has_no_remote_receivers() {
     assert_eq!(received(&mut receivers, OnDelivery::Once), 0);
 }
 
-fn handled(_payload: Bytes, _ctx: &AppCtx) -> crate::OnFut<'_> {
+fn handled<'a>(
+    _payload: Bytes,
+    _ctx: &'a AppCtx,
+    _task: Option<&'a crate::DeliveryTask>,
+) -> crate::OnFut<'a> {
     Box::pin(async { crate::EventOnOutcome::Handled })
 }
 
 static DURABLE: EventOn = EventOn {
-    identity: "event::durable",
-    version: 1,
+    event: "event::durable",
     handler: "event::audit",
     delivery: OnDelivery::Durable,
     call: handled,
@@ -82,13 +85,13 @@ fn durable_handlers_get_neither_a_queue_nor_a_route() {
 #[test]
 fn pruning_a_closed_each_subscriber_keeps_once_out_of_remote_delivery() {
     let (fanout, mut receivers) = route_with(&[
-        OnDelivery::EachProcess,
+        OnDelivery::EveryProcess,
         OnDelivery::Once,
-        OnDelivery::EachProcess,
+        OnDelivery::EveryProcess,
     ]);
     let closed = receivers
         .iter()
-        .position(|(kind, _)| *kind == OnDelivery::EachProcess)
+        .position(|(kind, _)| *kind == OnDelivery::EveryProcess)
         .expect("each");
     drop(receivers.remove(closed));
     let route = fanout.route("event::mixed").expect("route");
@@ -100,6 +103,6 @@ fn pruning_a_closed_each_subscriber_keeps_once_out_of_remote_delivery() {
     assert!(pruned
         .remote()
         .iter()
-        .all(|subscriber| subscriber.delivery == OnDelivery::EachProcess));
+        .all(|subscriber| subscriber.delivery == OnDelivery::EveryProcess));
     assert_eq!(received(&mut receivers, OnDelivery::Once), 1);
 }

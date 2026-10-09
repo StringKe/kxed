@@ -1,9 +1,9 @@
-//! 只有 durable 订阅者的 Event：普通 emit 不进任何进程内队列，按 identity 计数被跳过的次数，
-//! durable 订阅者按 handler 名可查回，执行时不受每进程订阅的 Task 接纳闸门约束。
+//! 只有 durable 订阅者的 Event：普通 emit 不进任何进程内队列，按 Event 计数被跳过的次数，
+//! durable 订阅者按 handler 名可查回，执行时不受 `every_process` 订阅的 Task 接纳闸门约束。
 
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    durable_handler, durable_subscribers, event_json_result, postcard_from, Bytes, Event,
+    decode_payload, durable_handler, durable_subscribers, event_json_result, Bytes, Event,
     EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery,
     OnFut,
 };
@@ -19,18 +19,20 @@ struct Audited {
 }
 
 impl Event for Audited {
-    const IDENTITY: &'static str = "durable_skip::Audited";
-    const KIND: &'static str = "DurableSkipAudited";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "DurableSkipAudited";
 }
 
 fn audited_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Audited>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Audited::KIND, &event)
+    let event = decode_payload::<Audited>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Audited::NAME, &event)
 }
 
-/// durable 订阅只执行一次，不在每进程订阅的 Task 接纳闸门里，可以派生 Task。
-fn audit(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
+/// durable 订阅只执行一次，不在 `every_process` 订阅的 Task 接纳闸门里，可以派生 Task。
+fn audit<'a>(
+    _bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     Box::pin(async {
         if kxed_event::in_event_handler() {
             return EventOnOutcome::Failed {
@@ -45,20 +47,17 @@ fn audit(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: Audited::IDENTITY,
-        explicit: false,
-        source: Audited::IDENTITY,
-        kind: Audited::KIND,
-        version: Audited::VERSION,
-        codec: kxed_event::__event_codec(Audited::IDENTITY),
+        name: Audited::NAME,
+        explicit: true,
+        source: "durable_skip::Audited",
+        codec: kxed_event::__event_codec(Audited::NAME),
         json: audited_json,
     }
 }
 
 kxed_event::__inventory::submit! {
     EventOn {
-        identity: Audited::IDENTITY,
-        version: Audited::VERSION,
+        event: Audited::NAME,
         handler: "durable_skip::audit",
         delivery: OnDelivery::Durable,
         call: audit,
@@ -67,11 +66,11 @@ kxed_event::__inventory::submit! {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_plain_emit_skips_durable_subscribers_and_counts_it() {
-    let subscribers = durable_subscribers(Audited::IDENTITY);
+    let subscribers = durable_subscribers(Audited::NAME);
     assert_eq!(subscribers.len(), 1);
     assert_eq!(subscribers[0].handler, "durable_skip::audit");
     let found = durable_handler("durable_skip::audit").expect("durable handler by name");
-    assert_eq!(found.identity, Audited::IDENTITY);
+    assert_eq!(found.event, Audited::NAME);
     assert!(durable_handler("durable_skip::renamed").is_none());
 
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
@@ -84,7 +83,7 @@ async fn a_plain_emit_skips_durable_subscribers_and_counts_it() {
     let service = manager.app_state().require::<EventService>().unwrap();
     let series = format!(
         "kxed_event_durable_skipped_total{{identity=\"{}\"}}",
-        Audited::IDENTITY
+        Audited::NAME
     );
     assert!(service.render_metrics().contains(&format!("{series} 0")));
 
@@ -98,6 +97,7 @@ async fn a_plain_emit_skips_durable_subscribers_and_counts_it() {
         found,
         Bytes::new(),
         kxed_core::AppCtx::new(manager.app_state()),
+        None,
     )
     .await;
     assert_eq!(outcome, EventOnOutcome::Handled);

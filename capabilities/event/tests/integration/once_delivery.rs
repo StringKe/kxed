@@ -1,7 +1,7 @@
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, within_execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    event_json_result, postcard_from, AppCtxEvents, Bytes, Event, EventCodecReg, EventJsonError,
+    decode_payload, event_json_result, AppCtxEvents, Bytes, Event, EventCodecReg, EventJsonError,
     EventOn, EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut,
 };
 use kxed_fabric::{
@@ -22,55 +22,53 @@ static ONLY_ONCE: AtomicU64 = AtomicU64::new(0);
 struct Mixed(u8);
 
 impl Event for Mixed {
-    const IDENTITY: &'static str = "once_delivery::Mixed";
-    const KIND: &'static str = "OnceDeliveryMixed";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "OnceDeliveryMixed";
 }
 
 #[derive(Serialize, Deserialize)]
 struct OnlyOnce(u8);
 
 impl Event for OnlyOnce {
-    const IDENTITY: &'static str = "once_delivery::OnlyOnce";
-    const KIND: &'static str = "OnceDeliveryOnlyOnce";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "OnceDeliveryOnlyOnce";
 }
 
 #[derive(Serialize, Deserialize)]
 struct Chained(u8);
 
 impl Event for Chained {
-    const IDENTITY: &'static str = "once_delivery::Chained";
-    const KIND: &'static str = "OnceDeliveryChained";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "OnceDeliveryChained";
 }
 
 static CHAINED: Mutex<Vec<(u8, ExecutionOrigin)>> = Mutex::new(Vec::new());
 
 fn chained_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Chained>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Chained::KIND, &event)
+    let event = decode_payload::<Chained>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Chained::NAME, &event)
 }
 
-fn on_chained(bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn on_chained<'a>(
+    bytes: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     Box::pin(async move {
-        let event = postcard_from::<Chained>(&bytes).expect("chained payload");
+        let event = decode_payload::<Chained>(&bytes).expect("chained payload");
         CHAINED.lock().unwrap().push((event.0, execution_origin()));
         EventOnOutcome::Handled
     })
 }
 
 fn mixed_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Mixed>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Mixed::KIND, &event)
+    let event = decode_payload::<Mixed>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Mixed::NAME, &event)
 }
 
 fn only_once_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<OnlyOnce>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(OnlyOnce::KIND, &event)
+    let event = decode_payload::<OnlyOnce>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(OnlyOnce::NAME, &event)
 }
 
-/// 只有每进程订阅在 Task 接纳闸门里执行；once 只跑一次，可以派生 Task。
+/// 只有 `every_process` 订阅在 Task 接纳闸门里执行；once 只跑一次，可以派生 Task。
 fn counter(counter: &'static AtomicU64, gated: bool) -> OnFut<'static> {
     Box::pin(async move {
         let origin = execution_origin();
@@ -80,41 +78,53 @@ fn counter(counter: &'static AtomicU64, gated: bool) -> OnFut<'static> {
     })
 }
 
-fn on_each(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn on_each<'a>(
+    _bytes: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     counter(&EACH, true)
 }
 
-fn on_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn on_once<'a>(
+    _bytes: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     counter(&ONCE, false)
 }
 
-fn on_only_once(_bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn on_only_once<'a>(
+    _bytes: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     counter(&ONLY_ONCE, false)
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg { identity: Mixed::IDENTITY, explicit: false, source: Mixed::IDENTITY, kind: Mixed::KIND, version: Mixed::VERSION, codec: kxed_event::__event_codec(Mixed::IDENTITY), json: mixed_json }
+    EventCodecReg { name: Mixed::NAME, explicit: true, source: "once_delivery::Mixed", codec: kxed_event::__event_codec(Mixed::NAME), json: mixed_json }
 }
 kxed_event::__inventory::submit! {
-    EventCodecReg { identity: OnlyOnce::IDENTITY, explicit: false, source: OnlyOnce::IDENTITY, kind: OnlyOnce::KIND, version: OnlyOnce::VERSION, codec: kxed_event::__event_codec(OnlyOnce::IDENTITY), json: only_once_json }
+    EventCodecReg { name: OnlyOnce::NAME, explicit: true, source: "once_delivery::OnlyOnce", codec: kxed_event::__event_codec(OnlyOnce::NAME), json: only_once_json }
 }
 kxed_event::__inventory::submit! {
-    EventCodecReg { identity: Chained::IDENTITY, explicit: false, source: Chained::IDENTITY, kind: Chained::KIND, version: Chained::VERSION, codec: kxed_event::__event_codec(Chained::IDENTITY), json: chained_json }
+    EventCodecReg { name: Chained::NAME, explicit: true, source: "once_delivery::Chained", codec: kxed_event::__event_codec(Chained::NAME), json: chained_json }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: Chained::IDENTITY, version: Chained::VERSION, handler: "once_delivery::on_chained", delivery: OnDelivery::Once, call: on_chained }
+    EventOn { event: Chained::NAME, handler: "once_delivery::on_chained", delivery: OnDelivery::Once, call: on_chained }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_each", delivery: OnDelivery::EachProcess, call: on_each }
+    EventOn { event: Mixed::NAME, handler: "once_delivery::on_each", delivery: OnDelivery::EveryProcess, call: on_each }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: Mixed::IDENTITY, version: Mixed::VERSION, handler: "once_delivery::on_once", delivery: OnDelivery::Once, call: on_once }
+    EventOn { event: Mixed::NAME, handler: "once_delivery::on_once", delivery: OnDelivery::Once, call: on_once }
 }
 kxed_event::__inventory::submit! {
-    EventOn { identity: OnlyOnce::IDENTITY, version: OnlyOnce::VERSION, handler: "once_delivery::on_only_once", delivery: OnDelivery::Once, call: on_only_once }
+    EventOn { event: OnlyOnce::NAME, handler: "once_delivery::on_only_once", delivery: OnDelivery::Once, call: on_only_once }
 }
 
-/// 模拟 facade mailbox：Event topic 帧交给本进程的 EventService，并按 identity 记下收到的帧。
+/// 模拟 facade mailbox：Event topic 帧交给本进程的 EventService，并按 name 记下收到的帧。
 #[derive(Default)]
 struct Relay {
     service: OnceLock<Arc<EventService>>,
@@ -165,8 +175,8 @@ async fn wait_for(mut predicate: impl FnMut() -> bool) {
     .expect("event delivery reached its deadline");
 }
 
-/// 两个进程各注册同一组 handler：每次 emit，`once` handler 全集群只执行一次，
-/// 默认 handler 每个进程各一次；只有 `once` handler 的事件不产生跨进程帧。
+/// 两个进程各注册同一组 handler：每次 emit，缺省的 once handler 全集群只执行一次，
+/// `every_process` handler 每个进程各一次；只有 once handler 的事件不产生跨进程帧。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn once_handlers_run_on_the_emitting_process_only() {
     let (relay_a, relay_b) = (Arc::new(Relay::default()), Arc::new(Relay::default()));
@@ -191,7 +201,7 @@ async fn once_handlers_run_on_the_emitting_process_only() {
     assert_eq!(ONCE.load(Ordering::Relaxed), 7);
     assert_eq!(ONLY_ONCE.load(Ordering::Relaxed), 2);
 
-    // 每进程订阅里的 emit 已按进程数放大，它触发的 once 订阅沿用发布方来源，仍在 Task 接纳闸门内。
+    // `every_process` 订阅里的 emit 已按进程数放大，它触发的 once 订阅沿用发布方来源，仍在 Task 接纳闸门内。
     ctx_a.emit(Chained(1)).unwrap();
     within_execution_origin(ExecutionOrigin::EventHandler, async {
         ctx_a.emit(Chained(2)).unwrap();
@@ -209,10 +219,7 @@ async fn once_handlers_run_on_the_emitting_process_only() {
     );
     for relay in [&relay_a, &relay_b] {
         let frames = relay.frames.lock().unwrap();
-        assert!(
-            frames.iter().all(|identity| identity == Mixed::IDENTITY),
-            "{frames:?}"
-        );
+        assert!(frames.iter().all(|name| name == Mixed::NAME), "{frames:?}");
     }
     manager_a.shutdown().await.unwrap();
     manager_b.shutdown().await.unwrap();

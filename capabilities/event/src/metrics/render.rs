@@ -71,12 +71,6 @@ impl EventMetrics {
         );
         render_by_identity(
             &mut output,
-            "kxed_event_version_mismatch_total",
-            "Cross-process Event frames dropped because the schema version differs, by identity.",
-            &self.version_mismatch_by_identity,
-        );
-        render_by_identity(
-            &mut output,
             "kxed_event_durable_skipped_total",
             "Plain emits of an Event whose only subscribers are durable; emit_durable is needed to run them, by identity.",
             &self.durable_skipped_by_identity,
@@ -134,7 +128,7 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
 }
 
 /// 只渲染本机注册过的 identity，且计数为 0 的行也保留：曲线从 0 抬起来
-/// 才是可观测的信号，例如滚动升级期的 version mismatch 或某个慢 subscriber 开始丢弃。
+/// 才是可观测的信号，例如某个慢 subscriber 开始丢弃。
 fn render_by_identity(
     output: &mut String,
     name: &str,

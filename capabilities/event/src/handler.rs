@@ -1,6 +1,6 @@
 use crate::log_gate::RejectLog;
 use crate::metrics::EventMetrics;
-use crate::{Bytes, EventOn, EventOnOutcome, OnDelivery};
+use crate::{Bytes, DeliveryTask, EventOn, EventOnOutcome, OnDelivery};
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::{
     catch_handler_panic, execution_origin, within_execution_origin, AppCtx, CallFailure,
@@ -12,11 +12,11 @@ pub fn in_event_handler() -> bool {
     execution_origin() == ExecutionOrigin::EventHandler
 }
 
-/// 只有每进程订阅会把一次 emit 放大成 N 次执行，Task 接纳闸门只罩住它；durable 只执行一次，可以派生 Task。
-/// once 沿用发布方的来源：每进程订阅里的 emit 本身已放大 N 次，它触发的 once 也要留在闸门内。
+/// 只有 `every_process` 会把一次 emit 放大成 N 次执行，Task 接纳闸门只罩住它；durable 只执行一次，可以派生 Task。
+/// once 沿用发布方的来源：`every_process` 订阅里的 emit 本身已放大 N 次，它触发的 once 也要留在闸门内。
 fn origin_of(delivery: OnDelivery, publisher: ExecutionOrigin) -> ExecutionOrigin {
     match delivery {
-        OnDelivery::EachProcess => ExecutionOrigin::EventHandler,
+        OnDelivery::EveryProcess => ExecutionOrigin::EventHandler,
         OnDelivery::Once => publisher,
         OnDelivery::Durable => ExecutionOrigin::Application,
     }
@@ -29,7 +29,7 @@ impl EventOnOutcome {
     pub fn durable_failure(error: &dyn CallFailure) -> Self {
         Self::Failed {
             message: error.to_string(),
-            class: Some(error.retry_class()),
+            class: Some(error.class()),
         }
     }
 }
@@ -40,10 +40,11 @@ pub async fn invoke_durable(
     handler: &'static EventOn,
     payload: Bytes,
     app: AppCtx,
+    task: Option<&DeliveryTask>,
 ) -> EventOnOutcome {
     let origin = origin_of(handler.delivery, ExecutionOrigin::Application);
     within_execution_origin(origin, async move {
-        as_actor(Actor::event(), (handler.call)(payload, &app)).await
+        as_actor(Actor::event(), (handler.call)(payload, &app, task)).await
     })
     .await
 }
@@ -57,15 +58,14 @@ pub(crate) async fn invoke_event_on(
     // 事件不携带发布者，handler 以内部操作者 `event` 运行。
     let origin = origin_of(handler.delivery, publisher);
     let invocation = within_execution_origin(origin, async move {
-        as_actor(Actor::event(), (handler.call)(payload, &app)).await
+        as_actor(Actor::event(), (handler.call)(payload, &app, None)).await
     });
     match catch_handler_panic("event", invocation).await {
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::Failed { message, .. }) => {
-            if let Some(suppressed) = metrics.admit_reject_log(handler.identity, RejectLog::Failed)
-            {
+            if let Some(suppressed) = metrics.admit_reject_log(handler.event, RejectLog::Failed) {
                 tracing::warn!(
-                    event_identity = handler.identity,
+                    event_name = handler.event,
                     handler = handler.handler,
                     error = %message,
                     suppressed,
@@ -75,15 +75,14 @@ pub(crate) async fn invoke_event_on(
         }
         Ok(EventOnOutcome::DecodeRejected) => {
             metrics.record_decode_reject();
-            if let Some(suppressed) = metrics.admit_reject_log(handler.identity, RejectLog::Decode)
-            {
+            if let Some(suppressed) = metrics.admit_reject_log(handler.event, RejectLog::Decode) {
                 tracing::warn!(
                     category = "decode",
                     status = "rejected",
                     handler = "subscriber",
                     protocol = "event",
                     lifecycle = "decode",
-                    event_identity = handler.identity,
+                    event_name = handler.event,
                     suppressed,
                     "event subscriber rejected an invalid payload"
                 );
@@ -92,7 +91,7 @@ pub(crate) async fn invoke_event_on(
         Err(panic) => {
             metrics.record_panic();
             tracing::error!(
-                event_identity = handler.identity,
+                event_name = handler.event,
                 location = panic.location.as_deref(),
                 "Event handler panicked"
             );

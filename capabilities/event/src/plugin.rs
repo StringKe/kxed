@@ -34,7 +34,7 @@ impl EventPlugin {
         }
     }
 
-    /// 校验二进制里全部 `#[event]` 与 `#[on]` 声明：identity、对外名字、codec 与版本。
+    /// 校验二进制里全部 `#[event]` 与 `#[on]` 声明：name 唯一、长度合法、订阅的 Event 已声明。
     pub fn validate() -> PluginResult {
         validate_events()
     }
@@ -71,15 +71,12 @@ impl Plugin for EventPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let fabric = ctx.require_state::<FabricHandle>()?;
         let handlers = || inventory::iter::<EventOn>.into_iter();
-        let durable_only = handlers()
-            .map(|handler| handler.identity)
-            .filter(|identity| {
-                handlers().all(|handler| {
-                    handler.identity != *identity || handler.delivery == OnDelivery::Durable
-                })
-            });
+        let durable_only = handlers().map(|handler| handler.event).filter(|event| {
+            handlers()
+                .all(|handler| handler.event != *event || handler.delivery == OnDelivery::Durable)
+        });
         let metrics = Arc::new(
-            EventMetrics::with_identities(handlers().map(|handler| handler.identity))
+            EventMetrics::with_identities(handlers().map(|handler| handler.event))
                 .with_durable(durable_only),
         );
         let (fanout, runners) = EventFanout::from_handlers(

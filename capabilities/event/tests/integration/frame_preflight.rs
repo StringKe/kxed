@@ -1,89 +1,57 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    encode_event_frame, event_json_result, on, AppCtxEvents, Bytes, Event, EventCodecReg,
-    EventJsonError, EventPlugin, Reject, EVENT_FRAME_OVERHEAD,
+    encode_event_frame, event_payload_limit, Bytes, EventCodecReg, EventJsonError, EventOn,
+    EventOnOutcome, EventPlugin, EventService, OnDelivery, OnFut, Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle, MAX_PAYLOAD};
-use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const TOO_LONG: &str = match std::str::from_utf8(&[b'x'; u16::MAX as usize]) {
-    Ok(identity) => identity,
-    Err(_) => panic!("the identity contains only ASCII"),
-};
-const EXACT: &str = match std::str::from_utf8(&[b'y'; MAX_PAYLOAD - EVENT_FRAME_OVERHEAD]) {
-    Ok(identity) => identity,
-    Err(_) => panic!("the identity contains only ASCII"),
-};
-static INVALID_HITS: AtomicUsize = AtomicUsize::new(0);
+const NAME: &str = "frame_preflight.Sized";
+static OVERSIZED_HITS: AtomicUsize = AtomicUsize::new(0);
 static EXACT_HITS: AtomicUsize = AtomicUsize::new(0);
 
-#[derive(Serialize, Deserialize)]
-struct UnencodableEnvelope;
-
-impl Event for UnencodableEnvelope {
-    const IDENTITY: &'static str = TOO_LONG;
-    const KIND: &'static str = "UnencodableEnvelope";
-    const VERSION: u32 = u32::MAX;
+fn no_json(_: &[u8]) -> Result<Bytes, EventJsonError> {
+    Err(EventJsonError::Decode)
 }
 
-#[derive(Serialize, Deserialize)]
-struct ExactEnvelope;
-
-impl Event for ExactEnvelope {
-    const IDENTITY: &'static str = EXACT;
-    const KIND: &'static str = "ExactEnvelope";
-    const VERSION: u32 = u32::MAX;
-}
-
-fn invalid_json(_: &[u8]) -> Result<Bytes, EventJsonError> {
-    event_json_result(UnencodableEnvelope::KIND, &UnencodableEnvelope)
-}
-
-fn exact_json(_: &[u8]) -> Result<Bytes, EventJsonError> {
-    event_json_result(ExactEnvelope::KIND, &ExactEnvelope)
+/// 按 payload 长度区分两次 emit：被 TooLarge 拒绝的那次绝不能先投递给本机订阅者。
+fn count<'a>(
+    bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
+    let limit = event_payload_limit(NAME.len());
+    if bytes.len() > limit {
+        OVERSIZED_HITS.fetch_add(1, Ordering::AcqRel);
+    } else if bytes.len() == limit {
+        EXACT_HITS.fetch_add(1, Ordering::AcqRel);
+    }
+    Box::pin(async { EventOnOutcome::Handled })
 }
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: UnencodableEnvelope::IDENTITY,
-        explicit: false,
-        source: UnencodableEnvelope::IDENTITY,
-        kind: UnencodableEnvelope::KIND,
-        version: UnencodableEnvelope::VERSION,
-        codec: kxed_event::__event_codec(UnencodableEnvelope::IDENTITY),
-        json: invalid_json,
+        name: NAME,
+        explicit: true,
+        source: "frame_preflight::Sized",
+        codec: kxed_event::__event_codec(NAME),
+        json: no_json,
     }
 }
 
 kxed_event::__inventory::submit! {
-    EventCodecReg {
-        identity: ExactEnvelope::IDENTITY,
-        explicit: false,
-        source: ExactEnvelope::IDENTITY,
-        kind: ExactEnvelope::KIND,
-        version: ExactEnvelope::VERSION,
-        codec: kxed_event::__event_codec(ExactEnvelope::IDENTITY),
-        json: exact_json,
+    EventOn {
+        event: NAME,
+        handler: "frame_preflight::count",
+        delivery: OnDelivery::EveryProcess,
+        call: count,
     }
-}
-
-#[on(UnencodableEnvelope)]
-async fn invalid_handler(_: UnencodableEnvelope) {
-    INVALID_HITS.fetch_add(1, Ordering::AcqRel);
-}
-
-#[on(ExactEnvelope)]
-async fn exact_handler(_: ExactEnvelope) {
-    EXACT_HITS.fetch_add(1, Ordering::AcqRel);
 }
 
 #[tokio::test]
 async fn an_event_rejected_by_wire_size_never_reaches_its_local_handler() {
-    assert!(postcard::to_allocvec(&UnencodableEnvelope)
-        .unwrap()
-        .is_empty());
-    let exact_frame = encode_event_frame(EXACT, u32::MAX, &Bytes::new()).unwrap();
+    let limit = event_payload_limit(NAME.len());
+    let exact_frame = encode_event_frame(NAME, &Bytes::from(vec![0_u8; limit])).unwrap();
     assert_eq!(exact_frame.len(), MAX_PAYLOAD);
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let mut manager = PluginManager::new();
@@ -92,9 +60,9 @@ async fn an_event_rejected_by_wire_size_never_reaches_its_local_handler() {
     manager.build().unwrap();
     manager.start().await.unwrap();
     manager.ready().await.unwrap();
-    let ctx = kxed_core::AppCtx::new(manager.app_state());
-    let rejected = ctx.emit(UnencodableEnvelope);
-    let accepted = ctx.emit(ExactEnvelope);
+    let service = manager.app_state().require::<EventService>().unwrap();
+    let rejected = service.emit_encoded(NAME, Bytes::from(vec![0_u8; limit + 1]));
+    let accepted = service.emit_encoded(NAME, Bytes::from(vec![0_u8; limit]));
     // 完整 drain 消费所有已接纳消息，不能用短 sleep 推断没有投递。
     let cleanup = manager.shutdown().await;
     fabric.shutdown().await;
@@ -103,7 +71,7 @@ async fn an_event_rejected_by_wire_size_never_reaches_its_local_handler() {
     assert_eq!(accepted, Ok(()));
     assert_eq!(EXACT_HITS.load(Ordering::Acquire), 1);
     assert_eq!(
-        INVALID_HITS.load(Ordering::Acquire),
+        OVERSIZED_HITS.load(Ordering::Acquire),
         0,
         "emit returned TooLarge after admitting the Event to a local subscriber"
     );

@@ -1,6 +1,6 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    event_json_result, postcard_from, Bytes, Event, EventCodecReg, EventJsonError, EventOn,
+    decode_payload, event_json_result, Bytes, Event, EventCodecReg, EventJsonError, EventOn,
     EventOnOutcome, EventPlugin, EventService, OnFut, Reject,
 };
 use kxed_fabric::{tcp_pair, CountingHandler, FabricConfig, FabricHandle, INITIAL_CREDIT};
@@ -15,26 +15,26 @@ static SEEN: AtomicU64 = AtomicU64::new(0);
 struct Heard(u64);
 
 impl Event for Heard {
-    const IDENTITY: &'static str = "partial_busy::Heard";
-    const KIND: &'static str = "Heard";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "Heard";
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Unheard(u64);
 
 impl Event for Unheard {
-    const IDENTITY: &'static str = "partial_busy::Unheard";
-    const KIND: &'static str = "Unheard";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "Unheard";
 }
 
 fn heard_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Heard>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Heard::KIND, &event)
+    let event = decode_payload::<Heard>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Heard::NAME, &event)
 }
 
-fn heard_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
+fn heard_on<'a>(
+    _bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     Box::pin(async {
         HANDLED.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -43,22 +43,19 @@ fn heard_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: Heard::IDENTITY,
+        name: Heard::NAME,
         explicit: false,
-        source: Heard::IDENTITY,
-        kind: Heard::KIND,
-        version: Heard::VERSION,
-        codec: kxed_event::__event_codec(Heard::IDENTITY),
+        source: "partial_busy::Heard",
+        codec: kxed_event::__event_codec(Heard::NAME),
         json: heard_json,
     }
 }
 
 kxed_event::__inventory::submit! {
     EventOn {
-        identity: Heard::IDENTITY,
-        version: Heard::VERSION,
+        event: Heard::NAME,
         handler: "partial_busy::handler",
-        delivery: kxed_event::OnDelivery::EachProcess,
+        delivery: kxed_event::OnDelivery::EveryProcess,
         call: heard_on,
     }
 }
@@ -107,26 +104,26 @@ async fn emit_reports_busy_only_when_nothing_accepted_the_event() {
 struct Seen(u64);
 
 impl Event for Seen {
-    const IDENTITY: &'static str = "partial_busy::Seen";
-    const KIND: &'static str = "Seen";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "Seen";
 }
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Unseen(u64);
 
 impl Event for Unseen {
-    const IDENTITY: &'static str = "partial_busy::Unseen";
-    const KIND: &'static str = "Unseen";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "Unseen";
 }
 
 fn seen_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Seen>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Seen::KIND, &event)
+    let event = decode_payload::<Seen>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Seen::NAME, &event)
 }
 
-fn seen_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
+fn seen_on<'a>(
+    _bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     Box::pin(async {
         SEEN.fetch_add(1, Ordering::Relaxed);
         EventOnOutcome::Handled
@@ -135,22 +132,19 @@ fn seen_on(_bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: Seen::IDENTITY,
+        name: Seen::NAME,
         explicit: false,
-        source: Seen::IDENTITY,
-        kind: Seen::KIND,
-        version: Seen::VERSION,
-        codec: kxed_event::__event_codec(Seen::IDENTITY),
+        source: "partial_busy::Seen",
+        codec: kxed_event::__event_codec(Seen::NAME),
         json: seen_json,
     }
 }
 
 kxed_event::__inventory::submit! {
     EventOn {
-        identity: Seen::IDENTITY,
-        version: Seen::VERSION,
+        event: Seen::NAME,
         handler: "partial_busy::handler",
-        delivery: kxed_event::OnDelivery::EachProcess,
+        delivery: kxed_event::OnDelivery::EveryProcess,
         call: seen_on,
     }
 }

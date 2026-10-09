@@ -61,17 +61,15 @@ async fn count_audit(ctx: &AppCtx, _event: AuditEvent) {
 
 发布从 `AppCtx` 发起：`ctx.emit(event)`（`AppCtxEvents`），返回 `Result<(), Reject>`；`AppState` 里没有 `EventService`、启动屏障之前或 drain 之后返回 `Reject::Closed`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
 
-`#[on(T)]` 在每个进程各执行一次：emit 所在进程本机派发，其余进程经 `KIND_EVENT` 收到后再派发，N 个进程就有 N 次副作用。`#[on(T, once)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同。某个事件只有 `once` handler 时，emit 不发跨进程帧。`once` 与 Event 的其余部分一样是 at-most-once：emit 所在进程在派发前崩溃或订阅者队列已满，这次副作用就丢失；必须执行的业务由 emit 方直接提交 Task。生成的 `EventOn` 用 `delivery: OnDelivery::{EachProcess, Once, Durable}` 区分三者。
+`#[on(T)]` 只在 emit 所在进程执行一次，跨进程帧不投递给它，N=1 与 N>1 的副作用次数相同。某个事件只有这类 handler 时，emit 不发跨进程帧。它与 Event 的其余部分一样是 at-most-once：emit 所在进程在派发前崩溃或订阅者队列已满，这次副作用就丢失；必须执行的业务用 `durable`。`#[on(T, every_process)]` 在每个进程各执行一次：emit 所在进程本机派发，其余进程经 `KIND_EVENT` 收到后再派发，N 个进程就有 N 次副作用，适合清本机缓存这类每个进程都要做的事。生成的 `EventOn` 用 `delivery: OnDelivery::{Once, EveryProcess, Durable}` 区分三者。
 
-`#[on(T, durable)]` 不进进程内队列：facade 的 `emit_durable` 为每个 durable 订阅者接纳一条持久 Task，执行时按订阅者的持久身份经 `durable_handler` 找回订阅者。持久身份是 `#[on(T, durable, identity = "..")]` 显式写出的名字，缺省是 `<crate 名>::fn`，宏另登记的 `DurableOnName` 让改名与补 `identity` 前写下的旧记录仍能找回，匹配顺序与重名规则见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。投递记录的幂等键由 event id 与持久身份派生，facade 把它放进订阅者 future 的 task-local，订阅者经 `durable_delivery_key()` 读取并据此去重；`emit_durable_with_key` 由调用方 key 派生 event id，重发不重复投递，合同见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。普通 `emit` 遇到只有 durable 订阅者的 identity 时不执行它们，计 `kxed_event_durable_skipped_total{identity}` 并按 identity 限频 warn。跨进程帧携带 emit 方的 trace 上下文，handler 在以它为父节点的 `event.handle` span 里执行。
+`#[on(T, durable)]` 不进进程内队列：facade 的 `ctx.emit_durable(event)` 为每个 durable 订阅者接纳一条持久 Task，执行时按订阅者的持久名字经 `durable_handler` 找回订阅者。持久名字是 `#[on(T, durable, name = "..")]` 显式写出的名字，缺省是函数名；宏另登记的 `DurableOnName` 让改名后旧记录经 `aliases` 找回，补 `name` 前按函数名写下的记录也能找回，重名规则见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。普通 `emit` 遇到只有 durable 订阅者的 Event 时不执行它们，计 `kxed_event_durable_skipped_total{identity}` 并按 Event 限频 warn。跨进程帧携带 emit 方的 trace 上下文，handler 在以它为父节点的 `event.handle` span 里执行。
 
-`#[on]` handler 的签名是 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递；`#[on(T, durable)]` 的 `E` 必须实现 `CallFailure`，`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx（如 `AppErr::internal`）按退避重试。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，也可以直接调用 `broadcast`、`resident` 等跨能力方法，不需要进程级 static。每进程订阅 `#[on(T)]` 在 N 个进程各执行一次，里面的 `submit` 与 `schedule_cron` 返回 `ForbiddenOrigin`；`once` 与 `durable` 订阅只执行一次，可以提交 Task；每进程订阅里 `emit` 触发的 `once` 订阅沿用发布方来源，同样返回 `ForbiddenOrigin`。
+`#[on]` handler 的签名是 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递；`#[on(T, durable)]` 的 `E` 必须实现 `CallFailure`，按 `class()` 决定：`Settled` 直接进死信，其余按退避重试。`AppCtx` 来自 `EventPlugin` 所在的 `AppState`，handler 用它读取 typed state 与配置，也可以直接调用 `broadcast`、`resident` 等跨能力方法，不需要进程级 static。`every_process` 订阅在 N 个进程各执行一次，里面的 `submit` 与 `schedule_cron` 返回 `ForbiddenOrigin`；缺省订阅与 `durable` 订阅只执行一次，可以提交 Task；`every_process` 订阅里 `emit` 触发的缺省订阅沿用发布方来源，同样返回 `ForbiddenOrigin`。
 
-`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字，`#[event(identity = "..")]` 可固定它，缺省是 `<crate 名>::类型名`，移动同一 crate 内的 module 不改变它。`KIND` 是 WebSocket 信封里的 `kind`，前端按它分辨事件，`#[event(name = "..")]` 指定，缺省是类型名。两者都要求 1..=256 个可见 ASCII 字符。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+`Event` trait 只有一个常量 `NAME`：它既是跨进程识别用的名字，也是 WebSocket 信封里的 `kind`，缺省是类型名，`#[event(name = "..")]` 改写，要求 1..=256 个可见 ASCII 字符。`EventCodecReg` 登记 name、声明位置、codec 与 JSON 函数。`EventPlugin::new()` 不带参数，build 时检查整个二进制里全部 `#[event]` 与 `#[on]` 登记：两个 module 里同名的 `#[event]` 类型启动失败，错误给出两处声明位置，改法是给其中一个写 `#[event(name = "..")]`。
 
-`EventCodecReg` 登记 identity、kind、version、codec 与 JSON 函数。`EventPlugin::new()` 不带参数，build 时检查整个二进制里全部 `#[event]` 与 `#[on]` 登记：两个 module 里同名的 `#[event]` 类型 kind 相同，启动失败，错误给出两个 identity 与两处声明位置，改法是给其中一个写 `#[event(name = "..")]`；同一 crate 里 identity 相同的两个声明同样启动失败，改法是写显式 `identity`。
-
-payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多出字节时，例如新版本追加了字段而没有抬升 version，接收方按解码失败处理，计入 `kxed_event_decode_reject_total`，不丢掉尾部继续执行。`#[event]` 结构体字段上的 `#[serde(flatten)]` 与 `#[serde(skip_serializing_if = ..)]` 在编译期被拒绝：postcard 按位置编解码，这两种写法要到运行时才失败。
+payload 用 CBOR 编码，结构体按字段名编解码，兼容性只按 serde 规则判断：加字段写 `#[serde(default)]`，删字段直接兼容，改字段类型或加枚举变体在解码时明确失败。解码要求恰好用尽输入（`payload_from`），尾随字节按解码失败处理。解不开的 payload 计入 `kxed_event_decode_reject_total`，不错位执行。
 
 ## 容量
 
@@ -81,11 +79,9 @@ payload 解码要求恰好用尽输入（`postcard_from`）。对端在末尾多
 
 `#[on]` handler 没有执行时限，框架不取消运行中的 handler，只有进程 drain 的收尾时间到期时才丢弃在途调用。同一 subscriber 的投递串行执行，一次卡住的调用会让它的队列涨满，后续投递按容量丢弃。耗时长或要等外部资源的工作应交给 Task，或在 handler 内自行加 `tokio::time::timeout`。`kxed_event_handler_inflight{identity}` 报告正在执行的调用数，`kxed_event_handler_total{identity}` 与 `kxed_event_handler_seconds_total{identity}` 累计已结束的调用数与执行秒数（含 decode reject、panic 与 drain 放弃的调用）；在途数持续不归零而完成数不再增长，说明该 identity 的 handler 卡住了。
 
-`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。没有对端（N=1 或对端都不接纳 Event）而本机订阅者全部拒收时返回 `Busy`；事件只有 `once` 订阅者且全部拒收时同样返回 `Busy`。没有任何订阅者时返回 `Ok`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误或 postcard 不支持该形状时使用 `Encode` 并写一条带 identity 与 kind 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
+`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效，`Reject::Encode` 表示值无法编码，其余情况透传 `fabric.tell` 的结果。例外是本机至少一个 subscriber 已接纳时，跨进程投递无论 `Busy`、对端断连还是其他拒绝都返回 `Ok`，与 Fabric topic 部分失败同一规则，避免调用方重发让本机 handler 重复执行；本机没有接纳且没有对端接纳时返回各对端失败按优先级聚合的原因，有对端 `Busy` 时为 `Busy`，全部对端断连时为 `PeerDead`。没有对端（N=1 或对端都不接纳 Event）而本机订阅者全部拒收时返回 `Busy`；事件只有缺省订阅者且全部拒收时同样返回 `Busy`。没有任何订阅者时返回 `Ok`。body 预算是 `kxed_fabric::MAX_PAYLOAD - 8 - name.len()`，为跨进程信封保留空间。业务 serializer 返回错误时使用 `Encode` 并写一条带 Event name 的 warn，不会把无法编码的值误报成尺寸超限或路由缺失。`Ok` 不代表任何订阅者真的处理了这条事件。
 
-跨进程 accept 侧 identity 命中但 version 不匹配时丢弃该帧，`kxed_event_version_mismatch_total{identity}` 加一，并按 identity 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload），不按旧版本尽力解析；无法解码的坏帧计入 `kxed_event_wire_reject_total`：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。每个 `#[event]` 另登记一条 wire 形状指纹（`kxed_core::wire_shapes()`），规则见 [kxed-macros](../../crates/macros/README.md)。
-
-订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。同一记录里每进程订阅者在前、`once` 订阅者在后，`accept` 只投递前一段。
+跨进程 accept 侧无法解开信封或信封 name 与 topic 不一致的坏帧计入 `kxed_event_wire_reject_total`，subscriber 解不开的 payload 计入 `kxed_event_decode_reject_total`，两类都按 Event 与拒绝类别每 30 秒至多写一条带 `suppressed` 的 warn（不含 payload）：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。同一 `EventRoute` 记录里 `every_process` 订阅者在前、缺省订阅者在后，`accept` 只投递前一段。
 
 ## 边界
 

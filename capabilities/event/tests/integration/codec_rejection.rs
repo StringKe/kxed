@@ -19,7 +19,7 @@ fn encoded_event_distinguishes_codec_rejection_from_capacity() {
     let result = EncodedEvent::encode(&InvalidEvent { value: 1 });
     assert!(matches!(result, Err(Reject::Encode)), "observed {result:?}");
     assert_eq!(
-        kxed_event::postcard_bytes(&vec![0_u8; kxed_fabric::MAX_PAYLOAD + 1]),
+        kxed_event::payload_bytes(&vec![0_u8; kxed_fabric::MAX_PAYLOAD + 1]),
         Err(Reject::TooLarge)
     );
     let json = kxed_event::event_json_result("invalid", &InvalidEvent { value: 1 });

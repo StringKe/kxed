@@ -66,7 +66,7 @@ async fn event_handler_panic_payload_stays_off_the_process_hook_and_logs_its_loc
         .iter()
         .find(|fields| fields.get("message").map(String::as_str) == Some("Event handler panicked"))
         .unwrap_or_else(|| panic!("no Event panic log in {logged:?}"));
-    assert_eq!(panicked["event_identity"], ScopedPanicEvent::IDENTITY);
+    assert_eq!(panicked["event_name"], ScopedPanicEvent::NAME);
     let location = panicked.get("location").expect("panic location is logged");
     assert!(location.contains("panic_scope.rs"), "{panicked:?}");
     assert!(!format!("{logged:?}").contains(PANIC_SENTINEL));

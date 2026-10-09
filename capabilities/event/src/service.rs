@@ -1,4 +1,4 @@
-use crate::codec::event_postcard_bytes;
+use crate::codec::encode_event;
 use crate::fanout::{EventFanout, EventRoute};
 use crate::log_gate::RejectLog;
 use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
@@ -52,24 +52,18 @@ impl EventService {
 
     pub fn emit<E: Event>(&self, event: E) -> Result<(), Reject> {
         self.require_accepting()?;
-        let payload = event_postcard_bytes(&event)?;
-        self.emit_encoded(E::IDENTITY, E::VERSION, payload)
+        let payload = encode_event(&event, kxed_fabric::MAX_PAYLOAD)?;
+        self.emit_encoded(E::NAME, payload)
     }
 
     /// 本机 fanout 拿到的就是原始 payload，只有跨进程那一份字节套信封：进程内
-    /// 收发的是同一个 binary，版本恒等，多一层编解码只是纯开销。
+    /// 收发的是同一个 binary，多一层编解码只是纯开销。
     #[doc(hidden)]
-    pub fn emit_encoded(
-        &self,
-        identity: &'static str,
-        version: u32,
-        payload: Bytes,
-    ) -> Result<(), Reject> {
+    pub fn emit_encoded(&self, identity: &'static str, payload: Bytes) -> Result<(), Reject> {
         validate_payload(identity, &payload)?;
         self.require_accepting()?;
-        // 空 payload 也可能被 identity 信封挤出 frame，帧长判定必须先于任何本机投递。
-        let frame_len =
-            event_frame_len(identity.len(), version, payload.len()).ok_or(Reject::TooLarge)?;
+        // 空 payload 也可能被 name 信封挤出 frame，帧长判定必须先于任何本机投递。
+        let frame_len = event_frame_len(identity.len(), payload.len()).ok_or(Reject::TooLarge)?;
         let route = self.fanout.route(identity);
         let local = route.as_ref().map_or(&[][..], EventRoute::local);
         let delivered_locally = self.fanout.dispatch_local(identity, local, payload.clone());
@@ -90,7 +84,7 @@ impl EventService {
         let reached_peers = Cell::new(false);
         let encode = || {
             reached_peers.set(true);
-            encode_event_frame(identity, version, &payload)
+            encode_event_frame(identity, &payload)
         };
         let remote = match kxed_core::trace::current() {
             Some(trace) => self
@@ -109,8 +103,7 @@ impl EventService {
         }
     }
 
-    /// 跨进程入口。identity 命中但 version 不匹配时丢弃并计数、限频写 warn，不按旧版本尽力解析：
-    /// Event 是 fire-and-forget，发送方没有应答通道能承接拒绝，回错给本机 mailbox 救不回那一帧。
+    /// 跨进程入口。payload 形状是否兼容由订阅者解码判定，解不开的计入 `decode_reject_total`。
     pub fn accept(&self, identity: &str, frame: Bytes) -> Result<(), Reject> {
         self.accept_traced(identity, frame, None)
     }
@@ -130,35 +123,19 @@ impl EventService {
             self.reject_frame(identity, "frame");
             return Ok(());
         };
-        if decoded.identity != identity {
-            self.reject_frame(identity, "identity");
+        if decoded.name != identity {
+            self.reject_frame(identity, "name");
             return Ok(());
         }
         let Some(route) = self.fanout.route(identity) else {
             return Ok(());
         };
-        if route.version != decoded.version {
-            let metrics = self.fanout.metrics();
-            metrics.record_version_mismatch(identity);
-            if let Some(suppressed) = metrics.admit_reject_log(identity, RejectLog::Version) {
-                tracing::warn!(
-                    category = "delivery",
-                    status = "rejected",
-                    protocol = "event",
-                    lifecycle = "version",
-                    event_identity = identity,
-                    suppressed,
-                    "event frame carries a schema version this process does not serve"
-                );
-            }
-            return Ok(());
-        }
         self.fanout
             .dispatch_remote(identity, route.remote(), &decoded.payload, trace);
         Ok(())
     }
 
-    /// 普通 emit 不执行 durable 订阅者；只有它们的 identity 走这里说明调用方多半该用 `emit_durable`。
+    /// 普通 emit 不执行 durable 订阅者；只有它们的 Event 走这里说明调用方多半该用 `emit_durable`。
     fn durable_skipped(&self, identity: &str) {
         let metrics = self.fanout.metrics();
         metrics.record_durable_skipped(identity);
@@ -167,9 +144,9 @@ impl EventService {
                 category = "delivery",
                 status = "skipped",
                 protocol = "event",
-                event_identity = identity,
+                event_name = identity,
                 suppressed,
-                "event has only durable subscribers; emit does not run them, use emit_durable"
+                "event has only durable subscribers; emit does not run them, use ctx.emit_durable(event)"
             );
         }
     }
@@ -185,10 +162,10 @@ impl EventService {
                 status = "rejected",
                 protocol = "event",
                 lifecycle = "decode",
-                event_identity = identity,
+                event_name = identity,
                 reason,
                 suppressed,
-                "event frame was not decodable as a versioned envelope"
+                "event frame was not decodable as an event envelope"
             );
         }
     }
@@ -224,8 +201,8 @@ impl Drop for EventService {
     }
 }
 
-/// payload 上限按信封开销收窄：刚好满 `MAX_PAYLOAD` 的 event 套上 identity 与
-/// version 之后会超帧，只有在这里就 fail-closed 才不会等到 fabric 才发现。
+/// payload 上限按信封开销收窄：刚好满 `MAX_PAYLOAD` 的 event 套上 name
+/// 之后会超帧，只有在这里就 fail-closed 才不会等到 fabric 才发现。
 fn validate_payload(identity: &str, payload: &Bytes) -> Result<(), Reject> {
     if identity.is_empty() {
         return Err(Reject::NoRoute);
@@ -247,7 +224,11 @@ mod tests {
     use kxed_fabric::CountingHandler;
     use std::sync::Arc;
 
-    fn handled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+    fn handled<'a>(
+        _payload: Bytes,
+        _app: &'a AppCtx,
+        _task: Option<&'a crate::DeliveryTask>,
+    ) -> OnFut<'a> {
         Box::pin(async { EventOnOutcome::Handled })
     }
 
@@ -257,8 +238,7 @@ mod tests {
         delivery: OnDelivery,
     ) -> (EventService, Vec<SubscriberRunner>) {
         let handler: &'static EventOn = Box::leak(Box::new(EventOn {
-            identity,
-            version: 1,
+            event: identity,
             handler: "service::tests::handled",
             delivery,
             call: handled,
@@ -274,7 +254,7 @@ mod tests {
 
     fn emit_until_rejected(service: &EventService, identity: &'static str) -> Reject {
         for _ in 0..100_000 {
-            if let Err(reject) = service.emit_encoded(identity, 1, Bytes::from_static(b"x")) {
+            if let Err(reject) = service.emit_encoded(identity, Bytes::from_static(b"x")) {
                 return reject;
             }
         }
@@ -284,7 +264,7 @@ mod tests {
     #[tokio::test]
     async fn single_process_reports_busy_when_every_local_subscriber_rejects() {
         for (identity, delivery) in [
-            ("service::tests::each", OnDelivery::EachProcess),
+            ("service::tests::each", OnDelivery::EveryProcess),
             ("service::tests::once", OnDelivery::Once),
         ] {
             let (service, _runners) = single_process(identity, delivery).await;
@@ -296,8 +276,8 @@ mod tests {
     #[tokio::test]
     async fn single_process_without_subscribers_accepts_the_emit() {
         let (service, _runners) =
-            single_process("service::tests::other", OnDelivery::EachProcess).await;
-        let unheard = service.emit_encoded("service::tests::unheard", 1, Bytes::from_static(b"x"));
+            single_process("service::tests::other", OnDelivery::EveryProcess).await;
+        let unheard = service.emit_encoded("service::tests::unheard", Bytes::from_static(b"x"));
         assert_eq!(unheard, Ok(()));
     }
 }

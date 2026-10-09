@@ -1,7 +1,7 @@
 use crate::{Bytes, EventJsonError};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, FailureClass};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::LazyLock;
@@ -12,20 +12,19 @@ pub use durable::{durable_handler, durable_name, durable_subscribers, has_durabl
 
 pub const MAX_EVENT_REGISTRATIONS: usize = 1024;
 
-/// WebSocket 信封的 `kind` 是前端分辨事件的唯一依据，与宏的 `name` 校验同一上限。
-pub const MAX_EVENT_KIND_BYTES: usize = 256;
+/// name 同时是 WebSocket 信封的 `kind`，与宏的 `name` 校验同一上限。
+pub const MAX_EVENT_NAME_BYTES: usize = 256;
 
 pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 
 #[doc(hidden)]
 pub struct EventCodecReg {
-    pub identity: &'static str,
-    /// identity 由 `identity = ".."` 显式写出；为 false 时随 crate 名与类型名变化。
+    /// 跨进程身份与 WebSocket `kind`，缺省是类型名。
+    pub name: &'static str,
+    /// name 由 `name = ".."` 显式写出；为 false 时随类型名变化。
     pub explicit: bool,
     /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
     pub source: &'static str,
-    pub kind: &'static str,
-    pub version: u32,
     pub codec: [u8; 16],
     pub json: EventJsonResult,
 }
@@ -55,7 +54,7 @@ pub fn event_json_from_parts(codec: &[u8; 16], body: &[u8]) -> Result<Bytes, Eve
 pub enum EventOnOutcome {
     Handled,
     DecodeRejected,
-    /// handler 返回了 `Err`。durable 订阅带 `CallFailure` 分类（没有记录分类的 `AppErr` 5xx 记为 `Indeterminate`），`Settled` 直接进死信、其余重试；其余订阅只记录。
+    /// handler 返回了 `Err`。durable 订阅带 `CallFailure::class()`，`Settled` 直接进死信、其余重试；其余订阅只记录。
     Failed {
         message: String,
         class: Option<FailureClass>,
@@ -64,24 +63,28 @@ pub enum EventOnOutcome {
 
 #[doc(hidden)]
 pub type OnFut<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
-pub type OnCall = for<'a> fn(Bytes, &'a AppCtx) -> OnFut<'a>;
-
-/// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
-/// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 经持久 Task 执行，
-/// 由持久身份（`identity = ".."` 或缺省的 `<crate 名>::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
+/// durable 投递所在 Task 的上下文；kxed-event 不依赖 kxed-task，由订阅展开按写出的 `&TaskCtx` 类型取回。
 #[doc(hidden)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub type DeliveryTask = dyn std::any::Any + Send + Sync;
+#[doc(hidden)]
+pub type OnCall = for<'a> fn(Bytes, &'a AppCtx, Option<&'a DeliveryTask>) -> OnFut<'a>;
+
+/// `#[on(E)]` 只在 emit 所在进程执行一次，远端帧不投递给它；`#[on(E, every_process)]` 在每个进程各执行一次，
+/// 只有它按进程数放大，Task 接纳闸门只对它生效。`#[on(E, durable)]` 经持久 Task 执行，由 name 识别。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OnDelivery {
-    EachProcess,
+    #[default]
     Once,
+    EveryProcess,
     Durable,
 }
 
 #[doc(hidden)]
 pub struct EventOn {
-    pub identity: &'static str,
-    pub version: u32,
-    /// durable 订阅的持久身份：`identity = ".."` 显式写出的名字，缺省是 `<crate 名>::fn`。
+    /// 所订阅 Event 的 name。
+    pub event: &'static str,
+    /// durable 订阅的持久名字（`name = ".."` 或缺省的函数名）；其余订阅是声明处路径，只进日志。
     pub handler: &'static str,
     pub delivery: OnDelivery,
     pub call: OnCall,
@@ -89,12 +92,13 @@ pub struct EventOn {
 
 inventory::collect!(EventOn);
 
-/// `#[on(E, durable)]` 的命名登记：投递记录里存的名字可以是 `handler`、`aliases` 之一、缺省持久身份 `default` 或声明处路径 `source`。
+/// `#[on(E, durable)]` 的命名登记：投递记录里存的名字可以是 `handler`、`aliases` 之一或缺省名字 `default`。
 #[doc(hidden)]
 pub struct DurableOnName {
     pub handler: &'static str,
+    /// 声明处路径，只用于重名诊断。
     pub source: &'static str,
-    /// 不写 `identity` 时的持久身份 `<crate 名>::fn`；补上 `identity` 之前写下的记录存的是它。
+    /// 不写 `name` 时的持久名字，即函数名；补上 `name` 之前写下的记录存的是它。
     pub default: &'static str,
     pub explicit: bool,
     pub aliases: &'static [&'static str],
@@ -103,7 +107,7 @@ pub struct DurableOnName {
 inventory::collect!(DurableOnName);
 
 pub(crate) fn validate_events() -> PluginResult {
-    // 先查命名登记：同 crate 两个同名函数撞名时，报错要写出两处声明路径。
+    // 先查命名登记：两个同名函数撞名时，报错要写出两处声明路径。
     durable::validate_names(
         inventory::iter::<EventOn>.into_iter(),
         inventory::iter::<DurableOnName>.into_iter(),
@@ -130,99 +134,60 @@ fn validate_inventory<'a>(
         }
     }
 
-    let mut identities = HashMap::new();
-    let mut sources = HashMap::new();
+    let mut sources: HashMap<&str, &str> = HashMap::new();
     let mut by_codec = HashMap::new();
-    // 覆盖整个二进制的 codec，而不只是显式声明的事件：前端按 kind 分辨，任意两条同名都会混淆。
-    let mut by_kind: HashMap<&str, &str> = HashMap::new();
     for registration in codecs {
-        validate_identity(registration.identity)?;
-        validate_kind(registration)?;
-        if registration.codec != __event_codec(registration.identity) {
+        validate_name(registration.name, registration.source)?;
+        if registration.codec != __event_codec(registration.name) {
             return Err(PluginError::message(format!(
-                "event codec for {} does not match its full identity",
-                registration.identity
+                "event codec for {} does not match its name",
+                registration.name
             )));
         }
-        identities.insert(registration.identity, registration.version);
-        if let Some(first) = sources.insert(registration.identity, registration.source) {
+        if let Some(first) = sources.insert(registration.name, registration.source) {
             return Err(PluginError::message(format!(
-                "event identity {} is declared twice: {first} and {}; give one an explicit identity",
-                registration.identity, registration.source
+                "event name \"{}\" is declared twice: {first} and {}; give one of them #[event(name = \"..\")]",
+                registration.name, registration.source
             )));
         }
-        if let Some(previous) = by_codec.insert(registration.codec, registration.identity) {
+        if let Some(previous) = by_codec.insert(registration.codec, registration.name) {
             return Err(PluginError::message(format!(
-                "event codec collision between {previous} and {}",
-                registration.identity
-            )));
-        }
-        if let Some(previous) = by_kind.insert(registration.kind, registration.identity) {
-            return Err(PluginError::message(format!(
-                "event kind \"{}\" is used by both {previous} and {}; give one of them #[event(name = \"...\")]",
-                registration.kind, registration.identity
+                "event codec collision between {previous} and {}; give one of them #[event(name = \"..\")]",
+                registration.name
             )));
         }
     }
 
+    let declared: HashSet<&str> = sources.keys().copied().collect();
     for handler in &handlers {
-        validate_identity(handler.identity)?;
-        validate_version(&identities, handler.identity, handler.version, "handler")?;
+        if !declared.contains(handler.event) {
+            return Err(PluginError::message(format!(
+                "event subscriber {} listens to {} but no #[event] declares that name",
+                handler.handler, handler.event
+            )));
+        }
     }
     durable::validate_unique(&handlers)
 }
 
-/// handler 与 codec 的版本必须一致：本机订阅方期待的版本一旦和事件定义
-/// 分叉，远端合法帧会被当成版本不匹配整批丢掉，只有启动即失败才看得见。
-fn validate_version(
-    identities: &HashMap<&'static str, u32>,
-    identity: &'static str,
-    version: u32,
-    role: &str,
-) -> PluginResult {
-    let Some(declared) = identities.get(identity) else {
+fn validate_name(name: &str, source: &str) -> PluginResult {
+    if name.is_empty() {
         return Err(PluginError::message(format!(
-            "event {role} for {identity} has no event codec registration"
-        )));
-    };
-    if *declared != version {
-        return Err(PluginError::message(format!(
-            "event {role} for {identity} expects version {version} but the event declares {declared}"
+            "event name of {source} must not be empty"
         )));
     }
-    Ok(())
-}
-
-fn validate_identity(identity: &str) -> PluginResult {
-    if identity.is_empty() {
-        return Err(PluginError::message("event identity must not be empty"));
-    }
-    if identity.len() > u16::MAX as usize {
-        return Err(PluginError::message("event identity exceeds 65535 bytes"));
-    }
-    Ok(())
-}
-
-fn validate_kind(registration: &EventCodecReg) -> PluginResult {
-    if registration.kind.is_empty() {
+    if name.len() > MAX_EVENT_NAME_BYTES {
         return Err(PluginError::message(format!(
-            "event kind for {} must not be empty",
-            registration.identity
-        )));
-    }
-    if registration.kind.len() > MAX_EVENT_KIND_BYTES {
-        return Err(PluginError::message(format!(
-            "event kind for {} exceeds {MAX_EVENT_KIND_BYTES} bytes",
-            registration.identity
+            "event name of {source} exceeds {MAX_EVENT_NAME_BYTES} bytes; write a shorter #[event(name = \"..\")]"
         )));
     }
     Ok(())
 }
 
 #[doc(hidden)]
-pub const fn __event_codec(identity: &str) -> [u8; 16] {
+pub const fn __event_codec(name: &str) -> [u8; 16] {
     let mut hash = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d_u128;
-    let bytes = identity.as_bytes();
+    let bytes = name.as_bytes();
     let mut offset = 0;
     while offset < bytes.len() {
         hash ^= bytes[offset] as u128;

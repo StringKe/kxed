@@ -14,7 +14,6 @@ pub struct EventMetricsSnapshot {
     pub subscriber_item_reject_total: u64,
     pub decode_reject_total: u64,
     pub panic_total: u64,
-    pub version_mismatch_total: u64,
     pub wire_reject_total: u64,
     pub durable_skipped_total: u64,
     pub handler_total: u64,
@@ -67,12 +66,10 @@ pub(crate) struct EventMetrics {
     subscriber_item_reject_total: AtomicU64,
     decode_reject_total: AtomicU64,
     panic_total: AtomicU64,
-    version_mismatch_total: AtomicU64,
     wire_reject_total: AtomicU64,
     durable_skipped_total: AtomicU64,
     // 按 identity 的计数表的标签基数在进程启动时就被本机注册的 identity 集合钉死，
     // 远端发来的任意 identity 不会新增 series。
-    version_mismatch_by_identity: HashMap<&'static str, AtomicU64>,
     drop_by_identity: HashMap<&'static str, AtomicU64>,
     durable_skipped_by_identity: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,
@@ -91,7 +88,6 @@ impl EventMetrics {
     pub(crate) fn with_identities(identities: impl Iterator<Item = &'static str>) -> Self {
         let identities = identities.collect::<Vec<_>>();
         Self {
-            version_mismatch_by_identity: counters(&identities),
             drop_by_identity: counters(&identities),
             handler_by_identity: identities
                 .iter()
@@ -122,13 +118,6 @@ impl EventMetrics {
             metrics: self,
             identity,
             started: Instant::now(),
-        }
-    }
-
-    pub(crate) fn record_version_mismatch(&self, identity: &str) {
-        self.version_mismatch_total.fetch_add(1, Ordering::Relaxed);
-        if let Some(counter) = self.version_mismatch_by_identity.get(identity) {
-            counter.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -189,7 +178,6 @@ impl EventMetrics {
             subscriber_item_reject_total: self.subscriber_item_reject_total.load(Ordering::Relaxed),
             decode_reject_total: self.decode_reject_total.load(Ordering::Relaxed),
             panic_total: self.panic_total.load(Ordering::Relaxed),
-            version_mismatch_total: self.version_mismatch_total.load(Ordering::Relaxed),
             wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
             durable_skipped_total: self.durable_skipped_total.load(Ordering::Relaxed),
             handler_total: self.handlers.completed.load(Ordering::Relaxed),

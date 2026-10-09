@@ -1,6 +1,6 @@
 use kxed_core::plugin::PluginManager;
 use kxed_event::{
-    encode_event_frame, event_json_result, postcard_bytes, postcard_from, Bytes, Event,
+    decode_payload, encode_event_frame, event_json_result, payload_bytes, Bytes, Event,
     EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnFut,
 };
 use kxed_fabric::{tcp_pair, CountingHandler};
@@ -13,39 +13,38 @@ static RECEIVED_AT: AtomicUsize = AtomicUsize::new(0);
 struct Remote(u64);
 
 impl Event for Remote {
-    const IDENTITY: &'static str = "remote_copy::Remote";
-    const KIND: &'static str = "Remote";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "Remote";
 }
 
 fn remote_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
-    let event = postcard_from::<Remote>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Remote::KIND, &event)
+    let event = decode_payload::<Remote>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Remote::NAME, &event)
 }
 
-fn remote_on(bytes: Bytes, _app: &kxed_core::AppCtx) -> OnFut<'_> {
+fn remote_on<'a>(
+    bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     RECEIVED_AT.store(bytes.as_ptr() as usize, Ordering::Release);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: Remote::IDENTITY,
+        name: Remote::NAME,
         explicit: false,
-        source: Remote::IDENTITY,
-        kind: Remote::KIND,
-        version: Remote::VERSION,
-        codec: kxed_event::__event_codec(Remote::IDENTITY),
+        source: "remote_copy::Remote",
+        codec: kxed_event::__event_codec(Remote::NAME),
         json: remote_json,
     }
 }
 
 kxed_event::__inventory::submit! {
     EventOn {
-        identity: Remote::IDENTITY,
-        version: Remote::VERSION,
+        event: Remote::NAME,
         handler: "remote_copy::remote_on",
-        delivery: kxed_event::OnDelivery::EachProcess,
+        delivery: kxed_event::OnDelivery::EveryProcess,
         call: remote_on,
     }
 }
@@ -65,17 +64,14 @@ async fn a_remote_event_does_not_keep_the_read_buffer_alive() {
     manager.ready().await.unwrap();
     let service = manager.app_state().require::<EventService>().unwrap();
 
-    let payload = postcard_bytes(&Remote(7)).unwrap();
-    let frame = encode_event_frame(Remote::IDENTITY, Remote::VERSION, &payload).unwrap();
+    let payload = payload_bytes(&Remote(7)).unwrap();
+    let frame = encode_event_frame(Remote::NAME, &payload).unwrap();
     let mut buffer = vec![0_u8; 8 * 1024];
     buffer[1024..1024 + frame.len()].copy_from_slice(&frame);
     let read_buffer = Bytes::from(buffer);
     let range = read_buffer.as_ptr_range();
     service
-        .accept(
-            Remote::IDENTITY,
-            read_buffer.slice(1024..1024 + frame.len()),
-        )
+        .accept(Remote::NAME, read_buffer.slice(1024..1024 + frame.len()))
         .unwrap();
 
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {

@@ -29,7 +29,7 @@ impl SubscriberRunner {
             }
             let parts = delivery.into_parts();
             let span = handle_span(self.handler, parts.publisher.trace.as_ref());
-            let timer = self.metrics.start_handler(self.handler.identity);
+            let timer = self.metrics.start_handler(self.handler.event);
             let invocation = invoke_event_on(
                 self.handler,
                 (parts.payload, parts.publisher.origin),
@@ -57,11 +57,10 @@ impl SubscriberRunner {
         while self.receiver.try_recv().is_ok() {
             dropped += 1;
         }
-        self.metrics
-            .record_abandoned(self.handler.identity, dropped);
+        self.metrics.record_abandoned(self.handler.event, dropped);
         PluginError::message(format!(
             "event handler drain slice elapsed; {action} {} handler and dropped {dropped} queued events",
-            self.handler.identity
+            self.handler.event
         ))
     }
 }
@@ -70,7 +69,7 @@ impl SubscriberRunner {
 fn handle_span(handler: &EventOn, trace: Option<&TraceContext>) -> tracing::Span {
     trace
         .and_then(|parent| kxed_core::trace::instrument(parent, "event.handle"))
-        .unwrap_or_else(|| tracing::info_span!("event.handle", event_identity = handler.identity))
+        .unwrap_or_else(|| tracing::info_span!("event.handle", event_name = handler.event))
 }
 
 fn abandon_elapsed(abandon: &watch::Receiver<Option<Instant>>) -> bool {

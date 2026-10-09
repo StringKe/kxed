@@ -29,11 +29,14 @@ pub use plugin::{EventCapability, EventPlugin};
 pub use service::EventService;
 
 #[doc(hidden)]
-pub use codec::{event_json_result, postcard_bytes, postcard_from};
+pub use codec::{
+    decode_payload, encode_event, event_json_result, payload_bytes, payload_bytes_within,
+    postcard_bytes, postcard_from,
+};
 #[doc(hidden)]
 pub use registry::{
     __event_codec, durable_handler, durable_name, durable_subscribers, event_json_from_parts,
-    has_durable_subscribers, DurableOnName, EventCodecReg, EventJsonResult, EventOn,
+    has_durable_subscribers, DeliveryTask, DurableOnName, EventCodecReg, EventJsonResult, EventOn,
     EventOnOutcome, OnCall, OnDelivery, OnFut,
 };
 #[doc(hidden)]

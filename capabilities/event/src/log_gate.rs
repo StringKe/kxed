@@ -1,4 +1,4 @@
-//! 远端坏帧、版本不匹配、subscriber 解码拒绝与被跳过的 durable 订阅的 warn 闸门：同一 identity 的同一类每个窗口只放行一条，
+//! 远端坏帧、subscriber 解码拒绝与被跳过的 durable 订阅的 warn 闸门：同一 identity 的同一类每个窗口只放行一条，
 //! 被压下的条数在下一次放行时带出，精确计数仍由 metrics 承担。
 
 use parking_lot::Mutex;
@@ -11,7 +11,6 @@ const WINDOW: Duration = Duration::from_secs(30);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RejectLog {
     Frame,
-    Version,
     Decode,
     Failed,
     DurableSkipped,
@@ -21,10 +20,9 @@ impl RejectLog {
     const fn index(self) -> usize {
         match self {
             Self::Frame => 0,
-            Self::Version => 1,
-            Self::Decode => 2,
-            Self::Failed => 3,
-            Self::DurableSkipped => 4,
+            Self::Decode => 1,
+            Self::Failed => 2,
+            Self::DurableSkipped => 3,
         }
     }
 }
@@ -35,7 +33,7 @@ struct Entry {
     suppressed: u64,
 }
 
-type Windows = [Mutex<Entry>; 5];
+type Windows = [Mutex<Entry>; 4];
 
 /// 窗口只按本机注册的 identity 预建；远端帧可带任意 identity，未注册的全部共用一组窗口，key 数不随对端增长。
 #[derive(Default)]

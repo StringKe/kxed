@@ -1,7 +1,7 @@
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_core::AppCtx;
 use kxed_event::{
-    encode_event_frame, event, on, postcard_bytes, AppCtxEvents, Event, EventPlugin, EventService,
+    encode_event_frame, event, on, payload_bytes, AppCtxEvents, Event, EventPlugin, EventService,
     Reject,
 };
 use kxed_fabric::{CountingHandler, FabricHandle};
@@ -44,11 +44,10 @@ struct EmitBeforeStartupFailure {
 }
 
 fn rejects_local_and_remote(app: &AppCtx, service: &EventService) -> bool {
-    let payload = postcard_bytes(&LifecycleEvent { held: false }).unwrap();
-    let frame =
-        encode_event_frame(LifecycleEvent::IDENTITY, LifecycleEvent::VERSION, &payload).unwrap();
+    let payload = payload_bytes(&LifecycleEvent { held: false }).unwrap();
+    let frame = encode_event_frame(LifecycleEvent::NAME, &payload).unwrap();
     let local = app.emit(LifecycleEvent { held: false });
-    let remote = service.accept(LifecycleEvent::IDENTITY, frame);
+    let remote = service.accept(LifecycleEvent::NAME, frame);
     local == Err(Reject::Closed) && remote == Err(Reject::Closed)
 }
 

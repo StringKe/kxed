@@ -1,4 +1,4 @@
-use crate::{codec::event_postcard_bytes, registry::event_codec_registration, Bytes, Reject};
+use crate::{codec::encode_event, registry::event_codec_registration, Bytes, Reject};
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 
@@ -8,11 +8,8 @@ use std::sync::{Arc, OnceLock};
     note = "add `#[kxed::event]` to the struct declaration of `{Self}`"
 )]
 pub trait Event: Serialize + Send + Sync + 'static {
-    const IDENTITY: &'static str;
-    const KIND: &'static str;
-    /// 跨进程信封携带的 schema 版本，接收侧不匹配即丢弃。没有默认值：改动
-    /// wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
-    const VERSION: u32;
+    /// 跨进程身份，同时是 WebSocket 信封的 `kind`；缺省取类型名，`#[event(name = "..")]` 改写。
+    const NAME: &'static str;
 }
 
 #[non_exhaustive]
@@ -48,8 +45,8 @@ pub struct EncodedEvent {
 impl EncodedEvent {
     pub fn encode<E: Event>(event: &E) -> Result<Self, Reject> {
         Ok(Self {
-            codec: crate::__event_codec(E::IDENTITY),
-            body: event_postcard_bytes(event)?,
+            codec: crate::__event_codec(E::NAME),
+            body: encode_event(event, kxed_fabric::MAX_PAYLOAD)?,
             json: Arc::new(OnceLock::new()),
         })
     }

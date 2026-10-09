@@ -7,6 +7,6 @@ mod log_capture;
 mod once_delivery;
 mod panic_scope;
 mod partial_busy;
+mod payload_compat;
 mod reject_log;
 mod remote_copy;
-mod version;

@@ -2,9 +2,9 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, AppCtx, ExecutionOrigin};
 use kxed_event::{
-    encode_event_frame, event_json_result, postcard_from, AppCtxEvents, Bytes, EncodedEvent, Event,
-    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, OnFut,
-    Reject,
+    decode_payload, encode_event_frame, event_json_result, AppCtxEvents, Bytes, EncodedEvent,
+    Event, EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService,
+    OnFut, Reject,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, CountingHandler, Envelope, MailboxHandler, KIND_EVENT,
@@ -44,20 +44,22 @@ struct Probe {
 }
 
 impl Event for Probe {
-    const IDENTITY: &'static str = "capability::Probe";
-    const KIND: &'static str = "Probe";
-    const VERSION: u32 = 3;
+    const NAME: &'static str = "Probe";
 }
 
 fn probe_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
     JSON_CALLS.fetch_add(1, Ordering::Relaxed);
-    let event = postcard_from::<Probe>(bytes).ok_or(EventJsonError::Decode)?;
-    event_json_result(Probe::KIND, &event)
+    let event = decode_payload::<Probe>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Probe::NAME, &event)
 }
 
-fn probe_on(bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn probe_on<'a>(
+    bytes: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
     Box::pin(async move {
-        let Some(event) = postcard_from::<Probe>(&bytes) else {
+        let Some(event) = decode_payload::<Probe>(&bytes) else {
             return EventOnOutcome::DecodeRejected;
         };
         if event.value == 7 {
@@ -81,22 +83,19 @@ fn probe_on(bytes: Bytes, _app: &AppCtx) -> OnFut<'_> {
 
 kxed_event::__inventory::submit! {
     EventCodecReg {
-        identity: Probe::IDENTITY,
+        name: Probe::NAME,
         explicit: false,
-        source: Probe::IDENTITY,
-        kind: Probe::KIND,
-        version: Probe::VERSION,
-        codec: kxed_event::__event_codec(Probe::IDENTITY),
+        source: "capability::Probe",
+        codec: kxed_event::__event_codec(Probe::NAME),
         json: probe_json,
     }
 }
 
 kxed_event::__inventory::submit! {
     EventOn {
-        identity: Probe::IDENTITY,
-        version: Probe::VERSION,
+        event: Probe::NAME,
         handler: "capability::probe_on",
-        delivery: kxed_event::OnDelivery::EachProcess,
+        delivery: kxed_event::OnDelivery::EveryProcess,
         call: probe_on,
     }
 }
@@ -115,9 +114,7 @@ impl Serialize for CountedEvent {
 }
 
 impl Event for CountedEvent {
-    const IDENTITY: &'static str = "capability::CountedEvent";
-    const KIND: &'static str = "CountedEvent";
-    const VERSION: u32 = 1;
+    const NAME: &'static str = "CountedEvent";
 }
 
 #[test]
@@ -168,13 +165,8 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
     ctx.emit(Probe { value: 1 }).unwrap();
     wait_handled(1).await;
 
-    let undecodable = encode_event_frame(
-        Probe::IDENTITY,
-        Probe::VERSION,
-        &Bytes::from_static(&[0xff]),
-    )
-    .unwrap();
-    service.accept(Probe::IDENTITY, undecodable).unwrap();
+    let undecodable = encode_event_frame(Probe::NAME, &Bytes::from_static(&[0xff])).unwrap();
+    service.accept(Probe::NAME, undecodable).unwrap();
     wait_metric(|| service.metrics().decode_reject_total == 1).await;
     ctx.emit(Probe { value: 7 }).unwrap();
     wait_metric(|| service.metrics().panic_total == 1).await;
@@ -193,7 +185,7 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
     assert_eq!(execution_origin(), ExecutionOrigin::Application);
     assert_eq!(ctx.emit(Probe { value: 3 }), Err(Reject::Closed));
     assert_eq!(
-        service.accept(Probe::IDENTITY, Bytes::new()),
+        service.accept(Probe::NAME, Bytes::new()),
         Err(Reject::Closed)
     );
     let metrics = service.metrics();

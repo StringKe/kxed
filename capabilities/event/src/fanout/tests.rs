@@ -10,18 +10,15 @@ use tokio::sync::watch;
 type TestSubscriber = (&'static str, EventSubscriber, mpsc::Receiver<EventDelivery>);
 type TestFanout = (EventFanout, Vec<TestSubscriber>, Arc<EventMetrics>);
 
-const TEST_VERSION: u32 = 3;
-
 fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
     let metrics = Arc::new(EventMetrics::with_identities(
         registrations.iter().map(|(identity, _, _)| *identity),
     ));
-    let mut subscribers = HashMap::new();
+    let mut subscribers: HashMap<&'static str, Vec<EventSubscriber>> = HashMap::new();
     for (identity, subscriber, _) in &registrations {
         subscribers
             .entry(*identity)
-            .or_insert_with(|| (TEST_VERSION, Vec::new()))
-            .1
+            .or_default()
             .push(subscriber.clone());
     }
     (
@@ -40,7 +37,7 @@ fn dispatch(fanout: &EventFanout, identity: &str, payload: Bytes) {
 
 #[tokio::test]
 async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
-    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, mut registrations, _) = fanout(vec![("event::one", subscriber, receiver)]);
     let (_, subscriber, mut receiver) = registrations.pop().unwrap();
     let payload = Bytes::from(vec![7_u8; 64]);
@@ -65,8 +62,8 @@ async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
 
 #[tokio::test]
 async fn multiple_subscribers_share_payload_and_one_process_lease() {
-    let (first, first_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
-    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (first, first_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
+    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, mut registrations, _) = fanout(vec![
         ("event::many", first, first_receiver),
         ("event::many", second, second_receiver),
@@ -91,8 +88,8 @@ async fn multiple_subscribers_share_payload_and_one_process_lease() {
 
 #[test]
 fn item_and_subscriber_byte_limits_drop_only_rejected_delivery() {
-    let (item_subscriber, item_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
-    let (byte_subscriber, byte_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (item_subscriber, item_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
+    let (byte_subscriber, byte_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, _registrations, metrics) = fanout(vec![
         ("event::items", item_subscriber, item_receiver),
         ("event::bytes", byte_subscriber, byte_receiver),
@@ -116,10 +113,10 @@ fn process_budget_is_shared_and_hard_bounded() {
     let mut registrations = Vec::new();
     for index in 0..64 {
         let identity = Box::leak(format!("event::budget::{index}").into_boxed_str());
-        let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+        let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
         registrations.push((identity as &'static str, subscriber, receiver));
     }
-    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let shared = registrations[0].0;
     registrations.push((shared, second, second_receiver));
     let (fanout, _registrations, metrics) = fanout(registrations);
@@ -145,7 +142,7 @@ fn process_budget_is_shared_and_hard_bounded() {
 
 #[test]
 fn closed_subscriber_is_counted_and_pruned() {
-    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, _registrations, metrics) = fanout(vec![("event::closed", subscriber, receiver)]);
     drop(_registrations);
 
@@ -157,7 +154,7 @@ fn closed_subscriber_is_counted_and_pruned() {
 
 #[tokio::test]
 async fn remote_payload_is_queued_in_its_own_allocation() {
-    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, mut registrations, _) = fanout(vec![("event::remote", subscriber, receiver)]);
     let (_, _, mut receiver) = registrations.pop().unwrap();
     let read_buffer = Bytes::from(vec![5_u8; 64 * 1024]);
@@ -198,7 +195,7 @@ static ALLOCATOR: ProbeAllocator = ProbeAllocator;
 
 #[test]
 fn a_remote_frame_over_the_process_budget_is_rejected_before_it_is_copied() {
-    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EachProcess);
+    let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let (fanout, _registrations, metrics) = fanout(vec![("event::full", subscriber, receiver)]);
     let held = fanout
         .inner
@@ -225,7 +222,11 @@ fn app() -> AppCtx {
     AppCtx::new(kxed_core::plugin::AppState::default())
 }
 
-fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn slow<'a>(
+    _payload: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a crate::DeliveryTask>,
+) -> OnFut<'a> {
     SLOW_STARTED.store(true, SeqCst);
     Box::pin(async {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -234,19 +235,18 @@ fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
 }
 
 static SLOW: EventOn = EventOn {
-    identity: "event::timed::slow",
-    version: TEST_VERSION,
+    event: "event::timed::slow",
     handler: "kxed_event::tests::handler",
-    delivery: OnDelivery::EachProcess,
+    delivery: OnDelivery::EveryProcess,
     call: slow,
 };
 
 /// handler 没有执行时限：执行中的调用必须以在途数可见，结束后累计耗时。
 #[tokio::test]
 async fn handler_duration_and_in_flight_are_reported_per_identity() {
-    let metrics = Arc::new(EventMetrics::with_identities([SLOW.identity].into_iter()));
+    let metrics = Arc::new(EventMetrics::with_identities([SLOW.event].into_iter()));
     let (fanout, mut runners) = EventFanout::from_handlers([&SLOW], metrics.clone(), app());
-    dispatch(&fanout, SLOW.identity, Bytes::from_static(b"x"));
+    dispatch(&fanout, SLOW.event, Bytes::from_static(b"x"));
     drop(fanout);
     let (_abandon, deadline) = watch::channel(None);
     let runner = tokio::spawn(runners.pop().unwrap().run(deadline));
@@ -267,29 +267,35 @@ async fn handler_duration_and_in_flight_are_reported_per_identity() {
     assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 0"#));
 }
 
-fn count_queued(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn count_queued<'a>(
+    _payload: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a crate::DeliveryTask>,
+) -> OnFut<'a> {
     QUEUED_CALLS.fetch_add(1, SeqCst);
     Box::pin(async { EventOnOutcome::Handled })
 }
 
-fn hang(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn hang<'a>(
+    _payload: Bytes,
+    _app: &'a AppCtx,
+    _task: Option<&'a crate::DeliveryTask>,
+) -> OnFut<'a> {
     HANG_STARTED.store(true, SeqCst);
     Box::pin(std::future::pending())
 }
 
 static QUEUED: EventOn = EventOn {
-    identity: "event::abandon::queued",
-    version: TEST_VERSION,
+    event: "event::abandon::queued",
     handler: "kxed_event::tests::handler",
-    delivery: OnDelivery::EachProcess,
+    delivery: OnDelivery::EveryProcess,
     call: count_queued,
 };
 
 static HANG: EventOn = EventOn {
-    identity: "event::abandon::hang",
-    version: TEST_VERSION,
+    event: "event::abandon::hang",
     handler: "kxed_event::tests::handler",
-    delivery: OnDelivery::EachProcess,
+    delivery: OnDelivery::EveryProcess,
     call: hang,
 };
 
@@ -298,7 +304,7 @@ async fn elapsed_abandon_starts_no_queued_handler_and_counts_the_queue() {
     let metrics = Arc::new(EventMetrics::default());
     let (fanout, mut runners) = EventFanout::from_handlers([&QUEUED], metrics.clone(), app());
     for _ in 0..3 {
-        dispatch(&fanout, QUEUED.identity, Bytes::from_static(b"x"));
+        dispatch(&fanout, QUEUED.event, Bytes::from_static(b"x"));
     }
     drop(fanout);
     let (_abandon, deadline) = watch::channel(Some(Instant::now()));
@@ -315,7 +321,7 @@ async fn in_flight_abandon_counts_the_queued_events_it_drops() {
     let metrics = Arc::new(EventMetrics::default());
     let (fanout, mut runners) = EventFanout::from_handlers([&HANG], metrics.clone(), app());
     for _ in 0..3 {
-        dispatch(&fanout, HANG.identity, Bytes::from_static(b"x"));
+        dispatch(&fanout, HANG.event, Bytes::from_static(b"x"));
     }
     let (abandon, deadline) = watch::channel(None);
     let runner = tokio::spawn(runners.pop().unwrap().run(deadline));
