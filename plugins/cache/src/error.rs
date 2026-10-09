@@ -5,8 +5,10 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CacheError {
-    /// 共享后端不可达或返回错误；原因按限频写进 warn，不进入返回值。
+    /// 命令确定没有执行：后端不可达、读或幂等写失败；原因按限频写进 warn，不进入返回值。
     Unavailable,
+    /// `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行，原样重发会重复累加或误判租约。
+    Indeterminate,
     /// 值超过 Local 的 `cache.max_capacity_bytes` 或 Redis 的 `cache.redis.max_value_bytes`。
     ValueTooLarge,
     /// key 超过 [`MAX_KEY_BYTES`](crate::MAX_KEY_BYTES)。
@@ -19,6 +21,7 @@ impl fmt::Display for CacheError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Unavailable => "cache backend is unavailable",
+            Self::Indeterminate => "cache write outcome is unknown",
             Self::ValueTooLarge => "cache value exceeds the configured size limit",
             Self::KeyTooLarge => "cache key exceeds the size limit",
             Self::NotACounter => "cache key does not hold a counter or the counter would overflow",
@@ -28,11 +31,13 @@ impl fmt::Display for CacheError {
 
 impl std::error::Error for CacheError {}
 
-/// 缓存读写按 key 覆盖，后端不可达时原样重发是安全的；超限是确定结论，重发得到同样结果。
+/// `Unavailable` 只用于确定没执行或按 key 覆盖的操作，原样重发安全；计数与条件写结局未知时是 `Indeterminate`，
+/// 只有调用方自己保证幂等才能重发。超限是确定结论，重发得到同样结果。
 impl CallFailure for CacheError {
     fn code(&self) -> &'static str {
         match self {
             Self::Unavailable => "cache_unavailable",
+            Self::Indeterminate => "cache_indeterminate",
             Self::ValueTooLarge => "cache_value_too_large",
             Self::KeyTooLarge => "cache_key_too_large",
             Self::NotACounter => "cache_not_a_counter",
@@ -42,6 +47,7 @@ impl CallFailure for CacheError {
     fn class(&self) -> FailureClass {
         match self {
             Self::Unavailable => FailureClass::NotExecuted,
+            Self::Indeterminate => FailureClass::Indeterminate,
             Self::ValueTooLarge | Self::KeyTooLarge | Self::NotACounter => FailureClass::Settled,
         }
     }
@@ -54,6 +60,7 @@ impl From<CacheError> for AppErr {
             CacheError::KeyTooLarge => StatusCode::BAD_REQUEST,
             CacheError::NotACounter => StatusCode::CONFLICT,
             CacheError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+            CacheError::Indeterminate => StatusCode::GATEWAY_TIMEOUT,
         };
         app_err_of(&error, status)
     }
@@ -95,5 +102,16 @@ mod tests {
             assert_eq!(response.code(), Some(code));
             assert_eq!(response.to_string(), error.to_string());
         }
+    }
+
+    #[test]
+    fn an_unknown_write_outcome_is_not_resent_and_not_503() {
+        let error = CacheError::Indeterminate;
+        assert!(error.may_have_executed());
+        assert!(!error.is_retryable());
+        assert_eq!(error.class(), FailureClass::Indeterminate);
+        let response = AppErr::from(error);
+        assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+        assert_eq!(response.code(), Some("cache_indeterminate"));
     }
 }

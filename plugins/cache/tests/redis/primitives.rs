@@ -2,9 +2,41 @@
 
 use super::{boot, harness, prefix, remaining_millis, until_async, value_key};
 use kxed_plugin_cache::CacheError;
-use kxed_plugin_redis::fred::interfaces::KeysInterface;
-use kxed_plugin_redis::RedisPool;
+use kxed_plugin_redis::fred::interfaces::{ClientLike, KeysInterface};
+use kxed_plugin_redis::{fred, RedisPool};
 use std::time::Duration;
+
+/// 命令已到服务端但响应超时：计数与条件写报 `Indeterminate`，不报可原样重发的 `Unavailable`。
+/// `CLIENT PAUSE ALL` 挂住全部命令；generation 先读进本进程，失败只落在写命令上。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn writes_that_time_out_after_sending_are_indeterminate() {
+    let prefix = prefix("indeterminate");
+    let (mut running, cache) = boot(
+        harness(&prefix)
+            .config_override("redis.command_timeout", "300ms")
+            .config_override("cache.redis.generation_refresh", "60s"),
+    )
+    .await;
+    let pool = running.state::<RedisPool>().unwrap();
+    let window = Duration::from_secs(60);
+    assert!(cache.get("warm").await.unwrap().is_none());
+    let _: String = pool
+        .custom(fred::cmd!("CLIENT"), vec!["PAUSE", "2000", "ALL"])
+        .await
+        .unwrap();
+    let (counted, leased) = tokio::join!(
+        cache.increment("hits", 1, window),
+        cache.insert_if_absent("lease", &b"a"[..], window),
+    );
+    assert_eq!(counted, Err(CacheError::Indeterminate));
+    assert_eq!(leased, Err(CacheError::Indeterminate));
+    until_async("the pause to end", async || {
+        cache.increment("after", 1, window).await.is_ok()
+    })
+    .await;
+    running.shutdown().await.unwrap();
+}
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]

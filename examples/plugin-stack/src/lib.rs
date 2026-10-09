@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod cache_usage;
 mod handlers;
 pub mod notes;
 mod settings;

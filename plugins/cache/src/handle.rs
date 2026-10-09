@@ -1,6 +1,5 @@
 use crate::local::LocalBackend;
 use crate::{CacheError, CacheKey, CacheValue};
-use std::future::Future;
 use std::time::Duration;
 
 /// 两种后端共用的 key 上限：Redis key 带前缀与 generation，Local key 计入字节预算。
@@ -84,6 +83,7 @@ impl Cache {
 
     /// key 不存在（含已过期）时写入并返回 `true`，已存在时不改动并返回 `false`。
     /// Redis 后端是 `SET NX PX`，全集群只有一个调用方得到 `true`；进程内后端只在本进程内互斥。
+    /// 命令发出后超时或断连返回 `Indeterminate`：可能已经写入，重发会得到 `false`。
     pub async fn insert_if_absent(
         &self,
         key: impl Into<CacheKey>,
@@ -99,8 +99,19 @@ impl Cache {
         }
     }
 
-    /// 原子加 `delta` 并返回新值；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期。
-    /// 计数不是缓存值：`get` 对计数 key 返回 `None`，key 上已有普通值时返回 `NotACounter`。
+    /// 原子加 `delta` 并返回新值；key 不存在时从 0 开始按 `ttl` 设期限，之后的累加不续期。计数不是缓存值，
+    /// `get` 对它返回 `None`，key 上是普通值时返回 `NotACounter`；发出后超时返回 `Indeterminate`，不能原样重发。
+    ///
+    /// ```
+    /// use kxed_plugin_cache::{Cache, CacheError};
+    /// use std::time::Duration;
+    ///
+    /// /// 每个用户每分钟至多 `limit` 次。
+    /// async fn take_quota(cache: &Cache, user: &str, limit: i64) -> Result<bool, CacheError> {
+    ///     let used = cache.increment(format!("quota:{user}"), 1, Duration::from_secs(60)).await?;
+    ///     Ok(used <= limit)
+    /// }
+    /// ```
     pub async fn increment(
         &self,
         key: impl Into<CacheKey>,
@@ -114,34 +125,6 @@ impl Cache {
             #[cfg(feature = "redis")]
             Backend::Redis(redis) => redis.increment(&key, delta, ttl).await,
         }
-    }
-
-    /// 命中直接返回；未命中时调用 `compute`，以 `insert_if_absent` 写入并返回先写入者的值。
-    /// 并发未命中的调用方各自计算一次，但都拿到同一个值；`compute` 出错时不写入。
-    pub async fn get_or_compute<V, E, F, Fut>(
-        &self,
-        key: impl Into<CacheKey>,
-        ttl: Duration,
-        compute: F,
-    ) -> Result<CacheValue, E>
-    where
-        V: Into<CacheValue>,
-        E: From<CacheError>,
-        F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<V, E>>,
-    {
-        let key = key.into();
-        if let Some(value) = self.get(&key).await? {
-            return Ok(value);
-        }
-        let value: CacheValue = compute().await?.into();
-        if self
-            .insert_if_absent(key.clone(), value.clone(), ttl)
-            .await?
-        {
-            return Ok(value);
-        }
-        Ok(self.get(&key).await?.unwrap_or(value))
     }
 
     pub async fn invalidate(&self, key: &str) -> Result<(), CacheError> {

@@ -194,6 +194,63 @@ async fn get_or_compute_caches_successes_only() {
     assert!(cache.get("e").await.unwrap().is_none());
 }
 
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Plan {
+    name: String,
+    seats: u32,
+}
+
+/// JSON 版本返回类型化的值：第二次读命中不再计算；存着结构改过前的旧字节时按未命中计算并覆盖。
+#[tokio::test]
+async fn get_or_compute_json_decodes_hits_and_replaces_undecodable_values() {
+    let cache = cache_with(&[]);
+    let calls = &AtomicUsize::new(0);
+    let ttl = Duration::from_secs(60);
+    let compute = move || async move {
+        calls.fetch_add(1, Ordering::SeqCst);
+        Ok::<_, CacheError>(Plan {
+            name: "team".to_owned(),
+            seats: 5,
+        })
+    };
+    let first = cache
+        .get_or_compute_json("plan", ttl, compute)
+        .await
+        .unwrap();
+    let second: Plan = cache
+        .get_or_compute_json("plan", ttl, compute)
+        .await
+        .unwrap();
+    assert_eq!((first.seats, &second), (5, &first));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+    cache.insert("old", &b"{\"title\":1}"[..]).await.unwrap();
+    let replaced: Plan = cache
+        .get_or_compute_json("old", ttl, compute)
+        .await
+        .unwrap();
+    assert_eq!(replaced, first);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    let stored = cache.get("old").await.unwrap().unwrap();
+    assert_eq!(serde_json::from_slice::<Plan>(&stored).unwrap(), first);
+}
+
+/// key 超限是确定结论，读穿不把它当成后端故障吞掉，也不调用 `compute`。
+#[tokio::test]
+async fn get_or_compute_still_rejects_an_oversized_key() {
+    let cache = cache_with(&[]);
+    let calls = &AtomicUsize::new(0);
+    let key = "k".repeat(MAX_KEY_BYTES + 1);
+    let outcome = cache
+        .get_or_compute(key, Duration::from_secs(60), move || async move {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, CacheError>(Vec::<u8>::new())
+        })
+        .await;
+    assert_eq!(outcome, Err(CacheError::KeyTooLarge));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
 /// 并发未命中各自计算，但全部调用方拿到先写入者的值。
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_misses_all_return_the_first_written_value() {

@@ -3,7 +3,7 @@
 
 use crate::{CacheError, CacheValue};
 use kxed_plugin_redis::fred::prelude::{
-    Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
+    Error, ErrorKind, Expiration, KeysInterface, SetOptions, TransactionInterface, Value,
 };
 use kxed_plugin_redis::RedisPool;
 use std::sync::{Arc, Mutex};
@@ -138,7 +138,10 @@ impl RedisCache {
                 .map_err(|error| self.unavailable(error))?;
             return Err(CacheError::ValueTooLarge);
         }
-        self.write(&key, value, ttl, None).await.map(drop)
+        self.write(&key, value, ttl, None)
+            .await
+            .map(drop)
+            .map_err(|error| self.unavailable(error))
     }
 
     pub(crate) async fn insert_if_absent(
@@ -153,6 +156,7 @@ impl RedisCache {
         }
         self.write(&key, value, Some(ttl), Some(SetOptions::NX))
             .await
+            .map_err(|error| self.unsettled(error))
     }
 
     /// `SET NX` 未写入时服务端回 nil，其余情况回 `OK`。
@@ -162,7 +166,7 @@ impl RedisCache {
         value: &[u8],
         ttl: Option<Duration>,
         options: Option<SetOptions>,
-    ) -> Result<bool, CacheError> {
+    ) -> Result<bool, Error> {
         let mut expire = self.inner.expire;
         if ttl.is_some() {
             expire.live = ttl;
@@ -176,8 +180,7 @@ impl RedisCache {
             .inner
             .pool
             .set(key, stored.as_slice(), expiration, options, false)
-            .await
-            .map_err(|error| self.unavailable(error))?;
+            .await?;
         Ok(reply.is_some())
     }
 
@@ -202,7 +205,7 @@ impl RedisCache {
         match executed.await {
             Ok((_, count)) => Ok(count),
             Err(error) if not_a_counter(error.details()) => Err(CacheError::NotACounter),
-            Err(error) => Err(self.unavailable(error)),
+            Err(error) => Err(self.unsettled(error)),
         }
     }
 
@@ -255,12 +258,41 @@ impl RedisCache {
     }
 
     fn unavailable(&self, error: impl std::fmt::Display) -> CacheError {
+        self.warn(error);
+        CacheError::Unavailable
+    }
+
+    /// 非幂等写的失败：确定没交给连接时才是 `Unavailable`，其余（超时、断连、协议错误）结局未知。
+    fn unsettled(&self, error: Error) -> CacheError {
+        let outcome = if never_sent(&error) {
+            CacheError::Unavailable
+        } else {
+            CacheError::Indeterminate
+        };
+        self.warn(error);
+        outcome
+    }
+
+    fn warn(&self, error: impl std::fmt::Display) {
         let mut last = lock(&self.inner.last_warn);
         if last.is_none_or(|at| at.elapsed() >= WARN_INTERVAL) {
             *last = Some(Instant::now());
             tracing::warn!(%error, "cache: redis command failed");
         }
-        CacheError::Unavailable
+    }
+}
+
+/// fred 在交给连接之前就拒绝的三种情况：命令队列满、fail-fast 发现未连接、router 已关闭。
+/// `Canceled` 也会发给在途命令，只能按 fail-fast 的原文认定；原文变化时落到 `Indeterminate`，不会误判为可重发。
+fn never_sent(error: &Error) -> bool {
+    match error.kind() {
+        ErrorKind::Backpressure => true,
+        ErrorKind::Canceled => error.details() == "Connection closed unexpectedly.",
+        ErrorKind::Unknown => matches!(
+            error.details(),
+            "Client is not initialized." | "Failed to send command to router."
+        ),
+        _ => false,
     }
 }
 
@@ -273,4 +305,27 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_errors_raised_before_sending_count_as_not_executed() {
+        let unsent = [
+            Error::new(ErrorKind::Backpressure, "Max in-flight commands reached."),
+            Error::new(ErrorKind::Canceled, "Connection closed unexpectedly."),
+            Error::new(ErrorKind::Unknown, "Failed to send command to router."),
+        ];
+        assert!(unsent.iter().all(never_sent));
+        let maybe_applied = [
+            Error::new(ErrorKind::Timeout, "Request timed out."),
+            Error::new(ErrorKind::IO, "Connection reset by peer."),
+            Error::new(ErrorKind::Canceled, "Canceled."),
+            Error::new(ErrorKind::Canceled, "Connection(s) closed."),
+            Error::new(ErrorKind::Protocol, "Unexpected frame."),
+        ];
+        assert!(!maybe_applied.iter().any(never_sent));
+    }
 }

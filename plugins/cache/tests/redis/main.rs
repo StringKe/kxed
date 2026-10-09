@@ -6,7 +6,7 @@
 mod lifecycle;
 mod primitives;
 
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, STORAGE_SETTLE};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT, STORAGE_SETTLE};
 use kxed_core::ProcessTopology;
 use kxed_plugin_cache::{Cache, CacheError, CacheLocality, CachePlugin, CacheScope};
 use kxed_plugin_redis::fred::prelude::{ClientLike, KeysInterface};
@@ -205,7 +205,7 @@ async fn redis_caches_need_an_expiry() {
     assert!(error.contains("unbounded entries"), "{error}");
 }
 
-/// 服务端不可达时返回 `Unavailable`，不 panic、不挂住调用方。
+/// 断开后的命令在发出前就被拒绝，计数与条件写也是可重发的 `Unavailable`；读穿返回本次算出的值，不让读失败。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn a_lost_server_surfaces_as_unavailable() {
@@ -214,9 +214,25 @@ async fn a_lost_server_surfaces_as_unavailable() {
         boot(harness(&prefix).config_override("redis.command_timeout", "500ms")).await;
     let pool = running.state::<RedisPool>().unwrap();
     pool.quit().await.unwrap();
-    let outcome = tokio::time::timeout(Duration::from_secs(5), cache.insert("k", &b"v"[..]))
+    let outcome = tokio::time::timeout(EVENT_LIMIT, cache.insert("k", &b"v"[..]))
         .await
         .expect("cache calls stay bounded");
     assert_eq!(outcome, Err(CacheError::Unavailable));
+    let window = Duration::from_secs(60);
+    assert_eq!(
+        cache.increment("n", 1, window).await,
+        Err(CacheError::Unavailable)
+    );
+    assert_eq!(
+        cache.insert_if_absent("lease", &b"a"[..], window).await,
+        Err(CacheError::Unavailable)
+    );
+    let computed = cache
+        .get_or_compute("k", window, || async {
+            Ok::<_, CacheError>(b"fresh".to_vec())
+        })
+        .await
+        .expect("a cache outage does not fail the read");
+    assert_eq!(&*computed, &b"fresh"[..]);
     let _ = running.shutdown().await;
 }

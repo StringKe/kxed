@@ -6,7 +6,7 @@
 - `SessionPlugin` 按 `session.backend` 选择有容量和按记录过期策略的 Moka memory store 或 Redis store，并提供 signed cookie。
 - `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。
 - `AuthorizationPlugin` 使用 domain-aware RBAC 保护 `/private`。
-- `CachePlugin` 按 `cache.backend` 选择有 byte capacity 和 expiry 的 Moka cache 或 Redis cache。
+- `CachePlugin` 按 `cache.backend` 选择有 byte capacity 和 expiry 的 Moka cache 或 Redis cache；`src/cache_usage.rs` 演示 `increment` 固定窗口限额与 `get_or_compute_json` 读穿，并带单元测试。
 - `RedisPlugin` 总是注册，`redis.url` 非空时管理 Redis pool、reconnect、health probe 和 shutdown，为空时不提供连接池。
 - `SeaOrmPlugin` 管理 SQLite 或 PostgreSQL connection pool、health probe 和 shutdown。
 

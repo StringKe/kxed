@@ -33,20 +33,64 @@ Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin
 | `insert_with_ttl(key, value, ttl)` | 本条的绝对期限改为 `ttl`，替代 `cache.time_to_live`（可以比它长）；`time_to_idle` 照常生效 |
 | `insert_if_absent(key, value, ttl)` | key 不存在或已过期时写入并返回 `true`，否则不改动并返回 `false`；Redis 后端是 `SET NX PX` |
 | `increment(key, delta, ttl)` | 原子加 `delta` 并返回新值（`i64`）；key 不存在时从 0 开始并按 `ttl` 设期限，之后的累加不续期 |
-| `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>` |
+| `get_or_compute(key, ttl, compute)` | 命中直接返回；未命中时调用 `compute`，经 `insert_if_absent` 写入并返回先写入者的值；`compute` 的错误类型要实现 `From<CacheError>`，`AppErr` 已实现 |
+| `get_or_compute_json(key, ttl, compute)` | 同上，值是实现 `Serialize` 与 `DeserializeOwned` 的类型，经 `serde_json` 编解码后返回该类型 |
 | `invalidate(key)` | 删除一个 key |
 | `invalidate_all()` | 清空本 cache；Redis 后端对其他进程的可见延迟见下文 |
 | `local_usage()` | 进程内后端跑完挂起的维护后返回条目数与加权字节；Redis 后端返回 `None` |
 
-`CacheError` 有四种：`Unavailable`（Redis 不可达或返回错误，原因按进程每 10 秒至多写一条 `warn`）、`ValueTooLarge`（值超过后端上限）、`KeyTooLarge`（key 超过 `MAX_KEY_BYTES` = 1024 字节）、`NotACounter`（`increment` 的 key 上是普通值，或结果超出 `i64`）。错误文本不回显 key 与值。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据；`insert_if_absent` 超限时不改动已有值。进程内后端的方法不会返回 `Unavailable`。
+`CacheError` 有五种，HTTP 状态与错误码见 [SPEC 3.2 节的错误映射表](../../docs/SPEC.md#32-官方插件和请求-pipeline)：
+
+| 变体 | 含义 | 分类 |
+| --- | --- | --- |
+| `Unavailable` | 命令确定没有执行：读、`insert`、`invalidate` 失败，或计数与条件写在发出前就被拒绝（连接已断、命令队列满） | `NotExecuted`，503，可原样重发 |
+| `Indeterminate` | `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行 | `Indeterminate`，504，`CallRetry` 不重发 |
+| `ValueTooLarge` | 值超过后端上限 | `Settled`，413 |
+| `KeyTooLarge` | key 超过 `MAX_KEY_BYTES` = 1024 字节 | `Settled`，400 |
+| `NotACounter` | `increment` 的 key 上是普通值，或结果超出 `i64` | `Settled`，409 |
+
+Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不回显 key 与值。`increment` 返回 `Indeterminate` 时计数可能已经加上，重发会多加一次；`insert_if_absent` 返回 `Indeterminate` 时租约可能已经写入，重发会得到 `false`，要按「可能持有」处理或等 `ttl` 结束。超限写入返回 `ValueTooLarge` 时同一 key 的旧值随之失效，调用方不会继续读到被替换前的数据；`insert_if_absent` 超限时不改动已有值。进程内后端的方法不会返回 `Unavailable` 与 `Indeterminate`。
 
 逐 key 的 `ttl` 截到 1ms 与 `MAX_TTL`（同 `cache.time_to_live` 上限）之间。两种后端的条件写、计数与 `get_or_compute` 语义相同，差别只在作用范围：Redis 后端全集群一致，进程内后端只在本进程内。
 
 - 计数与普通值共用 key 空间：`get` 对计数 key 返回 `None`，`insert` 会覆盖计数，`invalidate` 与 `invalidate_all` 同样清掉计数。读当前计数用 `increment(key, 0, ttl)`。计数不参与 `time_to_idle` 续期。Redis 后端在一个 `MULTI` 里执行 `SET key 0 NX PX` 与 `INCRBY`，期限只在创建时设一次，不会留下没有期限的计数。
-- `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，但全部返回先写入的那个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
+- `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
+- `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
 - 跨进程互斥：`insert_if_absent(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
+
+按用户的固定窗口限额与读穿缓存一个结构的写法：
+
+```rust
+use kxed_core::AppErr;
+use kxed_plugin_cache::{Cache, CacheError};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+#[derive(Serialize, Deserialize)]
+struct Plan {
+    name: String,
+    seats: u32,
+}
+
+/// 每个用户每分钟至多 `limit` 次；`Indeterminate` 时计数可能已加上，不要原样重发。
+async fn take_quota(cache: &Cache, user: &str, limit: i64) -> Result<bool, CacheError> {
+    let used = cache.increment(format!("quota:{user}"), 1, Duration::from_secs(60)).await?;
+    Ok(used <= limit)
+}
+
+async fn load_plan(account: &str) -> Result<Plan, AppErr> {
+    Ok(Plan { name: format!("{account}-team"), seats: 5 })
+}
+
+async fn plan(cache: &Cache, account: &str) -> Result<Plan, AppErr> {
+    let key = format!("plan:{account}");
+    cache.get_or_compute_json(key, Duration::from_secs(300), || load_plan(account)).await
+}
+```
+
+handler 里可以直接用 `?` 返回 `CacheError`，状态码按上表；同样的写法在 [plugin-stack 示例](../../examples/plugin-stack/src/cache_usage.rs)里有可运行的测试。
 
 ## Config
 

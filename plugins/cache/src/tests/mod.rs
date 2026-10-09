@@ -160,7 +160,7 @@ async fn the_plugin_runs_maintenance_without_further_cache_calls() {
             Entry::value(Arc::from(&b"value"[..]), None),
         )
         .await;
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while cache.entry_count() == 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

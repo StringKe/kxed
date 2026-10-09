@@ -10,6 +10,9 @@ use kxed_plugin_redis::RedisPlugin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// 依赖方 start 永远挂起，boot 在这个窗口结束时被外部取消。
+const CANCEL_AFTER: Duration = Duration::from_secs(2);
+
 struct FailAfterCache(Arc<Mutex<Option<Cache>>>);
 
 impl Plugin for FailAfterCache {
@@ -81,7 +84,7 @@ async fn a_cancelled_start_rolls_back_without_touching_shared_entries() {
     manager.register(RedisPlugin::new()).unwrap();
     manager.register(CachePlugin::new()).unwrap();
     manager.register(HangAfterCache).unwrap();
-    let boot_result = tokio::time::timeout(Duration::from_secs(2), manager.boot()).await;
+    let boot_result = tokio::time::timeout(CANCEL_AFTER, manager.boot()).await;
     assert!(
         boot_result.is_err(),
         "the hanging dependent never finishes start"

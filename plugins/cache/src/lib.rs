@@ -2,6 +2,7 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod compute;
 mod config;
 mod error;
 mod handle;
@@ -24,3 +25,7 @@ pub type CacheValue = Arc<[u8]>;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}
