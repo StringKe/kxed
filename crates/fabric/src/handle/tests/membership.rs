@@ -138,12 +138,9 @@ async fn membership_watch_only_tracks_routing_identity_changes_and_closes() {
     let mut changes = handle.subscribe_membership();
     assert_eq!(*changes.borrow(), 0);
 
+    // 成员更新在 `update_test_members` 返回前同步推进 epoch，直接看 watch 状态，不靠等待窗口。
     update_test_members(&handle, &[]);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), changes.changed())
-            .await
-            .is_err()
-    );
+    assert!(!changes.has_changed().unwrap());
 
     let executor = live_peer(
         10,
@@ -159,11 +156,7 @@ async fn membership_watch_only_tracks_routing_identity_changes_and_closes() {
     observational_update.conn_count += 1;
     observational_update.fabric_addr = "127.0.0.1:3".parse().unwrap();
     update_test_members(&handle, &[observational_update]);
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), changes.changed())
-            .await
-            .is_err()
-    );
+    assert!(!changes.has_changed().unwrap());
 
     let restarted = live_peer(
         10,

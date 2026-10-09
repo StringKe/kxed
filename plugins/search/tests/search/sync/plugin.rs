@@ -1,6 +1,7 @@
 //! `search.sync` 配置 fail-closed，以及 plugin 托管 relay 的启动、送达与关闭。
 
 use crate::sync::fixture::{item, Item, TABLE};
+use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigError, ConfigLoader};
 use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table};
@@ -95,8 +96,25 @@ fn invalid_sync_config_fails_closed() {
     );
 }
 
+/// 同一份「开了 sync 却没有 registry」的配置，`KXED_CONFIG_CHECK` 预检与 start 必须给出同一结论。
 #[tokio::test]
 async fn enabled_sync_requires_a_registry() {
+    let config = ConfigLoader::testing()
+        .with_override("search.sync.enabled", true)
+        .unwrap()
+        .load()
+        .unwrap();
+    let probe = ProcessLocalProbe::new(config, Vec::new());
+    let checked = SearchPlugin::new()
+        .check_config(&probe)
+        .expect_err("the config check rejects sync without a registry")
+        .to_string();
+    assert!(checked.contains("search.sync"), "{checked}");
+    SearchPlugin::new()
+        .with_sync(SyncRegistry::new().register::<Item>())
+        .check_config(&probe)
+        .expect("a registered relay passes the config check");
+
     let dir = tempfile::tempdir().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",
