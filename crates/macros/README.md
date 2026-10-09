@@ -134,7 +134,7 @@ postcard 不自描述，靠 `deserialize_any` 解码的动态值类型能编码�
 
 ## 上下文参数
 
-`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），公开签名与声明一致，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文；它不进入 wire payload。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。函数的错误类型需要 `From<kxed::DispatchError>`。
+`#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数首参是 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，不能取 fn 指针或写 turbofish。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文；它不进入 wire payload。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。函数的错误类型需要 `From<kxed::DispatchError>`。
 
 `#[on(T)]` 的可选上下文参数是第一个参数 `ctx: &AppCtx`，取自 `EventPlugin` 所在的 `AppState`；按值写 `AppCtx` 编译失败。`#[on(T, once)]` 生成的 `EventOn` 带 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(T, durable)]` 带 `OnDelivery::Durable`，普通 `emit` 不执行它，handler 名（`module_path::fn`）在整个 binary 内必须唯一。
 

@@ -49,6 +49,7 @@
 |---|---|
 | `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
 | 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
+| 监听地址重复 | 本进程会绑定的 `server.http.bind`、单独绑定的 `server.websocket.bind`（App 直接登记了 WebSocket 路由时）、`server.management.bind` 与具名 TCP、UDP 监听里，两处落在同一协议、IP 与端口上，例如 HTTP 与 management 都写 `0.0.0.0:8080`，或两个 `App::tcp` 都取 `server.tcp.bind` 的缺省地址；端口 0 不判定，IP 按字面比较（`0.0.0.0:8080` 与 `127.0.0.1:8080` 不算重复）。报错写出相撞的两处配置，start 在绑定任何端口之前用同一判定 |
 | 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
 | 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
@@ -61,7 +62,8 @@
 
 下面这些只在 `start` 判定，预检 PASS 不代表它们没问题：
 
-- plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。
+- plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。只有 plugin 登记了 WebSocket 路由时，单独的 `server.websocket.bind` 是否与其他监听重复也由 `start` 判定。
+- 端口被本机其他进程占用，或 `0.0.0.0` 与具体 IP 的同端口能否共存（随平台与 socket 选项而定），要真正绑定才知道，由 `start` 判定。
 - 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
 - 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，而 `FlyAccounts::new` 需要已连库的 `AccountService`，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。改账户前缀或这两个键后，在能连库的环境里正式启动一次确认。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
@@ -340,7 +342,7 @@ ConfigLoader::with_default
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用审计 `*_by_id` 列的统一类型，应与用户表主键一致，见 [审计字段](AUDIT.md) |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 1..=255，只在 `varchar` 时决定列长度与 subject 上限 |
 | `cache.backend` | `KXED__CACHE__BACKEND` | `auto`，可选 `memory`、`redis`；`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 Moka。`redis` 缺连接池时启动失败，报 `cache.backend = "redis" requires redis.url`，没编入 Redis 后端时报出 facade feature `cache-redis`。进程内后端在集群里按 `fabric.allow_process_local` 的 `cache` 判定 |
-| `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含 `:`；Redis 后端的 key 为 `kxed:cache:<prefix>:<generation>:<key>`，集群内必须一致 |
+| `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含空白与 `:`；Redis 后端的 key 为 `kxed:cache:<prefix>:<generation>:<key>`，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`，范围 1..=16777216；超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效 |
 | `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
 | `session.backend` | `KXED__SESSION__BACKEND` | `auto`，可选 `memory`、`redis`；选择规则与报错同 `cache.backend`，facade feature 为 `session-redis`。`SessionPlugin::with_backend` 与 `SessionPlugin::sql` 自带 store，这时写非 `auto` 的值 build 失败。进程内后端在集群里按 `fabric.allow_process_local` 的 `session` 判定，自定义后端不判定 |
@@ -490,7 +492,7 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 
 这条 unknown-field fail-closed 不自动穿透 `#[serde(tag = "...")]` 内部标签枚举：serde 先把整个 map 缓冲成 `Content` 再按 variant 反序列化，未包装的 `ContentDeserializer` 不触发 `serde_ignored` 的回调，variant 内部拼错的字段会被静默忽略而不是拒绝。`ConfigSection` 的实现者要求这类 typed field 时必须自行处理：或对该枚举加 `#[serde(deny_unknown_fields)]`（要求它不与 defaults 深合并出的多余字段冲突），或用一个显式的 raw-fields struct 手写 `Deserialize` 并校验 `kind` 与随附字段的一致性。`plugins/session` 的 `SessionExpiry`/`CookieProtection` 采用这种写法，是本仓库覆盖这条边界的参照实现。
 
-零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。advertise 是对端回连用的地址，节点间可以经过端口映射或 NAT 网关，只要对端能按它连到本机。seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不查询 DNS：只有 IP seed 交给 chitchat，hostname seed 由 Fabric 自己的 seed 循环在运行时解析，本机还没有任何对端时按 gossip 间隔重解析，集群形成后每 60 秒重解析一次，只向不在成员视图里的地址发 Syn。各 seed 并发解析，每次限时 5 秒；失败、超时或解析为空计入 `kxed_fabric_seed_resolve_failed_total`，seed 转为失败时写一条 warn，恢复时写一条 info。`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
+零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。缺 advertise 时启动报错按端点点名，例如 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE) or fabric.pod_ip (KXED__FABRIC__POD_IP) to the unicast address peers dial`，gossip 端点同样写出 `fabric.gossip.advertise` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。advertise 是对端回连用的地址，节点间可以经过端口映射或 NAT 网关，只要对端能按它连到本机。seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不查询 DNS：只有 IP seed 交给 chitchat，hostname seed 由 Fabric 自己的 seed 循环在运行时解析，本机还没有任何对端时按 gossip 间隔重解析，集群形成后每 60 秒重解析一次，只向不在成员视图里的地址发 Syn。各 seed 并发解析，每次限时 5 秒；失败、超时或解析为空计入 `kxed_fabric_seed_resolve_failed_total`，seed 转为失败时写一条 warn，恢复时写一条 info。`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
 
 ## 官方插件
 

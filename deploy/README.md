@@ -200,11 +200,14 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
 | 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径；`KXED_ENV=production` 要求其下有 `environments/production/` | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
 | 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route`，整条删除 `NetworkPolicy/kxed-ingress` 的 `spec.ingress[2]` |
 | 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
+| full-backend 专属配置 | n1 删掉 `KXED__ACCESS__JWT_KEY_BASE64`；split 删掉两个服务挂载的 `access_config` secret 与顶层 `secrets.access_config`；没注册 `SessionPlugin` 时再删掉 `KXED__SESSION__COOKIE__*` | 删掉 `kxed.service` 里检查 `access.toml` 的那条 `ExecStartPre=/usr/bin/test -r`，overlay 不再放 `access.toml` | `kxed-resources` Secret 去掉 `access.toml`；没注册 `SeaOrmPlugin`、`RedisPlugin`、`SessionPlugin` 时分别去掉 `database.toml`、`redis.toml`、`session.toml`，没注册 `SessionPlugin` 时再按 `name` 删掉 Deployment 的 `KXED__SESSION__COOKIE__SECURE` env |
 | 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |
+
+`access` 是 full-backend 自己用 `ConfigSection` 读的 JWT 密钥段，不是框架 section；`database`、`redis`、`session` 只由对应 plugin 认领。自有应用照抄这些取值时，预检报 `config namespaces have no schema owner: access`，或 `config sections are read by plugins this App does not register: session (SessionPlugin)`，以 78 退出，所以「full-backend 专属配置」一行要按应用实际注册的 plugin 删改。
 
 改法优先叠加，不改仓库里的原文件，升级时才能直接对比上游：
 
-- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null }`，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。`!override` 从 Docker Compose 2.24.4 起支持（[Compose Specification 的 merge 一节](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value)），这份写法要求 2.24.4 或更新版本，更早的版本在 `docker compose config` 时无法解析这两个标签；`docker compose version --short` 查看版本，`deploy/compose/validate.sh` 按同一下限检查。
+- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null, KXED__ACCESS__JWT_KEY_BASE64: !reset null }`；split 拓扑里用 `secrets: !override` 给出不含 `access_config` 的完整挂载列表，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。`!override` 从 Docker Compose 2.24.4 起支持（[Compose Specification 的 merge 一节](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value)），这份写法要求 2.24.4 或更新版本，更早的版本在 `docker compose config` 时无法解析这两个标签；`docker compose version --short` 查看版本，`deploy/compose/validate.sh` 按同一下限检查。
 - Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service 与 Gateway API 路由的 9443/9444 用同样的 patch 删除。`NetworkPolicy/kxed-ingress` 的 9443/9444 不能只删端口：那条规则没有 `from`，删光端口后 `ports` 为空，Kubernetes 把它当成对任意来源放行全部端口，7900/7901 与 9090 随之暴露，所以用 JSON patch 整条删除 `spec.ingress[2]`：
 
   ```yaml
@@ -251,6 +254,8 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
         - op: remove
           path: /spec/ingress/2
   ```
+
+  `kxed-resources` Secret 由 [k8s README](k8s/README.md) 里的 `kubectl create secret` 命令生成，不在 kustomize 资源里：自有应用创建它时去掉 `--from-file=access.toml=...`，没注册对应 plugin 时同样去掉 `database.toml`、`redis.toml`、`session.toml` 三项。
 
 - EC2：复制一份 env preset 改成自己的取值，unit 的 `EnvironmentFile` 指向它。
 

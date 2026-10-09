@@ -24,7 +24,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::prelude::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与「声明 identity」无关 | [GUIDE 第 2 节](GUIDE.md#路由与错误参考)，认证见 [AUTH](AUTH.md) |
+| identity（多义） | 文档与 API 里的 identity 有四种含义：认证身份 `Identity`（见上一行）；声明 identity（见「声明 identity」），预检报告的 `identity:` 段、`DeclaredIdentity` 与 `IdentityKind` 列的是它，也一并列出 Resident 的 namespace 与消息名；`ResidentIdentity`，报 `#[resident]` 声明冲突时用的类型路径、namespace 与 wire 键三元组；`DeadLetterQuery::identity`、`TaskBacklog::identity` 这类按声明 identity 过滤或分组的字段。后三者都指声明，认证身份不参与选路与放置 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`。只在业务幂等时重发。同名的三处含义见 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
+| key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由声明 identity 派生的 `u64`，见第三节「wire 键」），`TaskRegistrationError::DuplicateKey` 在运行期注册时、`TaskRegistryError::DuplicateKey` 在全部声明安装时报它相撞；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | kind（Event） | Event 的对外名字，写进 WebSocket JSON 信封的 `kind` 字段，取 `#[event(name = "..")]`，缺省为类型名；整个 binary 内必须唯一。它与跨进程信封用的声明 identity 是两个独立名字，`name` 只固定 WebSocket 上的 `kind` | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发。同名的三处含义见 [失败分类](#失败分类) | [GUIDE 第 9 节](GUIDE.md#跨能力调用一览) |
@@ -56,16 +58,16 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | --- | --- | --- | --- | --- |
 | `class()`，取值 `FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled` | 能否立即原样重发同一次调用；HTTP 状态码 | `NotExecuted` 一律 503，`Indeterminate` 是 502、504 或 500，`Settled` 用错误自己的状态码 | `CallRetry`、`call_failure_status`、`app_err_of` | 其余方法的缺省值都由它推出 |
 | `is_retryable()` | 同上，布尔简写 | `class() == NotExecuted` | `CallRetry` | Fabric 的 `Reject` 与存储层 `TaskStoreError` 另有同名 inherent 方法，trait 方法由它推出，结论相同 |
-| `retry_class()` | 失败后由框架退避再执行一次（持久重试） | 缺省等于 `class()`；没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）是 `Indeterminate`，而 `class()` 是 `Settled`；`transparent` 包装委托内层；`Settled` 不重试 | durable 订阅、`NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` | 只在上述 `AppErr` 5xx 上与 `class()` 不同 |
-| `may_have_executed()` | 副作用是否可能已经提交 | 缺省等于 `class() == Indeterminate`；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 `Settled` 为假 | 决定重发前是否先核对结果 | 不影响重试判定 |
+| `retry_class()` | 失败后由框架退避再执行一次（持久重试） | 缺省等于 `class()`；没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误，503 除外）是 `Indeterminate`；`transparent` 包装委托内层；`Settled` 不重试 | durable 订阅、`NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` | 只在上述 `AppErr` 5xx 上与 `class()` 不同 |
+| `may_have_executed()` | 副作用是否可能已经提交 | 缺省等于 `class() == Indeterminate`；没有记录分类的 `AppErr` 5xx（503 除外）为真，与 `retry_class()` 同一结论；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 4xx 为假 | 决定重发前是否先核对结果 | 不影响重试判定 |
 | `code()` | 响应 JSON `error` 字段的机器码 | `CallFailure::code` 返回 `'static`，没有 code 或 code 来自 wire 时为 `app_error`；`AppErr` 的 inherent `code()` 返回 `Option<&str>`，含从 wire 解码的 code | 客户端按 code 分支 | 与分类无关 |
 | `RetryableFailure` 的 `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`、`Codec` | Task 一次 attempt 的哪类失败进入重试（第一道闸门） | `RetryPolicy::fixed` 与 `exponential` 默认只选入 `NotExecuted`；`with_retryable_failures` 整体替换 | `TaskOptions::with_retry` | 这里的 `NotExecuted`、`Indeterminate` 只指 Task 远端执行确定没运行与结果未知，不读 `class()` |
 | `NormalTask::should_retry(&error)` | 选入 `Business` 后，这个业务错误是否重试（第二道闸门） | 缺省 `error.retry_class() != FailureClass::Settled`；覆写时其余情况交回这条 | Task 声明 | 两道闸门都放行才重试 |
 | 没有实现 `CallFailure` 的错误类型 | 分类未知时怎么处理 | Task：允许，选入 `Business` 后一律重试；durable 订阅：编译失败，错误首行指出该类型没有实现 `CallFailure`、失败分类未知 | Task 声明、`#[on(E, durable)]` | 要让 Task 区分 4xx 性质的拒绝，给错误加 `#[derive(kxed::CallFailure)]` 或转成 `AppErr` |
-| durable 投递的重试集合 | durable 订阅失败后哪些类别退避重试 | 选入 `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`，最多 10 次，`Business` 再按 `retry_class()` 分流 | `#[on(E, durable)]` | Normal Task 选入同样五类才得到同样结局 |
+| `RetryableFailure::AT_LEAST_ONCE` | durable 订阅失败后哪些类别退避重试 | `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`，只有 `Codec` 不在其中；durable 投递最多 10 次，`Business` 再按 `retry_class()` 分流 | `#[on(E, durable)]`；Normal Task 传给 `with_retryable_failures` | 两条路径用同一个常量，结局一致 |
 | `TaskFailure` 的 `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business`、`Panic`、`Codec` 等 | 没选入或重试用尽后的 Task 结局 | 与同名的 `RetryableFailure` 类别一一对应；可重试错误用尽次数时是 `RetryExhausted`，`should_retry` 判为永久的是 `Business` | `TaskOutcome::Failed` | 结局，不是判定 |
 
-例如 handler 写 `.map_err(AppErr::internal)?`：`retry_class()` 是 `Indeterminate`，durable 订阅会退避重试；Task 默认的 `RetryPolicy::fixed` 没有选入 `Business`，第一道闸门就不放行，要重试得用 `with_retryable_failures` 选入 `Business`。框架错误与 plugin 错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源的分类，`?` 之后这些方法的结论不变。
+例如 handler 写 `.map_err(AppErr::internal)?`：500 分不出确定性错误与已提交副作用后的瞬时故障，`retry_class()` 是 `Indeterminate`、`may_have_executed()` 为真，durable 订阅会退避重试，业务不能把它当作确定没执行；`class()` 仍是 `Settled`，`CallRetry` 不立即重发。Task 默认的 `RetryPolicy::fixed` 没有选入 `Business`，第一道闸门就不放行，要重试得用 `with_retryable_failures` 选入 `Business`。框架错误与 plugin 错误转成 `AppErr` 时经 `AppErr::with_failure` 记下来源的分类，`?` 之后这些方法的结论不变。
 
 ### Livecell、SDUI 与 Fly
 

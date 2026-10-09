@@ -87,7 +87,7 @@ HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Pan
 
 service 必须承担以下持久化与并发合同：
 
-- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。取值保持 `inherit`，而本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset` 时，`FlyAccountPlugin` 在 start 期写一条 `target = "kxed::runtime"`、`category = "security"` 的 warn：同机反向代理之后所有连接的对端都是代理地址，来源维度塌成一个计数，任何人连错几次就让全部用户被拒绝登录；显式的 `peer` 或 Security 的显式策略表示部署者已经确认来源，不告警。部署写法见 [Fly 教程的部署到反向代理之后](FLY-GUIDE.md#部署到反向代理之后)。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者：只按账户计数时，任何人对已知用户名连错几次就能把它锁住。来源按 IPv4 单个地址或 IPv6 /64 前缀计数，IPv4-mapped IPv6 按其 IPv4 地址：按完整 IPv6 地址计数时，同一 /64 换后缀就能绕过来源上限并耗尽账户额度。自行实现 `AccountService` 时同样按这个口径聚合 `login` 收到的来源。
+- `login` 使用成熟的密码哈希与验证实现，失败不透露用户名是否存在。它收到 host 解析的请求来源 `Option<IpAddr>`：`fly.accounts.trusted_proxy` 取 `inherit`（默认，start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端）、`peer` 或 `forwarded_headers`；生效值是 `peer` 时取连接对端，是 `forwarded_headers` 时由 `kxed_core::forwarded_client` 给出：`X-Forwarded-For` 的最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，三个 header 合计超过 2048 bytes 或解析不出 IP 时回落到连接对端（只支持单层可信代理）。取值保持 `inherit`，而本进程没有注册 SecurityPlugin 或 `security.trusted_proxy.policy` 是 `unset` 时，`FlyAccountPlugin` 在 start 期写一条 `target = "kxed::runtime"`、`category = "security"` 的 warn：同机反向代理之后所有连接的对端都是代理地址，来源维度塌成一个计数，任何人连错几次就让全部用户被拒绝登录；显式的 `peer` 或 Security 的显式策略表示部署者已经确认来源，不告警。部署写法见 [Fly 教程的部署到反向代理之后](FLY-GUIDE.md#部署到反向代理之后)。失败必须同时按（账户, 来源）、来源与账户三个维度计数，账户维度的上限要远高于前两者，而且账户维度满额时不能整体拒绝这个账户：硬锁只落在出过错的来源上，否则攻击者用约「账户上限 ÷（账户, 来源）上限」个来源就能让已知用户名一直登录不上。参考实现在账户满额后只放行窗口内第一次尝试这个账户的来源。来源按 IPv4 单个地址或 IPv6 /64 前缀计数，IPv4-mapped IPv6 按其 IPv4 地址：按完整 IPv6 地址计数时，同一 /64 换后缀就能绕过来源上限并耗尽账户额度。自行实现 `AccountService` 时同样按这个口径聚合 `login` 收到的来源。
 - `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
 - `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
 - `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。验证失败按账户在共享存储中原子计数，超过上限返回 `AccountError::RateLimited`（HTTP 429）。计数不能只记在单个挑战或 session 上：已知密码的一方每次重新登录都得到新挑战，同一挑战的并发请求在 session 写回前也会各自通过读取。
@@ -117,8 +117,8 @@ service 必须承担以下持久化与并发合同：
 | 机制 | 规则 |
 | --- | --- |
 | 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
-| 登录限流 | 窗口 300 s；同一来源对同一账户 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计 |
-| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口内最多失败 5 次，成功校验后清零；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，同时计入账户总数 |
+| 登录限流 | 窗口 300 s；同一来源对同一账户 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
+| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口内最多失败 5 次，成功校验后清零；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
@@ -222,7 +222,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 ## 可选 SeaORM 数据服务
 
-独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
+独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。前两者要求应用根 `Cargo.toml` 照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏抄时编译失败。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。支持的数据库是 PostgreSQL、MySQL、TiDB（走 `seaorm-mysql`；自建已验证，TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；TiDB 连接串要求见 `plugins/seaorm/README.md`。
 
 `SeaOrmStore<Entity>::new(connection, columns, scope_resolver, projection)` 返回数据服务。`ColumnRule` 显式选择可新建、修改、搜索、筛选、排序与分组的列。`writable` 允许新建和修改，`create_only` 与 `update_only` 只允许对应操作；主键禁止修改。未允许的写入字段会被丢弃，非法查询列会被拒绝。键名遵循 SeaORM 的 `Column::json_key()`，支持模型的 serde 重命名。表单、校验与显示列仍由 Resource 显式声明。
 

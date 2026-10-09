@@ -101,7 +101,7 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。带键的提交在 504 后直接用原 `Idempotency-Key` 重提即可，存储按键返回已落盘的 Task，不会产生第二个；原写入确实没有落盘时，重提接纳一个新 TaskId，此后原 id 一直 404。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，`GET` 一直 404，原 Task 要用同键重提取回。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，按 Task 声明分域，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
-每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `TaskService::schedule_cron` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
+每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron`（`AppCtxTasks`）排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
 `run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
@@ -152,7 +152,7 @@ curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alp
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 `TaskService` API 提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、Redis 或 Valkey。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx` 上的 `AppCtxTasks` 方法与 `TaskService`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
 
 ```bash
 auth="authorization: Bearer $(cargo xtask full-backend-token)"

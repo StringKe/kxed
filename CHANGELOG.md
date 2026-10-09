@@ -76,8 +76,23 @@
 - `App::cron` 与 `App::cron_named` 的计划名长度与 Cron 选项错误（优先级与声明不一致、绝对 deadline、取消令牌）在登记时判定，`KXED_CONFIG_CHECK` 预检以 78 退出并与 `start` 报同一条；原来预检 PASS、启动后回滚。见 [cron-preflight](docs/UPGRADING.md#cron-preflight)。
 - `App::cron` 启动对账：`App::cron` 建的计划带 App 标记，具备 scheduling 资格的持久模式进程在声明完成后取消带标记、本次不再声明的命名计划；运行期 `declare_cron` 与 `schedule_cron` 建的计划不受影响，`run_command` 与显式内存模式不对账，对账失败只写 warn。共用一个 Task 存储的不同 binary 会互相取消对方的计划。见 [cron-reconcile](docs/UPGRADING.md#cron-reconcile)。
 - 预检报告的 `identity:` 段新增 `resident <namespace> v<n> explicit|derived` 与 `message <namespace>/<消息名> v<n>` 两类行；`IdentityKind` 新增 `Resident` 与 `Message`，`DeclaredIdentity` 新增 pub 字段 `owner`，排序键改为 `(kind, owner, identity)`。见 [config-check-identities](docs/UPGRADING.md#config-check-identities)。
+- `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()` 进入进程内数据门：带 `fabric.seeds` 启动且 `fabric.allow_process_local` 未列出 `object_store` 时预检与 start 失败；`ProcessLocalSurface` 新增 `ObjectStore`，`ALL` 变为 7 项。见 [object-store-process-local](docs/UPGRADING.md#object-store-process-local)。
+- 没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误等，503 除外）的 `may_have_executed()` 改为 `true`，与 `retry_class()` 的 `Indeterminate` 一致；`class()`、HTTP 状态与重试判定不变。见 [app-err-may-have-executed](docs/UPGRADING.md#app-err-may-have-executed)。
+- `kxed_livecell::MountError` 加 `#[non_exhaustive]`，跨 crate 的穷尽 `match` 要补通配臂。见 [mount-error-non-exhaustive](docs/UPGRADING.md#mount-error-non-exhaustive)。
+- Cache：Redis 后端的 `increment` 与 `insert_if_absent` 在命令发出后超时或断连时返回新变体 `CacheError::Indeterminate`（504 `cache_indeterminate`，`Indeterminate`，`CallRetry` 不重发），只有发出前就被拒绝的仍是 503 `Unavailable`；`get_or_compute` 在后端 `Unavailable` 或 `Indeterminate` 时返回本次算出的值并写限频 warn，不再返回 `Err`，条件写落败而读回不到先写入的值时也返回自己算出的值。见 [cache-indeterminate-writes](docs/UPGRADING.md#cache-indeterminate-writes)。
+- Task：`TaskService::declare_app_cron` 与 `retire_undeclared_app_crons` 新增末尾参数 `generation: u64`；Cron 模板新增第三个尾字段「`App::cron` 代次」，旧代次的进程不改写、不取消更高代次声明的 App 计划，代次由新增的 `App::cron_generation(n)` 设定，缺省 0。见 [cron-generation](docs/UPGRADING.md#cron-generation)。
+- 不经 facade、直接依赖 `kxed-livecell-fly` 并开启 `seaorm-postgres` 或 `seaorm-mysql` 的应用在编译期引用 sqlx-core 补丁标记，根 `[patch.crates-io]` 漏抄 README「依赖补丁」时由静默使用上游 sqlx-core 改为编译失败。见 [fly-sqlx-patch-marker](docs/UPGRADING.md#fly-sqlx-patch-marker)。
 
 ### 新增
+
+- Task：`TaskService::backlog()` 按声明返回共享存储里未结束记录的条数（`TaskBacklog`），SQL 与 Redis 存储各一次聚合查询，内存模式返回空列表；按状态或队列细分不提供。
+- Task：`RetryableFailure::AT_LEAST_ONCE` 是 durable 投递选入的重试类别集合，Normal Task 传给 `with_retryable_failures` 即得到与 `#[on(E, durable)]` 相同的重试结局。
+- `PluginError::context(context, error)`：给依赖返回的错误加上 plugin 自己的上下文，`start` 里不必再手写 `format!`。
+- Cache：`Cache::get_or_compute_json` 按 serde_json 编解码并返回类型化的值，读到解不开的旧格式时按未命中处理并覆盖；examples/plugin-stack 新增 `src/cache_usage.rs`，演示 `increment` 固定窗口限额与 `get_or_compute_json` 读穿。
+- `cargo xtask perf-smoke --one-vcpu`：在限 1 个 CPU 的 Linux 容器（`KXED_BENCH_DOCKER_IMAGE`）里跑与本机冒烟相同的一组测量，不进 gate、release 与 verify-all；比值上限校准前结论为 `PERF_SMOKE UNKNOWN`。
+- `cargo xtask code-shape` 拒绝 tests 目录、`tests.rs` 与 `*_tests.rs` 文件里以 `let` 开头的 `Instant::now() + Duration::from_*(N)` 轮询期限与第一个实参为字面量的裸 `timeout(`，事件等待改用 `EVENT_LIMIT`，刻意的窗口提成具名常量。
+- 预检与 start 绑定前判定同一进程的监听地址重复：HTTP、单独绑定的 WebSocket、management 与具名 TCP、UDP 监听落在同一协议、IP 与端口上时，预检以 78 退出，报错写出相撞的两处配置。
+- examples/mailer：新增 `#[on(OrderPaid, durable)]` 订阅发回执的首选写法（`POST /orders/{order}/paid`，`Message-ID` 取 `durable_delivery_key`）；SMTP 地址与 JWT 密钥改为 `mail`、`access` 两段 `config_section!` 登记的应用配置（`KXED__MAIL__*`、`KXED__ACCESS__JWT_KEY_BASE64`），不再读 `MAILER_*` 环境变量。
 
 - 持久 Event：`AppCtxDurableEvents::emit_durable(event)` 与 `emit_durable_in(&transaction, event)`（prelude 已引入）为每个 `#[on(E, durable)]` 订阅者接纳一条 identity 为 `kxed.event.durable` 的持久 NormalTask，幂等键是 `blake3(event_id + handler)`；handler 的错误类型必须实现 `CallFailure`：分类为 `Settled` 的 `Err`（全部 4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架转来的 `Settled`）不重试、直接进死信，`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误与 `String` 转来的 500）按指数退避重试，handler 已改名删除或版本不符时不重试并进入死信；`#[on(E, once)]` 与 `#[on(E, durable)]` 订阅者可以提交 Task、`schedule_cron` 与 `emit_durable`，`ForbiddenOrigin` 只作用于每进程订阅 `#[on(E)]` 与由它里面的 `emit` 触发的 `once` 订阅，`kxed_resident_call_from_event_total` 也只统计这两种订阅；`AppErr::recorded_class()` 返回转换时记下的分类，见 [events](docs/UPGRADING.md#events)。显式内存 Task 模式返回 `EmitDurableError::DurableStorageRequired`，不能加入调用方事务的存储在 `emit_durable_in` 返回 `TransactionUnsupported`。普通 `emit` 遇到只有 durable 订阅者的事件计 `kxed_event_durable_skipped_total{identity}`。
 - `kxed::sse`：`Sse::new(&ctx, stream)` 默认 15s keep-alive，drain 时发 `retry` 与 `event: kxed.drain` 后正常结束；`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，缓冲满时丢帧计 `kxed_http_sse_dropped_total`。
@@ -101,7 +116,7 @@
 - Task 死信、优先级与队列：`#[task(dead_letter)]` 进入 `TaskStatus::Dead`，`TaskService::dead_letters`、`requeue_dead`、`purge_dead`；`TaskPriority` 与 `#[task(priority = "high")]`；`#[task(queue = "reports")]` 与 `tasks.queues.<name>.{concurrency, consume}`。
 - Task：PostgreSQL 与 MySQL 的服务器时钟跳变用例（`server_clock::`）覆盖前跳越过租约、后跳与前跳越过 `result_ttl`。
 - Fabric：`FabricHandle::push_user` 与 `UserPushError`，没有 route 时收敛扇出等 ack 1 秒，并按 uid 记录否定确认；`FabricHandle::traced(trace)` 让同名发送方法携带 trace context；`fabric.psk_accept` 支持滚动轮换 PSK，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#密钥轮换)。
-- 补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth` 与 `kxed-plugin-session` 按 feature 引用，漏配补丁表时编译失败。
+- 补丁副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，`kxed-task`、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 与 `kxed-livecell-fly` 按 feature 引用，漏配补丁表时编译失败。
 - Security：counter `kxed_security_forwarded_header_ignored_total` 统计 `unset` 或 `peer` 下被忽略的转发头，每进程每 60 秒至多一条 warn；`RateLimitBackendKind`；gauge `kxed_security_rate_limit_process_local_clustered`。
 - 进程内 TLS（facade feature `tls`、`tls-ring`）、HTTP/2（`http2`）、响应压缩（`compression`）、静态文件（`static-files`）与 multipart（`multipart`），配置见 [配置参考](docs/CONFIGURATION.md)。
 - `AppErr` 实现 `CallFailure`，按状态码分类（503 为 `NotExecuted`，502 与 504 为 `Indeterminate`，其余为 `Settled`），没设 code 或从 wire 解码时 `code()` 为 `app_error`；`EmitDurableError` 实现 `CallFailure`，`DurableStorageRequired` 与 `TransactionUnsupported` 转为带 code `event_durable_storage_required`、`event_transaction_unsupported` 的 500。
@@ -256,6 +271,10 @@
 - `AppCtxPresence::topic_members` 在没有对端时（单进程，或其他成员都已离开）只读本机，不占 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES` 名额，也不返回 `TopicMembersError::Busy`。
 - `#[on]` 签名与返回类型报错里的事件类型占位从 `Event` 改为 `Notice`，避免与 prelude 的 trait `Event` 同名。
 - Livecell 跨节点转发：owner 收到 `LC_VERSION` 不同的转发头时回给接入节点的错误文案改为 `livecell wire version mismatch`，头不是合法 JSON 时为 `livecell header malformed`，原来两种情况都报 `livecell header too large`；`LcHeader` 与 `LcRelayBody` 新增字节 golden。
+- Task 的 Cron 列表与 `App::cron` 启动对账按声明翻页：Redis/Valkey 为每个声明新增字典序索引 ZSET `:cron-index:<声明摘要>`，每页 O(log M + limit)；SQL 新增索引 `kxed_cron_declared (namespace, kind, identity, version, state, id)`，已有表在下次启动时补建（表级幂等约束的旧版宽索引布局不补建，需手工建立）。见 [cron-list-index](docs/UPGRADING.md#cron-list-index)。
+- Fly 参考账户服务 `SeaOrmAccountService`：同一账户 50 次的账户维度满额后不再整账户拒绝登录，只放行本窗口内第一次尝试该账户的来源，并写 warn `account-wide login failures reached the limit`；（账户, 来源）5 次与来源 20 次仍是硬锁；改密码与启停 TOTP 的密码复核不再计入、也不再清零账户桶。
+- Fabric advertise 相关的启动报错改为英文，按 cluster 与 gossip 端点写出 `fabric.<端点>.advertise`、`fabric.pod_ip` 与对应的 `KXED__FABRIC__*` 环境变量；`fabric.node_id`、`fabric.generation`、`fabric.placement.quorum`、`fabric.placement.expected_nodes` 的报错补上原因。按旧中文文案搜索日志要换关键词。
+- Presence 本进程 topic 成员查询每批持锁至少取 64 个候选，topic 里匿名连接很多时不再在尾部每条连接加一次全局连接表锁。
 - HTTP 在途请求体预算（`server.http.max_in_flight_body_bytes`）的计数从 Semaphore 改为原子计数，取用失败即拒绝；配置、503 与 `request_body_budget_exhausted` 合同不变。
 - `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败。
 - 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。

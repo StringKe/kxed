@@ -83,7 +83,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | cargo-fuzz | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；所需的 nightly 由 `fuzz/rust-toolchain.toml` 自动安装 | fuzz 命令 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
-| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
+| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
@@ -139,7 +139,7 @@ tests/deploy/static.sh
 cargo xtask perf-smoke
 ```
 
-`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
+`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十二个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。可选的 `cargo xtask perf-smoke --one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，需要 `KXED_BENCH_DOCKER_IMAGE`，不进 gate、release 与 verify-all，见 BENCH 第 3.10 节的「1 vCPU 容器冒烟」。
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 

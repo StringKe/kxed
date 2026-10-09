@@ -417,7 +417,7 @@ runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 ru
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
 
-`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按上文「组件错误」的表映射，`MountContext` 上没有单独的拒绝或不可用开关：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
+`MountError` 是 `#[non_exhaustive]`，应用按变体 `match` 时要带通配臂。`mount` 返回 `LiveError` 时 runtime 清理组件并以 `MountError::Component` 结束，状态码按上文「组件错误」的表映射，`MountContext` 上没有单独的拒绝或不可用开关：`LiveError::forbidden` 拒绝挂载（HTTP 403）；组件取数或授权依赖暂时故障时返回 `LiveError::unavailable`，HTTP 为带 `Retry-After` 的 503，mesh 转发为 `LcReply::Busy`，浏览器按暂时故障重试；`LiveError::internal` 表示组件缺陷（HTTP 500）。`Unavailable` 与 `Internal` 的原始错误只进宿主日志。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `LiveError::forbidden` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
 
 `Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 

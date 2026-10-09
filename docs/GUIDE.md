@@ -718,9 +718,9 @@ mod jobs;
 
 框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信首选写在 `#[on(E, durable)]` 订阅里：durable 订阅本身是一条持久 Task，自带指数退避重试（10 次、起始 500ms）并选入 `Business`，失败按 `retry_class()` 分流，用尽或不可重试时进死信。SMTP 的 4xx 回复表示服务器没有收下，返回 503（`NotExecuted`），按退避重试；连接或读写中断时邮件可能已被收下，返回 502 `mail_interrupted`（`Indeterminate`），同样按退避重试，由固定的 `Message-ID` 让收件端识别重复；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。可编译的完整写法在 [mailer 示例](../examples/mailer/README.md)：`src/mail.rs` 的 `send_receipt` 用 lettre 0.11 发出回执并按上面的规则把 SMTP 结果转成 `AppErr`，`src/tests.rs` 用一个最小 SMTP 服务端验证接受、永久拒收、4xx 临时拒收与 DATA 之后断开四种结局。本教程工程不引入 lettre。
 
-用 durable 订阅发信时，`#[on(OrderPlaced, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPlaced`，见第 6 节的 [Event 订阅](#event-订阅)。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, OrderPlaced { .. })`，同一订单号重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。
+用 durable 订阅发信时，`#[on(OrderPaid, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPaid`，见第 6 节的 [Event 订阅](#event-订阅)。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`，同一用户对同一订单重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。mailer 示例的 `src/paid.rs` 就是这种写法，`POST /orders/{order}/paid` 发布事件，测试验证回执经订阅发出且 `Message-ID` 来自投递键。
 
-发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：`TaskOptions::default()` 的 `RetryPolicy` 只执行一次，SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，三件事都要写：声明 `#[task(dead_letter)]`；提交时给 `RetryPolicy::exponential` 并用 `with_retryable_failures` 选入与 durable 投递相同的五类：`NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business` 与 `Panic`（传入的集合整体替换默认集合）；选入可能已运行的类别后必须带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。少选 `Indeterminate` 时，N>1 下交给其他进程执行、结果未知的 attempt 直接结算为 `Failed(Indeterminate)`；少选 `Panic` 时 handler panic 一次就结束，两种情况 durable 订阅都会退避重发。`run` 调用同一个 `send_receipt`，返回 503 与 502 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例用的就是这种写法：`SendReceipt` 声明 `dead_letter`，`queue_receipt` 按上面三点组装 `TaskOptions`，以 JWT subject 加订单号作幂等键；收件人取自 JWT 的 `email` claim，不来自请求体，否则任何客户端都能让服务向任意地址发信。
+发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：`TaskOptions::default()` 的 `RetryPolicy` 只执行一次，SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，三件事都要写：声明 `#[task(dead_letter)]`；提交时给 `RetryPolicy::exponential(10, Duration::from_millis(500)).with_retryable_failures(RetryableFailure::AT_LEAST_ONCE)`，`AT_LEAST_ONCE` 是 durable 投递选入的同一组类别（`NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business` 与 `Panic`，只有 `Codec` 不重试），框架新增类别时两边一起更新；选入可能已运行的类别后必须带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。只选一部分时，少了 `Indeterminate`，N>1 下交给其他进程执行、结果未知的 attempt 直接结算为 `Failed(Indeterminate)`；少了 `Panic`，handler panic 一次就结束，两种情况 durable 订阅都会退避重发。`run` 调用同一个 `send_receipt`，返回 503 与 502 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例的 `POST /orders/{order}/receipt` 是这种对照写法：`SendReceipt` 声明 `dead_letter`，`queue_receipt` 按上面三点组装 `TaskOptions`，以 JWT subject 加订单号作幂等键。两条路径的收件人都取自 JWT 的 `email` claim，不来自请求体，否则任何客户端都能让服务向任意地址发信。
 
 ### 一次性管理命令
 
@@ -732,13 +732,17 @@ mod jobs;
 async fn main() -> kxed::Result<()> {
     let app = App::new().version(env!("CARGO_PKG_VERSION"));
     match std::env::args().nth(1).as_deref() {
-        Some("replay-dead-letters") => app.run_command(ConfigLoader::new(), replay_dead_letters).await,
+        Some("replay-dead-letters") => {
+            let replayed = app.run_command(ConfigLoader::new(), replay_dead_letters).await?;
+            println!("replayed {} dead letters", replayed.len());
+            Ok(())
+        }
         _ => app.run().await,
     }
 }
 ```
 
-可编译、带测试的完整写法在 [plugin-stack 示例的管理命令](../examples/plugin-stack/README.md#管理命令)：`compose()` 给出服务进程与命令共用的路由与 plugin 组合，`touch-note <id>` 经 `run_command` 提交一次 Task 后退出；上面 `replay-dead-letters` 的命令体在 [task-queues 示例](../examples/task-queues/README.md#运行) 里，先分页列完死信再逐条 `requeue_dead`。
+可编译、带测试的完整写法在 [plugin-stack 示例的管理命令](../examples/plugin-stack/README.md#管理命令)：`compose()` 给出服务进程与命令共用的路由与 plugin 组合，`touch-note <id>` 经 `run_command` 提交一次 Task 后退出；上面 `replay-dead-letters` 的命令体是 [task-queues 示例](../examples/task-queues/README.md#运行) `src/command.rs` 里的 `async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>>`，先分页列完死信再逐条 `requeue_dead`。
 
 `run_command` 在 `loader` 之上改写这些键再启动：`tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`；`fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1；Fabric 与 HTTP 绑定 `127.0.0.1:0`；不开运维端口，不写 `server.addr_file`。`App::cron` 的声明在命令进程里不排程，`App::http_bind`、`ws_bind`、`management_bind` 被忽略。`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令进程提交的 Task 与排下的 Cron 写进共享存储，由服务进程执行。
 
@@ -811,7 +815,7 @@ pub(crate) fn render_metrics() -> String {
 
 计划有两种 id。`App::cron` 与 `TaskService::declare_cron(name, task, schedule, options)` 建的是命名计划，id 由 Task 的 `identity`、`version` 与计划名派生，与内容无关：改了表达式、payload 或 options 后重新部署，启动时在同一个 id 上原子地把旧计划换成新计划，旧计划不再触发，也没有已取消的中间状态；内容没变时什么都不写，每次启动都声明一次是安全的。新计划从替换时刻之后的首个触发点起算，旧计划按旧表达式积压的 occurrence 不再补跑。新旧版本滚动部署期间，以最后一次启动的进程声明的内容为准。改了 `version` 是另一个计划名空间：旧版本的计划不再被任何进程扫描，也就不会触发。未安装存储的显式内存模式同样按名字替换，只是 id 由名字与内容共同派生：改了内容得到新 id，新计划发布之后同名的旧计划被取消；多进程时每个进程按声明时刻只保留同名计划里最新的一条。
 
-删掉一行 `App::cron` 或 `App::cron_named` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。启动对账只处理 `App::cron` 建的命名计划，运行期 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不受影响；管理命令和关掉 `tasks.scheduling.enabled` 的进程不对账。对账时存储不可用只写一条 warn，不阻止启动，下次启动再对账。已取消的命名计划在下次启动时由仍然存在的 `App::cron` 重新建立。对账以本进程登记的 `App::cron` 为全集：两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。未安装存储的显式内存模式不对账：多进程滚动发布时，仍在运行的旧进程会把删掉的计划宣告给新进程，计划继续触发；删掉 `App::cron` 后要在全部进程停掉之后再启动，或在服务进程里用 `ctx.cron_schedules` 列出后经 `ctx.lookup_schedule` 逐个 `cancel`。管理命令不加入集群，看不到这些计划。
+删掉一行 `App::cron` 或 `App::cron_named` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。启动对账只处理 `App::cron` 建的命名计划，运行期 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不受影响；管理命令和关掉 `tasks.scheduling.enabled` 的进程不对账。对账时存储不可用只写一条 warn，不阻止启动，下次启动再对账。已取消的命名计划在下次启动时由仍然存在的 `App::cron` 重新建立。滚动发布期间一个旧版本进程重启，会按旧声明对账；为了不让它取消新版本刚加的 `App::cron`，每次发布用 `App::cron_generation(n)` 给出递增的代次，回滚到旧代码也用更高的代次：旧代次的进程不改写、不取消更高代次的计划。不设时代次为 0，同代次之间以最后启动的进程为准，这时发布新增 `App::cron` 后要在服务进程里用 `ctx.cron_schedules` 核对新计划还在，不在时把新版本进程再滚动重启一次，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。对账以本进程登记的 `App::cron` 为全集：两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。未安装存储的显式内存模式不对账：多进程滚动发布时，仍在运行的旧进程会把删掉的计划宣告给新进程，计划继续触发；删掉 `App::cron` 后要在全部进程停掉之后再启动，或在服务进程里用 `ctx.cron_schedules` 列出后经 `ctx.lookup_schedule` 逐个 `cancel`。管理命令不加入集群，看不到这些计划。
 
 `ctx.schedule_cron(task, schedule, options)` 建的是内容计划，id 由 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次得到同一个计划；改了内容就是另一个计划，旧计划仍在数据库里，和新计划一起触发，要停掉旧计划就取消它。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `ctx.lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。命名计划被替换后，替换前拿到的 handle `cancel()` 返回 `Superseded`，要取消当前计划需重新 `ctx.declare_cron` 或 `ctx.lookup_schedule`。
 
@@ -1603,7 +1607,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 只通知，不等结果 | Event（第 3 节发布，第 6 节 [Event 订阅](#event-订阅)） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受），调用与声明同一个签名：`async fn f(ctx: &AppCtx, x: T)` 写成 `f(&ctx, x).await`。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。`async fn f(ctx: &AppCtx, x: T)` 调用写成 `f(&ctx, x).await`；生成的公开函数首参是 `&impl AsRef<AppCtx>`，`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 可以直接传，其余参数与声明一致，因此不能把它取成 fn 指针。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
 其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
 
@@ -1612,7 +1616,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 
 错误枚举用 `#[derive(kxed::CallFailure)]` 按变体声明分类，不手写 `code`、`class` 与 `may_have_executed`：`#[call_failure(code = "..")]` 的业务变体缺省是 `Settled` 且 `may_have_executed()` 为真，因为函数跑过才会返回它；执行前就拒绝的变体加 `executed = false`，可重发的写 `class = not_executed`。`#[call_failure(transparent, from)]` 的变体沿用内层 `DispatchError` 的分类，并生成 `From<DispatchError>`。`status = 422` 声明转成 `AppErr` 时的状态码，任一变体写了它，derive 就生成保留分类的 `From<ReviewError> for AppErr`，handler 直接 `?`；`message = ".."` 生成 `Display` 与 `std::error::Error`，`{word}` 取命名字段，`{0}` 取元组字段。
 
-`E = AppErr` 也可以：框架错误转成的 `AppErr` 保留状态码、code 与分类，`dispatch_panic` 的 500 仍是 `Indeterminate`，`may_have_executed()` 为真。函数自己用 `AppErr::new` 返回的业务错误没有这份记录，按状态码分类，500 与 4xx 都是 `may_have_executed()` 为假的 `Settled`；调用方要按「已执行」处理业务错误时用上面的错误枚举，加 `status` 后它到 `AppErr` 的转换也保留这个分类。
+`E = AppErr` 也可以：框架错误转成的 `AppErr` 保留状态码、code 与分类，`dispatch_panic` 的 500 仍是 `Indeterminate`，`may_have_executed()` 为真。函数自己用 `AppErr::new` 返回的业务错误没有这份记录，按状态码分类：4xx 是 `may_have_executed()` 为假的 `Settled`；500 的 `class()` 也是 `Settled`，但 `retry_class()` 是 `Indeterminate`、`may_have_executed()` 为真，因为 500 分不出确定性错误与提交副作用后的故障。调用方要按「已执行」处理业务错误时用上面的错误枚举，加 `status` 后它到 `AppErr` 的转换也保留这个分类。
 
 本节给聊天消息加一道审核：含屏蔽词的消息返回业务错误 `text_blocked`。
 
@@ -1733,7 +1737,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 
-`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这些方法和下面的 `retry_class()`，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。持久重试（Task 业务错误、durable 订阅、Fly `resource_error_of`）用默认等于 `class()` 的 `retry_class()`，两者只在没有记录分类的 `AppErr` 5xx 上不同：`AppErr::internal` 与 io 错误的 `class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`；包装其他 `CallFailure` 的手写实现要委托内层的 `retry_class()`。到 `AppErr` 的转换按分类推导状态码：
+`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这些方法和下面的 `retry_class()`，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。持久重试（Task 业务错误、durable 订阅、Fly `resource_error_of`）用默认等于 `class()` 的 `retry_class()`，两者只在没有记录分类的 `AppErr` 5xx 上不同：`AppErr::internal` 与 io 错误的 `class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`，`may_have_executed()` 随 `retry_class()` 为真；包装其他 `CallFailure` 的手写实现要委托内层的 `retry_class()`。到 `AppErr` 的转换按分类推导状态码：
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
@@ -1871,13 +1875,14 @@ impl Plugin for ArchivePlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db).await.map_err(|error| {
-            PluginError::message(format!("messages migration failed: {error}"))
-        })?;
+        migrate(&db)
+            .await
+            .map_err(|error| PluginError::context("messages migration failed", error))?;
         let search = ctx.require_state::<Search>()?;
-        search.prepare::<Message>().await.map_err(|error| {
-            PluginError::message(format!("messages index setup failed: {error}"))
-        })
+        search
+            .prepare::<Message>()
+            .await
+            .map_err(|error| PluginError::context("messages index setup failed", error))
     }
 }
 

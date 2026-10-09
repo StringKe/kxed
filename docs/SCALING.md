@@ -31,7 +31,7 @@
 
 | 订阅者做的事 | 写法 |
 |---|---|
-| 刷新本进程的 cache、内存索引或本机指标 | 保持 `#[on(E)]`，每个进程都要做 |
+| 刷新本进程的 cache、内存索引或本机指标 | 保持 `#[on(E)]`，每个进程都要做。投递是尽力而为：`emit` 返回 `Ok` 只表示至少一方接纳，某个进程订阅队列满、断连或滚动升级期版本不符时那一份被丢弃，它的本地 cache 一直是旧值，`emit` 不报错（见下节「`emit` 的 `Ok` 不覆盖每个进程」）。读到旧值会出错的数据改用 Redis 后端的共享 `Cache`，或给本地 cache 设短 TTL 兜底 |
 | 只该做一次、丢了也能接受（通知类） | `#[on(E, once)]`，只在 emit 所在进程执行一次，at-most-once |
 | 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `emit_durable` 或 `emit_durable_in` 发布，经持久 Task 至少执行一次，handler 用 `ctx.durable_delivery_key()` 对副作用去重；发布方要重发时用 `emit_durable_with_key` |
 
@@ -44,6 +44,7 @@
 | 结局 | code 与状态码 | 分类 | 出现条件 | 处理 |
 |---|---|---|---|---|
 | `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
+| `emit` 的 `Ok` 不覆盖每个进程 | 不是错误，`emit` 返回 `Ok` | 不适用 | 本机或任一对端接纳即 `Ok`；其余进程的投递被拒（session 队列满、断连）计入 `kxed_topic_partial_busy_total`，对端订阅队列满时计入该进程的 `kxed_event_drop_total`，滚动升级期版本不符的帧被对端丢弃并计入 `kxed_event_version_mismatch_total`。N=1 只有本机一份，不出现 | 每个进程都必须执行的订阅（清本地 cache）不能依赖 `Ok`：数据改放共享 `Cache`，或本地 cache 设短 TTL；必须执行一次的副作用用 `#[on(E, durable)]`，见 [SPEC 第 7.9 节](SPEC.md#79-event) |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted` | `dispatch_interrupted`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开 | 只在函数幂等时重发 |
@@ -94,10 +95,10 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | 数据可见范围 | 本进程 | 全集群 |
 | 容量上限 | `cache.max_capacity_bytes` 与 `cache.max_entries` 两维有界 | Redis 的 `maxmemory` 与淘汰策略；单值上限 `cache.redis.max_value_bytes` |
 | 过期 | `time_to_live`、`time_to_idle` 可以都不设 | 至少设一项，否则 start 失败；写入带 `PX` |
-| `insert_if_absent`、`increment` | 只在本进程内互斥与累加，每个进程各有一份占位与计数 | 全集群互斥与累加：`SET NX PX` 只让一个调用方写入成功，计数在同一个 `MULTI` 里建键并 `INCRBY` |
+| `insert_if_absent`、`increment` | 只在本进程内互斥与累加，每个进程各有一份占位与计数 | 全集群互斥与累加：`SET NX PX` 只让一个调用方写入成功，计数在同一个 `MULTI` 里建键并 `INCRBY`；命令发出后超时或断连返回 `Indeterminate`（504），不能原样重发 |
 | `invalidate_all` | 立即清空本进程 | 对 generation key 执行 `INCR`，其他进程最迟 `cache.redis.generation_refresh` 后生效 |
 | 读取开销 | 只增加引用计数，不复制 payload | 一次 Redis 往返，按上限截取 |
-| 错误 | `ValueTooLarge`、`KeyTooLarge`、`NotACounter` | 另有 `Unavailable`（Redis 不可达），按进程每 10 秒至多一条 warn |
+| 错误 | `ValueTooLarge`、`KeyTooLarge`、`NotACounter` | 另有 `Unavailable`（确定未执行，503）与 `Indeterminate`（`increment`、`insert_if_absent` 发出后超时或断连，504），按进程每 10 秒至多一条 warn |
 | shutdown | 清空并释放内存 | 不删 Redis 数据，共享 key 属于整个集群 |
 | `CacheScope::locality()` | `ProcessLocal` | `Shared` |
 

@@ -10,20 +10,20 @@
 
 | 主题 | 小节 |
 |---|---|
-| 依赖与 feature | [dependency-patches](#dependency-patches)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
+| 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
-| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index) |
 | Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive) |
 
 ## dependency-patches
 
@@ -115,7 +115,7 @@ App::new()
 
 引入提交：`1aff51b8`（2026-10-06）
 
-进程内实现的集群承认键合并为一个 `fabric.allow_process_local`，取值是名字列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search` 与 `auth`，未知名字启动失败。删除的键现在按未知字段拒绝：
+进程内实现的集群承认键合并为一个 `fabric.allow_process_local`，取值是名字列表或逗号文本，未知名字启动失败；当前的合法名字以 [CONFIGURATION 的 `fabric.allow_process_local`](CONFIGURATION.md) 为准，该提交时为 `session`、`cache`、`rate_limit`、`task_storage` 与 `search`，之后 [auth-process-local](#auth-process-local) 加入 `auth`，[object-store-process-local](#object-store-process-local) 加入 `object_store`。删除的键现在按未知字段拒绝：
 
 | 删除的键 | 改为在 `fabric.allow_process_local` 里列出 |
 |---|---|
@@ -2248,3 +2248,95 @@ rg -n '\.cron(_named)?\(|tasks\.storage\.namespace|TASKS__STORAGE__NAMESPACE' -g
 ```bash
 rg -n 'IdentityKind|DeclaredIdentity|identity: ' -g '*.rs' -g '*.sh'
 ```
+
+## object-store-process-local
+
+引入提交：`3a3be0c5`（2026-10-09）
+
+进程内存对象存储 `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()` 进入同一道进程内数据门，判据与 [auth-process-local](#auth-process-local) 相同：配置了 `fabric.seeds` 的进程用它而 `fabric.allow_process_local` 没有列出 `object_store` 时，预检与 start 都失败；运行期才被加入集群时只写一次 warn，没有 gauge。`kxed_core::ProcessLocalSurface` 新增变体 `ObjectStore`（配置值 `object_store`），`ProcessLocalSurface::ALL` 从 `[Self; 6]` 变为 `[Self; 7]`。`ObjectStorePlugin::new()` 连 S3 兼容存储，不受影响。
+
+```bash
+rg -n 'ProcessLocalSurface|ObjectStorePlugin::memory|ObjectStores::memory|allow_process_local|ALLOW_PROCESS_LOCAL' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+迁移：对 `ProcessLocalSurface` 做穷尽 `match` 的代码补上 `ObjectStore` 分支，依赖 `ALL` 长度为 6 的代码改为 7。多进程部署换成 `ObjectStorePlugin::new()` 加共享的 S3 兼容存储；确实要按进程各存一份时写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=object_store`，一个进程写入的对象在其他进程读不到。
+
+## app-err-may-have-executed
+
+引入提交：`71e617b4`（2026-10-09）
+
+没有记录分类的 `AppErr` 5xx（`AppErr::internal`、`From<io::Error>`、`AppErr::new(500, ..)` 等，503 除外）的 `CallFailure::may_have_executed()` 由 `false` 改为 `true`，与它的 `retry_class()`（`Indeterminate`）同一结论：500 分不出确定性错误与提交副作用之后的瞬时故障，按结果未知处理。`class()` 仍是 `Settled`，`CallRetry` 照旧不重发，HTTP 状态与 durable 订阅、Task 的重试判定不变。`ResidentCallError::Activate` 委托内层错误，同样随之变化。
+
+```bash
+rg -n 'may_have_executed' -g '*.rs'
+```
+
+迁移：按 `may_have_executed() == false` 认定「肯定没执行」再重发非幂等副作用的代码，对这类 500 不再重发，或改用带记录分类的错误（`#[derive(CallFailure)]` 声明 `Settled` 且未执行的变体，或 `AppErr::with_failure`）。
+
+## mount-error-non-exhaustive
+
+引入提交：`71e617b4`（2026-10-09）
+
+`kxed_livecell::MountError` 加 `#[non_exhaustive]`：应用的页面注册、Fly 路由表与导航都返回它，按公开错误对待，以后新增变体不再是破坏性变化。`RuntimeError` 与 `ProtocolError` 仍是 runtime 与 host adapter 之间的内部合同，不加属性。
+
+```bash
+rg -n 'MountError' -g '*.rs'
+```
+
+迁移：跨 crate 对 `MountError` 做穷尽 `match` 的代码补一个通配臂；按单个变体判断的 `matches!` 与 `if let` 不受影响。
+
+## cache-indeterminate-writes
+
+引入提交：`fa97a435`（2026-10-09）
+
+`CacheError` 新增变体 `Indeterminate`（`FailureClass::Indeterminate`，HTTP 504，code `cache_indeterminate`，`may_have_executed()` 为真）。Redis 后端的 `increment`（`MULTI`/`EXEC`）与 `insert_if_absent`（`SET NX PX`）在命令发出后超时、断连或读到协议错误时返回它；只有确定没有发出（连接已断时 fail-fast 拒绝、命令队列满、router 已关闭）仍返回 503 `Unavailable`。原来两种情况都是可重发的 503，`CallRetry` 或调用方重发会让计数多累加一次，或让已经拿到占位的调用方误以为没拿到。`get`、`insert`、`invalidate`、`invalidate_all` 失败时仍是 `Unavailable`；进程内后端不返回这两个变体。
+
+`get_or_compute` 在读、条件写或读回遇到 `Unavailable` 或 `Indeterminate` 时改为返回本次算出的值，原因写进限频 warn；`KeyTooLarge`、`ValueTooLarge` 与 compute 自己的错误照常返回。条件写落败的调用方读回先写入的值，先写入的值在读回前已过期或被失效时返回自己算出的值，并发调用方不保证拿到同一个值。
+
+```bash
+rg -n 'CacheError::Unavailable|\.increment\(|insert_if_absent\(|get_or_compute\(' -g '*.rs'
+```
+
+迁移：对 `CacheError` 做 `match` 的代码给 `increment` 与 `insert_if_absent` 补 `Indeterminate` 分支，这个分支上不要原样重发：计数按「可能已加」处理，`insert_if_absent` 按「可能已持有占位」处理或等它的 ttl 过去。原来靠 `get_or_compute` 返回 `Err` 发现缓存故障的代码，改为观察 cache 的 warn 日志与 Redis 的健康指标；依赖「并发调用方拿到同一个值」的代码改用 `insert_if_absent` 加读回自行判定。
+
+## cron-generation
+
+引入提交：`3f56ffd7`（2026-10-09）
+
+`TaskService::declare_app_cron(name, task, schedule, options, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。代次由新增的 `App::cron_generation(n)` 设定，缺省 0，重复调用时 `start` 失败。
+
+- 混跑期间，不认识代次字段的旧 binary 能解码带代次的模板，但它重新声明同名计划时写回不带代次的模板，代次可能被抹掉；全部升级后由新 binary 下一次声明补回。
+- 代次 0 的进程之间以最后启动的进程为准，与引入前相同：滚动发布中旧版本进程重启会按旧声明取消新版本刚加的 `App::cron`。
+
+```bash
+rg -n 'declare_app_cron|retire_undeclared_app_crons|\.cron(_named)?\(' -g '*.rs'
+```
+
+迁移：直接调用两个 `TaskService` 方法的代码补上代次参数，沿用原行为传 `0`。用 `App::cron` 的应用在每次发布时调用 `App::cron_generation(n)` 并递增 `n`（例如取发布序号），回滚到旧代码时同样用更高的代次。
+
+## cron-list-index
+
+引入提交：`3f56ffd7`（2026-10-09）
+
+`list_cron` 与 `App::cron` 启动对账按声明翻页的存储布局变化，不需要改代码：
+
+- Redis/Valkey 为每个声明新增字典序索引 ZSET `:cron-index:<声明摘要>`，与 `:cron-ready:<声明摘要>` 在同一次脚本里增删。升级后对每个声明的第一次 `list_cron` 发现索引成员少于就绪集合时，按 512 条一批一次性补齐，这一次的代价与该声明的 Active 计划数成正比。滚动升级窗口内旧 binary 新注册的计划不进新索引，要等新 binary 下一次推进它或下一次 `list` 补齐，才出现在 `cron_schedules` 与启动对账里；旧 binary 在同一声明下先取消一条计划再注册一条时，索引与就绪集合成员数相等，补齐要等 `list` 移出失效成员之后才触发，见 [REDIS.md](../capabilities/task/REDIS.md)。
+- SQL 存储新增索引 `kxed_cron_declared (namespace, kind, identity, version, state, id)`。已有表在下次启动时补建：PostgreSQL 在迁移事务外用 `CREATE INDEX CONCURRENTLY`，不挡写入；MySQL、TiDB 与 SQLite 在迁移里直接 `CREATE INDEX`，`kxed_cron_schedules` 很大时建索引期间会阻塞写入。表级幂等约束的旧版宽索引布局不补建任何后加索引，`list_cron` 与启动对账在这类表上照旧扫描本声明的记录；需要索引时手工建立，PostgreSQL 用 `CREATE INDEX CONCURRENTLY kxed_cron_declared ON kxed_cron_schedules (namespace, kind, identity, version, state, id)`，其余数据库去掉 `CONCURRENTLY`。
+
+```bash
+rg -n 'cron_schedules|list_cron|kxed_cron_schedules' -g '*.rs' -g '*.sql'
+```
+
+迁移：`kxed_cron_schedules` 行数很多的 MySQL 或 TiDB 部署，在低峰期先手工执行 `CREATE INDEX kxed_cron_declared ON kxed_cron_schedules (namespace, kind, identity, version, state, id)`，再滚动升级。
+
+## fly-sqlx-patch-marker
+
+引入提交：`d042d520`（2026-10-09）
+
+`kxed-livecell-fly` 的 `seaorm-postgres` 与 `seaorm-mysql` feature 新增可选依赖 `sqlx-core`，并在编译期引用补丁标记 `sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。经 facade 选 feature 的应用原来就受同一检查；不经 facade、直接依赖 `kxed-livecell-fly` 并开启这两个 feature 的应用，根 `Cargo.toml` 漏抄 [dependency-patches](#dependency-patches) 的补丁表时，原来编译通过并静默使用上游 sqlx-core，现在编译失败。
+
+```bash
+rg -n 'kxed-livecell-fly|seaorm-postgres|seaorm-mysql|patch\.crates-io' -g '*.toml'
+```
+
+迁移：把根 README「依赖补丁」的 `[patch.crates-io]` 表照抄进应用的根 `Cargo.toml`。

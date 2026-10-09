@@ -117,7 +117,7 @@ examples/                  可运行普通 backend
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
   fly-tenant/              Fly 多租户后台：SeaOrmAccountService 接 SQLite、TOTP 与恢复码、租户与行级授权的订单 Resource
-  mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试
+  mailer/                  事务邮件：lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试，durable 订阅发付款回执，mail 与 access 两段 typed 配置
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
@@ -362,7 +362,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 
-`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查，`conflicts.rs` 是预检与 start 共用的监听地址去重；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
 `kxed::prelude` 导出 `TaskCtx`、`MapCtx`、`ReduceCtx`（Task handler 上下文）、`DispatchError`、`PushError` 与 `EmitDurableError`，并匿名引入从上下文发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`）与失败分类 trait `CallFailure`，具名路径仍在 `kxed::` 根下；`FailureClass` 与 `CallRetry` 只在根路径，不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
@@ -436,7 +436,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂；
 - `fly-tenant` 证明 Fly 多租户后台的账户登录、TOTP、租户与行级授权；
-- `mailer` 用最小 SMTP 服务端证明 SMTP 的接受、临时错误、DATA 后断开与永久拒收分别落到成功、退避重试与死信，收件人只取自 JWT 的 `email` claim；
+- `mailer` 用最小 SMTP 服务端证明 SMTP 的接受、临时错误、DATA 后断开与永久拒收分别落到成功、退避重试与死信，收件人只取自 JWT 的 `email` claim，并用 `#[on(OrderPaid, durable)]`（`src/paid.rs`）证明 durable 订阅以投递键作 Message-ID，`mail` 与 `access` 两段走 typed 配置；
 - `resident-sql` 证明 Resident 状态落在 SQL 时用激活 fence 拒绝前任 owner 的迟到写入；
 - `result-dispatch` 用网关与 worker 两个真实进程证明 `#[dispatch]` 跨进程执行、业务错误原样返回与框架错误 code；
 - `search` 证明 Search 内存引擎与数据库引擎的建索引、outbox 同步、过滤查询与重启后重新导入；

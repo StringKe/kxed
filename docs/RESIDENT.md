@@ -189,7 +189,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `NotExecuted`（`is_retryable()` 为真） | `ResidentCallError` 的 `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered`；`ResidentError` 的 `Closed`、`Unavailable`、`Busy` | handler 确定没执行，原样重发可能成功；与转成 503 的集合一致 |
 | `Indeterminate`（`may_have_executed()` 为真） | `Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` | 无法证明 handler 没执行，副作用可能已提交，按业务幂等性决定是否重发 |
 | `Settled` | `Business`（`may_have_executed()` 为真）与其余确定性错误 | 结局已确定，重发得到同样结果 |
-| 取业务错误的分类 | `Activate(E)` | `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：`class()` 与 `may_have_executed()` 取 `E` 的 `CallFailure` 实现，与它透传成 `AppErr` 的状态码一致（503 为 `NotExecuted`，502、504 为 `Indeterminate`，其余为 `Settled`） |
+| 取业务错误的分类 | `Activate(E)` | `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：`class()` 与 `may_have_executed()` 取 `E` 的 `CallFailure` 实现，与它透传成 `AppErr` 的状态码一致（503 为 `NotExecuted`，502、504 为 `Indeterminate`，其余为 `Settled`）；包着没有记录分类的 500 时 `may_have_executed()` 为真，与 `AppErr::retry_class()` 一致 |
 
 `ResidentCallError<E>` 在 `E: CallFailure` 时实现 `CallFailure`；缺省的 `AppErr` 满足，自定义错误类型要 `CallRetry`、`class()`、`is_retryable()` 或 `may_have_executed()` 时为它实现 `CallFailure`；这些方法只有 trait 一份实现，`ResidentCallError` 与 `ResidentError` 上没有同名的 inherent 方法。`activate` 被重发前已做过的 fencing 写不需要回滚：新激活用更大的 fence 认领同一行（第 3 节）。
 
