@@ -51,8 +51,10 @@ kxed_event::__inventory::submit! {
 #[tokio::test]
 async fn an_event_rejected_by_wire_size_never_reaches_its_local_handler() {
     let limit = event_payload_limit(NAME.len());
+    assert_eq!(limit, MAX_PAYLOAD - 8 - NAME.len());
     let exact_frame = encode_event_frame(NAME, &Bytes::from(vec![0_u8; limit])).unwrap();
-    assert!(exact_frame.len() <= MAX_PAYLOAD);
+    // 上限按 name 长度前缀最多 3 字节预留，短 name 的前缀只占 1 字节，帧比 MAX_PAYLOAD 恰好短 2 字节。
+    assert_eq!(MAX_PAYLOAD - exact_frame.len(), 2);
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let mut manager = PluginManager::new();
     manager.provide(fabric.clone()).unwrap();

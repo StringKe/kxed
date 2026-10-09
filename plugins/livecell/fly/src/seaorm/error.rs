@@ -75,8 +75,29 @@ pub(super) fn commit_failure(error: DbErr) -> StoreError {
     if error.sql_err().is_some() {
         return StoreError::Database(error);
     }
-    tracing::error!(error = ?error, "Fly database commit outcome unknown");
+    let (kind, code) = log_cause(&error);
+    tracing::error!(
+        kind,
+        code = code.as_deref(),
+        "Fly database commit outcome unknown"
+    );
     unconfirmed()
+}
+
+/// 日志只记错误类别与数据库错误码：`DbErr` 原文可能带连接串、SQL 片段与字段值。
+fn log_cause(error: &DbErr) -> (&'static str, Option<String>) {
+    let kind = match error {
+        DbErr::ConnectionAcquire(_) => "pool",
+        DbErr::Conn(_) => "connection",
+        DbErr::Exec(_) => "exec",
+        DbErr::Query(_) => "query",
+        DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated => "not_found",
+        DbErr::Custom(_) => "custom",
+        _ => "other",
+    };
+    let code = database_codes(error)
+        .and_then(|(sqlstate, number)| number.map(|number| number.to_string()).or(sqlstate));
+    (kind, code)
 }
 
 /// 数据库明确回滚了事务的错误码：PostgreSQL 与 MySQL 的 SQLSTATE `40001`（序列化失败）与
@@ -163,7 +184,12 @@ impl From<DbErr> for ResourceError {
         if matches!(error, DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated) {
             return Self::builtin(ResourceErrorKind::NotFound, "fly-record-not-found");
         }
-        tracing::error!(error = ?error, "Fly database operation failed");
+        let (kind, code) = log_cause(&error);
+        tracing::error!(
+            kind,
+            code = code.as_deref(),
+            "Fly database operation failed"
+        );
         if not_executed(&error) {
             return Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed");
         }

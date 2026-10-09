@@ -97,24 +97,27 @@ async fn transaction_submission_rejects_memory_storage_and_linked_cancellation()
     let fixture = DatabaseFixture::new().await;
     let memory = TaskService::new(TaskSettings::default()).unwrap();
     memory.register_normal::<Probe>().unwrap();
+    let transaction = fixture.database.begin().await.unwrap();
     let result = memory
         .submit(probe())
         .max_result(128)
-        .within(&fixture.database)
+        .within(&transaction)
         .await;
     assert!(matches!(
         result,
         Err(TaskSubmitError::TransactionUnsupported)
     ));
+    transaction.rollback().await.unwrap();
     memory.shutdown().await.unwrap();
 
     let host = outbox(&fixture).await;
+    let transaction = fixture.database.begin().await.unwrap();
     let result = host
         .service
         .submit(probe())
         .max_result(128)
         .cancellation(CancellationToken::new())
-        .within(&fixture.database)
+        .within(&transaction)
         .await;
     assert!(matches!(
         result,
@@ -122,5 +125,6 @@ async fn transaction_submission_rejects_memory_storage_and_linked_cancellation()
             TaskOptionsError::TransactionLinkedCancellation
         ))
     ));
+    transaction.rollback().await.unwrap();
     host.service.shutdown().await.unwrap();
 }

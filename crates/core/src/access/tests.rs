@@ -14,6 +14,7 @@ impl GuardAccess for Admins {
             match identity.subject() {
                 "1" => Ok(Grants::new(["admin"], ["user.*", "report.view"]).unwrap()),
                 "2" => Err(AccessError::Unavailable),
+                "bad" => Ok(Grants::new(["admin"], ["posts:*"])?),
                 "hang" => std::future::pending().await,
                 _ => Ok(Grants::default()),
             }
@@ -221,6 +222,33 @@ async fn failing_grants_are_logged_once_per_window_with_the_guard() {
     assert_eq!(event["timed_out"], "false");
     assert_eq!(event["suppressed"], "0");
     assert!(!event.values().any(|value| value == "2"), "{event:?}");
+}
+
+/// 来源数据不合规是确定性错误：500 且不可重试，不能报成带 Retry-After 的 503 来源故障。
+#[tokio::test]
+async fn invalid_grants_from_the_source_are_a_settled_500() {
+    let failure = admin_registry()
+        .grants_detailed(&identity("admin", "bad"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        failure.error,
+        AccessError::InvalidGrants(GrantsError::Invalid)
+    );
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    let context = RequestContext::new("request", state);
+    context.set_identity(identity("admin", "bad")).unwrap();
+    let error = AppCtx::with_request(context)
+        .require_role("admin")
+        .await
+        .unwrap_err();
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("authorization_invalid_grants"));
+    assert_eq!(
+        crate::CallFailure::class(&error),
+        crate::FailureClass::Settled
+    );
 }
 
 /// 超时与来源自己返回错误对外同为 503，日志要分得出慢依赖与故障依赖。

@@ -37,7 +37,7 @@ pub(crate) fn routes(router: &mut Router) {
 
 #[derive(Deserialize)]
 struct DeadParams {
-    identity: Option<String>,
+    name: Option<String>,
     after_ms: Option<i64>,
     after_id: Option<String>,
     limit: Option<usize>,
@@ -63,7 +63,7 @@ async fn list_dead(
         _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
     };
     let query = DeadLetterQuery {
-        identity: params.identity,
+        name: params.name,
         after,
         limit,
     };
@@ -77,7 +77,7 @@ async fn list_dead(
         .map(|letter| {
             json!({
                 "id": letter.id.to_string(),
-                "identity": letter.identity,
+                "name": letter.name,
                 "version": letter.version,
                 "dead_at_ms": letter
                     .dead_at
@@ -100,7 +100,7 @@ async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr>
         .iter()
         .map(|entry| {
             json!({
-                "identity": entry.identity,
+                "name": entry.name,
                 "version": entry.version,
                 "unfinished": entry.unfinished,
                 "scheduled": entry.scheduled,
@@ -144,7 +144,7 @@ async fn purge_dead(
     let ids = request
         .ids
         .iter()
-        .map(|id| id.parse::<TaskId>().map_err(AppErr::from))
+        .map(|id| id.parse::<TaskId>())
         .collect::<Result<Vec<_>, _>>()?;
     let purged = ctx.require_state::<TaskService>()?.purge_dead(ids).await?;
     Ok(Json(json!({ "purged": purged })))

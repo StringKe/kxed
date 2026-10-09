@@ -11,6 +11,8 @@ mod sources;
 mod text;
 mod unclaimed;
 
+#[doc(hidden)]
+pub use check::ConfigCheckOutcome;
 pub use check::{check_registered_sections, check_sections, section_checks, SectionCheck};
 pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;

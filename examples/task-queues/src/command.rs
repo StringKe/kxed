@@ -21,7 +21,7 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>
     let mut after = None;
     loop {
         let query = DeadLetterQuery {
-            identity: Some(ChargeCard::IDENTITY.to_owned()),
+            name: Some(ChargeCard::IDENTITY.to_owned()),
             after,
             limit: PAGE,
         };

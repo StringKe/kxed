@@ -46,8 +46,8 @@ cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 
 | 路由 | 参数 | 返回 |
 |---|---|---|
-| `GET /admin/tasks/backlog` | 无 | `{"backlog":[{"identity","version","unfinished","scheduled","queued","running","mapping","waiting_children","reducing"}]}`，来自 `TaskService::backlog()`：共享存储里每个声明未结束的条数，`unfinished` 是六个状态之和，全部进程读到同一结果；死信是终态，不计入。每次请求是一次聚合查询，告警采样按分钟级间隔调用 |
-| `GET /admin/tasks/dead` | `identity` 过滤一类声明；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","identity","version","dead_at_ms"}],"next":{"after_ms","after_id"} 或 null}` |
+| `GET /admin/tasks/backlog` | 无 | `{"backlog":[{"name","version","unfinished","scheduled","queued","running","mapping","waiting_children","reducing"}]}`，来自 `TaskService::backlog()`：共享存储里每个声明未结束的条数，`unfinished` 是六个状态之和，全部进程读到同一结果；死信是终态，不计入。每次请求是一次聚合查询，告警采样按分钟级间隔调用 |
+| `GET /admin/tasks/dead` | `name` 按声明名字过滤；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","name","version","dead_at_ms"}],"next":{"after_ms","after_id"} 或 null}` |
 | `POST /admin/tasks/dead/{id}/requeue` | 死信的 TaskId | `{"task_id": 新 id}`。用同一声明、输入、幂等键与优先级接纳新 Task，旧 id 之后查询返回 404 |
 | `POST /admin/tasks/dead/purge` | JSON `{"ids": [...]}`，1..=256 个 | `{"purged": 条数}`。死信立即过期，由终态回收删除 |
 
@@ -60,4 +60,4 @@ cargo test --locked -p kxed-example-task-queues
 cargo xtask code-shape
 ```
 
-测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证未设置、空串与过短的 token 让 `check_config` 失败且报错不回显 token、`.env` 里的 `KXED__TASK_QUEUES__ADMIN_TOKEN` 被读入、token 校验、分页参数校验、按 identity 过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。另有两个用例：两份报表计划按名字各列出一条；服务进程停机后用 `replay-dead-letters` 命令在同一个 SQLite 文件上重放死信，服务进程重启后新 Task 成功、死信列表为空。
+测试在内存 SQLite 上启动整个应用，经 HTTP 让扣款进入死信，验证未设置、空串与过短的 token 让 `check_config` 失败且报错不回显 token、`.env` 里的 `KXED__TASK_QUEUES__ADMIN_TOKEN` 被读入、token 校验、分页参数校验、按声明名字过滤、重放后旧 id 读作不存在且新 Task 成功、清理后列表为空，以及 `reports` 队列里的报表在单次提升优先级后完成。另有两个用例：两份报表计划按名字各列出一条；服务进程停机后用 `replay-dead-letters` 命令在同一个 SQLite 文件上重放死信，服务进程重启后新 Task 成功、死信列表为空。

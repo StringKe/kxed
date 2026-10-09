@@ -147,6 +147,12 @@ fn every_kind_maps_to_one_status_code_and_class() {
             FailureClass::Settled,
         ),
         (
+            coded("P0001", "1205: raised by a trigger"),
+            500,
+            "database_error",
+            FailureClass::Indeterminate,
+        ),
+        (
             coded("42601", "1 (x): syntax error"),
             500,
             "database_error",

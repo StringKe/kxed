@@ -55,10 +55,11 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
         }
     }
 
-    /// 在调用方的 sea-orm 连接或事务里接纳：事务回滚则 Task 不存在。要求 SQL Task 存储，且不能同时设 `cancellation`。
+    /// 在调用方的 sea-orm 事务里接纳：事务回滚则 Task 不存在。要求 SQL Task 存储，且不能同时设 `cancellation`。
+    /// 与 `emit_durable(..).within(..)` 一样只收事务：传普通连接时接纳与业务写入不再同成同败。
     #[cfg(feature = "storage-sql")]
     #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
-    pub fn within<'c, C: sea_orm::ConnectionTrait>(self, connection: &'c C) -> Submit<'c, T> {
+    pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> Submit<'c, T> {
         Submit {
             service: self.service,
             admission: self.admission,
@@ -68,7 +69,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
                     Box::pin(async move {
                         let trigger = admission.when.trigger(&service)?;
                         let Admission { task, options, .. } = admission;
-                        service.admit_in(connection, task, trigger, options).await
+                        service.admit_in(transaction, task, trigger, options).await
                     })
                 },
             ),

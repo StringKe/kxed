@@ -93,7 +93,7 @@ async fn a_durable_subscriber_derives_a_task_and_a_settled_error_is_not_retried(
     // 死信只在最后一次尝试之后写入；此时只执行过一次，说明 Settled 没有重试。
     let service = running.state::<TaskService>().expect("TaskService");
     let query = DeadLetterQuery {
-        identity: Some("kxed.event.durable".to_owned()),
+        name: Some("kxed.event.durable".to_owned()),
         ..DeadLetterQuery::default()
     };
     tokio::time::timeout(EVENT_LIMIT, async {

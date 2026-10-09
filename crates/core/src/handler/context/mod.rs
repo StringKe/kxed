@@ -153,7 +153,7 @@ impl AppCtx {
             .grants_detailed(&identity)
             .await
             .map_err(|failure| {
-                // 503 对外不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的授权依赖故障。
+                // 响应不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的来源故障或数据不合规。
                 let guard = identity.guard();
                 if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
                     tracing::warn!(
@@ -165,7 +165,7 @@ impl AppCtx {
                         "authorization unavailable"
                     );
                 }
-                AppErr::authorization_unavailable()
+                AppErr::from(failure.error)
             })
     }
 }

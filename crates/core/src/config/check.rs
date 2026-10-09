@@ -63,6 +63,23 @@ pub fn check_registered_sections(
         .collect()
 }
 
+/// `#[config(check = f)]` 的返回值约束：签名写错时首行报出要求的签名，不暴露展开内部的调用。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "#[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), String>`, but the check function returns `{Self}`",
+    label = "this check function must return `Result<(), String>`",
+    note = "return `Err(message)` to reject the section; the message is reported under the section namespace"
+)]
+pub trait ConfigCheckOutcome {
+    fn into_check_result(self) -> Result<(), String>;
+}
+
+impl ConfigCheckOutcome for Result<(), String> {
+    fn into_check_result(self) -> Result<(), String> {
+        self
+    }
+}
+
 /// `#[derive(ConfigSection)]` 展开时的登记入口，应用与 plugin 不直接调用；`plugins = [..]` 列出读取它的 plugin，
 /// 这些 plugin 都没注册时预检不读它。
 /// ```

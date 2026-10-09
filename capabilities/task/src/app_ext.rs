@@ -7,8 +7,8 @@ use kxed_core::AppCtx;
 use std::future::Future;
 use std::sync::Arc;
 
-/// 从任何带 `AppCtx` 的上下文提交、回查 Task 与登记 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`；
-/// 停机后 service 自身的准入闸门同样返回 `Closed`，不会绕过 drain。
+/// 从任何带 `AppCtx` 的上下文提交、回查 Task 与登记 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`
+/// （`lookup_task` 的错误类型没有 `Closed`，返回同为 503 的 `OwnerUnavailable`）；停机后准入闸门同样返回 `Closed`，不绕过 drain。
 pub trait AppCtxTasks {
     /// `ctx.submit(task).await?` 立即入队；`.at`、`.after`、`.key`、`.retry` 等链式方法见 [`Submit`]。
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;

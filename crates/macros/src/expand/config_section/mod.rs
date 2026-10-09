@@ -4,7 +4,8 @@ use crate::support::{core_path, CratePath};
 use parse::{container, default_field, default_namespace, DefaultField};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
-use quote::quote;
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::{Data, DeriveInput, Expr, Fields, Lit};
 
 const DERIVE: &str = "#[derive(ConfigSection)]";
@@ -56,9 +57,12 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
         .iter()
         .map(|field| default_entry(field, core, &namespace.value()));
     let validate = settings.check.map(|check| {
+        let outcome = quote_spanned! {check.span()=>
+            #private::ConfigCheckOutcome::into_check_result(#check(self))
+        };
         quote! {
             fn validate(&self) -> ::core::result::Result<(), #private::ConfigError> {
-                #check(self).map_err(|message| #private::ConfigError::section(Self::NAMESPACE, message))
+                #outcome.map_err(|message| #private::ConfigError::section(Self::NAMESPACE, message))
             }
         }
     });

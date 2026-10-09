@@ -6,7 +6,7 @@
 
 逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
-facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
+facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`（含 `.at`、`.after` 与 `.within` builder）、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
 `TaskService::new` 和未安装存储的独立 `TaskPlugin` 提供显式内存执行。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务支持 linked `CancellationToken`；Cron 计划不绑定进程内 token，通过 `CronHandle::cancel` 取消计划。
 
@@ -26,7 +26,7 @@ facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分
 
 `TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。按进程分裂的承认由 `fabric.allow_process_local` 统一给出，列出 `task_storage` 即承认集群里相对路径或内存 SQLite 按进程分裂：启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0。相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
-`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
+`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`tasks.storage.url = "sqlite::memory:"` 经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据；`kxed::testing::TestApp::start` 在应用没有调用 `App::config` 时缺省使用它。
 
 ## TaskService 接入
 
@@ -108,7 +108,7 @@ shutdown 中交还租约与 join 远端执行这两段等待合计越过调用�
 | 租约失效或 attempt 改变 | 立即停止远端 future | - |
 | 执行中查询失败 | 沿用上次确认的截止时间，到期仍未确认才停止 | - |
 | 首次核对遇到超时或 `Unavailable` | handler 一次也不运行，应答 `Interrupted` | 持久任务按目标停机交还记录、不计 attempt |
-| 查询返回 `CorruptRecord` 等确定性错误（重读也不会得到有效租约） | 按租约已失处理：首次核对时应答 `Aborted`，执行中立即停止 | 按结果未知（`RetryableFailure::Indeterminate`）交给 `RetryPolicy`，不把同一 attempt 交还给同一个接收端 |
+| 查询返回 `CorruptRecord` 等确定性错误（重读也不会得到有效租约） | 按租约已失处理：首次核对时应答 `Aborted`，执行中立即停止 | 按结果未知（`FailureClass::Indeterminate`）交给 `RetryPolicy`，不把同一 attempt 交还给同一个接收端 |
 
 同一 attempt 连续交还的次数写在记录信封末尾，换 attempt 时清零。第 n 次交还延后 2^(n-1) 个存储重试间隔，至多 8 次（默认合计约 25.5s）。之后目标仍不可达按确定未执行（`NotExecuted`）、接收端停机打断按结果未知（`Indeterminate`）交给 `RetryPolicy`。`Interrupted` 应答不区分 handler 是否开始过，交还用尽后一律按结果未知处理。旧版本进程读取时忽略这个尾字段，改写记录时把次数清零。
 
@@ -556,7 +556,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方：连接的后端与本 store 不同时返回 `InvalidConfig`，语句失败一律报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`TaskService::submit_in` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。连接必须指向本 store 的同一数据库与 schema，namespace 由 store 决定。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方：连接的后端与本 store 不同时返回 `InvalidConfig`，语句失败一律报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。连接必须指向本 store 的同一数据库与 schema，namespace 由 store 决定。
 
 ## 支持与已测版本
 

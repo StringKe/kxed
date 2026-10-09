@@ -23,7 +23,7 @@ pub(super) struct DeliverReport {
 
 #[task(max_input = 4096, max_result = 4096)]
 impl NormalTask for DeliverReport {
-    async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         ctx.push(
             self.uid,
             ServerMessage {
@@ -41,7 +41,7 @@ pub(super) struct CronHeartbeat;
 
 #[task(max_input = 64, max_result = 64)]
 impl NormalTask for CronHeartbeat {
-    async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         ctx.emit(AuditEvent {
             action: format!("cron:{:?}", ctx.origin()),
         })?;
@@ -69,7 +69,7 @@ pub(super) async fn dispatch_report(
     headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<&'static str, AppErr> {
+) -> Result<&'static str, AppErr> {
     let task = DeliverReport {
         uid: user,
         report: message.text,

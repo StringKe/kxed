@@ -112,7 +112,7 @@ async fn emit_audit(
     _operator: Operator,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<String, AppErr> {
+) -> Result<String, AppErr> {
     ctx.emit(AuditEvent {
         action: message.text,
     })?;
@@ -135,7 +135,7 @@ async fn push_to_user(
     Path(user): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<&'static str, AppErr> {
+) -> Result<&'static str, AppErr> {
     ctx.push(
         user,
         ServerMessage {
@@ -157,7 +157,7 @@ async fn broadcast_to_topic(
     Path(topic): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<&'static str, AppErr> {
+) -> Result<&'static str, AppErr> {
     let event = ServerMessage {
         message_type: ServerMessageType::HttpBroadcast,
         text: message.text,
@@ -173,7 +173,7 @@ async fn broadcast_to_topic(
 }
 
 /// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
-async fn websocket(mut socket: Ws) -> std::result::Result<(), AppErr> {
+async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
     let identity = socket.identity().ok_or_else(AppErr::unauthorized)?;
     socket.bind(identity.subject())?;
     socket.join("lobby")?;
@@ -192,7 +192,7 @@ async fn websocket(mut socket: Ws) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-async fn tcp(mut socket: Tcp) -> std::result::Result<(), AppErr> {
+async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     let Some(login) = socket.recv().await? else {
         return Ok(());
     };
@@ -204,7 +204,7 @@ async fn tcp(mut socket: Tcp) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-async fn udp(packet: Udp) -> std::result::Result<(), AppErr> {
+async fn udp(packet: Udp) -> Result<(), AppErr> {
     packet.bind(claimed_uid(b"udp:", packet.bytes()))?;
     packet.reply_bytes(packet.bytes().clone())?;
     Ok(())

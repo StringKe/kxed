@@ -16,9 +16,9 @@ struct DeriveProbeConfig {
     endpoint: String,
 }
 
-fn check_probe(config: &DeriveProbeConfig) -> Result<(), &'static str> {
+fn check_probe(config: &DeriveProbeConfig) -> Result<(), String> {
     if config.limit == 0 {
-        Err("limit must be at least 1")
+        Err("limit must be at least 1".to_owned())
     } else {
         Ok(())
     }

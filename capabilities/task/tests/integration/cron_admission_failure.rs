@@ -52,7 +52,7 @@ fn occurrence_total(metrics: &str, outcome: &str) -> u64 {
         .unwrap_or_else(|_| panic!("non-numeric value for `{needle}` in metrics output"))
 }
 
-/// 容量类 admission 失败：`scheduled_items` 只放一个名额，用远期 `submit_after` 占住它，
+/// 容量类 admission 失败：`scheduled_items` 只放一个名额，用远期 `.after(..)` 提交占住它，
 /// cron 第一次 occurrence 因此在 `admission_deadline` 内 `AdmissionTimeout`。断言 schedule
 /// 保持 active、`outcome="deferred"` 自增而 `skipped` 不动：容量满不丢 occurrence。
 #[tokio::test(start_paused = true)]

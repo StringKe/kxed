@@ -79,7 +79,7 @@ impl ErrorCause {
         let (transient, connection) = match code.as_deref().and_then(sqlite_code) {
             Some(code) => (transient_sqlite(code), false),
             None => {
-                let number = mysql_number(error);
+                let number = mysql_number(error, code.as_deref());
                 (
                     code.as_deref().is_some_and(transient_sqlstate)
                         || number.is_some_and(transient_number),
@@ -104,12 +104,16 @@ fn sqlite_code(code: &str) -> Option<i32> {
         .flatten()
 }
 
-/// MySQL 的 `code()` 只给通用 SQLSTATE，错误号只出现在 Display 开头：`{number} ({sqlstate}): {message}`。
-fn mysql_number(error: &dyn DatabaseError) -> Option<u16> {
+/// MySQL 的 `code()` 只给通用 SQLSTATE，错误号只出现在 Display 开头：有 SQLSTATE 时是 `{number} ({sqlstate}): `，
+/// 没有时是 `{number}: `。前缀必须与 `code()` 吻合，PostgreSQL 以数字开头的 `RAISE` 文本因此不会被当成错误号。
+fn mysql_number(error: &dyn DatabaseError, code: Option<&str>) -> Option<u16> {
     let text = error.to_string();
     let end = text.find(|c: char| !c.is_ascii_digit())?;
-    let rest = &text[end..];
-    (end > 0 && (rest.starts_with(" (") || rest.starts_with(": ")))
+    let expected = match code {
+        Some(code) => format!(" ({code}): "),
+        None => ": ".to_owned(),
+    };
+    (end > 0 && text[end..].starts_with(&expected))
         .then(|| text[..end].parse().ok())
         .flatten()
 }

@@ -36,7 +36,7 @@ struct ComputeChild {
 
 #[task(max_input = 256, max_result = 256)]
 impl NormalTask for ComputeChild {
-    async fn run(self, _: &TaskCtx) -> std::result::Result<ComputeOutput, AppErr> {
+    async fn run(self, _: &TaskCtx) -> Result<ComputeOutput, AppErr> {
         tokio::time::sleep(MAPPER_DELAY).await;
         Ok(ComputeOutput {
             sequence: self.sequence,
@@ -58,7 +58,7 @@ struct ComputeFanout {
 impl MapTask for ComputeFanout {
     type Child = ComputeChild;
 
-    async fn map(self, ctx: &MapCtx<Self::Child>) -> std::result::Result<(), AppErr> {
+    async fn map(self, ctx: &MapCtx<Self::Child>) -> Result<(), AppErr> {
         emit_partitions(ctx, &self.text).await
     }
 }
@@ -72,14 +72,14 @@ struct ComputeJob {
 impl MapReduceTask for ComputeJob {
     type Child = ComputeChild;
 
-    async fn map(&mut self, ctx: &MapCtx<Self::Child>) -> std::result::Result<(), AppErr> {
+    async fn map(&mut self, ctx: &MapCtx<Self::Child>) -> Result<(), AppErr> {
         emit_partitions(ctx, &self.text).await
     }
 
     async fn reduce(
         self,
         ctx: &ReduceCtx<ChildOutcomeOf<Self::Child>>,
-    ) -> std::result::Result<ComputeResult, AppErr> {
+    ) -> Result<ComputeResult, AppErr> {
         let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
         let mut pids = BTreeSet::new();
         while let Some(child) = ctx.next().await? {
@@ -121,7 +121,7 @@ pub(super) async fn compute_report(
     headers: HeaderMap,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> std::result::Result<(HeaderMap, String), AppErr> {
+) -> Result<(HeaderMap, String), AppErr> {
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
     let key = client_key(&headers)?;
@@ -147,10 +147,7 @@ pub(super) async fn compute_report(
     Ok((response, format!("{}\n", result.text)))
 }
 
-async fn emit_partitions(
-    ctx: &MapCtx<ComputeChild>,
-    text: &str,
-) -> std::result::Result<(), AppErr> {
+async fn emit_partitions(ctx: &MapCtx<ComputeChild>, text: &str) -> Result<(), AppErr> {
     let mut children = Vec::with_capacity(MIN_PARTITIONS);
     for child in partitions(text)? {
         children.push((ChildKey::new(child.sequence.to_string())?, child));
@@ -165,7 +162,7 @@ fn unfinished(stage: &str, status: TaskStatus) -> AppErr {
     AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message).with_code("compute_unfinished")
 }
 
-fn check_budget(text: &str) -> std::result::Result<(), AppErr> {
+fn check_budget(text: &str) -> Result<(), AppErr> {
     if text.chars().nth(MAX_PARTITIONS).is_some() {
         return Err(AppErr::new(
             StatusCode::PAYLOAD_TOO_LARGE,
@@ -175,7 +172,7 @@ fn check_budget(text: &str) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-fn partitions(text: &str) -> std::result::Result<Vec<ComputeChild>, AppErr> {
+fn partitions(text: &str) -> Result<Vec<ComputeChild>, AppErr> {
     let text = text.trim();
     check_budget(text)?;
     let mut inputs = Vec::with_capacity(MIN_PARTITIONS);

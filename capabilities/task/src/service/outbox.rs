@@ -23,8 +23,8 @@ impl TaskService {
         let _ = self.inner.sql.set(store);
     }
 
-    /// `Submit::within` 的入口：在调用方的 sea-orm 连接或事务里接纳，事务回滚则记录不存在，提交后才会被领取。
-    /// 连接必须指向 Task 存储所在的同一数据库与 schema；handler 的外部副作用仍需幂等。
+    /// `Submit::within` 的入口：在调用方的 sea-orm 事务里接纳，事务回滚则记录不存在，提交后才会被领取。
+    /// 事务必须开在 Task 存储所在的同一数据库与 schema 上；handler 的外部副作用仍需幂等。
     pub(crate) async fn admit_in<T: TaskSpec, C: sea_orm::ConnectionTrait>(
         &self,
         connection: &C,

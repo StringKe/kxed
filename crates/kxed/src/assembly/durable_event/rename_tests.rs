@@ -151,7 +151,7 @@ async fn stored_records_under_an_old_name_run_and_unknown_names_retry_before_dea
     let service = app.state::<TaskService>().expect("task service");
     let dead = service
         .dead_letters(DeadLetterQuery {
-            identity: Some(super::DURABLE_EVENT_NAME.to_owned()),
+            name: Some(super::DURABLE_EVENT_NAME.to_owned()),
             ..DeadLetterQuery::default()
         })
         .await

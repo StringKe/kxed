@@ -6,10 +6,10 @@ use crate::storage::{
 use crate::{TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
 use std::time::{Duration, SystemTime};
 
-/// 死信列表的一页请求；`identity` 为 `None` 时列出全部声明的死信。
+/// 死信列表的一页请求；`name` 为 `None` 时列出全部声明的死信。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterQuery {
-    pub identity: Option<String>,
+    pub name: Option<String>,
     pub after: Option<DeadLetterCursor>,
     /// 1..=256。
     pub limit: usize,
@@ -18,7 +18,7 @@ pub struct DeadLetterQuery {
 impl Default for DeadLetterQuery {
     fn default() -> Self {
         Self {
-            identity: None,
+            name: None,
             after: None,
             limit: 64,
         }
@@ -29,7 +29,7 @@ impl Default for DeadLetterQuery {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetter {
     pub id: TaskId,
-    pub identity: String,
+    pub name: String,
     pub version: u32,
     pub dead_at: SystemTime,
 }
@@ -48,7 +48,7 @@ impl TaskService {
         query: DeadLetterQuery,
     ) -> Result<DeadLetterPage, TaskControlError> {
         let scan = DeadLetterScan {
-            identity: query.identity,
+            identity: query.name,
             after: query.after,
             limit: query.limit,
         };
@@ -67,7 +67,7 @@ impl TaskService {
             .into_iter()
             .map(|letter| DeadLetter {
                 id: letter.id,
-                identity: letter.task_type.identity,
+                name: letter.task_type.identity,
                 version: letter.task_type.version,
                 dead_at: SystemTime::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),

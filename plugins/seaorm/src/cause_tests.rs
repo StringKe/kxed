@@ -1,5 +1,5 @@
-use crate::cause::{connection_number, transient_number, transient_sqlite};
 use crate::ErrorCause;
+use kxed_core::database::{connection_number, transient_number, transient_sqlite};
 use sea_orm::{sqlx, ConnAcquireErr, DbErr, RuntimeErr};
 use std::borrow::Cow;
 use std::error::Error as StdError;
@@ -84,12 +84,12 @@ fn connection_class_mysql_error_numbers_are_recognised() {
 #[test]
 fn timeouts_locks_and_serialization_conflicts_are_transient_not_connection() {
     for code in [
-        "57014", "55P03", "40001", "40P01", "53100", "53200", "53400",
+        "57014", "55P03", "40001", "40P01", "53100", "53200", "53400", "5", "261",
     ] {
         let cause = ErrorCause::of(&coded(code));
         assert_eq!((cause.transient, cause.connection), (true, false), "{code}");
     }
-    for code in ["23505", "42P01", "57P01", "08006", "HY000", "5", "261"] {
+    for code in ["23505", "42P01", "57P01", "08006", "HY000", "19", "2067"] {
         assert!(!ErrorCause::of(&coded(code)).transient, "{code}");
     }
     for number in [

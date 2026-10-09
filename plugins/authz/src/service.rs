@@ -28,6 +28,8 @@ pub struct AuthorizationService {
 pub enum AuthorizationError {
     InvalidRequest,
     GrantsUnavailable,
+    /// `GuardAccess` 返回的角色或权限不符合 `Grants::new` 的约束，重试不会成功。
+    GrantsInvalid,
 }
 
 impl AuthorizationService {
@@ -102,7 +104,7 @@ impl AuthorizationService {
                         timed_out: false,
                         elapsed: started.elapsed(),
                     };
-                    self.unavailable(identity, failure)
+                    self.grants_failure(identity, failure)
                 })?
             }
             None => TokenScope::Account,
@@ -119,7 +121,7 @@ impl AuthorizationService {
                 access
                     .grants_detailed(identity)
                     .await
-                    .map_err(|failure| self.unavailable(identity, failure))?
+                    .map_err(|failure| self.grants_failure(identity, failure))?
             }
             _ => Grants::default(),
         };
@@ -133,9 +135,12 @@ impl AuthorizationService {
         }))
     }
 
-    /// 503 对外不带原因，guard、故障类别与是否超时只进日志。
-    fn unavailable(&self, identity: &Identity, failure: AccessFailure) -> AuthorizationError {
-        let error = AuthorizationError::GrantsUnavailable;
+    /// 响应不带原因，guard、故障类别与是否超时只进日志。
+    fn grants_failure(&self, identity: &Identity, failure: AccessFailure) -> AuthorizationError {
+        let error = match failure.error {
+            AccessError::InvalidGrants(_) => AuthorizationError::GrantsInvalid,
+            _ => AuthorizationError::GrantsUnavailable,
+        };
         if let Some(suppressed) = self.unavailable_log.admit(identity.guard().as_str()) {
             tracing::warn!(
                 guard = %identity.guard(),
@@ -155,6 +160,7 @@ impl Display for AuthorizationError {
         formatter.write_str(match self {
             Self::InvalidRequest => "authorization request is invalid",
             Self::GrantsUnavailable => "authorization grants are unavailable",
+            Self::GrantsInvalid => "authorization grants are invalid",
         })
     }
 }
@@ -166,12 +172,13 @@ impl kxed_core::CallFailure for AuthorizationError {
         match self {
             Self::InvalidRequest => "authorization_invalid_request",
             Self::GrantsUnavailable => "authorization_unavailable",
+            Self::GrantsInvalid => "authorization_invalid_grants",
         }
     }
 
     fn class(&self) -> kxed_core::FailureClass {
         match self {
-            Self::InvalidRequest => kxed_core::FailureClass::Settled,
+            Self::InvalidRequest | Self::GrantsInvalid => kxed_core::FailureClass::Settled,
             Self::GrantsUnavailable => kxed_core::FailureClass::NotExecuted,
         }
     }
@@ -182,6 +189,7 @@ impl From<AuthorizationError> for kxed_core::AppErr {
         let status = match error {
             AuthorizationError::InvalidRequest => kxed_core::StatusCode::BAD_REQUEST,
             AuthorizationError::GrantsUnavailable => kxed_core::StatusCode::SERVICE_UNAVAILABLE,
+            AuthorizationError::GrantsInvalid => kxed_core::StatusCode::INTERNAL_SERVER_ERROR,
         };
         kxed_core::app_err_of(&error, status)
     }
@@ -208,5 +216,10 @@ mod error_tests {
         let unavailable = AppErr::from(AuthorizationError::GrantsUnavailable);
         assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(unavailable.code(), Some("authorization_unavailable"));
+
+        let invalid = AppErr::from(AuthorizationError::GrantsInvalid);
+        assert_eq!(invalid.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(invalid.code(), Some("authorization_invalid_grants"));
+        assert_eq!(invalid.class(), FailureClass::Settled);
     }
 }

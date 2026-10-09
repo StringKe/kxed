@@ -15,7 +15,7 @@ impl Decoder for NewlineCodec {
     type Item = BytesMut;
     type Error = AppErr;
 
-    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<BytesMut>, AppErr> {
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<BytesMut>, AppErr> {
         let Some(offset) = source[self.scanned..]
             .iter()
             .position(|byte| *byte == b'\n')
@@ -37,11 +37,7 @@ impl Decoder for NewlineCodec {
 impl Encoder<Bytes> for NewlineCodec {
     type Error = AppErr;
 
-    fn encode(
-        &mut self,
-        payload: Bytes,
-        destination: &mut BytesMut,
-    ) -> std::result::Result<(), AppErr> {
+    fn encode(&mut self, payload: Bytes, destination: &mut BytesMut) -> Result<(), AppErr> {
         if payload.len() > MAX_TCP_PAYLOAD {
             return Err(AppErr::from(Reject::TooLarge));
         }
@@ -72,7 +68,7 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
-async fn echo(mut socket: Tcp) -> std::result::Result<(), AppErr> {
+async fn echo(mut socket: Tcp) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame)?;
     }

@@ -121,6 +121,8 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## E0277 报错
 
-漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。同一条报错里 rustc 自带的 `help: remove the .await` 不能照做。
+漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result<(), String>` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。同一条报错里 rustc 自带的 `help: remove the .await` 不能照做。
+
+`#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出：结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

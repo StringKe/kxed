@@ -1,41 +1,41 @@
 error: unsupported #[config] argument on a field; expected default = value
-  --> tests/ui/fail/config_section_derive.rs:19:14
+  --> tests/ui/fail_all_features/config_section_derive.rs:19:14
    |
 19 |     #[config(required)]
    |              ^^^^^^^^
 
 error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owner = PluginType or cluster_consistent = ["key"]
-  --> tests/ui/fail/config_section_derive.rs:24:10
+  --> tests/ui/fail_all_features/config_section_derive.rs:24:10
    |
 24 | #[config(prefix = "mail")]
    |          ^^^^^^
 
 error: #[config] namespace must be dot-separated lowercase ASCII letters, digits or '_', for example namespace = "billing"
-  --> tests/ui/fail/config_section_derive.rs:30:22
+  --> tests/ui/fail_all_features/config_section_derive.rs:30:22
    |
 30 | #[config(namespace = "Mail-Box")]
    |                      ^^^^^^^^^^
 
 error: #[derive(ConfigSection)] keys are the snake_case field names; remove #[serde(rename_all)] and rename single fields with #[serde(rename = "..")]
-  --> tests/ui/fail/config_section_derive.rs:36:9
+  --> tests/ui/fail_all_features/config_section_derive.rs:36:9
    |
 36 | #[serde(rename_all = "camelCase")]
    |         ^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: #[derive(ConfigSection)] supports structs with named fields only; each field is a key under the namespace
-  --> tests/ui/fail/config_section_derive.rs:42:19
+  --> tests/ui/fail_all_features/config_section_derive.rs:42:19
    |
 42 | struct TupleConfig(usize);
    |                   ^^^^^^^
 
 error[E0277]: the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied
-  --> tests/ui/fail/config_section_derive.rs:12:8
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
    |
 12 | struct PlainConfig {
    |        ^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
-  --> tests/ui/fail/config_section_derive.rs:12:1
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
    |
 12 | struct PlainConfig {
    | ^^^^^^^^^^^^^^^^^^
@@ -59,7 +59,7 @@ note: required by a bound in `kxed_core::ConfigSection`
    |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection`
 
 error[E0277]: the trait bound `usize: From<&str>` is not satisfied
- --> tests/ui/fail/config_section_derive.rs:6:24
+ --> tests/ui/fail_all_features/config_section_derive.rs:6:24
   |
 4 | #[derive(Deserialize, ConfigSection)]
   |                       ------------- required by a bound introduced by this call
@@ -87,13 +87,13 @@ error[E0277]: the trait bound `usize: From<&str>` is not satisfied
             From<zerocopy::byteorder::Usize<O>>
 
 error[E0277]: the trait bound `PlainConfig: serde::de::DeserializeOwned` is not satisfied
-  --> tests/ui/fail/config_section_derive.rs:12:8
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
    |
 12 | struct PlainConfig {
    |        ^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
-  --> tests/ui/fail/config_section_derive.rs:12:1
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
    |
 12 | struct PlainConfig {
    | ^^^^^^^^^^^^^^^^^^
@@ -116,10 +116,34 @@ note: required by a bound in `NAMESPACE`
    |     const NAMESPACE: &'static str;
    |           --------- required by a bound in this associated constant
 
-error[E0599]: no method named `map_err` found for type `bool` in the current scope
-  --> tests/ui/fail/config_section_derive.rs:45:23
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), String>`, but the check function returns `bool`
+  --> tests/ui/fail_all_features/config_section_derive.rs:46:18
    |
 45 | #[derive(Deserialize, ConfigSection)]
-   |                       ^^^^^^^^^^^^^ method not found in `bool`
+   |                       ------------- required by a bound introduced by this call
+46 | #[config(check = check_mailbox)]
+   |                  ^^^^^^^^^^^^^ this check function must return `Result<(), String>`
    |
-   = note: this error originates in the derive macro `ConfigSection` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `bool`
+   = note: return `Err(message)` to reject the section; the message is reported under the section namespace
+help: the trait `kxed_core::ConfigCheckOutcome` is implemented for `Result<(), std::string::String>`
+  --> $WORKSPACE/crates/core/src/config/check.rs
+   |
+   | impl ConfigCheckOutcome for Result<(), String> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), String>`, but the check function returns `Result<(), kxed::AppErr>`
+  --> tests/ui/fail_all_features/config_section_derive.rs:57:18
+   |
+56 | #[derive(Deserialize, ConfigSection)]
+   |                       ------------- required by a bound introduced by this call
+57 | #[config(check = check_relay)]
+   |                  ^^^^^^^^^^^ this check function must return `Result<(), String>`
+   |
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `Result<(), kxed::AppErr>`
+   = note: return `Err(message)` to reject the section; the message is reported under the section namespace
+help: the trait `kxed_core::ConfigCheckOutcome` is implemented for `Result<(), std::string::String>`
+  --> $WORKSPACE/crates/core/src/config/check.rs
+   |
+   | impl ConfigCheckOutcome for Result<(), String> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -47,6 +47,12 @@ async fn postgres_statements_are_cancelled_at_the_configured_timeout() {
     let cause = crate::ErrorCause::of(&error);
     assert!(cause.transient, "{cause:?}");
     assert_eq!(cause.code.as_deref(), Some("57014"), "{cause:?}");
+    super::app_err::assert_app_err(
+        error,
+        503,
+        "database_busy",
+        kxed_core::FailureClass::NotExecuted,
+    );
     short.close().await.unwrap();
 }
 

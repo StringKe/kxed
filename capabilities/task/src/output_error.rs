@@ -49,6 +49,35 @@ impl<E: Display> Display for TaskOutputError<E> {
 
 impl<E> std::error::Error for TaskOutputError<E> where E: std::error::Error + 'static {}
 
+/// 与 `ResidentCallError` 一致：业务错误委托 `E` 的分类，框架结局与读取错误委托各自的实现，
+/// 使 `handle.output().await` 能直接交给 `CallRetry` 或调用 `class()`。
+impl<E: CallFailure + 'static> CallFailure for TaskOutputError<E> {
+    fn code(&self) -> &'static str {
+        self.inner().code()
+    }
+
+    fn class(&self) -> FailureClass {
+        self.inner().class()
+    }
+
+    fn may_have_executed(&self) -> bool {
+        self.inner().may_have_executed()
+    }
+}
+
+impl<E: CallFailure + 'static> TaskOutputError<E> {
+    fn inner(&self) -> &dyn CallFailure {
+        match self {
+            Self::Business(error) => error,
+            Self::Failed(failure) => failure,
+            Self::Read(error) => error,
+            Self::Cancelled => &CANCELLED,
+            Self::DeadlineExceeded => &DEADLINE_EXCEEDED,
+            Self::Lost => &LOST,
+        }
+    }
+}
+
 /// 业务错误原样转换，handler 决定状态码；其余终态给出固定 code，`Failed` 与 `Read` 沿用各自已有的映射。
 impl<E: Into<AppErr>> From<TaskOutputError<E>> for AppErr {
     fn from(error: TaskOutputError<E>) -> Self {
@@ -56,30 +85,34 @@ impl<E: Into<AppErr>> From<TaskOutputError<E>> for AppErr {
             TaskOutputError::Business(error) => return error.into(),
             TaskOutputError::Failed(failure) => return failure.into(),
             TaskOutputError::Read(error) => return error.into(),
-            TaskOutputError::Cancelled => Terminal {
-                code: "task_cancelled",
-                status: StatusCode::CONFLICT,
-                class: FailureClass::Settled,
-                message: "task was cancelled",
-            },
-            TaskOutputError::DeadlineExceeded => Terminal {
-                code: "task_deadline_exceeded",
-                status: StatusCode::GATEWAY_TIMEOUT,
-                class: FailureClass::Indeterminate,
-                message: "task deadline elapsed",
-            },
-            TaskOutputError::Lost => Terminal {
-                code: "task_lost",
-                status: StatusCode::BAD_GATEWAY,
-                class: FailureClass::Indeterminate,
-                message: "task was lost",
-            },
+            TaskOutputError::Cancelled => &CANCELLED,
+            TaskOutputError::DeadlineExceeded => &DEADLINE_EXCEEDED,
+            TaskOutputError::Lost => &LOST,
         };
         AppErr::new(terminal.status, terminal.message)
             .with_code(terminal.code)
-            .with_failure(&terminal)
+            .with_failure(terminal)
     }
 }
+
+const CANCELLED: Terminal = Terminal {
+    code: "task_cancelled",
+    status: StatusCode::CONFLICT,
+    class: FailureClass::Settled,
+    message: "task was cancelled",
+};
+const DEADLINE_EXCEEDED: Terminal = Terminal {
+    code: "task_deadline_exceeded",
+    status: StatusCode::GATEWAY_TIMEOUT,
+    class: FailureClass::Indeterminate,
+    message: "task deadline elapsed",
+};
+const LOST: Terminal = Terminal {
+    code: "task_lost",
+    status: StatusCode::BAD_GATEWAY,
+    class: FailureClass::Indeterminate,
+    message: "task was lost",
+};
 
 /// 不含业务错误的终态：`E` 不一定实现 `Error`，单独把分类交给 `AppErr::with_failure`。
 #[derive(Debug)]
@@ -140,6 +173,30 @@ mod tests {
             assert_eq!(app.status(), status);
             assert_eq!(app.code(), Some(code));
             assert!(app.may_have_executed());
+        }
+    }
+
+    #[test]
+    fn output_errors_classify_like_their_app_err_conversion() {
+        let unavailable = AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "quota service down")
+            .with_code("quota_down");
+        let business = TaskOutputError::Business(unavailable);
+        assert_eq!(business.code(), "quota_down");
+        assert_eq!(business.class(), FailureClass::NotExecuted);
+        assert!(TaskOutputError::<AppErr>::Cancelled.may_have_executed());
+        for error in [
+            business,
+            TaskOutputError::Cancelled,
+            TaskOutputError::DeadlineExceeded,
+            TaskOutputError::Lost,
+            TaskOutputError::Failed(TaskFailure::Panic),
+            TaskOutputError::Read(ResultReadError::ResultExpired),
+        ] {
+            let (code, class, executed) = (error.code(), error.class(), error.may_have_executed());
+            let app = converted(error);
+            assert_eq!(app.code(), Some(code));
+            assert_eq!(app.class(), class, "{code}");
+            assert_eq!(app.may_have_executed(), executed, "{code}");
         }
     }
 

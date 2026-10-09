@@ -1,5 +1,5 @@
-use super::Grants;
-use crate::{GuardName, Identity};
+use super::{Grants, GrantsError};
+use crate::{AppErr, CallFailure, FailureClass, GuardName, Identity, StatusCode};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -13,10 +13,19 @@ pub trait GuardAccess: Send + Sync + 'static {
     fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a>;
 }
 
+/// `Unavailable` 是来源故障（503，可重试）；`InvalidGrants` 是来源数据不符合 [`Grants::new`] 的约束（500，重试不会成功）。
+/// 来源里写 `Grants::new(roles, permissions)?` 即按后者上报。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccessError {
     Unavailable,
+    InvalidGrants(GrantsError),
+}
+
+impl From<GrantsError> for AccessError {
+    fn from(error: GrantsError) -> Self {
+        Self::InvalidGrants(error)
+    }
 }
 
 /// [`GuardAccessRegistry::grants_detailed`] 的失败细节；对外响应仍只按 `error` 处理。
@@ -124,8 +133,44 @@ impl GuardAccessRegistry {
 
 impl std::fmt::Display for AccessError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("authorization grants are unavailable")
+        match self {
+            Self::Unavailable => formatter.write_str("authorization grants are unavailable"),
+            Self::InvalidGrants(error) => {
+                write!(formatter, "authorization grants are invalid: {error}")
+            }
+        }
     }
 }
 
 impl std::error::Error for AccessError {}
+
+impl CallFailure for AccessError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Unavailable => "authorization_unavailable",
+            Self::InvalidGrants(_) => "authorization_invalid_grants",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Unavailable => FailureClass::NotExecuted,
+            Self::InvalidGrants(_) => FailureClass::Settled,
+        }
+    }
+}
+
+/// 两种失败对外都不带原因，guard 与原因只进日志。
+impl From<AccessError> for AppErr {
+    fn from(error: AccessError) -> Self {
+        match error {
+            AccessError::Unavailable => AppErr::authorization_unavailable(),
+            AccessError::InvalidGrants(_) => AppErr::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "authorization grants are invalid",
+            )
+            .with_code(error.code())
+            .with_failure(&error),
+        }
+    }
+}

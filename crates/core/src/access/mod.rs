@@ -28,6 +28,8 @@ pub enum GrantsError {
 }
 
 impl Grants {
+    /// 角色与权限各至多 [`MAX_GRANTS`] 个，每个 1..=[`MAX_GRANT_BYTES`] bytes、不含空白与控制字符；权限的 `*` 只能单独出现
+    /// 或作结尾的 `.*`，角色不能含 `*`。不符合时返回 `GrantsError`，在 `GuardAccess` 里 `?` 成 `AccessError::InvalidGrants`。
     pub fn new<R, P>(roles: R, permissions: P) -> Result<Self, GrantsError>
     where
         R: IntoIterator,

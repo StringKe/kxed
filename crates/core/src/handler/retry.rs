@@ -50,6 +50,13 @@ pub struct Retried<T> {
     pub attempts: u32,
 }
 
+/// handler 里 `CallRetry::run(..).await?` 直接返回最后一次的错误，与不重试时 `?` 的响应相同。
+impl<E: Into<crate::AppErr>> From<Retried<E>> for crate::AppErr {
+    fn from(failed: Retried<E>) -> Self {
+        failed.value.into()
+    }
+}
+
 impl CallRetry {
     /// `attempts` 是含第一次在内的总次数，`0` 按 `1` 处理。
     pub const fn new(attempts: u32) -> Self {
@@ -214,6 +221,22 @@ mod tests {
             .run(flaky(FailureClass::NotExecuted, 10, &Cell::new(0)))
             .await;
         assert_eq!(zero.expect_err("one attempt").attempts, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_retry_propagates_the_last_error_with_question_mark() {
+        async fn handler() -> Result<u32, crate::AppErr> {
+            let taken = || {
+                crate::AppErr::new(crate::StatusCode::CONFLICT, "name is taken").with_code("taken")
+            };
+            let retried = CallRetry::new(2)
+                .run(|| async { Err::<u32, _>(taken()) })
+                .await?;
+            Ok(retried.value)
+        }
+        let error = handler().await.unwrap_err();
+        assert_eq!(error.status(), crate::StatusCode::CONFLICT);
+        assert_eq!(error.code(), Some("taken"));
     }
 
     #[test]

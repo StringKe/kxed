@@ -116,6 +116,8 @@ where
         Err(AuthorizationError::GrantsUnavailable) => {
             (Outcome::Unavailable, Some(Rejection::Unavailable))
         }
+        // 数据不合规不是依赖故障，计入 unavailable 会让依赖故障告警误报；授权没有通过，按 deny 计。
+        Err(AuthorizationError::GrantsInvalid) => (Outcome::Deny, Some(Rejection::InvalidGrants)),
     };
     metrics.record(Some(identity.guard()), outcome);
     match rejection {
@@ -132,6 +134,7 @@ enum Rejection {
     Unauthorized,
     Forbidden,
     Unavailable,
+    InvalidGrants,
 }
 
 impl IntoResponse for Rejection {
@@ -142,6 +145,7 @@ impl IntoResponse for Rejection {
             Self::Unauthorized => AppErr::unauthorized(),
             Self::Forbidden => AppErr::forbidden(),
             Self::Unavailable => AppErr::authorization_unavailable(),
+            Self::InvalidGrants => AuthorizationError::GrantsInvalid.into(),
         }
         .into_response()
     }

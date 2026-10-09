@@ -125,9 +125,9 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     );
     let backlog = service.backlog().await.unwrap();
     assert!(
-        backlog.iter().any(|entry| entry.identity == OLD_IDENTITY
-            && entry.version == 1
-            && entry.unfinished == 3),
+        backlog
+            .iter()
+            .any(|entry| entry.name == OLD_IDENTITY && entry.version == 1 && entry.unfinished == 3),
         "{backlog:?}"
     );
     harness.shutdown().await.unwrap();
@@ -145,7 +145,7 @@ pub async fn a_backlog_beyond_one_page_outlasts_the_control_deadline(store: Arc<
     let backlog = service.backlog().await.unwrap();
     let old = backlog
         .iter()
-        .find(|entry| entry.identity == OLD_IDENTITY)
+        .find(|entry| entry.name == OLD_IDENTITY)
         .unwrap_or_else(|| panic!("{backlog:?}"));
     assert_eq!(
         (old.unfinished, old.scheduled + old.queued),

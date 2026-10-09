@@ -113,10 +113,10 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         .unwrap();
     assert_eq!(page.letters.len(), 1);
     assert_eq!(page.letters[0].id, doomed.id());
-    assert_eq!(page.letters[0].identity, Doomed::IDENTITY);
+    assert_eq!(page.letters[0].name, Doomed::IDENTITY);
     assert_eq!(page.next, None);
     let filtered = DeadLetterQuery {
-        identity: Some(Plain::IDENTITY.to_owned()),
+        name: Some(Plain::IDENTITY.to_owned()),
         ..DeadLetterQuery::default()
     };
     assert!(service

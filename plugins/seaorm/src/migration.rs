@@ -147,7 +147,7 @@ impl SerializedMigration {
 /// 事务已在服务端结束或迁移已经失败时，回滚只为交还连接，它的失败不覆盖调用方拿到的结果。
 async fn hand_back(transaction: DatabaseTransaction) {
     if let Err(error) = transaction.rollback().await {
-        tracing::warn!(error = %error, "migration transaction rollback failed");
+        crate::cause::warn("migration transaction rollback failed", &error);
     }
 }
 

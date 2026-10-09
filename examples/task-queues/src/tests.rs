@@ -127,9 +127,9 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     assert_eq!(status, 200, "{page}");
     assert_eq!(page["letters"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(page["letters"][0]["id"], dead.to_string());
-    assert_eq!(page["letters"][0]["identity"], ChargeCard::IDENTITY);
+    assert_eq!(page["letters"][0]["name"], ChargeCard::IDENTITY);
     assert_eq!(page["next"], Value::Null);
-    let filtered = format!("/admin/tasks/dead?identity={}", ExportReport::IDENTITY);
+    let filtered = format!("/admin/tasks/dead?name={}", ExportReport::IDENTITY);
     let (_, other) = call(app.get(&filtered).bearer_auth(TOKEN)).await;
     assert_eq!(other["letters"], json!([]));
     let (status, _) = call(app.get("/admin/tasks/dead?limit=0").bearer_auth(TOKEN)).await;

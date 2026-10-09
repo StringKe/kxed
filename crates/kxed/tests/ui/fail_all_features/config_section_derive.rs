@@ -52,4 +52,15 @@ fn check_mailbox(_config: &MailboxConfig) -> bool {
     true
 }
 
+/// 返回 `AppErr` 同样报出要求的签名。
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_relay)]
+struct RelayConfig {
+    host: String,
+}
+
+fn check_relay(_config: &RelayConfig) -> Result<(), AppErr> {
+    Ok(())
+}
+
 fn main() {}

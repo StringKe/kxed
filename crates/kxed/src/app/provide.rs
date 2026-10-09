@@ -9,7 +9,8 @@ pub(crate) type ConfiguredState =
     Box<dyn Fn(&ConfigRepository) -> crate::Result<StateProvider> + Send>;
 
 impl App {
-    /// 配置来源，缺省为 `ConfigLoader::new()`：工作目录的 `kxed.toml`、`config/<env>.toml`、`.env` 与 `KXED__*` 环境变量。
+    /// 配置来源，缺省为 `ConfigLoader::new()`：工作目录的 `config/**/*.toml`（文件路径即 namespace）、
+    /// `config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量。
     /// 换配置根或在测试里覆盖键时传自己的 loader；重复调用时 `start` 失败。
     pub fn config(mut self, loader: ConfigLoader) -> Self {
         let slot = &mut self.config_loader;

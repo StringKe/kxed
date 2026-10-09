@@ -83,7 +83,7 @@ pub use kxed_core::{access, AppCtx, CallFailure};
 )]
 pub use kxed_plugin_seaorm::audit;
 
-/// `kxed.toml`、`config/<env>.toml` 与 `KXED__*` 环境变量合成的配置，以及 `KXED_CONFIG_CHECK` 预检报告。
+/// `config/**/*.toml`（文件路径即 namespace）、`config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量合成的配置，以及 `KXED_CONFIG_CHECK` 预检报告。
 pub mod config {
     pub use crate::app::config_check::{ConfigReport, DeclaredIdentity, IdentityKind};
     pub use kxed_core::{
@@ -254,7 +254,7 @@ pub mod __private {
     pub use crate::serialization::postcard_bytes_prefixed;
     pub use bytes::Bytes;
     pub use inventory;
-    pub use kxed_core::{config_section, ConfigError, ConfigSection};
+    pub use kxed_core::{config_section, ConfigCheckOutcome, ConfigError, ConfigSection};
     pub use kxed_core::{
         key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, WireShape, WireSurface,
     };

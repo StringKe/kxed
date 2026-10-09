@@ -37,6 +37,8 @@ pub use transport::slow_poll::{
     DEFAULT_SLOW_POLL_THRESHOLD, SLOW_POLL_METRIC,
 };
 
+#[doc(hidden)]
+pub use config::ConfigCheckOutcome;
 pub use config::{
     check_registered_sections, check_sections, config_schema_error, section_checks, ConfigError,
     ConfigLoader, ConfigRepository, ConfigSection, ConfigSources, EnvironmentSource, ExposeSecret,

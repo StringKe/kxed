@@ -111,7 +111,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 ## 事务内提交
 
-SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的 sea-orm 连接或事务：事务回滚则记录不存在，提交后才会被领取，Task 与业务写入同成同败。限制：连接必须指向 Task 存储所在的同一数据库与 schema，sea-orm 版本与框架一致；不支持 `.cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）；内存模式或 Redis 存储返回 `TransactionUnsupported`；SQLite 下调用方事务持有写锁期间，Task 存储的写入等待 `busy_timeout`。handler 对外部系统的副作用仍要幂等。独立 assembly 用 `TaskService::with_sql_storage` 或 `TaskPlugin::with_sql_storage` 建立能加入事务的 service。
+SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的 sea-orm 事务：事务回滚则记录不存在，提交后才会被领取，Task 与业务写入同成同败。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败，与 `emit_durable(..).within(..)` 同一约束。限制：事务必须开在 Task 存储所在的同一数据库与 schema 上，sea-orm 版本与框架一致；不支持 `.cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）；内存模式或 Redis 存储返回 `TransactionUnsupported`；SQLite 下调用方事务持有写锁期间，Task 存储的写入等待 `busy_timeout`。handler 对外部系统的副作用仍要幂等。独立 assembly 用 `TaskService::with_sql_storage` 或 `TaskPlugin::with_sql_storage` 建立能加入事务的 service。
 
 ## 多进程下的存储位置
 

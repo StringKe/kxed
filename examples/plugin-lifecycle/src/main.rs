@@ -18,7 +18,7 @@ async fn main() -> kxed::Result<()> {
         .await
 }
 
-async fn status(ctx: AppCtx) -> std::result::Result<Json<plugins::StatusSnapshot>, AppErr> {
+async fn status(ctx: AppCtx) -> Result<Json<plugins::StatusSnapshot>, AppErr> {
     let state = ctx.require_state::<LifecycleState>()?;
     Ok(Json(state.snapshot()))
 }
@@ -26,7 +26,7 @@ async fn status(ctx: AppCtx) -> std::result::Result<Json<plugins::StatusSnapshot
 async fn enqueue_work(
     Path(millis): Path<u64>,
     ctx: AppCtx,
-) -> std::result::Result<(StatusCode, String), AppErr> {
+) -> Result<(StatusCode, String), AppErr> {
     if !(1..=3_000).contains(&millis) {
         return Ok((
             StatusCode::BAD_REQUEST,

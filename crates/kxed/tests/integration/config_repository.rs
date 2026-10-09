@@ -11,9 +11,9 @@ struct MailConfig {
     host: String,
 }
 
-fn check_mail(config: &MailConfig) -> Result<(), &'static str> {
+fn check_mail(config: &MailConfig) -> Result<(), String> {
     if config.host.trim().is_empty() {
-        Err("host must not be empty")
+        Err("host must not be empty".to_owned())
     } else {
         Ok(())
     }
