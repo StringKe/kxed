@@ -1,4 +1,5 @@
 mod commands;
+mod images;
 mod rounds;
 mod variables;
 

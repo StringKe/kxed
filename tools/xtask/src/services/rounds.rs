@@ -1,5 +1,5 @@
 use super::commands::{required_images, steps, teardown};
-use super::{load_secrets, variables, Kv, Round, Secrets, Sql, S3};
+use super::{images, load_secrets, variables, Kv, Round, Secrets, Sql, S3};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{bail, Result};
 use std::collections::BTreeSet;
@@ -250,11 +250,7 @@ pub(super) fn recorded_plan(flagged: Vec<Target>) -> Result<Vec<(&'static Spec, 
 }
 
 fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
-    let images: Vec<_> = planned_images(plan)
-        .into_iter()
-        .map(|image| (image, IMAGE_BUILD))
-        .collect();
-    support::require_images(&images)?;
+    images::ensure(&planned_images(plan))?;
     let secrets = load_secrets()?;
     if plan
         .iter()

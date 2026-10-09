@@ -1,4 +1,5 @@
 mod coverage;
+mod images;
 mod rounds;
 mod topology;
 
