@@ -15,11 +15,12 @@
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | 见 README「手动运行两个进程」 |
 | [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、跨节点重挂 | 见 README「手动运行」 |
-| [mailer](mailer/README.md) | 用 lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试 | `MAILER_JWT_KEY_BASE64=$(openssl rand -base64 32) cargo run --locked -p kxed-example-mailer` |
+| [mailer](mailer/README.md) | 用 lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试 | `KXED__ACCESS__JWT_KEY_BASE64=$(openssl rand -base64 32) cargo run --locked -p kxed-example-mailer` |
 | [resident-sql](resident-sql/README.md) | Resident 状态存在 SQL 里，用激活 fence 做条件写 | `cargo run --locked -p kxed-example-resident-sql` |
 | [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程调用、错误 code 与重发判断 | `cargo run --locked -p kxed-example-result-dispatch` |
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
 | [http-features](http-features/README.md) | SSE 推送、multipart 上传、静态文件、进程内 TLS 与 HTTP/2 | `cd examples/http-features && cargo run --locked` |
+| [grpc](grpc/README.md) | 从 `.proto` 生成 tonic service，与业务路由共用端口，service 方法取 `AppCtx` | `cargo run --locked -p kxed-example-grpc` |
 | [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、死信运维路由与 `replay-dead-letters` 管理命令 | `TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
 
 ## 数据与资源

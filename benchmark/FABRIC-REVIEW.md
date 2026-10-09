@@ -32,7 +32,7 @@ Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后�
 
 基线的调用链为 `dispatch_route()` -> `FabricHandle::least_busy()` -> 本机调用或远端 Ask。它按 `(queue_depth, NodeId)` 取最小值，而采样器只读取 TaskService 的 ready、running 和 remote running。纯 dispatch 没有改变该反馈，两进程实测每轮 512 次计算全部集中到同一节点。
 
-当前 Runtime 使用固定容量的预占表和本机在途计数。选择目标和预占原子完成，相同估计负载优先本机。远端比较发布深度与该发送方在途数的较大值；本机使用 Task 采样深度加实时 dispatch 在途数。完成、取消和失败通过 RAII 释放；采样器把本机 dispatch 计入 `queue_depth`。[负载所有权](../crates/kxed/src/mailbox/dispatch_load.rs)、[调用入口](../crates/kxed/src/mailbox/dispatch.rs)、[采样器](../crates/kxed/src/assembly/view.rs)。
+当前 Runtime 使用固定容量的预占表和本机在途计数。选择目标和预占原子完成，相同估计负载优先本机。远端比较发布深度与该发送方在途数的较大值；本机使用 Task 采样深度加实时 dispatch 在途数。完成、取消和失败通过 RAII 释放；采样器把本机 dispatch 计入 `queue_depth`。[负载所有权](../crates/kxed/src/mailbox/dispatch_load.rs)、[调用入口](../crates/kxed/src/mailbox/dispatch/mod.rs)、[采样器](../crates/kxed/src/assembly/view.rs)。
 
 Task adapter 已按远端快照深度加本机在途预留选择候选，因此这一结论不能套用到所有 Task。共享存储领取和亲和 HRW 也有各自的规则。[Task adapter](../crates/kxed/src/assembly/task_adapter/mod.rs) 的 `FabricTaskAdapter::select`。
 

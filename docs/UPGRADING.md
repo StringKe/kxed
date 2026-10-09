@@ -11,19 +11,19 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index) |
-| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status) |
+| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
-| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods) |
+| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale) |
 
 ## dependency-patches
 
@@ -680,6 +680,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 |---|---|
 | `TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`，`prune` 新增 `grace` 参数 | 同步两个签名 |
 | 新增必需方法 `hold_unexplained`、`clock`、`identity_census`，以及 supertrait `DeadLetterStore` | 自定义 store 补实现 |
+| 新增必需方法 `status_census`，见 [task-backlog-status](#task-backlog-status) | 自定义 store 补实现，包装 store 转发 |
 | `TaskAdmission` 新增 `priority` 与 `trace: Option<TraceContext>` | 结构体字面量补这两个字段 |
 | `TaskStatus` 新增 `Dead` | 穷举匹配补分支 |
 | `TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，读取改用同名方法 | 赋值写 `Some(d)`，读取加 `()` |
@@ -930,7 +931,7 @@ impl Resident for Room {
 
 引入提交：`7ca1bd4c`（2026-10-07）
 
-`ResidentCallError::NotRegistered` 表示 owner 不认识这个类型、版本或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500。
+`ResidentCallError::NotRegistered` 表示 owner 不认识这个类型、版本或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：`is_retryable()` 为真，HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500，code 见 [resident-not-declared](#resident-not-declared)。
 
 按状态码 500 或 `!is_retryable()` 把 `resident_not_registered` 当永久失败的调用方，改为按 503 退避重发。
 
@@ -2301,18 +2302,20 @@ rg -n 'CacheError::Unavailable|\.increment\(|insert_if_absent\(|get_or_compute\(
 
 ## cron-generation
 
-引入提交：`3f56ffd7`（2026-10-09）
+引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）
 
-`TaskService::declare_app_cron(name, task, schedule, options, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。代次由新增的 `App::cron_generation(n)` 设定，缺省 0，重复调用时 `start` 失败。
+`TaskService::declare_app_cron(name, task, schedule, options, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。
+
+代次由部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`，u64，缺省 0）给出，不写在代码里：回退到旧产物不需要重新构建。旧产物沿用旧代次时，它既不改写也不撤掉新版本的计划，新版本的计划照常触发；给旧产物配一个比当前更高的代次，旧声明重新生效，新版本加的计划由对账取消。`3f56ffd7` 里的 `App::cron_generation(n)` 已删除。`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace` 两个字段（`TaskSettings` 是 `#[non_exhaustive]`，用 `TaskSettings::default()` 再赋值的代码不受影响）。
 
 - 混跑期间，不认识代次字段的旧 binary 能解码带代次的模板，但它重新声明同名计划时写回不带代次的模板，代次可能被抹掉；全部升级后由新 binary 下一次声明补回。
 - 代次 0 的进程之间以最后启动的进程为准，与引入前相同：滚动发布中旧版本进程重启会按旧声明取消新版本刚加的 `App::cron`。
 
 ```bash
-rg -n 'declare_app_cron|retire_undeclared_app_crons|\.cron(_named)?\(' -g '*.rs'
+rg -n 'declare_app_cron|retire_undeclared_app_crons|cron_generation|CRON__GENERATION|\.cron(_named)?\(' -g '*.rs' -g '*.yaml' -g '*.env' -g '*.toml'
 ```
 
-迁移：直接调用两个 `TaskService` 方法的代码补上代次参数，沿用原行为传 `0`。用 `App::cron` 的应用在每次发布时调用 `App::cron_generation(n)` 并递增 `n`（例如取发布序号），回滚到旧代码时同样用更高的代次。
+迁移：直接调用两个 `TaskService` 方法的代码补上代次参数，沿用原行为传 `0`。删掉代码里的 `.cron_generation(n)`，改在部署环境里设 `KXED__TASKS__CRON__GENERATION=n`，每次发布递增 `n`（例如取发布序号）；回退时给旧产物配更高的代次。
 
 ## cron-list-index
 
@@ -2340,3 +2343,119 @@ rg -n 'kxed-livecell-fly|seaorm-postgres|seaorm-mysql|patch\.crates-io' -g '*.to
 ```
 
 迁移：把根 README「依赖补丁」的 `[patch.crates-io]` 表照抄进应用的根 `Cargo.toml`。
+
+## cron-policy-store
+
+引入提交：`0019c02f`（2026-10-09）
+
+持久 Cron 支持错过触发（`CronMisfire`）与防重叠（`CronOverlap`）策略，自定义 Cron 存储的合同随之变化：
+
+| 变化 | 处理 |
+|---|---|
+| `CronAdvance` 新增 `admit: bool`。为 `false` 时只把游标移到 `next_due_unix_millis`，不写 occurrence、不接纳 `task`，也不检查 task id 是否被占用 | 自定义存储按 `admit` 分支实现；构造 `CronAdvance` 字面量的代码补 `admit: true` |
+| `CronStore` 新增 `latest_cron_occurrence(id, incarnation)`，带逐页翻到最后一页的默认实现 | 不必改；occurrence 多时改成一次倒序读取 |
+| Cron 模板尾字段从 3 个扩到 5 个（名字、App 标记、代次、misfire、overlap），只写到最后一个非缺省字段为止 | 缺省策略的模板字节与内容 id 不变；带非缺省策略的未命名计划得到另一个 id |
+
+混跑期间，不认识新尾字段的旧 binary 按缺省策略执行带策略的计划，滚动升级窗口内可能补跑或重叠一次。显式内存模式收到非缺省策略时返回 `TriggerError::CronPolicyNeedsStorage`。
+
+```bash
+rg -n 'impl CronStore for|CronAdvance \{' -g '*.rs'
+```
+
+## task-backlog-status
+
+引入提交：`0019c02f`（2026-10-09）
+
+`TaskService::backlog()` 改为按状态细分，存储 trait 随之新增一个必需方法。
+
+| 变化 | 处理 |
+|---|---|
+| `TaskStore` 新增必需方法 `status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>` | 自定义 store 实现它；包装 store 转发给内层 store |
+| `TaskBacklog` 新增 `scheduled`、`queued`、`running`、`mapping`、`waiting_children`、`reducing`，`unfinished` 是它们之和 | 只读字段的代码不用改；用结构体字面量构造或穷尽解构的地方补上新字段，或改用 `..` |
+
+Redis 存储的 `backlog()` 按每页 512 条逐条读记录状态，耗时随积压线性增长，采样间隔按分钟级设置。
+
+```bash
+rg -n 'impl TaskStore for|TaskBacklog \{' -g '*.rs'
+```
+
+## durable-identity
+
+引入提交：`0019c02f`（2026-10-09）
+
+预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增一行 `durable <持久身份> v<Event 版本> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`；`IdentityKind` 新增变体 `Durable`。持久身份缺省是声明处的 `module_path::fn`，`#[on(E, durable, identity = "..", aliases = [..])]` 显式固定并接回旧名。
+
+```bash
+rg -n 'IdentityKind|identity: ' -g '*.rs' -g '*.sh'
+```
+
+迁移：对 `IdentityKind` 做穷尽 `match` 的代码补 `Durable` 分支；按行比对预检输出的脚本会多出 durable 行。搬 module 或改函数名前，给 durable 订阅者写上 `identity = ".."`，或把旧名写进 `aliases`。
+
+## resident-not-declared
+
+引入提交：`0019c02f`（2026-10-09）
+
+本进程未声明该 Resident 类型时的 `ResidentError::NotRegistered` 是装配错误，HTTP 仍为 500，code 由 `resident_not_registered` 改为 `resident_not_declared`。`ResidentCallError::NotRegistered`（滚动升级期 owner 不认识这个类型、版本或消息名）仍是 503 `resident_not_registered`，见 [resident-not-registered](#resident-not-registered)。两者从此只凭 code 就能区分：前者重发没有意义，后者退避重发。
+
+```bash
+rg -n 'resident_not_registered' -g '*.rs' -g '*.ts' -g '*.js'
+```
+
+迁移：按 code 分流的调用方把 `resident_not_declared` 当作部署缺陷处理，不重发。
+
+## durable-handler-missing
+
+引入提交：`0019c02f`（2026-10-09）
+
+durable 投递找不到订阅者（`HandlerMissing`，订阅者改名、搬 module 或被删除）或 Event 版本不符时，原来直接进死信，现在按投递策略退避重试（10 次，500ms 起），滚动升级期另一个版本的进程可以认领；次数用完后以 `RetryExhausted` 进死信。期间每进程每 10 秒至多一条 warn，写出补 `aliases` 再 `requeue_dead` 的做法。
+
+```bash
+rg -n 'HandlerMissing|VersionMismatch|kxed.event.durable' -g '*.rs'
+```
+
+迁移：按「死信里出现 `HandlerMissing`」告警的运维脚本改为按 `RetryExhausted { last: HandlerMissing { .. } }` 判断，并预期它晚于原来出现（重试窗口约数分钟）。改名的订阅者写上 `aliases` 后，用 `TaskService::requeue_dead` 重放已进死信的记录。
+
+## proxy-exempt-sources
+
+引入提交：`e069bc90`（2026-10-09）
+
+经代理接入时全部连接的来源都是代理地址，原来 Compose 的代理拓扑用 `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE=4096` 放宽按来源的配额，单个客户端经代理就能占满整个 Runtime 的连接名额。现在改为豁免代理网段，按客户端的上限交给代理：
+
+| 拓扑 | 变化 |
+|---|---|
+| Compose nginx、caddy、full-stack | 删除 `MAX_PER_SOURCE=4096`；代理网络设固定 subnet（缺省 `172.31.1.0/24`、`172.31.2.0/24`、`172.31.3.0/24`，`KXED_COMPOSE_SUBNET` 可覆盖），app 用 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 豁免它 |
+| NGINX（Compose 与 EC2） | HTTP 与 stream 按客户端 `limit_conn` 256，超额返回 429 |
+| k8s forwarded-headers component | 写入 `EXEMPT_SOURCES=10.244.0.0/16,127.0.0.0/8,::1/128`（kind 的 Pod 网段）；Ingress 加 `nginx.ingress.kubernetes.io/limit-connections: "256"` |
+| EC2 | 代理经 loopback 转发，已在默认豁免网段里，不需要新键 |
+
+Caddy 与 Envoy Gateway 没有按客户端的连接数上限，见 [deploy/README.md](../deploy/README.md)。
+
+```bash
+rg -n 'MAX_PER_SOURCE|EXEMPT_SOURCES|limit_conn|limit-connections' deploy -g '*.yaml' -g '*.conf' -g '*.env'
+```
+
+迁移：复制过这些清单的部署跟着改。Compose 的代理网段与已有网络冲突时设 `KXED_COMPOSE_SUBNET`；k8s 把 `EXEMPT_SOURCES` 换成本集群入口 controller 所在的 Pod 网段。
+
+## full-backend-local-loopback
+
+引入提交：`0019c02f`（2026-10-09）、`e069bc90`（2026-10-09）
+
+examples/full-backend 的 `config/environments/local` 带仓库公开的演示密钥。现在选中 `local` 环境且 `server.http.bind` 不是回环地址时，`RuntimeConfig::from_repository` 之前就返回 `ConfigError` 拒绝启动，预检同样以 78 退出；镜像经 `.dockerignore` 不再包含这个目录，EC2 安装步骤在复制配置后删除它。
+
+```bash
+rg -n 'KXED_ENV=local|environments/local' -g '*.yaml' -g '*.env' -g '*.sh' -g 'Dockerfile'
+```
+
+迁移：原来用 `KXED_ENV=local` 对外提供服务的部署改用 `KXED_ENV=production`，并注入自己的密钥。
+
+## notification-renderer-locale
+
+引入提交：`1fe56319`（2026-10-09）、`5b48a975`（2026-10-09）
+
+`kxed_livecell::NotificationRenderer::render(notifications)` 改为 `render(notifications, locale)`，runtime 传入目标 page 在 mount 时协商出的 locale。新增 `NotificationRenderer::localized(Fn(&[NotificationRecord], &Locale) -> Html)`；`NotificationRenderer::new` 的回调签名不变，仍只收到通知列表。SDUI 的 `NotificationTheme::renderer()` 改走 `localized`，关闭键文案随 page locale 变化。
+
+```bash
+rg -n 'NotificationRenderer|\.render\(&' -g '*.rs'
+```
+
+迁移：直接调用 `NotificationRenderer::render` 的代码补上 locale 参数（没有 page 时传 `Locale::en()` 或 runtime 的 `default_locale()`）；要按语言渲染的自定义渲染器改用 `NotificationRenderer::localized`。

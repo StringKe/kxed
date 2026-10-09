@@ -6,7 +6,7 @@
 
 | 改动 | 作用 |
 |---|---|
-| `#![forbid(unsafe_code)]` | 副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
+| `#![forbid(unsafe_code)]` | 只在 fred 与 chitchat 副本中；sqlx-core 0.9.0 发布包的 `src/lib.rs` 原本就有这一行，不是补丁。副本不在 workspace 内，不受 workspace 的 `unsafe_code` lint 约束；在 crate 根禁止 unsafe。fred 上游唯一的 unsafe（`utils.rs` 的 `from_inner_unchecked`）换成了 bytes-utils 的安全 const 构造器 |
 | `pub const REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML: () = ();` | 只在 sqlx-core 副本中。上游原版没有这个常量。依赖副本的 kxed crate 以 `const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML;` 在编译期引用它，应用的根 `Cargo.toml` 漏掉 `[patch.crates-io]` 时解析到上游原版，编译直接失败 |
 
 引用编译期标记的 crate：sqlx-core 由 `kxed-task` 的 SQL 存储、`kxed-plugin-seaorm`、`kxed-plugin-auth`、`kxed-plugin-session` 与 `kxed-livecell-fly`（`seaorm-postgres`、`seaorm-mysql`）引用。这些引用只在 PostgreSQL 与 MySQL 驱动下编译，默认组合与 SQLite 不需要补丁表。`cargo xtask readme-consumer --patch-guard` 证明开 `task-postgres` 而漏抄补丁表时编译失败、加上补丁表后编译通过。

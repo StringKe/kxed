@@ -195,7 +195,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 `kxed::CallRetry` 按这个分类重发：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，用法见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)。
 
-框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，`NotRegistered` 要等 owner 升级到认识这个类型、版本或消息名的 binary，原地重试都没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；本进程的 `ResidentError::NotRegistered`（本机未声明该类型）是装配错误，为 500 `resident_not_registered`。`Business` 与 `Activate` 里业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传、不改写；handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，要自己改成非 503，否则调用方会按「确定未执行」重发。
+框架自动重试的集合只有 `Unavailable` 与 `Busy`，比 `is_retryable()` 窄：`Superseded` 要由业务决定是否先重读状态，`Closed` 表示本进程在停机，`NotRegistered` 要等 owner 升级到认识这个类型、版本或消息名的 binary，原地重试都没有意义。HTTP handler 里对 `call` 的结果直接用 `?`，`From<ResidentCallError<E>> for AppErr`（要求 `E: Into<AppErr>`）与 `From<ResidentError> for AppErr` 按上表转换，框架结局一律带 `resident_*` code，503 另带 `Retry-After: 1`；本进程的 `ResidentError::NotRegistered`（本机未声明该类型）是装配错误，为 500 `resident_not_declared`，与远端不认识时的 503 `resident_not_registered` 用不同 code。`Business` 与 `Activate` 里业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传、不改写；handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，要自己改成非 503，否则调用方会按「确定未执行」重发。
 
 `Timeout`、`Interrupted` 与 `ReplyUndeliverable` 是终局：框架不重发、不重定向，是否重试由业务按幂等性决定。
 

@@ -15,7 +15,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 查看用户可见的行为变化 | [变更记录](../CHANGELOG.md) |
 | 升级时按破坏性变化逐项迁移 | [升级指南](UPGRADING.md) |
 | 从一个进程扩到多个进程 | [扩容指南](SCALING.md) |
-| 查未修复缺陷与缺少验证证据的项目 | [已知问题](KNOWN-ISSUES.md) |
+| 查影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
 | 选型前确认哪些能力内置、可选或不做 | [产品规格第 1.1 节](SPEC.md#11-能力边界) |
 | 阅读英文版 README、上手教程与运行模型 | [English](en/README.md) |
 
@@ -68,7 +68,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 每个目录与 crate 的职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
 | 机制与取舍 | [实现设计](DESIGN.md) |
 | 尚未发布的破坏性变化与迁移方式 | [变更记录](../CHANGELOG.md) 的 Unreleased 与 [升级指南](UPGRADING.md) |
-| 未修复缺陷与缺少证据的项目 | [已知问题](KNOWN-ISSUES.md) |
+| 影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
 | 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
 | 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
 
@@ -86,7 +86,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 教程与操作指南 | 前提、步骤、可运行示例、预期结果和故障处理 | 按使用顺序编写，链接详细合同；[上手教程](GUIDE.md) 与 [Fly 教程](FLY-GUIDE.md) 的代码由门禁 `guide-check` 步重建、编译并运行验证命令，[SDUI 扩展指南](LIVECELL-COMPONENT.md) 第 1 节的工程同样重建并编译，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
 | 英文版 | `en/` 下的 README、GUIDE 与 MODEL | 只翻译散文，标题层级与编号、代码块与中文版一致，由 `docs-check` 核对 |
 | 升级指南与变更记录 | 破坏性变化的迁移步骤；CHANGELOG 每条一行加链接 | CHANGELOG 的破坏性变化条目必须链接 UPGRADING 的小节 |
-| 已知问题 | 未修复缺陷与 UNKNOWN 项目的影响和解除条件 | 修复或补齐证据后删除对应行 |
+| 已知问题 | 分两部分：影响应用的未修复缺陷与缺少验证证据的项目，以及仓库自己的测试与验证轮次还欠的工作；每行写影响和解除条件 | 修复或补齐证据后删除对应行 |
 | 产品与 API 合同 | 行为、输入输出、默认值、限制和失败语义 | 描述当前接口，不记录实现过程；`rust` 代码块由 crate 的 `src/lib.rs` 引入 doctest 编译，不能单独编译的写 `rust,ignore` 并在 fence 上一行写理由，由 `docs-check` 核对 |
 | 设计 | 所有权、机制、约束和选择理由 | 解释实现如何满足合同，链接配置与操作说明 |
 | 验收规范 | 检查方法、固定阈值和判定条件 | 不混入某次运行的结果 |

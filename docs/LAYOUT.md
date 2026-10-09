@@ -110,6 +110,7 @@ examples/                  可运行普通 backend
   hello/                   最小 HTTP application
   full-backend/            全协议、Task 三种 mode、四种 trigger、Event、Presence
   http-features/           SSE、multipart、静态文件、TLS 与 HTTP/2
+  grpc/                    .proto 生成的 tonic service 与业务路由共用公网端口，service 方法从请求扩展取 AppCtx
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
   plugin-stack/            Config、request hooks 和官方 integration 组合
@@ -478,7 +479,7 @@ crate 内测试使用正常 Rust module，共享 fixture 由父模块或 `suppor
 
 ## 11. 文件形状与发布门禁
 
-crate 的 `lib.rs` 或 `main.rs` 负责公开导出或程序入口。具有子模块的职责使用 `<module>/mod.rs`，入口文件与实现、测试放在同一目录；单文件职责保留 `<module>.rs`，不创建只有一层转发的空目录。子模块按数据所有权和执行流程组织，不用 `#[path]` 维持与目录不符的内部模块名。
+crate 的 `lib.rs` 或 `main.rs` 负责公开导出或程序入口。具有子模块的职责使用 `<module>/mod.rs`，入口文件与实现、测试放在同一目录；单文件职责保留 `<module>.rs`，不创建只有一层转发的空目录。子模块按数据所有权和执行流程组织，不用 `#[path]` 维持与目录不符的内部模块名。`<module>.rs` 与同名目录并存和 `#[path]` 改名由 `cargo xtask code-shape` 核对；多个测试 binary 经 `#[path]` 共用同一文件、模块名与文件名一致时放行。
 
 每个 Rust、JavaScript、TypeScript、Shell 和其他代码文件最多 350 个物理行。超限实现按 config、lifecycle、protocol、queue、graph、codec 等真实职责拆成语义 module，不能用编号文件分片规避门禁。
 

@@ -31,11 +31,12 @@
 | `error: <message>` | 每条错误一行，有任意一行时退出 78 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
-| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[resident]` 的 namespace 与它 `#[handles]` 的消息名，按 kind、所属 namespace 与 identity 排序 |
+| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者的持久身份，每个 `#[resident]` 的 namespace 与它 `#[handles]` 的消息名，按 kind、所属 namespace 与 identity 排序 |
 
-`identity:` 行有三种格式：
+`identity:` 行有四种格式：
 
 - Task、dispatch、event：`identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`。
+- durable 订阅者：`identity: durable <持久身份> v<Event 版本> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`。没写 `identity = ".."` 时持久身份是声明处的 `module_path::fn`，记为 `derived`。
 - Resident：`identity: resident <namespace> v<version> explicit|derived`。namespace 与类型名最后一段相同时记为 `derived`。
 - 消息：`identity: message <namespace>/<消息名> v<version>`，版本取所属 Resident 的版本，不标来源。
 
@@ -126,6 +127,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 |---|---|
 | `fabric.cluster_id` | 进程互不入网 |
 | `tasks.storage.namespace` | 进程各自看不到对方提交的 Task |
+| `tasks.cron.misfire_grace` | `CronMisfire::Skip` 的计划由哪个进程推进，就按哪个进程的宽限期决定落后的 occurrence 是否触发 |
 | `dispatch.timeout` | 执行侧按本机值截断，调用方的期限语义漂移 |
 | `presence.single_connection` | 只在部分进程上关闭被顶替的旧连接 |
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端快照 |
@@ -281,6 +283,8 @@ ConfigLoader::with_default
 | `tasks.cron.schedules` | `KXED__TASKS__CRON__SCHEDULES` | `1024`，范围 1..=1024 |
 | `tasks.cron.occurrences` | `KXED__TASKS__CRON__OCCURRENCES` | `1024`，范围 1..=1024 |
 | `tasks.cron.resume_fence` | `KXED__TASKS__CRON__RESUME_FENCE` | `3s`，不低于 `kxed::limits::MIN_TASK_CRON_RESUME_FENCE`（1s）；调度器 1s 心跳间隔超过它即判定本进程停摆，全部 schedule 先失效再向对端探针确认 |
+| `tasks.cron.misfire_grace` | `KXED__TASKS__CRON__MISFIRE_GRACE` | `1m`，必须非零；`CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后数据库时钟不超过它时照常触发，超过就跳过 |
+| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；本进程 `App::cron` 声明的代次，旧代次的进程不改写、不取消更高代次的计划。每次发布递增，回退到旧产物时配更高的值让旧声明重新生效，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | `tasks.map.child_items` | `KXED__TASKS__MAP__CHILD_ITEMS` | `4096`，范围 1..=`u32::MAX` |
 | `tasks.map.child_payload_bytes` | `KXED__TASKS__MAP__CHILD_PAYLOAD_BYTES` | `134217728`（128MiB），范围 1..=`u32::MAX` 且不超过 `map.total_bytes` |
 | `tasks.map.child_result_items` | `KXED__TASKS__MAP__CHILD_RESULT_ITEMS` | `4096`，范围 1..=`u32::MAX` |
@@ -407,6 +411,8 @@ TLS（facade feature `tls` 或 `tls-ring`）：
 | `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |
 | `server.tls.listeners.http`、`.websocket`、`.tcp` | `true`、`true`、`false`；management 端口始终明文，`server.public.enabled = false` 的进程不加载证书 |
 
+证书热加载在 Tokio 阻塞线程池上读文件，证书在挂起的网络卷上时 `#[kxed::tokio::main]` 的 runtime 会在停机后一直等它；打开这个 feature 的应用用同步 `main` 调 `App::run_blocking()`，见 [GUIDE 附录](GUIDE.md#附录进程的缺省行为)。
+
 HTTP/2（facade feature `http2`）：
 
 | Config key | 默认值或合同 |
@@ -439,6 +445,8 @@ HTTP/2（facade feature `http2`）：
 | `static_files.mounts[].cache_control` | `public, max-age=3600`；空字符串表示不写，非法 header 值报错 |
 | `static_files.mounts[].index_html` | `false` |
 | `static_files.mounts[].precompressed` | 空，可取 `gzip`、`br`、`zstd` |
+
+静态文件在 Tokio 阻塞线程池上读取，目录在挂起的网络卷上时 `#[kxed::tokio::main]` 的 runtime 会在停机后一直等这些读操作；打开这个 feature 的应用用同步 `main` 调 `App::run_blocking()`，见 [GUIDE 附录](GUIDE.md#附录进程的缺省行为)。
 
 OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 

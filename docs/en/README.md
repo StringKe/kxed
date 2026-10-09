@@ -20,6 +20,8 @@ edition = "2021"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
+`edition` is 2021: the kxed repository, every example and the guide's verification project are edition 2021; `cargo xtask readme-consumer --edition 2024` switches this section's project to edition 2024 but has no run record yet, and there is likewise no verification record that kxed's attribute macros compile when expanded in an edition 2024 application; see [Known issues](../KNOWN-ISSUES.md#缺少验证证据).
+
 `Cargo.lock` records the commit that was resolved, and later builds stay on it. To pin a specific commit, add the same `rev = "<commit>"` to every git dependency and patch entry that points at this repository. Before a release, `cargo xtask readme-consumer` builds a project outside the repository from these two code blocks verbatim and runs it against the pushed commit.
 
 Register an HTTP route in `src/main.rs`:
@@ -58,14 +60,14 @@ To continue with WebSocket, background tasks and stateful entities, see the [get
 - Operations endpoints: `/healthz`, `/readyz` and `/metrics` are reserved by the framework. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, see [SECURITY.md](../../SECURITY.md).
 - Logs: before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency.
 - Configuration check: run the binary with `KXED_CONFIG_CHECK=1`. It only validates configuration without starting, and exits 0 on success or 78 on failure. Pass configuration read before `run()` through `App::exit_on_config_error`: only then does a check failure exit 78 with a report, while a plain `?` exits 1.
-- Blocking IO: applications whose handlers use `tokio::task::spawn_blocking` or `tokio::fs` should make `main` a synchronous function and call `App::new()...run_blocking()`. A blocking task stuck on a slow disk keeps the runtime of `#[kxed::tokio::main]` waiting after shutdown, while `run_blocking` exits after at most 10 more seconds.
+- Blocking IO: applications whose handlers use `tokio::task::spawn_blocking` or `tokio::fs`, and applications that enable the `static-files` or `tls` feature (static file mounts and certificate reload also read files on the Tokio blocking pool), should make `main` a synchronous function and call `App::new()...run_blocking()`. A blocking task stuck on a slow disk keeps the runtime of `#[kxed::tokio::main]` waiting after shutdown, while `run_blocking` exits after at most 10 more seconds.
 - Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
 ## Features
 
 | Capability | Purpose | Details |
 | --- | --- | --- |
-| HTTP, WebSocket, TCP, UDP | Network requests and long-lived connections on axum, Tokio and tokio-util codecs; business TCP and UDP are named listeners, and SSE and streaming gRPC finish cleanly at shutdown | [Public protocol](../SPEC.md#5-http-和-websocket) |
+| HTTP, WebSocket, TCP, UDP | Network requests and long-lived connections on axum, Tokio and tokio-util codecs; business TCP and UDP are named listeners, and SSE and streaming gRPC finish cleanly at shutdown; see [examples/grpc](../../examples/grpc/README.md) for gRPC | [Public protocol](../SPEC.md#5-http-和-websocket) |
 | Task, Cron, Map, MapReduce | Immediate, delayed, periodic and sharded tasks with durable state, retries, dead letters, cancellation and recovery; SQL storage can commit inside a business transaction (outbox) | [Task](../../capabilities/task/README.md) |
 | Result dispatch | Run a typed function on an executing process and return its result | [Runtime model](MODEL.md), [example](../../examples/result-dispatch/README.md) |
 | Event, Presence | Process subscriptions, durable at-least-once subscriptions through persistent Tasks, connection lookup, user push and topic broadcast | [capabilities](../../capabilities/README.md) |
@@ -152,7 +154,7 @@ The `sqlx-core` copy exports the compile-time marker `REQUIRES_KXED_PATCH_CRATES
 - [Deployment guide](../../deploy/README.md): Compose, EC2, Kubernetes and observability.
 - [Scaling guide](../SCALING.md): the data to replace and the configuration to check when going from one process to many.
 - [Upgrading guide](../UPGRADING.md): migration steps for breaking changes and search patterns to find old code.
-- [Known issues](../KNOWN-ISSUES.md): unfixed defects and items without verification evidence.
+- [Known issues](../KNOWN-ISSUES.md): unfixed defects and unverified behaviour that affect applications, plus the repository's own verification gaps.
 - [Contributing](../../CONTRIBUTING.md): code conventions, tests and commit requirements.
 - [Changelog](../../CHANGELOG.md): user-visible behaviour changes, recorded under Unreleased before a release.
 - [Release process](../RELEASING.md): pre-push release checks; version numbers, crate release order and post-release checks for when publishing to crates.io is decided.

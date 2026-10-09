@@ -65,7 +65,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 连接与 UDP
 
-业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。
+业务 WebSocket 与 TCP 连接按来源限额：同一 IPv4 地址或同一 IPv6 /64 最多 `server.connections.max_per_source` 条（默认 `min(256, server.connections.max)`），超额时 WebSocket upgrade 返回 429、TCP 直接关闭；TCP 另有首帧与读空闲期限，WebSocket 有读空闲期限与固定节奏 Ping，慢速连接占不住连接槽。经反向代理或 L4 负载均衡接入时，全部连接的来源都是代理地址，必须把代理网段写进 `server.connections.exempt_sources`，否则代理后的全部客户端共享一份配额。参考部署的 Compose、EC2 与 Kubernetes 代理拓扑都已豁免代理网段，并在 NGINX 与 ingress-nginx 上按客户端限制 256 条并发连接；Caddy 与 Envoy Gateway 没有按客户端的连接数上限，取值与缺口见 [deploy 的来源地址与限流](deploy/README.md#来源地址与限流)。
 
 SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有到流结束，因此与 WebSocket 共用同一份来源配额和 `server.connections.max`：同一来源超额的 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED。单个来源至多持有 `max_per_source` 条长响应，靠不断开流占不满 `server.http.max_in_flight`，其余客户端的请求照常准入。豁免网段不计来源配额，代理后的长响应只受全局名额约束，单客户端的限制要在代理上做。普通 HTTP 请求不按来源计数，由 `max_in_flight`、SecurityPlugin 限流与 handler、请求体、写出期限约束。
 
@@ -107,7 +107,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 | 项 | 合同 | 参考实现 `SeaOrmAccountService` |
 |---|---|---|
-| 登录失败计数 | 按（账户, 来源）、来源、账户三个维度计数。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一账户 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
+| 登录失败计数 | 按（用户名, 来源）、来源、账户三个维度计数。不存在的用户名走同一串计数与同成本的占位哈希校验，第 6 次同样返回限流，响应序列与耗时不透露用户名是否存在。硬锁只落在出过错的来源上：账户维度满额后不整体锁账户，只放行窗口内第一次尝试这个账户的来源，否则任何人用分散来源连错几次就能把已知用户名锁住。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 `账户上限 + K` 次，密码哈希成本是另一层约束；运维在入口按 IPv4 地址段与 IPv6 /48 限流，并监控账户维度满额的 warn | 同一来源对同一用户名 5 次、同一来源 20 次、同一账户 50 次，窗口 300 s；来源按 IPv4 地址或 IPv6 /64 计。账户满额时写 `account-wide login failures reached the limit` warn；真实用户在满额期间从同一来源输错一次后，要等这个窗口过去 |
 | 登录来源 | `fly.accounts.trusted_proxy` 默认 `inherit`，跟随 `security.trusted_proxy.policy`；取 `forwarded_headers` 时由 `kxed_core::forwarded_client` 取来源，取不到时回落到连接对端 | 同左 |
 | 待启用的 TOTP | 有期限，过期后确认被拒，待启用状态与对应恢复码一并清除；确认码、停用 TOTP 时复核的验证码与第二因素共用每账户失败计数 | 600 s |
 | TOTP 密钥落库 | 加密保存，数据库泄露时第二因素不随之泄露 | AES-256-GCM，AAD 绑定用户 id；32 字节密钥由应用经 `TotpKey` 传入，全部进程用同一把，fly-tenant 取自 typed section `fly_tenant.totp_key`（环境变量 `KXED__FLY_TENANT__TOTP_KEY`） |

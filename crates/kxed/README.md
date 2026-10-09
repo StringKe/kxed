@@ -26,6 +26,26 @@ async fn main() -> kxed::Result<()> {
 
 facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed::axum`，应用只依赖 `kxed` 就能写日志、JSON 与 handler。
 
+## 按主题找入口
+
+根路径平铺了全部再导出的名字。Task、Event、Resident 的类型同时按能力分在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里，`kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。handler 里常用的名字由 `kxed::prelude` 一次引入。
+
+| 主题 | 入口 |
+|---|---|
+| 应用与启动 | [`App`]、[`Running`]、[`PluginSet`]、[`RuntimeConfig`]，`KXED_CONFIG_CHECK` 预检的 [`ConfigReport`] |
+| handler 与 HTTP 错误 | [`AppCtx`]、[`AppErr`]、[`Router`]，extractor 在 `kxed::extract`，SSE 在 `kxed::sse` |
+| WebSocket、业务 TCP 与 UDP | [`Ws`]、[`WsFrame`]、[`TcpService`]、[`UdpService`]，分帧编解码器在 `kxed::codec` |
+| Task 与 Cron | `kxed::task` 模块：[`TaskService`]、[`TaskHandle`]、[`TaskOptions`]、[`CronSchedule`]，存储实现在 `kxed::task::storage` |
+| Event | `kxed::event` 模块：[`EventService`]、[`AppCtxDurableEvents`] |
+| Resident | `kxed::resident` 模块：[`ResidentRef`]、[`ResidentId`]、[`ResidentCallError`] |
+| 跨进程调用 | `#[dispatch]` 与 [`DispatchError`]，业务错误枚举用 `#[derive(CallFailure)]` 声明 code 与分类 |
+| 推送与 topic | [`AppCtxPush`]、[`AppCtxPresence`]、[`TopicMembers`]、[`BroadcastError`] |
+| 配置、密钥与身份 | [`ConfigLoader`]、[`ConfigSection`]、[`Secret`]、[`Identity`] |
+| Plugin、官方插件与测试 | `kxed::plugin`、`kxed::plugins`；测试工具 `kxed::testing` 要打开 facade 的 `testing` feature |
+| 日志与资源上限 | `kxed::logging`、`kxed::limits` |
+
+Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对应模块的文档里查。
+
 ## HTTP 层可选 feature
 
 下列 feature 默认关闭，配置键与取值范围见 [配置参考](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md)。没有编入 feature 却在配置里打开时启动失败。

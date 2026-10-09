@@ -48,6 +48,7 @@
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted` | `dispatch_interrupted`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开 | 只在函数幂等时重发 |
+| dispatch 信封与执行进程的注册不符 | `dispatch_unavailable`，503 | `NotExecuted` | 滚动升级期新旧 binary 并存，执行进程不认识这个 identity 或 version，或信封解不开；在 handler 之前拒绝，计入 `kxed_dispatch_schema_mismatch_total{reason}`。N=1 只有一个 binary，不出现 | 退避重发；旧进程换成新版本后恢复。`reason="identity"` 持续出现时核对两个版本的预检 identity 段 |
 | Resident `Interrupted` | `resident_interrupted`，502 | `Indeterminate` | 跨进程调用期间 session 断开；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
 | Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |

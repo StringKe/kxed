@@ -20,6 +20,8 @@ edition = "2021"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
+`edition` 写 2021：kxed 仓库、全部示例与上手教程的验证工程都是 edition 2021；`cargo xtask readme-consumer --edition 2024` 能把本节工程换成 edition 2024，还没有运行记录，kxed 的属性宏在 edition 2024 应用里展开后能否编译同样没有验证记录，见 [已知问题](docs/KNOWN-ISSUES.md#缺少验证证据)。
+
 `Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给每个指向本仓库的 git 依赖与补丁项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
 
 在 `src/main.rs` 中注册 HTTP 路由：
@@ -58,14 +60,14 @@ cargo run --locked -p kxed-example-hello
 - 运维入口：`/healthz`、`/readyz` 和 `/metrics` 由框架保留。HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin 并声明 `security.trusted_proxy.policy`，见 [SECURITY.md](SECURITY.md)。
 - 日志：`run()` 在启动前按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。
 - 配置预检：用 `KXED_CONFIG_CHECK=1` 运行 binary，它只校验配置、不启动，通过退出 0，否则退出 78。`run()` 之前读配置的结果交给 `App::exit_on_config_error`，预检出错时才以 78 退出并打印报告，直接用 `?` 时以 1 退出。
-- 阻塞 IO：handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，把 `main` 写成同步函数并调用 `App::new()...run_blocking()`。卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。
+- 阻塞 IO：handler 里用了 `tokio::task::spawn_blocking` 或 `tokio::fs` 的应用，以及打开 `static-files` 或 `tls` feature 的应用（静态文件挂载与证书热加载也在 Tokio 阻塞线程池上读文件），把 `main` 写成同步函数并调用 `App::new()...run_blocking()`。卡在慢盘上的阻塞任务会让 `#[kxed::tokio::main]` 的 runtime 在停机后一直等下去，`run_blocking` 最多再等 10 秒就退出。
 - panic 隔离：应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
 ## 功能
 
 | 能力 | 用途 | 详细说明 |
 | --- | --- | --- |
-| HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 与 tokio-util codec；业务 TCP、UDP 是具名监听，SSE 与流式 gRPC 有停机收尾 | [公开协议](docs/SPEC.md#5-http-和-websocket) |
+| HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 与 tokio-util codec；业务 TCP、UDP 是具名监听，SSE 与流式 gRPC 有停机收尾，gRPC 写法见 [examples/grpc](examples/grpc/README.md) | [公开协议](docs/SPEC.md#5-http-和-websocket) |
 | Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、死信、取消和恢复；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
 | Result dispatch | 在执行进程完成类型化函数并返回结果 | [运行模型](docs/MODEL.md)、[示例](examples/result-dispatch/README.md) |
 | Event、Presence | 进程订阅、经持久 Task 至少一次的 durable 订阅、连接定位、用户推送和主题广播 | [capabilities](capabilities/README.md) |
@@ -150,7 +152,7 @@ sqlx-core = { git = "https://github.com/StringKe/kxed.git" }
 - [部署指南](deploy/README.md)：Compose、EC2、Kubernetes 与可观测性。
 - [扩容指南](docs/SCALING.md)：从单进程到多进程要换掉的数据与要核对的配置。
 - [升级指南](docs/UPGRADING.md)：破坏性变化的迁移步骤与定位旧写法的搜索式。
-- [已知问题](docs/KNOWN-ISSUES.md)：未修复缺陷与缺少验证证据的项目。
+- [已知问题](docs/KNOWN-ISSUES.md)：影响应用的未修复缺陷与缺少验证证据的行为，以及仓库自己的验证缺口。
 - [贡献指南](CONTRIBUTING.md)：代码规范、测试和提交要求。
 - [变更记录](CHANGELOG.md)：用户可见的行为变化，发布前记在 Unreleased。
 - [发布流程](docs/RELEASING.md)：推送前的发布检查；决定发布到 crates.io 时的版本号、crate 发布顺序与发布后核对。

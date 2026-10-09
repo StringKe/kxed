@@ -27,7 +27,7 @@ cargo xtask help
 | `services rounds [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--only <round>] [--list]` | 真实库轮次的统一入口，每轮自己生成变量再运行，轮次表见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 比较两份 benchmark 记录 |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
-| `readme-consumer --rev <commit> --out <dir> [--patch-guard]` | 按根 README「快速开始」在仓库外生成 git 依赖工程；`--patch-guard` 给工程加 `task-postgres`，证明不带「依赖补丁」的补丁表时编译失败、带上后编译通过 |
+| `readme-consumer --rev <commit> --out <dir> [--patch-guard] [--edition <year>]` | 按根 README「快速开始」在仓库外生成 git 依赖工程；`--patch-guard` 给工程加 `task-postgres`，证明不带「依赖补丁」的补丁表时编译失败、带上后编译通过；`--edition` 把工程 manifest 的 edition 改写为指定年份 |
 | `guide-check` | 按固定句式从 `docs/GUIDE.md` 与 `docs/FLY-GUIDE.md` 重建独立工程到 `target/guide-check/<guide>`，`kxed` 改为本仓库 path 依赖后构建，并运行带 `run`、`exec` 标记的验证命令比对预期输出；句式与报错规则见 [贡献指南](../../CONTRIBUTING.md#本地门禁) |
 | `protocol-smoke [options]` | 作为 client 连接已运行的 full-backend 端点（`--http-port`、`--tcp-port`、`--udp-port` 必填），执行 HTTP、WebSocket、业务 TCP、业务 UDP、Task、MapReduce、Cron 与 Event 的 round-trip；不启动被测进程 |
 | `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 签发 full-backend 示例使用的 JWT；不传 `--user` 时签发 operator token，不传 `--jwt-key-file` 时使用本地示例密钥 |

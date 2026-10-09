@@ -42,7 +42,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly"] }
 ```
 
-依赖写法照抄 [README 快速开始](../README.md#快速开始)。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时加上 [依赖补丁](../README.md#依赖补丁)的补丁表。
+依赖写法照抄 [README 快速开始](../README.md#快速开始)，edition 取 2021 的原因也写在那里。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时加上 [依赖补丁](../README.md#依赖补丁)的补丁表。
 
 `livecell-fly` 隐含 `livecell-sdui`、`livecell`、`auth-session` 与 `session`，选入应用层、基础组件、runtime 与登录所需的 plugin。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
@@ -485,7 +485,7 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做两步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`，再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；用 `.notification_renderer(notification_renderer())`（`kxed::plugins::livecell::sdui`）注册 SDUI 的通知渲染器，engine 自带的默认渲染器只有英文，不注册时通知关闭键读出 `Close notification`；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 
@@ -1057,3 +1057,5 @@ policy = "forwarded_headers"
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |
+| 多租户、多角色的可运行后台，由真实多进程覆盖 | [fly-tenant 示例](../examples/fly-tenant/README.md) |
+| Livecell 多进程下的页面转发、跨进程推送与共享上传 | [livecell-cluster 示例](../examples/livecell-cluster/README.md) |
