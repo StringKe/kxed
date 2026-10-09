@@ -14,13 +14,13 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 [package]
 name = "my-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`edition` 写 2021：kxed 仓库、全部示例与上手教程的验证工程都是 edition 2021；`cargo xtask readme-consumer --edition 2024` 能把本节工程换成 edition 2024，还没有运行记录，kxed 的属性宏在 edition 2024 应用里展开后能否编译同样没有验证记录，见 [已知问题](docs/KNOWN-ISSUES.md#缺少验证证据)。
+`edition` 保留 `cargo new` 生成的 2024；已有的 edition 2021 工程照常接入，不需要改 edition。
 
 `Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给每个指向本仓库的 git 依赖与补丁项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
 

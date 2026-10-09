@@ -12,6 +12,8 @@ cargo run --locked -p kxed-example-livecell-custom-field
 
 进程监听 `127.0.0.1:18081`，不读配置文件也不需要环境变量。浏览器打开 `http://127.0.0.1:18081/`。
 
+示例入口用 `RuntimeConfig::ephemeral()`，不读配置；应用入口照 [`docs/LIVECELL-COMPONENT.md`](../../docs/LIVECELL-COMPONENT.md) 第 1.3 节改用 `RuntimeConfig::load()`，不要照抄 `ephemeral()`。
+
 ## 看什么
 
 页面上是一个 `Section`，里面并排放着自定义的 `Rating` 与内置的 `TextInput`。两者外观一致：同一套 `kxed-field` 外框、同一套 label 与 helper text 排版、同一套输入控件基类。

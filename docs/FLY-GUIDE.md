@@ -35,14 +35,14 @@ newsroom/
 [package]
 name = "newsroom"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly"] }
 ```
 
-依赖写法照抄 [README 快速开始](../README.md#快速开始)，edition 取 2021 的原因也写在那里。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时加上 [依赖补丁](../README.md#依赖补丁)的补丁表。
+依赖写法照抄 [README 快速开始](../README.md#快速开始)，edition 保留 `cargo new` 生成的 2024。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时加上 [依赖补丁](../README.md#依赖补丁)的补丁表。
 
 `livecell-fly` 隐含 `livecell-sdui`、`livecell`、`auth-session` 与 `session`，选入应用层、基础组件、runtime 与登录所需的 plugin。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
@@ -577,7 +577,7 @@ Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(v
 [package]
 name = "newsroom"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -725,18 +725,20 @@ impl MigrationTrait for CreateArticles {
 
 ### 按租户存取
 
-`store.rs` 换成 SQLite 版本，方法签名不变，`articles.rs` 不用改。`tenant` 只信登录 session 里的用户与租户，再到成员表里确认这个用户仍属于该租户，被移出租户的用户下一次请求就看不到数据。每条查询、更新与删除都带 `tenant_id` 条件，别的租户的 id 与不存在的 id 一样返回「没有这一行」。
+`store.rs` 换成 SQLite 版本，方法签名不变，`articles.rs` 不用改。`tenant` 只信登录 session 里的用户与租户，再到成员表里确认这个用户仍属于该租户，被移出租户的用户下一次请求就看不到数据。每条查询、更新与删除都带 `tenant_id` 条件，别的租户的 id 与不存在的 id 一样返回「没有这一行」。读失败显示固定的「暂时不可用」，重试无副作用；写失败交给 `resource_error_of`，按 `DbError` 的分类给出种类：COMMIT 回执前断连可能已经写入，回 `Unconfirmed`，页面提示先核对再重提，唯一约束冲突回 `Conflict`。
 
 `src/store.rs` 的完整内容是：
 
 ```rust
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::ResourceError;
+use kxed::plugins::livecell::resource_error_of;
 use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
     QueryFilter, QueryOrder,
 };
+use kxed::plugins::seaorm::DbError;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -778,6 +780,12 @@ pub(crate) struct Store {
 fn failed(error: DbErr) -> ResourceError {
     kxed::tracing::warn!(%error, "articles query failed");
     ResourceError::failed("Articles are temporarily unavailable")
+}
+
+/// 写入可能已生效，不能一律回可重试的 `Failed`：断连回 `Unconfirmed`，唯一约束冲突回 `Conflict`。
+fn write_failed(error: DbErr) -> ResourceError {
+    kxed::tracing::warn!(%error, "articles write failed");
+    resource_error_of(DbError::from(error))
 }
 
 fn row(model: Model) -> Value {
@@ -829,7 +837,7 @@ impl Store {
         }
         .insert(&self.db)
         .await
-        .map_err(failed)?;
+        .map_err(write_failed)?;
         Ok(model.id)
     }
 
@@ -845,7 +853,7 @@ impl Store {
             .filter(Column::TenantId.eq(tenant))
             .exec(&self.db)
             .await
-            .map_err(failed)?;
+            .map_err(write_failed)?;
         Ok(result.rows_affected > 0)
     }
 
@@ -855,7 +863,7 @@ impl Store {
             .filter(Column::TenantId.eq(tenant))
             .exec(&self.db)
             .await
-            .map_err(failed)?;
+            .map_err(write_failed)?;
         Ok(result.rows_affected > 0)
     }
 }

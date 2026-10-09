@@ -25,14 +25,14 @@ cd chat-backend
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`cargo new` 生成的是 `edition = "2024"`，这里改成 `2021`：kxed 仓库、全部示例以及 `guide-check` 重建的本教程工程都是 edition 2021，kxed 的属性宏在 edition 2024 应用里展开后能否编译没有验证记录，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
+`edition` 保留 `cargo new` 生成的 2024，`rust-version` 是手动加的一行。
 
 kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../README.md#快速开始) 里的 git 依赖。官方插件通过 feature 选入，写在 git 依赖上，例如 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`；全部官方插件的 feature 名与配置入口见 [官方插件总表](../plugins/README.md)。本教程只用 SQLite，不需要补丁表；换成 PostgreSQL 或 MySQL 的 feature 时要照抄 [依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译报 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`。本教程到第 10 节才需要 `seaorm-sqlite`、`seaorm-migration` 与 `search` 三个 feature，第 11 节再加 `auth`，第 12 节再加 `multipart`、`static-files`、`i18n` 与 `http2`，都到对应那一节再加。
 
@@ -241,6 +241,8 @@ App::new().routes(|router| {
 | `identity()` | `Option<Arc<Identity>>` | 当前路由 primary guard 的身份，没有认证 plugin 时恒为 `None` |
 | `identity_for(guard)` | `Option<Arc<Identity>>` | 指定 guard 的身份，一次请求可同时带多个 guard 的身份 |
 | `request_context()` | `Option<&RequestContext>` | request id、cancellation 与 request 级 state |
+
+其他上下文按同一规则取：`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 直接提供 `state` 与 `require_state`，`Ws`、`Tcp`、`Udp` 不直接提供；表里其余方法（包括 `config`）在任何上下文上都经 `ctx.app()` 取得的 `AppCtx` 调用，例如 `ctx.app().config::<T>()`、`ws.app().require_state::<T>()`。
 
 业务自己的 state 可以在组装时用 `App::new().provide(value)` 注入，handler 用 `ctx.require_state::<T>()?` 取回。需要启动、健康检查或停机收尾的资源（连接池、后台 service）由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程到第 10 节才写一个建表用的 Plugin。
 
@@ -598,10 +600,10 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | 参数 | 取值 | 省略时 |
 |---|---|---|
 | `mode` | `"normal"`、`"map"`、`"map_reduce"` | 没有 `child` 为 `normal`；只有 `child` 为 `map`；`child` 与 `output` 都有为 `map_reduce` |
-| `error` | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync`；写了 `retry = "at_least_once"` 时还需实现 `CallFailure`（`AppErr` 或 `#[derive(kxed::CallFailure)]`），否则编译失败 | `AppErr` |
+| `error` | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync`；写了 `retry = "at_least_once"` 时被重试的错误类型还需实现 `CallFailure`（`AppErr` 或 `#[derive(kxed::CallFailure)]`），否则编译失败；`map` 与 `map_reduce` 被重试的是 child，检查的是 child 的 `error` | `AppErr` |
 | `output` | 输出类型，`map` 模式禁止，固定为 `MapReport` | `normal` 为 `()`；`map_reduce` 必填 |
 | `child` | child Task 类型，`map` 与 `map_reduce` 用 | 无 |
-| `max_input`、`max_result` | usize，输入与结果编码后的字节上限 | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` 与 `kxed::limits::DEFAULT_TASK_RESULT_BYTES`，都是 16 KiB |
+| `max_input`、`max_result` | usize，输入与结果编码后的字节上限；`max_input` 取 1 到 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001），`max_result` 取 `kxed::limits::MIN_ENCODED_RESULT_BYTES`（64）到 `kxed::limits::MAX_TASK_RESULT_BYTES`（64,504），越界时启动失败，报错写出 identity、声明值与上限。上限是跨进程单帧扣掉执行信封后的余量，N=1 也按它判定；更大的数据写进对象存储或数据库，Task 只传引用 | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` 与 `kxed::limits::DEFAULT_TASK_RESULT_BYTES`，都是 16 KiB |
 | `identity` | 1..=256 字节的 ASCII 可见字符，不含空白 | `<crate 名>::类型名` |
 | `aliases` | 旧 identity 列表，例如 `aliases = ["chat_backend::Digest"]` | 无 |
 | `version` | u32 | `1`，改动 payload 形状要显式抬升 |
@@ -612,7 +614,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 省略参数与显式写出缺省值得到同一个形状指纹。`dead_letter`、`priority`、`queue` 与 `retry` 不进入形状指纹。`#[task]` 自动补 serde derive，不需要手写 `#[derive(Serialize, Deserialize)]`。
 
-`identity` 是持久记录认领 Task 的依据。缺省值取 crate 名（`CARGO_CRATE_NAME`）加类型名，把类型移到同一 crate 的别的 module 不改变它；改 crate 名或类型名会改变它，已经落库的旧记录就找不到 handler 了。同一 package 的 lib、bin 与集成测试是不同的 crate 名，所以已上线的持久 Task 仍建议写显式 `identity`。同一 crate 不同 module 里同名的两个声明启动失败，错误写出两处声明位置，给其中一条写显式 `identity` 即可。宏还会按字段形状算出一个指纹，多进程间形状不同的 Task 不会被派给对方执行。
+`identity` 是持久记录认领 Task 的依据。缺省值取 crate 名（`CARGO_CRATE_NAME`）加类型名，把类型移到同一 crate 的别的 module 不改变它；改 crate 名或类型名会改变它，已经落库的旧记录就找不到 handler 了。默认 lib 与 `src/main.rs` 的 crate 名都是包名，`src/bin/*.rs`、集成测试与 example 各自是不同的 crate 名，所以已上线的持久 Task 仍建议写显式 `identity`。同一 crate 不同 module 里同名的两个声明启动失败，错误写出两处声明位置，给其中一条写显式 `identity` 即可。宏还会按字段形状算出一个指纹，多进程间形状不同的 Task 不会被派给对方执行。
 
 改类型名或 crate 名时把旧 identity 写进 `aliases`：旧 identity 的未结束记录由新声明领取执行，别名必须与新声明同 `version`。两条声明认领同一个别名，或别名等于自己的 identity，都在启动前报错。`TaskPlugin` 启动时普查一次存储，没有声明或别名认领的未结束记录逐组写 warn，条数写进 gauge `kxed_task_unregistered_identity_records`，不拒绝启动。
 
@@ -639,7 +641,7 @@ durable 订阅者的缺省持久身份与 `#[task]` 同口径，搬到同一 cra
 async fn send_receipt(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
 ```
 
-只加 `identity`、函数名与 crate 名都不变时不必写 `aliases`：按原缺省身份 `<crate 名>::函数名` 写下的在途记录与更早按声明处路径 `module_path::函数名` 写下的记录都能找回。例外是同一 crate 里另有一个同名函数也写了 `identity`，这时缺省身份归属不明，两边都不接回，要把它写进其中一个的 `aliases`。
+只加 `identity`、函数名与 crate 名都不变时通常不必写 `aliases`，旧记录照常接回；匹配顺序与同名函数的例外见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
 `ctx.identity()` 返回的 `Identity` 是认证身份，与这里的声明 identity 无关。
 
@@ -704,7 +706,7 @@ Task handler 通过 `ctx.require_state::<YourService>()?` 读取业务 plugin �
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败；策略写在声明上时同样如此，提交返回 `RetryRequiresIdempotency`。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅一样要求错误类型实现 `CallFailure`，否则编译失败；只在提交点用 `with_retry` 选入 `Business` 时宏看不到策略，没有实现 `CallFailure` 的错误类型一律重试，所以 Task 要区分拒绝与瞬时故障时给错误加 `#[derive(kxed::CallFailure)]`。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败；策略写在声明上时同样如此，提交返回 `RetryRequiresIdempotency`。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅一样要求被重试的错误类型实现 `CallFailure`（map 与 map_reduce 检查 child 的错误类型），否则编译失败；只在提交点用 `with_retry` 选入 `Business` 时宏看不到策略，没有实现 `CallFailure` 的错误类型一律重试，所以 Task 要区分拒绝与瞬时故障时给错误加 `#[derive(kxed::CallFailure)]`。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
 
 ### 提交与读取结果的错误
 
@@ -760,7 +762,7 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 concurrency = 2
 ```
 
-这段写在 `config/tasks.toml`，声明处写 `#[task(queue = "reports")]`。同队列的 Task 在每个进程（含入站的远端执行）同时运行不超过 `concurrency` 个，名额用尽时其他队列照常执行。`consume = false` 的进程不从存储领取这个队列，本机提交仍受它的并发约束。环境变量写法是 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`，队列名在环境变量里写小写。声明了未配置的队列时 `TaskPlugin` 在注册阶段拒绝启动。
+这段写在 `config/tasks.toml`，声明处写 `#[task(queue = "reports")]`。同队列的 Task 在每个进程（含入站的远端执行）同时运行不超过 `concurrency` 个，名额用尽时其他队列照常执行。`consume = false` 的进程不从存储领取这个队列，本机提交仍受它的并发约束。环境变量写法是 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`：变量名一律大写，加载时整个键转成小写再匹配，所以含大写字母或 `.` 的队列名只能写在配置文件里，含 `-` 的只能经 Compose 或 Kubernetes 的 env 设置，见[配置参考](CONFIGURATION.md)的 `tasks.queues.<name>.concurrency` 一行。声明了未配置的队列时 `TaskPlugin` 在注册阶段拒绝启动。
 
 ### 发送事务邮件
 
@@ -1216,7 +1218,7 @@ kxed_placement_primed 1
 
 缺省订阅 `#[on(E)]` 里不能接纳 Task：`ctx.submit`、`submit_at`、`submit_after` 与 `schedule_cron` 编译能通过，运行时返回 `TaskSubmitError::ForbiddenOrigin` 或 `CronScheduleError::ForbiddenOrigin`，经 `?` 成为 500 `task_forbidden_origin`，错误文案写明 `#[on(E)]` 与由它 emit 触发的订阅都不能提交，改到 `#[on(E, durable)]` 或发出 Event 的一侧。缺省订阅在每个进程各执行一次，在这里提交会让一次 emit 变成 N 个 Task。`#[on(E, once)]` 只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身是一条持久 Task，两者里可以提交 Task、`schedule_cron` 与 `emit_durable`，例如 durable 订阅者收到订单事件后提交发送回执的 Task。`once` 订阅沿用发出 Event 一方的来源，在缺省订阅里 emit 触发的 `once` 订阅同样返回 `ForbiddenOrigin`。durable 订阅的错误类型必须实现 `CallFailure`，按 `retry_class()` 判定：4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架错误转来的 `Settled` 直接进死信；503、502、504、`AppErr::internal` 这类没有记录分类的 500（SMTP 超时经 `.map_err(AppErr::internal)?` 传出时就是它，包进 `transparent` 变体或再经 `app_err_of` 转换后仍是）与其他非 `Settled` 的错误按退避重试。`emit`、`resident`、`push`、`broadcast` 不受这道限制，但在缺省订阅里同样每个进程各执行一次，需要只执行一次的写在 `once` 或 `durable` 订阅里，或放到发出 Event 的一侧。完整规则见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
-durable 订阅至少执行一次，副作用要能去重。订阅者带上 `ctx: &AppCtx` 参数后，`ctx.durable_delivery_key()` 返回这次投递的稳定键：同一事件、同一订阅者的每次重试都相同，可以作为去重表的主键或下游服务的幂等键。发布方也可能需要重发：`emit_durable` 每次调用都是一个新事件，遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发会让已接纳的订阅者再执行一次。事件有业务上的稳定标识（如订单号）时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)`，同一 key、同一内容的重发不会重复投递，事务里对应 `emit_durable_in_with_key`。
+durable 订阅至少执行一次，副作用要能去重。订阅者带上 `ctx: &AppCtx` 参数后，`ctx.durable_delivery_key()` 返回这次投递的稳定键：同一事件、同一订阅者的每次重试都相同，可以作为去重表的主键或下游服务的幂等键。发布方也可能需要重发：`emit_durable` 每次调用都是一个新事件，遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发会让已接纳的订阅者再执行一次。事件有业务上的稳定标识（如订单号）时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)`，同一 key、同一内容的重发不会重复投递，事务里对应 `emit_durable_in_with_key`。durable 的每条投递记录是一条 Task 输入，载荷上限比普通 `emit` 小约 2.5 KiB：事件 payload 加 identity 与订阅者名要装进 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001 bytes），任一订阅者装不下时 `emit_durable` 在提交前返回 `Encode(Reject::TooLarge)`（413），所有订阅者都不接纳；大附件写进对象存储，事件只带引用。
 
 投递记录按订阅者的持久身份找回它，缺省是 `<crate 名>::函数名`，与 `#[task]` 同口径：搬到同一 crate 的别的 module 不变，改函数名或 crate 名会让在途记录找不到订阅者。已上线的 durable 订阅者写 `#[on(E, durable, identity = "billing.on_paid")]` 固定身份，函数名不变时按原缺省身份写下的在途记录照常接回，改名流程见第 4 节的改名后果表。
 
@@ -1399,26 +1401,11 @@ ConfigLoader::with_default
 
 发布前可以只检查配置、不启动进程：`KXED_CONFIG_CHECK=1 cargo run` 让 `run()` 加载全部配置并校验，打印 `config check: PASS` 或 `FAIL` 及逐条错误后退出，通过时退出码 0，否则 78。它不绑定端口，也不连接数据库或 Redis。
 
-预检用启动时的同一判定检查这些项：
-
-- 框架与已注册 plugin 的 section、具名监听名与 `fabric.allow_process_local`。
-- App 登记错误与 setter 覆盖值的范围。
-- 经 `App::routes`、`App::ws` 与 `App::axum_router` 直接登记的路由占用保留路径或 WebSocket 路由重复，具名监听重名，`TcpService::max_frame_len` 越界。
-- `static_files.mounts` 的目录与前缀冲突，公开连接进程的 TLS 证书与私钥（可读、是 PEM、配对）。
-- 公网暴露：业务端口离开回环时缺 `SecurityPlugin`（`App::plugins_with` 闭包返回的同样计入）、`server.management.bind` 或 `security.trusted_proxy.policy`。
-- 带 `fabric.seeds` 时未经承认的进程内数据面。
-- `config.strict` 下未认领的 namespace。预检与启动用同一组已注册 plugin 认领 section：编入了却没有注册的 plugin，它带配置值的 section 在 `main` 也没读过时，两边都以未认领失败。
-- plugin 依赖图：同一 plugin 注册两次（含与框架的 Presence、Event、Resident、Task plugin 重名）、`require` 的 plugin 未注册、`require_capability` 没有提供者、同一 capability 有两个提供者、依赖成环，与 `start` 用同一个图解析判定。
-
-预检不覆盖的部分：
-
-- 应用在 `run()` 之前自己连库、跑迁移的代码照常执行，所以这类步骤不写在 `run()` 之前。要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：预检不执行闭包，只按闭包返回的元组类型认领 section；`start` 在配置校验通过后执行它。`main` 因此只有一条路径，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
-- `plugins_with` 里的 plugin 在预检时没有实例，预检执行它的类型级判定 `Plugin::check_type_config`（例如 `FlyAccountPlugin` 要求 HTTP-only、`path=/` 的 session cookie），依赖构造参数的 `Plugin::check_config` 与进程内实现面由 `start` 判定。存在这类只按类型声明的 plugin 时，依赖图只查重复注册、同一 capability 的两个提供者与依赖环，缺依赖与缺 capability 留给 `start`。
-- 预检不启动 plugin。plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由，以及它们与应用路由的同路径冲突，都由 `start` 判定。
+预检用启动时的同一判定检查 section、App 登记、路由与监听、TLS、公网暴露、进程内数据面、未认领 namespace 与 plugin 依赖图；预检 PASS 不代表 `start` 一定成功，完整检查项与不在预检范围的项见 [配置参考的配置预检](CONFIGURATION.md#配置预检)。其中一条影响 `main` 的写法：`run()` 之前的代码在预检时照常执行，所以连库、迁移不写在 `run()` 之前，要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`，预检不执行闭包，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 
 应用自己的 section 用 `kxed::config_section!` 登记后，只要它有配置值，预检与启动即使在 `main` 没读它时也会解析校验，预检还在报告里给出它声明的 `cluster_consistent` 键。本教程在 `main` 里读 `ChatConfig`，预检与正式启动都已认领 `chat`，不需要登记；读取结果交给 `App::exit_on_config_error`，预检模式下出错时打印 FAIL 报告并以 78 退出，直接用 `?` 时预检以 1 退出且没有报告。
 
-报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。键清单见 [集群一致键](CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](SCALING.md#扩容步骤)。报告格式、检查项与不在预检范围的项见 [配置参考的配置预检](CONFIGURATION.md#配置预检)。
+报告里的 `cluster_consistent` 行是集群内必须一致的键的取值指纹，几台机器各跑一次对比指纹，就能发现配置漂移而不暴露取值。键清单见 [集群一致键](CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](SCALING.md#扩容步骤)。
 
 这个工程用到的配置：
 
@@ -1442,7 +1429,7 @@ ConfigLoader::with_default
 | `database.url` | `KXED__DATABASE__URL` | 空 | 第 10 节的 `SeaOrmPlugin` |
 | `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | 第 10 节的 Search outbox 与 relay |
 
-声明了 `#[resident]` 的进程要求 `residents.hosting.enabled` 与 `tasks.execution.enabled` 同时为 `true`，两者矛盾时启动失败。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 显式设为 `false`。
+声明了 `#[resident]` 的进程在 `residents.hosting.enabled` 为 `true` 时要求 `tasks.execution.enabled` 也为 `true`；关掉 Task 执行面却保留托管时，`KXED_CONFIG_CHECK=1` 预检以 78 退出，正式启动以同一条错误失败。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 显式设为 `false`。
 
 改端口有两条等价路径。写 `config/server.toml`：
 
@@ -1500,7 +1487,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 ## 8. 跑多进程
 
-同一个 binary 起两个进程只需要配置，不改代码。多进程涉及的概念分三层，本机跑通本节只需要第一层的四项配置，其余都有缺省值；术语的定义见 [术语表的部署与运维](GLOSSARY.md#部署与运维)（seeds、expected_nodes、quorum、接管门控）。排查放置问题时才需要的内部机制（HRW、接管跨度、视图指纹）见 [框架内部机制](GLOSSARY.md#框架内部机制)，本节的验证不依赖它们。
+同一个 binary 起两个进程只需要配置，不改代码。多进程涉及的概念分三层，本机跑通本节只需要第一层的四项配置，其余都有缺省值；跑多进程前先读 [术语表的部署与运维](GLOSSARY.md#部署与运维) 里的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认，与术语表开头列出的必读清单相同。排查放置问题时才需要的内部机制（HRW、接管跨度、视图指纹）见 [框架内部机制](GLOSSARY.md#框架内部机制)，本节的验证不依赖它们。
 
 第一层，本机两进程必须配的四项：
 
@@ -1525,7 +1512,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 | 概念 | 何时需要 | 见 |
 |---|---|---|
 | `fabric.allow_process_local` | 确实要让某类数据按进程各存一份 | 本节下文、[扩容指南](SCALING.md#进程内数据的判定) |
-| `fabric.psk` 与 advertise | Fabric 端点离开回环、bind 是 `0.0.0.0` 或经过 NAT | 本节下文、[配置参考](CONFIGURATION.md#最少配置) |
+| `fabric.psk` 与 advertise | Fabric 端点离开回环、bind 是 `0.0.0.0` 或经过 NAT | 本节下文、[配置参考](CONFIGURATION.md#最少配置)、[Fabric 密钥轮换](FABRIC-TRANSPORT.md#密钥轮换) |
 | `ctx.fence()` | Resident 状态落在外部存储，要挡住前任 owner 的迟到写入 | [`examples/resident-sql`](../examples/resident-sql/README.md) |
 | Redis 后端与 `cluster-backends` | Session、Cache、限流要跨进程共享 | 本节下文 |
 | `fabric.detector.*` | 调整进程失联到放置视图收敛的窗口 | [配置参考的配置键](CONFIGURATION.md#配置键) |
@@ -1666,7 +1653,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 只通知，不等结果 | Event（第 3 节发布，第 6 节 [Event 订阅](#event-订阅)） |
 | 同一实体的状态只在一个进程里修改 | Resident（第 6 节） |
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。`async fn f(ctx: &AppCtx, x: T)` 调用写成 `f(&ctx, x).await`；生成的公开函数首参是 `&impl AsRef<AppCtx>`，`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 可以直接传，其余参数与声明一致，因此不能把它取成 fn 指针。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。`async fn f(ctx: &AppCtx, x: T)` 调用写成 `f(&ctx, x).await`；生成的公开函数首参是 `&impl AsRef<AppCtx>`，`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 可以直接传，其余参数与声明一致，因此不能把它取成 fn 指针。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; the type path must end in `AppCtx`, a type alias is not accepted``。调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
 
 其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
 
@@ -1822,7 +1809,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2158,7 +2145,7 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2358,7 +2345,7 @@ SSE 不需要 feature，上传、静态文件、多语言文案、HTTP/2 与 TLS
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2834,6 +2821,7 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy/README.md)，自有应用的镜像见 [打包自有应用](../deploy/README.md#打包自有应用)，以及 [`README.md`](../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |
 | 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](SCALING.md) |
+| 跨机组网、PSK 轮换与跨版本 wire 兼容 | [Fabric 传输](FABRIC-TRANSPORT.md) |
 | 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](UPGRADING.md) |
 | 查会影响应用的未修复缺陷与缺少验证证据的行为 | [已知问题](KNOWN-ISSUES.md) 的「影响应用的已知问题」 |
 

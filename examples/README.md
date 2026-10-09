@@ -21,7 +21,7 @@
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
 | [http-features](http-features/README.md) | SSE 推送、multipart 上传、静态文件、进程内 TLS 与 HTTP/2 | `cd examples/http-features && cargo run --locked` |
 | [grpc](grpc/README.md) | 从 `.proto` 生成 tonic service，与业务路由共用端口，service 方法取 `AppCtx` | `cargo run --locked -p kxed-example-grpc` |
-| [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、死信运维路由与 `replay-dead-letters` 管理命令 | `TASK_QUEUES_ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
+| [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、死信运维路由与 `replay-dead-letters` 管理命令 | `KXED__TASK_QUEUES__ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
 
 ## 数据与资源
 
@@ -29,7 +29,7 @@
 
 `livecell-foundation` 的便签使用进程内集合，适合演示自定义 service，重启后不保留修改。真实 SQL CRUD、关联和租户条件由 [Fly SeaORM consumer](../tests/repo/fixtures/fly-seaorm-consumer) 验证。
 
-`livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录；用 `object-store` feature 构建时改写 S3 兼容存储，桶与凭据取自 `object_store.s3.*`。自动 smoke 负责创建和清理自己的 fixture。
+`livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `livecell_cluster.shared_dir`（环境变量 `KXED__LIVECELL_CLUSTER__SHARED_DIR`）为全部实例可读的上传目录；用 `object-store` feature 构建时改写 S3 兼容存储，桶与凭据取自 `object_store.s3.*`。自动 smoke 负责创建和清理自己的 fixture。
 
 `fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取。
 

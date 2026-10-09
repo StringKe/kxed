@@ -11,12 +11,12 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
+| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-retry-call-failure](#task-retry-call-failure) |
-| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-default-identity](#durable-default-identity) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
+| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-default-identity](#durable-default-identity)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
 | Presence | [topic-members-busy](#topic-members-busy) |
@@ -2503,3 +2503,51 @@ rg -n 'markdown_to_html|markdown_body|#fn|footnote' -g '*.rs' -g '*.css' -g '*.j
 ```
 
 迁移：按脚注标签写的 CSS 选择器、脚本与外部锚点链接（`#label`）改为新形式 `#kxed-fn-<十六进制>`；只依赖渲染结果展示的代码不用改。
+
+## config-check-value
+
+引入提交：`8dcb6060`（2026-10-09）
+
+`KXED_CONFIG_CHECK` 只接受两组取值，不分大小写：`1`、`true`、`yes` 运行预检；未设、空值、`0`、`false`、`no` 正常启动。原来 `KXED_CONFIG_CHECK=on` 这类取值按未设处理，进程正式启动，构建期的 `RUN KXED_CONFIG_CHECK=..` 挂在监听上；现在以 78 退出，报告的第一条 `error:` 行是 `error: KXED_CONFIG_CHECK must be 1, true or yes to run the config check, or empty, 0, false or no to start normally`。`kxed::config_check_requested()` 对这类取值返回 `true`。
+
+```bash
+rg -n 'KXED_CONFIG_CHECK=' -g '*Dockerfile*' -g '*.yaml' -g '*.yml' -g '*.env' -g '*.service' -g '*.sh'
+```
+
+迁移：开启预检的写法改成 `1`，想正常启动的写法改成 `0` 或删掉这个变量。
+
+## task-limit-errors
+
+引入提交：`8dcb6060`（2026-10-09）
+
+`TaskRegistrationError::InvalidInputLimit` 由 `{ key }` 改为 `{ identity, declared, limit }`，`InvalidResultLimit` 由 `{ key }` 改为 `{ identity, declared, min, limit }`。报错写出声明 identity、声明的 `max_input` 或 `max_result` 与上下限；上限常量是 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001）与 `kxed::limits::MAX_TASK_RESULT_BYTES`（64,504），结果下限是 `kxed::limits::MIN_ENCODED_RESULT_BYTES`（64）。
+
+```bash
+rg -n 'InvalidInputLimit|InvalidResultLimit' -g '*.rs'
+```
+
+迁移：按字段匹配这两个变体的代码改用新字段，或改成 `{ .. }`；只打印错误的代码不用改。
+
+## task-retry-child-error
+
+引入提交：`8dcb6060`（2026-10-09）
+
+`#[task(retry = "at_least_once")]` 写在 `map` 或 `map_reduce` 根上时，被重试的是 child，宏改为检查 child 的错误类型（`<child as TaskSpec>::Error`）是否实现 `CallFailure`；`normal` 仍检查自己的 `error`。原来检查的是根自己的错误类型，child 的错误类型没有实现 `CallFailure` 时也能编译。
+
+```bash
+rg -n 'retry = "at_least_once"' -g '*.rs'
+```
+
+迁移：给 child 的错误类型加 `#[derive(kxed::CallFailure)]` 并按变体标注分类，或把 child 的错误改成 `AppErr`。
+
+## durable-payload-limit
+
+引入提交：`8dcb6060`（2026-10-09）
+
+`emit_durable`、`emit_durable_in` 及其 `_with_key` 形式在提交任何一条之前，按每个订阅者的投递记录（postcard 编码的事件 identity、version、订阅者持久身份与 payload）对 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001 bytes，`tasks.ready.bytes` 更小时取它）判定，任一条装不下就返回 `EmitDurableError::Encode(Reject::TooLarge)`（413），所有订阅者都不接纳。原来这个区间的载荷通过帧上限预检，提交时得到 `Submit(TooLarge)`，多个订阅者时可能是部分接纳的 `PartiallyAdmitted`。durable 的有效载荷因此比普通 `emit` 小约 2.5 KiB。
+
+```bash
+rg -n 'emit_durable|PartiallyAdmitted|Submit\(' -g '*.rs'
+```
+
+迁移：按 `Submit(TooLarge)` 判定载荷超限的代码改为匹配 `Encode(Reject::TooLarge)`；接近 60 KiB 的事件把大字段写进对象存储或数据库，事件只带引用。

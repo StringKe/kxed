@@ -8,6 +8,9 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-09 本机 82389240 1 vCPU 容器冒烟首次运行](2026-10-09-82389240-perf-1vcpu-container.md) | `82389240` 加第 19 轮未提交改动 | `perf-smoke --one-vcpu` 3 次都跑完，都因 `kxed-gates` 延时 Task admit、cancel 低于 1,000/s 的 `FAIL_RATE` 多数判 FAIL；18 项比值 3 次中位数记为趋势样本，`ONE_VCPU_CEILINGS` 未填，UNKNOWN |
+| [2026-10-09 本机 82389240 S24 新路径校准与 S3、S25 锚点对照](2026-10-09-82389240-s24-s25-calibration.md) | `82389240` 加第 19 轮未提交改动；锚点 `87ebe624`、`6366f964` | S24 新计时路径 3 次中位数 5,483 至 5,515µs，全部 PASS，上限 10,500µs 保持（负载 35 至 41，2 倍规则会放宽）；S25 工作区比两个锚点高 4.9% 与 3.8%，记为测量波动，上限 1.576 保持；S3 不高于锚点；`87ebe624` 第 1 轮 S25 过载恢复 FAIL，与比值无关 |
+| [2026-10-09 第 19 轮定向轮次 82389240](2026-10-09-82389240-round19-rounds.md) | `82389240` 加第 19 轮未提交改动 | task-sql（pg 331 个）与 search-sync（pg）PASS；advisory 三份锁 PASS；`readme-consumer --edition 2024` 的仓库外工程构建运行 PASS，`guide-check` 以 edition 2024 重建三个教程工程 PASS；MySQL、TiDB 与 task-sql 的 pause、clock、blackhole 轮次未运行，UNKNOWN |
 | [2026-10-09 第 18 轮定向轮次 cadec34d](2026-10-09-cadec34d-round18-rounds.md) | `cadec34d` 加第 18 轮未提交改动 | fly（pg）与 task-sql（pg 331 个）PASS，覆盖 Fly 登录满额计数与 Cron 启动对账取消计数；`deploy/observability` 全部规则单测经 promtool 3.5.0 PASS；MySQL、TiDB、task-kv 与 deploy-static 未运行，UNKNOWN |
 | [2026-10-09 本机 87ebe624 perf-smoke 校准](2026-10-09-87ebe624-perf-smoke-calibration.md) | `87ebe624`，工作区干净 | 连续 3 次 `cargo xtask perf-smoke` 全部 PASS，10 项比值上限按中位数乘 1.5 收紧，S3 按最大值乘 1.5 收紧，中位数规则会放宽的 5 项保持原上限、等待与锚点同机对照，S16 每操作 CPU 预算按几何中点由 75µs 定为 72.6µs；第 2 次 S10 过载恢复首轮 FAIL、复跑 PASS；S24 不在冒烟内，UNKNOWN |
 | [2026-10-09 第 17 轮定向轮次 9558da75](2026-10-09-9558da75-round17-rounds.md) | `9558da75` 加第 17 轮未提交改动 | task-sql（pg 331 个、mysql 325 个）与 task-kv（redis）PASS，覆盖超过一页的 backlog 普查；advisory 与 release 的 compose PASS，deploy-static 直接运行因 Docker Hub 鉴权 FAIL、经同 digest 镜像源 PASS；TiDB、Valkey、task-sql-pause、task-sql-clock、task-sql-blackhole、部署运行时 smoke 与 k8s-rolling 未运行，UNKNOWN |

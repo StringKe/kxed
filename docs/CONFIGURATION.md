@@ -19,6 +19,8 @@
 
 上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`run_blocking` 与 `supervise` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。
 
+开启预检的取值是 `1`、`true`、`yes`，不分大小写；未设、空值、`0`、`false`、`no` 正常启动。其他取值（包括 `on`、`y`）不启动，报告首条 `error:` 列出可接受的取值并退出 78：Dockerfile 里的 `RUN KXED_CONFIG_CHECK=..` 写错取值时构建直接失败，不会正式启动后挂在监听上。`kxed::config_check_requested()` 对这类取值同样返回 `true`，`run()` 之前连外部服务的代码照常跳过。
+
 ### 报告格式
 
 报告按下表顺序逐行输出：
@@ -56,6 +58,7 @@
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
 | plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
 | plugin 依赖图 | 同一 plugin 注册两次（含与框架自带的 Presence、Event、Resident、Task plugin 重名，以及 `App::plugins_with` 返回的类型与直接注册或另一组重名）；注册实例 `require` 的 plugin 没注册、`require_capability` 的 capability 没有提供者（例如 `AuthPlugin::with_sessions` 没有注册 `SessionPlugin`）；同一 capability 有两个提供者；依赖成环。与 start 构建 plugin 前共用同一个图解析函数 |
+| Resident 托管 | binary 编入了 `#[resident]` 声明，`residents.hosting.enabled` 为 `true` 而 `tasks.execution.enabled` 为 `false`（与 `ResidentPlugin` 的 start 共用同一个判定函数）；不托管 Resident 的进程同时写 `residents.hosting.enabled = false` |
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
 
@@ -305,7 +308,7 @@ ConfigLoader::with_default
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | 未设置时取 min(`100ms`, 租期 / 3)；显式值大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取；执行中的任务和已确认的 linked 取消监听不按它轮询，取消与终态经完成提示发现，提示丢失时由续租或租期兜底查询发现 |
 | `tasks.dead_letter_retention` | `KXED__TASKS__DEAD_LETTER_RETENTION` | `7d`，范围 `1m`..=`365d`；`#[task(dead_letter)]` 的死信保留时长 |
-| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个；环境变量里的队列名写小写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
+| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个。环境变量名一律大写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`，加载时整个键转成小写再匹配，所以含大写字母或 `.`（`.` 会被当成层级分隔）的队列名只能写在配置文件里；含 `-` 的变量名 shell 无法 `export`，只能经 Compose 或 Kubernetes 的 env 设置。只用小写字母、数字与 `_` 命名的队列在各种来源里都能配置。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search`、`auth` 与 `object_store` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |

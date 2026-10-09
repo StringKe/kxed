@@ -14,13 +14,13 @@ The repository uses Rust `1.98.1`. An application can take the default assembly 
 [package]
 name = "my-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`edition` is 2021: the kxed repository, every example and the guide's verification project are edition 2021; `cargo xtask readme-consumer --edition 2024` switches this section's project to edition 2024 but has no run record yet, and there is likewise no verification record that kxed's attribute macros compile when expanded in an edition 2024 application; see [Known issues](../KNOWN-ISSUES.md#缺少验证证据).
+`edition` keeps the 2024 that `cargo new` generates; existing edition 2021 projects use kxed as they are, without changing the edition.
 
 `Cargo.lock` records the commit that was resolved, and later builds stay on it. To pin a specific commit, add the same `rev = "<commit>"` to every git dependency and patch entry that points at this repository. Before a release, `cargo xtask readme-consumer` builds a project outside the repository from these two code blocks verbatim and runs it against the pushed commit.
 

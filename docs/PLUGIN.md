@@ -14,7 +14,7 @@ Plugin 是 kxed 唯一的扩展点。一个 Plugin 拥有自己的 typed state�
 [package]
 name = "kxed-plugin-greeting"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 axum = "0.8"
@@ -134,7 +134,7 @@ App::new().plugin(GreetingPlugin)
 [package]
 name = "kxed-plugin-mail"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 license = "MIT"
 description = "Mail delivery plugin for kxed"

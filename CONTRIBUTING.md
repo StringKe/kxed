@@ -26,6 +26,12 @@
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
 
+## 模块所有权与阅读顺序
+
+每个目录与 crate 的职责、依赖方向和测试归属只在 [仓库布局](docs/LAYOUT.md) 维护；改动前先在那里确认要改的行为归哪个 crate，不在 facade 里复制能力实现。每个主题的主参考文档见 [文档职责](docs/README.md#文档职责)，配置细节的主参考是 [配置参考](docs/CONFIGURATION.md)，Task、Event 与 Resident 的合同是 [SPEC](docs/SPEC.md)。
+
+第一次接手按这个顺序读：[运行模型](docs/MODEL.md) -> [上手教程](docs/GUIDE.md) 第 1 至 4 节 -> [仓库布局](docs/LAYOUT.md) 第 1 节的依赖方向 -> `crates/core/src/plugin` 的 Plugin lifecycle -> `crates/kxed/src/app` 与 `crates/kxed/src/assembly` 的启动与默认组装 -> 要改的子系统，按 [维护与交接](docs/README.md#维护与交接) 的子系统顺序继续 -> 本文的「本地门禁」。改门禁本身从 `tools/xtask/src/gate` 读起。
+
 ## 文档维护
 
 文档职责见 [文档索引](docs/README.md#文档职责)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护。教程写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
@@ -140,7 +146,7 @@ tests/deploy/static.sh
 cargo xtask perf-smoke
 ```
 
-`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十二个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`，失败时错误信息列出未通过的各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。可选的 `cargo xtask perf-smoke --one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，需要 `KXED_BENCH_DOCKER_IMAGE`，不进 gate、release 与 verify-all，见 BENCH 第 3.10 节的「1 vCPU 容器冒烟」。
+`perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十二个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS`、`PERF_SMOKE FAIL` 或 `PERF_SMOKE UNKNOWN`（不在校准画像上、有项未判定），后两者以非零退出并列出各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。可选的 `cargo xtask perf-smoke --one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，需要 `KXED_BENCH_DOCKER_IMAGE`，不进 gate、release 与 verify-all，见 BENCH 第 3.10 节的「1 vCPU 容器冒烟」。
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 

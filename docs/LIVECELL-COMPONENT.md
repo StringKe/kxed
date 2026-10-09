@@ -18,7 +18,7 @@
 [package]
 name = "duration-field-demo"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-sdui"] }
@@ -50,8 +50,6 @@ use kxed::plugins::livecell::style;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
-
-const HTTP_BIND: &str = "127.0.0.1:18082";
 
 /// 输入控件槽位。`input_control` 让 `Field::new` 先写入 kxed-input 基类，
 /// 自定义控件因此与内置 TEXT_INPUT 共用同一套输入外观。
@@ -150,8 +148,7 @@ impl LiveComponent for Booking {
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .runtime_config(App::exit_on_config_error(RuntimeConfig::ephemeral())?)
-        .http_bind(HTTP_BIND.parse()?)
+        .runtime_config(App::exit_on_config_error(RuntimeConfig::load())?)
         .plugin(LivecellPlugin::new().page("/", Booking::default)?)
         .run()
         .await
@@ -164,9 +161,11 @@ async fn main() -> kxed::Result<()> {
 cargo run
 ```
 
-启动日志里有一条 `category=security` 的 warn，说 Livecell 转发准入按来源限速、`livecell.forward.trusted_proxy = "inherit"` 回落到连接对端。这个工程没有注册 SecurityPlugin，本机直连时这条 warn 不影响运行；直连部署写 `livecell.forward.trusted_proxy = "peer"` 即可消除，部署到反向代理之后的处理见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)。
+`RuntimeConfig::load()` 读取工作目录下的 `config/` 与 `KXED__*` 环境变量，与 [上手教程](GUIDE.md) 和 [Fly 教程](FLY-GUIDE.md) 的入口相同；零配置时 HTTP 监听 `127.0.0.1:8080`，改端口写 `KXED__SERVER__HTTP__BIND`。
 
-打开 `http://127.0.0.1:18082/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
+启动日志里有一条 `category=security` 的 warn，说 Livecell 转发准入按来源限速、`livecell.forward.trusted_proxy = "inherit"` 回落到连接对端。这个工程没有注册 SecurityPlugin，本机直连时这条 warn 不影响运行；直连部署在 `config/livecell.toml` 的 `[forward]` 下写 `trusted_proxy = "peer"`，或设 `KXED__LIVECELL__FORWARD__TRUSTED_PROXY=peer`，即可消除。部署到反向代理之后的处理见 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)。
+
+打开 `http://127.0.0.1:8080/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
 
 ## 2. 选层：runtime 还是 schema
 

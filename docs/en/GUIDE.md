@@ -4,7 +4,7 @@ This guide builds a chat backend, `chat-backend`, from an empty directory: one b
 
 All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency (the one exception is the garde derive under the `validate` feature: it always expands to `::garde` and has no attribute to change that path, so the application also depends directly on the same `garde` version, see section 2) and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::HeaderMap`; `StatusCode` is in the prelude. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error. The same three names are also the attribute macros `#[kxed::task]`, `#[kxed::event]` and `#[kxed::resident]`: macros and modules live in different namespaces, so `use kxed::task;` brings in both, and `#[task]` and `task::TaskService` do not conflict. The Task storage module is written `kxed::task::storage`.
 
-This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md). Unfamiliar terms are defined in the [glossary](../GLOSSARY.md); read the 10 must-read terms listed at its top before you start.
+This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md). Unfamiliar terms are defined in the Chinese [glossary](../GLOSSARY.md). For a single-process application, ten terms are enough to start: facade (the `kxed` crate, default assembly and re-exports), `Reject` (why a delivery was not admitted; the target handler did not run), `CallFailure` (the shared failure classification trait), `NotExecuted` (certainly not executed, safe to resend), `Indeterminate` (may have executed, resend only when idempotent), Resident (a stateful long-lived entity activated on at most one process, with calls run strictly in order), topic (a named connection group joined with `Ws::join`, the target of `broadcast`), `Uid` (the application-defined user identifier bound with `Ws::bind` and addressed by `push`), declared identity (the cross-process name of a `#[task]`, `#[dispatch]`, `#[event]` or durable subscriber) and durable mode (Task with a shared TaskStore installed, so records survive a process and are taken over by lease).
 
 Sections 1 to 12 each end with executable verification commands. They assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see section 13.
 
@@ -25,14 +25,14 @@ cd chat-backend
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`cargo new` generates `edition = "2024"`; change it to `2021` here. The kxed repository, every example, and the project that `guide-check` rebuilds from this guide are all edition 2021, and there is no verification record that kxed's attribute macros compile when expanded in an edition 2024 application; see [Known issues](../KNOWN-ISSUES.md#缺少验证证据).
+`edition` keeps the 2024 that `cargo new` generates; `rust-version` is the one line added by hand.
 
 kxed is not published on crates.io, so the dependency is the git dependency from the [README quick start](README.md#quick-start). Official plugins are selected through features on the git dependency, for example `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "session"] }`; the feature names and configuration entry points of every official plugin are in the [official plugin index](../../plugins/README.md). This guide uses SQLite only and needs no patch table; switching to a PostgreSQL or MySQL feature requires copying the `[patch.crates-io]` table from [Dependency patches](README.md#dependency-patches), and without it the build fails with `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`. This guide needs the `seaorm-sqlite`, `seaorm-migration` and `search` features only in section 10, `auth` in section 11, and `multipart`, `static-files`, `i18n` and `http2` in section 12; add them when you get there.
 
@@ -241,6 +241,8 @@ All handlers (HTTP, WebSocket, business TCP, business UDP, Task, Event, Resident
 | `identity()` | `Option<Arc<Identity>>` | Identity for the primary guard of the current route; always `None` without an authentication plugin |
 | `identity_for(guard)` | `Option<Arc<Identity>>` | Identity for a given guard; one request can carry identities for several guards |
 | `request_context()` | `Option<&RequestContext>` | Request id, cancellation and request-scoped state |
+
+Other contexts follow one rule: `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` provide `state` and `require_state` directly, while `Ws`, `Tcp` and `Udp` do not; every other method of the table (including `config`) is called on the `AppCtx` returned by `ctx.app()` in any context, for example `ctx.app().config::<T>()` or `ws.app().require_state::<T>()`.
 
 Business state can be injected at assembly time with `App::new().provide(value)` and read back in handlers with `ctx.require_state::<T>()?`. Resources that need startup, health checks or shutdown work (connection pools, background services) are provided by a Plugin, see [`PLUGIN.md`](../PLUGIN.md) section 1; this guide writes a table-creating Plugin only in section 10.
 
@@ -600,10 +602,10 @@ The rest of this section is the Task reference: declaration parameters and cross
 | Parameter | Values | When omitted |
 |---|---|---|
 | `mode` | `"normal"`, `"map"`, `"map_reduce"` | `normal` without `child`; `map` with only `child`; `map_reduce` with both `child` and `output` |
-| `error` | Error type, `Serialize + DeserializeOwned + Send + Sync`; with `retry = "at_least_once"` it must also implement `CallFailure` (`AppErr` or `#[derive(kxed::CallFailure)]`), otherwise compilation fails | `AppErr` |
+| `error` | Error type, `Serialize + DeserializeOwned + Send + Sync`; with `retry = "at_least_once"` the retried error type must also implement `CallFailure` (`AppErr` or `#[derive(kxed::CallFailure)]`), otherwise compilation fails; in `map` and `map_reduce` the child is what gets retried, so the child's `error` is checked | `AppErr` |
 | `output` | Output type; forbidden in `map` mode, which is fixed to `MapReport` | `()` for `normal`; required for `map_reduce` |
 | `child` | Child Task type, used by `map` and `map_reduce` | None |
-| `max_input`, `max_result` | usize byte limits of the encoded input and result | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` and `kxed::limits::DEFAULT_TASK_RESULT_BYTES`, both 16 KiB |
+| `max_input`, `max_result` | usize byte limits of the encoded input and result; `max_input` ranges from 1 to `kxed::limits::MAX_TASK_INPUT_BYTES` (63,001) and `max_result` from `kxed::limits::MIN_ENCODED_RESULT_BYTES` (64) to `kxed::limits::MAX_TASK_RESULT_BYTES` (64,504). Out-of-range values fail at startup with an error naming the identity, the declared value and the limit. The limits are what one cross-process frame leaves after the execution envelope and apply at N=1 too; put larger data in object storage or the database and pass a reference | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` and `kxed::limits::DEFAULT_TASK_RESULT_BYTES`, both 16 KiB |
 | `identity` | 1..=256 bytes of visible ASCII without whitespace | `<crate name>::TypeName` |
 | `aliases` | List of old identities, for example `aliases = ["chat_backend::Digest"]` | None |
 | `version` | u32 | `1`; raise it explicitly when the payload shape changes |
@@ -614,7 +616,7 @@ The rest of this section is the Task reference: declaration parameters and cross
 
 Omitting a parameter and writing its default explicitly give the same shape fingerprint. `dead_letter`, `priority`, `queue` and `retry` are not part of the shape fingerprint. `#[task]` adds the serde derives automatically, so `#[derive(Serialize, Deserialize)]` is not needed.
 
-`identity` is how durable records find their Task. The default is the crate name (`CARGO_CRATE_NAME`) plus the type name, so moving the type to another module of the same crate keeps it; renaming the crate or the type changes it, and records already in storage no longer find a handler. The lib, bin and integration tests of one package have different crate names, so durable Tasks in production should still write an explicit `identity`. Two declarations with the same name in different modules of one crate make startup fail, and the error names both locations; giving one of them an explicit `identity` fixes it. The macro also computes a fingerprint from the field shape, and Tasks whose shapes differ between processes are never dispatched to each other.
+`identity` is how durable records find their Task. The default is the crate name (`CARGO_CRATE_NAME`) plus the type name, so moving the type to another module of the same crate keeps it; renaming the crate or the type changes it, and records already in storage no longer find a handler. The default lib and `src/main.rs` both use the package name as crate name, while `src/bin/*.rs`, integration tests and examples each have their own crate name, so durable Tasks in production should still write an explicit `identity`. Two declarations with the same name in different modules of one crate make startup fail, and the error names both locations; giving one of them an explicit `identity` fixes it. The macro also computes a fingerprint from the field shape, and Tasks whose shapes differ between processes are never dispatched to each other.
 
 When renaming the type or crate, put the old identity into `aliases`: unfinished records under the old identity are claimed and run by the new declaration, and an alias must have the same `version` as the new declaration. Two declarations claiming the same alias, or an alias equal to the declaration's own identity, fail before startup. At startup `TaskPlugin` surveys storage once, writes a warning per group of unfinished records that no declaration or alias claims, and puts the count into the gauge `kxed_task_unregistered_identity_records`, without refusing to start.
 
@@ -641,7 +643,7 @@ The default persistent identity of a durable subscriber follows the same rule as
 async fn send_receipt(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
 ```
 
-When you only add `identity` and keep the function name and the crate name, no `aliases` are needed: in-flight records written under the former default identity `<crate name>::function_name`, and older ones written under the declaring path `module_path::function_name`, both still find the subscriber. The exception is another function with the same name in the same crate that also has an `identity`: then the default identity has no single owner, neither side picks it up, and it must go into the `aliases` of one of them.
+When you only add `identity` and keep the function name and the crate name, `aliases` are usually not needed and old records still find the subscriber; the matching order and the exception for same-named functions are in [SPEC section 7.9](../SPEC.md#79-event).
 
 The `Identity` returned by `ctx.identity()` is the authenticated identity and has nothing to do with the declaration identity here.
 
@@ -708,7 +710,7 @@ There are no retries by default. `#[task(retry = "at_least_once")]` makes `Retry
 | `Panic` | The handler panicked | Not retried |
 | `Codec` | Encoding or decoding the input or result failed | Not retried |
 
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails; the same holds for a policy written on the declaration, and the submission returns `RetryRequiresIdempotency`. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; a Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure` just like a durable subscription, otherwise it does not compile; when only the submission opts `Business` in with `with_retry`, the macro cannot see the policy and error types that do not implement `CallFailure` are always retried, so add `#[derive(kxed::CallFailure)]` when a Task must tell a rejection from a transient failure. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails; the same holds for a policy written on the declaration, and the submission returns `RetryRequiresIdempotency`. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; a Task declaring `retry = "at_least_once"` requires the retried error type to implement `CallFailure` just like a durable subscription (for `map` and `map_reduce` that is the child's error type), otherwise it does not compile; when only the submission opts `Business` in with `with_retry`, the macro cannot see the policy and error types that do not implement `CallFailure` are always retried, so add `#[derive(kxed::CallFailure)]` when a Task must tell a rejection from a transient failure. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
 
 ### Errors from submitting and reading results
 
@@ -764,7 +766,7 @@ A queue isolates the concurrency of one kind of Task from other Tasks, for examp
 concurrency = 2
 ```
 
-This goes into `config/tasks.toml`, and the declaration writes `#[task(queue = "reports")]`. Tasks in the same queue run at most `concurrency` at a time on each process (including inbound remote executions), and other queues keep running when its slots are used up. A process with `consume = false` does not claim this queue from storage, while local submissions are still bound by its concurrency. The environment variable form is `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`, with the queue name in lower case. Declaring a queue that is not configured makes `TaskPlugin` refuse to start during registration.
+This goes into `config/tasks.toml`, and the declaration writes `#[task(queue = "reports")]`. Tasks in the same queue run at most `concurrency` at a time on each process (including inbound remote executions), and other queues keep running when its slots are used up. A process with `consume = false` does not claim this queue from storage, while local submissions are still bound by its concurrency. The environment variable form is `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`: the variable name is upper case and the whole key is lowercased on load, so a queue name with upper-case letters or `.` can only be configured in a file, and one with `-` only through Compose or Kubernetes env entries; see the `tasks.queues.<name>.concurrency` row in the [configuration reference](../CONFIGURATION.md). Declaring a queue that is not configured makes `TaskPlugin` refuse to start during registration.
 
 ### Sending transactional mail
 
@@ -1222,7 +1224,7 @@ A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, ev
 
 A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_forbidden_origin` through `?`; the error text says that neither `#[on(E)]` nor a subscriber triggered by its emit may submit, and points to `#[on(E, durable)]` and the emitting side. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
 
-A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service. The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form.
+A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service. The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form. Each durable delivery record is a Task input, so the payload limit is about 2.5 KiB smaller than for a plain `emit`: the event payload plus the identity and the subscriber name must fit `kxed::limits::MAX_TASK_INPUT_BYTES` (63,001 bytes). When any subscriber's record does not fit, `emit_durable` returns `Encode(Reject::TooLarge)` (413) before submitting anything, and no subscriber is admitted; keep large attachments in object storage and carry a reference in the event.
 
 Delivery records find their subscriber by its persistent identity, which defaults to `<crate name>::function_name`, the same rule as `#[task]`: moving it to another module of the same crate keeps it, while renaming the function or the crate leaves in-flight records without a subscriber. Pin the identity of a durable subscriber already in production with `#[on(E, durable, identity = "billing.on_paid")]`; while the function name stays the same, in-flight records written under the former default identity still find it. The rename procedure is in the rename table of section 4.
 
@@ -1405,26 +1407,11 @@ This guide calls `RuntimeConfig::load()` and then `section::<ChatConfig>()` in `
 
 Before a release you can check the configuration without starting the process: `KXED_CONFIG_CHECK=1 cargo run` makes `run()` load and validate all configuration, print `config check: PASS` or `FAIL` with each error, and exit with code 0 on success or 78 otherwise. It binds no ports and connects to no database or Redis.
 
-The check applies the same judgement as startup to:
-
-- Framework sections, registered plugin sections, named listener names and `fabric.allow_process_local`.
-- `App` registration errors and the range of setter overrides.
-- Reserved-path claims and duplicate WebSocket routes registered directly through `App::routes`, `App::ws` and `App::axum_router`, duplicate named listeners, and out-of-range `TcpService::max_frame_len`.
-- `static_files.mounts` directories and prefix conflicts, and the TLS certificate and private key of a process that accepts public connections (readable, PEM, matching).
-- Exposure: a business port off loopback without `SecurityPlugin` (one returned by an `App::plugins_with` closure counts), `server.management.bind` or `security.trusted_proxy.policy`.
-- Unacknowledged process-local data surfaces when `fabric.seeds` is set.
-- Unclaimed namespaces under `config.strict`. The check and startup claim sections with the same set of registered plugins: a configured section of a plugin that is compiled in but not registered, and that `main` never read, fails both as unclaimed.
-- The plugin dependency graph: a plugin registered twice (including a name clash with the framework's Presence, Event, Resident or Task plugin), a `require`d plugin that is not registered, a `require_capability` without a provider, two providers of one capability, and dependency cycles, judged by the same graph resolution as `start`.
-
-What the check does not cover:
-
-- Code the application runs before `run()` to connect to a database or run migrations still executes, so such steps do not belong before `run()`. Hand plugins that need a database connection to be constructed to `App::plugins_with(|config| async { .. })`: the check does not run the closure and claims sections by the types of the tuple it returns; `start` runs it after the configuration passes validation. `main` therefore has a single path, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线).
-- A plugin from `plugins_with` has no instance during the check; the check runs its type-level `Plugin::check_type_config` (for example `FlyAccountPlugin` requires an HTTP-only session cookie with `path=/`), while `Plugin::check_config`, which depends on constructor arguments, and process-local surfaces are judged by `start`. While such type-only plugins exist, the dependency graph check covers only duplicate registrations, two providers of one capability and cycles; missing dependencies and capabilities are left to `start`.
-- The check does not start plugins. Routes a plugin merges through `http_transform` or registers through `WsRoutes` during `start`, and their conflicts with application routes, are judged by `start`.
+The check applies the same judgement as startup to sections, `App` registration, routes and listeners, TLS, exposure, process-local data surfaces, unclaimed namespaces and the plugin dependency graph; a PASS does not guarantee that `start` succeeds, and the full list of checked items and of what the check does not cover is in the [configuration reference's config check](../CONFIGURATION.md#配置预检). One of them shapes `main`: code before `run()` still executes during the check, so database connections and migrations do not go before `run()`; hand plugins that need a database connection to be constructed to `App::plugins_with(|config| async { .. })`, whose closure the check does not run, as shown in [the Fly tutorial wiring](../FLY-GUIDE.md#接线).
 
 Once the application registers its own section with `kxed::config_section!`, the check and startup parse and validate it whenever it has a configured value, even if `main` never reads it, and the check reports the `cluster_consistent` keys it declares. This guide reads `ChatConfig` in `main`, so both the check and real startup already claim `chat` and it needs no registration; the result goes through `App::exit_on_config_error`, so in check mode an error prints a FAIL report and exits 78, while a plain `?` makes the check exit 1 with no report.
 
-The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values. The key list is in [cluster-consistent keys](../CONFIGURATION.md#集群一致键) and the cross-machine comparison commands are in [scaling steps](../SCALING.md#扩容步骤). The report format, the checked items and what the check does not cover are in the [configuration reference's config check](../CONFIGURATION.md#配置预检).
+The `cluster_consistent` lines of the report are fingerprints of the keys that must match across the cluster; run it on each machine and compare the fingerprints to find configuration drift without exposing values. The key list is in [cluster-consistent keys](../CONFIGURATION.md#集群一致键) and the cross-machine comparison commands are in [scaling steps](../SCALING.md#扩容步骤).
 
 The configuration this project uses:
 
@@ -1448,7 +1435,7 @@ The configuration this project uses:
 | `database.url` | `KXED__DATABASE__URL` | Empty | `SeaOrmPlugin` in section 10 |
 | `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | The Search outbox and relay in section 10 |
 
-A process with `#[resident]` declarations requires both `residents.hosting.enabled` and `tasks.execution.enabled` to be `true`, and startup fails when they contradict each other. To make a process only a caller of rooms, set `residents.hosting.enabled` to `false` explicitly.
+A process with `#[resident]` declarations requires `tasks.execution.enabled` to be `true` while `residents.hosting.enabled` is `true`; when Task execution is off but hosting stays on, the `KXED_CONFIG_CHECK=1` config check exits with 78 and a real start fails with the same error. To make a process only a caller of rooms, set `residents.hosting.enabled` to `false` explicitly.
 
 There are two equivalent ways to change the port. Write `config/server.toml`:
 
@@ -1506,7 +1493,7 @@ Expected output:
 
 ## 8. Running several processes
 
-Starting two processes from the same binary takes only configuration, not code changes. The multi-process concepts come in three layers. Running this section on one machine needs only the four settings of the first layer; everything else has defaults. The terms are defined in the [glossary's deployment and operations section](../GLOSSARY.md#部署与运维) (seeds, expected_nodes, quorum, takeover gate). The internal mechanisms needed only when debugging placement (HRW, takeover span, view fingerprint) are in its [framework internals section](../GLOSSARY.md#框架内部机制); the checks of this section do not depend on them.
+Starting two processes from the same binary takes only configuration, not code changes. The multi-process concepts come in three layers. Running this section on one machine needs only the four settings of the first layer; everything else has defaults. Before running several processes, read seeds, expected_nodes, quorum, degraded, readiness, takeover settled and in-process admission in the [glossary's deployment and operations section](../GLOSSARY.md#部署与运维); the list matches the must-read list at the top of the glossary. The internal mechanisms needed only when debugging placement (HRW, takeover span, view fingerprint) are in its [framework internals section](../GLOSSARY.md#框架内部机制); the checks of this section do not depend on them.
 
 First layer, the four settings two processes on one machine must have:
 
@@ -1531,7 +1518,7 @@ Third layer, needed only for production, cross-machine deployment or troubleshoo
 | Concept | When you need it | See |
 |---|---|---|
 | `fabric.allow_process_local` | A kind of data really should be kept per process | Below in this section, [scaling guide](../SCALING.md#进程内数据的判定) |
-| `fabric.psk` and advertise | Fabric endpoints leave loopback, bind to `0.0.0.0` or sit behind NAT | Below in this section, [configuration reference](../CONFIGURATION.md#最少配置) |
+| `fabric.psk` and advertise | Fabric endpoints leave loopback, bind to `0.0.0.0` or sit behind NAT | Below in this section, [configuration reference](../CONFIGURATION.md#最少配置), [Fabric key rotation](../FABRIC-TRANSPORT.md#密钥轮换) |
 | `ctx.fence()` | Resident state lives in external storage and late writes from the previous owner must be rejected | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
 | Redis backends and `cluster-backends` | Session, Cache and rate limiting must be shared across processes | Below in this section |
 | `fabric.detector.*` | Tuning the window from a lost process to a converged placement view | [Configuration keys](../CONFIGURATION.md#配置键) |
@@ -1673,7 +1660,7 @@ Some computations need a result on the spot but should not occupy the accepting 
 | Notify without waiting for a result | Event (published in section 3, subscribed in section 6 [Event subscriptions](#event-subscriptions)) |
 | Modify the state of one entity in only one process | Resident (section 6) |
 
-`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected). `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`; the generated public function takes `&impl AsRef<AppCtx>` as its first parameter, so `Ws`, `Tcp`, `Udp`, `TaskCtx` and `ResidentCtx` can be passed directly, the other parameters match the declaration, and the function cannot be taken as a fn pointer. A missing first parameter fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`; a first parameter passed by value, a `&mut`, a type alias, or one whose last segment is not `AppCtx` fails with ``#[dispatch] first parameter must be `&AppCtx`, found `<actual type>` ``. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
+`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected). `async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`; the generated public function takes `&impl AsRef<AppCtx>` as its first parameter, so `Ws`, `Tcp`, `Udp`, `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` can be passed directly, the other parameters match the declaration, and the function cannot be taken as a fn pointer. A missing first parameter fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`; a first parameter passed by value, a `&mut`, a type alias, or one whose last segment is not `AppCtx` fails with ``#[dispatch] first parameter must be `&AppCtx`, found `<actual type>`; the type path must end in `AppCtx`, a type alias is not accepted``. The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
 
 The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure` (together with the `Debug`, `Display` and `std::error::Error` it requires). Errors have two sources:
 
@@ -1829,7 +1816,7 @@ Add the SeaORM SQLite driver, the SeaORM migration framework and the Search feat
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2165,7 +2152,7 @@ Add `auth` to the `features` in `Cargo.toml`. Its full content is:
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2365,7 +2352,7 @@ Add `multipart`, `static-files`, `i18n` and `http2` to the `features` of `Cargo.
 [package]
 name = "chat-backend"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
@@ -2843,6 +2830,7 @@ Only this guide, the [README](README.md) and the [runtime model](MODEL.md) have 
 | Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../deploy/README.md); images for your own application in its [Packaging your own application](../../deploy/README.md#打包自有应用) section, and "Multiple processes and data" in the English [`README.md`](README.md#multiple-processes-and-data) |
 | Plan capacity and check performance thresholds and current evidence | [`BENCH.md`](../BENCH.md) |
 | Go from one process to several, replacing in-process data and checking configuration | [Scaling guide](../SCALING.md) |
+| Cross-host networking, PSK rotation and wire compatibility across versions | [Fabric transport](../FABRIC-TRANSPORT.md) |
 | Migrate breaking changes one by one after upgrading kxed | [Upgrading guide](../UPGRADING.md) |
 | Look up unfixed defects and unverified behaviour that affect applications | The "影响应用的已知问题" (issues affecting applications) part of [Known issues](../KNOWN-ISSUES.md) |
 

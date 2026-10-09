@@ -93,6 +93,10 @@
 - `#[on(E, durable)]` 的缺省持久身份由 `module_path::fn` 改为 `<crate 名>::fn`（`CARGO_CRATE_NAME`），与 `#[task]`、`#[event]` 同口径，搬到同一 crate 的别的 module 不再改变它；旧版本写下的投递记录经声明处路径接回；同一 crate 不同 module 的两个同名 durable 订阅者启动失败，错误写出两处声明路径；预检 `identity:` 段的 durable 行随之变名；投递幂等键与 `durable_delivery_key()` 含持久身份，升级窗口内同一 key 的 `emit_durable_with_key` 重发与按投递键去重会失效一次，依赖它们的订阅者先写 `identity = "<旧 module_path::fn>"` 再升级。见 [durable-default-identity](docs/UPGRADING.md#durable-default-identity)。
 - `#[task(retry = "at_least_once")]` 要求 error 类型实现 `CallFailure`（缺省 `AppErr` 或 `#[derive(kxed::CallFailure)]`），否则编译失败，与 durable 订阅同一要求；`retry = "none"` 与只在提交点 `with_retry` 的 Task 不受影响。见 [task-retry-call-failure](docs/UPGRADING.md#task-retry-call-failure)。
 - SDUI：`markdown_to_html` 与 `markdown_body` 渲染的脚注 `id` 与 `href` 由原始标签改为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制（`[^a]` 渲染为 `id="kxed-fn-61"`），用户标签不能再占用页面上已有的 id，引用与定义大小写不同（含 `[^SS]` 与 `[^ß]`）时链接能对上；指向旧 `#label` 锚点的链接与选择器失效。见 [markdown-footnote-ids](docs/UPGRADING.md#markdown-footnote-ids)。
+- `KXED_CONFIG_CHECK` 只接受 `1`、`true`、`yes`（运行预检）与未设、空值、`0`、`false`、`no`（正常启动），不分大小写；`on`、`y` 等其他取值不再按未设处理后正式启动，而是在报告首条 error 列出可接受的取值并以 78 退出，`kxed::config_check_requested()` 对这类取值返回 `true`。见 [config-check-value](docs/UPGRADING.md#config-check-value)。
+- Task：`TaskRegistrationError::InvalidInputLimit` 由 `{ key }` 改为 `{ identity, declared, limit }`，`InvalidResultLimit` 改为 `{ identity, declared, min, limit }`，报错写出 identity、声明值与上下限。见 [task-limit-errors](docs/UPGRADING.md#task-limit-errors)。
+- `#[task(retry = "at_least_once")]` 用在 `map` 或 `map_reduce` 根上时检查 child 的错误类型是否实现 `CallFailure`（被重试的是 child），child 错误类型没有实现时编译失败；`normal` 仍检查自己的 error。见 [task-retry-child-error](docs/UPGRADING.md#task-retry-child-error)。
+- Event：`emit_durable` 与 `emit_durable_in` 提交前按每个订阅者的投递记录（payload 加事件 identity、订阅者持久身份与 version）对 `MAX_TASK_INPUT_BYTES`（63,001 bytes，`tasks.ready.bytes` 更小时取它）预检，超限返回 `Encode(Reject::TooLarge)`（413）且所有订阅者都不接纳；这一区间原来得到的 `Submit(TooLarge)` 或 `PartiallyAdmitted` 不再出现，有效载荷比普通 `emit` 小约 2.5 KiB。见 [durable-payload-limit](docs/UPGRADING.md#durable-payload-limit)。
 
 ### 新增
 
@@ -227,11 +231,18 @@
 - 指标 `kxed_fly_login_limit_saturated_total{limit}`：Fly 参考账户服务 `SeaOrmAccountService` 在账户维度登录额度（`account`）或二次验证额度（`second_factor`）满额时每次请求计 1；`prometheus-overload.yaml` 新增告警 `KxedFlyLoginLimitSaturated`。
 - 指标 `kxed_task_cron_reconcile_retired_total`：启动对账取消不再声明的 `App::cron` 计划时每条计 1；`prometheus-delivery.yaml` 新增告警 `KxedCronPlansRetiredAtStart`，滚动发布漏改 `tasks.cron.generation` 时旧进程取消新计划不再只有一条 warn。
 - `KXED_CONFIG_CHECK` 除 `1` 外也接受不分大小写的 `true` 与 `yes`；原来写成 `true` 时进程正式启动，构建期预检停在监听上。
+- Task 上限常量 `MAX_TASK_INPUT_BYTES`（63,001）、`MAX_TASK_RESULT_BYTES`（64,504）由 `kxed_task` 导出，facade 经 `kxed::limits` 导出它们与 `MIN_ENCODED_RESULT_BYTES`；`kxed::plugins::cache` 导出 `MAX_TTL`。
+- `kxed-surfaces` 输出 `SURFACES_HOST` 行（os、arch、逻辑核数、机型、launcher）；`perf-smoke` 明细首行记 `INFO machine profile`，缺这一行判 FAIL。
+- `cargo xtask code-shape` 拒绝 tests 目录、`tests.rs` 与 `*_tests.rs` 里 `elapsed() <` 后跟秒级字面量的耗时上界（`while` 循环窗口除外），改用 `geometric_midpoint` 或具名常量。
 
 ### 变更
 
 - `kxed_core` 删除没有调用方的 doc(hidden) 函数 `kind_of`（16 位 kind 派生），wire 与存储只用 64 位 `key_of`；FABRIC-TRANSPORT 改为全部 dispatch 共用 `DISPATCH_KIND`（32）、帧头 64 位键区分函数。
 - `security.body_limit_bytes` 默认值从 1MiB 改为 2MiB，与 `server.http.max_body_bytes` 与 Livecell 默认上传上限一致，SecurityPlugin 与 LivecellPlugin 同用默认值时不再在 build 失败；参考 NGINX 配置的 `client_max_body_size` 同步为 `2m`。需要更严的上限时在 `security` 段显式写回，见 [security-auth](docs/UPGRADING.md#security-auth)。
+- 声明了 `#[resident]` 的 binary，`residents.hosting.enabled` 为 `true` 而 `tasks.execution.enabled` 为 `false` 时，`KXED_CONFIG_CHECK` 预检与 `App::check_config` 记为 error 并以 78 退出，与 `ResidentPlugin` 的 start 共用同一判定；原来预检 PASS、正式启动才失败。没有 `#[resident]` 声明的 binary 不受这条约束。
+- `#[dispatch]` 首参不合法时的报错补充 ``the type path must end in `AppCtx`, a type alias is not accepted``；`#[task(retry = "at_least_once")]` 的检查函数改名 `retried_error_must_implement_call_failure`，报错不再出现双下划线内部名。
+- `perf-smoke` 与 `kxed-surfaces` 核对机型画像：S9、S13 的 B0 归一比值、S16 每操作 CPU 与 S24 三项服务端耗时只在校准画像（macOS、aarch64、Mac17,6、18 逻辑核）上判 PASS 或 FAIL，其他机型或核数上记 UNKNOWN，见 [BENCH 第 3.10 节](docs/BENCH.md)。
+- 示例：task-queues 的运维 token 改为 `task_queues.admin_token` 配置段（环境变量 `KXED__TASK_QUEUES__ADMIN_TOKEN`）；livecell-cluster 的共享目录与 broadcast token 改为 `livecell_cluster.shared_dir`、`livecell_cluster.broadcast_token`（`KXED__LIVECELL_CLUSTER__SHARED_DIR`、`KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN`），都可写进 `config/`、`.env` 与 `KXED_ENV` overlay。
 - `perf-smoke` 在首次失败全部来自 S16 预算或过载恢复时只复跑出问题的面一次，以复跑判定；本机共享主机上过载恢复的 1s 窗口间歇低于容量 80% 不再让整轮失败。
 - `LivecellPlugin` 对 `server.http.max_body_bytes` 与 `security.body_limit_bytes` 是否不小于 `max_upload_bytes` 的交叉校验从 start 移到 `check_config`，build 与 `KXED_CONFIG_CHECK=1` 预检共用同一判定，注册了 `LivecellPlugin` 实例时预检以 78 退出；`server.http.max_body_bytes` 或 `security.body_limit_bytes` 小于 `max_upload_bytes`（例如调大上传上限却没有同时调大这两项）的应用原来预检 PASS 后 start 失败，现在预检直接失败，三者都用默认值 2MiB 时直接通过。上传上限是实例的构造参数，只经 `App::declare_plugin` 声明 `LivecellPlugin` 时仍由 build 判定。
 - `kxed::testing::TestCluster::stop` 在 Linux 上读 `/proc/locks`，节点持有共享 SQLite Task 文件（含 `-wal`、`-shm`）的写锁时先放行再冻结，冻结后其余节点的 Task 写入不再挂到 `resume`；200 次冻结都持锁时返回 `TimedOut`，节点保持运行。非 Linux 系统直接冻结。

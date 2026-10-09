@@ -221,7 +221,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 `app` 不设置三个开关，因此同时验证普通 backend 的零配置默认值。`public` 和 `background` 只是部署 preset，不进入业务 API、Facade 或 Fabric identity。`background` 仍提供 health、readiness 和 metrics，但 public Service 不选择这些 Pod。
 
-`public` 关掉 `tasks.execution`，因此 `public-deployment.yaml` 已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`：Resident 放置候选集要求 Task execution capability，宣称 `resident_hosting` 却关掉执行面的进程永远进不了自己的候选集。若要把声明了 `#[resident]` 的应用部署为这套 overlay 并让 Resident 落在 `public` Pod，必须同时打开 `tasks.execution`（否则该 Pod 启动即失败），此时应重新评估是否还需要这套拆分。
+`public` 关掉 `tasks.execution`，因此 `public-deployment.yaml` 已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`：Resident 放置候选集要求 Task execution capability，宣称 `resident_hosting` 却关掉执行面的进程永远进不了自己的候选集。若要把声明了 `#[resident]` 的应用部署为这套 overlay 并让 Resident 落在 `public` Pod，必须同时打开 `tasks.execution`（否则 `KXED_CONFIG_CHECK` 预检以 78 退出，启动也以同一条错误失败），此时应重新评估是否还需要这套拆分。
 
 N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
 
