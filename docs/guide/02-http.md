@@ -201,6 +201,8 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 
 业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
 
+`App::routes` 的路由表不带 axum state，prelude 因此不导出 axum 的 `State`，handler 一律用 `ctx.require_state::<T>()?` 取依赖。
+
 ## 自动化测试
 
 上面的 curl 是手工验证。自动化测试在 `[dev-dependencies]` 里写 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }`，用 `kxed::testing::TestApp` 在回环临时端口上启动整个 `App`：

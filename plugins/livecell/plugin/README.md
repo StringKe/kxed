@@ -29,6 +29,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 重挂成功后向可见 peer 发送旧 page 与发起方 session 的 Retire 消息，接收方只摘除属于该 session 的 page。投递尽力而为，不构成页面唯一性的屏障。
 - `kxed_livecell_*` 指标与它们的零值渲染 `idle_metrics`。
 - 可选 `FlyAccountPlugin`：将 Fly 的账户 service 接入 SessionPlugin、HTTP 表单、可信身份和连接撤销检查。
+- `fly` feature 的 `LivecellAppCtx::call`：Resource service 里调用 kxed 能力，失败原文写日志后按 `resource_error_of` 转成 `ResourceError`，结果直接 `?`。
 - `fly` feature 的 `resource_error_of`：把 Task、Event、Resident、push 等 kxed 调用的失败按 `CallFailure` 分类转成 Fly `ResourceError`，结果未知的转成 `Unconfirmed`，见 [页面动作调用 kxed 能力](../../../docs/LIVECELL.md#页面动作调用-kxed-能力)。
 
 ## 应用与 runtime 边界

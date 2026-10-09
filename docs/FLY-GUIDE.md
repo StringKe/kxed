@@ -887,7 +887,10 @@ async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     App::new()
-        .provide_with(|config| Ok(config.config::<DatabaseConfig>()?))
+        .check(|config| {
+            config.config::<DatabaseConfig>()?;
+            Ok(())
+        })
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, pages))
@@ -926,11 +929,11 @@ async fn connect(
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
 
-两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，预检本来不读这一段，所以 `main` 用 `provide_with` 读一次：闭包在预检里同样执行，缺 `database.url` 时预检就报错；读到的值顺带以 `Arc<DatabaseConfig>` 类型（`config::<DatabaseConfig>()` 的返回类型）作为 state 提供，本教程不读取这个 state。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，预检本来不读这一段，所以 `main` 用 `App::check` 读一次：这个判定在预检与正式启动里各执行一次，缺 `database.url` 时预检就报错。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
 
 `KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
-`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `require()?` 取 `AppCtx` 再调用 `submit`、`emit`。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`，kxed 能力的调用失败交给 `resource_error_of(error)`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
+`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，原文只进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 

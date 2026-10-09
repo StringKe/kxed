@@ -42,7 +42,7 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
 }
 
 /// 先列完再重放：重放出的 Task 再次失败时以更晚的时刻进入死信，边列边放会把它们也算进这一轮。
-pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>> {
+pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
     let mut dead = Vec::new();
     let mut after = None;
@@ -68,9 +68,7 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>
 
 /// 服务进程里同一个命令体挂成运维路由。
 pub(crate) async fn replay(ctx: AppCtx) -> Result<String, AppErr> {
-    let replayed = replay_dead_letters(ctx)
-        .await
-        .map_err(|error| AppErr::from(error.to_string()))?;
+    let replayed = replay_dead_letters(ctx).await?;
     Ok(format!("{}\n", replayed.len()))
 }
 ```
@@ -93,7 +91,9 @@ async fn main() -> kxed::Result<()> {
         });
     match std::env::args().nth(1).as_deref() {
         Some("replay-dead-letters") => {
-            let replayed = app.run_command(commands::replay_dead_letters).await?;
+            let replayed = app
+                .run_command(|ctx| async move { Ok(commands::replay_dead_letters(ctx).await?) })
+                .await?;
             println!("replayed {} dead letters", replayed.len());
             Ok(())
         }
@@ -124,7 +124,7 @@ curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
 
 `run_command` 在 App 的同一份配置上关掉 Task 执行、Cron 扫描、Resident 托管与公开连接，不加入集群，监听只开在回环的随机端口。`App::cron` 的声明在命令进程里不排程。
 
-`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令进程提交的 Task 写进共享存储，由服务进程执行。
+`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令体返回 `Result<_, AppErr>`：运维路由直接 `?`，存储暂不可用时照样是带 `Retry-After` 的 503；命令分支的闭包 `Ok(..?)` 把它转成 `kxed::Result`。命令进程提交的 Task 写进共享存储，由服务进程执行。
 
 应用的 `#[derive(ConfigSection)]` section 编入 binary 就认领自己的 namespace，命令分支不用另外读。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
 

@@ -247,7 +247,7 @@ plugin 所有的后台任务每个 `cleanup_interval` 分批删除过期认证�
 
 产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。
 
-`SqlAuthStore` 的数据库错误只写类别（`pool_timeout`、`pool_closed`、`connection`、`execute`、`query`、`decode`、`unique_violation`、`foreign_key_violation`、`record_not_found`、`other`），不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `detail` 同样只写类别。
+`SqlAuthStore` 的数据库错误按 kxed-core `ErrorCause` 只写类别与错误码，`detail` 是 `<kind>` 或 `<kind> code=<code>`（例如 `database code=1`）。类别取 `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`；code 是数据库返回的 SQLSTATE 或 SQLite 结果码，`io` 类别下是 IO 错误的 `ErrorKind`。不写驱动错误原文：原文可能带出 SQL 片段、约束冲突的键值与连接地址。续期失败日志的 `detail` 同样只写类别与错误码。旧词表见 [database-log-kinds](UPGRADING.md#database-log-kinds)。
 
 存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出。不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。
 

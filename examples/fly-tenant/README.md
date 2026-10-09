@@ -90,7 +90,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
-`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归没有注册的 `SeaOrmPlugin`，`src/main.rs` 用 `App::provide_with` 读一次，让预检也覆盖它：
+`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归没有注册的 `SeaOrmPlugin`，`src/main.rs` 用 `App::check` 判定一次，让预检也覆盖它：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。

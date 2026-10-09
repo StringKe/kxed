@@ -17,7 +17,7 @@
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：业务表归档与全文检索
 13. [认证](13-auth.md)：登录、受保护路由与撤销
-14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板与按账户限流
+14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与授权
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
 16. [排查](troubleshooting.md)：按现象查原因
 
@@ -27,7 +27,7 @@
 
 各篇的验证命令假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看[排查](troubleshooting.md)。
 
-教程回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](../MODEL.md)、[`SPEC.md`](../SPEC.md) 与 [`RESIDENT.md`](../RESIDENT.md)，教程只引用，不重复。遇到不认识的术语查 [术语表](../GLOSSARY.md)，开始前先读它开头列出的 10 条必读术语。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](../PLUGIN.md)。
+教程回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](../MODEL.md)、[`SPEC.md`](../SPEC.md) 与 [`RESIDENT.md`](../RESIDENT.md)，教程只引用，不重复。遇到不认识的术语查 [术语表](../GLOSSARY.md)，开始前先读它开头列出的 9 条必读术语。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](../PLUGIN.md)。
 
 ## 下一步读哪一份
 

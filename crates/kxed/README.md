@@ -18,7 +18,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-零环境变量时，HTTP、Fabric TCP 和 gossip UDP 都绑定 loopback，用 `App::tcp(name, ..)`、`App::udp(name, ..)` 注册了具名业务监听的应用再绑定 loopback 上的业务 TCP、UDP 端口，可直接作为 N=1 backend 启动。`run()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，`App::logging(..)` 换设置，`App::without_logging()` 不安装；`KXED_CONFIG_CHECK=1` 只校验配置不启动，结论见 [配置预检](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md#配置预检)。`#[kxed::main]` 是启动 App 的唯一入口写法，停机后 runtime 最多再等 10 秒卡住的阻塞任务。多进程部署只设置私网 bind、advertise、seed，并通过 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生进程能力，应用代码不分叉。
+零环境变量时，HTTP、Fabric TCP 和 gossip UDP 都绑定 loopback，用 `App::tcp(name, ..)`、`App::udp(name, ..)` 注册了具名业务监听的应用再绑定 loopback 上的业务 TCP、UDP 端口，可直接作为 N=1 backend 启动。`run()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，`App::logging(..)` 换设置，`App::without_logging()` 不安装；`KXED_CONFIG_CHECK=1` 只校验配置不启动，结论见 [配置预检](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md#配置预检)。`#[kxed::main]` 是启动 App 的唯一入口写法，停机后 runtime 最多再等 2 秒卡住的阻塞任务。多进程部署只设置私网 bind、advertise、seed，并通过 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生进程能力，应用代码不分叉。
 
 框架提供有界 queue、明确的 `Reject`、Prometheus metrics、SIGINT/SIGTERM graceful shutdown，以及 NGINX、Caddy、EC2、Kubernetes Gateway API 和 Ingress 部署资产。完整规格、示例、性能门禁和部署清单随源码仓库交付。
 

@@ -55,7 +55,7 @@ kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。HTML 可使用普通 builder 或 `html!`，两者必须保持 text 与 attribute 的上下文 escape：`html!` 在文本位置用 `@text`，在带引号的属性值里用 `@attr`，`@text` 不转义引号，不能用于属性值。
 
-普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。
+普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。typed `href`、`src`、`action` setter 只做 attribute escape，不过滤 scheme：值来自用户输入或记录时先用 `kxed_livecell::url::safe_href` 判定（只放行相对路径与 http、https），不通过时不输出链接；SDUI 的 `Link`、表格链接列与动作链接已经这样做。页面 CSP 拒绝 `'unsafe-inline'` 脚本，是 `javascript:` 链接的第二道闸，不能代替这一步。
 
 `Style` 与 `Script` 共用 `AssetSource::File` 与 `Remote` 两种来源，`style!`/`script!` 只接受 `file:` 与 `remote:`，一次性样式也写成 crate 内的文件，页面因此没有内联脚本与内联 `<style>`。`file:` 只接受相对调用方 crate 根的字符串字面量，宏展开为 `include_str!`，所以 rust-analyzer 可跳文件且缺文件会编译失败；不允许运行时磁盘路径。宏同时经 inventory 在链接期把资产登记进编译期资产表，任一节点都能按 `<hash>/<public path>` 服务它。Layout 先输出全部 Style，再输出 Script，并按 file content hash 或 remote URL 去重。
 
@@ -845,7 +845,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。POST 收到 HTTP 错误状态时，只有 429 与带 `Retry-After` 的 503 表示服务端在执行前拒绝，runtime 对这两种做最多两次有界抖动重试，每次等待取本地退避与响应 `Retry-After`（秒数或 HTTP 日期，封顶 5 s）的较大值，醒来时刻越过自本次发送（首发或超时重放）起的 8 s 命令期限就不再等待、直接让命令失败；WebSocket 命令收到 `busy` 回执时按同一本地退避在原连接上重发，至多两次，剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 时不再重发、直接让命令失败，不等超时计时器到期把连接当半开 socket 改走 POST；退避中的命令被 command timeout、重放或 transport 停止取消时，醒来不再重发；服务端的满载、drain、归址不可用、命令与 mount 超时、组件声明的依赖不可用、导航授权后端不可用和页面 guard 的认证存储不可用都以带 `Retry-After` 的 503 回复；其他 5xx 与 408 可能发生在 handler 已写出副作用之后，直接让命令失败，不重发。
 - error response 不泄露 snapshot secret、CSRF、session id、Identity metadata 或业务 payload。
 - 多租户部署下，框架只在路径授权这一层做租户隔离，数据隔离由 service 在每条查询与每次写入里表达，见 [Fly 租户合同](FLY.md#租户与页面恢复)。
-- `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livecell-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。
+- `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livecell-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。应用自己用 typed `href`、`src`、`action` setter 写不可信 URL 时要先经 `kxed_livecell::url::safe_href` 判定，见第 3 节。
 
 ## 10. 通知和 realtime
 
@@ -888,10 +888,11 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 | --- | --- |
 | `get()` | `LivecellPlugin` start 之后返回本进程的 `AppCtx`；start 之前（包括脱离 App 直接驱动 `LivecellRuntime` 的测试）返回 `None` |
 | `require()` | 同上，未启动时返回 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案；Fly 的 Resource service 里直接写 `require()?`，`From<LiveError> for ResourceError` 把它转成内置的「操作失败」 |
+| `call(\|app\| async move { .. })`（`livecell-fly` feature） | 取 `AppCtx` 交给闭包，闭包返回任何能转成 `AppErr` 的 kxed 错误；结果是 `Result<T, ResourceError>`，Resource service 里直接 `?`。失败原文写 warn 日志，种类按下面的 `resource_error_of` 判定；未启动时同 `require()` |
 
-Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后的写法相同。它与后台任务用的 `AppCtx` 一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。可运行的写法见 `examples/livecell-foundation/src/notes/export.rs`：`Export` 页面动作提交 `ExportNotes` Task，Task 写回一条导出便签。
+Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后的写法相同。它与后台任务用的 `AppCtx` 一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。可运行的写法见 `examples/livecell-foundation/src/notes/export.rs`：`Export` 页面动作写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await`，提交 `ExportNotes` Task，Task 写回一条导出便签。
 
-Fly 的 service 与动作把这些调用的失败交给 `resource_error_of(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::resource_error_of`）。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；原文由调用方写日志。
+`call` 的失败按 `resource_error_of(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::resource_error_of`）归类；不经 `call` 自己处理错误时也直接用它。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `resource_error_of` 时原文由调用方写日志。
 
 | 分类 | `ResourceErrorKind` | 页面反应 |
 | --- | --- | --- |

@@ -60,7 +60,7 @@ To continue with WebSocket, background tasks and stateful entities, see the [get
 - Operations endpoints: `/healthz`, `/readyz` and `/metrics` are reserved by the framework. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, see [SECURITY.md](../../SECURITY.md).
 - Logs: before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency.
 - Configuration check: `KXED_CONFIG_CHECK=1 cargo run` only validates configuration without starting; the verdict and exit codes are in [the config check](../CONFIGURATION.md#配置预检).
-- Entry point: `main` is always written as `#[kxed::main] async fn main()`. It builds its own Tokio runtime and, after shutdown, waits at most 10 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
+- Entry point: `main` is always written as `#[kxed::main] async fn main()`. It builds its own Tokio runtime and, after shutdown, waits at most 2 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
 - Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
 ## Features

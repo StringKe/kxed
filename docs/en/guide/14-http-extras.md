@@ -327,6 +327,70 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 
 The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
+## Cache
+
+Turn on the facade feature `cache` (`cache-redis` for the Redis backend) and register `CachePlugin::new()`. A handler takes the handle with `ctx.require_state::<Cache>()`; for a read-through cache use `get_or_compute_json`, which runs the closure on a miss and stores the result:
+
+<!-- not compiled: needs the cache feature; the complete project is the plugin-stack example -->
+```rust,ignore
+use kxed::plugins::cache::{Cache, CachePlugin};
+
+async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
+    let cache = ctx.require_state::<Cache>()?;
+    let key = format!("plan:{account}");
+    let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
+    Ok(Json(plan))
+}
+
+let app = App::new().plugin(CachePlugin::new()).routes(|router| {
+    router.route("/plans/{account}", get(plan));
+});
+```
+
+`cache.backend` defaults to `auto`: with `RedisPlugin` registered and `redis.url` set the cache is shared by the whole cluster, otherwise it is in-process. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
+
+## Object storage
+
+Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. A handler imports `AppCtxObjectStore` and reads and writes through `ctx.object_stores()?`:
+
+<!-- not compiled: needs the object-store feature and S3 settings; the complete usage is in the object-store README -->
+```rust,ignore
+use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, AppCtxObjectStore, ObjectStorePlugin};
+
+async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
+    let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;
+    Ok(bytes.to_vec())
+}
+
+let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
+    router.route("/avatars/{user}", get(avatar));
+});
+```
+
+The connection is configured under `object_store.s3.*`, and `bucket` is required. `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes, and local development swaps in `ObjectStorePlugin::memory()`. These are in the [object-store README](../../../plugins/object-store/README.md).
+
+## Authorization
+
+Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge a business object, a handler takes `AuthorizationService` and calls `authorize`:
+
+<!-- not compiled: needs the auth and authz features and authentication settings; the complete usage is in the authz README -->
+```rust,ignore
+use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+
+async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let allowed = ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
+    allowed.then_some(()).ok_or_else(AppErr::forbidden)?;
+    Ok(format!("report {id}"))
+}
+
+let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
+    router.route("/reports/{id}", get(report));
+});
+```
+
+Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission`, see [Authentication](13-auth.md).
+
 ## Reference
 
 - [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files

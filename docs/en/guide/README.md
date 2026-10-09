@@ -17,7 +17,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): archiving a business table and full-text search
 13. [Authentication](13-auth.md): login, protected routes and revocation
-14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates and per-account rate limits
+14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and authorization
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
 16. [Troubleshooting](troubleshooting.md): from symptom to cause
 
@@ -27,7 +27,7 @@ Every page starts from an empty directory: create `Cargo.toml`, `src/main.rs` an
 
 The verification commands assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see [Troubleshooting](troubleshooting.md).
 
-The guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](../MODEL.md), [`SPEC.md`](../../SPEC.md) and [`RESIDENT.md`](../../RESIDENT.md); the guide links to them without repeating them. This is the English translation of the [Chinese guide](../../guide/README.md). Unfamiliar terms are defined in the Chinese [glossary](../../GLOSSARY.md); start with the ten must-read terms listed at its top. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../../PLUGIN.md).
+The guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](../MODEL.md), [`SPEC.md`](../../SPEC.md) and [`RESIDENT.md`](../../RESIDENT.md); the guide links to them without repeating them. This is the English translation of the [Chinese guide](../../guide/README.md). Unfamiliar terms are defined in the Chinese [glossary](../../GLOSSARY.md); start with the nine must-read terms listed at its top. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../../PLUGIN.md).
 
 ## What to read next
 

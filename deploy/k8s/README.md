@@ -237,7 +237,7 @@ N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PR
 Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此：
 
 - 三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，此后的 12 秒 Plugin 与 3 秒 Fabric 两段退出窗口与 [EC2](../ec2/README.md#发布和退出) 相同。
-- 宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏 deadline 多 5 秒余量，`cargo xtask kustomize-contract` 强制这一等式。
+- 宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者比内部最坏停机时间 17s 多 3s（构成见 [Compose README](../compose/README.md)），`cargo xtask kustomize-contract` 强制这一等式。
 - PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。
 
 容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。

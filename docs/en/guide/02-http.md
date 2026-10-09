@@ -201,6 +201,8 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 
 Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
 
+The `App::routes` route table carries no axum state, so the prelude does not export axum's `State`; a handler always takes its dependencies with `ctx.require_state::<T>()?`.
+
 ## Automated tests
 
 The curl commands above are manual checks. For automated tests write `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }` under `[dev-dependencies]` and start the whole `App` on a temporary loopback port with `kxed::testing::TestApp`:

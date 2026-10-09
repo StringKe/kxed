@@ -62,6 +62,7 @@ kxed 不是以下产品：
 | i18n | Livecell 页面内置：按 cookie、Viewer 偏好与 `Accept-Language` 协商 locale，SDUI 与 Fly 内置文案有 `en` 与 `zh-CN` 两份目录。普通 HTTP 与 JSON handler 用 facade feature `i18n`：`I18nPlugin` 加载 `i18n.dir` 下的 FTL 目录，handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 协商，账户偏好由 handler 经 `RequestLocale::prefer` 加入（排在 cookie 之后、请求头之前），`RequestLocale::switch_cookie` 写入用户选择的语言；两边共用 `kxed-i18n` 的协商与回退（请求语言、默认语言、`en`、key 本身） | Livecell 应用文案写 FTL 目录交给 `LivecellPlugin::catalog`；剩余限制：不经 Fly 的 SDUI 事件期校验文案默认 `en`（`EventContext` 没有 locale），改用 `Validator::run_localized` 或 `FormState::submit_localized`；开了 `livecell-sdui` 时 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，关闭键按 page locale 显示；只用 runtime 层时 engine 自带的默认渲染器只有英文，见 [`SDUI.md`](SDUI.md#界面语言)。页面动作调用 kxed 能力的失败经 `resource_error_of` 转成 `ResourceError`，见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力)。Fly 内置的 Resource 失败（权限拒绝、默认动作拒绝、SeaORM service 的找不到、范围、筛选、游标、冲突与数据库失败）按 page locale 显示，应用自己传入 `ResourceError` 的文案原样显示；SeaORM 实体配置错误与 `LiveError` 级协议错误只有英文，见 [`FLY.md`](FLY.md#界面语言)。页面动作经 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx` 取得 `AppCtx`，见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力)。HTTP handler 的写法见 [HTTP 扩展教程](guide/14-http-extras.md) 与 [`plugins/i18n/README.md`](../plugins/i18n/README.md)，目录与协商在不依赖 kxed runtime 的 `kxed-i18n`。错误响应按顶层 `error` code（`validation_failed`、`invalid_json` 等稳定机器码）在客户端或 handler 里映射成本地化文案，不按 message 原文翻译；选入 `validate` 时 `Valid<..>` 的字段文案按同一协商查 Fluent key `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`），约定见 [plugins/i18n 的校验文案](../plugins/i18n/README.md#校验文案) |
 | 对象存储 | 可选 feature 内置：facade feature `object-store` 提供 `ObjectStorePlugin`，按 `object_store.s3.*` 连接 S3 兼容存储，handler 经 `AppCtxObjectStore::object_stores()` 读写（第 3.2 节）；`get`、`put` 整个对象缓冲在内存、在一次 `timeout` 内传完，大对象用 `signed_url` 签限时 URL 让客户端直连存储，或用 `reader`、`writer` 分段读写，每段单独计时；`livecell-object-store` 让 Livecell 上传复用同一连接 | 注册 `ObjectStorePlugin::new()`；本机开发与测试用 `ObjectStorePlugin::memory()`（进程内，重启即丢），写本机目录时应用开 `object_store` 的 `fs` feature，把 `LocalFileSystem` 包进 `ObjectStores::new` 交给 `with_stores`；GCS、Azure 不内置，同样经 `with_stores` 接入，见 [Object Store README](../plugins/object-store/README.md)。Livecell 上传再加 `LivecellPlugin::object_store_uploads()`，见 [`LIVECELL.md`](LIVECELL.md) |
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::http::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`，同一批错误另在 `violations` 数组里带规则 code（`rule`）与参数（`params`），Rejection 类型是 `kxed::http::extract::ValidationRejection`，`?` 可转 `AppErr`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
+| JSON 列表分页 | 由应用接入，框架不带 `paginate()` 一类的分页 helper 与响应包装；Fly 的 Resource 表格自带分页，只用于 Livecell 页面 | handler 用 `Query<T>` 收 `limit` 与游标参数，SeaORM 查询用 `PaginatorTrait::paginate` 做页码分页，大表用 `(排序列, id)` 游标做 keyset 分页，`limit` 设上限后越界返回 400；游标分页的可运行写法是 [task-queues](../examples/task-queues/README.md) 的 `GET /admin/tasks/dead`（`limit` 1..=256，响应带下一页游标 `next`） |
 | Task 与业务事务同提交 | SQL 存储下提供：`ctx.submit(task).within(&txn)` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，框架不带运维 HTTP 路由 | 语义见第 7.11 节；应用把这三个方法包成受保护的运维路由，写法见 [task-queues 示例](../examples/task-queues/README.md) |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明（`name` 与 `version`）返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
@@ -132,7 +133,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`#[kxed::main]` 自建多线程 Tokio runtime 运行 `async fn main`，`run()` 返回后 runtime 至多再等 10 秒阻塞任务，卡住的 `spawn_blocking` 不会让进程挂住（第 13 节）。不启动 App 的进程（工具、测试）写 `#[kxed::tokio::main]` 或 `#[kxed::tokio::test]`：`kxed::tokio` 原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，应用不必自己依赖 tokio。`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。
+`#[kxed::main]` 自建多线程 Tokio runtime 运行 `async fn main`，`run()` 返回后 runtime 至多再等 2 秒阻塞任务，卡住的 `spawn_blocking` 不会让进程挂住（第 13 节）。不启动 App 的进程（工具、测试）写 `#[kxed::tokio::main]` 或 `#[kxed::tokio::test]`：`kxed::tokio` 原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，应用不必自己依赖 tokio。`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。
 
 每个公开名字只有一条规范路径，另外最多出现在 prelude 里。根路径 `kxed::` 只有下面这些名字：
 
@@ -148,7 +149,7 @@ async fn main() -> kxed::Result<()> {
 |---|---|
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess` |
 | `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredIdentity`、`IdentityKind` |
-| `kxed::http` | `Router`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`State`、`Form`，feature 下的 `Multipart`、`Valid`） |
+| `kxed::http` | `Router`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
 | `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of` |
@@ -170,7 +171,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`CallFailure`、`ExposeSecret`、`WsExt`，只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写 |
-| 其他 | `tokio`、axum 的 `Json`、`Path`、`Query`、`State` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`，`StatusCode`，`Bytes` |
+| 其他 | `tokio`、axum 的 `Json`、`Path`、`Query` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`，`StatusCode`，`Bytes` |
 
 `kxed::prelude::tokio` 是 tokio crate 本身。prelude 与 facade 都不提供 Fabric 节点 API。
 
@@ -192,8 +193,9 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `tcp(name, TcpService)` | 注册一个具名业务 TCP 监听，`TcpService` 持有连接 handler、分帧 codec、帧长上限与可选的代码内地址（第 6.1 节） |
 | `udp(name, UdpService)` | 注册一个具名业务 UDP 监听，`UdpService` 持有数据报 handler 与可选的代码内地址（第 6.2 节） |
 | `config(ConfigLoader)` | 配置来源，缺省为 `ConfigLoader::new()`（工作目录下 `config/**/*.toml`，文件路径即 namespace，再叠加 `config/environments/<KXED_ENV>/**/*.toml`、`.env`、`.env.<KXED_ENV>` 与 `KXED__*` 环境变量，见 [CONFIGURATION](CONFIGURATION.md#来源与优先级)）；换配置根或在测试里覆盖键时传自己的 loader（第 11 节） |
-| `provide(value)` | 不写 Plugin 注入业务 state，handler 与 plugin 按类型读到同一个实例 |
+| `provide(value)` | 不写 Plugin 注入业务 state，handler 与 plugin 按类型读到同一个实例；同一类型提供两次或与框架 state 同类型时预检与 `start` 报同一条 `plugin state .. is provided by both ..` |
 | `provide_with(\|config\| ..)` | 与 `provide` 相同，值由已加载的 `ConfigRepository` 构造；闭包同步执行、不做 I/O，预检同样执行它并报出同一条错误 |
+| `check(\|config\| ..)` | 应用级配置判定，返回 `kxed::Result<()>`；闭包同步执行、不做 I/O，预检与 `start` 各执行一次，失败时报同一条带调用位置的错误 |
 | `plugins_with(\|config\| async { .. })` | 要连库、迁移才能构造的 plugin；预检不执行闭包，按返回的元组类型认领 section 与判定 `check_type_config` |
 | `version` | 写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready` |
 | `http_bind`、`ws_bind` | 用代码覆盖 HTTP 与独立 WebSocket 的监听地址 |
@@ -215,14 +217,14 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 单值 setter（`config`、`metrics_text`/`metrics_renderer`、`task_store`、`version`、`http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout`）每个 App 只能调用一次，重复调用时 `start` 返回 `App::<method> was called more than once; each App takes a single <method>`；`metrics_text` 与 `metrics_renderer` 共用一个槽位，方法名显示为 `metrics_text/metrics_renderer`。`Router::ws` 对同一路径注册两次时 `start` 返回 `duplicate WebSocket route <path>`。`tcp` 与 `udp` 的名字只能用 `[a-z0-9_]`，长度 1..=64；同名注册两次在绑定任何端口之前失败，错误给出两处调用位置。
 
-`KXED_CONFIG_CHECK` 开启时 `run`、`run_command` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出。`main` 不预读配置：编入 binary 的应用 section 在预检与 `start` 里总是读取校验，`provide_with` 的闭包在两边各执行一次。`plugins_with` 的闭包在 `start` 配置校验通过后、Fabric 启动前执行。注册实例的 `Plugin::check_config` 由预检判定，只按类型声明的由 `check_type_config` 判定，所以不连外部服务的 plugin（如 `LivecellPlugin`）用 `App::plugin` 直接注册，只把要连库的放进闭包。开启取值、报告格式、退出码、检查项与不在预检范围的项见 [配置预检](CONFIGURATION.md#配置预检)。
+`KXED_CONFIG_CHECK` 开启时 `run`、`run_command` 与 `supervise` 不启动应用，只打印 `check_config()` 的报告后退出。`main` 不预读配置：编入 binary 的应用 section 在预检与 `start` 里总是读取校验，`provide_with` 与 `check` 的闭包在两边各执行一次。`plugins_with` 的闭包在 `start` 配置校验通过后、Fabric 启动前执行。注册实例的 `Plugin::check_config` 由预检判定，只按类型声明的由 `check_type_config` 判定，所以不连外部服务的 plugin（如 `LivecellPlugin`）用 `App::plugin` 直接注册，只把要连库的放进闭包。开启取值、报告格式、退出码、检查项与不在预检范围的项见 [配置预检](CONFIGURATION.md#配置预检)。
 
 类型声明只用宏，进程接线只用 builder：
 
 | 注册什么 | 方式 | 校验时机 |
 |---|---|---|
 | Task、Event、Event 订阅、dispatch 函数、Resident 与其消息 | `#[task]`、`#[event]`、`#[on]`、`#[dispatch]`、`#[resident]`、`#[handles]` 经 inventory 登记 | `App::start` 由默认 assembly 统一校验，不需要 builder 调用 |
-| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
+| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`check`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
 
 `App::cron` 与 `App::cron_named` 留在 builder，因为它们是一次排程动作，不是类型注册。宏不生成文件，也不创建第二套 runtime。声明的跨进程名字、缺省值与改名规则见第 7.12 节。
 
@@ -419,9 +421,9 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 ### 5.1 HTTP
 
-HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。中间件通过 axum/tower 方式组合。
+HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。中间件通过 axum/tower 方式组合。
 
-prelude 重导出 `Path`、`Query`、`Json`、`State`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与 `Form`；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
+prelude 重导出 `Path`、`Query`、`Json`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与 `Form`；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
 
 下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`（来自匿名引入的 `kxed::app::AppCtxAccess`），出站调用直接写 `submit`、`emit`、`emit_durable`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立。
 
@@ -430,11 +432,11 @@ prelude 重导出 `Path`、`Query`、`Json`、`State`、`StatusCode` 及常用 m
 | `AppCtx` | HTTP extractor、`#[on]` 与 `#[dispatch]` 的首参 | 带当前请求的 `RequestContext`；`#[on]` 与 `#[dispatch]` 函数体内没有请求 |
 | `Ws` | WebSocket handler 参数 | `identity()` 来自 upgrade 请求 |
 | `Tcp`、`Udp` | 业务 TCP、UDP handler 参数 | 无，身份由业务协议建立 |
-| `ResidentCtx` | `activate`、`handle`、`tick` 的 `&ResidentCtx` | 无 |
+| `ResidentCtx` | `activate`、`handle`、`tick`、`deactivate` 的 `&ResidentCtx` | 无 |
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数，`#[on(E, durable)]` 订阅者可以写 `&TaskCtx` 首参 | 无，审计操作者随任务传递 |
 | `Running` | `App::start()` 的返回值 | 无 |
 
-`require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。`state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md) 与第 3.1 节。
+`require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。`state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力) 与第 3.1 节；Fly 的 Resource service 用 `LivecellAppCtx::call` 调用 kxed 能力，结果直接 `?` 成 `ResourceError`。
 
 `MapCtx` 的固有方法 `emit_child(key, child)` 与 `emit_children` 产出 child，`emit` 始终是发布 Event。没有升级请求的 `Ws` 的 `app()` 是空 state。
 
@@ -1379,6 +1381,7 @@ sequence 是混合逻辑时钟，新 bind 抢占旧 canonical owner 只要求新
 | 条件 | 行为 | 指标 |
 |---|---|---|
 | 远端帧的 sequence 或 revision 领先接收端墙钟超过 24 小时 | 接收端在吸收之前以 `NoRoute` 拒绝该帧 | `kxed_presence_sequence_ahead_reject_total` |
+| 远端 Put、Evict 或 Sync 帧解不开（截断、尾随字节、超长 uid） | 接收端以 `NoRoute` 拒绝该帧 | `kxed_presence_peer_decode_reject_total{kind}`，`kind` 为 `put`、`evict`、`sync` |
 | 本机墙钟被拨快超过 24 小时又拨回，本机 sequence 超出自己墙钟允许的领先量 | 下一次 reconcile 把本机时钟与本机 route 重新编号到当前墙钟，清除快照退避并请求全量快照 | `kxed_presence_clock_rebase_total` |
 
 拒绝领先帧使单个对端不能把集群时钟推到 u64 上限、让此后的 Put 与 Evict 都被按节点的 revision 闸门丢弃；墙钟仍领先其他进程超过 24 小时的进程，其 Presence 帧会一直被拒绝。墙钟拨回后超出领先量的 sequence 不可能被时钟正常的对端接纳，重新编号因此不需要等墙钟追平或重启进程。
@@ -1640,26 +1643,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 7. 全部 plugin node 完成 drain 后按逆拓扑执行 shutdown；Presence、Event 和 custom state 只在其 dependent 的 async work 结束后释放。已运行 blocking closure 捕获的 owned value 可以保留到该 closure 自行返回，不能依赖这些 shutdown hook。
 8. PluginManager 清空 per-App state 后，`FabricKernel` 最后关闭 Fabric session、等待中的 ask/ack、成员和全部 owned task；失败与 plugin cleanup error 一起汇总为 shutdown error。
 
-上面的退出窗口和「第二个信号以退出码 1 结束」只覆盖 `App` 自身的停机，到 `run()` 返回为止。handler 交给 `tokio::task::spawn_blocking` 或 `tokio::fs` 的工作在 handler future 被丢弃后照常运行，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）同样在这个线程池上读文件。SIGINT 与 SIGTERM 由 Tokio 的信号处理器接管、不恢复默认动作，runtime 析构若无限等待阻塞线程，再发信号也不能结束进程。`#[kxed::main]` 因此在 `run()` 返回后对自建的多线程 runtime 调用 `shutdown_timeout`，至多再等 10 秒就放弃阻塞线程、进程正常退出，所有应用写同一个入口。这段等待同样计入进程终止预算；20 秒部署窗口下 15 秒生命周期加 10 秒会超出窗口，需要更短的等待时不写 `#[kxed::main]`，显式构建 runtime，在 `run()` 返回后用 `Runtime::shutdown_timeout` 取 5 秒以内：
-
-```rust,no_run
-use kxed::prelude::*;
-
-fn main() -> kxed::Result<()> {
-    let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()?;
-    let served = runtime.block_on(serve());
-    runtime.shutdown_timeout(std::time::Duration::from_secs(5));
-    served
-}
-
-async fn serve() -> kxed::Result<()> {
-    App::new().run().await
-}
-```
-
-`serve()` 是原先 `#[kxed::main]` 函数体里构建并 `run()` App 的 async 函数。被放弃的阻塞工作可能停在任意位置，留下的半成品（临时文件等）由业务自己回收。
+上面的退出窗口和「第二个信号以退出码 1 结束」只覆盖 `App` 自身的停机，到 `run()` 返回为止。handler 交给 `tokio::task::spawn_blocking` 或 `tokio::fs` 的工作在 handler future 被丢弃后照常运行，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）同样在这个线程池上读文件。SIGINT 与 SIGTERM 由 Tokio 的信号处理器接管、不恢复默认动作，runtime 析构若无限等待阻塞线程，再发信号也不能结束进程。`#[kxed::main]` 因此在 `run()` 返回后对自建的多线程 runtime 调用 `shutdown_timeout`，至多再等 2 秒就放弃阻塞线程、进程正常退出，所有应用写同一个入口。这段等待同样计入进程终止预算：12 秒 Plugin 生命周期、3 秒 Fabric 收尾与这 2 秒合计 17 秒，20 秒部署窗口仍留 3 秒调度余量。被放弃的阻塞工作可能停在任意位置，留下的半成品（临时文件等）由业务自己回收。
 
 Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`：即使对端持续 Busy，Presence 也不能吃掉 12 秒全局退出预算。它在该窗口内流式发布本机 Evict，不按 uid 排序，也不缓存全部编码 payload；每 256 项检查 deadline 并让出 executor，随后以 AckBatch 确认最终 Empty snapshot。这样退出内存峰值只包含 canonical route 的 O(1) `Bytes` key snapshot 和单个编码 frame，不再额外复制全部 uid payload。Presence 的 Put/Evict/Sync 是集群状态同步而不是新工作：admission 已关闭或 Mailbox 已 drain 的进程仍在 reader 内同步应用它们，因此多个进程同时收到 SIGTERM 时，对端的最终 Empty snapshot 仍能取得 Ack，退出不会因为对端也在退出而报错。
 
@@ -1699,7 +1683,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - 握手与鉴权：`kxed_fabric_handshake_reject_total`、`kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`、`kxed_fabric_accept_error_total`、`kxed_fabric_accept_handshake_failed_total`、`kxed_fabric_accept_peer_reject_total`、`kxed_fabric_hello_version_mismatch_total`、`kxed_fabric_wire_shape_mismatch_peers`（只做诊断，第 7.10 节），以及 PSK 轮换用的 `kxed_fabric_psk_accepted_total{key="primary|accept"}`（入站握手认证通过）、`kxed_fabric_gossip_accepted_total{key}`（本集群 gossip datagram 认证通过）与 gauge `kxed_fabric_psk_accept_configured`。
   - 放置成员：`kxed_fabric_placement_quorum_undersized`、`kxed_fabric_placement_silent_peers`、`kxed_fabric_placement_excluded_peers`、`kxed_fabric_seed_resolve_failed_total`（hostname seed 解析失败或 5 秒超时）。
   - `kxed_fabric_peak_live_nodes` 在对端优雅退出（Departing）时下降，crash 缩容后由 `Running::reset_fabric_peak_live_nodes()` 复位。
-- Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_missed_delivery_total`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
+- Presence：uid 数、远端 connection push reject、`kxed_connection_wire_drop_total`，以及快照同步的 `kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_missed_delivery_total`、`kxed_presence_peer_decode_reject_total{kind}`、`kxed_presence_sequence_ahead_reject_total` 和 `kxed_presence_clock_rebase_total`。
 - Resident 与放置：
   - 实体与邮箱：`kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_mailbox_depth`、`kxed_resident_mailbox_bytes`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`。
   - 激活与停用：`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_activate_inflight`、`kxed_resident_activate_seconds_total`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_deactivate_inflight`、`kxed_resident_deactivate_seconds_total`、`kxed_resident_superseded_total`。

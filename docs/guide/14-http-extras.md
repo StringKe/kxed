@@ -327,6 +327,70 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 
 计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
+## 缓存
+
+开 facade feature `cache`（要 Redis 后端时用 `cache-redis`），注册 `CachePlugin::new()`。handler 用 `ctx.require_state::<Cache>()` 取句柄，读穿缓存用 `get_or_compute_json`，未命中时执行闭包并写入：
+
+<!-- 不编译：需要 cache feature，完整工程见 plugin-stack 示例 -->
+```rust,ignore
+use kxed::plugins::cache::{Cache, CachePlugin};
+
+async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
+    let cache = ctx.require_state::<Cache>()?;
+    let key = format!("plan:{account}");
+    let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
+    Ok(Json(plan))
+}
+
+let app = App::new().plugin(CachePlugin::new()).routes(|router| {
+    router.route("/plans/{account}", get(plan));
+});
+```
+
+`cache.backend` 缺省为 `auto`：注册了 `RedisPlugin` 并配了 `redis.url` 时全集群共享，否则是进程内 cache。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
+
+## 对象存储
+
+开 facade feature `object-store`，注册 `ObjectStorePlugin::new()`。handler 引入 `AppCtxObjectStore` 后用 `ctx.object_stores()?` 读写：
+
+<!-- 不编译：需要 object-store feature 与 S3 配置，完整写法见 object-store README -->
+```rust,ignore
+use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, AppCtxObjectStore, ObjectStorePlugin};
+
+async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
+    let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;
+    Ok(bytes.to_vec())
+}
+
+let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
+    router.route("/avatars/{user}", get(avatar));
+});
+```
+
+连接按 `object_store.s3.*` 配置，`bucket` 必填。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；本机开发换成 `ObjectStorePlugin::memory()`。这些写法见 [object-store README](../../plugins/object-store/README.md)。
+
+## 授权
+
+开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`：
+
+<!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
+```rust,ignore
+use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+
+async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let allowed = ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
+    allowed.then_some(()).ok_or_else(AppErr::forbidden)?;
+    Ok(format!("report {id}"))
+}
+
+let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
+    router.route("/reports/{id}", get(report));
+});
+```
+
+policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用 `ctx.require_role` 与 `require_permission`，见 [认证](13-auth.md)。
+
 ## 参考
 
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：SSE、上传与静态文件的合同

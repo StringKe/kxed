@@ -67,7 +67,7 @@ pub(crate) enum QuoteError {
 
 | `DispatchError` | code | HTTP 状态 | 分类 |
 | --- | --- | --- | --- |
-| `Unavailable` | `dispatch_unavailable` | 503 | `not_executed`（选中的执行进程繁忙、关闭、失联，或版本不符被拒收；集群未达 `fabric.placement.expected_nodes` 时也是它） |
+| `Unavailable` | `dispatch_unavailable` | 503 | `not_executed`（选中的执行进程繁忙、关闭、失联，或请求信封解不开、函数名或信封版本不符被拒收；集群未达 `fabric.placement.expected_nodes` 时也是它） |
 | `NoExecutor` | `dispatch_no_executor` | 503 | `not_executed`（此刻没有接纳新工作的执行进程，例如 worker 尚未加入、全部离开或在 drain；worker 加入后重发即可成功） |
 | `Timeout` | `dispatch_timeout` | 504 | `indeterminate` |
 | `Interrupted` | `dispatch_interrupted` | 502 | `indeterminate` |

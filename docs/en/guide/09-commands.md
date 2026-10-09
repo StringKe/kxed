@@ -42,7 +42,7 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
 }
 
 /// List everything before replaying: a replayed Task that fails again re-enters the dead letters later, and replaying while listing would count it in this round.
-pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>> {
+pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
     let mut dead = Vec::new();
     let mut after = None;
@@ -68,9 +68,7 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>
 
 /// The same command body mounted as an operations route in the service process.
 pub(crate) async fn replay(ctx: AppCtx) -> Result<String, AppErr> {
-    let replayed = replay_dead_letters(ctx)
-        .await
-        .map_err(|error| AppErr::from(error.to_string()))?;
+    let replayed = replay_dead_letters(ctx).await?;
     Ok(format!("{}\n", replayed.len()))
 }
 ```
@@ -93,7 +91,9 @@ async fn main() -> kxed::Result<()> {
         });
     match std::env::args().nth(1).as_deref() {
         Some("replay-dead-letters") => {
-            let replayed = app.run_command(commands::replay_dead_letters).await?;
+            let replayed = app
+                .run_command(|ctx| async move { Ok(commands::replay_dead_letters(ctx).await?) })
+                .await?;
             println!("replayed {} dead letters", replayed.len());
             Ok(())
         }
@@ -124,7 +124,7 @@ The command branch runs in another terminal. Once the service process has run a 
 
 `run_command` takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster and listens only on random loopback ports. `App::cron` declarations are not scheduled in the command process.
 
-`command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. Tasks submitted by the command land in the shared storage and are executed by the service processes.
+`command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. The command body returns `Result<_, AppErr>`: the operations route uses `?` directly, so unavailable storage is still a 503 with `Retry-After`, and the closure in the command branch turns it into `kxed::Result` with `Ok(..?)`. Tasks submitted by the command land in the shared storage and are executed by the service processes.
 
 An application's `#[derive(ConfigSection)]` section claims its namespace once compiled into the binary, so the command branch reads nothing extra. Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
 

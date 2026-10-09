@@ -21,7 +21,7 @@
 - 按来源 IP 计数的 Security 限流、Livecell 转发准入与 Fly 登录失败计数改为 IPv4 按地址、IPv6 按 /64、IPv4-mapped 按 IPv4 计数，Redis 限流 key 与 Fly `login_limit.bucket` 的 IPv6 来源文本随之变化。见 [rate-limit-source-prefix](docs/UPGRADING.md#rate-limit-source-prefix)。
 - Cron 持久模板新增 format 5（带 `CRON_TZ=` 的计划），旧版本读到时按 `CorruptRecord` 拒绝；显式内存模式的 Cron 准入请求带时区前缀，混合版本集群里旧对端拒绝。见 [cron-time-zone](docs/UPGRADING.md#cron-time-zone)。
 - `DispatchError::NoRoute` 改名 `NoExecutor`，code 由 `dispatch_no_route` 改为 `dispatch_no_executor`，仍是 503 与 `NotExecuted`；`DispatchError` 加 `#[non_exhaustive]`。见 [dispatch-no-executor](docs/UPGRADING.md#dispatch-no-executor)。
-- 宏：`#[task]` 与 `#[resident]` 的 `error` 缺省为 `AppErr`，`kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，首参在宏里按 `#[dispatch]` 的规则校验为 `&AppCtx`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
+- 宏：`#[resident]` 的 `error` 缺省为 `AppErr`，`#[task]` 的错误类型取自 impl 块（见 [task-impl-block](docs/UPGRADING.md#task-impl-block)），两者的 `kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，首参在宏里按 `#[dispatch]` 的规则校验为 `&AppCtx`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
 - `Plugin` 收敛为 7 个 lifecycle hook 与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文（另有 `process_local_surfaces`、`check_config`、`check_type_config` 三个只读配置的判定方法），`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
 - Task 与 Resident handler 改为 `async fn`，`MapReduceTask::reduce` 改为按值接收 `self`。见 [async-handlers](docs/UPGRADING.md#async-handlers)。
 - `TaskStore` 新增必需方法与 `DeadLetterStore`，`TaskAdmission` 新增 `priority` 与 `trace`，SQL 表与 Redis 布局随之变化，远端执行帧版本升到 4。见 [task-storage](docs/UPGRADING.md#task-storage)。
@@ -42,7 +42,7 @@
 - 指标改名：`kxed_task_duration_seconds` 改为直方图，Livecell 的 `*_micros_total` 改为 `*_seconds_total`，`kxed_fabric_psk_configured` 删除。见 [metrics](docs/UPGRADING.md#metrics)。
 - 部署：运维端点只在 9090，示例删除 `resources.mode`，full-backend 监听名为 `main`，清单显式声明 `trusted_proxy.policy` 与 `fabric.allow_process_local`，k8s 新增 egress 策略。见 [deploy](docs/UPGRADING.md#deploy)。
 - 其余改名：`FrameJsonError`、`WsRoutes`、`Udp::bind`、`ResidentSettingsError` 等，smoke 的 `/pid` 路由删除。见 [renames](docs/UPGRADING.md#renames)。
-- `ResidentCallError::NotRegistered` 改为 `NotExecuted`，HTTP 由 500 改为 503 并带 `Retry-After: 1`，本进程的 `ResidentError::NotRegistered` 仍为 500。见 [resident-not-registered](docs/UPGRADING.md#resident-not-registered)。
+- `ResidentCallError::NotRegistered` 的分类由 `Settled` 改为 `NotExecuted`（变体名不变），HTTP 由 500 改为 503 并带 `Retry-After: 1`，本进程的 `ResidentError::NotRegistered` 仍为 500。见 [resident-not-registered](docs/UPGRADING.md#resident-not-registered)。
 - `ResidentCallError<E>` 只在 `E: CallFailure` 时实现 `CallFailure`，`Activate` 取业务错误自己的分类，业务 503 为 `NotExecuted` 并由 `CallRetry` 重发。见 [resident-activate-class](docs/UPGRADING.md#resident-activate-class)。
 - `ResidentCallError` 的 inherent `is_retryable()`、`may_have_executed()` 与 `ResidentError::is_retryable()` 删除，`CallFailure` 是唯一判定入口。见 [resident-error-inherent-methods](docs/UPGRADING.md#resident-error-inherent-methods)。
 - Task 与 Cron 的 9 个错误类型删除 inherent `is_retryable()`，`TaskSubmitError` 删除 inherent `may_have_executed()`，判定改由 `CallFailure` 回答，结论不变。见 [task-error-inherent-methods](docs/UPGRADING.md#task-error-inherent-methods)。
@@ -68,7 +68,7 @@
 - 本机有订阅者却全部拒收、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有缺省 `#[on(E)]` 订阅者时同理；原来 N=1 返回 `Ok`。见 [emit-local-busy](docs/UPGRADING.md#emit-local-busy)。
 - Livecell 命令等页锁与执行共用一个截止时刻，单条命令的服务端总耗时以 `command_timeout` 加 100 ms 为界（原来最多约 2 × `command_timeout`），排在慢命令后面、拿到页锁时余量不到一半的命令不执行，回 Busy 且不摘除 page。见 [livecell-command-deadline](docs/UPGRADING.md#livecell-command-deadline)。
 - `App::cron` 改为以 Task 名字调用 `TaskService::declare_cron`，同名计划改表达式或 payload 时在同一 id 上原子替换旧计划，不再与旧计划并存；同一 Task 类型的多个计划改用 `App::cron_named`，同一 Task 类型下重名时启动失败；升级前 `App::cron` 建的内容计划不会被自动取消；`CronStore` 新增必需方法 `list_cron`。见 [cron-named](docs/UPGRADING.md#cron-named)。
-- `MAX_CRON_NAME_BYTES` 从 128 改为 256，与 Task identity 上限一致，`CronScheduleError::InvalidName` 文案改为 `1..=256`；显式内存模式的 `TaskService::declare_cron` 改为按名替换，id 由内容与名字共同派生，`cron_schedules` 返回名字，`KIND_TASK_CRON_ADMIT` 的 `CronAdmitRequest` 新增可选尾字段 `label`，旧版本节点把它当内容计划落地，滚动发布期间同名新旧计划可能并存。见 [cron-named](docs/UPGRADING.md#cron-named)。
+- `MAX_CRON_NAME_BYTES` 从 128 改为 256，与 Task identity 上限一致，`CronScheduleError::InvalidName` 文案改为 `1..=256`；显式内存模式的 `TaskService::declare_cron` 改为按名替换，id 由内容与名字共同派生，`cron_schedules` 返回名字，`KIND_TASK_CRON_ADMIT` 的 `CronAdmitRequest` 新增可选尾字段 `label`；之后的 `HELLO_VERSION` 11 要求 N>1 整批替换（见 [payload-codec](docs/UPGRADING.md#payload-codec)），新旧节点不会在一个 mesh 里并存。见 [cron-named](docs/UPGRADING.md#cron-named)。
 - `App::cron` 与 `App::cron_named` 的计划名长度与计划表达式错误在登记时判定，`KXED_CONFIG_CHECK` 预检以 78 退出并与 `start` 报同一条；原来预检 PASS、启动后回滚。见 [cron-preflight](docs/UPGRADING.md#cron-preflight)。
 - `App::cron` 启动对账：`App::cron` 建的计划带 App 标记，具备 scheduling 资格的持久模式进程在声明完成后取消带标记、本次不再声明的命名计划；运行期 `declare_cron` 与 `schedule_cron` 建的计划不受影响，`run_command` 与显式内存模式不对账，对账失败只写 warn。共用一个 Task 存储的不同 binary 会互相取消对方的计划。见 [cron-reconcile](docs/UPGRADING.md#cron-reconcile)。
 - 预检报告的 `identity:` 段新增 `resident <名字> explicit|derived` 与 `message <Resident 名字>/<消息名>` 两类行；`IdentityKind` 新增 `Resident` 与 `Message`，`DeclaredIdentity` 新增 pub 字段 `owner`，排序键改为 `(kind, owner, identity)`。见 [config-check-identities](docs/UPGRADING.md#config-check-identities)。
@@ -117,6 +117,9 @@
 - `TaskFailure` 的 `Business`、`Map`、`Reduce`、`RetryExhausted` 与 `ResidentCallError::Business` 的 `class()`、`may_have_executed()` 改取业务错误自己的分类，原来固定为 `Settled`，`outcome()`、`output()`、Resident 调用与 `?` 之后结论一致；`TaskFailure<E>` 只在 `E: CallFailure` 时实现 `CallFailure`。见 [business-failure-class](docs/UPGRADING.md#business-failure-class)。
 - `Resident::deactivate` 增加 `ctx: &ResidentCtx` 参数，落盘直接用 `ctx.fence()` 做条件写。见 [resident-deactivate-ctx](docs/UPGRADING.md#resident-deactivate-ctx)。
 - `ConfigRepository::section::<T>()` 改名 `config::<T>()`，与 handler、plugin 上下文的 `config::<T>()` 同名，`provide_with` 与 `plugins_with` 闭包里读 section 写法一致。见 [config-repository-config](docs/UPGRADING.md#config-repository-config)。
+- `kxed::prelude` 与 `kxed::http::extract` 不再导出 axum 的 `State`：`App::routes` 的 handler 用 `App::provide` 放入依赖、`ctx.require_state::<T>()` 取，自带 `with_state` 的 axum Router 写 `kxed::axum::extract::State`。见 [state-extractor](docs/UPGRADING.md#state-extractor)。
+- `#[kxed::main]` 在 `run()` 返回后等待阻塞任务的上限从 10 秒改为 2 秒，内部最坏停机时间是 12s Plugin、3s Fabric 加 2s，共 17s。见 [runtime-shutdown-grace](docs/UPGRADING.md#runtime-shutdown-grace)。
+- Fly 账户 store 与 Auth SQL store 的数据库错误日志改用 kxed-core `ErrorCause` 的类别词表（`pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`），Auth 的 `detail` 写成 `<kind>` 或 `<kind> code=<code>`。见 [database-log-kinds](docs/UPGRADING.md#database-log-kinds)。
 
 ### 新增
 
@@ -124,8 +127,13 @@
 - `PasswordVerifier::verify_or_placeholder(password, Option<String>)`：账户不存在时传 `None`，按最近一次校验的真实哈希参数做一次同成本运算并返回 false，应用不再自备占位哈希。
 - `Submit::maybe_key` 与 `EmitDurable::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
 - fuzz：新增 `presence_peer_frame` target，覆盖 Presence 对端 put、evict 与 sync 帧的解码。
+- `App::check(|config| ..)`：登记只判定配置、不产出 state 的检查，预检与 `start` 各执行一次，报错带调用位置。
+- `App::provide` 与 `provide_with` 的类型重复（含与框架固定注入的 state 撞类型）进入 `KXED_CONFIG_CHECK` 预检，与 `start` 报同一条 `DuplicateState`。
+- `LivecellAppCtx::call(|app| async move { .. })`（host adapter 的 `fly` feature）：Resource service 里调用 kxed 能力，失败按 `resource_error_of` 归类成 `ResourceError` 直接 `?`，原文只进 warn 日志。
+- `Router` 补上 `put`、`patch`、`delete` 简写。
+- 指标 `kxed_presence_peer_decode_reject_total{kind}`：Presence 对端 put、evict 与 sync 帧解码失败的次数。
 
-- `#[kxed::main]`：自建多线程 Tokio runtime 运行 `async fn main`，停机后至多再等 10 秒；`App::config(ConfigLoader)` 指定配置来源，`App::provide_with(|config| ..)` 由配置构造 state，预检同样执行它。
+- `#[kxed::main]`：自建多线程 Tokio runtime 运行 `async fn main`，停机后至多再等 2 秒；`App::config(ConfigLoader)` 指定配置来源，`App::provide_with(|config| ..)` 由配置构造 state，预检同样执行它。
 - `#[derive(ConfigSection)]`（kxed-core 同时再导出）：namespace 缺省取类型名，`#[config(default = ..)]` 给缺省值，没写的字段为必填，缺失时错误写出配置文件与环境变量名；`ConfigError::section(namespace, message)`。
 - Task：`Submit` 提交 builder（`at`、`after`、`key`、`retry`、`timeout`、`deadline`、`priority`、`affinity`、`cancellation`、`max_result`、`within`）；`TaskHandle::output()` 与 `TaskOutputError`；`ctx.lookup_task::<T>(&str)` 按字符串 id 回查，非法 id 为 400；`TaskStatus` 实现 snake_case 的 `Serialize` 与 `Display`；`TaskCtx::delivery_key()`；`IntoCronSchedule` 让 Cron 计划直接写字符串；`TaskService::submit(task)` 给不经 `AppCtx` 的 assembly 用。
 - Event：`#[on(E, every_process)]`；`EmitDurable` 发布 builder；durable 订阅首参可写 `&TaskCtx`。
@@ -290,6 +298,7 @@
 - Task SQL 自建连接池：回池探测通过后不再追加 ping，PostgreSQL 只对空闲 1s 以上的连接在取出前探活，每次借用连接在语句之外只多 1 个往返；等连接超时返回 `Overloaded`（503 `task_storage_overloaded`）。
 - Fabric record 层用 Noise split 出的密钥原地加解密，读侧在明文缓冲为空时原地解密切出 record，免一次拷贝；writer 把批次拷贝进连续缓冲加密后一次写出。
 - Fabric `fabric.gossip.bind` 缺省取 cluster bind 的同一 IP、端口加 1，cluster 端口为 0 时也取 0。
+- 告警 `KxedFabricWireShapeMismatch`（`deploy/observability/prometheus-service.yaml`）从 critical 降为 warning，持续时间从 1 分钟改为 30 分钟：形状表只做诊断，帧照常收发、接收端按字段名解码，滚动发布期间短暂不一致属于预期，持续 30 分钟才说明有主机停在另一个 build。
 - 公开连接进程没有注册 SecurityPlugin、HTTP 与 WebSocket listener 都绑在回环时，启动写一条 `kxed::runtime` info（category `security`），提示同机反向代理对外服务时要注册 SecurityPlugin；承认键放行公网绑定的 warn 改为写明缺少 CSRF 检查，请求体只受 `server.http.max_body_bytes` 约束。回环 bind、注册了 SecurityPlugin 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 `kxed::runtime` warn：同机反向代理下全部客户端共用代理 IP 的一个限流桶。
 - `cargo xtask verify-all` 每个阶段结束后即更新验收记录与索引行，中断时未结束的阶段记 UNKNOWN 并在结论栏标注未完成；`--only`/`--skip` 局部运行时记录文件名带阶段后缀，结论与索引写明局部运行，不再打印整体 PASS。
 - `manifest-check` 核对 crate 依赖方向（[LAYOUT 第 1 节](docs/LAYOUT.md#1-分层和依赖方向)），违反时打印 `crate -> dep`；`docs-check` 核对 `third_party/README.md` 的编译期标记使用方清单与生产代码一致，并把 `AppErr` 与 `EmitDurableError` 的 code 纳入错误码文档检查。
@@ -372,7 +381,7 @@
 - Event：给不在 crate 根的已上线 durable 订阅者补 `identity` 后，按原缺省身份 `<crate 名>::fn` 写下的在途投递原来找不到订阅者，重试用尽后进死信；宏在 `DurableOnName` 里另登记缺省身份，查找顺序为持久身份、别名、声明处路径、缺省身份，只加 `identity` 不再需要 `aliases`。同一 crate 两个同名函数都写了 `identity` 时缺省身份归属不明，两边都不登记。
 - seaorm：未归类的库错误（500 `database_error`）的 `may_have_executed()` 为 true，`?` 转成 `AppErr` 前后结论一致。
 - Presence：对端 put、evict 与 sync 帧带尾随字节时整帧拒绝；远端 uid 按 `MAX_UID_BYTES` 检查，与本机 connect 的上限相同。
-- Fly 账户 store 查询失败、Task SQL 存储的读写失败（`Task storage backend call failed`）、连接池过载与放弃事务的回滚失败，以及示例 plugin-stack、fly-tenant 的数据库错误日志只记 `ErrorCause` 的 kind 与 code，不再输出 `DbErr` 原文。
+- Task SQL 存储的读写失败（`Task storage backend call failed`）、连接池过载与放弃事务的回滚失败，以及示例 plugin-stack、fly-tenant 的数据库错误日志只记 `ErrorCause` 的 kind 与 code；Auth SQL store 经 `kxed_plugin_seaorm::ErrorCause` 复用同一份分类，Fly 账户 store 不依赖 kxed-core，自带一份同词表、同取 SQLSTATE 的分类。三者都不再输出 `DbErr` 原文。
 
 - Fly：`SeaOrmAccountService` 的（用户名, 来源）失败计数改按小写用户名的 SHA-256 摘要计，桶 key 由 `account:<id>:<source>` 改为 `name:<sha256>:<source>`；不存在的用户名同样计数，另有一份账户维度桶 `account-name:<sha256>`，并做同成本的 Argon2 校验，登录响应序列不再透露用户名是否存在。表结构不变，旧行最多 300 秒内过期。
 - Task Redis 存储：`list_cron` 回填升级前的 Cron 索引时每次脚本至多补 512 个成员，进度记在 `:cron-backfill:<声明摘要>`，单次 Lua 脚本阻塞 Redis 的时间有上界。
@@ -393,7 +402,7 @@
 - Fabric：引入 `third_party/chitchat`（0.13.0 补丁），多字节字符开头的 gossip key 不再让 chitchat panic。
 - Task：持久记录过保留期后读成 410 而不是 404（见 [验收记录](docs/verification/2026-10-04-b645-task-storage.md)）；`max_attempts` 接近 `u32::MAX` 时解码为 `CorruptRecord`，不再溢出 panic。
 - Livecell：浏览器消息与跨节点转发载荷里的大指数浮点重编码后保持原值。
-- 数据库错误分类：错误号对照只保留 kxed-core 一份，seaorm 的 `ErrorCause` 改为再导出；MySQL 错误号要求 Display 前缀与 `code()` 吻合，PostgreSQL `RAISE` 以数字开头的文本不再被当成 MySQL 错误号。seaorm 迁移回滚与 Fly 的数据库错误日志只记分类与错误码，不再输出 `DbErr` 原文。
+- 数据库错误分类：kxed-core 与 seaorm 的错误号对照只保留 kxed-core 一份，seaorm 的 `ErrorCause` 改为再导出；`kxed-livecell-fly` 不依赖 kxed-core，自带一份与 core 同词表、同取 SQLSTATE 的日志分类，回滚码表只取 core transient 表的回滚子集；MySQL 错误号要求 Display 前缀与 `code()` 吻合，PostgreSQL `RAISE` 以数字开头的文本不再被当成 MySQL 错误号。seaorm 迁移回滚与 Fly 的数据库错误日志只记分类与错误码，不再输出 `DbErr` 原文。
 - 认证教程的登录示例对不存在的用户名同样做一次 Argon2id 校验，并按来源限流，响应耗时与 503 不再透露用户名是否存在。
 - Livecell：入站 Relay 的 morph HTML 经结构检查，含 `script`、`iframe` 等元素、`on*` 属性、`javascript:` URL、改写 URL 或事件属性的 Alpine 绑定、`x-html`、注释或未闭合标签时整帧拒绝，失陷成员不能借 relay 注入脚本。
 - SDUI：跨进程投递的富通知保留 icon 与 actions，发送节点剥离本进程封印验不过的片段，owner 结构检查后用自己的封印重新封印；此前 owner 校验失败会静默丢掉它们。

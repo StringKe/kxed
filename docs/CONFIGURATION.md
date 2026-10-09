@@ -140,7 +140,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 预检只执行 `run()` 内的判定，`main` 里 `run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 
-只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以预检变量运行目标 binary 并透传退出码。
+只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。只做判定、不产生 state 的应用规则用 `App::check(|config| { .. Ok(()) })`，例如读一次未注册 plugin 认领的 `database` 段，或拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::check` 的调用位置。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以预检变量运行目标 binary 并透传退出码。
 
 ### 集群一致键
 
@@ -243,7 +243,7 @@ ConfigLoader::with_default
 
 | 项目 | 缺省行为 | 要改时 |
 |---|---|---|
-| 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 是唯一的应用入口：它自建多线程 Tokio runtime 运行 `main`，`main` 返回后 runtime 至多再等 10 秒就关闭 | 不需要改；`kxed::tokio::main` 只留给不启动 `App` 的程序 |
+| 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 是唯一的应用入口：它自建多线程 Tokio runtime 运行 `main`，`main` 返回后 runtime 至多再等 2 秒就关闭 | 不需要改；`kxed::tokio::main` 只留给不启动 `App` 的程序 |
 | `kxed::Result<T>` | 即 `Result<T, Box<dyn std::error::Error + Send + Sync>>`，只给 `main` 与组装 `App` 的函数用；它有意不进 prelude，handler 里的 `Result` 仍是标准库那个 | 不需要改 |
 | 应用版本 | 由 `App::version` 给出，缺省不设 | `App::new().version(env!("CARGO_PKG_VERSION"))` 把版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本 |
 | 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
@@ -251,7 +251,7 @@ ConfigLoader::with_default
 
 `run()`、`supervise()` 与 `run_command()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
-两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 10 秒，卡住的阻塞任务不会让进程挂住；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
+两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 2 秒，卡住的阻塞任务不会让进程挂住，12 秒 Plugin 生命周期加 3 秒 Fabric 收尾再加这 2 秒仍在 20 秒部署窗口内；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
 
 ## 取值写法
 

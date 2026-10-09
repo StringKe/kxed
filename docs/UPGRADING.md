@@ -12,9 +12,9 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
@@ -514,7 +514,7 @@ Err(DispatchError::NoExecutor) => retry_later(),
 
 | 宏 | 改动 | 迁移 |
 |---|---|---|
-| `#[task]` | `error` 缺省由 `String` 改为 `AppErr`；`kind` 参数删除；新增 `aliases` | 依赖缺省错误类型的 handler 改返回 `AppErr`，或显式写 `error = String`；删掉 `kind = N` |
+| `#[task]` | `kind` 参数删除；新增 `aliases`；错误类型取自 impl 块里 `run`、`map`、`reduce` 返回的 `Result`，`error` 参数已删除 | 删掉 `kind = N`；宏位置与错误类型的现行写法见 [task-impl-block](#task-impl-block) |
 | `#[resident]` | `messages`、`call`、`reply` 参数删除，每种消息的 `impl Handles<M>` 标 `#[handles]`；`error` 可省，缺省 `AppErr`；`kind` 删除；`activate` 按引用拿 `&ResidentCtx` | 见下面的改前改后；删掉 `kind = N`，wire 键由名字派生，改类型名时写 `name = "OldName"` 固定原名字（参数名见 [declaration-names](#declaration-names)），换名字等于换一类实体 |
 | `#[dispatch]` | 首参必须是 `ctx: &AppCtx`；全部函数共用一个 wire kind，按名字派生的 64 位键区分；`kind` 删除 | `async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)`；删掉 `kind = N`，改函数名时写 `name = "old_name"` 固定原名字 |
 | `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)`；首参在宏里按 `#[dispatch]` 的同一规则校验，末段必须是 `AppCtx` 的不可变引用（`durable` 订阅另可写 `&TaskCtx`，见 [durable-emit](#durable-emit)），非 durable 订阅写 `&TaskCtx` 或写类型别名 `&Ctx` 都报 `#[on]` 签名错误，改写成 `&AppCtx` |
@@ -842,7 +842,7 @@ impl Resident for Room {
 
 引入提交：`7ca1bd4c`（2026-10-07）
 
-`ResidentCallError::NotRegistered` 表示 owner 不认识这个类型、版本或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500，code 见 [resident-not-declared](#resident-not-declared)。
+`ResidentCallError::NotRegistered` 表示 owner 不认识这个 Resident 名字或消息名，滚动升级期新进程调用旧 owner 时出现，handler 没有执行。它的分类由 `Settled` 改为 `NotExecuted`：HTTP 由 500 改为 503 并带 `Retry-After: 1`，code 仍是 `resident_not_registered`。框架自动重试的集合不变，仍只有 `Unavailable` 与 `Busy`；`CallRetry` 会重发这类结局。本进程的 `ResidentError::NotRegistered`（本机未声明该类型）仍为 500，code 见 [resident-not-declared](#resident-not-declared)。
 
 按状态码 500 或 `class() == FailureClass::Settled` 把 `resident_not_registered` 当永久失败的调用方，改为按 503 退避重发。
 
@@ -2072,7 +2072,7 @@ rg -n 'IdentityKind|identity: ' -g '*.rs' -g '*.sh'
 
 引入提交：`0019c02f`（2026-10-09）
 
-本进程未声明该 Resident 类型时的 `ResidentError::NotRegistered` 是装配错误，HTTP 仍为 500，code 由 `resident_not_registered` 改为 `resident_not_declared`。`ResidentCallError::NotRegistered`（滚动升级期 owner 不认识这个类型、版本或消息名）仍是 503 `resident_not_registered`，见 [resident-not-registered](#resident-not-registered)。两者从此只凭 code 就能区分：前者重发没有意义，后者退避重发。
+本进程未声明该 Resident 类型时的 `ResidentError::NotRegistered` 是装配错误，HTTP 仍为 500，code 由 `resident_not_registered` 改为 `resident_not_declared`。`ResidentCallError::NotRegistered`（滚动升级期 owner 不认识这个 Resident 名字或消息名）仍是 503 `resident_not_registered`，见 [resident-not-registered](#resident-not-registered)。两者从此只凭 code 就能区分：前者重发没有意义，后者退避重发。
 
 ```bash
 rg -n 'resident_not_registered' -g '*.rs' -g '*.ts' -g '*.js'
@@ -2512,7 +2512,7 @@ rg -n 'impl\s+(kxed::)?(config::)?ConfigSection\s+for|config_section!' -g '*.rs'
 
 引入提交：`380afd75`（2026-10-09）、`afec546e`（2026-10-09）
 
-启动 App 的进程只有一种入口：`#[kxed::main] async fn main() -> kxed::Result<()>`。它自建多线程 Tokio runtime，停机后 runtime 至多再等 10 秒，卡住的 `spawn_blocking` 与 `tokio::fs` 不会让进程挂住。`#[kxed::tokio::main]` 保留给不启动 App 的进程。
+启动 App 的进程只有一种入口：`#[kxed::main] async fn main() -> kxed::Result<()>`。它自建多线程 Tokio runtime，停机后 runtime 至多再等 2 秒（见 [runtime-shutdown-grace](#runtime-shutdown-grace)），卡住的 `spawn_blocking` 与 `tokio::fs` 不会让进程挂住。`#[kxed::tokio::main]` 保留给不启动 App 的进程。
 
 | 删除 | 改用 |
 |---|---|
@@ -2807,3 +2807,49 @@ rg -n '\.section(::<|\(\))' -g '*.rs' -g '*.md'
 ```
 
 迁移：按上表把 `ConfigRepository` 上的 `section` 调用改为 `config`；搜索结果里的 `ConfigError::section(..)` 保持不变。
+
+## state-extractor
+
+引入提交：`aaa6f465`（2026-10-10）
+
+`kxed::prelude` 与 `kxed::http::extract` 不再导出 axum 的 `State`。`App::routes` 的路由表不带 axum state，handler 写 `State<T>` 会编译失败；依赖改由 `App::provide` 放入，handler 里用 `ctx.require_state::<T>()` 取。
+
+| 旧写法 | 新写法 |
+|---|---|
+| `async fn list(State(repo): State<Repo>) -> ..` 加 `App::provide(repo)` | `async fn list(ctx: AppCtx) -> Result<.., AppErr> { let repo = ctx.require_state::<Repo>()?; .. }` |
+| 自带 `with_state` 的 axum Router 里 `use kxed::prelude::*` 取 `State` | `use kxed::axum::extract::State` |
+
+```bash
+rg -n '\bState\b' -g '*.rs'
+```
+
+迁移：`App::routes` 里的 `State<T>` 参数改为 `AppCtx` 加 `require_state`；只在自己 `with_state` 的 axum Router 里用 `State` 的代码改从 `kxed::axum::extract` 导入。写法见 [上手教程](guide/02-http.md#上下文的方法)。
+
+## runtime-shutdown-grace
+
+引入提交：`aaa6f465`（2026-10-10）
+
+`#[kxed::main]` 在 `run()` 返回后等待卡住的阻塞任务（`spawn_blocking`、`tokio::fs`、静态文件与证书读取）的上限从 10 秒改为 2 秒。内部最坏停机时间是 12s Plugin、3s Fabric 加 2s runtime 等待，共 17s，部署示例的 20s 退出窗口留 3s 余量。
+
+```bash
+rg -n 'TimeoutStopSec|terminationGracePeriodSeconds|stop_grace_period' -g '*.yaml' -g '*.yml' -g '*.service' -g '*.toml'
+```
+
+迁移：自定义退出窗口按 17s 加调度余量核对；依赖停机后阻塞任务还能运行 10 秒的代码，把这段工作放进 Plugin 的 `drain` 或 `shutdown`，在 12 秒 lifecycle 窗口内完成。
+
+## database-log-kinds
+
+引入提交：`aaa6f465`（2026-10-10）
+
+Fly 账户 store（`kxed-livecell-fly` 的 seaorm feature）与 Auth SQL store 的数据库错误日志改用 kxed-core `ErrorCause` 的类别词表，与 Task 存储、SeaORM plugin 的日志字段一致；错误码与 `ErrorCause::code` 相同：数据库错误取驱动报告的 code（PostgreSQL 与 MySQL 是 SQLSTATE，SQLite 是数字结果码），`io` 类别取 IO 错误的 `ErrorKind`。
+
+| 位置 | 旧值 | 新值 |
+|---|---|---|
+| Fly 账户 store 的 kind | `pool`、`connection`、`exec`、`query`、`not_found`、`custom` | `pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other` |
+| Auth SQL store 的 `detail` | `unique_violation`、`connection`、`execute`、`query`、`decode`、`record_not_found` 等 | `<kind>` 或 `<kind> code=<code>`，例如 `database code=1` |
+
+```bash
+rg -n 'pool_timeout|unique_violation|record_not_found|kind=\"(exec|query|connection)\"' -g '*.yaml' -g '*.yml' -g '*.json'
+```
+
+迁移：按旧类别过滤日志的告警与查询改用新词表；区分唯一冲突等具体错误时改按 `code` 匹配。
