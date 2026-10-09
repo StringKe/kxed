@@ -1,5 +1,5 @@
 use crate::{
-    AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use axum::body::Body;
@@ -21,14 +21,12 @@ use tower::ServiceExt;
 struct Outage(AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.0.load(Ordering::SeqCst) {
-                Err(AuthError::Unavailable)
-            } else {
-                Ok(true)
-            }
-        })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        if self.0.load(Ordering::SeqCst) {
+            Err(AuthError::Unavailable)
+        } else {
+            Ok(true)
+        }
     }
 }
 
@@ -164,13 +162,11 @@ struct Rendezvous {
 }
 
 impl AuthSessionValidator for Rendezvous {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.armed.load(Ordering::SeqCst) {
-                self.barrier.wait().await;
-            }
-            Ok(true)
-        })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        if self.armed.load(Ordering::SeqCst) {
+            self.barrier.wait().await;
+        }
+        Ok(true)
     }
 }
 

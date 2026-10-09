@@ -13,7 +13,7 @@ use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
 use kxed_plugin_auth::{
-    AuthFuture, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use serde_json::json;
@@ -23,8 +23,8 @@ use std::sync::Arc;
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 

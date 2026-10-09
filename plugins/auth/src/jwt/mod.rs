@@ -1,11 +1,13 @@
 mod config;
 pub(crate) mod crypto;
+mod key;
 
 use crate::AuthConfig;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-pub use config::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+pub use config::{IdentityClaimConfig, JwtConfig};
 use jsonwebtoken::{decode, decode_header, Algorithm, AlgorithmFamily, DecodingKey, Validation};
+pub use key::{JwtAlgorithm, JwtKeyConfig, JwtKeyMaterial};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{ExposeSecret, GuardName, Identity};
@@ -46,9 +48,10 @@ impl JwtVerifier {
     pub(crate) fn compile(auth: &AuthConfig, actor_id: ActorIdKind) -> PluginResult<Option<Self>> {
         crypto::install_crypto_provider();
         let config = &auth.jwt;
-        let mut keys = Vec::with_capacity(config.keys.len());
+        let secret_key = config.secret_key();
+        let mut keys = Vec::with_capacity(config.keys.len() + 1);
         let mut keyed = HashMap::with_capacity(config.keys.len());
-        for source in &config.keys {
+        for source in config.keys.iter().chain(&secret_key) {
             let index = keys.len();
             let key = compile_key(source, config, auth.jwt_key_guard(source).clone())?;
             if let Some(kid) = &key.kid {

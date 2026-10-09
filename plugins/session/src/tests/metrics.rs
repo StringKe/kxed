@@ -1,5 +1,5 @@
 use super::support::{body, counter, oversized_record, record, request};
-use crate::{MokaStore, SessionMetrics, SessionPlugin, SessionRecords};
+use crate::{MokaStore, Session, SessionMetrics, SessionPlugin, SessionRecords};
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -8,7 +8,7 @@ use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use serde_json::json;
 use time::OffsetDateTime;
 use tower::ServiceExt;
-use tower_sessions::{Session, SessionStore};
+use tower_sessions::SessionStore;
 
 async fn peek(session: Session) -> String {
     format!("{:?}", session.get::<u64>("counter").await.unwrap())

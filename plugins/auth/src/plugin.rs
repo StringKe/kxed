@@ -36,9 +36,9 @@ impl AuthPlugin {
     pub fn with_store(
         mut self,
         store: Arc<dyn AuthStore>,
-        validator: Arc<dyn AuthSessionValidator>,
+        validator: impl AuthSessionValidator,
     ) -> Self {
-        self.default.store = Some((store, validator));
+        self.default.store = Some((store, crate::stateful::share(validator)));
         self
     }
 
@@ -205,7 +205,7 @@ impl Plugin for AuthPlugin {
                 crate::topology::warn_when_clustered(topology, &name);
             }
             #[cfg_attr(not(feature = "session"), allow(unused_mut))]
-            let mut sessions = AuthSessions::new(
+            let mut sessions = AuthSessions::with_shared(
                 name.clone(),
                 store.clone(),
                 validator.clone(),

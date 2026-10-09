@@ -3,8 +3,7 @@ use std::fmt;
 use tower_sessions::session::Error;
 use tower_sessions::session_store::Error as StoreError;
 
-/// handler 里 `Session` 读写错误到 `AppErr` 的官方转换：孤儿规则不允许直接实现
-/// `From<tower_sessions::session::Error> for AppErr`，所以写 `.map_err(SessionError::from)?`。
+/// [`Session`](crate::Session) 读写的错误，`?` 直接转成 `AppErr`。
 /// Display 与 Debug 不含原文：backend 错误可能带存储地址，编解码错误可能带会话内容。
 pub struct SessionError {
     error: Error,
@@ -97,7 +96,7 @@ mod tests {
         let backend = SessionError::from(Error::Store(StoreError::Backend(
             "redis://user:secret@cache".into(),
         )));
-        assert!(backend.is_retryable());
+        assert_eq!(backend.class(), FailureClass::NotExecuted);
         assert!(!format!("{backend:?}").contains("secret"));
         let response = AppErr::from(backend);
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -111,12 +110,12 @@ mod tests {
             Error::SerdeJson(value),
         ] {
             let error = SessionError::from(error);
-            assert!(!error.is_retryable());
+            assert_eq!(error.class(), FailureClass::Settled);
             assert!(!error.may_have_executed());
             let response = AppErr::from(error);
             assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
             assert_eq!(response.code(), Some("session_invalid"));
-            assert_eq!(response.retry_class(), FailureClass::Settled);
+            assert_eq!(CallFailure::class(&response), FailureClass::Settled);
             assert!(!response.to_string().contains("secret"));
         }
     }

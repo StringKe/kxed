@@ -238,15 +238,45 @@ impl RevokeScope {
     }
 }
 
+/// 应用的账户检查，实现时直接写 `async fn valid`；`Arc<V>` 同样可以传给 `with_store`。
 pub trait AuthSessionValidator: Send + Sync + 'static {
+    fn valid(
+        &self,
+        session: &StoredAuthSession,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send;
+}
+
+impl<V: AuthSessionValidator> AuthSessionValidator for std::sync::Arc<V> {
+    fn valid(
+        &self,
+        session: &StoredAuthSession,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send {
+        AuthSessionValidator::valid(&**self, session)
+    }
+}
+
+/// `async fn` 的 trait 不能做成 trait object，guard 内部经这一层装箱后统一存放。
+pub(crate) trait ErasedValidator: Send + Sync + 'static {
     fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool>;
+}
+
+impl<V: AuthSessionValidator> ErasedValidator for V {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(AuthSessionValidator::valid(self, session))
+    }
+}
+
+pub(crate) type SharedValidator = std::sync::Arc<dyn ErasedValidator>;
+
+pub(crate) fn share(validator: impl AuthSessionValidator) -> SharedValidator {
+    std::sync::Arc::new(validator)
 }
 
 #[cfg(test)]
 mod error_tests {
     use super::AuthError;
     use crate::PasswordVerifyError;
-    use kxed_core::{AppErr, CallFailure, StatusCode};
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
     #[test]
     fn auth_errors_map_by_their_failure_class() {
@@ -270,7 +300,8 @@ mod error_tests {
         ];
         for (error, status, code) in cases {
             assert!(!error.may_have_executed(), "{error:?}");
-            assert_eq!(error.is_retryable(), error == AuthError::Unavailable);
+            let retried = error.class() == FailureClass::NotExecuted;
+            assert_eq!(retried, error == AuthError::Unavailable);
             let response = AppErr::from(error);
             assert_eq!((response.status(), response.code()), (status, Some(code)));
         }
@@ -288,7 +319,7 @@ mod error_tests {
             (StatusCode::BAD_REQUEST, Some("password_too_long"))
         );
         for busy in [PasswordVerifyError::Busy, PasswordVerifyError::Unavailable] {
-            assert!(busy.is_retryable(), "{busy:?}");
+            assert_eq!(busy.class(), FailureClass::NotExecuted, "{busy:?}");
             assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
         }
     }

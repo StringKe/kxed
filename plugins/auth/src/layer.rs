@@ -119,7 +119,11 @@ where
         Ok(token) => Credentials {
             token,
             #[cfg(feature = "session")]
-            session: request.extensions().get::<kxed_plugin_session::Session>(),
+            session: request
+                .extensions()
+                .get::<kxed_plugin_session::tower_sessions::Session>()
+                .cloned()
+                .map(kxed_plugin_session::Session::from),
         },
         Err(rejection) => return rejection.record(metrics, guard),
     };
@@ -144,7 +148,7 @@ where
 struct Credentials<'a> {
     token: Option<&'a str>,
     #[cfg(feature = "session")]
-    session: Option<&'a kxed_plugin_session::Session>,
+    session: Option<kxed_plugin_session::Session>,
 }
 
 /// 同一 guard 只能由一种凭据认证：cookie 与 bearer 指向同一 guard，或上游已写入身份时返回 400。
@@ -165,6 +169,7 @@ async fn resolve(
         if let Some(first) = cookie_guards.next() {
             let session = credentials
                 .session
+                .as_ref()
                 .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
             let rest: Vec<_> = cookie_guards.collect();
             // 绝大多数应用只有一个 cookie guard：直接等待它，不为单个 future 分配 join_all 的槽位。

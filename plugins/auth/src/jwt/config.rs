@@ -1,12 +1,9 @@
+use super::JwtKeyConfig;
 use crate::config::{section_error, whole_seconds, AuthConfig};
-use base64::engine::general_purpose::STANDARD;
-use base64::Engine;
-use jsonwebtoken::{Algorithm, AlgorithmFamily};
-use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
 use std::collections::HashSet;
 use std::time::Duration;
-use zeroize::Zeroizing;
 
 const MAX_JWT_WINDOW: Duration = Duration::from_secs(300);
 const MAX_KEYS: usize = 32;
@@ -14,8 +11,6 @@ const MAX_ISSUERS: usize = 16;
 const MAX_AUDIENCES: usize = 16;
 const MAX_VALUE_BYTES: usize = 512;
 const MAX_KID_BYTES: usize = 128;
-const MAX_HMAC_BASE64_BYTES: usize = 8_192;
-const MAX_PEM_BYTES: usize = 65_536;
 
 #[derive(Deserialize)]
 pub struct JwtConfig {
@@ -39,30 +34,12 @@ pub struct JwtConfig {
     pub tenant_claim: Option<String>,
     #[serde(default)]
     pub metadata_claims: Vec<IdentityClaimConfig>,
+    /// 单个 HS256 密钥（base64）的简写，环境变量 `KXED__AUTH__JWT__SECRET`；与 `keys` 二选一。
+    #[serde(default)]
+    pub secret: Option<SecretString>,
+    /// RS256 等非对称算法与密钥轮换用这里。
     #[serde(default)]
     pub keys: Vec<JwtKeyConfig>,
-}
-
-#[derive(Deserialize)]
-pub struct JwtKeyConfig {
-    #[serde(default)]
-    pub kid: Option<String>,
-    /// 这把 key 只能签发的 issuer；`jwt.issuers` 多于一个时必填，否则任一 issuer 的 key 都能冒充其他 issuer。
-    #[serde(default)]
-    pub issuer: Option<String>,
-    /// 这把 key 签发的身份所属 guard，省略时为 `jwt.guard`；不同 issuer 必须落在不同 guard，同名 `sub` 才不会成为同一身份。
-    #[serde(default)]
-    pub guard: Option<kxed_core::GuardName>,
-    pub algorithm: JwtAlgorithm,
-    pub material: JwtKeyMaterial,
-}
-
-// 内部标签枚举经 ContentDeserializer 反序列化，variant 内的未知 key 不触发 serde_ignored 回调，只能在此拒绝。
-#[derive(Deserialize)]
-#[serde(tag = "format", deny_unknown_fields, rename_all = "snake_case")]
-pub enum JwtKeyMaterial {
-    HmacBase64 { value: SecretString },
-    Pem { value: SecretString },
 }
 
 #[derive(Clone, Deserialize)]
@@ -73,35 +50,12 @@ pub struct IdentityClaimConfig {
     pub required: bool,
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
-pub enum JwtAlgorithm {
-    #[serde(rename = "HS256")]
-    Hs256,
-    #[serde(rename = "HS384")]
-    Hs384,
-    #[serde(rename = "HS512")]
-    Hs512,
-    #[serde(rename = "RS256")]
-    Rs256,
-    #[serde(rename = "RS384")]
-    Rs384,
-    #[serde(rename = "RS512")]
-    Rs512,
-    #[serde(rename = "PS256")]
-    Ps256,
-    #[serde(rename = "PS384")]
-    Ps384,
-    #[serde(rename = "PS512")]
-    Ps512,
-    #[serde(rename = "ES256")]
-    Es256,
-    #[serde(rename = "ES384")]
-    Es384,
-    #[serde(rename = "EdDSA")]
-    EdDsa,
-}
-
 impl JwtConfig {
+    /// `secret` 展开成的 key；遍历 key 的地方都写 `keys.iter().chain(&secret_key)`。
+    pub(crate) fn secret_key(&self) -> Option<JwtKeyConfig> {
+        self.secret.as_ref().map(JwtKeyConfig::hs256)
+    }
+
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         validate_values("jwt.issuers", &self.issuers, MAX_ISSUERS)?;
         validate_values("jwt.audiences", &self.audiences, MAX_AUDIENCES)?;
@@ -128,12 +82,19 @@ impl JwtConfig {
             ));
         }
         self.validate_identity_claims()?;
+        if self.secret.is_some() && !self.keys.is_empty() {
+            return Err(section_error(
+                "jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation",
+            ));
+        }
         self.validate_keys()?;
         if self.enabled
-            && (self.keys.is_empty() || self.issuers.is_empty() || self.audiences.is_empty())
+            && ((self.keys.is_empty() && self.secret.is_none())
+                || self.issuers.is_empty()
+                || self.audiences.is_empty())
         {
             return Err(section_error(
-                "enabled JWT authentication requires keys, issuers, and audiences",
+                "enabled JWT authentication requires jwt.secret (or jwt.keys), jwt.issuers, and jwt.audiences",
             ));
         }
         Ok(())
@@ -187,9 +148,15 @@ impl JwtConfig {
         if self.keys.len() > MAX_KEYS {
             return Err(section_error("jwt.keys exceed 32 entries"));
         }
+        if self.secret.is_some() && self.issuers.len() > 1 {
+            return Err(section_error(
+                "jwt.secret serves one issuer; with several jwt.issuers declare one jwt.keys entry per issuer",
+            ));
+        }
+        let secret_key = self.secret_key();
         let require_kid = self.keys.len() > 1;
         let mut kids = HashSet::new();
-        for key in &self.keys {
+        for key in self.keys.iter().chain(&secret_key) {
             if require_kid && key.kid.is_none() {
                 return Err(section_error(
                     "each JWT key requires kid when multiple keys exist",
@@ -219,81 +186,6 @@ impl JwtConfig {
     }
 }
 
-impl JwtKeyConfig {
-    fn validate(&self) -> Result<(), ConfigError> {
-        let format_matches = matches!(
-            (self.algorithm.family(), &self.material),
-            (AlgorithmFamily::Hmac, JwtKeyMaterial::HmacBase64 { .. })
-                | (
-                    AlgorithmFamily::Rsa | AlgorithmFamily::Ec | AlgorithmFamily::Ed,
-                    JwtKeyMaterial::Pem { .. }
-                )
-        );
-        if !format_matches {
-            return Err(section_error("JWT key format does not match its algorithm"));
-        }
-        match &self.material {
-            JwtKeyMaterial::HmacBase64 { value } => {
-                validate_material(value.expose_secret(), MAX_HMAC_BASE64_BYTES, true)?;
-                validate_hmac_length(self.algorithm, value.expose_secret())?;
-            }
-            JwtKeyMaterial::Pem { value } => {
-                validate_material(value.expose_secret(), MAX_PEM_BYTES, false)?;
-            }
-        }
-        Ok(())
-    }
-}
-
-impl JwtAlgorithm {
-    pub(crate) fn into_jsonwebtoken(self) -> Algorithm {
-        match self {
-            Self::Hs256 => Algorithm::HS256,
-            Self::Hs384 => Algorithm::HS384,
-            Self::Hs512 => Algorithm::HS512,
-            Self::Rs256 => Algorithm::RS256,
-            Self::Rs384 => Algorithm::RS384,
-            Self::Rs512 => Algorithm::RS512,
-            Self::Ps256 => Algorithm::PS256,
-            Self::Ps384 => Algorithm::PS384,
-            Self::Ps512 => Algorithm::PS512,
-            Self::Es256 => Algorithm::ES256,
-            Self::Es384 => Algorithm::ES384,
-            Self::EdDsa => Algorithm::EdDSA,
-        }
-    }
-
-    pub(crate) fn family(self) -> AlgorithmFamily {
-        self.into_jsonwebtoken().family()
-    }
-
-    /// RFC 7518 3.2：HMAC key 不短于摘要长度。
-    pub(crate) fn minimum_hmac_bytes(self) -> usize {
-        match self {
-            Self::Hs256 => 32,
-            Self::Hs384 => 48,
-            Self::Hs512 => 64,
-            _ => usize::MAX,
-        }
-    }
-}
-
-/// 错误文本只写算法与下限，不回显密钥。
-fn validate_hmac_length(algorithm: JwtAlgorithm, value: &str) -> Result<(), ConfigError> {
-    let bytes = STANDARD
-        .decode(value)
-        .map(Zeroizing::new)
-        .map_err(|_| section_error("JWT verification key material is not valid base64"))?;
-    let minimum = algorithm.minimum_hmac_bytes();
-    if bytes.len() < minimum {
-        return Err(section_error(format!(
-            "JWT verification key for {:?} must decode to at least {minimum} bytes",
-            algorithm.into_jsonwebtoken()
-        )));
-    }
-    Ok(())
-}
-
 fn validate_values(name: &str, values: &[String], limit: usize) -> Result<(), ConfigError> {
     if values.len() > limit
         || values
@@ -306,23 +198,6 @@ fn validate_values(name: &str, values: &[String], limit: usize) -> Result<(), Co
     }
     if values.iter().collect::<HashSet<_>>().len() != values.len() {
         return Err(section_error(format!("{name} contain duplicates")));
-    }
-    Ok(())
-}
-
-fn validate_material(
-    value: &str,
-    max_bytes: usize,
-    reject_whitespace: bool,
-) -> Result<(), ConfigError> {
-    if value.is_empty()
-        || value.len() > max_bytes
-        || value.bytes().any(|byte| byte == 0)
-        || (reject_whitespace && value.bytes().any(|byte| byte.is_ascii_whitespace()))
-    {
-        return Err(section_error(
-            "JWT key material is empty or exceeds its boundary",
-        ));
     }
     Ok(())
 }

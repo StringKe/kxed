@@ -1,3 +1,4 @@
+use crate::stateful::SharedValidator;
 use crate::{AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
 use kxed_core::access::GuardAccess;
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
@@ -8,7 +9,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
-    pub(crate) store: Option<(Arc<dyn AuthStore>, Arc<dyn AuthSessionValidator>)>,
+    pub(crate) store: Option<(Arc<dyn AuthStore>, SharedValidator)>,
     pub(crate) access: Option<Arc<dyn GuardAccess>>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
@@ -26,9 +27,9 @@ impl AuthGuard {
     pub fn with_store(
         mut self,
         store: Arc<dyn AuthStore>,
-        validator: Arc<dyn AuthSessionValidator>,
+        validator: impl AuthSessionValidator,
     ) -> Self {
-        self.store = Some((store, validator));
+        self.store = Some((store, crate::stateful::share(validator)));
         self
     }
 

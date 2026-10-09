@@ -105,7 +105,9 @@ impl<S: Send + Sync> FromRequestParts<S> for CsrfToken {
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, AppErr> {
-        Ok(Self(csrf_token(&session(parts)?).await?))
+        Ok(Self(
+            csrf_token(&Session::from_extensions(&parts.extensions)?).await?,
+        ))
     }
 }
 
@@ -117,7 +119,7 @@ impl<S: Send + Sync> FromRequestParts<S> for RequireCsrfHeader {
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, AppErr> {
-        let session = session(parts)?;
+        let session = Session::from_extensions(&parts.extensions)?;
         let submitted = parts
             .headers
             .get(CSRF_HEADER)
@@ -126,11 +128,4 @@ impl<S: Send + Sync> FromRequestParts<S> for RequireCsrfHeader {
         verify_csrf(&session, submitted).await?;
         Ok(Self)
     }
-}
-
-#[track_caller]
-fn session(parts: &Parts) -> Result<Session, AppErr> {
-    parts.extensions.get::<Session>().cloned().ok_or_else(|| {
-        AppErr::internal("SessionPlugin is not installed").with_code("state_missing")
-    })
 }

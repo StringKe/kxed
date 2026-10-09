@@ -11,6 +11,7 @@ mod config;
 mod csrf;
 mod error;
 mod failure;
+mod handle;
 mod layer;
 mod memory;
 mod metrics;
@@ -35,6 +36,7 @@ pub use csrf::{
     csrf_token, verify_csrf, CsrfError, CsrfToken, RequireCsrfHeader, CSRF_HEADER, CSRF_SESSION_KEY,
 };
 pub use error::SessionError;
+pub use handle::Session;
 pub use memory::MokaStore;
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
@@ -42,7 +44,7 @@ pub use reader::SessionStoreHandle;
 pub use rotation::cycle_id_keep_old;
 pub use store::SessionRecords;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
-pub use tower_sessions::{Expiry, Session, SessionStore};
+pub use tower_sessions::{Expiry, SessionStore};
 
 #[cfg(feature = "redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]

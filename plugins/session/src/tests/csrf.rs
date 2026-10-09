@@ -193,7 +193,10 @@ fn csrf_errors_map_to_403_with_a_code_and_503() {
     let unavailable = AppErr::from(crate::CsrfError::Unavailable);
     assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(unavailable.code(), Some("csrf_unavailable"));
-    use kxed_core::CallFailure;
-    assert!(!crate::CsrfError::Rejected.is_retryable());
-    assert!(crate::CsrfError::Unavailable.is_retryable());
+    use kxed_core::{CallFailure, FailureClass};
+    assert_eq!(crate::CsrfError::Rejected.class(), FailureClass::Settled);
+    assert_eq!(
+        crate::CsrfError::Unavailable.class(),
+        FailureClass::NotExecuted
+    );
 }

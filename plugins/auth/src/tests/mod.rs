@@ -7,5 +7,6 @@ mod metrics;
 mod password;
 mod policy;
 mod scope;
+mod secret;
 mod stateful;
 mod support;

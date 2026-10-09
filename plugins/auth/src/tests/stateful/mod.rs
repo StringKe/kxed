@@ -49,8 +49,8 @@ mod topology;
 mod withdrawal;
 
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthSessionValidator, AuthSessions, AuthStore,
-    StatefulAuthConfig, StoredAuthSession,
+    AuthAudit, AuthError, AuthSessionValidator, AuthSessions, AuthStore, StatefulAuthConfig,
+    StoredAuthSession,
 };
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_core::testing::PluginHarness;
@@ -72,21 +72,21 @@ pub(super) fn sessions(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) ->
 pub(super) fn validated(
     store: Arc<dyn AuthStore>,
     config: StatefulAuthConfig,
-    validator: Arc<dyn AuthSessionValidator>,
+    validator: impl AuthSessionValidator,
 ) -> AuthSessions {
     AuthSessions::new(user(), store, validator, config, TEXT_IDS).unwrap()
 }
 
 /// 账户状态不是被测对象时使用：每条记录的账户都有效。
-pub(crate) fn accepting() -> Arc<dyn AuthSessionValidator> {
-    Arc::new(Accepting)
+pub(crate) fn accepting() -> impl AuthSessionValidator {
+    Accepting
 }
 
 struct Accepting;
 
 impl AuthSessionValidator for Accepting {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 
@@ -109,12 +109,10 @@ pub(super) fn audit(now: i64) -> AuthAudit {
 struct AccountVersion(AtomicUsize);
 
 impl AuthSessionValidator for AccountVersion {
-    fn valid<'a>(&'a self, record: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            let Some(stamp) = &record.principal.security_stamp else {
-                return Err(AuthError::Unavailable);
-            };
-            Ok(*stamp == self.0.load(Ordering::SeqCst).to_string())
-        })
+    async fn valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+        let Some(stamp) = &record.principal.security_stamp else {
+            return Err(AuthError::Unavailable);
+        };
+        Ok(*stamp == self.0.load(Ordering::SeqCst).to_string())
     }
 }

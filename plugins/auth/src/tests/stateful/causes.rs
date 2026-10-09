@@ -1,5 +1,5 @@
 use crate::{
-    AuthError, AuthFuture, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
+    AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
     StoredAuthSession, UnavailableCause,
 };
 use std::collections::BTreeMap;
@@ -87,8 +87,8 @@ impl Capture {
 struct HangingValidator;
 
 impl AuthSessionValidator for HangingValidator {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(std::future::pending())
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        std::future::pending().await
     }
 }
 

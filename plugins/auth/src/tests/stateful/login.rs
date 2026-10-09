@@ -222,9 +222,9 @@ struct CountingValidator {
 }
 
 impl AuthSessionValidator for CountingValidator {
-    fn valid<'a>(&'a self, _record: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+    async fn valid(&self, _record: &StoredAuthSession) -> Result<bool, AuthError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move { Ok(!self.reject.load(Ordering::SeqCst)) })
+        Ok(!self.reject.load(Ordering::SeqCst))
     }
 }
 

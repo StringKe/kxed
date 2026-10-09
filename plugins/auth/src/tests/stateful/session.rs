@@ -1,6 +1,6 @@
 use crate::{
-    AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
-    AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
+    AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, AuthStore,
+    LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed_plugin_session::tower_sessions::{session::Id, session_store};
 use kxed_plugin_session::{
@@ -134,21 +134,19 @@ struct RevokeDuringSwitch {
 }
 
 impl AuthSessionValidator for RevokeDuringSwitch {
-    fn valid<'a>(&'a self, record: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            let armed = self
-                .armed
-                .lock()
-                .unwrap()
-                .take_if(|(current, _)| *current != record.info.id);
-            if let Some((_, scope)) = armed {
-                let audit = super::audit(record.info.created_at);
-                self.store
-                    .revoke(&record.principal.subject, scope, &audit)
-                    .await?;
-            }
-            Ok(true)
-        })
+    async fn valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+        let armed = self
+            .armed
+            .lock()
+            .unwrap()
+            .take_if(|(current, _)| *current != record.info.id);
+        if let Some((_, scope)) = armed {
+            let audit = super::audit(record.info.created_at);
+            self.store
+                .revoke(&record.principal.subject, scope, &audit)
+                .await?;
+        }
+        Ok(true)
     }
 }
 

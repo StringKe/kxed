@@ -34,7 +34,7 @@ pub struct AuthSessions {
     store: Arc<dyn AuthStore>,
     timeouts: Arc<store::timed::StoreTimeouts>,
     config: StatefulAuthConfig,
-    validator: Arc<dyn AuthSessionValidator>,
+    validator: SharedValidator,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
 }
@@ -44,7 +44,17 @@ impl AuthSessions {
     pub fn new(
         guard: GuardName,
         store: Arc<dyn AuthStore>,
-        validator: Arc<dyn AuthSessionValidator>,
+        validator: impl AuthSessionValidator,
+        config: StatefulAuthConfig,
+        actor_id: ActorIdKind,
+    ) -> Result<Self, AuthError> {
+        Self::with_shared(guard, store, model::share(validator), config, actor_id)
+    }
+
+    pub(crate) fn with_shared(
+        guard: GuardName,
+        store: Arc<dyn AuthStore>,
+        validator: SharedValidator,
         config: StatefulAuthConfig,
         actor_id: ActorIdKind,
     ) -> Result<Self, AuthError> {
@@ -237,7 +247,8 @@ impl AuthSessions {
     }
 
     async fn principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        tokio::time::timeout(self.config.operation_timeout, self.validator.valid(record))
+        let check = ErasedValidator::valid(&*self.validator, record);
+        tokio::time::timeout(self.config.operation_timeout, check)
             .await
             .map_err(|_| {
                 AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)

@@ -223,19 +223,17 @@ struct RevokeDuringCheck {
 }
 
 impl crate::AuthSessionValidator for RevokeDuringCheck {
-    fn valid<'a>(&'a self, record: &'a crate::StoredAuthSession) -> crate::AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.revoke.load(Ordering::SeqCst) {
-                self.store
-                    .revoke(
-                        &record.principal.subject,
-                        RevokeScope::All,
-                        &super::audit(record.info.created_at),
-                    )
-                    .await?;
-            }
-            Ok(true)
-        })
+    async fn valid(&self, record: &crate::StoredAuthSession) -> Result<bool, crate::AuthError> {
+        if self.revoke.load(Ordering::SeqCst) {
+            self.store
+                .revoke(
+                    &record.principal.subject,
+                    RevokeScope::All,
+                    &super::audit(record.info.created_at),
+                )
+                .await?;
+        }
+        Ok(true)
     }
 }
 

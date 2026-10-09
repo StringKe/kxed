@@ -65,7 +65,7 @@ impl AuthConfig {
     pub(crate) fn implicit_jwt_guard(&self) -> Option<&GuardName> {
         let implicit = self.jwt.enabled
             && self.jwt.guard.is_none()
-            && self.jwt.keys.iter().any(|key| key.guard.is_none());
+            && (self.jwt.secret.is_some() || self.jwt.keys.iter().any(|key| key.guard.is_none()));
         implicit.then_some(&self.default_guard)
     }
 
@@ -158,6 +158,7 @@ impl ConfigSection for AuthConfig {
                 "require_type": false,
                 "tenant_claim": null,
                 "metadata_claims": [],
+                "secret": null,
                 "keys": []
             }
         })

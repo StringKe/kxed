@@ -204,7 +204,7 @@ mod conversion_tests {
     use kxed_core::{AppErr, CallFailure};
 
     #[test]
-    fn converted_errors_keep_the_persistent_retry_class() {
+    fn converted_errors_keep_their_failure_class() {
         for error in [
             PasswordVerifyError::InputTooLong,
             PasswordVerifyError::HashRejected,
@@ -213,7 +213,7 @@ mod conversion_tests {
         ] {
             let verify = || -> Result<(), AppErr> { Err(error)? };
             let converted = verify().unwrap_err();
-            assert_eq!(converted.retry_class(), error.retry_class(), "{error:?}");
+            assert_eq!(converted.class(), error.class(), "{error:?}");
             assert_eq!(
                 converted.may_have_executed(),
                 error.may_have_executed(),

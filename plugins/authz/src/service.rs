@@ -190,17 +190,21 @@ impl From<AuthorizationError> for kxed_core::AppErr {
 #[cfg(test)]
 mod error_tests {
     use super::AuthorizationError;
-    use kxed_core::{AppErr, CallFailure, StatusCode};
+    use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
     #[test]
     fn authorization_errors_map_by_their_failure_class() {
         let invalid = AuthorizationError::InvalidRequest;
-        assert!(!invalid.is_retryable() && !invalid.may_have_executed());
+        assert_eq!(invalid.class(), FailureClass::Settled);
+        assert!(!invalid.may_have_executed());
         let invalid = AppErr::from(invalid);
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(invalid.code(), Some("authorization_invalid_request"));
 
-        assert!(AuthorizationError::GrantsUnavailable.is_retryable());
+        assert_eq!(
+            AuthorizationError::GrantsUnavailable.class(),
+            FailureClass::NotExecuted
+        );
         let unavailable = AppErr::from(AuthorizationError::GrantsUnavailable);
         assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(unavailable.code(), Some("authorization_unavailable"));

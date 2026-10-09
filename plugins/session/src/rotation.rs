@@ -16,8 +16,10 @@ use tower::{Layer, Service};
 use tower_cookies::cookie::CookieJar;
 use tower_cookies::{Cookie, Cookies, Key};
 use tower_sessions::cookie::SameSite;
-use tower_sessions::session::{Error, Id};
-use tower_sessions::{Expiry, Session};
+use tower_sessions::session::Id;
+use tower_sessions::Expiry;
+
+use crate::{Session, SessionError};
 
 tokio::task_local! {
     /// `cycle_id` 本应删除的旧 id；作用域内 `SessionRecords::delete` 只记下它。
@@ -33,7 +35,7 @@ pub(crate) fn defer_delete(id: &Id) -> bool {
 /// 与 `Session::cycle_id` 相同地换新 id，但不删除旧 id，返回它交给调用方在新 id create 成功、
 /// 依赖旧 id 的数据迁移完成后再经 `SessionStoreHandle::delete` 删除；create 失败时旧 id 与其数据保持可用。
 /// 没有已存储的旧记录（无 cookie 或记录已不存在）时返回 `None`。
-pub async fn cycle_id_keep_old(session: &Session) -> Result<Option<Id>, Error> {
+pub async fn cycle_id_keep_old(session: &Session) -> Result<Option<Id>, SessionError> {
     let previous = session.id();
     let (cycled, deferred) = DEFERRED_DELETE
         .scope(Cell::new(None), async {
@@ -183,7 +185,11 @@ where
     }
 
     fn call(&mut self, request: Request) -> Self::Future {
-        let Some(session) = request.extensions().get::<Session>().cloned() else {
+        let Some(session) = request
+            .extensions()
+            .get::<tower_sessions::Session>()
+            .cloned()
+        else {
             return Box::pin(self.inner.call(request));
         };
         let cookies = request.extensions().get::<Cookies>().cloned();
