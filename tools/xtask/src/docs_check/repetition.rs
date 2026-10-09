@@ -1,5 +1,5 @@
 //! 同一细节只在主参考里写一次：任意两个散文段落有 `THRESHOLD` 个以上相同的连续字符即失败。
-//! 只比较散文，代码块、表格、标题与 HTML 不算；比较前去掉空白与标点，链接只留文字。
+//! 只比较散文：代码块、表格、标题、HTML 与行内代码不算，比较前去掉空白与标点，链接只留文字。
 
 use super::markdown::{line_of, options};
 use super::{patch_retirement, read, Tracked};
@@ -61,7 +61,7 @@ pub(super) fn paragraphs(source: &str) -> Vec<Paragraph> {
             ) => {
                 found.extend(current.take());
             }
-            Event::Text(text) | Event::Code(text) if skipped == 0 => {
+            Event::Text(text) if skipped == 0 => {
                 let paragraph = current.get_or_insert_with(|| Paragraph {
                     line: line_of(source, range.start),
                     text: Vec::new(),

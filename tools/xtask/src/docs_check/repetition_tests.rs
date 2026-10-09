@@ -54,15 +54,25 @@ fn two_paragraphs_of_one_file_fail_but_a_paragraph_never_repeats_itself() {
 }
 
 #[test]
-fn link_targets_code_marks_whitespace_and_punctuation_are_ignored() {
+fn link_targets_whitespace_and_punctuation_are_ignored() {
     let text = shared(THRESHOLD);
     let (head, rest) = text.split_at(text.char_indices().nth(20).unwrap().0);
-    let linked = format!("甲[{head}](SPEC.md#x)，`{rest}`。\n");
+    let linked = format!("甲[{head}](SPEC.md#x)，{rest}。\n");
     let found = documents(&[
         ("docs/A.md", linked),
         ("docs/B.md", format!("- 丙 {text} 丁\n")),
     ]);
     assert_eq!(found, [tail("docs/B.md", 1, 50, "docs/A.md", 1)]);
+}
+
+#[test]
+fn inline_code_names_are_references_not_prose() {
+    let names = shared(THRESHOLD);
+    let found = documents(&[
+        ("docs/A.md", format!("甲`{names}`乙\n")),
+        ("docs/B.md", format!("丙`{names}`丁\n")),
+    ]);
+    assert!(found.is_empty());
 }
 
 #[test]
