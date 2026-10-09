@@ -273,10 +273,7 @@ pub(super) fn cmin(name: &str) -> Result<()> {
 
 /// 显式设置 `RUSTUP_TOOLCHAIN`，覆盖启动时固定的稳定版 channel；`rustup toolchain install` 对已装的日期是 no-op。
 fn prepare(root: &Path) -> Result<String> {
-    let channel = parse_channel(
-        &fs::read_to_string(root.join("fuzz/rust-toolchain.toml"))?,
-        "fuzz/rust-toolchain.toml",
-    )?;
+    let channel = channel(root)?;
     support::run(Command::new("rustup").args([
         "toolchain",
         "install",
@@ -292,8 +289,15 @@ fn prepare(root: &Path) -> Result<String> {
     Ok(channel)
 }
 
+pub(super) fn channel(root: &Path) -> Result<String> {
+    parse_channel(
+        &fs::read_to_string(root.join("fuzz/rust-toolchain.toml"))?,
+        "fuzz/rust-toolchain.toml",
+    )
+}
+
 /// fuzz 产物固定在 `fuzz/target`，外部 `CARGO_TARGET_DIR` 会让 nightly 与 ASan 产物混进稳定版目录。
-fn nightly(root: &Path, channel: &str) -> Command {
+pub(super) fn nightly(root: &Path, channel: &str) -> Command {
     let mut command = Command::new("cargo");
     command
         .current_dir(root)

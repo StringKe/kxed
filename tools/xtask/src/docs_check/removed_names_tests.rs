@@ -1,0 +1,43 @@
+use super::removed_names::{check, REMOVED};
+
+fn found(path: &str, source: &str) -> Vec<String> {
+    check(REMOVED, &[(path.to_owned(), source.to_owned())])
+}
+
+fn names(failures: &[String]) -> Vec<&str> {
+    failures
+        .iter()
+        .map(|failure| failure.split('`').nth(1).unwrap())
+        .collect()
+}
+
+#[test]
+fn a_removed_name_is_reported_with_its_replacement() {
+    let failures = found(
+        "docs/A.md",
+        "# 存储\n\n`TaskService::submit_in` 做同样的校验。\n",
+    );
+    assert_eq!(failures.len(), 1);
+    assert!(failures[0].starts_with("docs/A.md:3: mentions the removed API `submit_in`"));
+    assert!(failures[0].ends_with("write `ctx.submit(task).within(&txn)`"));
+}
+
+#[test]
+fn identifiers_match_whole_words_only() {
+    let current =
+        "`TaskOptionsError` 仍公开，`emit_durable` 与 `ctx.submit(task).at(t)` 是现行写法。\n";
+    assert_eq!(found("docs/SPEC.md", current), Vec::<String>::new());
+    let stale = "旧写法 TaskOptions::default() 与 kxed_core::retry_class 已删除。\n";
+    let failures = found("docs/SPEC.md", stale);
+    assert_eq!(names(&failures), ["TaskOptions", "retry_class"]);
+}
+
+#[test]
+fn literal_phrases_and_alert_rules_are_checked() {
+    let rules = "description: Change the code to emit_durable or emit_durable_in.\n";
+    let failures = found("deploy/observability/prometheus-delivery.yaml", rules);
+    assert_eq!(names(&failures), ["emit_durable_in"]);
+    let prose = "工作目录的 kxed.toml 与 config/<env>.toml。\n";
+    let failures = found("docs/SPEC.md", prose);
+    assert_eq!(names(&failures), ["kxed.toml", "config/<env>.toml"]);
+}

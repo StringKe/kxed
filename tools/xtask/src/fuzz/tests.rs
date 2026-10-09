@@ -179,3 +179,32 @@ fn findings_failures_missing_stats_and_slow_targets_fail() {
         .unwrap_err()
         .contains("below the floor"));
 }
+
+/// gate 的 fuzz-check 要在 fuzz 自己的 nightly 与 `fuzz/target` 上编译 harness 与种子、回归测试。
+#[test]
+fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
+    let root = crate::support::workspace_root();
+    let channel = super::run::channel(&root).unwrap();
+    assert!(channel.starts_with("nightly-"), "{channel}");
+    let command = super::check_command(&root, &channel);
+    let args: Vec<_> = command
+        .get_args()
+        .map(|arg| arg.to_str().unwrap())
+        .collect();
+    assert_eq!(
+        args,
+        [
+            "check",
+            "--locked",
+            "--manifest-path",
+            "fuzz/Cargo.toml",
+            "--bins",
+            "--tests"
+        ]
+    );
+    let envs: Vec<_> = command.get_envs().collect();
+    let name = std::ffi::OsStr::new;
+    assert!(envs.contains(&(name("RUSTUP_TOOLCHAIN"), Some(name(channel.as_str())))));
+    assert!(envs.contains(&(name("CARGO_TARGET_DIR"), None)));
+    assert_eq!(command.get_current_dir(), Some(root.as_path()));
+}

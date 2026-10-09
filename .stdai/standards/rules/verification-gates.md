@@ -20,7 +20,7 @@ priority: high
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
-- fuzz 运行不进日常 gate，入口是本机的 `cargo xtask fuzz run`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
+- fuzz 运行不进日常 gate，入口是本机的 `cargo xtask fuzz run`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致，并在 `fuzz/rust-toolchain.toml` 固定的 nightly 上 `cargo check` fuzz workspace。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
 ## 额外触发
 

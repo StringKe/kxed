@@ -29,9 +29,24 @@ pub fn run(args: Vec<String>) -> Result<()> {
     }
 }
 
-/// gate 的 `fuzz-check`：只用 `cargo metadata` 核对派生锁，不编译 fuzz workspace。
+/// gate 的 `fuzz-check`：核对派生锁后用 nightly `cargo check` 编译全部 target 与种子、回归测试，不跑 libFuzzer。
 pub fn check() -> Result<()> {
-    lock::check()
+    lock::check()?;
+    let root = support::workspace_root();
+    support::run(&mut check_command(&root, &run::channel(&root)?))
+}
+
+pub(super) fn check_command(root: &Path, channel: &str) -> std::process::Command {
+    let mut command = run::nightly(root, channel);
+    command.args([
+        "check",
+        "--locked",
+        "--manifest-path",
+        MANIFEST,
+        "--bins",
+        "--tests",
+    ]);
+    command
 }
 
 /// verify-all 的 fuzz 阶段：全部 target 各跑 `seconds` 秒，逐个记录。

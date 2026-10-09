@@ -47,7 +47,7 @@ pub(crate) fn expect_pass(package: &str, env: &[(&str, &str)]) -> Result<()> {
     Ok(())
 }
 
-/// `run()` 之前读配置出错也要按预检协议以 78 退出并打印 FAIL 报告。
+/// 缺配置让 section 校验或 `App::provide_with` 失败时，预检同样以 78 退出并打印 FAIL 报告。
 pub(crate) fn expect_fail(package: &str, env: &[(&str, &str)], unset: &[&str]) -> Result<()> {
     let (output, report) = check(package, env, unset)?;
     ensure!(

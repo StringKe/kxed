@@ -113,6 +113,13 @@ pub const TOOLS: &[Tool] = &[
         "cargo install cargo-fuzz --version 0.13.2 --locked",
     ),
     tool(
+        "fuzz nightly",
+        &[&["rustup", "run", "nightly-2026-10-01", "rustc", "--version"]],
+        &[Gate],
+        &["fuzz-check"],
+        "rustup toolchain install nightly-2026-10-01 --profile minimal",
+    ),
+    tool(
         "vp",
         &[&["vp", "--version"]],
         &[Gate],
@@ -292,5 +299,22 @@ mod tests {
         ));
         assert!(needed(tool("cargo-fuzz"), Purpose::Fuzz, None));
         assert!(needed(tool("docker"), Purpose::Services, None));
+        let nightly = tool("fuzz nightly");
+        assert!(needed(nightly, Purpose::Gate, Some(&["fuzz-check"])));
+        assert!(!needed(nightly, Purpose::Gate, Some(msrv)));
+    }
+
+    /// 探测与安装提示里的日期要跟 `fuzz/rust-toolchain.toml` 一起改，否则 gate 预检查的是另一个 nightly。
+    #[test]
+    fn the_fuzz_toolchain_probe_names_the_pinned_nightly() {
+        let root = crate::support::workspace_root();
+        let channel = crate::support::toolchain::parse_channel(
+            &std::fs::read_to_string(root.join("fuzz/rust-toolchain.toml")).unwrap(),
+            "fuzz/rust-toolchain.toml",
+        )
+        .unwrap();
+        let nightly = tool("fuzz nightly");
+        assert_eq!(nightly.candidates[0][2], channel);
+        assert!(nightly.install.contains(&channel), "{}", nightly.install);
     }
 }

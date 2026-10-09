@@ -44,6 +44,9 @@ mod references_tests;
 mod releasing;
 #[cfg(test)]
 mod releasing_tests;
+mod removed_names;
+#[cfg(test)]
+mod removed_names_tests;
 mod repetition;
 #[cfg(test)]
 mod repetition_tests;
@@ -80,6 +83,7 @@ const RULES: &[&str] = &[
     "Markdown links, anchors, repository paths and feature names resolve",
     "the README patch table covers the root manifest",
     "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
+    "no document outside the history files, nor an alert rule, mentions a removed API name",
     "third_party/README.md lists exactly the crates that reference the patch marker",
     "every third_party copy carries a license text",
     "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
@@ -133,6 +137,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(patch_markers::README) {
         failures.extend(patch_markers::run(root, tracked)?);
     }
+    failures.extend(removed_names::run(root, tracked)?);
     failures.extend(licenses::run(root, tracked)?);
     failures.extend(snippets::run(root, tracked)?);
     failures.extend(documents(root, tracked, known)?);
