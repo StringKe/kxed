@@ -43,7 +43,7 @@ const S24: &[Budget] = &[
 /// 测量窗口内进程 CPU 除以完成数；S16 的客户端在同一进程，这个值含客户端收发帧的 CPU。
 pub(crate) const CPU_PER_OP: &str = "cpu_us_per_op";
 
-const S16_CPU_CEILING: f64 = 75.0;
+const S16_CPU_CEILING: f64 = 72.6;
 const S16_BYTES_CEILING: f64 = 359.0;
 
 const S16: &[Budget] = &[
