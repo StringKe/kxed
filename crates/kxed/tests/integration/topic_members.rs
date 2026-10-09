@@ -14,6 +14,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const ROOM: &str = "topic-members-room";
+/// 匿名连接数超过成员查询每批的候选数，一次查询要分多批持锁取候选。
+const ANONYMOUS: usize = 160;
 
 type Reply = Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>>;
 
@@ -60,7 +62,9 @@ async fn member(mut socket: Tcp) -> Result<(), AppErr> {
     let Some(uid) = socket.recv().await? else {
         return Ok(());
     };
-    socket.bind(Uid(uid))?;
+    if !uid.is_empty() {
+        socket.bind(Uid(uid))?;
+    }
     socket.join(ROOM)?;
     socket.send_bytes(Bytes::from_static(b"ready"))?;
     while socket.recv().await?.is_some() {}
@@ -97,6 +101,7 @@ async fn join_as(running: &kxed::Running, uid: &'static [u8]) -> tokio::net::Tcp
 }
 
 /// handler 查到本进程与对端的去重全集，limit 截断时标记 truncated；对端问 App 时拿到 App 本机的成员。
+/// topic 里另有大量没有绑定 uid 的连接，它们不计入成员，也不让查询漏掉已登录用户。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn topic_members_merge_this_process_and_every_live_peer() {
     let peer = boot_peer().await;
@@ -107,6 +112,10 @@ async fn topic_members_merge_this_process_and_every_live_peer() {
         .start()
         .await
         .expect("start app");
+    let mut anonymous = Vec::with_capacity(ANONYMOUS);
+    for _ in 0..ANONYMOUS {
+        anonymous.push(join_as(&running, b"").await);
+    }
     let _alice = join_as(&running, b"alice").await;
     let _bob = join_as(&running, b"bob").await;
     let app = running.app().clone();

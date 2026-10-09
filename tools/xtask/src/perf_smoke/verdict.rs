@@ -28,6 +28,9 @@ pub(crate) const CEILINGS: &[(&str, f64)] = &[
 
 /// 有多个对照实现的面，比值按「面-对照」命名，同一面的几个比值才不会互相遮蔽。
 const MULTI_CONTROL: [&str; 1] = ["S4"];
+/// 1 vCPU 容器里的比值与本机多核不可比，须在容器内单独校准；校准前为空，比值只记 INFO，结论为 UNKNOWN。
+pub(crate) const ONE_VCPU_CEILINGS: &[(&str, f64)] = &[];
+
 /// 没有对照实现的面按同轮 B0 归一：B0 与面在不同进程里测，机器快慢同时作用于两边。
 const HOST_NORMALISED: [&str; 2] = ["S9", "S13"];
 
@@ -287,6 +290,20 @@ pub(crate) fn judge(ratios: &[Ratio], ceilings: &[(&str, f64)]) -> Vec<Check> {
                 limit: ceiling.to_string(),
                 basis: ratio.map_or_else(String::new, |ratio| ratio.basis.clone()),
             }
+        })
+        .collect()
+}
+
+/// 没有上限的比值逐项记 INFO，供容器内校准取中位数。
+pub(crate) fn uncalibrated(ratios: &[Ratio]) -> Vec<Check> {
+    ratios
+        .iter()
+        .map(|ratio| Check {
+            verdict: "INFO",
+            name: ratio.name.clone(),
+            measured: format!("{:.4}", ratio.value),
+            limit: "no ceiling yet".to_owned(),
+            basis: ratio.basis.clone(),
         })
         .collect()
 }

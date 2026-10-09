@@ -9,7 +9,7 @@ use kxed_bench::http::{KeepAlive, CAPACITY_REQUEST};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-/// S25 的请求体长度：常见 JSON 写接口的量级，跨过 1KiB 计量粒度，每个请求都要取全局请求体 permit。
+/// S25 的请求体长度：常见 JSON 写接口的量级，跨过 1KiB 计量粒度，每个请求都要按 1KiB 单位在全局在途请求体预算上原子记入与归还。
 const BODY_BYTES: usize = 4096;
 
 /// kxed 模式经完整 HTTP pipeline 返回 2 字节；axum 模式是同一 Router 的裸 `axum::serve`，差值是框架中间件与生命周期的开销。
@@ -18,7 +18,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     Ok(fixed_request(addr, stop, Arc::from(CAPACITY_REQUEST)))
 }
 
-/// 与 S3 同一对照方式，请求换成带 4KiB JSON 请求体的 POST，差值含请求体预算的逐帧计量与 permit 归还。
+/// 与 S3 同一对照方式，请求换成带 4KiB JSON 请求体的 POST，差值含全局在途请求体预算的逐帧原子记入与归还。
 pub(super) async fn setup_body(mode: String) -> Result<Target, String> {
     let (addr, stop) = serve("S25", &mode, "/ingest", post(ingest)).await?;
     Ok(fixed_request(addr, stop, Arc::from(body_request())))

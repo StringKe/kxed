@@ -56,7 +56,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
-        "perf-smoke" => no_arguments(&command, args, perf_smoke::run),
+        "perf-smoke" => perf_smoke::run_cli(args),
         "verify-all" => verify_all::run(args),
         "fuzz" => fuzz::run(args),
         "reliability" => reliability::run(args),
@@ -123,7 +123,7 @@ fn print_help() {
            code-shape\n\
            docs-check\n\
            manifest-check\n\
-           perf-smoke\n\
+           {perf_smoke}\n\
            {verify_all}\n\
            {fuzz}\n\
            gate [--from <step>] [--only <step>] [--list]\n\
@@ -158,6 +158,7 @@ fn print_help() {
            k8s-rolling\n\
            yaml-parse <path>...",
         fuzz = fuzz::USAGE,
+        perf_smoke = perf_smoke::USAGE,
         doctor = doctor::USAGE,
         config_check = config_check::USAGE,
         verify_all = verify_all::USAGE,
