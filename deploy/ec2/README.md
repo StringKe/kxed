@@ -268,7 +268,7 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 ## 发布和退出
 
-发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 比内部最坏停机时间 17s 多 3s，构成见 [Compose 的停止顺序](../compose/README.md)。只有进程正常退出后才能终止EC2：
+发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 覆盖内部最坏停机时间并留有余量，构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)。只有进程正常退出后才能终止EC2：
 
 ```bash
 sudo systemctl stop kxed

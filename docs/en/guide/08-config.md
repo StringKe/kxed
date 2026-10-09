@@ -149,7 +149,7 @@ The closure runs synchronously and does no I/O, and the config check runs it too
 
 ## Misspelled keys and the config check
 
-A namespace in the configuration that no section claims fails startup, so a first segment misspelled as in `KXED__SERVR__HTTP__BIND` is never silently ignored. Every section compiled into the binary claims its own namespace, and the application registers nothing extra. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`.
+A namespace in the configuration that no section claims fails startup, so a first segment misspelled as in `KXED__SERVR__HTTP__BIND` is never silently ignored. Every section compiled into the binary claims its own namespace, and the application registers nothing extra. A plugin's section (such as `database`, read by `SeaOrmPlugin`) that has values while its plugin is not registered also fails startup; the error lists `database (SeaOrmPlugin)` and the fixes: register the plugin, delete the section, or, when the application uses the section itself, read it once in `App::check`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`; both cases then only log a warn.
 
 Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration without starting the process; the verdict is in [the config check](../../CONFIGURATION.md#配置预检).
 

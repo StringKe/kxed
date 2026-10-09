@@ -149,7 +149,7 @@ App::new()
 
 ## 拼错的键与预检
 
-配置里出现没有任何 section 认领的 namespace 时启动失败，拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。编入 binary 的 section 都认领自己的 namespace，应用不需要另外登记。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`。
+配置里出现没有任何 section 认领的 namespace 时启动失败，拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。编入 binary 的 section 都认领自己的 namespace，应用不需要另外登记。plugin 的 section（如 `database` 归 `SeaOrmPlugin`）配了值、对应 plugin 却没注册时同样启动失败，报错列出 `database (SeaOrmPlugin)` 与改法：注册 plugin、删掉这段，或应用自己使用这段时在 `App::check` 里读一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这两类都只写 warn。
 
 发布前运行 `KXED_CONFIG_CHECK=1 cargo run`，只检查配置、不启动进程，结论见 [配置预检](../CONFIGURATION.md#配置预检)。
 

@@ -141,7 +141,7 @@ PostgreSQL 命名卷在容器重建后保留数据。Redis 使用 tmpfs，重建
 
 每个服务都固定非 root 用户、read-only root filesystem、`cap_drop: ALL`、`no-new-privileges`、有界 tmpfs、healthcheck 和 `20s` stop grace period。Caddy 单独保留 `NET_BIND_SERVICE`，因为官方 image 的可执行文件带有这项 file capability，容器完全移除它会让内核拒绝执行。代理拒绝公开 `/metrics`；监控只能通过受控容器网络或应用内部 listener 抓取。
 
-Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。NGINX 的 `worker_shutdown_timeout=15s` 在退出窗口内关闭残留的长连接和 UDP 映射。Caddy 默认无限等待在途请求，Caddyfile 全局 `grace_period 15s` 让它最多等长轮询等在途请求 15s，到期强制关闭剩余连接，在 `20s` stop grace period 的 SIGKILL 之前退出。应用必须在 20s 内完成 readiness 下线、连接 drain、Task 接纳关闭和 Plugin 逆序 shutdown；内部最坏 deadline 是 12s Plugin、3s Fabric 加 `#[kxed::main]` 的 2s runtime 等待，共 17s，20s 窗口留 3s 余量：
+Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。NGINX 的 `worker_shutdown_timeout=15s` 在退出窗口内关闭残留的长连接和 UDP 映射。Caddy 默认无限等待在途请求，Caddyfile 全局 `grace_period 15s` 让它最多等长轮询等在途请求 15s，到期强制关闭剩余连接，在 `20s` stop grace period 的 SIGKILL 之前退出。应用必须在 20s 内完成 readiness 下线、连接 drain、Task 接纳关闭和 Plugin 逆序 shutdown；内部最坏 deadline 与 20s 窗口的余量见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)：
 
 ```bash
 docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 nginx

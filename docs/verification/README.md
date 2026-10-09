@@ -4,10 +4,13 @@
 
 [benchmark README](../../benchmark/README.md) 说明测试配置与运行方法，不保存结果。性能数据在下表各记录中，包含硬件与数据库配置、实例数、完成数量、QPS、Task 吞吐、延迟和内存口径。
 
+记录按被验证代码所在的提交命名：文件名写 `YYYY-MM-DD-<提交前 8 位>-<主题>.md`，「代码身份」列写同一个提交。在未提交的工作区上运行的验证，等改动提交后、记录入库前，把文件名与代码身份改成包含这些改动的提交，并确认验证时的工作区与该提交的代码一致（验证之后又改过代码时，重跑受影响的项）；不写「基线加未提交改动」。`cargo xtask verify-all` 拒绝不干净的工作区，它写的记录天然符合；`--allow-dirty` 的运行在代码身份里写明。较早的记录写的是「基线加未提交改动」，对应的改动落在基线之后、提交说明与记录所列改动一致的那个提交，例如 `9215e3ad` 加第 22 轮未提交改动即 `aaa6f465`。
+
 部分记录按运行时的分支提交命名，这些提交 rebase 后在 main 上的对应提交（subject 相同）：`d841b260` -> `3d7190e5`、`c913f744` -> `88ed7a11`、`090c4331` -> `d48d3375`、`a5f6c6bb` -> `5ee01122`、`08975b60` -> `09770c19`、`845ef55f` -> `fafbe8fc`。
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-10 本机第 23 轮收口定向验证](2026-10-10-9ba4f1b3-r23-closeout.md) | 工作区，基线 `9ba4f1b3`，提交后改为实际提交 | fmt、两组 check、受影响包 clippy、全 workspace all-features nextest（5,260 个，首轮 2 个 FAIL 修正后复跑 PASS）、macro_ui、seaorm README doctest、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、examples、guide-check、task-kv（redis）PASS；task-kv（valkey）首轮 1 个 `CronCommitUnknown` FAIL、复跑 PASS；完整 gate、perf-smoke、AWS、reliability、fuzz run 与 replay、TiDB 与其余真实库轮次未运行，UNKNOWN |
 | [2026-10-10 本机 9215e3ad 第 22 轮收口定向验证](2026-10-10-9215e3ad-r22-closeout.md) | `9215e3ad` 加第 22 轮未提交改动 | fmt、两组 check、受影响包 clippy 与 nextest（2,440 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、examples、guide-check、promtool、task-sql、auth 与 fly（pg、mysql）PASS，`aaa6f465` 的 task-kv（redis、valkey）PASS；完整 gate、perf-smoke、AWS、reliability、fuzz run 与 replay、TiDB 未运行，UNKNOWN |
 | [2026-10-09 本机 590d3818 第 21 轮收口定向验证](2026-10-09-590d3818-r21-closeout.md) | `590d3818` 加第 21 轮未提交改动 | fmt、两组 check、全 workspace clippy 与 nextest（5,247 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、doctest、examples、guide-check、release 的 compose、镜像源下的 `tests/deploy/static.sh`、livecell-cluster-smoke、`presence_peer_frame` 60 秒 fuzz、S9 驱动、auth 与 fly（pg、mysql）PASS；完整 gate、perf-smoke、AWS、reliability、fuzz replay、TiDB、task-sql 与 MySQL 的 search 轮次未运行，UNKNOWN |
 | [2026-10-09 本机 a7161b52 第 20 轮收口定向验证](2026-10-09-a7161b52-r20-closeout.md) | `a7161b52` 加第 20 轮未提交改动 | fmt、两组 check、受影响包 clippy 与 nextest（2,482 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check（含 nightly 编译）、examples、guide-check、release 的 compose 与 deploy-static、seaorm（pg、mysql）PASS；完整 gate、perf-smoke、AWS、reliability、fuzz replay、TiDB 与 task-sql 未运行，UNKNOWN |

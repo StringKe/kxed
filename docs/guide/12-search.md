@@ -37,7 +37,7 @@ enabled = true
 新建 `src/archive.rs`：
 
 ```rust
-use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
 };
@@ -111,14 +111,9 @@ impl Plugin for ArchivePlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db)
-            .await
-            .map_err(|error| PluginError::context("messages migration failed", error))?;
+        migrate(&db).await?;
         let search = ctx.require_state::<Search>()?;
-        search
-            .prepare::<Message>()
-            .await
-            .map_err(|error| PluginError::context("messages index setup failed", error))
+        Ok(search.prepare::<Message>().await?)
     }
 }
 

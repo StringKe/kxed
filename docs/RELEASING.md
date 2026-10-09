@@ -4,7 +4,7 @@
 
 workspace 里没有 `publish = false` 的 25 个 crate 一起发版，共用根 `Cargo.toml` 的 `[workspace.package] version`。
 
-当前 kxed 不发布到 crates.io，也不打版本 tag：应用按 [README 快速开始](../README.md#快速开始) 从 git 仓库依赖，用 `Cargo.lock` 或 `rev` 固定 commit。一次推送前的发布检查只做下文第 1 至 6 步；第 7 至 11 步与「发布后核对」在决定发布到 crates.io 时才执行。
+当前 kxed 不发布到 crates.io，也不打版本 tag：应用按 [README 快速开始](../README.md#快速开始) 从 git 仓库依赖，用 `Cargo.lock` 或 `rev` 固定 commit。一次推送前的发布检查只做下文第 1、4、5、6 步：第 2、3 步会把 `## [Unreleased]` 定成版本号并提升 workspace 版本，与「破坏性变化留在 Unreleased、不打版本」的约定冲突，它们与第 7 至 11 步、「发布后核对」只在决定发布到 crates.io 时才执行。
 
 ## 发布前提
 

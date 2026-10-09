@@ -1036,8 +1036,6 @@ use kxed::plugins::livecell::sdui::{
     ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::{json, Value};
-// `#[kxed::tokio::test]` 展开出的 `tokio::runtime` 要能解析，tokio 必须在作用域里。
-use kxed::tokio;
 
 fn patch(mounted: &MountedPage, revision: u64, path: &str, value: Value) -> ClientMessage {
     ClientMessage {

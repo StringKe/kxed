@@ -45,7 +45,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 | 配置了 `server.management.bind` | `server.management.bind is required when <key> is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
 | 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 以 `<key> <addr> is reachable beyond loopback while security.trusted_proxy.policy is unset` 开头，含 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
 
-`<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。
+`<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。不满足多项时合成一条错误，各项按上表顺序用 `; also` 连接，一次列全。
 
 公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、WebSocket Origin 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
 

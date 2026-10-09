@@ -44,7 +44,7 @@ Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin
 | 变体 | 含义 | 分类 |
 | --- | --- | --- |
 | `Unavailable` | 命令确定没有执行：读、`insert`、`invalidate` 失败，或计数与条件写在发出前就被拒绝（连接已断、命令队列满） | `NotExecuted`，503，可原样重发 |
-| `Indeterminate` | `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行 | `Indeterminate`，504，只有 `CallRetry::idempotent()` 重发 |
+| `Indeterminate` | `increment` 或 `insert_if_absent` 已发出后超时或断连，服务端可能已经执行 | `Indeterminate`，504，只有 `CallRetry::new(n).idempotent()` 重发 |
 | `ValueTooLarge` | 值超过后端上限 | `Settled`，413 |
 | `KeyTooLarge` | key 超过 `MAX_KEY_BYTES` = 1024 字节 | `Settled`，400 |
 | `NotACounter` | `increment` 的 key 上是普通值，或结果超出 `i64` | `Settled`，409 |

@@ -140,7 +140,7 @@ Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config
 |---|---|
 | `id()` | The opaque `TaskId`; hand it to the caller after `to_string()` |
 | `status().await` | A snapshot of the current state; does not block |
-| `output().await` | Waits for the final state; returns the output of `run` on success, and every other outcome is a `TaskOutputError`, which a handler uses with `?` directly |
+| `output().await` | Waits for the final state; returns the output of `run` on success, and every other outcome is a `TaskOutputError`, which a handler uses with `?` directly; while this process still caches the result each call copies it, so keep the first value when a large result is read more than once |
 | `outcome().await` | Waits for the final state and returns `Result<Arc<TaskOutcome>, ResultReadError>`, with the full `TaskOutcome` in `Ok`; use it when each outcome needs its own handling |
 | `cancel().await` | Requests cancellation; dropping a handle does not cancel the Task |
 
@@ -186,17 +186,24 @@ A Task whose failures need manual handling declares `dead_letter`; exhausted ret
 ```rust
 async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
     let service = ctx.require_state::<kxed::task::TaskService>()?;
-    let page = service
-        .dead_letters(kxed::task::DeadLetterQuery::default())
-        .await?;
-    for letter in page.letters {
-        service.requeue_dead(letter.id).await?;
+    let mut query = kxed::task::DeadLetterQuery::default();
+    let mut dead = Vec::new();
+    loop {
+        let page = service.dead_letters(query.clone()).await?;
+        dead.extend(page.letters.into_iter().map(|letter| letter.id));
+        match page.next {
+            Some(next) => query.after = Some(next),
+            None => break,
+        }
+    }
+    for id in dead {
+        service.requeue_dead(id).await?;
     }
     Ok(())
 }
 ```
 
-`requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
+`dead_letters` returns at most `limit` letters per page (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it. List everything before replaying: a replayed Task that fails again enters the dead letters at a later time, and replaying while listing would count it in the same round. `requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 

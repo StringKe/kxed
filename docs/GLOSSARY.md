@@ -16,7 +16,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
-| CallRetry | 按 `class()` 重发一次调用的工具，`CallRetry::idempotent()` 声明调用幂等，判定见 [失败分类](#失败分类) | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
+| CallRetry | 按 `class()` 重发一次调用的工具，`CallRetry::new(n).idempotent()` 声明调用幂等，判定见 [失败分类](#失败分类) | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，删掉 `App::cron` 后下次启动取消；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
@@ -61,7 +61,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `class()` | 能否原样重发、返回哪个 HTTP 状态码 | 取 `FailureClass`：`NotExecuted` 确定没执行，一律 503；`Indeterminate` 结果未知，是 502、504 或 500（没有记录分类的 500，例如 `AppErr::internal` 与 io 错误，属于它）；`Settled` 结局已定，用错误自己的状态码。没有记录分类时按状态码推出：503 是 `NotExecuted`，其余 5xx 是 `Indeterminate`，4xx 是 `Settled` |
 | `may_have_executed()` | 副作用是否可能已经提交，重发前要不要先核对结果 | 缺省等于 `class() == Indeterminate`，只对 `Settled` 有覆写意义：`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假。不影响重试判定 |
 | `code()` | 客户端按什么分支 | 机器码，进响应 JSON 的 `error` 字段，与分类无关 |
-| 重试 | 框架或调用方要不要再执行一次 | 全部消费方用同一个判定 `class().can_retry(idempotent)`：`NotExecuted` 总是重试，`Indeterminate` 只在 `idempotent` 为真时重试，`Settled` 不重试。`idempotent` 的取值：`CallRetry` 缺省为假，`CallRetry::idempotent()` 为真；Task 的 `RetryPolicy::fixed` 与 `exponential` 为假，加 `.idempotent()` 或声明 `#[task(retry = "at_least_once")]` 为真；durable 订阅固定为真。Task 的输入解码失败（handler 没运行）归 `NotExecuted`，结果编解码失败归 `Settled`；错误类型没有实现 `CallFailure` 时按 `Indeterminate` 处理；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅要求它实现，否则编译失败 |
+| 重试 | 框架或调用方要不要再执行一次 | 全部消费方用同一个判定 `class().can_retry(idempotent)`：`NotExecuted` 总是重试，`Indeterminate` 只在 `idempotent` 为真时重试，`Settled` 不重试。`idempotent` 的取值：`CallRetry` 缺省为假，链式写了 `.idempotent()`（`CallRetry::new(n).idempotent()`）为真；Task 的 `RetryPolicy::fixed` 与 `exponential` 为假，加 `.idempotent()` 或声明 `#[task(retry = "at_least_once")]` 为真；durable 订阅固定为真。Task 的输入解码失败（handler 没运行）归 `NotExecuted`，结果编解码失败归 `Settled`；错误类型没有实现 `CallFailure` 时按 `Indeterminate` 处理；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅要求它实现，否则编译失败 |
 
 怎么写重试见 [上手教程的重试与错误分类](guide/04-tasks.md#重试与错误分类)，HTTP 与 gRPC 映射见 [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览)。
 

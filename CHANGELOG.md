@@ -29,7 +29,7 @@
 - Fabric 混版本节点在握手处被拒并触发 `KxedFabricHelloVersionMismatch`（`AppErr` 的 7 元组 wire 布局随之生效，当前 `HELLO_VERSION` 见 [payload-codec](docs/UPGRADING.md#payload-codec)），节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
 - 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
 - 时长配置统一为 humantime 文本，未认领的 namespace、缺失的环境与超过上限的请求体都让启动失败。见 [config-format](docs/UPGRADING.md#config-format)。
-- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin 时两边都失败；`ConfigError::UnclaimedNamespaces` 新增 `unregistered_owners` 字段，不带 `..` 解构这个变体的代码编译失败。见 [config-check](docs/UPGRADING.md#config-check)。
+- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin、应用也没在 `App::check` 或 `App::provide_with` 里读过它时两边都以新变体 `ConfigError::UnregisteredOwners` 失败。见 [config-check](docs/UPGRADING.md#config-check)。
 - `kxed-plugin-templates` 的 `render_template` 与 `Templates::render` 返回 `Rendered` 而不是 `Html<String>`；`.htm` 与带 `.j2`、`.jinja`、`.jinja2` 后缀的 HTML 模板改为转义，非 HTML 模板的 `Content-Type` 改为 `application/xml` 或 `text/plain`。见 [templates-rendered](docs/UPGRADING.md#templates-rendered)。
 - `ResidentRef::call`、`call_until`、`notify` 改为返回 `ResidentCallFuture`、`ResidentNotifyFuture`（`.await` 后才发出调用），手写 `Resident` 的 `Call`、`Reply` 需要 `Send + Sync`。见 [resident-call-future](docs/UPGRADING.md#resident-call-future)。
 - `run()` 默认安装日志，示例不再调用 `kxed::logging::init()`。见 [logging](docs/UPGRADING.md#logging)。
@@ -113,7 +113,7 @@
 - Fly `ResourceContract` 与 `AuthSessionValidator` 改为 `async fn`，删除 `ResourceFuture`；`ResourceError` 在 seaorm feature 下实现 `From<DbErr>`。见 [fly-resource-async](docs/UPGRADING.md#fly-resource-async)。
 - 已有 Task 存储与新版本不兼容，开发库删除重建或换 `tasks.storage.namespace`。见 [dev-storage-rebuild](docs/UPGRADING.md#dev-storage-rebuild)。
 - `DeadLetterQuery::identity`、`DeadLetter::identity` 与 `TaskBacklog::identity` 改名 `name`，与声明参数 `name` 同名。见 [task-name-fields](docs/UPGRADING.md#task-name-fields)。
-- `#[derive(ConfigSection)]` 的 `check = f` 只收 `fn(&Self) -> Result<(), String>`，返回 `Result<(), &str>` 等其他类型时编译失败，报错首行写出要求的签名并指向函数名。见 [config-section-derive](docs/UPGRADING.md#config-section-derive)。
+- `#[derive(ConfigSection)]` 的 `check = f` 只收 `fn(&Self) -> Result<(), E>`（`E: Display`，`String`、`&str` 与 `AppErr` 都可以），返回值不是 `Result` 时编译失败，报错首行写出要求的签名并指向函数名，错误类型不实现 `Display` 时首行报缺 `Display`。见 [config-section-derive](docs/UPGRADING.md#config-section-derive)。
 - `TaskFailure` 的 `Business`、`Map`、`Reduce`、`RetryExhausted` 与 `ResidentCallError::Business` 的 `class()`、`may_have_executed()` 改取业务错误自己的分类，原来固定为 `Settled`，`outcome()`、`output()`、Resident 调用与 `?` 之后结论一致；`TaskFailure<E>` 只在 `E: CallFailure` 时实现 `CallFailure`。见 [business-failure-class](docs/UPGRADING.md#business-failure-class)。
 - `Resident::deactivate` 增加 `ctx: &ResidentCtx` 参数，落盘直接用 `ctx.fence()` 做条件写。见 [resident-deactivate-ctx](docs/UPGRADING.md#resident-deactivate-ctx)。
 - `ConfigRepository::section::<T>()` 改名 `config::<T>()`，与 handler、plugin 上下文的 `config::<T>()` 同名，`provide_with` 与 `plugins_with` 闭包里读 section 写法一致。见 [config-repository-config](docs/UPGRADING.md#config-repository-config)。
@@ -278,9 +278,13 @@
 - 授权：`AccessError::InvalidGrants(GrantsError)` 与 `From<GrantsError> for AccessError`，`GuardAccess` 里写 `Ok(Grants::new(..)?)`；来源返回不合规的角色或权限时为 500 `authorization_invalid_grants`（`Settled`），与来源故障的 503 `authorization_unavailable` 区分；authz 对应新增 `AuthorizationError::GrantsInvalid`，只计 deny，不计 unavailable。`AccessError` 实现 `CallFailure` 与 `Into<AppErr>`。
 - `impl<E: Into<AppErr>> From<Retried<E>> for AppErr`，handler 里直接写 `CallRetry::run(..).await?`，响应取最后一次的错误；`TaskOutputError<E>` 实现 `CallFailure`，code、分类与 `may_have_executed` 和转成 `AppErr` 后一致。
 - fuzz-check 除核对 `fuzz/Cargo.lock` 外，还在 `fuzz/rust-toolchain.toml` 固定的 nightly 上 `cargo check` 全部 harness 与测试；`cargo xtask doctor` 在计划含 fuzz-check 时检查这个 nightly。
+- 错误转换：`From<DbErr> for PluginError` 只带错误类别与数据库错误码，`From<SearchError> for PluginError`，`Plugin::start` 里迁移、建索引直接 `?`，`PluginError::context` 不再用来包 `DbErr`；Fly 的 seaorm feature 新增 `From<StoreError> for RecordError`，表格取数闭包里 store 结果直接 `?`。
+- `AppCtxPresence::is_online` 与 `is_online_local` 与 `push` 一样接受 `impl Into<Uid>`，`Uid` 新增 `From<&Uid>`，原来的 `is_online(&uid)` 照常编译。
+- `LivecellAppCtx::call` 的闭包错误类型只要求 `Into<AppErr>`，不再要求 `Display`，日志只记错误码与失败分类并按进程限流。
 
 ### 变更
 
+- 启动判定：公网暴露缺 `SecurityPlugin`、management 端口与 `trusted_proxy.policy` 中的多项时合成一条错误，各项用 `; also` 连接；`Router` 的 `get`、`post`、`put`、`patch`、`delete` 对同一路径同一方法注册两次时由 axum panic 改为启动错误 `duplicate HTTP route <METHOD> <path>`，预检报同一条；`#[on]` 只写上下文参数时宏直接给出改法，原来报类型不匹配。
 - 文档结构：上手教程由单篇 GUIDE 拆成 [docs/guide](docs/guide/README.md) 下 15 篇各自可运行的工程与一篇排查表，英文版在 [docs/en/guide](docs/en/guide/README.md)；`docs/README.md` 的「细节归属」表为每条规则登记唯一主参考，其余文档改为链接；`guide-check` 按分篇各自建工程验证，`docs-check` 新增重复段落、细节归属与分篇结构三条规则。
 - `kxed_core` 删除没有调用方的 doc(hidden) 函数 `kind_of`（16 位 kind 派生），wire 与存储只用 64 位 `key_of`；FABRIC-TRANSPORT 改为全部 dispatch 共用 `DISPATCH_KIND`（32）、帧头 64 位键区分函数。
 - `security.body_limit_bytes` 默认值从 1MiB 改为 2MiB，与 `server.http.max_body_bytes` 与 Livecell 默认上传上限一致，SecurityPlugin 与 LivecellPlugin 同用默认值时不再在 build 失败；参考 NGINX 配置的 `client_max_body_size` 同步为 `2m`。需要更严的上限时在 `security` 段显式写回，见 [security-auth](docs/UPGRADING.md#security-auth)。

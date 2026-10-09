@@ -209,7 +209,7 @@ kxed_resident_tick_total <n>
 
 This example writes only `name`, `idle` and `tick`; every other parameter has a default: `max_call` and `max_reply` default to the largest value the protocol allows and are written only to tighten them, and `error` defaults to `AppErr`. Every parameter and its range are in [the declaration section of `RESIDENT.md`](../../RESIDENT.md#2-声明).
 
-`name` is the cross-process name of this kind of entity, and messages are identified by their type names. The rename rules and how to write `aliases` are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名). When adding a field to a message or reply, write `#[serde(default)]` on it so old and new processes interoperate; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
+`name` is the cross-process name of this kind of entity, and messages are identified by their type names. `#[resident]` and `#[handles]` have no `aliases`: changing `name` amounts to a different kind of entity, so after release keep the old name with `name = "old-name"` when renaming the type; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名). When adding a field to a message or reply, write `#[serde(default)]` on it so old and new processes interoperate; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 
 ## Rebuild and tick
 

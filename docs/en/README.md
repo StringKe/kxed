@@ -92,7 +92,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 | Email and OIDC | Authentication is username, password and optional TOTP only; there is no password reset, email verification or email MFA |
 | Windows | Not supported, see Platform support below |
 | Hosted CI | The repository ships no GitHub Actions workflow or dependabot configuration; gates and scheduled verification run locally through `cargo xtask gate` and `cargo xtask verify-all` |
-| Event history and offline catch-up, more than 32 live processes | Trade-offs in [SPEC section 1.1](../SPEC.md#11-能力边界) |
+| Event history and offline catch-up, more than 32 live processes, GraphQL, distributed locks with holder checks or fencing tokens | Trade-offs in [SPEC section 1.1](../SPEC.md#11-能力边界) |
 
 ## Multiple processes and data
 
@@ -124,7 +124,7 @@ The `chitchat` (Fabric gossip), `fred` (Redis client) and `sqlx-core` (SQL drive
 |---|---|---|
 | `chitchat` 0.13.0 | A gossip key starting with a multi-byte UTF-8 character no longer panics out of bounds | A member holding the cluster PSK can write such a key and make the receiver's chitchat task panic |
 | `fred` 10.1.0 | Commands the caller has abandoned are no longer written after a reconnect; a full command channel no longer leaks the queued count; cluster `ASK` redirects go to the target node; array replies shaped like pubsub frames are no longer swallowed; `ExclusiveConnection::request_response` returns the IO error `Connection closed before reply.` on EOF instead of Null | A Task admission, cancellation or checkpoint already reported as failed can land late after Redis recovers; commands on a low-traffic connection wait until the command timeout; writing a new key during slot migration fails and stops the whole cluster client from reconnecting; after one swallowed reply every reply on the same connection is misaligned; a connection closed during the handshake by a port proxy or a restarting node is reported by `fail_fast` as `Protocol Error: Expected string.`, and without a password the PING handshake silently passes on a closed connection |
-| `sqlx-core` 0.9.0 | When a connection returns to a closed pool, exceeds its age, or fails the check, it is dropped directly, and no extra ping follows a passed check; flush and shutdown on a TLS connection no longer wait for the server to reply | While the database is black-holed, pool slots stay occupied until the kernel gives up TCP retransmission |
+| `sqlx-core` 0.9.0 | When a connection returns to a closed pool, exceeds its age, or fails the check, it is dropped directly, and no extra ping follows a passed check; flush and shutdown on a TLS connection no longer wait for the server to reply; the pool hard-closes a broken connection without waiting for the write buffer to flush | While the database is black-holed, pool slots stay occupied until the kernel gives up TCP retransmission |
 
 Cargo reads `[patch.crates-io]` only from the root workspace, so an application depending on kxed does not get the patch table from the kxed repository. An application that enables `task-postgres`, `task-mysql`, `seaorm-postgres`, `seaorm-mysql`, `auth-postgres`, `auth-mysql`, `session-postgres` or `session-mysql`, and an application that depends on `kxed-livecell-fly` directly without the facade and selects `seaorm-postgres` or `seaorm-mysql`, must write this patch table into its own root `Cargo.toml`; the default assembly and SQLite do not compile the sqlx-core network drivers and do not need it:
 

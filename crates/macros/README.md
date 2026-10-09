@@ -83,7 +83,7 @@ struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`
 | `#[on(E, every_process)]` | 每个进程各执行一次 |
 | `#[on(E, durable)]` | 只经 `emit_durable` 由持久 Task 执行，至少一次 |
 
-函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`。durable 订阅的首参也可以是 `&TaskCtx`，其他订阅写 `&TaskCtx` 编译失败；上下文类型路径的末段必须是 `AppCtx` 或 `TaskCtx`，类型别名不被接受。durable 订阅的 `E2` 必须实现 `CallFailure`，没有实现时 E0277 指向返回类型，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``。投递、重试与死信规则见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。
+函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`。事件参数不能省，只写上下文时编译失败，不读事件时写 `_: E`。durable 订阅的首参也可以是 `&TaskCtx`，其他订阅写 `&TaskCtx` 编译失败；上下文类型路径的末段必须是 `AppCtx` 或 `TaskCtx`，类型别名不被接受。durable 订阅的 `E2` 必须实现 `CallFailure`，没有实现时 E0277 指向返回类型前的 `->`，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``。投递、重试与死信规则见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。
 
 ## `#[derive(ConfigSection)]`
 
@@ -102,7 +102,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 | 属性 | 含义 |
 |---|---|
 | 结构体 `namespace = ".."` | 缺省取类型名去掉 `Config` 后缀的 snake_case，`ChatConfig` 是 `chat` |
-| 结构体 `check = f` | `f(&Self) -> Result<(), String>`，错误文案带上 namespace 报出 |
+| 结构体 `check = f` | `f(&Self) -> Result<(), E>`，`E: Display`（如 `String` 或 `AppErr`），错误文案带上 namespace 报出 |
 | 结构体 `owner = Plugin` | 读取这个 section 的 plugin，可重复写 |
 | 结构体 `cluster_consistent = ["key"]` | 集群内所有进程必须取相同值的键 |
 | 字段 `default = value` | 缺省值按字段类型做编译期检查，字符串字面量经 `From` 转换；字段上的 `serde(with)` 同样作用于缺省值 |
@@ -121,7 +121,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## E0277 报错
 
-漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result<(), String>` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。同一条报错里 rustc 自带的 `help: remove the .await` 不能照做。
+漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。同一条报错里 rustc 自带的 `help: remove the .await` 不能照做。
 
 `#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出：结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
 

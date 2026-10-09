@@ -114,7 +114,7 @@ service 完成首次受控 poll 后，等待 Active 的 select 优先读取 acti
 
 已经开始的 `FnOnce` 不可抢占，operation 自身的约束见 [SPEC 3.1](SPEC.md#31-plugin-系统)。manager 在共享 deadline 前等待 observation；deadline 到达后标记仍排队的 operation 取消，丢弃运行中 operation 的 observation，记录 timeout 并继续 cleanup。运行中的 closure 可以越过 App 和 Fabric shutdown，捕获的 owned value 保留到 closure 返回；process worker 是其最终 owner。这个例外不改变 async future 必须 abort 并 join 的合同。
 
-应用 plugin state 只属于当前 App。任何上下文与 `Running` 的 `state::<T>()` 都能读取它，shutdown 完成后 state map 被清空；没有 process-global state registry。默认 App 的 Plugin context 不暴露 Fabric、NodeId、tell、ask、steal 或选主；直接依赖 `kxed-fabric` 构建替代 runtime 是允许的独立 package 用法，不改变默认 handler API。
+应用 plugin state 只属于当前 App。handler、`Ws`、Task 与 Resident 上下文以及 `Running` 用 `state::<T>()`（返回 `Option`）或 `require_state::<T>()` 读取，Plugin 上下文只有 `require_state::<T>()`；shutdown 完成后 state map 被清空；没有 process-global state registry。默认 App 的 Plugin context 不暴露 Fabric、NodeId、tell、ask、steal 或选主；直接依赖 `kxed-fabric` 构建替代 runtime 是允许的独立 package 用法，不改变默认 handler API。
 
 生命周期固定为：
 
@@ -247,7 +247,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 `AppCtxEvents::emit`。`NAME` 同时是跨进程投递的身份与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，函数签名是 `(event)` 或 `(ctx: &AppCtx, event)`，durable 订阅另可写 `(ctx: &TaskCtx, event)`，返回 `()` 或 `Result<(), E>`；按值的上下文与其他返回类型在宏展开时直接报错。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
+`#[event]` 为 struct 补充 serde，生成 `Event::NAME`（取 `#[event(name = "..")]`）和 CBOR 到 JSON 的 codec registration，发布走 `AppCtxEvents::emit`。`NAME` 同时是跨进程投递的身份与 WebSocket 信封的 `kind`：早先两者是两个参数，改 Event 类型名时要同时固定两个名字，漏一个就在 WebSocket 或跨进程一侧静默改名；合成一个后改名只有一处。`EventPlugin` 在 build 期发现两个 Event 的 `NAME` 相同即拒绝启动。`#[on(EventType)]` 接受一个 Event type path，签名与编译期报错见 [SPEC 第 7.9 节](SPEC.md#79-event)。宏按名字生成 bounded subscriber 调用桥，bridge 返回 `Handled`、`Failed` 或 `DecodeRejected` 的结构化内部 outcome：`Err` 记为 `Failed`，普通订阅只计数；durable 订阅的错误类型必须实现 `CallFailure`，宏把 `class()` 带进 `Failed`，`Settled` 直接进死信，其余按退避重试。
 
 缺省的 `#[on(E)]` 生成 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(E, every_process)]` 在每个活进程各执行一次。缺省取「执行一次」是因为多数业务订阅想要的就是一次：早先缺省是每进程一次，订阅里发邮件、写库在 N=1 时正确，扩到 N 个进程后变成 N 次，在里面提交 Task 又要到运行期才返回 500，属于部署后才暴露的陷阱。`EventRoute::once_only()` 为真（某事件没有 `every_process` 订阅）时 emit 不发跨进程帧。once 不用接收端 HRW 选进程，成员变化期间那样会出现 0 次或 2 次执行，也不经 Resident 路由，那样会引入 quorum 依赖。
 
@@ -265,7 +265,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 ### 4.3 `#[dispatch]`
 
-`#[dispatch]` 只接受没有 receiver 的 async free function，参数 pattern 必须是 identifier。参数 tuple、成功值和错误必须支持 serde；返回类型是 `Result<T, E>`，错误需要 `From<DispatchError>`。首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径末段必须是 `AppCtx`，不接受类型别名）。生成的公开函数只把首参改成 `&impl AsRef<AppCtx>`，其余参数与返回类型与声明一致，因此不能取成 fn 指针，也不能写 turbofish：调用方传入自己的上下文用于选路与 deadline，函数体内的首参是执行进程的上下文。首参不进 wire；缺首参、首参不是非 mut 引用或末段不是 `AppCtx` 时编译失败，规则与报错原文见 [`SPEC.md`](SPEC.md) 第 7.8 节。`DispatchError` 的每个变体按 `FailureClass` 分类，映射表见 [`SPEC.md`](SPEC.md) 第 5.1 节。attribute 参数只有可选的 `name = ".."`。参数与返回值按 CBOR 编码、保留字段名，滚动升级期加字段写 `#[serde(default)]` 即可新旧互通，改类型时接收侧解不开、在 handler 之前拒绝，不会按新形状错解；调用方把这一拒绝当作未执行，回落本机或改投其他候选，用尽时返回 503。自描述编码让形状兼容由 serde 判定，不需要人工维护版本号。函数上的文档、弃用与 lint 属性保留在公开入口上。
+`#[dispatch]` 只接受没有 receiver 的 async free function，参数 pattern 必须是 identifier。参数 tuple、成功值和错误必须支持 serde；返回类型是 `Result<T, E>`，错误需要 `From<DispatchError>`。首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径末段必须是 `AppCtx`，不接受类型别名）。生成的公开函数只把首参改成 `&impl AsRef<AppCtx>`，其余参数与返回类型与声明一致，因此不能取成 fn 指针，也不能写 turbofish：调用方传入自己的上下文用于选路与 deadline，函数体内的首参是执行进程的上下文。首参不进 wire；缺首参、首参不是非 mut 引用或末段不是 `AppCtx` 时编译失败，规则与报错原文见 [`SPEC.md`](SPEC.md) 第 7.8 节。`DispatchError` 的每个变体按 `FailureClass` 分类，映射表见 [`SPEC.md`](SPEC.md) 第 5.1 节。attribute 参数只有可选的 `name = ".."`。参数与返回值按 CBOR 编码、保留字段名，滚动升级期加字段写 `#[serde(default)]` 即可新旧互通；自描述编码让形状兼容由 serde 判定，不需要人工维护版本号。改类型后接收侧解不开参数，在 handler 之前拒绝而不是按新形状错解，这一拒绝是 `Settled` 的 500 `dispatch_decode`，不自动改投；只有执行进程不认识这个名字时才按未执行回落本机或改投。理由与完整结局表见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。函数上的文档、弃用与 lint 属性保留在公开入口上。
 
 全部 dispatch 函数共用一个 wire kind `DISPATCH_KIND`（`KIND_RESERVED + 1`），帧头带 8 字节 little-endian 键，键由函数的 `name` 派生。接收侧按键查注册表，键冲突在 `App::start()` fail closed，补救是给其中一个函数写显式 `name`。`REQUEST_ENVELOPE_OVERHEAD` 首项是 u64 varint 的 10 字节。
 
@@ -674,7 +674,7 @@ crash、wall-clock 变化和 owner 收敛仍可能重复或丢失 occurrence：�
 
 默认持久模式的幂等、状态与结果由同一 namespace 的共享数据库协调。显式内存模式的 ledger 只属于接纳进程，同一个幂等 key 在两个进程提交会分别执行，进程退出会丢失该 ledger。远端 admission 在执行前完整预留 ready byte、result byte 与 running 槽，拒绝不保留容量。
 
-`KIND_TASK_EXECUTE` 携带完整声明与执行上下文，包括审计操作者；远端 handler 在帧携带的操作者作用域内运行，不继承接收侧 ask handler 的作用域。接收侧校验注册声明、输入和结果容量，失败时在执行前返回 `Rejected`。ready/result 共用本机预算，入站远端 running 槽独立，默认上限与 `tasks.concurrency` 相同；同时执行本机与入站远端工作的总并发上限是两者之和。handler 由 runtime 持有，ask 被丢弃会触发协作取消；配额保留到 handler 被清理。普通路由在确定未执行时可回落合格本机，亲和目标拒绝不回落；结果未知归入 `Indeterminate` 交给 `RetryPolicy`。adapter 返回的 `Dispatched` 结局（`Execution`、`Panic`、`Indeterminate`、`Unreachable`、`Interrupted`、`Rejected`、`NoExecutor`）在 worker 里按 handler 是否可能已运行映射：`Unreachable` 与 `Rejected` 为 `NotExecuted`，`Interrupted` 与 `Indeterminate` 为 `Indeterminate`。接收侧还用 Hello 交换的 wire 形状表核对发送端，同一 identity 与 version 形状不符的执行请求在 handler 前拒收。
+`KIND_TASK_EXECUTE` 携带完整声明与执行上下文，包括审计操作者；远端 handler 在帧携带的操作者作用域内运行，不继承接收侧 ask handler 的作用域。接收侧校验注册声明、输入和结果容量，失败时在执行前返回 `Rejected`。ready/result 共用本机预算，入站远端 running 槽独立，默认上限与 `tasks.concurrency` 相同；同时执行本机与入站远端工作的总并发上限是两者之和。handler 由 runtime 持有，ask 被丢弃会触发协作取消；配额保留到 handler 被清理。普通路由在确定未执行时可回落合格本机，亲和目标拒绝不回落；结果未知归入 `Indeterminate` 交给 `RetryPolicy`。adapter 返回的 `Dispatched` 结局（`Execution`、`Panic`、`Indeterminate`、`Unreachable`、`Interrupted`、`Rejected`、`NoExecutor`）在 worker 里按 handler 是否可能已运行映射：`Unreachable` 与 `Rejected` 为 `NotExecuted`，`Interrupted` 与 `Indeterminate` 为 `Indeterminate`。输入形状由接收侧解码本身判定：解不开时回 `InputUnreadable`，按 `NotExecuted` 交给 `RetryPolicy`；Hello 交换的 wire 形状表只做诊断，不预先拒收（[SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)）。
 
 持久远端 handler 还受 SQL 租约观察器保护。首次 poll 前校验同一存储中的租约、声明、输入与 attempt，后续只读观察租约和检查点，不替协调端续租。截止时间使用数据库剩余租期并扣除完整查询耗时。观察失败、attempt 改变或租约失效时停止 future；SIGSTOP 恢复后先检查截止时间。取消与提前释放仍有轮询传播窗口，外部副作用须幂等。
 
@@ -1197,7 +1197,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | Transport | TCP、WebSocket 连接 task | handler 随停机信号 drop；writer 1 秒 per-connection deadline；join 用全局剩余 | abort 后 join |
 | Mailbox | Task barrier `drain_for` | 自有切片：剩余减去 `max(总窗口 25%, 1s)` 的预留 | 进入 `shutdown_for` |
 | Mailbox | Task `shutdown_for`（handoff、durable 领取、scheduler、janitor） | 自有切片：剩余减去半份预留；abort 后的 join 最长 `control_deadline` | abort scheduler 与 handler 后 join |
-| Mailbox | 本机 route 的在途 tell/ask | 自有切片：剩余减去与 Task barrier 同一份 `max(总窗口 25%, 1s)` 的预留；远端 `#[dispatch]` handler 在接收侧另受 `DEFAULT_DISPATCH_TIMEOUT`（5 秒）本地上限，不依赖调用方的 CancelAsk，到期回调用方 504 | 记 warn `mailbox inbound drain timed out`，不再等待，继续后续 drain |
+| Mailbox | 本机 route 的在途 tell/ask | 自有切片：剩余减去与 Task barrier 同一份 `max(总窗口 25%, 1s)` 的预留；远端 `#[dispatch]` handler 在接收侧另受本机 `dispatch.timeout`（默认 5 秒）上限，不依赖调用方的 CancelAsk，到期回调用方 504 | 记 warn `mailbox inbound drain timed out`，不再等待，继续后续 drain |
 | custom plugin | `drain` hook 与 managed task | 全局剩余；声明了 `PluginTasks::reserve_after_drain` 的 plugin 等 managed task 时减去预留（不超过剩余的一半），Livecell 的在途命令据此为自己的 shutdown 与其后 plugin 留出 `max(总窗口 50%, 1s)`；官方 plugin 的 managed task 在等待间隙响应 stop，auth 清理同时放弃进行中的存储调用，Livecell 过期清扫在进行中的 `drop_component` 上同样响应 stop，未完成的组件回到待释放队列由 shutdown 收尾 | drop hook future；abort task 后 join，记 `tasks exceeded` |
 | Task | `TaskPlugin::drain` 再次 `drain_for` 与 `shutdown_for` | 全局剩余，barrier 已排空时立即返回 | 同 Mailbox 行 |
 | Resident | 在册实体 `deactivate` | `min(call_timeout + deactivate_timeout + 10%≥250ms, 剩余 − 10%≥250ms)` | abort actor 后在预留内 join，返回 cleanup error；`deactivate` 超时被取消或 panic 时也返回 cleanup error |
@@ -1226,7 +1226,7 @@ session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical rout
 
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 
-部署资产统一给进程 20 秒退出窗口，比上文三段期限之和 17 秒多 3 秒；该窗口不延长或抢占运行中的 blocking closure。Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，所以 workload 先执行 5 秒 `preStop` sleep 等摘除传播到 kube-proxy 与入口，宽限期为 25 秒；systemd 直接发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。
+部署资产统一给进程 20 秒退出窗口，它与内部期限之和的余量见 [SPEC 第 13 节](SPEC.md#13-生命周期)；该窗口不延长或抢占运行中的 blocking closure。Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，所以 workload 先执行 5 秒 `preStop` sleep 等摘除传播到 kube-proxy 与入口，宽限期为 25 秒；systemd 直接发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。
 
 部署回到 N=1 的做法见 [SPEC 第 15 节](SPEC.md#15-安全和部署示例)。Event 和连接通知仍不持久保存，Task 外部副作用仍须幂等。
 

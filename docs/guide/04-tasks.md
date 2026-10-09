@@ -140,7 +140,7 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 |---|---|
 | `id()` | 不透明的 `TaskId`，`to_string()` 后交给调用方 |
 | `status().await` | 当前状态的快照，不阻塞 |
-| `output().await` | 等到终态，成功时返回 `run` 的输出，其余结局是 `TaskOutputError`，handler 里直接 `?` |
+| `output().await` | 等到终态，成功时返回 `run` 的输出，其余结局是 `TaskOutputError`，handler 里直接 `?`；本进程仍缓存这个结果时每次调用复制一份，结果大又要多次读取时保存第一次取到的值 |
 | `outcome().await` | 等到终态，返回 `Result<Arc<TaskOutcome>, ResultReadError>`，`Ok` 里是完整的 `TaskOutcome`，需要区分每种结局时用 |
 | `cancel().await` | 请求取消；drop 一个 handle 不取消 Task |
 
@@ -186,17 +186,24 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 ```rust
 async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
     let service = ctx.require_state::<kxed::task::TaskService>()?;
-    let page = service
-        .dead_letters(kxed::task::DeadLetterQuery::default())
-        .await?;
-    for letter in page.letters {
-        service.requeue_dead(letter.id).await?;
+    let mut query = kxed::task::DeadLetterQuery::default();
+    let mut dead = Vec::new();
+    loop {
+        let page = service.dead_letters(query.clone()).await?;
+        dead.extend(page.letters.into_iter().map(|letter| letter.id));
+        match page.next {
+            Some(next) => query.after = Some(next),
+            None => break,
+        }
+    }
+    for id in dead {
+        service.requeue_dead(id).await?;
     }
     Ok(())
 }
 ```
 
-`requeue_dead(id)` 用同一声明与输入接纳一个新 `TaskId`，`purge_dead(ids)` 让死信立即过期，`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
+`dead_letters` 每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻。先列完再重放：重放出的 Task 再次失败时会以更晚的时刻进入死信，边列边放会把它们也算进这一轮。`requeue_dead(id)` 用同一声明与输入接纳一个新 `TaskId`，`purge_dead(ids)` 让死信立即过期，`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `.priority(kxed::task::TaskPriority::Low)` 覆盖。同一队列内先执行高优先级，持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。
 

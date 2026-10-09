@@ -1044,7 +1044,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）、`b03ebd8e`（2026-10-10）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1053,7 +1053,7 @@ backend_timeout = "500ms"
 | 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或由 `App::plugins_with` 的闭包返回都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
 | 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 或 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `#[derive(ConfigSection)]` 声明 |
-| 配了 section 却没注册读取它的 plugin（报错为 `config sections are read by plugins this App does not register: <namespace> (<plugin>)`） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
+| 配了 section 却没注册读取它的 plugin，应用也没在 `App::check` 或 `App::provide_with` 里读过它（`ConfigError::UnregisteredOwners`，报错以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；应用自己连库、直接用这段配置时在 `App::check` 里读一次；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
 | `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
 | 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
@@ -1063,10 +1063,10 @@ backend_timeout = "500ms"
 
 在 `run()` 之前连库、迁移的应用，预检时这些步骤照常执行，所以把它们移出 `run()` 之前：不连外部服务就能构造的 plugin 直接注册，要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`，闭包里连库、迁移后返回 plugin 元组（1 到 8 个）。预检不执行闭包，按元组类型认领 section 并执行 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前执行它，失败时不启动任何 plugin。闭包里的 plugin 在预检时没有实例，它的 `Plugin::check_config` 与进程内实现面由 `start` 判定。`App::declare_plugin::<P>()` 是更底层的按类型声明，声明过却没注册实例时 `start` 在启动 plugin 之前失败。`main` 不再在 `run()` 之前读配置：由配置构造的 state 用 `App::provide_with`，预检与 `start` 执行同一个闭包，见 [app-entry](#app-entry)。
 
-`ConfigError::UnclaimedNamespaces` 多了 `unregistered_owners` 字段，列出有登记 schema、只是 owner plugin 没注册的 namespace；不带 `..` 解构这个变体的代码要补上 `..`。
+`ConfigError` 新增 `UnregisteredOwners { sections }` 变体，每项写成 `<namespace> (<plugin>)`；`ConfigError` 是 `#[non_exhaustive]`，已有的 `match` 带通配分支，不需要改。
 
 ```bash
-rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for|UnclaimedNamespaces \{' -g '*.rs'
+rg -n 'CONFIG_CHECK_VARIABLE|KXED_CONFIG_CHECK|impl ConfigSection for' -g '*.rs'
 ```
 
 改前：
@@ -1080,6 +1080,10 @@ let database = db::open(&*runtime.repository().config::<DatabaseConfig>()?).awai
 
 ```rust
 App::new()
+    .check(|config| {
+        config.config::<DatabaseConfig>()?;
+        Ok(())
+    })
     .plugin(SecurityPlugin::new())
     .plugins_with(|config| async move {
         let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
@@ -1897,6 +1901,8 @@ App::new()
     })
 ```
 
+闭包里自己连库、没有注册 `SeaOrmPlugin` 的应用，另用 `App::check` 读一次 `database` 段，否则预检与启动以 `ConfigError::UnregisteredOwners` 失败，见 [config-check](#config-check)。
+
 ## cron-preflight
 
 引入提交：`ee838283`（2026-10-09）
@@ -2480,7 +2486,7 @@ rg -n '\.result\(\)|TaskOutcome::' -g '*.rs'
 | 属性 | 写在 | 含义 |
 |---|---|---|
 | `#[config(namespace = "..")]` | struct | 缺省取类型名去掉 `Config` 后缀的 snake_case，`ChatConfig` 为 `chat` |
-| `#[config(check = path)]` | struct | `fn(&T) -> Result<(), String>`，错误经 `ConfigError::section` 报出；返回 `Result<(), &str>` 等其他类型时编译失败，首行写出要求的签名，`Err("..")` 改为 `Err("..".to_owned())` |
+| `#[config(check = path)]` | struct | `fn(&T) -> Result<(), E>`，`E` 实现 `Display`（`String`、`&str`、`AppErr` 都可以），错误文案经 `ConfigError::section` 报出；返回值不是 `Result` 时编译失败，首行写出要求的签名；`E` 不实现 `Display` 时编译失败，首行报 `E` 缺 `Display` |
 | `#[config(owner = PluginType)]` | struct | 读取这一段的 plugin，可写多个 |
 | `#[config(cluster_consistent = ["key"])]` | struct | 集群内必须一致的键 |
 | `#[config(default = value)]` | 字段 | 缺省值，按字段类型编译期检查；没写的字段为必填 |

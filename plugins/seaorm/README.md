@@ -80,6 +80,22 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability` 与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。
 
+handler 按类型取连接，`DbErr` 直接 `?` 转成 `AppErr`，按失败分类映射状态码与 code，原文不进响应：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::DatabaseConnection;
+
+async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    let db = ctx.require_state::<DatabaseConnection>()?;
+    db.execute_unprepared("UPDATE tickets SET archived = 1 WHERE expires_at < CURRENT_TIMESTAMP")
+        .await?;
+    Ok("archived")
+}
+# fn main() {}
+```
+
 request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出前 ping 一次，空闲期被服务端、代理或防火墙断开的连接因此不会借给业务；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。业务池 ping 遇到连接层错误（`ErrorCause.connection` 为真，池已关闭除外）时同样交给探测池复查：复查成功说明只是这条池内连接已死，这次探测计为成功，死连接在归还时被关闭。开启 `database.require_writable` 时，业务池与复查池的探测都改为查询只读状态，连到只读节点计为一次失败，日志 `kind = "read_only"`，所以主库被降为只读而不断开连接时 readiness 按阈值转红。业务池 ping 超时（拿不到连接，或拿到的连接不应答）而复查成功时，这次探测计为成功，同时 `kxed_database_pool_exhausted_total` 加 1 并写 `pool_exhausted` 告警：池被负载占满与池被卡住的连接占满在探测上无法区分，摘掉 readiness 会在全部实例同时饱和时放大成整体不可用，所以只暴露指标，由告警规则按该计数的持续增长判断池被卡住。
 
 连接归还池时先执行以 `database.release_ping_timeout` 为上限的归还检查，超时即硬关闭该连接，归还时已经半开的连接不会无限期占住池名额。

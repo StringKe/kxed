@@ -20,7 +20,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> {
 }
 ```
 
-namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `chat`），`#[config(namespace = "..")]` 改写它。字段写 `#[config(default = ..)]` 给缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺失时报错写出点分键与环境变量名。结构体上还可写 `check = f`（`f(&Self) -> Result<(), String>`）、`owner = P`（读取它的 plugin，可重复）与 `cluster_consistent = ["key"]`。
+namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `chat`），`#[config(namespace = "..")]` 改写它。字段写 `#[config(default = ..)]` 给缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺失时报错写出点分键与环境变量名。结构体上还可写 `check = f`（`f(&Self) -> Result<(), E>`，`E: Display`，可直接复用返回 `AppErr` 的校验函数）、`owner = P`（读取它的 plugin，可重复）与 `cluster_consistent = ["key"]`。
 
 ## 最少配置
 
@@ -67,11 +67,12 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | 检查项 | 失败条件 |
 |---|---|
 | `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
-| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
+| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；`Router` 的 `get`、`post`、`put`、`patch`、`delete` 对同一路径同一方法登记两次（`duplicate HTTP route <METHOD> <path>`）；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
 | 监听地址重复 | 本进程会绑定的 `server.http.bind`、单独绑定的 `server.websocket.bind`（App 直接登记了 WebSocket 路由时）、`server.management.bind` 与具名 TCP、UDP 监听里，两处落在同一协议、IP 与端口上，例如 HTTP 与 management 都写 `0.0.0.0:8080`，或两个 `App::tcp` 都取 `server.tcp.bind` 的缺省地址；端口 0 不判定，IP 按字面比较（`0.0.0.0:8080` 与 `127.0.0.1:8080` 不算重复）。报错写出相撞的两处配置，start 在绑定任何端口之前用同一判定 |
 | 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
-| 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
+| 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，缺多项时合成一条错误，各项用 `; also` 连接；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
+| owner 未注册的 section | 配了值的 section 只由 plugin 读取，这些 plugin 本 App 都没注册或声明，应用也没在 `App::check` 或 `App::provide_with` 的闭包里读过它（`ConfigError::UnregisteredOwners`）；`config.strict = false` 时只写 warn，见 [section 的归属](#section-的归属) |
 | plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
 | plugin 依赖图 | 同一 plugin 注册两次（含与框架自带的 Presence、Event、Resident、Task plugin 重名，以及 `App::plugins_with` 返回的类型与直接注册或另一组重名）；注册实例 `require` 的 plugin 没注册、`require_capability` 的 capability 没有提供者（例如 `AuthPlugin::with_sessions` 没有注册 `SessionPlugin`）；同一 capability 有两个提供者；依赖成环。与 start 构建 plugin 前共用同一个图解析函数 |
 | Resident 托管 | 托管 Resident 的进程关了 Task 执行面，见 [推导默认值与键间约束](#推导默认值与键间约束) |
@@ -134,7 +135,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 认领只有一条规则：编入 binary 的 `#[derive(ConfigSection)]` 都认领自己的 namespace，与是否注册读取它的 plugin、是否在运行时读过无关；`ConfigRepository::get::<T>(path)` 读过的路径同样算认领。剩下的未认领 namespace 只能是拼错的键或没有声明 schema 的配置，预检与 start 用同一判定，start 的这一步在任何 plugin 启动之前。
 
-认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但不读取。
+认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没在 `App::check` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 plugin，`config.strict = false` 时只写 warn。
 
 ### 要连库才能构造的 plugin
 
@@ -251,7 +252,7 @@ ConfigLoader::with_default
 
 `run()`、`supervise()` 与 `run_command()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
-两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 2 秒，卡住的阻塞任务不会让进程挂住，12 秒 Plugin 生命周期加 3 秒 Fabric 收尾再加这 2 秒仍在 20 秒部署窗口内；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
+两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 2 秒，卡住的阻塞任务不会让进程挂住，这段等待计入部署退出窗口，构成见 [SPEC 第 13 节](SPEC.md#13-生命周期)；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
 
 ## 取值写法
 
