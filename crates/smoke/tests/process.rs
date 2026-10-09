@@ -222,7 +222,7 @@ fn start_ready(workdir: &Path, stall: Option<&str>) -> (SmokeProcess, SocketAddr
         if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
             panic!("kxed-smoke exited before readiness with {status}");
         }
-        if let Ok(addrs) = kxed::AddrFile::read(&process.addr_file) {
+        if let Ok(addrs) = kxed::app::AddrFile::read(&process.addr_file) {
             break addrs;
         }
         assert!(

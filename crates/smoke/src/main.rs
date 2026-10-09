@@ -44,6 +44,7 @@ fn marker(text: &str) {
 #[cfg(feature = "fabric-failure")]
 mod fabric_failure {
     use kxed::plugin::{Plugin, PluginResult, PluginRun};
+    use kxed::tokio;
     use kxed_fabric::FabricHandle;
     use std::time::Duration;
 
@@ -67,7 +68,7 @@ mod fabric_failure {
     }
 }
 
-#[tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let mut app = App::new().routes(|r| {
         r.route("/hi", get(|| async { "hello-kxed" }));

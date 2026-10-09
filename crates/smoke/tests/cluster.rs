@@ -2,6 +2,7 @@
 //! `TestCluster` 用正式 binary 起多进程集群：成员互见、SIGSTOP 冻结与恢复、kill 后原位重启。
 
 use kxed::testing::{TestCluster, EVENT_LIMIT};
+use kxed::tokio;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -15,7 +16,7 @@ async fn healthz(addr: SocketAddr) -> std::io::Result<String> {
     Ok(response)
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nodes_form_a_cluster_freeze_resume_and_restart_in_place() {
     let mut cluster = TestCluster::builder(env!("CARGO_BIN_EXE_kxed-smoke"))
         .nodes(2)

@@ -2750,6 +2750,7 @@ dependencies = [
  "kxed-fabric",
  "kxed-fred",
  "kxed-presence",
+ "kxed-task",
  "libc",
  "moka",
  "sea-orm",
@@ -3429,7 +3430,6 @@ dependencies = [
  "kxed",
  "kxed-fabric",
  "tempfile",
- "tokio",
 ]
 
 [[package]]
