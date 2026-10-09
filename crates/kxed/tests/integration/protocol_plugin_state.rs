@@ -1,8 +1,11 @@
 //! 业务 TCP 与 UDP handler 必须和 HTTP、WebSocket 一样拿到 plugin 提供的 state，
 //! UDP 还要能 push 给别的协议上绑定的 uid，并向别的协议上加入的 topic 广播。
 
+use kxed::error::Reject;
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
 use kxed::prelude::*;
+use kxed::presence::BroadcastError;
 use std::sync::OnceLock;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -92,7 +95,7 @@ async fn read_datagram(socket: &tokio::net::UdpSocket) -> Vec<u8> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tcp_and_udp_handlers_read_plugin_state() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(GreetingPlugin)
         .tcp("main", TcpService::new(tcp))
@@ -119,7 +122,7 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     };
     let relayed = read_frame(&mut tcp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Relayed>(&relayed).expect("decode relayed event"),
+        kxed::__private::decode_payload::<Relayed>(&relayed).expect("decode relayed event"),
         expected
     );
 
@@ -130,7 +133,7 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");
     let broadcast = read_frame(&mut tcp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Relayed>(&broadcast).expect("decode broadcast event"),
+        kxed::__private::decode_payload::<Relayed>(&broadcast).expect("decode broadcast event"),
         expected
     );
 

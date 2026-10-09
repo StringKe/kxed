@@ -8,7 +8,7 @@ mod authz_events;
 use axum::{routing::get, Router};
 use kxed::audit::Actor;
 use kxed::plugins::auth::{
-    AuthFuture, AuthGuard, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
+    AuthError, AuthGuard, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
@@ -34,7 +34,7 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
         .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), accepting())
         .with_sessions();
     let running = App::new()
-        .runtime_config(config(&[(
+        .config(config(&[(
             "auth.guard_paths",
             json!([{"prefix": "/admin", "guard": "admin"}]),
         )]))
@@ -90,9 +90,9 @@ pub(super) fn accepting() -> Arc<CountingValidator> {
 pub(super) struct CountingValidator(Arc<AtomicUsize>);
 
 impl AuthSessionValidator for CountingValidator {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(true) })
+        Ok(true)
     }
 }
 
@@ -107,7 +107,7 @@ async fn a_websocket_frame_checks_the_session_once() {
         .page("/desk", move || Probe(seen.clone(), "probe"))
         .unwrap();
     let running = App::new()
-        .runtime_config(config(&[]))
+        .config(config(&[]))
         .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(

@@ -1,18 +1,21 @@
 use kxed::prelude::*;
+use kxed::task::{MapCtx, MapTask};
 
-#[task(error = String)]
+#[derive(Serialize, Deserialize)]
 struct Line;
 
+#[task]
 impl NormalTask for Line {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-/// 根缺省 `AppErr`，但被重试的是 child：child 的错误类型没有失败分类时同样拒绝编译。
-#[task(child = Line, retry = "at_least_once")]
+#[derive(Serialize, Deserialize)]
 struct Import;
 
+/// 根的错误是 `AppErr`，但被重试的是 child：child 的错误类型没有失败分类时同样拒绝编译。
+#[task(retry = "at_least_once")]
 impl MapTask for Import {
     type Child = Line;
 

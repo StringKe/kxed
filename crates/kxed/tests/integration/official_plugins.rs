@@ -92,7 +92,7 @@ async fn official_plugin_request(addr: std::net::SocketAddr, path: &str) -> (u16
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn security_transforms_reach_business_routes_but_not_framework_operations_endpoints() {
     let running = kxed::App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .plugin(kxed::plugins::security::SecurityPlugin::new())
         .routes(|router| {
             router.get("/api/hello", || async { "world" });

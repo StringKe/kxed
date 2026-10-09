@@ -12,31 +12,57 @@ use serde::Serialize;
 
 const IDENTITY: &str = "svc::echo";
 
+const REQUEST: (&str, &str) = (
+    "DispatchRequest",
+    concat!(
+        "0807060504030201",
+        "09",
+        "7376633a3a6563686f",
+        "03",
+        "0129",
+        "01",
+        "0475736572",
+        "01",
+        "0137"
+    ),
+);
+
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(
-    10,
-    &[
-        (
-            "DispatchRequest",
-            concat!(
-                "0807060504030201",
-                "09",
-                "7376633a3a6563686f",
-                "03",
-                "0129",
-                "01",
-                "0475736572",
-                "01",
-                "0137"
+/// 信封仍是 postcard，应答从 11 起是 CBOR。
+const PINNED: &[(u8, &[(&str, &str)])] = &[
+    (
+        10,
+        &[
+            REQUEST,
+            ("DispatchReply::Ok", "002a"),
+            (
+                "DispatchReply::BusinessErr",
+                concat!("01", "9903", "076d697373696e67", "00000000", "010200"),
             ),
-        ),
-        ("DispatchReply::Ok", "002a"),
-        (
-            "DispatchReply::BusinessErr",
-            concat!("01", "9903", "076d697373696e67", "00000000", "010200"),
-        ),
-    ],
-)];
+        ],
+    ),
+    (
+        11,
+        &[
+            REQUEST,
+            ("DispatchReply::Ok", concat!("a1", "624f6b", "182a")),
+            (
+                "DispatchReply::BusinessErr",
+                concat!(
+                    "a1",
+                    "6b427573696e657373457272",
+                    "87",
+                    "190199",
+                    "676d697373696e67",
+                    "f6f68080",
+                    "82",
+                    "67736574746c6564",
+                    "f4"
+                ),
+            ),
+        ],
+    ),
+];
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -127,10 +153,10 @@ fn pinned_dispatch_bytes_decode_to_the_sampled_values() {
     assert_eq!((actor.actor_type(), actor.id()), ("user", Some("7")));
 
     let ok =
-        kxed::__private::postcard_from::<DispatchReply<u32, AppErr>>(&bytes("DispatchReply::Ok"));
+        kxed::__private::decode_payload::<DispatchReply<u32, AppErr>>(&bytes("DispatchReply::Ok"));
     assert!(matches!(ok, Some(DispatchReply::Ok(42))));
     let business = bytes("DispatchReply::BusinessErr");
-    match kxed::__private::postcard_from::<DispatchReply<u32, AppErr>>(&business) {
+    match kxed::__private::decode_payload::<DispatchReply<u32, AppErr>>(&business) {
         Some(DispatchReply::BusinessErr(error)) => assert_eq!(
             reply_hex::<AppErr>(&DispatchReply::BusinessErr(error)),
             hex(&business)

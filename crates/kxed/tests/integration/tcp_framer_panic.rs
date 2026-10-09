@@ -1,6 +1,7 @@
 //! 用户 codec 工厂 panic 只关闭那一条连接，accept 循环继续接新连接。
 
-use kxed::codec::LengthDelimitedCodec;
+use kxed::net::codec::LengthDelimitedCodec;
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -42,7 +43,7 @@ async fn a_panicking_codec_factory_closes_only_its_connection() {
         }
     };
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",

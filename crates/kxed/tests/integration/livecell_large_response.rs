@@ -5,7 +5,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -41,7 +41,7 @@ async fn websocket_reassembles_a_livecell_response_larger_than_one_frame() {
         .page("/large", LargePage::default)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -91,7 +91,7 @@ async fn http_commands_reject_the_whole_body_over_the_livecell_limit() {
         .page("/large", LargePage::default)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

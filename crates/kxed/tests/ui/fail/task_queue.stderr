@@ -1,19 +1,27 @@
-error: #[task] does not accept queue for map mode; remove queue or change mode
- --> tests/ui/fail/task_queue.rs:3:1
-  |
-3 | #[task(mode = "map", child = (), error = String, max_input = 64, max_result = 64, queue = "reports")]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
+error: #[task] queue applies to NormalTask only; put it on the child task or remove it
+  --> tests/ui/fail/task_queue.rs:17:1
+   |
+17 | #[task(queue = "reports")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error: task queue must be 1..=64 ASCII letters, digits, '-', '_' or '.'; write queue = "reports"
- --> tests/ui/fail/task_queue.rs:6:95
-  |
-6 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, queue = "two words")]
-  |                                                                                               ^^^^^^^^^^^
+  --> tests/ui/fail/task_queue.rs:29:16
+   |
+29 | #[task(queue = "two words")]
+   |                ^^^^^^^^^^^
 
 error: duplicate #[task] argument `queue`; keep a single `queue = ..`
- --> tests/ui/fail/task_queue.rs:9:100
+  --> tests/ui/fail/task_queue.rs:39:21
+   |
+39 | #[task(queue = "a", queue = "b")]
+   |                     ^^^^^^^^^^^
+
+warning: unused imports: `MapCtx` and `MapTask`
+ --> tests/ui/fail/task_queue.rs:2:18
   |
-9 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, queue = "a", queue = "b")]
-  |                                                                                                    ^^^^^^^^^^^
+2 | use kxed::task::{MapCtx, MapTask};
+  |                  ^^^^^^  ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

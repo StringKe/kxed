@@ -2,15 +2,18 @@
 //! release 询问，Mailbox drain 也不等在途的 Resident 调用（RESIDENT.md 第 3 节 drain 合同）。
 
 use bytes::Bytes;
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed::{App, ConfigLoader, Resident, ResidentCtx, ResidentId, RuntimeConfig};
+use kxed::resident::{Resident, ResidentCtx, ResidentId};
+use kxed::App;
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
     KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
 use kxed_resident::{
-    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
-    ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
+    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentMessage,
+    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -53,24 +56,22 @@ enum Step {
 struct Gate(Arc<Window>);
 
 #[kxed::resident(
-    namespace = "kxed.tests.drain-window",
+    name = "kxed.tests.drain-window",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "0s",
-    version = 1,
 )]
 impl Resident for Gate {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
-        ctx.app()
-            .state::<Window>()
+        ctx.state::<Window>()
             .map(Self)
             .ok_or_else(|| "Window state was not provided".to_owned())
     }
 }
 
 #[kxed::handles]
-impl kxed::Handles<Step> for Gate {
+impl kxed::resident::Handles<Step> for Gate {
     type Reply = u32;
 
     async fn handle(&mut self, step: Step, _: &ResidentCtx) -> Result<u32, String> {
@@ -126,36 +127,18 @@ async fn start_caller() -> (FabricHandle, String) {
     (fabric, seed)
 }
 
-fn app_config(seed: String) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap()
+fn app_config(seed: String) -> ConfigLoader {
+    crate::support::clustered(vec![seed])
         .with_override("fabric.allow_process_local", ["task_storage"])
         .unwrap()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("fabric.gossip.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.http.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.public.enabled", false)
-        .unwrap()
-        .with_override("fabric.seeds", vec![seed])
-        .unwrap()
-        .with_override("fabric.placement.quorum", 2)
-        .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 fn call_frame(id: &str, step: &Step) -> Bytes {
     let frame = ResidentCallFrame {
         kind: <Gate as Resident>::KEY,
-        version: <Gate as Resident>::VERSION,
         id: ResidentId::new(id).unwrap(),
         call: encode_bounded(
-            &<Step as kxed::ResidentMessage<Gate>>::into_call(step.clone()).unwrap(),
+            &<Step as ResidentMessage<Gate>>::into_call(step.clone()).unwrap(),
             64,
         )
         .unwrap(),
@@ -178,7 +161,7 @@ fn executed(reply: &[u8]) -> Option<u32> {
     match decode_bounded::<ResidentCallReply>(reply).expect("call reply decodes") {
         ResidentCallReply::Ok(value) => {
             let reply = decode_bounded::<<Gate as Resident>::Reply>(&value).expect("reply decodes");
-            <Step as kxed::ResidentMessage<Gate>>::from_reply(reply)
+            <Step as ResidentMessage<Gate>>::from_reply(reply)
         }
         _ => None,
     }
@@ -219,7 +202,7 @@ async fn an_active_resident_keeps_serving_remote_callers_until_resident_drain() 
     let (caller, seed) = start_caller().await;
     let window = Window::default();
     let app = App::new()
-        .runtime_config(app_config(seed))
+        .config(app_config(seed))
         .plugin(WindowPlugin(window.clone()))
         .start()
         .await

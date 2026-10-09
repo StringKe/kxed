@@ -4,9 +4,9 @@ use super::*;
 async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     UDP_HANDLER_RELEASE.store(false, Ordering::Release);
     UDP_HANDLER_HITS.store(0, Ordering::Release);
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let config = crate::ephemeral::config();
     let running = App::new()
-        .runtime_config(runtime)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .udp("main", UdpService::new(saturated_udp))
         .start()
@@ -58,10 +58,17 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     UDP_HANDLER_RELEASE.store(true, Ordering::Release);
     running.shutdown().await.expect("UDP saturation shutdown");
 }
+
+fn encoded_len(value: &UdpPushBoundary) -> usize {
+    let mut encoded = Vec::new();
+    ciborium::ser::into_writer(value, &mut encoded).unwrap();
+    encoded.len()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .udp("main", UdpService::new(udp_payload_boundary))
         .start()
@@ -97,13 +104,11 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         assert!(buffer[..payload_len].iter().all(|byte| *byte == 7));
     }
 
+    // CBOR 的 map 头、`payload` 键与数组头共 12 字节，每个小于 24 的元素占 1 字节。
     let maximum = UdpPushBoundary {
-        payload: vec![8_u8; MAX_UDP_PAYLOAD - 3],
+        payload: vec![8_u8; MAX_UDP_PAYLOAD - 12],
     };
-    assert_eq!(
-        postcard::to_allocvec(&maximum).unwrap().len(),
-        MAX_UDP_PAYLOAD
-    );
+    assert_eq!(encoded_len(&maximum), MAX_UDP_PAYLOAD);
     app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), maximum)
         .await
         .expect("typed UDP push at portable maximum");
@@ -117,20 +122,18 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
         .expect("typed UDP max payload timeout")
         .expect("typed UDP max payload");
         assert_eq!(payload_len, MAX_UDP_PAYLOAD);
-        let pushed: UdpPushBoundary = postcard::from_bytes(&buffer[..payload_len]).unwrap();
-        assert_eq!(pushed.payload, vec![8_u8; MAX_UDP_PAYLOAD - 3]);
+        let pushed: UdpPushBoundary =
+            kxed::__private::decode_payload(&buffer[..payload_len]).unwrap();
+        assert_eq!(pushed.payload, vec![8_u8; MAX_UDP_PAYLOAD - 12]);
     }
     let oversized = UdpPushBoundary {
-        payload: vec![9_u8; MAX_UDP_PAYLOAD - 2],
+        payload: vec![9_u8; MAX_UDP_PAYLOAD - 11],
     };
-    assert_eq!(
-        postcard::to_allocvec(&oversized).unwrap().len(),
-        MAX_UDP_PAYLOAD + 1
-    );
+    assert_eq!(encoded_len(&oversized), MAX_UDP_PAYLOAD + 1);
     assert_eq!(
         app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), oversized)
             .await,
-        Err(kxed::PushError::Rejected(Reject::TooLarge))
+        Err(kxed::presence::PushError::Rejected(Reject::TooLarge))
     );
     running.shutdown().await.expect("UDP boundary shutdown");
 }
@@ -139,7 +142,7 @@ async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .udp("main", UdpService::new(udp_amplification))
         .start()
         .await

@@ -1,5 +1,6 @@
 //! HTTP 绑定到 loopback 之外时，缺 SecurityPlugin 或 management 端口在启动期失败。
 
+use kxed::app::Running;
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -30,7 +31,7 @@ impl Subscriber for RuntimeWarnings {
     fn exit(&self, _: &Id) {}
 }
 
-fn runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
+fn config(overrides: &[(&str, &str)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
@@ -45,15 +46,13 @@ fn runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
     {
         loader = loader.with_override(path, *value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 fn app(overrides: &[(&str, &str)]) -> App {
-    App::new()
-        .runtime_config(runtime(overrides))
-        .routes(|router| {
-            router.get("/hello", || async { "world" });
-        })
+    App::new().config(config(overrides)).routes(|router| {
+        router.get("/hello", || async { "world" });
+    })
 }
 
 /// 单线程 runtime：启动任务与 `ready` 都在本线程执行，线程级 subscriber 能看到全部事件。

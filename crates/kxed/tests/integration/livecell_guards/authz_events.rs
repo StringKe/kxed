@@ -4,11 +4,12 @@
 use super::support::{config, login, next, send, Browser, Probe};
 use axum::{routing::get, Router};
 use kxed::access::{AccessFuture, Grants, GuardAccess};
+use kxed::identity::Identity;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::session::SessionPlugin;
-use kxed::{App, Identity};
+use kxed::App;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
@@ -36,7 +37,7 @@ async fn revoking_the_role_stops_events_on_an_open_page() {
     let policy = json!({"principal": {"kind": "role", "name": "staff"}, "domain": "*",
         "object": "/desk", "object_match": "prefix", "action": "GET", "effect": "allow"});
     let running = App::new()
-        .runtime_config(config(&[
+        .config(config(&[
             ("authorization.policies", json!([policy])),
             (
                 "authorization.public_paths",

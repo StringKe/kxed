@@ -1,4 +1,7 @@
+use kxed::http::Router;
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
+use kxed::resident::{ResidentCallError, ResidentError, ResidentRef};
 
 #[event]
 struct Notice {
@@ -17,18 +20,16 @@ struct ExplicitSerdeNotice {
     value: u32,
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Work {
     value: u32,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Work {
     async fn run(self, ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
-        ctx.push(
-            Uid(Bytes::from_static(b"compile-user")),
-            Notice { value: self.value },
-        )
-        .await?;
+        ctx.push("compile-user", Notice { value: self.value })
+            .await?;
         Ok(())
     }
 }
@@ -42,12 +43,11 @@ struct CompileRoomReply;
 struct CompileRoom;
 
 #[kxed::resident(
-    namespace = "kxed.tests.compile_room",
+    name = "kxed.tests.compile_room",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "1m",
-    version = 1,
 )]
 impl Resident for CompileRoom {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
@@ -68,8 +68,7 @@ impl Handles<CompileRoomCall> for CompileRoom {
     }
 }
 
-/// 只依赖 `kxed::prelude::*` 就能按变体 match `ResidentCallError<E>`，证明类型与
-/// 变体经由 prelude 可达；它是 `#[non_exhaustive]`，crate 外必须带通配臂。
+/// `ResidentCallError<E>` 从 `kxed::resident` 引入后按变体 match；它是 `#[non_exhaustive]`，crate 外必须带通配臂。
 fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static str {
     match error {
         ResidentCallError::Business(_) => "business",
@@ -85,6 +84,7 @@ fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static st
         ResidentCallError::NotRegistered => "not_registered",
         ResidentCallError::Closed => "closed",
         ResidentCallError::Panic => "panic",
+        ResidentCallError::InvalidId(_) => "invalid_id",
         _ => "other",
     }
 }
@@ -103,7 +103,7 @@ async fn index(ctx: AppCtx) -> Result<Json<&'static str>, AppErr> {
 }
 
 async fn socket(mut socket: Ws) -> Result<(), AppErr> {
-    socket.bind(Uid(Bytes::from_static(b"compile-user")))?;
+    socket.bind("compile-user")?;
     socket.join("compile")?;
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::new())?;
@@ -117,17 +117,12 @@ async fn socket(mut socket: Ws) -> Result<(), AppErr> {
 }
 
 async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
-    socket.bind(Uid(Bytes::from_static(b"compile-user")))?;
+    socket.bind("compile-user")?;
     socket.join("compile")?;
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::new())?;
     if socket.recv().await?.is_some() {
-        socket
-            .push(
-                Uid(Bytes::from_static(b"compile-user")),
-                Notice { value: 2 },
-            )
-            .await?;
+        socket.push("compile-user", Notice { value: 2 }).await?;
     }
     socket.leave("compile")?;
     socket.unbind()?;
@@ -138,7 +133,7 @@ async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
 async fn udp(packet: Udp) -> Result<(), AppErr> {
     packet.reply(Notice { value: 1 })?;
     packet.reply_bytes(packet.bytes().clone())?;
-    packet.bind(Uid(Bytes::from_static(b"compile-user")))?;
+    packet.bind("compile-user")?;
     Ok(())
 }
 
@@ -151,13 +146,12 @@ fn routes(router: &mut Router) {
 #[test]
 fn design_facade_is_constructible() {
     kxed::metrics::counter!("kxed_facade_compile_total").increment(1);
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let _app = App::new()
-        .runtime_config(runtime)
+        .config(crate::support::ephemeral())
         .routes(routes)
         .tcp(
             "lines",
-            TcpService::new(tcp).codec(kxed::codec::BytesCodec::new),
+            TcpService::new(tcp).codec(kxed::net::codec::BytesCodec::new),
         )
         .udp("main", UdpService::new(udp));
 
@@ -167,14 +161,19 @@ fn design_facade_is_constructible() {
     main_result_shape().unwrap();
 }
 
-#[test]
-fn resident_types_are_reachable_from_the_prelude() {
-    // `ResidentId`、`ResidentRef` 与 `AppCtxResidents` 只经 `use kxed::prelude::*` 到达；
-    // AppState 里没有 `ResidentService` 时返回 `Closed`。
-    let id = ResidentId::new("compile-room").expect("valid resident id");
+/// `ctx.resident` 不会失败：AppState 里没有 `ResidentService` 时，引用在调用时返回 `Closed`。
+#[tokio::test]
+async fn a_resident_reference_without_the_service_reports_closed_at_call_time() {
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
-    let reference: Result<ResidentRef<CompileRoom>, _> = ctx.resident(id);
-    assert!(matches!(reference, Err(kxed::ResidentError::Closed)));
+    let reference: ResidentRef<CompileRoom> = ctx.resident("compile-room");
+    assert!(matches!(
+        reference.owned_locally(),
+        Err(ResidentError::Closed)
+    ));
+    assert!(matches!(
+        reference.call(CompileRoomCall).await,
+        Err(ResidentCallError::Closed)
+    ));
     assert_eq!(
         describe_resident_call_error(ResidentCallError::Unavailable),
         "unavailable"
@@ -183,7 +182,7 @@ fn resident_types_are_reachable_from_the_prelude() {
 
 #[test]
 fn secret_values_can_be_exposed_through_the_facade() {
-    use kxed::{ExposeSecret, SecretString};
+    use kxed::config::{ExposeSecret, SecretString};
     let secret = SecretString::from("facade-token");
     assert_eq!(secret.expose_secret(), "facade-token");
 }
@@ -201,7 +200,7 @@ fn axum_router_composition_round_trips() {
         "state"
     }
 
-    let native: kxed::AxumRouter = kxed::AxumRouter::new()
+    let native: kxed::axum::Router = kxed::axum::Router::new()
         .route("/native", get(|| async { "native" }))
         .route("/state", get(state))
         .fallback(fallback)
@@ -211,9 +210,9 @@ fn axum_router_composition_round_trips() {
         router
             .nest(
                 "/nested",
-                kxed::AxumRouter::new().route("/", get(|| async { "nested" })),
+                kxed::axum::Router::new().route("/", get(|| async { "nested" })),
             )
-            .merge(kxed::AxumRouter::new().route("/merged", get(|| async { "merged" })))
+            .merge(kxed::axum::Router::new().route("/merged", get(|| async { "merged" })))
             .layer(kxed::tower_http::trace::TraceLayer::new_for_http())
     });
     let native = router.into_axum().expect("no WebSocket routes");

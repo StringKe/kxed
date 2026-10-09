@@ -2,7 +2,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
     MountContext, RenderContext,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -57,7 +57,7 @@ async fn initial_get_uses_the_actual_uri_with_axum_route_patterns() {
         .page("/files/{*tail}", || RoutePage::new("tail"))
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

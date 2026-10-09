@@ -1,6 +1,6 @@
+use kxed::error::Reject;
 use kxed::plugin::{Plugin, PluginResult, PluginStop};
 use kxed::prelude::*;
-use kxed::{App, Reject, RuntimeConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -31,7 +31,7 @@ impl Plugin for EmitDuringDrain {
 async fn drain_keeps_already_accepted_capabilities_alive() {
     let outcome: EmitOutcome = Arc::new(Mutex::new(None));
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(EmitDuringDrain(outcome.clone()))
         .start()
         .await

@@ -46,7 +46,7 @@ fn explode(fuse: bool) -> &'static str {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_panicking_http_handler_answers_500_and_is_counted() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/explode", || async { explode(true) });
@@ -85,7 +85,7 @@ impl Drop for DropFuse {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_panicking_response_body_drop_is_counted_inside_the_handler_scope() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/drop", || async {

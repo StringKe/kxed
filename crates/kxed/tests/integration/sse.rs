@@ -1,9 +1,9 @@
-//! `kxed::sse::Sse`：事件流按 `text/event-stream` 发出，停机时先发 drain 帧再正常结束，
+//! `kxed::http::sse::Sse`：事件流按 `text/event-stream` 发出，停机时先发 drain 帧再正常结束，
 //! 停机不记退出错误；`from_topic` 转发 topic 广播，读得慢的客户端丢帧并计数。
 
 use futures_util::{stream, StreamExt};
+use kxed::http::sse::{Event as SseEvent, KeepAlive, Sse, DRAIN_EVENT};
 use kxed::prelude::*;
-use kxed::sse::{Event as SseEvent, KeepAlive, Sse, DRAIN_EVENT};
 use std::convert::Infallible;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ pub struct Headline {
 
 fn app() -> App {
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .routes(|router| {
             router.get("/events", |ctx: AppCtx| async move {
                 let first = stream::iter([Ok::<_, Infallible>(SseEvent::default().data("hello"))]);

@@ -12,85 +12,85 @@ use serde::Serialize;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(
-    10,
-    &[
-        (
-            "RemoteExecuteRequest with every field",
-            concat!(
-                "ac02",
-                "0174",
-                "02",
-                "05050505",
-                "05050505",
-                "05050505",
-                "05050505",
-                "01",
-                "0000",
-                "01",
-                "80d095ffbc31",
-                "01",
-                "016b",
-                "8020",
-                "0170",
-                "01",
-                "04726f6f6d",
-                "027231",
-                "01",
-                "0475736572",
-                "01",
-                "0137",
-                "01",
-                "88f795ffbc31",
-                "01",
-                "03030303",
-                "03030303",
-                "03030303",
-                "03030303",
-                "03030303",
-                "03030303",
-                "03"
-            ),
+/// 11 只改了业务载荷的编码，这里的信封字节与 10 相同。
+const PINNED: &[(u8, &[(&str, &str)])] = &[(10, ENVELOPES), (11, ENVELOPES)];
+
+const ENVELOPES: &[(&str, &str)] = &[
+    (
+        "RemoteExecuteRequest with every field",
+        concat!(
+            "ac02",
+            "0174",
+            "02",
+            "05050505",
+            "05050505",
+            "05050505",
+            "05050505",
+            "01",
+            "0000",
+            "01",
+            "80d095ffbc31",
+            "01",
+            "016b",
+            "8020",
+            "0170",
+            "01",
+            "04726f6f6d",
+            "027231",
+            "01",
+            "0475736572",
+            "01",
+            "0137",
+            "01",
+            "88f795ffbc31",
+            "01",
+            "03030303",
+            "03030303",
+            "03030303",
+            "03030303",
+            "03030303",
+            "03030303",
+            "03"
         ),
-        (
-            "RemoteExecuteRequest minimal",
-            concat!(
-                "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000",
-                "00", "00", "8020", "00", "00", "00", "00", "00"
-            ),
+    ),
+    (
+        "RemoteExecuteRequest minimal",
+        concat!(
+            "ac02", "0174", "02", "05050505", "05050505", "05050505", "05050505", "01", "0000",
+            "00", "00", "8020", "00", "00", "00", "00", "00"
         ),
-        ("TaskOrigin::Instance(Now)", "0000"),
-        (
-            "TaskOrigin::Instance(At)",
-            concat!("0001", "80e2cfaa06", "05"),
+    ),
+    ("TaskOrigin::Instance(Now)", "0000"),
+    (
+        "TaskOrigin::Instance(At)",
+        concat!("0001", "80e2cfaa06", "05"),
+    ),
+    ("TaskOrigin::Instance(After)", concat!("0002", "05", "00")),
+    (
+        "TaskOrigin::Cron",
+        concat!(
+            "01",
+            "09090909",
+            "09090909",
+            "09090909",
+            "09090909",
+            "80a0abfef962",
+            "00"
         ),
-        ("TaskOrigin::Instance(After)", concat!("0002", "05", "00")),
-        (
-            "TaskOrigin::Cron",
-            concat!(
-                "01",
-                "09090909",
-                "09090909",
-                "09090909",
-                "09090909",
-                "80a0abfef962",
-                "00"
-            ),
-        ),
-        ("RemoteExecuteReply::Success", "00026f6b"),
-        ("RemoteExecuteReply::Business", "010165"),
-        ("RemoteExecuteReply::Reduce", "020172"),
-        ("RemoteExecuteReply::ResultTooLarge", "03"),
-        ("RemoteExecuteReply::Codec", "04"),
-        ("RemoteExecuteReply::Panic", "05"),
-        ("RemoteExecuteReply::Rejected(Busy)", "0600"),
-        ("RemoteExecuteReply::Rejected(Closed)", "0601"),
-        ("RemoteExecuteReply::Rejected(NoExecutor)", "0602"),
-        ("RemoteExecuteReply::Rejected(SchemaMismatch)", "0603"),
-        ("RemoteExecuteReply::Aborted", "07"),
-        ("RemoteExecuteReply::Interrupted", "08"),
-    ],
-)];
+    ),
+    ("RemoteExecuteReply::Success", "00026f6b"),
+    ("RemoteExecuteReply::Business", "010165"),
+    ("RemoteExecuteReply::Reduce", "020172"),
+    ("RemoteExecuteReply::ResultTooLarge", "03"),
+    ("RemoteExecuteReply::Codec", "04"),
+    ("RemoteExecuteReply::Panic", "05"),
+    ("RemoteExecuteReply::Rejected(Busy)", "0600"),
+    ("RemoteExecuteReply::Rejected(Closed)", "0601"),
+    ("RemoteExecuteReply::Rejected(NoExecutor)", "0602"),
+    ("RemoteExecuteReply::Rejected(SchemaMismatch)", "0603"),
+    ("RemoteExecuteReply::Aborted", "07"),
+    ("RemoteExecuteReply::Interrupted", "08"),
+];
 
 fn hex(value: &impl Serialize) -> String {
     let bytes = postcard::to_allocvec(value).expect("sample encodes");

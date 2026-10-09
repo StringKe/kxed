@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use kxed_presence::{PresencePlugin, PresenceService};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -25,7 +25,7 @@ impl Plugin for PresenceConsumer {
 async fn default_assembly_reuses_the_public_presence_plugin() {
     let observed = Arc::new(AtomicBool::new(false));
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(PresenceConsumer {
             observed: observed.clone(),

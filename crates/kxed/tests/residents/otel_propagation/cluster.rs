@@ -1,6 +1,6 @@
 use super::collector::Collector;
 use super::{ADDR_ENV, DB_ENV, NAME_ENV, OTLP_ENV, SEED_ENV};
-use kxed::AddrFile;
+use kxed::app::AddrFile;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

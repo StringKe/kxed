@@ -3,11 +3,11 @@
 
 use super::task_affinity_placement::storage;
 use bytes::Bytes;
+use kxed::app::AppCtxAccess;
+use kxed::config::ConfigLoader;
 use kxed::plugin::{PluginManager, PluginReadiness};
-use kxed::{
-    App, AppCtx, AppCtxTasks, AppErr, ConfigLoader, NormalTask, RuntimeConfig, TaskAffinity,
-    TaskCtx, TaskOptions, TaskOutcome, TaskService,
-};
+use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
+use kxed::{App, AppCtx, AppErr};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
     NodeCapabilities, NodeId, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
@@ -21,17 +21,13 @@ use std::time::Duration;
 
 const NAMESPACE: &str = "kxed.tests.drain_withdrawal";
 
-#[kxed::task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(kxed::serde::Serialize, kxed::serde::Deserialize)]
+#[serde(crate = "kxed::serde")]
 struct DrainAffineTask(u32);
 
+#[kxed::task(max_input = 64, max_result = 64)]
 impl NormalTask for DrainAffineTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0 + 1)
     }
 }
@@ -146,25 +142,8 @@ async fn start_peer(store: Arc<kxed::task::storage::SqlTaskStore>) -> Peer {
     }
 }
 
-fn app_config(seed: String) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("fabric.gossip.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.http.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.public.enabled", false)
-        .unwrap()
-        .with_override("fabric.seeds", vec![seed])
-        .unwrap()
-        .with_override("fabric.placement.quorum", 2)
-        .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
+fn app_config(seed: String) -> ConfigLoader {
+    crate::support::clustered(vec![seed])
 }
 
 async fn wait_until(what: &str, ready: impl Fn() -> bool) {
@@ -191,20 +170,18 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
 
 async fn submit_affine(ctx: &AppCtx, value: u32, key: &str) {
     let affinity = TaskAffinity::new(NAMESPACE, Bytes::from(key.to_owned())).expect("affinity");
-    let handle = ctx
-        .submit(
-            DrainAffineTask(value),
-            TaskOptions::default()
-                .with_max_result(64)
-                .with_affinity(affinity),
-        )
+    let output = ctx
+        .submit(DrainAffineTask(value))
+        .max_result(64)
+        .affinity(affinity)
         .await
-        .expect("submit accepted");
-    let outcome = handle.result().await.expect("result available");
+        .expect("submit accepted")
+        .output()
+        .await;
     assert_eq!(
-        outcome.as_ref(),
-        &TaskOutcome::Succeeded(value + 1),
-        "affine task failed while its owner drains: {outcome:?}"
+        output,
+        Ok(value + 1),
+        "affine task failed while its owner drains"
     );
 }
 
@@ -233,7 +210,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
     let store = storage::new().await;
     let peer = start_peer(store.clone()).await;
     let app = App::new()
-        .runtime_config(app_config(peer.seed.clone()))
+        .config(app_config(peer.seed.clone()))
         .task_store(store)
         .start()
         .await

@@ -1,6 +1,8 @@
 use kxed::axum::routing::get;
+use kxed::config::ConfigLoader;
+use kxed::net::Ws;
 use kxed::plugin::{HttpStage, Plugin, PluginResult, PluginRun};
-use kxed::{App, ConfigLoader, RuntimeConfig, Ws};
+use kxed::App;
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -18,8 +20,8 @@ impl Plugin for ReservedPathThief {
     }
 }
 
-fn management_runtime_config() -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn management_config() -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
@@ -34,9 +36,6 @@ fn management_runtime_config() -> RuntimeConfig {
         .unwrap()
         .with_override("server.management.bind", "127.0.0.1:0")
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 struct Reply {
@@ -79,7 +78,7 @@ fn assert_rejected_before_admission(reply: &Reply, path: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_plugin_transform_cannot_claim_a_reserved_path_on_the_public_listener() {
     let started = App::new()
-        .runtime_config(management_runtime_config())
+        .config(management_config())
         .plugin(ReservedPathThief)
         .start()
         .await;
@@ -99,7 +98,7 @@ async fn a_plugin_transform_cannot_claim_a_reserved_path_on_the_public_listener(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reserved_paths_never_reach_the_public_listener_when_management_is_separate() {
     let running = App::new()
-        .runtime_config(management_runtime_config())
+        .config(management_config())
         .routes(|router| {
             router.get("/api/hello", || async { "world" });
         })
@@ -121,7 +120,7 @@ async fn reserved_paths_never_reach_the_public_listener_when_management_is_separ
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reserved_paths_are_rejected_before_admission_on_a_separate_websocket_listener() {
     let running = App::new()
-        .runtime_config(management_runtime_config())
+        .config(management_config())
         .ws_bind("127.0.0.1:0".parse().expect("address"))
         .routes(|router| {
             router.ws("/socket", |socket: Ws| async move {

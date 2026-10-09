@@ -8,7 +8,7 @@ struct Pong;
 
 struct Room;
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident]
 impl Resident for Room {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(Room)
@@ -24,9 +24,9 @@ impl Handles<Ping> for Room {
     }
 }
 
-async fn call(room: ResidentRef<Room>) {
+async fn call(ctx: &AppCtx) {
     // 没有 `Handles<Pong>` 的消息不能发给这个 Resident。
-    let _ = room.call(Pong).await;
+    let _ = ctx.resident::<Room>("lobby").call(Pong).await;
 }
 
 fn main() {}

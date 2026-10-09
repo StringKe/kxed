@@ -1,4 +1,7 @@
+use kxed::error::Reject;
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
+use kxed::presence::{BroadcastError, PushError};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -56,7 +59,7 @@ fn prefixed_encoding_keeps_codec_and_size_rejections_distinct() {
 #[tokio::test]
 async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .tcp("main", TcpService::new(tcp))
         .udp(
             "main",
@@ -89,7 +92,12 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .push(Uid(Bytes::from_static(UID)), ValidEvent { value: 4 })
         .await
         .unwrap();
-    assert_eq!(read_frame(&mut stream).await, vec![4]);
+    assert_eq!(
+        read_frame(&mut stream).await,
+        kxed::__private::payload_bytes(&ValidEvent { value: 4 })
+            .unwrap()
+            .to_vec()
+    );
     let udp = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     udp.send_to(b"reply", running.udp_addr("main").unwrap())
         .await
@@ -106,14 +114,11 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         absent.is_err(),
         "an invalid Event reached the TCP connection"
     );
-    assert_eq!(pushed, Err(kxed::PushError::Rejected(Reject::Encode)));
-    assert_eq!(
-        broadcast,
-        Err(kxed::BroadcastError::Rejected(Reject::Encode))
-    );
+    assert_eq!(pushed, Err(PushError::Rejected(Reject::Encode)));
+    assert_eq!(broadcast, Err(BroadcastError::Rejected(Reject::Encode)));
     assert_eq!(
         &packet[..length],
-        &[9],
+        &kxed::__private::payload_bytes(&ValidEvent { value: 9 }).unwrap()[..],
         "UDP must reject the codec failure and deliver the following valid reply"
     );
 }

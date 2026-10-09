@@ -6,7 +6,7 @@ use super::plugin;
 use super::support::{config_with, event_body, mount_page, request, start_app, upload_request};
 use std::net::SocketAddr;
 
-fn budgeted_config(trusted_proxy: &str) -> kxed::RuntimeConfig {
+fn budgeted_config(trusted_proxy: &str) -> kxed::config::ConfigLoader {
     config_with(&[
         ("livecell.forward.enabled", serde_json::json!(true)),
         ("livecell.forward.source_rps", serde_json::json!(1)),

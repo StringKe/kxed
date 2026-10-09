@@ -200,11 +200,11 @@ mod tests {
             .collect();
         assert!(
             rows.contains(
-                &"durable listed.on_paid v1 explicit aliases=listed::old::on_paid".to_owned()
+                &"durable listed.on_paid explicit aliases=listed::old::on_paid".to_owned()
             ),
             "{rows:?}"
         );
-        let derived = "durable listed_audit v1 derived";
+        let derived = "durable listed_audit derived";
         assert!(rows.contains(&derived.to_owned()), "{rows:?}");
         let _ = ListedPaid { n: 0 }.n;
     }

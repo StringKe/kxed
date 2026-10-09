@@ -1,6 +1,7 @@
 //! 按消息类型的调用面：每种消息各自的 reply 类型直达调用方，`notify` 同样按消息分派到对应的 `Handles`。
 
 use kxed::prelude::*;
+use kxed::resident::ResidentCallError;
 use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]
@@ -19,7 +20,7 @@ struct ChatRoom {
 }
 
 #[kxed::resident(
-    namespace = "kxed.tests.typed-chat",
+    name = "kxed.tests.typed-chat",
     error = String,
     max_call = 256,
     max_reply = 1024,
@@ -58,14 +59,11 @@ impl Handles<Snapshot> for ChatRoom {
 #[tokio::test]
 async fn each_message_returns_its_own_reply_type() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::support::ephemeral())
         .start()
         .await
         .unwrap();
-    let room = running
-        .app()
-        .resident::<ChatRoom>(ResidentId::new("typed-1").unwrap())
-        .unwrap();
+    let room = running.resident::<ChatRoom>("typed-1");
 
     let count: u64 = room.call(Say("hello".to_owned())).await.unwrap();
     assert_eq!(count, 1);

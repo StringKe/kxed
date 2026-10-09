@@ -1,0 +1,11 @@
+error[E0433]: cannot find `RuntimeConfig` in `app`
+ --> tests/ui/fail/runtime_config_private.rs:3:24
+  |
+3 |     let _ = kxed::app::RuntimeConfig::ephemeral;
+  |                        ^^^^^^^^^^^^^ could not find `RuntimeConfig` in `app`
+
+error[E0433]: cannot find `RuntimeConfig` in `prelude`
+ --> tests/ui/fail/runtime_config_private.rs:4:28
+  |
+4 |     let _ = kxed::prelude::RuntimeConfig::ephemeral;
+  |                            ^^^^^^^^^^^^^ could not find `RuntimeConfig` in `prelude`

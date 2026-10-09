@@ -68,11 +68,9 @@ fn install(collector: SocketAddr, protocol: &str) -> kxed::logging::LogGuard {
 }
 
 fn app() -> App {
-    App::new()
-        .runtime_config(transport_config(&[]))
-        .routes(|router| {
-            router.get("/orders/{id}", || async { "order" });
-        })
+    App::new().config(transport_config(&[])).routes(|router| {
+        router.get("/orders/{id}", || async { "order" });
+    })
 }
 
 /// LogGuard 析构时同步刷出 batch，collector 在同一 runtime 上，所以放到阻塞线程里析构。

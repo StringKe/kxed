@@ -6,6 +6,7 @@ mod lagged;
 mod relay;
 mod support;
 
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellFanout,
     LivecellPlugin, MountContext, RenderContext, RuntimeError,

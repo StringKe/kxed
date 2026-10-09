@@ -3,7 +3,8 @@
 
 use super::{enter, Phase};
 use bytes::Bytes;
-use kxed::{AppErr, Running};
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::AppErr;
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
 };
@@ -14,7 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::task::JoinHandle;
 
-const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "stalled_dispatch");
+const DISPATCH_NAME: &str = "stalled_dispatch";
 const SILENT_ASK_DEADLINE: Duration = Duration::from_secs(60);
 
 #[kxed::dispatch]
@@ -83,11 +84,11 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
     let app = running.state::<FabricHandle>().expect("FabricHandle state");
     let target = app.local_id();
     let fabric = boot(app.gossip_advertise().expect("app gossip bound")).await;
-    let payload = kxed::__private::dispatch_request_bytes(
-        kxed::__private::key_of(DISPATCH_IDENTITY),
-        DISPATCH_IDENTITY,
+    let payload = kxed::__private::dispatch_request(
+        kxed::__private::key_of(DISPATCH_NAME),
+        DISPATCH_NAME,
         1,
-        kxed::__private::postcard_bytes(&()).expect("argument encoding"),
+        &(),
     )
     .expect("dispatch envelope");
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;

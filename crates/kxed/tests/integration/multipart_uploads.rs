@@ -1,7 +1,7 @@
-//! `kxed::extract::Multipart`：字段解析，总量受 `server.http.max_body_bytes` 约束，上传节奏受 `body_idle_timeout` 约束。
+//! `kxed::http::extract::Multipart`：字段解析，总量受 `server.http.max_body_bytes` 约束，上传节奏受 `body_idle_timeout` 约束。
 
 use crate::transport_limits::transport_config;
-use kxed::extract::Multipart;
+use kxed::http::extract::Multipart;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
@@ -14,7 +14,7 @@ struct Received(AtomicUsize);
 
 fn app(overrides: &[(&str, kxed::serde_json::Value)], received: Arc<Received>) -> App {
     App::new()
-        .runtime_config(transport_config(overrides))
+        .config(transport_config(overrides))
         .routes(move |router| {
             let received = received.clone();
             router.post("/upload", move |mut form: Multipart| {

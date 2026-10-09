@@ -2,7 +2,10 @@
 //! 对端发来的成员查询由 App 的 mailbox 路由作答。进程内只能起一个 `App`，对端用真实 Fabric 节点。
 
 use bytes::Bytes;
+use kxed::app::Running;
+use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
+use kxed::presence::TopicMembersError;
 use kxed_fabric::{
     AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
     NodeId, KIND_PRESENCE_SYNC,
@@ -71,8 +74,8 @@ async fn member(mut socket: Tcp) -> Result<(), AppErr> {
     Ok(())
 }
 
-fn app_config(seed: String) -> kxed::RuntimeConfig {
-    let repository = kxed::ConfigLoader::testing()
+fn app_config(seed: String) -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.seeds", [seed]))
@@ -81,12 +84,10 @@ fn app_config(seed: String) -> kxed::RuntimeConfig {
         .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(|loader| loader.load())
-        .expect("app config");
-    kxed::RuntimeConfig::from_repository(repository).expect("runtime config")
+        .expect("app config")
 }
 
-async fn join_as(running: &kxed::Running, uid: &'static [u8]) -> tokio::net::TcpStream {
+async fn join_as(running: &Running, uid: &'static [u8]) -> tokio::net::TcpStream {
     let mut client = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .expect("connect");
@@ -107,7 +108,7 @@ async fn topic_members_merge_this_process_and_every_live_peer() {
     let peer = boot_peer().await;
     let seed = peer.gossip_advertise().expect("gossip bound").to_string();
     let running = App::new()
-        .runtime_config(app_config(seed))
+        .config(app_config(seed))
         .tcp("main", TcpService::new(member))
         .start()
         .await
@@ -142,7 +143,7 @@ async fn topic_members_merge_this_process_and_every_live_peer() {
     assert!(limited.truncated);
     assert_eq!(
         app.topic_members("", 1).await,
-        Err(kxed::TopicMembersError::InvalidTopic)
+        Err(TopicMembersError::InvalidTopic)
     );
 
     let _alice_again = join_as(&running, b"alice").await;

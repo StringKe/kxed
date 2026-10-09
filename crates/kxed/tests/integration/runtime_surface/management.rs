@@ -2,9 +2,8 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn management_listener_isolates_metrics_and_health_from_public_http() {
-    let runtime = test_runtime_config(true, true, true);
     let running = App::new()
-        .runtime_config(runtime)
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .management_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
@@ -85,7 +84,7 @@ async fn http_request(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn probes_on_the_business_port_survive_a_full_connection_limit() {
     let running = App::new()
-        .runtime_config(test_runtime_config_with_http_limit(1))
+        .config(test_config_with_http_limit(1))
         .routes(|router| {
             router.get("/api/hello", || async { "world" });
         })
@@ -108,7 +107,7 @@ async fn probes_on_the_business_port_survive_a_full_connection_limit() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn management_requests_carry_the_same_request_tracking_as_public_operations() {
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .management_bind("127.0.0.1:0".parse().unwrap())
         .start()
@@ -127,7 +126,7 @@ async fn management_requests_carry_the_same_request_tracking_as_public_operation
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn operations_endpoints_reject_oversized_request_bodies() {
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .management_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
@@ -151,7 +150,7 @@ async fn operations_endpoints_reject_oversized_request_bodies() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn public_operations_endpoints_are_bounded_without_a_management_listener() {
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -173,7 +172,7 @@ async fn public_operations_endpoints_are_bounded_without_a_management_listener()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_processes_keep_operations_endpoints_on_the_public_listener() {
     let running = App::new()
-        .runtime_config(test_runtime_config(false, true, true))
+        .config(test_config(false, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .management_bind("127.0.0.1:0".parse().unwrap())
         .start()
@@ -198,7 +197,7 @@ async fn background_processes_keep_operations_endpoints_on_the_public_listener()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn metrics_exposition_groups_every_sample_under_its_type_line() {
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/api/hello", || async { "world" });

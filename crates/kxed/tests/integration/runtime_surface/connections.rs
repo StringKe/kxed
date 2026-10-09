@@ -4,9 +4,9 @@ use super::*;
 async fn shutdown_cancels_hung_connection_and_blocked_writer() {
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();
     let started_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(started_tx)));
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let config = crate::ephemeral::config();
     let running = App::new()
-        .runtime_config(runtime)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
@@ -65,7 +65,7 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
 async fn websocket_request_cancellation_lasts_until_the_connection_ends() {
     let observed = std::sync::Arc::new(std::sync::Mutex::new(None::<RequestContext>));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let observed = observed.clone();
@@ -104,9 +104,9 @@ async fn websocket_request_cancellation_lasts_until_the_connection_ends() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn connection_handler_panic_is_isolated_and_cleans_presence() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let config = crate::ephemeral::config();
     let running = App::new()
-        .runtime_config(runtime)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp("main", TcpService::new(panicking_tcp))
         .start()
@@ -135,9 +135,9 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn custom_tcp_codec_handles_streaming_errors_and_shutdown() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let config = crate::ephemeral::config();
     let running = App::new()
-        .runtime_config(runtime)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
@@ -152,7 +152,12 @@ async fn custom_tcp_codec_handles_streaming_errors_and_shutdown() {
         .await
         .expect("streaming client");
     let notice = read_big_endian_frame(&mut streaming).await;
-    assert_eq!(postcard::from_bytes::<Notice>(&notice).unwrap().value, 77);
+    assert_eq!(
+        kxed::__private::decode_payload::<Notice>(&notice)
+            .unwrap()
+            .value,
+        77
+    );
     let first = big_endian_frame(b"partial");
     let second = big_endian_frame(b"second");
     streaming.write_all(&first[..1]).await.unwrap();

@@ -1,6 +1,8 @@
 //! request id 带进程前缀，跨副本日志能定位到进程；上游给出的合法 `x-request-id` 原样沿用。
 
 use crate::transport_limits::{http_get, transport_config};
+use kxed::app::Running;
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use tokio::io::AsyncReadExt;
 
@@ -44,7 +46,7 @@ async fn tcp_request_id(socket: Tcp) -> Result<(), AppErr> {
 
 async fn start() -> Running {
     App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .routes(|router| {
             router.get("/id", || async { "id" });
         })

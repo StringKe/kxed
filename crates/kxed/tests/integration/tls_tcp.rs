@@ -1,6 +1,7 @@
 //! 业务 TCP 经进程内 TLS：长度前缀帧往返，服务端结束后对端读到完整尾帧与关闭。
 
-use super::tls_support::{client_config, connect, identity, runtime, CertFiles};
+use super::tls_support::{client_config, connect, identity, tls_config, CertFiles};
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -10,7 +11,7 @@ async fn length_prefixed_frames_round_trip_over_tls() {
     let id = identity();
     let files = CertFiles::new(&id);
     let running = App::new()
-        .runtime_config(runtime(&files, &[("server.tls.listeners.tcp", "true")]))
+        .config(tls_config(&files, &[("server.tls.listeners.tcp", "true")]))
         .tcp(
             "main",
             TcpService::new(|mut socket: Tcp| async move {
@@ -47,7 +48,7 @@ async fn a_plaintext_client_on_a_tls_tcp_listener_never_reaches_the_handler() {
     let handled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let seen = handled.clone();
     let running = App::new()
-        .runtime_config(runtime(&files, &[("server.tls.listeners.tcp", "true")]))
+        .config(tls_config(&files, &[("server.tls.listeners.tcp", "true")]))
         .tcp(
             "main",
             TcpService::new(move |_socket: Tcp| {

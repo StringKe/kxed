@@ -4,14 +4,14 @@ use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
+use kxed::http::RequestContext;
 use kxed::plugins::auth::{
-    AuthError, AuthFuture, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
-    LoginOptions, MemoryAuthStore, StoredAuthSession,
+    AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::testing::PluginHarness;
-use kxed::RequestContext;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -20,14 +20,12 @@ use std::sync::Arc;
 struct Outage(AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.0.load(Ordering::SeqCst) {
-                Err(AuthError::Unavailable)
-            } else {
-                Ok(true)
-            }
-        })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        if self.0.load(Ordering::SeqCst) {
+            Err(AuthError::Unavailable)
+        } else {
+            Ok(true)
+        }
     }
 }
 

@@ -1,5 +1,8 @@
+use kxed::app::AppCtxAccess as _;
+use kxed::error::Reject;
+use kxed::event::AppCtxEvents as _;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed::{event, on, App, AppCtx, AppCtxEvents, Reject, RuntimeConfig};
+use kxed::{event, on, App, AppCtx};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tokio::sync::{Mutex, Notify};
@@ -55,7 +58,7 @@ async fn facade_does_not_deliver_an_event_from_a_startup_that_will_fail() {
     HANDLED.store(0, Ordering::Release);
     let rejected = Arc::new(AtomicBool::new(false));
     let startup = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(EmitBeforeStartupFailure(rejected.clone()))
         .start()
         .await;
@@ -74,7 +77,7 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
     let _serial = SERIAL.lock().await;
     HANDLED.store(0, Ordering::Release);
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -105,7 +108,7 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
     USED_CLOSED_DEPENDENCY.store(false, Ordering::Release);
     let released_before_dependency = Arc::new(AtomicBool::new(false));
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(BusinessDependency(released_before_dependency.clone()))
         .start()
         .await

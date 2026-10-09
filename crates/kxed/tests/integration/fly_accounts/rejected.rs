@@ -12,7 +12,7 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
     let accounts =
         Arc::new(FlyAccounts::new("/account", "/work", Arc::new(Directory::default())).unwrap());
     let running = App::new()
-        .runtime_config(super::fly_config())
+        .config(super::fly_config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(SessionPlugin::new())
         .plugin(

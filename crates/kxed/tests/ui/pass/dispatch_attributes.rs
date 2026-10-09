@@ -78,7 +78,7 @@ impl<E: std::error::Error> std::error::Error for Wrapped<E> {}
 
 #[test]
 fn derived_call_failures_follow_their_declarations() {
-    use kxed::{CallFailure, FailureClass};
+    use kxed::error::FailureClass;
     let cases = [
         (OrderError::Paid, "order_paid", FailureClass::Settled, true),
         (
@@ -123,7 +123,7 @@ fn derived_call_failures_follow_their_declarations() {
 /// 生成的 `From<OrderError> for AppErr` 保留声明的状态码、code 与分类，`transparent` 变体沿用 `DispatchError` 的转换。
 #[test]
 fn derived_app_err_keeps_status_code_and_class() {
-    use kxed::{CallFailure, FailureClass};
+    use kxed::error::FailureClass;
     let cases = [
         (OrderError::Paid, 409, FailureClass::Settled, true),
         (

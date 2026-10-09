@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn explicit_shutdown_releases_the_app_slot_before_returning() {
     let first = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -11,7 +11,7 @@ async fn explicit_shutdown_releases_the_app_slot_before_returning() {
     first.shutdown().await.expect("first shutdown");
 
     let second = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -23,7 +23,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
     let entered = std::sync::Arc::new(tokio::sync::Notify::new());
     let release = std::sync::Arc::new(tokio::sync::Notify::new());
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes({
             let entered = entered.clone();
@@ -73,7 +73,7 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
     let entered = std::sync::Arc::new(tokio::sync::Notify::new());
     let release = std::sync::Arc::new(tokio::sync::Notify::new());
     let running = App::new()
-        .runtime_config(test_runtime_config_with_http_limit(1))
+        .config(test_config_with_http_limit(1))
         .routes({
             let entered = entered.clone();
             let release = release.clone();
@@ -133,7 +133,7 @@ async fn full_outbound_queue_and_retained_context_do_not_keep_writer_alive() {
     let (retained_tx, retained_rx) = tokio::sync::oneshot::channel();
     let retained_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(retained_tx)));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",

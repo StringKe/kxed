@@ -1,17 +1,17 @@
-error: unsupported #[event] argument; expected name, identity or version
+error: unsupported #[event] argument; expected name = ".."
  --> tests/ui/fail/event_arguments.rs:3:9
   |
 3 | #[event(unexpected)]
   |         ^^^^^^^^^^
 
-error: #[event] version must start at 1; write version = 1 or omit it
- --> tests/ui/fail/event_arguments.rs:6:19
+error: #[event] no longer accepts version; payloads are self-describing and `version` is removed; give a new field #[serde(default)] so old and new processes interoperate
+ --> tests/ui/fail/event_arguments.rs:7:9
   |
-6 | #[event(version = 0)]
-  |                   ^
+7 | #[event(version = 2)]
+  |         ^^^^^^^
 
-error: duplicate #[event] argument `version`; keep a single `version = ..`
- --> tests/ui/fail/event_arguments.rs:9:22
-  |
-9 | #[event(version = 2, version = 3)]
-  |                      ^^^^^^^^^^^
+error: #[event] no longer accepts identity; `identity` is renamed to `name`; write name = ".."
+  --> tests/ui/fail/event_arguments.rs:10:9
+   |
+10 | #[event(identity = "orders.created")]
+   |         ^^^^^^^^

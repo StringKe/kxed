@@ -1,0 +1,5 @@
+error: #[on] `every_process` and `durable` are mutually exclusive; keep `every_process` to run in every process, or `durable` for at-least-once delivery through emit_durable
+ --> tests/ui/fail/on_delivery_conflict.rs:8:30
+  |
+8 | #[on(Settled, every_process, durable)]
+  |                              ^^^^^^^

@@ -1,5 +1,5 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed::{App, AppCtxTasks, NormalTask, RuntimeConfig, TaskCtx, TaskOptions};
+use kxed::prelude::*;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,12 +56,13 @@ impl Drop for ActiveTask {
     }
 }
 
-#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128)]
+#[derive(Serialize, Deserialize)]
 struct UsesService;
 
+#[task(max_input = 64, max_result = 128)]
 impl NormalTask for UsesService {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
-        let service = ctx.app().state::<Service>().unwrap();
+        let service = ctx.state::<Service>().unwrap();
         service.observed.active.fetch_add(1, Ordering::AcqRel);
         let _active = ActiveTask(service.observed.clone());
         loop {
@@ -83,16 +84,12 @@ impl NormalTask for UsesService {
 async fn a_task_that_outlives_drain_is_released_before_its_business_service_stops() {
     let observed = Arc::new(Observed::default());
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(Dependency(observed.clone()))
         .start()
         .await
         .unwrap();
-    let _task = running
-        .app()
-        .submit(UsesService, TaskOptions::default().with_max_result(128))
-        .await
-        .unwrap();
+    let _task = running.submit(UsesService).await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while observed.completed_calls.load(Ordering::Acquire) == 0 {
             tokio::time::sleep(Duration::from_millis(5)).await;

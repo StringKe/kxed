@@ -1,12 +1,13 @@
 //! HTTP/2：TLS 下按 ALPN 协商、明文 prior knowledge h2c，请求层上限与 drain 在 h2 stream 上照样生效。
 
-use super::tls_support::{https_client, identity, runtime, CertFiles};
+use super::tls_support::{https_client, identity, tls_config, CertFiles};
 use futures_util::{SinkExt, StreamExt};
+use kxed::http::Router;
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-fn plaintext_runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
+fn plaintext_config(overrides: &[(&str, &str)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
@@ -23,7 +24,7 @@ fn plaintext_runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
     {
         loader = loader.with_override(path, *value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 fn routes(router: &mut Router) {
@@ -36,7 +37,7 @@ async fn tls_clients_that_offer_h2_get_http2() {
     let id = identity();
     let files = CertFiles::new(&id);
     let running = App::new()
-        .runtime_config(runtime(&files, &[("server.http.h2.enabled", "true")]))
+        .config(tls_config(&files, &[("server.http.h2.enabled", "true")]))
         .routes(routes)
         .start()
         .await
@@ -60,7 +61,7 @@ async fn tls_clients_that_offer_h2_get_http2() {
 #[tokio::test]
 async fn plaintext_prior_knowledge_gets_h2c_and_http1_still_works() {
     let running = App::new()
-        .runtime_config(plaintext_runtime(&[]))
+        .config(plaintext_config(&[]))
         .routes(routes)
         .start()
         .await
@@ -93,7 +94,7 @@ async fn plaintext_prior_knowledge_gets_h2c_and_http1_still_works() {
 #[tokio::test]
 async fn an_h2_body_over_the_limit_is_rejected_with_413() {
     let running = App::new()
-        .runtime_config(plaintext_runtime(&[("server.http.max_body_bytes", "1024")]))
+        .config(plaintext_config(&[("server.http.max_body_bytes", "1024")]))
         .routes(routes)
         .start()
         .await
@@ -129,7 +130,7 @@ async fn drain_cancels_in_flight_h2_streams() {
     let started = Arc::new(tokio::sync::Notify::new());
     let entered = started.clone();
     let running = App::new()
-        .runtime_config(plaintext_runtime(&[]))
+        .config(plaintext_config(&[]))
         .routes(move |router| {
             let marker = marker.clone();
             let entered = entered.clone();
@@ -183,7 +184,7 @@ impl Drop for DropFlag {
 #[tokio::test]
 async fn websocket_stays_on_http1_when_h2c_is_enabled() {
     let running = App::new()
-        .runtime_config(plaintext_runtime(&[]))
+        .config(plaintext_config(&[]))
         .ws("/echo", |mut socket: Ws| async move {
             while let Some(frame) = socket.recv().await? {
                 if let WsFrame::Text(text) = frame {

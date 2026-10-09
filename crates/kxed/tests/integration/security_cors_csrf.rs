@@ -1,6 +1,6 @@
+use kxed::config::ConfigLoader;
 use kxed::plugins::security::SecurityConfig;
 use kxed::plugins::session::CSRF_HEADER;
-use kxed::ConfigLoader;
 
 /// 跨源前端要能带上 SessionPlugin 的 CSRF 头，默认预检允许列表与该常量是两处同值字面量，由这里约束。
 #[test]

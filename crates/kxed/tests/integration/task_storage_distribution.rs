@@ -1,11 +1,10 @@
 //! 共享存储让后加入的执行实例直接领取提交进程登记的任务。
 
 use bytes::Bytes;
+use kxed::app::Running;
+use kxed::prelude::*;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
-use kxed::{
-    task, App, ConfigLoader, InstanceTrigger, NormalTask, RuntimeConfig, TaskCtx, TaskOptions,
-    TaskOutcome, TaskService, TaskStatus,
-};
+use kxed::task::{TaskHandle, TaskOutcome, TaskResult, TaskService, TaskSpec, TaskStatus};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
 };
@@ -17,17 +16,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 struct RemoteRouteTask(u32);
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for RemoteRouteTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0 + 1)
     }
 }
@@ -115,7 +109,7 @@ async fn task_store() -> Arc<SqlTaskStore> {
     Arc::new(SqlTaskStore::connect(&config).await.unwrap())
 }
 
-fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
+fn scheduler_config(seeds: &[String]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
@@ -139,13 +133,12 @@ fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
             .with_override("fabric.placement.quorum", 2)
             .unwrap();
     }
-    let repository = loader.load().unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
+    loader
 }
 
-async fn start_scheduler(seeds: &[String], store: Arc<SqlTaskStore>) -> kxed::Running {
+async fn start_scheduler(seeds: &[String], store: Arc<SqlTaskStore>) -> Running {
     App::new()
-        .runtime_config(scheduler_config(seeds))
+        .config(scheduler_config(seeds))
         .task_store(store)
         .start()
         .await
@@ -168,13 +161,11 @@ async fn wait_for_eligible_remotes(fabric: &FabricHandle, min_remote: usize, tim
 }
 
 /// 读取失败不产生 Task outcome。单次读取超时返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
-async fn settled<T: kxed_task::TaskSpec>(
-    handle: &kxed_task::TaskHandle<T>,
-) -> kxed_task::TaskResult<T> {
-    use kxed_task::storage::TaskStoreError;
+async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
+    use kxed::task::storage::TaskStoreError;
     loop {
-        match handle.result().await {
-            Err(kxed_task::ResultReadError::Storage(
+        match handle.outcome().await {
+            Err(kxed::task::ResultReadError::Storage(
                 TaskStoreError::Unavailable | TaskStoreError::Overloaded,
             )) => {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -184,13 +175,9 @@ async fn settled<T: kxed_task::TaskSpec>(
     }
 }
 
-async fn submit_and_expect_success(service: &TaskService, value: u32) {
-    let handle = service
-        .submit(
-            RemoteRouteTask(value),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(64),
-        )
+async fn submit_and_expect_success(scheduler: &Running, value: u32) {
+    let handle = scheduler
+        .submit(RemoteRouteTask(value))
         .await
         .expect("submit accepted");
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&handle))
@@ -215,9 +202,8 @@ async fn another_execution_instance_claims_a_producers_persistent_tasks() {
         .expect("FabricHandle state");
     wait_for_eligible_remotes(&scheduler_fabric, 1, Duration::from_secs(10)).await;
 
-    let service = scheduler.state::<TaskService>().expect("TaskService state");
     for value in 0..20u32 {
-        submit_and_expect_success(&service, value).await;
+        submit_and_expect_success(&scheduler, value).await;
     }
 
     scheduler.shutdown().await.expect("scheduler shutdown");
@@ -237,8 +223,7 @@ async fn shared_storage_preserves_results_with_multiple_execution_instances() {
         .expect("FabricHandle state");
     wait_for_eligible_remotes(&scheduler_fabric, 2, Duration::from_secs(10)).await;
 
-    let service = scheduler.state::<TaskService>().expect("TaskService state");
-    let submissions = (0..60u32).map(|value| submit_and_expect_success(&service, value));
+    let submissions = (0..60u32).map(|value| submit_and_expect_success(&scheduler, value));
     futures_util::future::join_all(submissions).await;
 
     scheduler.shutdown().await.expect("scheduler shutdown");
@@ -248,17 +233,12 @@ async fn shared_storage_preserves_results_with_multiple_execution_instances() {
 
 static SCHEDULING_ONLY_RAN_LOCALLY: AtomicBool = AtomicBool::new(false);
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 struct SchedulingOnlyTask(u32);
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for SchedulingOnlyTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         SCHEDULING_ONLY_RAN_LOCALLY.store(true, Ordering::Release);
         Ok(self.0)
     }
@@ -268,14 +248,8 @@ impl NormalTask for SchedulingOnlyTask {
 async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
     let store = task_store().await;
     let scheduler = start_scheduler(&[], store.clone()).await;
-    let service = scheduler.state::<TaskService>().expect("TaskService state");
-
-    let handle = service
-        .submit(
-            SchedulingOnlyTask(7),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(64),
-        )
+    let handle = scheduler
+        .submit(SchedulingOnlyTask(7))
         .await
         .expect("submit accepted");
     tokio::time::sleep(Duration::from_millis(200)).await;

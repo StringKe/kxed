@@ -1,8 +1,10 @@
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
-use kxed::{
-    App, ConfigLoader, DeactivateReason, Resident, ResidentCtx, ResidentId, ResidentService,
-    RuntimeConfig,
+use kxed::resident::{
+    DeactivateReason, Handles, Resident, ResidentCtx, ResidentId, ResidentService,
 };
+use kxed::App;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,24 +45,22 @@ impl Drop for DropSignal {
 struct HeldResident(Arc<Observed>);
 
 #[kxed::resident(
-    namespace = "kxed.tests.shutdown-result",
+    name = "kxed.tests.shutdown-result",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "0s",
-    version = 1,
 )]
 impl Resident for HeldResident {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
-        ctx.app()
-            .state::<Observed>()
+        ctx.state::<Observed>()
             .map(Self)
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
 }
 
 #[kxed::handles]
-impl kxed::Handles<Unit> for HeldResident {
+impl Handles<Unit> for HeldResident {
     type Reply = Unit;
 
     async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
@@ -74,17 +74,15 @@ impl kxed::Handles<Unit> for HeldResident {
 struct SlowResident(Arc<Observed>);
 
 #[kxed::resident(
-    namespace = "kxed.tests.shutdown-slow-handle",
+    name = "kxed.tests.shutdown-slow-handle",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "0s",
-    version = 1,
 )]
 impl Resident for SlowResident {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
-        ctx.app()
-            .state::<Observed>()
+        ctx.state::<Observed>()
             .map(Self)
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
@@ -95,7 +93,7 @@ impl Resident for SlowResident {
 }
 
 #[kxed::handles]
-impl kxed::Handles<Unit> for SlowResident {
+impl Handles<Unit> for SlowResident {
     type Reply = Unit;
 
     async fn handle(&mut self, _: Unit, _: &ResidentCtx) -> Result<Unit, String> {
@@ -105,29 +103,21 @@ impl kxed::Handles<Unit> for SlowResident {
     }
 }
 
-fn runtime_config(call_timeout: &str) -> RuntimeConfig {
-    let mut loader = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap()
+fn loader(call_timeout: &str) -> ConfigLoader {
+    crate::support::ephemeral()
         .with_override("server.public.enabled", false)
-        .unwrap();
-    for (key, value) in [
-        ("server.http.bind", "127.0.0.1:0"),
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
-        ("residents.call_timeout", call_timeout),
-        ("residents.deactivate_timeout", "100ms"),
-    ] {
-        loader = loader.with_override(key, value).unwrap();
-    }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+        .unwrap()
+        .with_override("residents.call_timeout", call_timeout)
+        .unwrap()
+        .with_override("residents.deactivate_timeout", "100ms")
+        .unwrap()
 }
 
 #[tokio::test]
 async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resources() {
     let observed = Observed::default();
     let running = App::new()
-        .runtime_config(runtime_config("9s"))
+        .config(loader("9s"))
         .plugin(StatePlugin(observed.clone()))
         .start()
         .await
@@ -171,7 +161,7 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
 async fn drain_lets_an_in_flight_handle_finish_and_deactivate() {
     let observed = Observed::default();
     let running = App::new()
-        .runtime_config(runtime_config("5s"))
+        .config(loader("5s"))
         .plugin(StatePlugin(observed.clone()))
         .start()
         .await

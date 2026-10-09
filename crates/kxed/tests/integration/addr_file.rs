@@ -1,11 +1,12 @@
 //! `server.addr_file`：就绪后写出的地址与 `Running` 实际监听一致；写不进去时启动失败并回滚。
 
+use kxed::app::AddrFile;
+use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
-use kxed::{AddrFile, ConfigLoader, RuntimeConfig};
 use std::path::Path;
 
-fn runtime_config(addr_file: &Path) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn config(addr_file: &Path) -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
@@ -14,14 +15,12 @@ fn runtime_config(addr_file: &Path) -> RuntimeConfig {
         .and_then(|loader| {
             loader.with_override("server.addr_file", addr_file.display().to_string())
         })
-        .and_then(|loader| loader.load())
-        .expect("config repository");
-    RuntimeConfig::from_repository(repository).expect("runtime config")
+        .expect("config loader")
 }
 
 fn app(addr_file: &Path) -> App {
     App::new()
-        .runtime_config(runtime_config(addr_file))
+        .config(config(addr_file))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "game",

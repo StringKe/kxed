@@ -2,9 +2,11 @@
 //! 进程当 seed 的节点同样处在 N>1 里，负载均衡把同一客户端打到两边时会拿到不同的数据。
 
 use bytes::Bytes;
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::config::ConfigLoader;
 use kxed::plugins::cache::{CachePlugin, CacheScope};
 use kxed::plugins::session::{SessionPlugin, SessionStoreScope};
-use kxed::{App, ConfigLoader, Running, RuntimeConfig};
+use kxed::App;
 use kxed_fabric::{AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId};
 use std::future::Future;
 use std::net::SocketAddr;
@@ -26,8 +28,8 @@ impl MailboxHandler for Silent {
     }
 }
 
-fn seedless_config() -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn seedless_config() -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
@@ -38,9 +40,6 @@ fn seedless_config() -> RuntimeConfig {
         .unwrap()
         .with_override("server.public.enabled", false)
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 async fn join_as_peer(seed: String) -> FabricHandle {
@@ -93,7 +92,7 @@ async fn a_process_that_starts_clustered_refuses_process_local_stores() {
         (["task_storage", "session"], "cache.backend = \"auto\""),
         (["task_storage", "cache"], "session.backend = \"auto\""),
     ] {
-        let repository = ConfigLoader::testing()
+        let loader = ConfigLoader::testing()
             .with_override("tasks.storage.url", "sqlite::memory:")
             .unwrap()
             .with_override("fabric.allow_process_local", acknowledged)
@@ -109,11 +108,9 @@ async fn a_process_that_starts_clustered_refuses_process_local_stores() {
             .with_override("server.http.bind", "127.0.0.1:0")
             .unwrap()
             .with_override("server.public.enabled", false)
-            .unwrap()
-            .load()
             .unwrap();
         let error = App::new()
-            .runtime_config(RuntimeConfig::from_repository(repository).unwrap())
+            .config(loader)
             .plugin(CachePlugin::new())
             .plugin(SessionPlugin::new())
             .start()
@@ -136,7 +133,7 @@ fn degraded(app: &Running) -> (bool, bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
     let app = App::new()
-        .runtime_config(seedless_config())
+        .config(seedless_config())
         .plugin(CachePlugin::new())
         .plugin(SessionPlugin::new())
         .start()

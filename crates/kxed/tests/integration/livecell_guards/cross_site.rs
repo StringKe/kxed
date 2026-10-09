@@ -20,7 +20,7 @@ async fn a_cross_site_socket_without_the_page_credentials_cannot_act() {
         .page("/desk", move || Probe(probe.clone(), "desk"))
         .unwrap();
     let running = App::new()
-        .runtime_config(config(&[]))
+        .config(config(&[]))
         .axum_router(Router::new().route("/login/{guard}/{subject}", get(login)))
         .plugin(SessionPlugin::new())
         .plugin(

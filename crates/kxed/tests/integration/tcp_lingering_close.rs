@@ -1,5 +1,6 @@
 //! 服务端先结束的业务 TCP 连接，对端在关闭前后继续发送，也不能让 RST 冲掉已经排队写出的尾帧。
 
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
@@ -10,7 +11,7 @@ const TRAILING_BYTES: usize = 64 * 1024;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn data_in_flight_when_the_server_closes_does_not_reset_the_final_frame() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",

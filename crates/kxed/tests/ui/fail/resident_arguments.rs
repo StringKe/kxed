@@ -5,31 +5,34 @@ use kxed::prelude::*;
 struct Room;
 struct Wrapper<T>(T);
 
-#[resident(max_call = 64, max_call = 64, max_reply = 64)]
+#[resident(max_call = 64, max_call = 64)]
 impl Resident for Room {}
 
-#[resident(max_call = 64, max_reply = 64, owner = "x")]
+#[resident(owner = "x")]
 impl Resident for Room {}
 
-#[resident(max_call = -1, max_reply = 64)]
+#[resident(max_call = -1)]
 impl Resident for Room {}
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident]
 impl Room {}
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident]
 impl Clone for Room {}
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident]
 impl<T> Resident for Wrapper<T> {}
 
-#[resident(max_call = 64, max_reply = 64, version = 0)]
+#[resident(version = 2)]
 impl Resident for Room {}
 
-#[resident(call = (), reply = (), max_call = 64, max_reply = 64)]
+#[resident(namespace = "chat.room")]
 impl Resident for Room {}
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident(call = (), reply = ())]
+impl Resident for Room {}
+
+#[resident]
 impl Resident for Room {
     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, AppErr> {
         Ok(call)

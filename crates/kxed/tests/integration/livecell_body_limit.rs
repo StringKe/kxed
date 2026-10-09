@@ -1,15 +1,14 @@
 //! 核心 `server.http.max_body_bytes` 装不下 Livecell 单文件上传上限时，满额上传只会在运行期收到 413，
 //! 所以进程必须在启动期 fail-closed，并且错误只报公开键名、不回显取值。
 
+use kxed::app::Running;
+use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{LivecellLimits, LivecellPlugin};
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::App;
 
 const MIB: usize = 1024 * 1024;
 
-async fn start(
-    max_body_bytes: Option<usize>,
-    plugin: LivecellPlugin,
-) -> Result<kxed::Running, String> {
+async fn start(max_body_bytes: Option<usize>, plugin: LivecellPlugin) -> Result<Running, String> {
     let mut loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
@@ -20,9 +19,8 @@ async fn start(
             .with_override("server.http.max_body_bytes", bytes)
             .expect("override");
     }
-    let repository = loader.load().expect("config repository");
     App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

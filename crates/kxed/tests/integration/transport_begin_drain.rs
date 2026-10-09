@@ -2,9 +2,10 @@
 //! 在逆拓扑里紧跟其后、排在任何 `drain` 之前，业务在那里给客户端发最后一帧，此刻
 //! 连接必须还在；关闭动作留在 transport 自己的 `drain`。
 
+use kxed::error::Reject;
+use kxed::net::{Tcp, TcpService};
 use kxed::plugin::{Plugin, PluginResult, PluginStop};
 use kxed::prelude::*;
-use kxed::{App, RuntimeConfig};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -107,7 +108,7 @@ async fn begin_drain_stops_admission_while_established_connections_stay_writable
     let shared: Shared = Arc::new(Mutex::new(Observed::default()));
     let handler_slot = shared.clone();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/probe", || async { "ok" });

@@ -2,8 +2,15 @@
 
 use kxed::prelude::*;
 
-#[task(output = (), max_input = 64, max_result = 64, kind = 40)]
+#[derive(Serialize, Deserialize)]
 struct PinnedTask;
+
+#[task(kind = 40)]
+impl NormalTask for PinnedTask {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
 
 #[dispatch(kind = 40)]
 async fn pinned_dispatch(_ctx: &AppCtx) -> std::result::Result<(), AppErr> {
@@ -12,7 +19,7 @@ async fn pinned_dispatch(_ctx: &AppCtx) -> std::result::Result<(), AppErr> {
 
 struct Room;
 
-#[resident(max_call = 64, max_reply = 64, kind = 40)]
+#[resident(kind = 40)]
 impl Resident for Room {}
 
 fn main() {}

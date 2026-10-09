@@ -3,7 +3,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -36,7 +36,7 @@ async fn browser_cookie_mounts_multiple_pages_in_one_livecell_session() {
         .page("/notifier", || Notifier)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

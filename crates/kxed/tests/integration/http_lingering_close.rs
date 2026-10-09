@@ -11,16 +11,8 @@ const BODY_BYTES: usize = 64 * 1024;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_request_body_arriving_after_an_early_response_does_not_reset_the_connection() {
-    let repository = ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(|loader| loader.load())
-        .expect("config repository");
     let running = App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.post("/denied", || async { StatusCode::UNAUTHORIZED });

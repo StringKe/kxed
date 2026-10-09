@@ -1,5 +1,6 @@
 //! 未注册 SecurityPlugin 时，`server.http.max_body_bytes` 同时约束 extractor 与直接读 `Body` 流的 handler。
 
+use kxed::app::Running;
 use kxed::axum::extract::Request;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
@@ -12,7 +13,7 @@ async fn start(max_body_bytes: usize) -> Running {
 }
 
 async fn start_with(max_body_bytes: usize, grpc_max_message_bytes: Option<usize>) -> Running {
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
@@ -21,10 +22,9 @@ async fn start_with(max_body_bytes: usize, grpc_max_message_bytes: Option<usize>
             Some(limit) => loader.with_override("server.http.grpc.max_message_bytes", limit),
             None => Ok(loader),
         })
-        .and_then(|loader| loader.load())
-        .expect("config repository");
+        .expect("config loader");
     App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.post(

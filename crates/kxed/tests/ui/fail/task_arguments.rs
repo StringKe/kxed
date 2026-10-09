@@ -1,36 +1,127 @@
 use kxed::prelude::*;
+use kxed::task::{MapCtx, MapTask};
 
-#[task(mode = "normal", output = (), child = (), error = String, max_input = 64, max_result = 64)]
-struct NormalWithChild;
+#[derive(Serialize, Deserialize)]
+struct Line;
 
-#[task(mode = "map", error = String, max_input = 64, max_result = 64)]
+#[task]
+impl NormalTask for Line {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[task]
+#[derive(Serialize, Deserialize)]
+struct OnStruct;
+
+#[derive(Serialize, Deserialize)]
+struct ModeArgument;
+
+#[task(mode = "normal")]
+impl NormalTask for ModeArgument {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct OutputArgument;
+
+#[task(output = u32, error = String, child = Line)]
+impl NormalTask for OutputArgument {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 struct MapWithoutChild;
 
-#[task(mode = "map", child = (), output = (), error = String, max_input = 64, max_result = 64)]
-struct MapWithOutput;
+#[task]
+impl MapTask for MapWithoutChild {
+    async fn map(self, _ctx: &MapCtx<Line>) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
 
-#[task(mode = "map_reduce", output = (), error = String, max_input = 64, max_result = 64)]
-struct MapReduceWithoutChild;
-
-#[task(mode = "map_reduce", child = (), error = String, max_input = 64, max_result = 64)]
-struct MapReduceWithoutOutput;
-
-#[task(mode = "normal", mode = "map", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct DuplicateArgument;
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retries = 3)]
+#[task(max_input = 64, max_input = 128)]
+impl NormalTask for DuplicateArgument {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
 struct UnsupportedArgument;
 
-#[task(mode = "stream", output = (), error = String, max_input = 64, max_result = 64)]
-struct UnknownMode;
+#[task(retries = 3)]
+impl NormalTask for UnsupportedArgument {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
 
-#[task(mode = "normal", output = (), error = String, max_input = -1, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct InvalidInteger;
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[task(max_input = -1)]
+impl NormalTask for InvalidInteger {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
 struct Generic<T>(T);
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, version = 0)]
-struct ZeroVersion;
+#[task]
+impl<T: Send + Sync + 'static> NormalTask for Generic<T> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct RemovedVersion;
+
+#[task(version = 2)]
+impl NormalTask for RemovedVersion {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct NotAsync;
+
+#[task]
+impl NormalTask for NotAsync {
+    fn run(self, _ctx: &TaskCtx) -> impl std::future::Future<Output = Result<(), AppErr>> + Send {
+        async { Ok(()) }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct NotResult;
+
+#[task]
+impl NormalTask for NotResult {
+    async fn run(self, _ctx: &TaskCtx) -> u32 {
+        1
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct SelfOutput;
+
+#[task]
+impl NormalTask for SelfOutput {
+    async fn run(self, _ctx: &TaskCtx) -> Result<Self::Output, AppErr> {
+        Ok(())
+    }
+}
 
 fn main() {}

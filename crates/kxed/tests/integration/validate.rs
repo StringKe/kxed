@@ -1,7 +1,7 @@
-//! `kxed::extract::Valid` 在真实 HTTP 路由上校验请求体，失败返回 422、`validation_failed` 码、字段级错误与带规则 code 的 `violations`。
+//! `kxed::http::extract::Valid` 在真实 HTTP 路由上校验请求体，失败返回 422、`validation_failed` 码、字段级错误与带规则 code 的 `violations`。
 //! garde 的 derive 展开引用 `::garde`，应用像这里一样直接依赖同版本的 garde。
 
-use kxed::extract::{Json, Valid};
+use kxed::http::extract::{Json, Valid};
 use kxed::prelude::*;
 
 #[derive(Deserialize, garde::Validate)]
@@ -17,7 +17,7 @@ async fn signup(Valid(Json(body)): Valid<Json<Signup>>) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_route_validates_its_body_through_the_facade() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .routes(|router| {
             router.post("/signup", signup);
         })

@@ -3,13 +3,14 @@
 //! 这里证明的是操作者随帧跨节点传递，不是跨 OS 进程的部署证据。
 
 use bytes::Bytes;
+use kxed::app::AppCtxAccess as _;
 use kxed::audit::{as_actor, current_actor, Actor};
+use kxed::config::ConfigLoader;
 use kxed::plugin::PluginManager;
+use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
-use kxed::{
-    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
-    TaskAffinity, TaskCtx, TaskOptions, TaskOutcome, TaskService,
-};
+use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskOutputError, TaskService};
+use kxed::{resident, task, App, AppCtx};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
     NodeId, KIND_TASK_EXECUTE,
@@ -31,17 +32,13 @@ fn view(actor: &Actor) -> ActorView {
     (actor.actor_type().to_owned(), actor.id().map(str::to_owned))
 }
 
-#[task(
-    mode = "normal",
-    output = Seen,
-    error = String,
-    max_input = 64,
-    max_result = 1024
-)]
+#[derive(kxed::serde::Serialize, kxed::serde::Deserialize)]
+#[serde(crate = "kxed::serde")]
 struct WhoRuns(u8);
 
+#[task(max_input = 64, max_result = 1024)]
 impl NormalTask for WhoRuns {
-    async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, context: &TaskCtx) -> Result<Seen, String> {
         Ok((view(&current_actor()), view(context.actor())))
     }
 }
@@ -56,12 +53,11 @@ struct ActorRoom;
 
 /// 只为让 App 成为放置候选，亲和 key 才能按 HRW 在两个节点之间挑出执行节点。
 #[resident(
-    namespace = "kxed.tests.actor_room",
+    name = "kxed.tests.actor_room",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "1m",
-    version = 1,
 )]
 impl Resident for ActorRoom {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
@@ -70,7 +66,7 @@ impl Resident for ActorRoom {
 }
 
 #[kxed::handles]
-impl kxed::Handles<RoomCall> for ActorRoom {
+impl Handles<RoomCall> for ActorRoom {
     type Reply = RoomReply;
 
     async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
@@ -183,25 +179,8 @@ async fn start_executor(node: u128, store: Arc<SqlTaskStore>) -> Executor {
     }
 }
 
-fn app_config(seed: String) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("fabric.gossip.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.http.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.public.enabled", false)
-        .unwrap()
-        .with_override("fabric.seeds", vec![seed])
-        .unwrap()
-        .with_override("fabric.placement.quorum", 2)
-        .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
+fn app_config(seed: String) -> ConfigLoader {
+    crate::support::clustered(vec![seed])
 }
 
 async fn wait_for_hosts(fabric: &FabricHandle, expected: usize) -> Vec<NodeId> {
@@ -229,24 +208,15 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
         .unwrap_or_else(|| panic!("no affinity key hashes to {target:?}"))
 }
 
-async fn run_affine(service: &TaskService, key: String) -> TaskOutcome<Seen, String> {
+async fn run_affine(ctx: &AppCtx, key: String) -> Result<Seen, TaskOutputError<String>> {
     let affinity = TaskAffinity::new(NAMESPACE, Bytes::from(key)).expect("affinity key");
-    let handle = service
-        .submit(
-            WhoRuns(0),
-            kxed::InstanceTrigger::Now,
-            TaskOptions::default()
-                .with_max_result(1_024)
-                .with_affinity(affinity),
-        )
+    ctx.submit(WhoRuns(0))
+        .max_result(1_024)
+        .affinity(affinity)
         .await
-        .expect("submit accepted");
-    handle
-        .result()
+        .expect("submit accepted")
+        .output()
         .await
-        .expect("result available")
-        .as_ref()
-        .clone()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -261,7 +231,7 @@ async fn a_task_executed_on_another_fabric_node_runs_as_its_submitter() {
     );
     let executor = start_executor(0xC1, store.clone()).await;
     let app = App::new()
-        .runtime_config(app_config(executor.seed.clone()))
+        .config(app_config(executor.seed.clone()))
         .task_store(store)
         .start()
         .await
@@ -269,15 +239,11 @@ async fn a_task_executed_on_another_fabric_node_runs_as_its_submitter() {
     let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
     let hosts = wait_for_hosts(&fabric, 2).await;
     let key = key_owned_by(executor.id, &hosts);
-    let service = app.state::<TaskService>().expect("TaskService state");
     let submitter = Actor::new("admin", "42").unwrap();
 
-    let outcome = as_actor(submitter.clone(), run_affine(&service, key)).await;
+    let output = as_actor(submitter.clone(), run_affine(app.app(), key)).await;
 
-    assert_eq!(
-        outcome,
-        TaskOutcome::Succeeded((view(&submitter), view(&submitter)))
-    );
+    assert_eq!(output, Ok((view(&submitter), view(&submitter))));
     assert_eq!(
         executor.received.load(Ordering::Acquire),
         1,

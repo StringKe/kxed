@@ -2,7 +2,7 @@
 //! 调用 Resident 并提交带亲和的 Task，B 上的 `event.handle`、`resident.handle`、`task.run` 与日志都落在同一个 trace。
 
 use kxed::prelude::*;
-use kxed::{TaskAffinity, TaskOptions};
+use kxed::task::TaskAffinity;
 use std::path::PathBuf;
 
 mod cluster;
@@ -22,7 +22,7 @@ pub struct Ping {
     pub sent: u32,
 }
 
-#[on(Ping)]
+#[on(Ping, every_process)]
 async fn observe(event: Ping) {
     tracing::info!(sent = event.sent, "otel ping observed");
 }
@@ -33,12 +33,11 @@ struct Bump;
 struct Counter(u64);
 
 #[resident(
-    namespace = "kxed.tests.otel_counter",
+    name = "kxed.tests.otel_counter",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "1m",
-    version = 1,
 )]
 impl Resident for Counter {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
@@ -47,7 +46,7 @@ impl Resident for Counter {
 }
 
 #[kxed::handles]
-impl kxed::Handles<Bump> for Counter {
+impl Handles<Bump> for Counter {
     type Reply = u64;
 
     async fn handle(&mut self, _call: Bump, _ctx: &ResidentCtx) -> Result<u64, String> {
@@ -57,11 +56,12 @@ impl kxed::Handles<Bump> for Counter {
     }
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct OtelWork {
     entity: u32,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for OtelWork {
     async fn run(self, _ctx: &TaskCtx) -> std::result::Result<(), AppErr> {
         tracing::info!(entity = self.entity, "otel work ran");
@@ -72,22 +72,19 @@ impl NormalTask for OtelWork {
 async fn chain(ctx: AppCtx) -> std::result::Result<&'static str, AppErr> {
     ctx.emit(Ping { sent: 1 })?;
     for entity in 0..ENTITIES {
-        let id = ResidentId::new(format!("c{entity}")).map_err(AppErr::internal)?;
-        ctx.resident::<Counter>(id)?.call(Bump).await?;
+        ctx.resident::<Counter>(format!("c{entity}"))
+            .call(Bump)
+            .await?;
     }
     for entity in 0..ENTITIES {
         let affinity =
             TaskAffinity::new(NAMESPACE, format!("c{entity}")).map_err(AppErr::internal)?;
-        ctx.submit(
-            OtelWork { entity },
-            TaskOptions::default().with_affinity(affinity),
-        )
-        .await?;
+        ctx.submit(OtelWork { entity }).affinity(affinity).await?;
     }
     Ok("chained")
 }
 
-fn node_config() -> RuntimeConfig {
+fn node_config() -> ConfigLoader {
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} must be set"));
     let db = PathBuf::from(env(DB_ENV));
     let mut loader = ConfigLoader::testing();
@@ -118,7 +115,7 @@ fn node_config() -> RuntimeConfig {
             .and_then(|loader| loader.with_override("fabric.placement.expected_nodes", 2))
             .expect("cluster override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 /// 子进程入口：`run` 安装带 OTLP 导出的日志，收到 SIGTERM 正常退出时刷出 batch。
@@ -127,10 +124,10 @@ fn node_config() -> RuntimeConfig {
 async fn node() {
     let config = node_config();
     let logging = kxed::logging::Logging::new()
-        .telemetry(config.repository())
+        .telemetry(&config.clone().load().expect("load"))
         .expect("telemetry settings");
     App::new()
-        .runtime_config(config)
+        .config(config)
         .logging(logging)
         .routes(|router| {
             router.post("/chain", chain);

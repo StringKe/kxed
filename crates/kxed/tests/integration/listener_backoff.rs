@@ -2,6 +2,7 @@
 // 压低 RLIMIT_NOFILE 只有 libc FFI。
 #![allow(unsafe_code)]
 
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -71,7 +72,7 @@ async fn status(addr: std::net::SocketAddr, path: &str) -> String {
 async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
     let accepted = Arc::new(AtomicUsize::new(0));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",

@@ -4,10 +4,10 @@ mod game {
     pub struct Room;
 }
 
-#[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RoomCall;
 
-#[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RoomReply;
 
 #[resident]
@@ -26,13 +26,20 @@ impl Handles<RoomCall> for game::Room {
     }
 }
 
+/// 缺省名字是类型名最后一段，载荷上限缺省取协议上限。
 #[test]
 fn compiles_and_runs() {
-    assert_eq!(<game::Room as Resident>::NAMESPACE, "Room");
+    assert_eq!(<game::Room as Resident>::NAME, "Room");
     assert_eq!(
         <game::Room as Resident>::KEY,
         kxed::__private::key_of("Room")
     );
-    assert_eq!(<game::Room as Resident>::MAX_ENCODED_CALL_BYTES, 16 * 1024);
-    assert_eq!(<game::Room as Resident>::MAX_ENCODED_REPLY_BYTES, 16 * 1024);
+    assert_eq!(
+        <game::Room as Resident>::MAX_ENCODED_CALL_BYTES,
+        kxed::__private::MAX_RESIDENT_MESSAGE_BYTES
+    );
+    assert_eq!(
+        <game::Room as Resident>::MAX_ENCODED_REPLY_BYTES,
+        kxed::__private::MAX_RESIDENT_MESSAGE_BYTES
+    );
 }

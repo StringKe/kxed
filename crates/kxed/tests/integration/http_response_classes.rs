@@ -30,7 +30,7 @@ fn responses(metrics: &str, class: &str) -> u64 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn handler_errors_are_counted_by_status_class() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/dependency", || async {

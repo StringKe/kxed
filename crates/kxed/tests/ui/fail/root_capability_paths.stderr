@@ -1,0 +1,61 @@
+error[E0433]: cannot find `task` in `task`
+  --> tests/ui/fail/root_capability_paths.rs:10:15
+   |
+10 | #[kxed::task::task]
+   |               ^^^^ could not find `task` in `task`
+
+error[E0425]: cannot find type `TaskService` in crate `kxed`
+ --> tests/ui/fail/root_capability_paths.rs:3:25
+  |
+3 |     let _: Option<kxed::TaskService> = None;
+  |                         ^^^^^^^^^^^ not found in `kxed`
+
+error[E0425]: cannot find type `Bytes` in crate `kxed`
+ --> tests/ui/fail/root_capability_paths.rs:4:25
+  |
+4 |     let _: Option<kxed::Bytes> = None;
+  |                         ^^^^^ not found in `kxed`
+  |
+help: consider importing one of these structs
+  |
+1 + use std::io::Bytes;
+  |
+1 + use std::str::Bytes;
+  |
+1 + use core::str::Bytes;
+  |
+help: if you import `Bytes`, refer to it directly
+  |
+4 -     let _: Option<kxed::Bytes> = None;
+4 +     let _: Option<Bytes> = None;
+  |
+
+error[E0425]: cannot find type `AxumRouter` in crate `kxed`
+ --> tests/ui/fail/root_capability_paths.rs:5:25
+  |
+5 |     let _: Option<kxed::AxumRouter> = None;
+  |                         ^^^^^^^^^^ not found in `kxed`
+
+error[E0425]: cannot find type `ResidentRef` in crate `kxed`
+ --> tests/ui/fail/root_capability_paths.rs:6:25
+  |
+6 |     let _: Option<kxed::ResidentRef<()>> = None;
+  |                         ^^^^^^^^^^^ not found in `kxed`
+
+error[E0425]: cannot find type `EmitDurableError` in crate `kxed`
+ --> tests/ui/fail/root_capability_paths.rs:7:25
+  |
+7 |     let _: Option<kxed::EmitDurableError> = None;
+  |                         ^^^^^^^^^^^^^^^^ not found in `kxed`
+
+error[E0117]: only traits defined in the current crate can be implemented for arbitrary types
+  --> tests/ui/fail/root_capability_paths.rs:11:1
+   |
+11 | impl kxed::task::NormalTask for () {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^--
+   |                                 |
+   |                                 this is not defined in the current crate because tuples are always foreign
+   |
+   = note: impl doesn't have any local type before any uncovered type parameters
+   = note: for more information see https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules
+   = note: define and implement a trait or new type instead

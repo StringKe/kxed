@@ -2,8 +2,9 @@
 
 use crate::transport_limits::transport_config;
 use kxed::axum::routing::get;
+use kxed::http::RequestContext;
 use kxed::plugins::auth::{
-    AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed::plugins::session::tower_sessions::session::Id;
@@ -12,7 +13,7 @@ use kxed::plugins::session::{
     LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, StoredRecord,
 };
 use kxed::serde_json::json;
-use kxed::{App, AxumRouter, RequestContext};
+use kxed::App;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -23,8 +24,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 
@@ -171,7 +172,7 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         )
         .with_sessions()
         .guard(admin);
-    let routes = AxumRouter::new()
+    let routes = kxed::axum::Router::new()
         .route(
             "/login/user",
             get(|c: RequestContext, s: Session| login(c, s, "user", "alice")),
@@ -182,7 +183,7 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
         )
         .route("/who", get(who));
     let running = App::new()
-        .runtime_config(transport_config(&[
+        .config(transport_config(&[
             ("server.http.handler_timeout", json!("1s")),
             ("audit.actor_id_type", json!("varchar")),
             ("auth.anonymous_paths", json!(["/login", "/who"])),

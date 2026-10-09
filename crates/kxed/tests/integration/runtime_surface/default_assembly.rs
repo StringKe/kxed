@@ -33,7 +33,7 @@ async fn default_assembly_and_custom_plugin_share_one_lifecycle() {
 
     let phases = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(DefaultLifecycleProbe {
             phases: phases.clone(),
@@ -60,7 +60,7 @@ async fn default_assembly_and_custom_plugin_share_one_lifecycle() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scheduling_without_execution_still_starts_task_plugin() {
     let running = App::new()
-        .runtime_config(test_runtime_config(true, false, true))
+        .config(test_config(true, false, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -76,17 +76,12 @@ fn status_position(names: &[&'static str], expected: &'static str) -> usize {
         .unwrap_or_else(|| panic!("missing plugin status for {expected}"))
 }
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 struct DrainOrderTask(u32);
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for DrainOrderTask {
-    async fn run(self, _: &kxed::TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0)
     }
 }
@@ -99,12 +94,10 @@ impl kxed::plugin::Plugin for TaskBarrierProbe {
     async fn drain(&mut self, ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
         ctx.require_state::<TaskService>()?;
         let submitted = AppCtx::new(ctx.app_state())
-            .submit(
-                DrainOrderTask(1),
-                TaskOptions::default().with_max_result(64),
-            )
+            .submit(DrainOrderTask(1))
+            .max_result(64)
             .await;
-        let closed = matches!(submitted, Err(kxed::TaskSubmitError::Closed));
+        let closed = matches!(submitted, Err(kxed::task::TaskSubmitError::Closed));
         *self.observed.lock().unwrap() = Some(closed);
         Ok(())
     }
@@ -114,7 +107,7 @@ impl kxed::plugin::Plugin for TaskBarrierProbe {
 async fn the_task_barrier_closes_external_admission_before_custom_plugins_drain() {
     let observed = std::sync::Arc::new(std::sync::Mutex::new(None));
     let running = App::new()
-        .runtime_config(test_runtime_config(true, true, true))
+        .config(test_config(true, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(TaskBarrierProbe {
             observed: observed.clone(),

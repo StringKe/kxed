@@ -1,5 +1,6 @@
 //! handler 在 `async move` 之前的同步段 panic 与 async 体内的 panic 同样收口：计数、只记源码位置，UDP 接收循环继续服务。
 
+use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use std::collections::HashMap;
 use std::fmt::Debug;
@@ -107,7 +108,7 @@ async fn a_panic_before_the_handler_future_is_caught_inside_the_handler_scope() 
     let _subscriber = tracing::subscriber::set_default(subscriber);
     kxed_core::testing::pin_callsite_interest();
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", |_socket: Ws| {
             setup_fuse("websocket");

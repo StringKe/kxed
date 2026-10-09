@@ -37,7 +37,7 @@ fn mount(root: &Path, extra: Value) -> Value {
 
 fn app(mounts: Value) -> App {
     App::new()
-        .runtime_config(transport_config(&[("static_files.mounts", mounts)]))
+        .config(transport_config(&[("static_files.mounts", mounts)]))
         .routes(|router| {
             router.get("/hello", || async { "world" });
         })
@@ -143,7 +143,7 @@ async fn a_missing_directory_fails_start() {
 async fn a_mount_over_an_application_route_fails_start() {
     let site = site();
     let error = App::new()
-        .runtime_config(transport_config(&[(
+        .config(transport_config(&[(
             "static_files.mounts",
             mount(&site.root, json!({})),
         )]))

@@ -50,14 +50,14 @@ async fn application_sections_are_always_checked() {
 #[tokio::test]
 async fn provide_with_runs_in_the_check_and_in_start() {
     let reserved = [("app_owned.limit", json!(7))];
-    let line = line!() + 1;
     let app = || {
         App::new()
             .config(runtime_with(&reserved))
             .provide_with(limit_state)
     };
+    let line = line!() - 2;
     let report = app().check_config();
-    let located = format!("App::provide_with at {}:{line}", file!());
+    let located = format!("App::provide_with at {}:{line}:", file!());
     let named = |error: &String| error.contains(&located) && error.contains("limit 7 is reserved");
     assert!(report.errors.iter().any(named), "{report}");
     let started = start_outcome(app()).await.unwrap_err();

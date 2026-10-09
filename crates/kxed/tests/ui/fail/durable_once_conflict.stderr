@@ -1,5 +1,0 @@
-error: #[on] `once` and `durable` are mutually exclusive; keep `once` for delivery in the emitting process only, or `durable` for at-least-once delivery through emit_durable
- --> tests/ui/fail/durable_once_conflict.rs:8:21
-  |
-8 | #[on(Settled, once, durable)]
-  |                     ^^^^^^^

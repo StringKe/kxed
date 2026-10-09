@@ -3,10 +3,11 @@
 //! 不同的节点，只有按 HRW 目标投递才可能成立。
 
 use bytes::Bytes;
-use kxed::{
-    resident, task, App, ConfigLoader, NormalTask, Resident, ResidentCtx, RuntimeConfig,
-    TaskAffinity, TaskCtx, TaskOptions, TaskOutcome, TaskService,
-};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
+use kxed::resident::{Handles, Resident, ResidentCtx};
+use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
+use kxed::{resident, task, App, AppCtx};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
     NodeId, KIND_TASK_EXECUTE,
@@ -23,17 +24,13 @@ const AFFINITY_NAMESPACE: &str = "kxed.tests.affine_room";
 
 pub(crate) mod storage;
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(kxed::serde::Serialize, kxed::serde::Deserialize)]
+#[serde(crate = "kxed::serde")]
 struct AffineTask(u32);
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for AffineTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0 + 1)
     }
 }
@@ -49,12 +46,11 @@ struct AffineRoom;
 /// 只为让 App 成为放置候选：`ResidentPlugin` 没有任何 declaration 时不发布
 /// `resident_hosting`，本机就不会出现在 `resident_hosts()` 里。
 #[resident(
-    namespace = "kxed.tests.affine_room",
+    name = "kxed.tests.affine_room",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "1m",
-    version = 1,
 )]
 impl Resident for AffineRoom {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
@@ -63,7 +59,7 @@ impl Resident for AffineRoom {
 }
 
 #[kxed::handles]
-impl kxed::Handles<RoomCall> for AffineRoom {
+impl Handles<RoomCall> for AffineRoom {
     type Reply = RoomReply;
 
     async fn handle(&mut self, _call: RoomCall, _ctx: &ResidentCtx) -> Result<RoomReply, String> {
@@ -165,25 +161,8 @@ async fn start_executor(
     }
 }
 
-fn app_config(seeds: Vec<String>) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("fabric.gossip.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.http.bind", "127.0.0.1:0")
-        .unwrap()
-        .with_override("server.public.enabled", false)
-        .unwrap()
-        .with_override("fabric.seeds", seeds)
-        .unwrap()
-        .with_override("fabric.placement.quorum", 2)
-        .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
+fn app_config(seeds: Vec<String>) -> ConfigLoader {
+    crate::support::clustered(seeds)
 }
 
 /// 放置候选集稳定且非 degraded 才谈得上亲和：这与 `route()`、`execute_remote()`
@@ -216,25 +195,18 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
         .unwrap_or_else(|| panic!("no affinity key hashes to {target:?}"))
 }
 
-async fn submit_affine(service: &TaskService, value: u32, key: &str) {
+async fn submit_affine(ctx: &AppCtx, value: u32, key: &str) {
     let affinity =
         TaskAffinity::new(AFFINITY_NAMESPACE, Bytes::from(key.to_owned())).expect("affinity key");
-    let handle = service
-        .submit(
-            AffineTask(value),
-            kxed::InstanceTrigger::Now,
-            TaskOptions::default()
-                .with_max_result(64)
-                .with_affinity(affinity),
-        )
+    let output = ctx
+        .submit(AffineTask(value))
+        .max_result(64)
+        .affinity(affinity)
         .await
-        .expect("submit accepted");
-    let outcome = handle.result().await.expect("result available");
-    assert_eq!(
-        outcome.as_ref(),
-        &TaskOutcome::Succeeded(value + 1),
-        "affine task did not succeed: {outcome:?}"
-    );
+        .expect("submit accepted")
+        .output()
+        .await;
+    assert_eq!(output, Ok(value + 1), "affine task did not succeed");
 }
 
 /// 两个执行节点空载相同，最闲选路会稳定选中同一个；两个 key 各自落到自己的
@@ -246,7 +218,7 @@ async fn an_affine_task_runs_on_its_hrw_owner_not_on_the_least_busy_node() {
     let second = start_executor(0xA2, vec![first.seed.clone()], store.clone()).await;
 
     let app = App::new()
-        .runtime_config(app_config(vec![first.seed.clone()]))
+        .config(app_config(vec![first.seed.clone()]))
         .task_store(store)
         .start()
         .await
@@ -257,12 +229,11 @@ async fn an_affine_task_runs_on_its_hrw_owner_not_on_the_least_busy_node() {
     let first_key = key_owned_by(first.id, &hosts);
     let second_key = key_owned_by(second.id, &hosts);
 
-    let service = app.state::<TaskService>().expect("TaskService state");
-    submit_affine(&service, 1, &first_key).await;
+    submit_affine(app.app(), 1, &first_key).await;
     assert_eq!(first.taken(), 1, "the first owner did not receive its task");
     assert_eq!(second.taken(), 0, "a foreign key reached the second owner");
 
-    submit_affine(&service, 2, &second_key).await;
+    submit_affine(app.app(), 2, &second_key).await;
     assert_eq!(
         second.taken(),
         1,
@@ -282,7 +253,7 @@ async fn an_affine_task_owned_by_the_local_node_never_leaves_the_process() {
     let peer = start_executor(0xB1, Vec::new(), store.clone()).await;
 
     let app = App::new()
-        .runtime_config(app_config(vec![peer.seed.clone()]))
+        .config(app_config(vec![peer.seed.clone()]))
         .task_store(store)
         .start()
         .await
@@ -291,8 +262,7 @@ async fn an_affine_task_owned_by_the_local_node_never_leaves_the_process() {
     let hosts = wait_for_hosts(&fabric, 2).await;
     let local_key = key_owned_by(fabric.local_id(), &hosts);
 
-    let service = app.state::<TaskService>().expect("TaskService state");
-    submit_affine(&service, 3, &local_key).await;
+    submit_affine(app.app(), 3, &local_key).await;
 
     assert_eq!(
         peer.taken(),

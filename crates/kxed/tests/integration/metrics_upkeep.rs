@@ -33,7 +33,7 @@ const SAMPLES: usize = 1 << 21;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn histogram_samples_are_drained_without_a_metrics_scrape() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .start()
         .await
         .expect("start app");

@@ -6,6 +6,7 @@ use super::grpc_codec::Raw;
 use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use futures_util::{stream, Stream, StreamExt};
+use kxed::app::Running;
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
@@ -71,8 +72,7 @@ fn app() -> App {
     let loader = loader
         .with_override("server.http.grpc.max_message_bytes", MESSAGE_LIMIT)
         .expect("override");
-    let config = RuntimeConfig::from_repository(loader.load().expect("load")).expect("config");
-    App::new().runtime_config(config).routes(|router| {
+    App::new().config(loader).routes(|router| {
         router.post(SUM, |request: axum::extract::Request| async move {
             let response = tonic::server::Grpc::new(Raw)
                 .client_streaming(Sum, request)

@@ -4,7 +4,7 @@
 #![cfg(feature = "livecell")]
 
 use bytes::Bytes;
-use kxed::{App, RuntimeConfig};
+use kxed::{app::AppCtxAccess as _, app::Running, config::ConfigLoader, App};
 use kxed_fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricConfig, FabricHandle, InboundMode,
     MailboxHandler, NodeCapabilities, NodeId, ReplyParts,
@@ -98,8 +98,8 @@ pub(crate) async fn post_message(addr: SocketAddr, body: &str) -> Response {
     .await
 }
 
-pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
-    let mut loader = kxed::ConfigLoader::testing()
+pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
+    let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -117,7 +117,7 @@ pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeCon
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone()).unwrap();
     }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    loader
 }
 
 /// 脚本化 owner：按 op 记录收到的请求并返回罐头 LcReply。`script` 允许用例
@@ -317,11 +317,11 @@ pub(crate) async fn ask_until_ready(
 }
 
 pub(crate) async fn start_app(
-    config: RuntimeConfig,
+    config: ConfigLoader,
     plugin: kxed::plugins::livecell::LivecellPlugin,
-) -> kxed::Running {
+) -> Running {
     App::new()
-        .runtime_config(config)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -330,7 +330,7 @@ pub(crate) async fn start_app(
 }
 
 /// 接入节点按自己的成员视图归址：只等 peer 一侧收敛时，app 仍可能把 peer 的 tag 判成 Unsettled。
-pub(crate) async fn wait_convergence(peer: &FabricHandle, running: &kxed::Running) {
+pub(crate) async fn wait_convergence(peer: &FabricHandle, running: &Running) {
     let app = running.state::<FabricHandle>().expect("app fabric");
     let converged = |handle: &FabricHandle| {
         handle.live_nodes().len() == 2 && handle.placement_agreement().holds()

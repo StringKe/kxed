@@ -57,7 +57,7 @@ async fn instrumented_dispatch_spans_keep_the_business_function_name() {
     })
     .expect("first global subscriber");
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await

@@ -1,5 +1,7 @@
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::config::{ConfigError, ConfigLoader, ConfigSection};
 use kxed::serde::Deserialize;
-use kxed::{App, ConfigError, ConfigLoader, ConfigSection, Running, RuntimeConfig};
+use kxed::App;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::{Arc, Mutex};
@@ -74,44 +76,36 @@ impl Visit for Fields<'_> {
     }
 }
 
-#[derive(Deserialize)]
+/// 编入测试 binary 的应用 section 在每个 App 上都会校验，字段都给缺省值，不影响同一 binary 的其他用例。
+#[derive(Deserialize, ConfigSection)]
+#[config(namespace = "strict_billing")]
 struct BillingConfig {
-    #[allow(dead_code)]
+    #[config(default = "USD")]
     currency: String,
 }
 
-impl ConfigSection for BillingConfig {
-    const NAMESPACE: &'static str = "billing";
+#[derive(Deserialize, ConfigSection)]
+#[config(namespace = "strict_plugins.mail")]
+struct StrictMailConfig {
+    #[allow(dead_code)]
+    #[config(default = "localhost")]
+    host: String,
 }
 
 fn loader(overrides: &[(&str, &str)]) -> ConfigLoader {
-    let mut loader = ConfigLoader::testing();
-    for (key, value) in [
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
-        ("server.http.bind", "127.0.0.1:0"),
-        ("server.tcp.bind", "127.0.0.1:0"),
-        ("server.udp.bind", "127.0.0.1:0"),
-        ("tasks.storage.url", "sqlite::memory:"),
-    ]
-    .iter()
-    .chain(overrides)
-    {
+    let mut loader = crate::ephemeral::config();
+    for (key, value) in overrides {
         loader = loader.with_override(key, *value).unwrap();
     }
     loader
 }
 
-async fn start(runtime: RuntimeConfig) -> kxed::Result<Running> {
-    App::new().runtime_config(runtime).start().await
+async fn start(overrides: &[(&str, &str)]) -> kxed::Result<Running> {
+    App::new().config(loader(overrides)).start().await
 }
 
-fn runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
-    RuntimeConfig::from_repository(loader(overrides).load().unwrap()).unwrap()
-}
-
-async fn rejection(runtime: RuntimeConfig) -> String {
-    match start(runtime).await {
+async fn rejection(overrides: &[(&str, &str)]) -> String {
+    match start(overrides).await {
         Ok(_) => panic!("unclaimed configuration must be rejected"),
         Err(error) => {
             let config = error.downcast_ref::<ConfigError>();
@@ -126,41 +120,27 @@ async fn rejection(runtime: RuntimeConfig) -> String {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_misspelled_namespace_rejects_startup_by_default() {
-    let message = rejection(runtime(&[("servr.http.bind", "0.0.0.0:1")])).await;
+    let message = rejection(&[("servr.http.bind", "0.0.0.0:1")]).await;
     assert!(message.contains("servr"), "{message}");
-    assert!(message.contains("kxed::config_section!"), "{message}");
+    assert!(message.contains("#[derive(ConfigSection)]"), "{message}");
     assert!(!message.contains("config.strict"), "{message}");
 
-    let runtime = runtime(&[
-        ("plugins.mail.host", "smtp.internal"),
-        ("plugins.mial.host", "typo"),
-    ]);
-    runtime.repository().section::<MailConfig>().unwrap();
-    let message = rejection(runtime).await;
-    assert!(message.contains("plugins.mial"), "{message}");
-    assert!(!message.contains("plugins.mail"), "{message}");
-}
-
-#[derive(Deserialize)]
-struct MailConfig {
-    #[allow(dead_code)]
-    host: String,
-}
-
-impl ConfigSection for MailConfig {
-    const NAMESPACE: &'static str = "plugins.mail";
+    let message = rejection(&[
+        ("strict_plugins.mail.host", "smtp.internal"),
+        ("strict_plugins.mial.host", "typo"),
+    ])
+    .await;
+    assert!(message.contains("strict_plugins.mial"), "{message}");
+    assert!(!message.contains("strict_plugins.mail"), "{message}");
 }
 
 #[tokio::test]
 async fn non_strict_mode_starts_and_warns() {
     let capture = Capture::default();
     let _default = tracing::subscriber::set_default(capture.clone());
-    let running = start(runtime(&[
-        ("servr.http.bind", "0.0.0.0:1"),
-        ("config.strict", "false"),
-    ]))
-    .await
-    .unwrap();
+    let running = start(&[("servr.http.bind", "0.0.0.0:1"), ("config.strict", "false")])
+        .await
+        .unwrap();
     running.shutdown().await.unwrap();
 
     let warning = capture
@@ -176,37 +156,28 @@ async fn non_strict_mode_starts_and_warns() {
     );
 }
 
+/// 认领只看编入 binary 的 section：声明过的 namespace 不必在启动前读取，没有 section 的键即使被读到也拒绝。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn business_configuration_read_before_start_is_claimed() {
-    let runtime = runtime(&[("billing.currency", "EUR")]);
-    runtime.repository().section::<BillingConfig>().unwrap();
-    start(runtime).await.unwrap().shutdown().await.unwrap();
+async fn a_section_compiled_into_the_binary_claims_its_namespace() {
+    let running = start(&[("strict_billing.currency", "EUR")]).await.unwrap();
+    assert_eq!(running.config::<BillingConfig>().unwrap().currency, "EUR");
+    running.shutdown().await.unwrap();
 
-    let runtime = runtime_with_raw_read(&[("myapp.name", "orders")]);
-    start(runtime).await.unwrap().shutdown().await.unwrap();
-
-    let runtime = runtime_with_raw_read(&[("myapp.name", "orders"), ("myapp.nmae", "typo")]);
-    let message = match start(runtime).await {
-        Ok(_) => panic!("a misspelled sibling key must be rejected"),
-        Err(error) => error.to_string(),
-    };
-    assert!(message.contains("myapp.nmae"), "{message}");
-}
-
-fn runtime_with_raw_read(overrides: &[(&str, &str)]) -> RuntimeConfig {
-    let runtime = runtime(overrides);
-    assert_eq!(
-        runtime.repository().get::<String>("myapp.name").unwrap(),
-        "orders"
-    );
-    runtime
+    let error = App::new()
+        .config(loader(&[("myapp.name", "orders")]))
+        .provide_with(|config| Ok(config.get::<String>("myapp.name")?))
+        .start()
+        .await
+        .err()
+        .expect("a key without a section must be rejected");
+    assert!(error.to_string().contains("myapp"), "{error}");
 }
 
 #[tokio::test]
 async fn startup_logs_where_the_configuration_came_from() {
     let capture = Capture::default();
     let _default = tracing::subscriber::set_default(capture.clone());
-    start(runtime(&[])).await.unwrap().shutdown().await.unwrap();
+    start(&[]).await.unwrap().shutdown().await.unwrap();
 
     let loaded = capture
         .find("kxed::config", "configuration loaded")

@@ -18,6 +18,10 @@ fn macro_contract_diagnostics_all_features() {
     trybuild::TestCases::new().compile_fail("tests/ui/fail_all_features/*.rs");
 }
 
+#[path = "ui/pass/config_section_derive.rs"]
+#[allow(dead_code)]
+mod config_section_derive;
+
 #[path = "ui/pass/dispatch_attributes.rs"]
 #[allow(clippy::let_underscore_future)]
 mod dispatch_attributes;
@@ -30,6 +34,14 @@ mod dispatch_caller_context;
 #[allow(dead_code, clippy::unused_unit, clippy::let_underscore_future)]
 mod facade_surface;
 
+#[path = "ui/pass/module_paths.rs"]
+#[allow(dead_code, clippy::let_underscore_future)]
+mod module_paths;
+
+#[path = "ui/pass/name_collisions.rs"]
+#[allow(dead_code)]
+mod name_collisions;
+
 #[path = "ui/pass/on_once.rs"]
 mod on_once;
 
@@ -37,8 +49,8 @@ mod on_once;
 #[allow(dead_code, clippy::let_underscore_future)]
 mod raw_identifiers;
 
-#[path = "ui/pass/resident_default_namespace.rs"]
-mod resident_default_namespace;
+#[path = "ui/pass/resident_default_name.rs"]
+mod resident_default_name;
 
 #[path = "ui/pass/task_strategy.rs"]
 mod task_strategy;

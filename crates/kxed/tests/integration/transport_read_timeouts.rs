@@ -2,6 +2,8 @@
 
 use crate::transport_limits::{metric, transport_config};
 use futures_util::StreamExt;
+use kxed::app::Running;
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed_core::testing::EVENT_LIMIT;
@@ -41,7 +43,7 @@ async fn eof_within(stream: &mut tokio::net::TcpStream, limit: Duration) -> Dura
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
     let running = App::new()
-        .runtime_config(transport_config(&[
+        .config(transport_config(&[
             ("server.tcp.first_frame_timeout", json!("200ms")),
             ("server.tcp.read_idle_timeout", json!("1s")),
         ]))
@@ -73,7 +75,7 @@ async fn tcp_deadlines_close_silent_peers_but_not_push_only_handlers() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_push_only_tcp_handler_is_not_bound_by_read_deadlines() {
     let running = App::new()
-        .runtime_config(transport_config(&[
+        .config(transport_config(&[
             ("server.tcp.first_frame_timeout", json!("200ms")),
             ("server.tcp.read_idle_timeout", json!("1s")),
         ]))
@@ -110,7 +112,7 @@ async fn push_ws(socket: Ws) -> Result<(), AppErr> {
 
 async fn start_ws() -> Running {
     App::new()
-        .runtime_config(transport_config(&[(
+        .config(transport_config(&[(
             "server.websocket.read_idle_timeout",
             json!("1s"),
         )]))

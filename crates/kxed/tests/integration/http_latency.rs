@@ -19,7 +19,7 @@ fn labels(route: &str, class: &str) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn request_durations_are_grouped_by_route_template() {
     let running = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .routes(|router| {
             router.get("/users/{id}", || async { "user" });
             router.get("/slow", || async {
@@ -76,7 +76,7 @@ fn build_info(metrics: &str) -> &str {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn build_info_reports_the_kxed_and_application_versions() {
     let versioned = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .version("9.9.9")
         .start()
         .await
@@ -93,7 +93,7 @@ async fn build_info_reports_the_kxed_and_application_versions() {
     assert!(line.ends_with(",panic=\"unwind\"} 1"), "{line}");
 
     let unversioned = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .start()
         .await
         .expect("start");
@@ -102,7 +102,7 @@ async fn build_info_reports_the_kxed_and_application_versions() {
     assert!(build_info(&metrics).contains("app_version=\"unknown\""));
 
     let too_long = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .version("v".repeat(65))
         .start()
         .await;

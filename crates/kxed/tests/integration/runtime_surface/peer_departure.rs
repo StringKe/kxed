@@ -33,7 +33,7 @@ async fn drain_tcp(mut tcp: Tcp, outcomes: Outcomes) -> Result<(), AppErr> {
 async fn abrupt_client_departure_ends_recv_without_error() {
     let (outcomes, mut observed) = mpsc::unbounded_channel();
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let outcomes = outcomes.clone();
@@ -105,7 +105,7 @@ async fn next_frame(socket: &mut Client) -> Message {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_push_only_handler_still_answers_ping_and_close() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", push_only)
         .start()
@@ -139,7 +139,7 @@ impl Drop for Released {
 async fn a_push_only_handler_is_released_after_its_peer_leaves() {
     let (released, mut observed) = mpsc::unbounded_channel();
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let released = released.clone();

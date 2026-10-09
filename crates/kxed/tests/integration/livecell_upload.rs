@@ -2,7 +2,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
     RenderContext, UploadHandler, UploadedFile,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -45,7 +45,7 @@ async fn raw_upload_route_authenticates_and_decodes_metadata() {
         .page("/upload", || UploadPage)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -101,7 +101,7 @@ async fn a_forged_upload_is_rejected_before_the_body_is_read() {
         .page("/upload", || UploadPage)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -160,7 +160,7 @@ async fn the_handler_only_ever_sees_the_declared_number_of_bytes() {
         .page("/upload", || UploadPage)
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

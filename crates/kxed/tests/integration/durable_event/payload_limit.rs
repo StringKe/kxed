@@ -1,4 +1,6 @@
 use super::{app, count, record, use_log, wait_for};
+use kxed::error::Reject;
+use kxed::event::{EmitDurableError, Event};
 use kxed::limits::MAX_TASK_INPUT_BYTES;
 use kxed::prelude::*;
 
@@ -10,7 +12,7 @@ pub struct Bulky {
     pub body: Vec<u8>,
 }
 
-#[on(Bulky, durable, identity = "kxed.tests.bulky.a")]
+#[on(Bulky, durable, name = "kxed.tests.bulky.a")]
 async fn short_subscriber(event: Bulky) -> std::result::Result<(), AppErr> {
     record("bulky-short", event.body.len() as u64);
     Ok(())
@@ -19,17 +21,22 @@ async fn short_subscriber(event: Bulky) -> std::result::Result<(), AppErr> {
 #[on(
     Bulky,
     durable,
-    identity = "kxed.tests.bulky.subscriber-with-a-longer-name"
+    name = "kxed.tests.bulky.subscriber-with-a-longer-name"
 )]
 async fn long_subscriber(event: Bulky) -> std::result::Result<(), AppErr> {
     record("bulky-long", event.body.len() as u64);
     Ok(())
 }
 
-/// 投递记录是 postcard 编码的 identity、version、handler 与 payload；这几个长度下前缀分别占 1、1、1、3 字节，
-/// payload 自身是 3 字节长度前缀加 body，所以 body 取这个长度时 `handler` 的记录正好等于 Task 输入上限。
+/// CBOR 文本串的长度：头部 1 字节，长度 24 起再加 1 字节。
+fn text_len(text: &str) -> usize {
+    text.len() + if text.len() < 24 { 1 } else { 2 }
+}
+
+/// 投递记录是 CBOR map：map 头 1、三个键 `event`、`handler`、`payload` 共 22、payload 字节串头 3；
+/// payload 是 `{body: [u8]}`，map 头 1、键 5、数组头 3，body 的每个 0 占 1 字节，所以这个长度下 `handler` 的记录正好等于 Task 输入上限。
 fn body_filling(handler: &str) -> usize {
-    MAX_TASK_INPUT_BYTES - <Bulky as Event>::IDENTITY.len() - handler.len() - 9
+    MAX_TASK_INPUT_BYTES - 35 - text_len(<Bulky as Event>::NAME) - text_len(handler)
 }
 
 /// 普通 emit 的帧上限比 durable 记录的 Task 输入上限大：落在两者之间的载荷 emit 能过，emit_durable 整次拒收，

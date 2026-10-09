@@ -1,4 +1,7 @@
-use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
+use kxed::dispatch::DispatchError;
+use kxed::{dispatch, App, AppErr};
 use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::LazyLock;
@@ -13,7 +16,7 @@ struct Observed {
 }
 
 static OBSERVED: LazyLock<[Observed; 4]> = LazyLock::new(Default::default);
-const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "controlled_dispatch");
+const IDENTITY: &str = "controlled_dispatch";
 
 #[dispatch]
 async fn controlled_dispatch(_ctx: &kxed::AppCtx, id: u8, wait: bool) -> Result<(), AppErr> {
@@ -29,7 +32,7 @@ async fn controlled_dispatch(_ctx: &kxed::AppCtx, id: u8, wait: bool) -> Result<
 #[tokio::test]
 async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -39,7 +42,7 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
         kxed::__private::key_of(IDENTITY),
         IDENTITY,
         1,
-        kxed::__private::postcard_bytes(&(0u8, false)).unwrap(),
+        kxed::__private::payload_bytes(&(0u8, false)).unwrap(),
     )
     .unwrap();
     let result =
@@ -48,13 +51,13 @@ async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler(
     running.shutdown().await.unwrap();
 
     assert_eq!(effects, 0);
-    assert_eq!(result.unwrap_err(), kxed::DispatchError::Timeout);
+    assert_eq!(result.unwrap_err(), DispatchError::Timeout);
 }
 
 #[tokio::test]
 async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -87,7 +90,7 @@ async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
 #[tokio::test]
 async fn dispatch_load_is_published_until_the_call_is_dropped() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -117,7 +120,7 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
     running.shutdown().await.unwrap();
 }
 
-fn config_with_dispatch_timeout(timeout: &str) -> RuntimeConfig {
+fn config_with_dispatch_timeout(timeout: &str) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
@@ -128,13 +131,13 @@ fn config_with_dispatch_timeout(timeout: &str) -> RuntimeConfig {
     ] {
         loader = loader.with_override(path, value).unwrap();
     }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    loader
 }
 
 #[tokio::test]
 async fn the_configured_dispatch_timeout_bounds_a_macro_call() {
     let running = App::new()
-        .runtime_config(config_with_dispatch_timeout("200ms"))
+        .config(config_with_dispatch_timeout("200ms"))
         .start()
         .await
         .unwrap();

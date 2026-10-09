@@ -2,15 +2,13 @@
 fn invalid_task_concurrency_env_is_rejected() {
     const CHILD_VALUE: &str = "KXED_TEST_TASK_CONCURRENCY_CHILD";
     if let Ok(value) = std::env::var(CHILD_VALUE) {
-        let error = match kxed::RuntimeConfig::load() {
-            Ok(_) => panic!("KXED__TASKS__CONCURRENCY={value:?} unexpectedly loaded"),
-            Err(error) => error,
-        };
+        let report = kxed::App::new().check_config();
         assert!(
-            error
-                .to_string()
-                .contains("concurrency must be in 1..=4096"),
-            "unexpected config error: {error}"
+            report
+                .errors
+                .iter()
+                .any(|error| error.contains("concurrency must be in 1..=4096")),
+            "KXED__TASKS__CONCURRENCY={value:?}: {report}"
         );
         return;
     }

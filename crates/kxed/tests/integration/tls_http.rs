@@ -1,7 +1,7 @@
 //! HTTP 与 WebSocket 经进程内 TLS 终止：握手、热加载、坏文件、启动 fail-closed 与握手超时。
 
 use super::tls_support::{
-    client_config, connect, https_client, identity, metric, runtime, CertFiles, Identity,
+    client_config, connect, https_client, identity, metric, tls_config, CertFiles, Identity,
 };
 use futures_util::{SinkExt, StreamExt};
 use kxed::prelude::*;
@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 fn app(files: &CertFiles, overrides: &[(&str, &str)]) -> App {
     App::new()
-        .runtime_config(runtime(files, overrides))
+        .config(tls_config(files, overrides))
         .routes(|router| {
             router.get("/hello", || async { "world" });
         })

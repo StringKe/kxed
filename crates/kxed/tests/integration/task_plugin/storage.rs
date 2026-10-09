@@ -1,13 +1,11 @@
-use super::{options, FacadeMap, FacadeReduce, FacadeTask};
+use super::{FacadeMap, FacadeReduce, FacadeTask};
+use kxed::prelude::*;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore};
-use kxed::{
-    App, AppCtxTasks, ConfigLoader, CronOccurrenceCursor, CronSchedule, RuntimeConfig, TaskOutcome,
-    TaskService, TaskStatus,
-};
+use kxed::task::{CronOccurrenceCursor, TaskService, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
 
-fn config(url: &str, execution: bool) -> RuntimeConfig {
+fn config(url: &str, execution: bool) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for key in [
         "fabric.cluster.bind",
@@ -18,7 +16,7 @@ fn config(url: &str, execution: bool) -> RuntimeConfig {
     ] {
         loader = loader.with_override(key, "127.0.0.1:0").unwrap();
     }
-    let repository = loader
+    loader
         .with_override("tasks.storage.url", url)
         .unwrap()
         .with_override("tasks.execution.enabled", execution)
@@ -27,9 +25,6 @@ fn config(url: &str, execution: bool) -> RuntimeConfig {
         .unwrap()
         .with_override("tasks.storage.poll_interval", "10ms")
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 #[tokio::test]
@@ -40,66 +35,51 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         directory.path().join("tasks.sqlite").display()
     );
     let first = App::new()
-        .runtime_config(config(&url, false))
+        .config(config(&url, false))
         .start()
         .await
         .unwrap();
-    let service = first.state::<TaskService>().unwrap();
     let ctx = first.app().clone();
-    let normal = ctx.submit(FacadeTask(41), options()).await.unwrap().id();
+    let normal = ctx.submit(FacadeTask(41)).await.unwrap().id();
     let delayed = ctx
-        .submit_after(FacadeTask(42), Duration::from_millis(100), options())
+        .submit(FacadeTask(42))
+        .after(Duration::from_millis(100))
         .await
         .unwrap()
         .id();
-    let graph = ctx.submit(FacadeReduce(9), options()).await.unwrap().id();
+    let graph = ctx.submit(FacadeReduce(9)).await.unwrap().id();
     let schedule = ctx
-        .schedule_cron(
-            FacadeMap(7),
-            CronSchedule::parse("* * * * * * *").unwrap(),
-            options(),
-        )
+        .schedule_cron("* * * * * * *", FacadeMap(7))
         .await
         .unwrap()
         .id();
     tokio::time::sleep(Duration::from_millis(50)).await;
-    assert_eq!(
-        service
-            .lookup::<FacadeTask>(normal)
-            .await
-            .unwrap()
-            .status()
-            .await
-            .unwrap(),
-        TaskStatus::Queued
-    );
-    first.shutdown().await.unwrap();
-
-    let second = App::new()
-        .runtime_config(config(&url, true))
-        .start()
+    let queued = ctx
+        .lookup_task::<FacadeTask>(&normal.to_string())
         .await
         .unwrap();
+    assert_eq!(queued.status().await.unwrap(), TaskStatus::Queued);
+    first.shutdown().await.unwrap();
+
+    let second = App::new().config(config(&url, true)).start().await.unwrap();
     let service = second.state::<TaskService>().unwrap();
     for (id, expected) in [(normal, 42), (delayed, 43)] {
         let handle = service.lookup::<FacadeTask>(id).await.unwrap();
         assert_eq!(
-            tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.result())
+            tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.output())
                 .await
                 .unwrap()
-                .unwrap()
-                .as_ref(),
-            &TaskOutcome::Succeeded(expected)
+                .unwrap(),
+            expected
         );
     }
     let graph = service.lookup::<FacadeReduce>(graph).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, graph.result())
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, graph.output())
             .await
             .unwrap()
-            .unwrap()
-            .as_ref(),
-        &TaskOutcome::Succeeded(9)
+            .unwrap(),
+        9
     );
     let schedule = service
         .lookup_schedule::<FacadeMap>(schedule)
@@ -119,16 +99,14 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
     })
     .await
     .unwrap();
-    let outcome = tokio::time::timeout(
+    let report = tokio::time::timeout(
         kxed_core::testing::EVENT_LIMIT,
-        occurrence.handle().result(),
+        occurrence.handle().output(),
     )
     .await
     .unwrap()
     .unwrap();
-    assert!(
-        matches!(outcome.as_ref(), TaskOutcome::Succeeded(report) if report.accepted == 1 && report.succeeded == 1)
-    );
+    assert!(report.accepted == 1 && report.succeeded == 1, "{report:?}");
     second.shutdown().await.unwrap();
 }
 
@@ -146,20 +124,13 @@ async fn facade_uses_injected_storage_without_closing_the_callers_pool() {
     .await
     .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .task_store(Arc::new(store.clone()))
         .start()
         .await
         .unwrap();
-    let task = running
-        .app()
-        .submit(FacadeTask(8), options())
-        .await
-        .unwrap();
-    assert_eq!(
-        task.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(9)
-    );
+    let task = running.submit(FacadeTask(8)).await.unwrap();
+    assert_eq!(task.output().await.unwrap(), 9);
     running.shutdown().await.unwrap();
     store.health().await.unwrap();
     assert_eq!(
@@ -183,14 +154,14 @@ async fn invalid_storage_fails_startup_without_exposing_credentials_or_losing_th
         directory.path().display()
     );
     let error = App::new()
-        .runtime_config(config(&url, true))
+        .config(config(&url, true))
         .start()
         .await
         .err()
         .expect("invalid storage started");
     assert!(!error.to_string().contains("sentinel-password"));
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();

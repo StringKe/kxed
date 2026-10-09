@@ -1,15 +1,14 @@
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
-use kxed::{
-    task, App, AppCtxTasks, NormalTask, RuntimeConfig, TaskCtx, TaskOptions, TaskService,
-    TaskSubmitError,
-};
+use kxed::prelude::*;
+use kxed::task::{TaskService, TaskSubmitError};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct HealthTask;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for HealthTask {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
@@ -39,24 +38,17 @@ async fn ready_status(address: SocketAddr) -> u16 {
 #[tokio::test]
 async fn a_stopped_task_service_cannot_leave_the_app_ready() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
     let service = running.state::<TaskService>().unwrap();
     let ctx = running.app().clone();
     assert_eq!(ready_status(running.http).await, 200);
-    let first = ctx
-        .submit(HealthTask, TaskOptions::default().with_max_result(64))
-        .await
-        .unwrap();
-    first.result().await.unwrap();
+    let first = ctx.submit(HealthTask).await.unwrap();
+    first.output().await.unwrap();
     service.shutdown().await.unwrap();
-    let closed = matches!(
-        ctx.submit(HealthTask, TaskOptions::default().with_max_result(64))
-            .await,
-        Err(TaskSubmitError::Closed)
-    );
+    let closed = matches!(ctx.submit(HealthTask).await, Err(TaskSubmitError::Closed));
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let status = loop {
         let status = ready_status(running.http).await;
@@ -101,7 +93,7 @@ impl Plugin for StopTaskAfterReady {
 #[tokio::test]
 async fn app_run_exits_with_an_error_after_a_plugin_fails_terminally() {
     let run = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(StopTaskAfterReady)
         .run();
     let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, run)
@@ -128,7 +120,7 @@ impl Plugin for StopTaskDuringReady {
 #[tokio::test]
 async fn app_start_rejects_a_task_scheduler_that_stopped_before_activation() {
     let result = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .plugin(StopTaskDuringReady)
         .start()
         .await;

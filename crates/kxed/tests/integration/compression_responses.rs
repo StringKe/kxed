@@ -16,7 +16,7 @@ fn app(overrides: &[(&str, Value)]) -> App {
     let mut config = vec![("server.http.compression.enabled", json!(true))];
     config.extend_from_slice(overrides);
     App::new()
-        .runtime_config(transport_config(&config))
+        .config(transport_config(&config))
         .routes(|router| {
             router.get("/json", || async {
                 Json(json!({ "items": vec!["kxed compresses repeated json"; 300] }))
@@ -163,7 +163,7 @@ async fn refusing_identity_without_an_alternative_is_406() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn compression_is_off_by_default() {
     let running = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .routes(|router| {
             router.get("/text", || async { large_text() });
         })

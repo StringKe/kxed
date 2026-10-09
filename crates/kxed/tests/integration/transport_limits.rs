@@ -1,5 +1,8 @@
 //! `server.connections.*` 与 `server.udp.max_bindings` 由配置决定：全局上限、按来源配额与豁免网段。
 
+use kxed::app::Running;
+use kxed::error::Reject;
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed_core::testing::EVENT_LIMIT;
@@ -7,7 +10,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-pub(crate) fn transport_config(overrides: &[(&str, Value)]) -> RuntimeConfig {
+pub(crate) fn transport_config(overrides: &[(&str, Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", json!("127.0.0.1:0")),
@@ -22,7 +25,7 @@ pub(crate) fn transport_config(overrides: &[(&str, Value)]) -> RuntimeConfig {
     {
         loader = loader.with_override(path, value).unwrap();
     }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    loader
 }
 
 pub(crate) async fn http_get(addr: SocketAddr, path: &str, headers: &str) -> String {
@@ -33,6 +36,17 @@ pub(crate) async fn http_get(addr: SocketAddr, path: &str, headers: &str) -> Str
     let mut response = Vec::new();
     let _ = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response)).await;
     String::from_utf8_lossy(&response).into_owned()
+}
+
+/// `http_get` 的完整响应拆成状态码与响应体。
+pub(crate) fn split_response(response: &str) -> (u16, &str) {
+    let status = response
+        .split_whitespace()
+        .nth(1)
+        .and_then(|status| status.parse().ok())
+        .unwrap_or_else(|| panic!("no status line in {response:?}"));
+    let body = response.split_once("\r\n\r\n").map_or("", |(_, body)| body);
+    (status, body)
 }
 
 pub(crate) async fn metric(addr: SocketAddr, series: &str) -> u64 {
@@ -78,7 +92,7 @@ async fn hold_ws(mut socket: Ws) -> Result<(), AppErr> {
 
 async fn start(overrides: &[(&str, Value)]) -> Running {
     App::new()
-        .runtime_config(transport_config(overrides))
+        .config(transport_config(overrides))
         .tcp("main", TcpService::new(hold_tcp))
         .ws("/hold", hold_ws)
         .start()
@@ -181,7 +195,7 @@ async fn bind_claimed(packet: Udp) -> Result<(), AppErr> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn udp_bindings_stop_at_server_udp_max_bindings() {
     let running = App::new()
-        .runtime_config(transport_config(&[("server.udp.max_bindings", json!(1))]))
+        .config(transport_config(&[("server.udp.max_bindings", json!(1))]))
         .udp("main", UdpService::new(bind_claimed))
         .start()
         .await

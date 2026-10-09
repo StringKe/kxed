@@ -1,6 +1,6 @@
 //! 进程内 TLS 与 HTTP/2 用例共用的证书、配置与客户端。
 
-use kxed::prelude::*;
+use kxed::config::ConfigLoader;
 use rustls::pki_types::{CertificateDer, ServerName};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -54,7 +54,7 @@ fn replace(path: &Path, contents: &str) {
     std::fs::rename(&staged, path).expect("replace PEM");
 }
 
-pub(crate) fn runtime(files: &CertFiles, overrides: &[(&str, &str)]) -> RuntimeConfig {
+pub(crate) fn tls_config(files: &CertFiles, overrides: &[(&str, &str)]) -> ConfigLoader {
     let cert = files.cert.display().to_string();
     let key = files.key.display().to_string();
     let mut loader = ConfigLoader::testing();
@@ -75,7 +75,7 @@ pub(crate) fn runtime(files: &CertFiles, overrides: &[(&str, &str)]) -> RuntimeC
     {
         loader = loader.with_override(path, *value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 pub(crate) fn client_config(trusted: &[&Identity], alpn: &[&[u8]]) -> rustls::ClientConfig {

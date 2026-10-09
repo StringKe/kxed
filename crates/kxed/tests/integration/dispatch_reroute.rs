@@ -3,7 +3,9 @@
 
 use bytes::Bytes;
 use kxed::__private::{DispatchReply, DISPATCH_KIND};
-use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
+use kxed::{dispatch, App, AppErr};
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities,
     NodeId, TaskAdmissionGates,
@@ -45,7 +47,7 @@ impl MailboxHandler for Answering {
     fn on_tell(&self, _envelope: Envelope) {}
 
     fn on_ask(&self, _envelope: Envelope) -> Reply {
-        let reply = kxed::__private::postcard_bytes(&DispatchReply::<u32, String>::Ok(42));
+        let reply = kxed::__private::payload_bytes(&DispatchReply::<u32, String>::Ok(42));
         Box::pin(async move { reply.map_err(|_| AskHandlerError::TooLarge) })
     }
 }
@@ -80,8 +82,8 @@ async fn executor(
     fabric
 }
 
-fn caller_config(seed: String) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn caller_config(seed: String) -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -102,9 +104,6 @@ fn caller_config(seed: String) -> RuntimeConfig {
         .unwrap()
         .with_override("fabric.placement.quorum", 2)
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -114,7 +113,7 @@ async fn a_dispatch_refused_by_its_target_is_rerouted_to_another_executor() {
     let seed = first.gossip_advertise().expect("gossip bound").to_string();
     let second = executor(0x0A02, vec![seed.clone()], Arc::new(Answering)).await;
     let caller = App::new()
-        .runtime_config(caller_config(seed))
+        .config(caller_config(seed))
         .start()
         .await
         .expect("caller start");

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 
 const ADMIN_TEXT: &str = "admin-only-content";
 
-async fn start(recovery: bool) -> kxed::Running {
+async fn start(recovery: bool) -> kxed::app::Running {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let plugin = LivecellPlugin::new();
     for (path, text) in [("/start", "start-page"), ("/admin", ADMIN_TEXT)] {
@@ -23,7 +23,7 @@ async fn start(recovery: bool) -> kxed::Running {
             .unwrap();
     }
     App::new()
-        .runtime_config(config(&[
+        .config(config(&[
             ("auth.required_paths", json!(["/admin"])),
             ("livecell.recovery", json!(recovery)),
         ]))

@@ -1,12 +1,12 @@
 //! `server.http.handler_timeout`：handler 到返回响应头为止的期限，等待请求体的时间不计入，响应体不受约束。
 
 use crate::transport_limits::{metric, transport_config};
+use kxed::app::Running;
 use kxed::axum::body::Body;
 use kxed::axum::http::HeaderValue;
 use kxed::axum::Extension;
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::AxumRouter;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -48,12 +48,12 @@ async fn rotate(Extension(slot): Extension<kxed_core::DeadlineSetCookie>) -> &'s
 
 async fn start() -> Running {
     App::new()
-        .runtime_config(transport_config(&[(
+        .config(transport_config(&[(
             "server.http.handler_timeout",
             json!(format!("{}ms", HANDLER_TIMEOUT.as_millis())),
         )]))
         .axum_router(
-            AxumRouter::new()
+            kxed::axum::Router::new()
                 .route("/slow", get(slow))
                 .route("/upload", post(upload))
                 .route("/stream", get(stream))

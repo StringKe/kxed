@@ -117,7 +117,7 @@ async fn wait_for_counter(counter: &'static AtomicUsize, target: usize) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_accepted_before_shutdown_is_completed() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/slow", || async {
@@ -147,7 +147,7 @@ async fn a_response_accepted_before_shutdown_is_completed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_longer_than_the_begin_drain_share_does_not_fail_shutdown() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/slower", || async {
@@ -175,7 +175,7 @@ async fn a_response_longer_than_the_begin_drain_share_does_not_fail_shutdown() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_client_that_disconnects_mid_stream_returns_the_in_flight_budget() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/endless", || async { endless_body() });
@@ -198,7 +198,7 @@ async fn a_client_that_disconnects_mid_stream_returns_the_in_flight_budget() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn shutdown_releases_websocket_handlers_and_closes_the_socket() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.ws("/socket", |mut socket: Ws| async move {
@@ -243,7 +243,7 @@ async fn a_handler_observes_the_real_peer_address() {
     use kxed::axum::extract::ConnectInfo;
 
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get(

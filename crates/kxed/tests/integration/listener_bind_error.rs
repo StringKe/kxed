@@ -1,12 +1,13 @@
 //! 多个 listener 一起启动时，绑定失败的错误要说明是哪个 listener、哪个地址。
 
+use kxed::net::{Tcp, TcpService, Udp, UdpService, WsRoutes};
 use kxed::prelude::*;
 
 #[tokio::test]
 async fn a_bind_conflict_names_the_listener_and_its_address() {
     let occupied = std::net::UdpSocket::bind("127.0.0.1:0").expect("occupy a UDP port");
     let addr = occupied.local_addr().expect("occupied address");
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
@@ -15,11 +16,9 @@ async fn a_bind_conflict_names_the_listener_and_its_address() {
         .and_then(|loader| {
             loader.with_override("server.udp.listeners.voice.bind", addr.to_string())
         })
-        .expect("overrides")
-        .load()
-        .expect("config");
+        .expect("overrides");
     let error = App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .tcp("game", TcpService::new(|_socket: Tcp| async { Ok(()) }))
         .udp("voice", UdpService::new(|_packet: Udp| async { Ok(()) }))
         .start()
@@ -37,17 +36,15 @@ async fn a_bind_conflict_names_the_listener_and_its_address() {
 
 #[tokio::test]
 async fn a_configured_listener_without_a_registration_fails_before_binding() {
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.tcp.listeners.gmae.bind", "127.0.0.1:0"))
-        .expect("overrides")
-        .load()
-        .expect("config");
+        .expect("overrides");
     let error = App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .tcp("game", TcpService::new(|_socket: Tcp| async { Ok(()) }))
         .start()
         .await
@@ -60,7 +57,7 @@ async fn a_configured_listener_without_a_registration_fails_before_binding() {
     );
 }
 
-fn runtime_config(overrides: &[(&str, String)]) -> RuntimeConfig {
+fn listener_config(overrides: &[(&str, String)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
@@ -69,7 +66,7 @@ fn runtime_config(overrides: &[(&str, String)]) -> RuntimeConfig {
     for (path, value) in overrides {
         loader = loader.with_override(path, value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("config")).expect("runtime config")
+    loader
 }
 
 fn error_chain(error: &(dyn std::error::Error + 'static)) -> String {
@@ -134,7 +131,7 @@ async fn the_config_check_and_start_reject_the_same_duplicate_listeners() {
         ("server.http.bind", shared.clone()),
         ("server.management.bind", shared.clone()),
     ];
-    let app = || App::new().runtime_config(runtime_config(&management));
+    let app = || App::new().config(listener_config(&management));
     check_and_start(
         app,
         Some(clash("server.http.bind", "server.management.bind").as_slice()),
@@ -147,7 +144,7 @@ async fn the_config_check_and_start_reject_the_same_duplicate_listeners() {
     ];
     let app = || {
         App::new()
-            .runtime_config(runtime_config(&websocket))
+            .config(listener_config(&websocket))
             .ws("/socket", |_socket: Ws| async move { Ok::<(), AppErr>(()) })
     };
     check_and_start(
@@ -163,7 +160,7 @@ async fn the_config_check_and_start_reject_the_same_duplicate_listeners() {
         ];
         move || {
             App::new()
-                .runtime_config(runtime_config(&overrides))
+                .config(listener_config(&overrides))
                 .tcp("game", TcpService::new(|_socket: Tcp| async { Ok(()) }))
                 .tcp("chat", TcpService::new(|_socket: Tcp| async { Ok(()) }))
         }
@@ -180,7 +177,7 @@ struct StartWebSocket;
 
 impl kxed::plugin::Plugin for StartWebSocket {
     async fn start(&mut self, ctx: kxed::plugin::PluginRun) -> kxed::plugin::PluginResult {
-        ctx.require_state::<kxed::WsRoutes>()?
+        ctx.require_state::<WsRoutes>()?
             .ws("/plugin-socket", |_socket: Ws| async move { Ok(()) })
     }
 }
@@ -195,7 +192,7 @@ async fn a_plugin_websocket_route_registered_in_start_clashes_only_at_start() {
     ];
     let app = || {
         App::new()
-            .runtime_config(runtime_config(&overrides))
+            .config(listener_config(&overrides))
             .plugin(StartWebSocket)
     };
     let report = app().check_config();

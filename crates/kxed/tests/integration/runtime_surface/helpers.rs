@@ -6,7 +6,7 @@ pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
             let pushed = app
                 .push(Uid(Bytes::from_static(uid)), Notice { value: 9 })
                 .await;
-            if pushed == Err(kxed::PushError::Rejected(Reject::NoRoute)) {
+            if pushed == Err(kxed::presence::PushError::Rejected(Reject::NoRoute)) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

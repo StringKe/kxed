@@ -1,0 +1,125 @@
+error: unsupported #[config] argument on a field; expected default = value
+  --> tests/ui/fail/config_section_derive.rs:19:14
+   |
+19 |     #[config(required)]
+   |              ^^^^^^^^
+
+error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owner = PluginType or cluster_consistent = ["key"]
+  --> tests/ui/fail/config_section_derive.rs:24:10
+   |
+24 | #[config(prefix = "mail")]
+   |          ^^^^^^
+
+error: #[config] namespace must be dot-separated lowercase ASCII letters, digits or '_', for example namespace = "billing"
+  --> tests/ui/fail/config_section_derive.rs:30:22
+   |
+30 | #[config(namespace = "Mail-Box")]
+   |                      ^^^^^^^^^^
+
+error: #[derive(ConfigSection)] keys are the snake_case field names; remove #[serde(rename_all)] and rename single fields with #[serde(rename = "..")]
+  --> tests/ui/fail/config_section_derive.rs:36:9
+   |
+36 | #[serde(rename_all = "camelCase")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[derive(ConfigSection)] supports structs with named fields only; each field is a key under the namespace
+  --> tests/ui/fail/config_section_derive.rs:42:19
+   |
+42 | struct TupleConfig(usize);
+   |                   ^^^^^^^
+
+error[E0277]: the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied
+  --> tests/ui/fail/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
+  --> tests/ui/fail/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `PlainConfig` type
+   = note: for types from other crates check whether the crate offers a `serde` feature flag
+   = help: the following other types implement trait `kxed::prelude::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `kxed::prelude::Deserialize<'de>`
+             `&'a [u8]` implements `kxed::prelude::Deserialize<'de>`
+             `&'a std::path::Path` implements `kxed::prelude::Deserialize<'de>`
+             `&'a str` implements `kxed::prelude::Deserialize<'de>`
+             `()` implements `kxed::prelude::Deserialize<'de>`
+             `(T,)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
+           and $N others
+   = note: required for `PlainConfig` to implement `DeserializeOwned`
+note: required by a bound in `kxed_core::ConfigSection`
+  --> $WORKSPACE/crates/core/src/config/repository.rs
+   |
+   | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
+   |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection`
+
+error[E0277]: the trait bound `usize: From<&str>` is not satisfied
+ --> tests/ui/fail/config_section_derive.rs:6:24
+  |
+4 | #[derive(Deserialize, ConfigSection)]
+  |                       ------------- required by a bound introduced by this call
+5 | struct LimitsConfig {
+6 |     #[config(default = "many")]
+  |                        ^^^^^^ the trait `From<&str>` is not implemented for `usize`
+  |
+  = help: `usize` implements trait `From<T>`:
+            From<&fluent_bundle::types::number::FluentNumber>
+            From<async_lock::once_cell::State>
+            From<bool>
+            From<deranged::RangedUsize<MIN, MAX>>
+            From<fluent_bundle::types::number::FluentNumber>
+            From<mio::token::Token>
+            From<ring::io::der::Tag>
+            From<ring::io::writer::LengthMeasurement>
+            From<runtime::scheduler::multi_thread::idle::State>
+            From<rustls::msgs::codec::u24>
+            From<std::mem::Alignment>
+            From<u16>
+            From<u8>
+            From<want::State>
+            From<webpki::der::Tag>
+            From<zerocopy::byteorder::U16<O>>
+            From<zerocopy::byteorder::Usize<O>>
+
+error[E0277]: the trait bound `PlainConfig: serde::de::DeserializeOwned` is not satisfied
+  --> tests/ui/fail/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
+  --> tests/ui/fail/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `kxed::prelude::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `kxed::prelude::Deserialize<'de>`
+             `&'a [u8]` implements `kxed::prelude::Deserialize<'de>`
+             `&'a std::path::Path` implements `kxed::prelude::Deserialize<'de>`
+             `&'a str` implements `kxed::prelude::Deserialize<'de>`
+             `()` implements `kxed::prelude::Deserialize<'de>`
+             `(T,)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
+           and $N others
+   = note: required for `PlainConfig` to implement `DeserializeOwned`
+note: required by a bound in `NAMESPACE`
+  --> $WORKSPACE/crates/core/src/config/repository.rs
+   |
+   | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
+   |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection::NAMESPACE`
+   |     const NAMESPACE: &'static str;
+   |           --------- required by a bound in this associated constant
+
+error[E0599]: no method named `map_err` found for type `bool` in the current scope
+  --> tests/ui/fail/config_section_derive.rs:45:23
+   |
+45 | #[derive(Deserialize, ConfigSection)]
+   |                       ^^^^^^^^^^^^^ method not found in `bool`
+   |
+   = note: this error originates in the derive macro `ConfigSection` (in Nightly builds, run with -Z macro-backtrace for more info)

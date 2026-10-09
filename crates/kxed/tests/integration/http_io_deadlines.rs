@@ -1,5 +1,6 @@
 //! 默认 feature 下慢速发送请求体与慢速读取响应体都不能无限期占住 request permit。
 
+use kxed::app::Running;
 use kxed::axum::body::Body;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
@@ -9,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
 async fn start() -> Running {
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
@@ -19,10 +20,9 @@ async fn start() -> Running {
         .and_then(|loader| loader.with_override("server.http.body_idle_timeout", "300ms"))
         .and_then(|loader| loader.with_override("server.http.body_timeout", "1s"))
         .and_then(|loader| loader.with_override("server.http.write_idle_timeout", "300ms"))
-        .and_then(|loader| loader.load())
-        .expect("config repository");
+        .expect("config loader");
     App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.post(

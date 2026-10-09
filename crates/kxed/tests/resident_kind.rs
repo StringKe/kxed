@@ -1,14 +1,15 @@
-//! `#[kxed::resident]` 的 64 位 `KEY` 只由 `NAMESPACE` 决定，与类型所在 module 无关；省略 `idle` 时交给进程级设置。
+//! `#[kxed::resident]` 的 64 位 `KEY` 只由 `NAME` 决定，与类型所在 module 无关；省略 `idle` 时交给进程级设置。
 //! 这里只比较常量与消息表形状，不 boot App；同键的两份声明会让同一 binary 里的 App 启动失败，所以单独成 binary。
 
+use kxed::limits::IDLE_TIMEOUT_UNSET;
 use kxed::prelude::*;
 
 macro_rules! declare_room {
-    ($name:ident $(, $namespace:literal)?) => {
+    ($name:ident $(, $wire_name:literal)?) => {
         pub struct $name;
 
         #[kxed::resident(
-            $(namespace = $namespace,)?
+            $(name = $wire_name,)?
             error = String,
             max_call = 64,
             max_reply = 64,
@@ -39,7 +40,7 @@ mod beta {
 pub struct Ambient;
 
 #[kxed::resident(
-    namespace = "kxed.tests.kind.ambient",
+    name = "kxed.tests.kind.ambient",
     error = String,
     max_call = 64,
     max_reply = 64,
@@ -90,7 +91,7 @@ mod message_table {
 }
 
 fn resident_shape<R: Resident>(base: u64) -> u64 {
-    kxed::__private::resident_wire_shape(R::NAMESPACE, base)
+    kxed::__private::resident_wire_shape(R::NAME, base)
 }
 
 #[test]
@@ -111,13 +112,13 @@ fn the_message_table_enters_the_resident_shape_independent_of_impl_order() {
 
 #[test]
 fn omitting_idle_defers_to_the_process_level_setting() {
-    assert_eq!(Ambient::IDLE_TIMEOUT, kxed_resident::IDLE_TIMEOUT_UNSET);
-    assert_ne!(alpha::Room::IDLE_TIMEOUT, kxed_resident::IDLE_TIMEOUT_UNSET);
+    assert_eq!(Ambient::IDLE_TIMEOUT, IDLE_TIMEOUT_UNSET);
+    assert_ne!(alpha::Room::IDLE_TIMEOUT, IDLE_TIMEOUT_UNSET);
 }
 
 #[test]
-fn explicit_namespace_yields_the_same_key_in_every_module() {
-    assert_eq!(alpha::Shared::NAMESPACE, beta::Shared::NAMESPACE);
+fn explicit_name_yields_the_same_key_in_every_module() {
+    assert_eq!(alpha::Shared::NAME, beta::Shared::NAME);
     assert_eq!(alpha::Shared::KEY, beta::Shared::KEY);
     assert_ne!(alpha::Shared::KEY, beta::Other::KEY);
     assert_eq!(
@@ -127,8 +128,8 @@ fn explicit_namespace_yields_the_same_key_in_every_module() {
 }
 
 #[test]
-fn default_namespace_is_the_type_name_and_ignores_the_module_path() {
-    assert_eq!(alpha::Room::NAMESPACE, "Room");
-    assert_eq!(beta::Room::NAMESPACE, "Room");
+fn default_name_is_the_type_name_and_ignores_the_module_path() {
+    assert_eq!(alpha::Room::NAME, "Room");
+    assert_eq!(beta::Room::NAME, "Room");
     assert_eq!(alpha::Room::KEY, beta::Room::KEY);
 }

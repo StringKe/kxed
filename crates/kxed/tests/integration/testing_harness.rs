@@ -1,3 +1,4 @@
+use kxed::app::AppCtxAccess as _;
 use kxed::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed::testing::PluginHarness;
 
@@ -43,6 +44,7 @@ async fn a_test_app_serves_provided_state_on_ephemeral_ports() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_test_app_drives_http_websocket_and_tcp_clients() {
+    use kxed::net::{Tcp, TcpService, Udp, UdpService};
     use kxed::prelude::*;
 
     let app = kxed::App::new()

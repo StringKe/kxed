@@ -117,7 +117,7 @@ async fn recovery_on_in_single_process_turns_dead_pages_into_remount_signals() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn forward_without_public_connections_fails_closed() {
     let result = kxed::App::new()
-        .runtime_config(config_with(&[
+        .config(config_with(&[
             ("server.public.enabled", serde_json::json!(false)),
             ("livecell.forward.enabled", serde_json::json!(true)),
         ]))

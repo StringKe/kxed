@@ -7,7 +7,7 @@ struct Notice;
 #[on(Notice)]
 async fn observe(_event: Notice, _ctx: AppCtx) {}
 
-/// 首参只接受 `&AppCtx`，其他引用在宏里报签名错误。
+/// 只有 durable 订阅在 Task 里执行，首参才能写 `&TaskCtx`。
 #[on(Notice)]
 async fn task_context(_ctx: &TaskCtx, _event: Notice) {}
 

@@ -1,6 +1,8 @@
-use kxed::{
-    task, AppCtxTasks, ChildKey, CronSchedule, MapCtx, MapReduceTask, MapReport, MapTask,
-    NormalTask, ReduceCtx, TaskCtx, TaskOptions, TaskOutcome, TaskService,
+use kxed::app::Running;
+use kxed::prelude::*;
+use kxed::task::{
+    ChildKey, ChildOutcomeOf, CronOccurrenceCursor, MapCtx, MapReduceTask, MapReport, MapTask,
+    ReduceCtx, TaskAffinity, TaskOutcome, TaskService,
 };
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -8,49 +10,34 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 mod map_events;
 mod storage;
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 128,
-    max_result = 128
-)]
+#[derive(Serialize, Deserialize)]
 struct FacadeTask(u32);
 
+#[task(max_input = 128, max_result = 128)]
 impl NormalTask for FacadeTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0 + 1)
     }
 }
 
-#[task(
-    mode = "normal",
-    output = u32,
-    error = String,
-    max_input = 128,
-    max_result = 128
-)]
+#[derive(Serialize, Deserialize)]
 struct FacadeChild(u32);
 
+#[task(max_input = 128, max_result = 128)]
 impl NormalTask for FacadeChild {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
         Ok(self.0)
     }
 }
 
-#[task(
-    mode = "map",
-    child = FacadeChild,
-    error = String,
-    max_input = 256,
-    max_result = 256
-)]
+#[derive(Serialize, Deserialize)]
 struct FacadeMap(u32);
 
+#[task(max_input = 256, max_result = 256)]
 impl MapTask for FacadeMap {
     type Child = FacadeChild;
 
-    async fn map(self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
+    async fn map(self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
         context
             .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
@@ -59,20 +46,14 @@ impl MapTask for FacadeMap {
     }
 }
 
-#[task(
-    mode = "map_reduce",
-    child = FacadeChild,
-    output = u32,
-    error = String,
-    max_input = 256,
-    max_result = 256
-)]
+#[derive(Serialize, Deserialize)]
 struct FacadeReduce(u32);
 
+#[task(max_input = 256, max_result = 256)]
 impl MapReduceTask for FacadeReduce {
     type Child = FacadeChild;
 
-    async fn map(&mut self, context: &MapCtx<Self::Child>) -> Result<(), Self::Error> {
+    async fn map(&mut self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
         context
             .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))
             .await
@@ -80,10 +61,7 @@ impl MapReduceTask for FacadeReduce {
         context.seal().await.map_err(|error| error.to_string())
     }
 
-    async fn reduce(
-        self,
-        context: &ReduceCtx<kxed::ChildOutcomeOf<Self::Child>>,
-    ) -> Result<Self::Output, Self::Error> {
+    async fn reduce(self, context: &ReduceCtx<ChildOutcomeOf<FacadeChild>>) -> Result<u32, String> {
         let mut total = 0;
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
             if let TaskOutcome::Succeeded(value) = child.outcome.as_ref() {
@@ -94,13 +72,9 @@ impl MapReduceTask for FacadeReduce {
     }
 }
 
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(128)
-}
-
-async fn start_service() -> (kxed::Running, kxed::AppCtx) {
-    let running = kxed::App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+async fn start_service() -> (Running, AppCtx) {
+    let running = App::new()
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -117,15 +91,9 @@ async fn single_process_affine_tasks_route_to_the_local_executor() {
         r#"kxed_task_route_total{scope="remote"}"#,
     );
     let before = http_get(running.http, "/metrics").await.1;
-    let affinity = kxed::TaskAffinity::new("rooms", "alpha").unwrap();
-    let handle = ctx
-        .submit(FacadeTask(1), options().with_affinity(affinity))
-        .await
-        .unwrap();
-    assert_eq!(
-        handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(2)
-    );
+    let affinity = TaskAffinity::new("rooms", "alpha").unwrap();
+    let handle = ctx.submit(FacadeTask(1)).affinity(affinity).await.unwrap();
+    assert_eq!(handle.output().await.unwrap(), 2);
     let after = http_get(running.http, "/metrics").await.1;
     assert_eq!(
         metric_line(&after, local),
@@ -139,10 +107,10 @@ async fn single_process_affine_tasks_route_to_the_local_executor() {
 #[tokio::test]
 async fn default_assembly_runs_map_and_map_reduce() {
     let (running, ctx) = start_service().await;
-    let mapped = ctx.submit(FacadeMap(7), options()).await.unwrap();
+    let mapped = ctx.submit(FacadeMap(7)).await.unwrap();
     assert_eq!(
-        mapped.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(MapReport {
+        mapped.output().await.unwrap(),
+        MapReport {
             accepted: 1,
             succeeded: 1,
             failed: 0,
@@ -152,13 +120,10 @@ async fn default_assembly_runs_map_and_map_reduce() {
             deadline_exceeded: 0,
             lost: 0,
             attempts: 1,
-        })
+        }
     );
-    let reduced = ctx.submit(FacadeReduce(9), options()).await.unwrap();
-    assert_eq!(
-        reduced.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(9)
-    );
+    let reduced = ctx.submit(FacadeReduce(9)).await.unwrap();
+    assert_eq!(reduced.output().await.unwrap(), 9);
     running.shutdown().await.unwrap();
 }
 
@@ -166,33 +131,25 @@ async fn default_assembly_runs_map_and_map_reduce() {
 async fn default_assembly_runs_at_after_and_cron() {
     let (running, ctx) = start_service().await;
     let at = ctx
-        .submit_at(FacadeTask(1), SystemTime::now(), options())
+        .submit(FacadeTask(1))
+        .at(SystemTime::now())
         .await
         .unwrap();
-    assert_eq!(
-        at.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(2)
-    );
+    assert_eq!(at.output().await.unwrap(), 2);
     let after = ctx
-        .submit_after(FacadeTask(2), Duration::from_millis(5), options())
+        .submit(FacadeTask(2))
+        .after(Duration::from_millis(5))
         .await
         .unwrap();
-    assert_eq!(
-        after.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(3)
-    );
+    assert_eq!(after.output().await.unwrap(), 3);
     let cron = ctx
-        .schedule_cron(
-            FacadeTask(3),
-            CronSchedule::parse("* * * * * * *").unwrap(),
-            options(),
-        )
+        .schedule_cron("* * * * * * *", FacadeTask(3))
         .await
         .unwrap();
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let occurrence = loop {
         let page = cron
-            .occurrences(kxed::CronOccurrenceCursor::Start, 8)
+            .occurrences(CronOccurrenceCursor::Start, 8)
             .await
             .unwrap();
         if let Some(item) = page.into_iter().next() {
@@ -203,10 +160,7 @@ async fn default_assembly_runs_at_after_and_cron() {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
-    assert_eq!(
-        occurrence.handle().result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(4)
-    );
+    assert_eq!(occurrence.handle().output().await.unwrap(), 4);
     running.shutdown().await.unwrap();
 }
 
@@ -254,11 +208,8 @@ async fn default_assembly_exposes_task_metrics_on_http() {
     let terminal = r#"kxed_task_terminal_total{mode="normal",status="succeeded"}"#;
     let started_before = metric_line(&before, started);
     let terminal_before = metric_line(&before, terminal);
-    let handle = ctx.submit(FacadeTask(41), options()).await.unwrap();
-    assert_eq!(
-        handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(42)
-    );
+    let handle = ctx.submit(FacadeTask(41)).await.unwrap();
+    assert_eq!(handle.output().await.unwrap(), 42);
     // 持久任务在存储 finish 胜出后才计终态，结果可读与计数之间允许一个提交返回的间隔。
     let after = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {

@@ -1,6 +1,6 @@
 use super::{app, count, fail_mailer, sqlite_url, use_log, wait_for, Audited};
+use kxed::event::EmitDurableError;
 use kxed::prelude::*;
-use kxed::EmitDurableError;
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::sync::Arc;
 
@@ -30,7 +30,8 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
     let rolled_back = begin_immediate(&connection).await;
     running
         .app()
-        .emit_durable_in(&rolled_back, Audited { n: 100 })
+        .emit_durable(Audited { n: 100 })
+        .within(&rolled_back)
         .await
         .expect("emit inside the transaction");
     rolled_back.rollback().await.expect("rollback");
@@ -38,7 +39,8 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
     let committed = begin_immediate(&connection).await;
     running
         .app()
-        .emit_durable_in(&committed, Audited { n: 101 })
+        .emit_durable(Audited { n: 101 })
+        .within(&committed)
         .await
         .expect("emit inside the transaction");
     committed.commit().await.expect("commit");
@@ -122,7 +124,8 @@ async fn a_store_that_cannot_join_transactions_is_reported() {
     let transaction = begin_immediate(&connection).await;
     let error = running
         .app()
-        .emit_durable_in(&transaction, Audited { n: 1 })
+        .emit_durable(Audited { n: 1 })
+        .within(&transaction)
         .await
         .expect_err("the injected store has no SQL transaction path");
     transaction.rollback().await.expect("rollback");

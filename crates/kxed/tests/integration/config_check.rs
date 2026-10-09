@@ -1,23 +1,24 @@
 //! `App::check_config` 与 `KXED_CONFIG_CHECK`：不启动任何 plugin 就一次列出全部配置错误。
 
+use kxed::config::IdentityKind;
+use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
-use kxed::{ConfigLoader, IdentityKind, RuntimeConfig, CONFIG_CHECK_VARIABLE};
 
-fn runtime_config(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
+const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
+
+fn config(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .expect("override");
     for (path, value) in overrides {
         loader = loader.with_override(path, value).expect("override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("repository")).expect("runtime config")
+    loader
 }
 
 #[test]
 fn a_valid_configuration_passes_and_fingerprints_cluster_wide_keys() {
-    let report = App::new()
-        .runtime_config(runtime_config(&[]))
-        .check_config();
+    let report = App::new().config(config(&[])).check_config();
     assert!(report.is_ok(), "{report}");
     let cluster_id = report
         .cluster_consistent
@@ -34,7 +35,7 @@ fn a_valid_configuration_passes_and_fingerprints_cluster_wide_keys() {
 #[test]
 fn every_failure_is_listed_instead_of_stopping_at_the_first() {
     let report = App::new()
-        .runtime_config(runtime_config(&[
+        .config(config(&[
             (
                 "server.tcp.listeners.gmae.bind",
                 serde_json::json!("127.0.0.1:0"),
@@ -57,7 +58,7 @@ fn every_failure_is_listed_instead_of_stopping_at_the_first() {
 fn the_same_cluster_id_yields_the_same_fingerprint() {
     let fingerprint = |cluster_id: &str| {
         App::new()
-            .runtime_config(runtime_config(&[(
+            .config(config(&[(
                 "fabric.cluster_id",
                 serde_json::json!(cluster_id),
             )]))
@@ -71,27 +72,30 @@ fn the_same_cluster_id_yields_the_same_fingerprint() {
     assert_ne!(fingerprint("blue"), fingerprint("green"));
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct ConfigCheckDerived;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for ConfigCheckDerived {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "config_check::Explicit", version = 2)]
+#[derive(Serialize, Deserialize)]
 struct ConfigCheckExplicit;
 
+#[task(max_input = 64, max_result = 64, name = "config_check::Explicit")]
 impl NormalTask for ConfigCheckExplicit {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "config_check::Renamed", aliases = ["config_check::Old", "config_check::Older"])]
+#[derive(Serialize, Deserialize)]
 struct ConfigCheckRenamed;
 
+#[task(max_input = 64, max_result = 64, name = "config_check::Renamed", aliases = ["config_check::Old", "config_check::Older"])]
 impl NormalTask for ConfigCheckRenamed {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
@@ -99,11 +103,9 @@ impl NormalTask for ConfigCheckRenamed {
 }
 
 #[test]
-fn the_report_lists_declared_identities_and_whether_they_are_derived() {
-    let report = App::new()
-        .runtime_config(runtime_config(&[]))
-        .check_config();
-    let derived = concat!(env!("CARGO_CRATE_NAME"), "::ConfigCheckDerived");
+fn the_report_lists_declared_names_and_whether_they_are_derived() {
+    let report = App::new().config(config(&[])).check_config();
+    let derived = "ConfigCheckDerived";
     let find = |identity: &str| {
         report
             .identities
@@ -114,7 +116,6 @@ fn the_report_lists_declared_identities_and_whether_they_are_derived() {
     assert!(!find(derived).explicit);
     let explicit = find("config_check::Explicit");
     assert!(explicit.explicit);
-    assert_eq!(explicit.version, 2);
     assert_eq!(
         find("config_check::Renamed").aliases,
         ["config_check::Old", "config_check::Older"]
@@ -127,9 +128,9 @@ fn the_report_lists_declared_identities_and_whether_they_are_derived() {
     assert!(keys.is_sorted(), "{keys:?}");
     let text = report.to_string();
     for line in [
-        format!("identity: task {derived} v1 derived\n"),
-        "identity: task config_check::Explicit v2 explicit\n".to_owned(),
-        "identity: task config_check::Renamed v1 explicit aliases=config_check::Old,config_check::Older\n".to_owned(),
+        format!("identity: task {derived} derived\n"),
+        "identity: task config_check::Explicit explicit\n".to_owned(),
+        "identity: task config_check::Renamed explicit aliases=config_check::Old,config_check::Older\n".to_owned(),
     ] {
         assert!(text.contains(&line), "{line:?} missing from {text}");
     }
@@ -139,7 +140,7 @@ fn the_report_lists_declared_identities_and_whether_they_are_derived() {
 #[test]
 fn identities_are_listed_even_when_configuration_fails() {
     let report = App::new()
-        .runtime_config(runtime_config(&[(
+        .config(config(&[(
             "presence.max_owner_routes",
             serde_json::json!(0),
         )]))
@@ -176,7 +177,8 @@ fn check_in_child(
 }
 
 fn run_child(app: App) -> ! {
-    let result = app.run_blocking();
+    let runtime = tokio::runtime::Runtime::new().expect("child runtime");
+    let result = runtime.block_on(app.run());
     panic!("KXED_CONFIG_CHECK must exit before startup, got {result:?}");
 }
 

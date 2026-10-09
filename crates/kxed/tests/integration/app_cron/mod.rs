@@ -1,5 +1,6 @@
+use kxed::app::Running;
 use kxed::prelude::*;
-use kxed::{RuntimeConfig, TaskSpec};
+use kxed::task::TaskSpec;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -7,9 +8,10 @@ mod generation;
 
 static BEATS: AtomicU64 = AtomicU64::new(0);
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Beat;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Beat {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         BEATS.fetch_add(1, Ordering::Relaxed);
@@ -17,56 +19,59 @@ impl NormalTask for Beat {
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Oversized {
     bytes: Vec<u8>,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Oversized {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Digest;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Digest {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-/// identity 取到上限附近：`App::cron` 以它为计划名，计划名上限必须与 identity 一致。
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64,
-    identity = "test.app-cron.long-identity.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-)]
+#[derive(Serialize, Deserialize)]
 struct LongIdentity;
 
+/// name 取到上限附近：`App::cron` 以它为计划名，计划名上限必须与 name 一致。
+#[task(
+    max_input = 64,
+    max_result = 64,
+    name = "test.app-cron.long-identity.0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+)]
 impl NormalTask for LongIdentity {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
+const EVERY_SECOND: &str = "* * * * * * *";
+const HOURLY: &str = "0 0 * * * * *";
+
 fn every_second() -> CronSchedule {
-    CronSchedule::parse("* * * * * * *").unwrap()
+    CronSchedule::parse(EVERY_SECOND).unwrap()
 }
 
 fn hourly() -> CronSchedule {
-    CronSchedule::parse("0 0 * * * * *").unwrap()
+    CronSchedule::parse(HOURLY).unwrap()
 }
 
-fn shared_storage(directory: &tempfile::TempDir) -> RuntimeConfig {
+fn shared_storage(directory: &tempfile::TempDir) -> ConfigLoader {
     generation::storage(directory, 0)
 }
 
-async fn names(running: &kxed::Running) -> Vec<Option<String>> {
+async fn names(running: &Running) -> Vec<Option<String>> {
     let mut names: Vec<_> = running
         .app()
         .cron_schedules::<Digest>(None, 256)
@@ -82,8 +87,8 @@ async fn names(running: &kxed::Running) -> Vec<Option<String>> {
 #[tokio::test]
 async fn a_registered_cron_is_scheduled_before_start_returns() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron(Beat, every_second(), TaskOptions::default())
+        .config(crate::ephemeral::config())
+        .cron(EVERY_SECOND, Beat)
         .start()
         .await
         .unwrap();
@@ -102,13 +107,12 @@ async fn a_registered_cron_is_scheduled_before_start_returns() {
 #[tokio::test]
 async fn a_failed_cron_schedule_rolls_back_startup() {
     let error = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .cron(
+            every_second(),
             Oversized {
                 bytes: vec![0; 256],
             },
-            every_second(),
-            TaskOptions::default(),
         )
         .start()
         .await
@@ -116,7 +120,7 @@ async fn a_failed_cron_schedule_rolls_back_startup() {
         .expect("oversized Cron payload must fail startup");
     assert!(error.to_string().contains("Cron schedule for"), "{error}");
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
@@ -127,9 +131,9 @@ async fn a_failed_cron_schedule_rolls_back_startup() {
 #[tokio::test]
 async fn a_cron_name_declared_twice_for_one_task_fails_startup() {
     let error = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron_named("nightly", Beat, every_second(), TaskOptions::default())
-        .cron_named("nightly", Beat, every_second(), TaskOptions::default())
+        .config(crate::ephemeral::config())
+        .cron_named("nightly", EVERY_SECOND, Beat)
+        .cron_named("nightly", EVERY_SECOND, Beat)
         .start()
         .await
         .err()
@@ -140,33 +144,29 @@ async fn a_cron_name_declared_twice_for_one_task_fails_startup() {
     );
 }
 
-fn mismatched_priority() -> App {
+fn malformed_expression() -> App {
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron(
-            Beat,
-            every_second(),
-            TaskOptions::default().with_priority(kxed::TaskPriority::High),
-        )
+        .config(crate::ephemeral::config())
+        .cron("every five seconds", Beat)
 }
 
 /// 登记时就能判定的 Cron 错误进预检：预检与 `start` 报出同一条，`start` 不必等全部 plugin ready 才失败。
 #[tokio::test]
 async fn a_static_cron_error_fails_the_config_check_and_start_alike() {
-    let report = mismatched_priority().check_config();
+    let report = malformed_expression().check_config();
     assert!(!report.is_ok(), "{report}");
-    let error = mismatched_priority()
+    let error = malformed_expression()
         .start()
         .await
         .err()
-        .expect("a Cron priority other than the declaration must fail startup")
+        .expect("a malformed Cron expression must fail startup")
         .to_string();
     assert!(error.contains("Cron schedule for"), "{error}");
     assert!(report.errors.contains(&error), "{report}");
 
     let report = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron_named("", Beat, every_second(), TaskOptions::default())
+        .config(crate::ephemeral::config())
+        .cron_named("", EVERY_SECOND, Beat)
         .check_config();
     assert!(
         report
@@ -178,11 +178,11 @@ async fn a_static_cron_error_fails_the_config_check_and_start_alike() {
 }
 
 #[tokio::test]
-async fn an_identity_longer_than_128_bytes_names_its_schedule() {
+async fn a_name_longer_than_128_bytes_names_its_schedule() {
     assert!(LongIdentity::IDENTITY.len() > 128);
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron(LongIdentity, hourly(), TaskOptions::default())
+        .config(crate::ephemeral::config())
+        .cron(HOURLY, LongIdentity)
         .start()
         .await
         .unwrap();
@@ -201,20 +201,15 @@ async fn an_identity_longer_than_128_bytes_names_its_schedule() {
 async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     let directory = tempfile::tempdir().unwrap();
     let running = App::new()
-        .runtime_config(shared_storage(&directory))
-        .cron(Digest, hourly(), TaskOptions::default())
-        .cron_named("weekly", Digest, hourly(), TaskOptions::default())
+        .config(shared_storage(&directory))
+        .cron(HOURLY, Digest)
+        .cron_named("weekly", HOURLY, Digest)
         .start()
         .await
         .unwrap();
     let ctx = running.app().clone();
-    ctx.declare_cron("runtime", Digest, hourly(), TaskOptions::default())
-        .await
-        .unwrap();
-    let content = ctx
-        .schedule_cron(Digest, every_second(), TaskOptions::default())
-        .await
-        .unwrap();
+    ctx.declare_cron("runtime", HOURLY, Digest).await.unwrap();
+    let content = ctx.schedule_cron(EVERY_SECOND, Digest).await.unwrap();
     let identity = Some(Digest::IDENTITY.to_owned());
     let mut declared = vec![
         None,
@@ -227,8 +222,8 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     running.shutdown().await.unwrap();
 
     let running = App::new()
-        .runtime_config(shared_storage(&directory))
-        .cron(Digest, hourly(), TaskOptions::default())
+        .config(shared_storage(&directory))
+        .cron(HOURLY, Digest)
         .start()
         .await
         .unwrap();
@@ -243,7 +238,7 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     running.shutdown().await.unwrap();
 
     let running = App::new()
-        .runtime_config(shared_storage(&directory))
+        .config(shared_storage(&directory))
         .start()
         .await
         .unwrap();

@@ -2,6 +2,7 @@
 //! 用户 handler 的 panic payload 不经进程 panic hook 写到 stderr，只以源码位置进入日志。
 
 use futures_util::SinkExt;
+use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use std::fmt::Debug;
 use std::net::SocketAddr;
@@ -146,7 +147,7 @@ async fn protocol_errors_are_levelled_by_status_and_handler_panics_stay_off_stde
     let events = capture.events.clone();
     tracing::subscriber::set_global_default(capture).expect("install capture subscriber");
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/explode", || async { explode(true) });

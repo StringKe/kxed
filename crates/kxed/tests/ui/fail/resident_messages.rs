@@ -9,7 +9,7 @@ struct Pong;
 struct Room;
 
 /// 消息清单不再写在 `#[resident]` 上，改由每个 `#[handles]` 自己登记。
-#[resident(messages = [Ping => u64], max_call = 64, max_reply = 64)]
+#[resident(messages = [Ping => u64])]
 impl Resident for Room {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(Room)
@@ -18,7 +18,7 @@ impl Resident for Room {
 
 struct Lobby;
 
-#[resident(max_call = 64, max_reply = 64)]
+#[resident]
 impl Resident for Lobby {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(Lobby)
@@ -33,7 +33,7 @@ impl Handles<Ping> for Lobby {
     }
 }
 
-/// 消息键取类型名的最后一段，带泛型参数的消息类型要显式写 `message = ".."`。
+/// 消息名取类型名的最后一段，带泛型参数的消息类型要显式写 `name = ".."`。
 #[handles]
 impl Handles<Option<Pong>> for Lobby {
     type Reply = u32;

@@ -1,12 +1,13 @@
 use axum::extract::Path;
 use futures_util::{SinkExt, StreamExt};
 use kxed::audit::{current_actor, Actor};
+use kxed::config::ConfigLoader;
+use kxed::http::RequestContext;
 use kxed::plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext,
 };
 use kxed::plugins::session::Session;
-use kxed::{ConfigLoader, RequestContext, RuntimeConfig};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -59,7 +60,7 @@ pub(super) async fn login(
     "ok"
 }
 
-pub(super) fn config(overrides: &[(&str, Value)]) -> RuntimeConfig {
+pub(super) fn config(overrides: &[(&str, Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     for (key, value) in [
         ("tasks.storage.url", json!("sqlite::memory:")),
@@ -76,7 +77,7 @@ pub(super) fn config(overrides: &[(&str, Value)]) -> RuntimeConfig {
     {
         loader = loader.with_override(key, value).unwrap();
     }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    loader
 }
 
 /// 首屏 HTML 里浏览器回显给服务端的页面凭据。

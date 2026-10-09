@@ -2,11 +2,12 @@
 
 use super::support::{event, http, ws_send, Mounted};
 use futures_util::StreamExt;
+use kxed::app::Running;
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
     RenderContext,
 };
-use kxed::{App, Running, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 
 type Socket =
@@ -31,7 +32,7 @@ impl LiveComponent for Start {
 async fn start() -> (Running, Mounted) {
     let plugin = LivecellPlugin::new().page("/start", || Start).unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

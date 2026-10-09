@@ -1,10 +1,10 @@
-error: #[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; the context type must end in `AppCtx`, a type alias is not accepted
+error: #[on(Notice)] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; a durable subscriber may take `ctx: &TaskCtx` instead; the context type must end in `AppCtx` or `TaskCtx`, a type alias is not accepted
  --> tests/ui/fail/on_context_by_value.rs:8:26
   |
 8 | async fn observe(_event: Notice, _ctx: AppCtx) {}
   |                          ^^^^^^
 
-error: #[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; the context type must end in `AppCtx`, a type alias is not accepted
+error: #[on] only durable subscribers run inside a Task and receive `&TaskCtx`; add `durable` or take `ctx: &AppCtx`
   --> tests/ui/fail/on_context_by_value.rs:12:29
    |
 12 | async fn task_context(_ctx: &TaskCtx, _event: Notice) {}

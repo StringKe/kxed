@@ -2,7 +2,7 @@
 //! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成。子进程是本测试 binary 的 `node` 用例。
 
 use super::{app, count, lines, park_ledger, use_log, wait_for, EVENT_LIMIT};
-use kxed::AddrFile;
+use kxed::app::AddrFile;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};

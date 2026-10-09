@@ -6,6 +6,7 @@ use super::grpc_codec::Raw;
 use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use futures_util::{stream, Stream, StreamExt};
+use kxed::app::Running;
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;
@@ -60,8 +61,8 @@ impl StreamingService<Bytes> for Echo {
     }
 }
 
-fn grpc_router() -> kxed::AxumRouter {
-    kxed::AxumRouter::new()
+fn grpc_router() -> axum::Router {
+    axum::Router::new()
         .route(
             UPPER,
             post(|request: axum::extract::Request| async move {
@@ -118,7 +119,7 @@ fn app(streaming: bool) -> App {
     app_with(streaming, grpc_router())
 }
 
-fn app_with(streaming: bool, grpc: kxed::AxumRouter) -> App {
+fn app_with(streaming: bool, grpc: axum::Router) -> App {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
@@ -138,9 +139,8 @@ fn app_with(streaming: bool, grpc: kxed::AxumRouter) -> App {
             loader.with_override("server.http.grpc.max_message_bytes", MESSAGE_LIMIT)
         })
         .expect("override");
-    let config = RuntimeConfig::from_repository(loader.load().expect("load")).expect("config");
     App::new()
-        .runtime_config(config)
+        .config(loader)
         .routes(|router| {
             router.get("/plain", || async { "plain" });
         })

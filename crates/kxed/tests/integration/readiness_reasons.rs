@@ -36,7 +36,7 @@ fn body(response: &str) -> &str {
 async fn readyz_lists_why_the_process_is_not_ready() {
     let probe = Probe::default();
     let running = App::new()
-        .runtime_config(transport_config(&[]))
+        .config(transport_config(&[]))
         .plugin(ReasonProbe(probe.clone()))
         .start()
         .await

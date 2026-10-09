@@ -97,7 +97,7 @@ pub(super) fn sqlite_url(db: &FsPath) -> String {
     format!("sqlite://{}?mode=rwc", db.display())
 }
 
-pub(super) fn runtime(db: &FsPath, addr_file: Option<&FsPath>) -> RuntimeConfig {
+pub(super) fn config(db: &FsPath, addr_file: Option<&FsPath>) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
     let url = sqlite_url(db);
     for (path, value) in [
@@ -117,16 +117,14 @@ pub(super) fn runtime(db: &FsPath, addr_file: Option<&FsPath>) -> RuntimeConfig 
             .with_override("server.addr_file", addr_file)
             .expect("addr_file override");
     }
-    RuntimeConfig::from_repository(loader.load().expect("load")).expect("runtime config")
+    loader
 }
 
 /// `POST /emit/{from}/{count}` 依次 durable 地发出 `from..from + count`。
 pub(super) fn app(db: &FsPath, addr_file: Option<&FsPath>) -> App {
-    App::new()
-        .runtime_config(runtime(db, addr_file))
-        .routes(|router| {
-            router.post("/emit/{from}/{count}", emit);
-        })
+    App::new().config(config(db, addr_file)).routes(|router| {
+        router.post("/emit/{from}/{count}", emit);
+    })
 }
 
 async fn emit(

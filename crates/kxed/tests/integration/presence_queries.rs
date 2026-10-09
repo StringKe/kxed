@@ -1,5 +1,6 @@
 //! handler 侧的在线查询读同一张 Presence 表：bind 与 join 之后可见，连接离开后归零，停机后按无人在线返回。
 
+use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -28,7 +29,7 @@ async fn until(mut done: impl FnMut() -> bool) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn online_queries_follow_bind_join_and_disconnect() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp("main", TcpService::new(tcp))
         .start()

@@ -4,7 +4,9 @@
 
 use bytes::Bytes;
 use kxed::__private::{DispatchReply, DISPATCH_KIND};
-use kxed::{dispatch, App, AppErr, ConfigLoader, RuntimeConfig};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
+use kxed::{dispatch, App, AppErr};
 use kxed_fabric::{
     AskErr, AskHandlerError, Dest, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeId,
 };
@@ -15,12 +17,12 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-const DISPATCH_VERSION: u32 = 3;
-const DISPATCH_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "echo_dispatch");
+const DISPATCH_VERSION: u32 = 1;
+const DISPATCH_IDENTITY: &str = "echo_dispatch";
 
-const PANIC_IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::", "panic_dispatch");
+const PANIC_IDENTITY: &str = "panic_dispatch";
 
-#[dispatch(version = 3)]
+#[dispatch]
 async fn echo_dispatch(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
 }
@@ -73,8 +75,8 @@ async fn start_caller() -> (FabricHandle, String) {
     (fabric, seed)
 }
 
-fn app_config(seed: String) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn app_config(seed: String) -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -91,14 +93,11 @@ fn app_config(seed: String) -> RuntimeConfig {
         .unwrap()
         .with_override("fabric.placement.quorum", 2)
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 /// 帧头键取 `routed` 的派生键，信封写 `identity`：两者不同即构造一份 identity 不符的帧。
 fn keyed_frame(routed: &str, identity: &'static str, version: u32, value: u32) -> Bytes {
-    let args = kxed::__private::postcard_bytes(&value).expect("argument encoding");
+    let args = kxed::__private::payload_bytes(&value).expect("argument encoding");
     kxed::__private::dispatch_request_bytes(
         kxed::__private::key_of(routed),
         identity,
@@ -163,7 +162,7 @@ async fn metric(addr: SocketAddr, name: &str) -> u64 {
 async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     let (caller, seed) = start_caller().await;
     let app = App::new()
-        .runtime_config(app_config(seed))
+        .config(app_config(seed))
         .start()
         .await
         .expect("app start");
@@ -177,7 +176,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     )
     .await
     .expect("a matching envelope is executed");
-    let decoded = kxed::__private::postcard_from::<DispatchReply<u32, String>>(&reply)
+    let decoded = kxed::__private::decode_payload::<DispatchReply<u32, String>>(&reply)
         .expect("reply decodes");
     assert!(
         matches!(decoded, DispatchReply::Ok(42)),
@@ -244,7 +243,7 @@ fn mismatch_series(reason: &str) -> String {
 async fn a_remote_dispatch_panic_is_answered_and_counted_on_the_executing_process() {
     let (caller, seed) = start_caller().await;
     let app = App::new()
-        .runtime_config(app_config(seed))
+        .config(app_config(seed))
         .start()
         .await
         .expect("app start");

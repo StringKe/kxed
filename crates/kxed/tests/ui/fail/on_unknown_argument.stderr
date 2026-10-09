@@ -1,29 +1,41 @@
-error: unsupported #[on] argument; expected `once`, `durable`, `identity = ".."` or `aliases = [".."]`
+error: unsupported #[on] argument; expected `every_process`, `durable`, `name = ".."` or `aliases = [".."]`
  --> tests/ui/fail/on_unknown_argument.rs:6:14
   |
 6 | #[on(Notice, twice)]
   |              ^^^^^
 
-error: duplicate #[on] argument `once`; keep a single `once`
- --> tests/ui/fail/on_unknown_argument.rs:9:20
+error: duplicate #[on] argument `every_process`; keep a single `every_process`
+ --> tests/ui/fail/on_unknown_argument.rs:9:29
   |
-9 | #[on(Notice, once, once)]
-  |                    ^^^^
+9 | #[on(Notice, every_process, every_process)]
+  |                             ^^^^^^^^^^^^^
 
-error: #[on] once takes no value; write once
+error: #[on] every_process takes no value; write every_process
   --> tests/ui/fail/on_unknown_argument.rs:12:14
    |
-12 | #[on(Notice, once = true)]
+12 | #[on(Notice, every_process = true)]
+   |              ^^^^^^^^^^^^^
+
+error: #[on] runs once in the emitting process by default; remove `once`
+  --> tests/ui/fail/on_unknown_argument.rs:16:14
+   |
+16 | #[on(Notice, once)]
    |              ^^^^
 
-error: #[on] identity and aliases name a durable subscriber; add `durable` or remove them
-  --> tests/ui/fail/on_unknown_argument.rs:15:20
+error: #[on] no longer accepts identity; `identity` is renamed to `name`, write name = ".."
+  --> tests/ui/fail/on_unknown_argument.rs:19:23
    |
-15 | #[on(Notice, once, identity = "audit.notice")]
-   |                    ^^^^^^^^
+19 | #[on(Notice, durable, identity = "audit.notice")]
+   |                       ^^^^^^^^
 
-error: #[on] aliases must be string literals; write aliases = ["app::orders::on_paid"]
-  --> tests/ui/fail/on_unknown_argument.rs:18:34
+error: #[on] name and aliases name a durable subscriber; add `durable` or remove them
+  --> tests/ui/fail/on_unknown_argument.rs:24:14
    |
-18 | #[on(Notice, durable, aliases = [old_name])]
+24 | #[on(Notice, name = "audit.notice")]
+   |              ^^^^
+
+error: #[on] aliases must be string literals; write aliases = ["OldName"]
+  --> tests/ui/fail/on_unknown_argument.rs:27:34
+   |
+27 | #[on(Notice, durable, aliases = [old_name])]
    |                                  ^^^^^^^^

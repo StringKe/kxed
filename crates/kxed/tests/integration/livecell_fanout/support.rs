@@ -3,7 +3,7 @@
 
 #![cfg(feature = "livecell")]
 
-use kxed::{App, RuntimeConfig};
+use kxed::{app::Running, config::ConfigLoader, App};
 use serde_json::{json, Value};
 use std::future::Future;
 use std::net::SocketAddr;
@@ -57,8 +57,8 @@ impl Mounted {
     }
 }
 
-pub(crate) fn config_with(overrides: &[(&str, Value)]) -> RuntimeConfig {
-    let mut loader = kxed::ConfigLoader::testing()
+pub(crate) fn config_with(overrides: &[(&str, Value)]) -> ConfigLoader {
+    let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.allow_process_local", ["task_storage"])
@@ -76,15 +76,15 @@ pub(crate) fn config_with(overrides: &[(&str, Value)]) -> RuntimeConfig {
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone()).unwrap();
     }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    loader
 }
 
 pub(crate) async fn start_app(
-    config: RuntimeConfig,
+    config: ConfigLoader,
     plugin: kxed::plugins::livecell::LivecellPlugin,
-) -> kxed::Running {
+) -> Running {
     App::new()
-        .runtime_config(config)
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

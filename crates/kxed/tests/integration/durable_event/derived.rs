@@ -1,7 +1,7 @@
 use super::{app, count, record, use_log, wait_for, EVENT_LIMIT};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{task, DeadLetterQuery, NormalTask, TaskCtx, TaskOptions, TaskService};
+use kxed::task::{DeadLetterQuery, TaskService};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -10,11 +10,12 @@ pub struct Ordered {
     pub n: u64,
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Receipt {
     n: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Receipt {
     async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         record("receipt", self.n);
@@ -22,11 +23,11 @@ impl NormalTask for Receipt {
     }
 }
 
-/// outbox 写法：持久订阅只执行一次，从里面提交 Task 不会按进程数放大。
+/// outbox 写法：持久订阅只执行一次，从里面提交 Task 不会按进程数放大；首参取 `&TaskCtx` 也能拿到投递键。
 #[on(Ordered, durable)]
-async fn send_receipt(ctx: &AppCtx, event: Ordered) -> std::result::Result<(), AppErr> {
-    ctx.submit(Receipt { n: event.n }, TaskOptions::default())
-        .await?;
+async fn send_receipt(ctx: &TaskCtx, event: Ordered) -> std::result::Result<(), AppErr> {
+    assert!(!ctx.delivery_key().as_str().is_empty());
+    ctx.submit(Receipt { n: event.n }).await?;
     Ok(())
 }
 

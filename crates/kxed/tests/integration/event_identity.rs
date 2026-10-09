@@ -1,4 +1,6 @@
 use futures_util::StreamExt;
+use kxed::event::Event;
+use kxed::net::Uid;
 use kxed::prelude::*;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -24,12 +26,11 @@ mod first {
     }
 }
 
-/// 同一 crate 里的同名类型缺省 identity 与 WebSocket `kind` 都相同，启动期拒绝；
-/// 第二个用 `identity` 与 `name` 各给一个不同的值。
+/// 同名类型的缺省 name 相同，启动期拒绝；第二个写 `name`，它同时是跨进程名字与 WebSocket `kind`。
 mod second {
     use super::*;
 
-    #[event(identity = "integration.second.Same", name = "second.Same")]
+    #[event(name = "second.Same")]
     pub struct Same {
         pub second: u32,
     }
@@ -75,16 +76,14 @@ async fn wait_for_hits(counter: &AtomicUsize, expected: usize) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn same_type_names_with_an_explicit_identity_keep_distinct_identities_and_wire_kinds() {
+async fn same_type_names_with_an_explicit_name_keep_distinct_names_and_wire_kinds() {
     FIRST_HITS.store(0, Ordering::SeqCst);
     SECOND_HITS.store(0, Ordering::SeqCst);
-    assert_eq!(first::Same::IDENTITY, "integration::Same");
-    assert_eq!(second::Same::IDENTITY, "integration.second.Same");
-    assert_eq!(first::Same::KIND, "Same");
-    assert_eq!(second::Same::KIND, "second.Same");
+    assert_eq!(<first::Same as Event>::NAME, "Same");
+    assert_eq!(<second::Same as Event>::NAME, "second.Same");
 
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.ws("/socket", websocket);

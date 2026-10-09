@@ -6,14 +6,15 @@
 
 use super::plugin;
 use super::support::config_with;
+use kxed::app::Running;
 use kxed::plugins::livecell::REQUIRED_CSP;
 
 const GLOBAL_CSP: &str = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const LARGE_BODY: usize = 64 * 1024 * 1024;
 
-async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<kxed::Running, String> {
+async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<Running, String> {
     kxed::App::new()
-        .runtime_config(config_with(overrides))
+        .config(config_with(overrides))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/api/ping", || async { "pong" });
@@ -29,7 +30,7 @@ fn large_body() -> (&'static str, serde_json::Value) {
     ("security.body_limit_bytes", serde_json::json!(LARGE_BODY))
 }
 
-async fn csp(running: &kxed::Running, path: &str) -> String {
+async fn csp(running: &Running, path: &str) -> String {
     let response = reqwest::Client::builder()
         .no_proxy()
         .build()
@@ -106,7 +107,7 @@ async fn a_body_limit_below_the_upload_contract_fails_the_process_closed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn livecell_alone_starts_and_still_sends_its_policy() {
     let running = kxed::App::new()
-        .runtime_config(config_with(&[]))
+        .config(config_with(&[]))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin())
         .start()

@@ -8,9 +8,10 @@ pub async fn price(_ctx: &AppCtx, quantity: u32) -> std::result::Result<u32, App
     Ok(quantity * 120)
 }
 
-#[task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct PriceInTask;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for PriceInTask {
     async fn run(self, ctx: &TaskCtx) -> Result<u32, String> {
         price(ctx, 3).await.map_err(|error| error.to_string())

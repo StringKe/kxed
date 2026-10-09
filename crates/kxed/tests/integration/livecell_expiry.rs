@@ -1,12 +1,14 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
+use kxed::http::RequestContext;
+use kxed::identity::Identity;
 use kxed::plugin::{HttpStage, Plugin, PluginRun};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
     LivecellPlugin, RenderContext, Viewer,
 };
-use kxed::{App, Identity, RequestContext, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -47,7 +49,7 @@ async fn plugin_managed_sweep_expires_an_unconnected_page() {
     .unwrap();
     let livecell = plugin.runtime();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -85,7 +87,7 @@ async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
     .page("/expiring", move || ExpiringPage(component_drops.clone()))
     .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -130,7 +132,7 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     .page("/idle", move || ExpiringPage(component_drops.clone()))
     .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -177,7 +179,7 @@ impl Plugin for ExpiringCredential {
             graphs.layer_all(kxed::axum::middleware::from_fn(
                 move |request: Request, next: Next| async move {
                     let context = request.extensions().get::<RequestContext>().cloned();
-                    let guard = kxed::GuardName::new("user").unwrap();
+                    let guard = kxed::identity::GuardName::new("user").unwrap();
                     let identity = Identity::new(guard, "alice", "bearer").unwrap();
                     let expires_at = SystemTime::now() + lifetime;
                     context
@@ -204,7 +206,7 @@ async fn a_websocket_closes_once_its_self_contained_credential_expires() {
     .unwrap();
     let lifetime = Duration::from_secs(1);
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(ExpiringCredential(lifetime))
         .plugin(plugin)

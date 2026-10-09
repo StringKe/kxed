@@ -9,21 +9,55 @@ struct SpacedName;
 #[event(name = "one", name = "two")]
 struct DuplicateName;
 
-#[event(identity = "")]
-struct EmptyIdentity;
+#[derive(Serialize, Deserialize)]
+struct EmptyTaskName;
 
-#[event(identity = "orders created")]
-struct SpacedIdentity;
+#[task(name = "")]
+impl NormalTask for EmptyTaskName {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "")]
-struct EmptyTaskIdentity;
+#[derive(Serialize, Deserialize)]
+struct SpacedTaskAlias;
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, identity = "task id")]
-struct SpacedTaskIdentity;
+#[task(aliases = ["old task"])]
+impl NormalTask for SpacedTaskAlias {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
 
-#[dispatch(identity = "dispatch id")]
-async fn spaced_dispatch() -> std::result::Result<(), AppErr> {
+#[dispatch(name = "dispatch id")]
+async fn spaced_dispatch(_ctx: &AppCtx) -> Result<(), AppErr> {
     Ok(())
+}
+
+struct Room;
+
+#[resident(name = "chat room")]
+impl Resident for Room {}
+
+#[derive(Serialize, Deserialize)]
+struct Say;
+
+struct Lobby;
+
+#[resident]
+impl Resident for Lobby {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
+        Ok(Lobby)
+    }
+}
+
+#[handles(name = "")]
+impl Handles<Say> for Lobby {
+    type Reply = ();
+
+    async fn handle(&mut self, _: Say, _ctx: &ResidentCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
 }
 
 fn main() {}

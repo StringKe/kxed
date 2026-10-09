@@ -54,7 +54,7 @@ fn assert_single_type_line(metrics: &str, family: &str) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
     let running = kxed::App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::new())
         .plugin(AuthPlugin::new())
@@ -113,7 +113,7 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn families_are_declared_when_the_plugins_are_not_registered() {
     let running = kxed::App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .start()
         .await
         .expect("start");

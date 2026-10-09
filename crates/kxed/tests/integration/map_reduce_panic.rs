@@ -1,25 +1,28 @@
 use kxed::prelude::*;
-use kxed::{RuntimeConfig, TaskFailure};
-use std::future::Future;
+use kxed::task::{
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskFailure, TaskOutcome,
+};
 
-#[task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Increment {
     value: u32,
     panic: bool,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Increment {
-    fn run(self, _: &TaskCtx) -> impl Future<Output = Result<u32, String>> + Send {
-        assert!(!self.panic, "child panicked before returning its future");
-        async move { Ok(self.value + 1) }
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
+        assert!(!self.panic, "child panicked while running");
+        Ok(self.value + 1)
     }
 }
 
-#[task(mode = "map_reduce", child = Increment, output = u32, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Sum {
     panic: bool,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl MapReduceTask for Sum {
     type Child = Increment;
 
@@ -44,9 +47,7 @@ impl MapReduceTask for Sum {
         while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
             match child.outcome.as_ref() {
                 TaskOutcome::Succeeded(value) => sum += value,
-                TaskOutcome::Failed(TaskFailure::Panic) => {
-                    return Err("child construction panicked".into())
-                }
+                TaskOutcome::Failed(TaskFailure::Panic) => return Err("child panicked".into()),
                 other => return Err(format!("unexpected child outcome: {other:?}")),
             }
         }
@@ -55,26 +56,19 @@ impl MapReduceTask for Sum {
 }
 
 #[tokio::test]
-async fn mapper_construction_panic_is_a_typed_failure_and_does_not_break_later_work() {
+async fn a_child_panic_is_a_typed_failure_and_does_not_break_later_work() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .start()
         .await
         .unwrap();
     let ctx = running.app().clone();
-    let options = TaskOptions::default().with_max_result(64);
-    let failed = ctx
-        .submit(Sum { panic: true }, options.clone())
-        .await
-        .unwrap();
+    let failed = ctx.submit(Sum { panic: true }).await.unwrap();
     assert_eq!(
-        failed.result().await.unwrap().as_ref(),
-        &TaskOutcome::Failed(TaskFailure::Reduce("child construction panicked".into()))
+        failed.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::Reduce("child panicked".into()))
     );
-    let healthy = ctx.submit(Sum { panic: false }, options).await.unwrap();
-    assert_eq!(
-        healthy.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(5)
-    );
+    let healthy = ctx.submit(Sum { panic: false }).await.unwrap();
+    assert_eq!(healthy.output().await.unwrap(), 5);
     running.shutdown().await.unwrap();
 }

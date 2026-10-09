@@ -1,5 +1,7 @@
+use kxed::bytes::BytesMut;
+use kxed::net::codec::{Decoder, Encoder};
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
-use kxed::BytesMut;
 use std::collections::HashMap;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -75,7 +77,7 @@ impl Visit for FieldVisitor<'_> {
 /// 解码与编码都以带哨兵文本的错误失败，用来确认日志不回显应用错误的正文。
 struct SentinelCodec;
 
-impl kxed::codec::Decoder for SentinelCodec {
+impl Decoder for SentinelCodec {
     type Item = BytesMut;
     type Error = AppErr;
 
@@ -91,7 +93,7 @@ impl kxed::codec::Decoder for SentinelCodec {
     }
 }
 
-impl kxed::codec::Encoder<Bytes> for SentinelCodec {
+impl Encoder<Bytes> for SentinelCodec {
     type Error = AppErr;
 
     fn encode(&mut self, _payload: Bytes, _destination: &mut BytesMut) -> Result<(), AppErr> {
@@ -138,9 +140,8 @@ async fn protocol_logs_redact_application_errors_and_panics() {
     let events = subscriber.events.clone();
     tracing::subscriber::set_global_default(subscriber).expect("install capture subscriber");
     let tcp_case = Arc::new(AtomicUsize::new(0));
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", |socket: Ws| async move {
             socket.bind(Uid(Bytes::from_static(UID_SENTINEL)))?;

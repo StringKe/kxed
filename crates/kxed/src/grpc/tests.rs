@@ -55,7 +55,8 @@ fn settled_errors_map_by_http_status() {
             Code::FailedPrecondition,
         ),
         (
-            AppErr::new(StatusCode::NOT_IMPLEMENTED, "later"),
+            AppErr::new(StatusCode::NOT_IMPLEMENTED, "later")
+                .with_failure(&Classified(FailureClass::Settled)),
             Code::Unimplemented,
         ),
         (

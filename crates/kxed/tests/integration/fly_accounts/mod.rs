@@ -4,17 +4,18 @@ mod service;
 
 use browser::{attribute, Browser};
 use futures_util::{SinkExt, StreamExt};
+use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{
     fly::Panel, ComponentEvent, ComponentFuture, Effect, EventContext, FlyAccountPlugin,
     FlyAccounts, Html, LiveComponent, LivecellPlugin, MountContext, RenderContext,
 };
 use kxed::plugins::session::SessionPlugin;
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 
 /// 账户前缀由 `FlyAccountPlugin` 登记为匿名路径，配置里不再手写，与 `examples/fly-tenant` 一致。
-fn fly_config() -> RuntimeConfig {
+fn fly_config() -> ConfigLoader {
     crate::transport_limits::transport_config(&[])
 }
 use std::{
@@ -118,7 +119,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .unwrap();
     let runtime = plugin.runtime();
     let running = App::new()
-        .runtime_config(fly_config())
+        .config(fly_config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(SessionPlugin::new())
         .plugin(

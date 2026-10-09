@@ -58,9 +58,8 @@ fn handler_panics(metrics: &str) -> u64 {
 
 #[tokio::test]
 async fn dispatch_local_ask() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -75,17 +74,16 @@ async fn dispatch_local_ask() {
 /// 声明了 `expected_nodes` 的集群在成员未到齐前拒绝 dispatch，而不是把调用全压到先起的进程上。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dispatch_answers_503_until_the_declared_membership_forms() {
-    let repository = kxed::ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("fabric.allow_process_local", ["task_storage"]))
         .and_then(|loader| loader.with_override("fabric.cluster.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("fabric.seeds", ["127.0.0.1:9"]))
         .and_then(|loader| loader.with_override("fabric.placement.expected_nodes", 2))
-        .and_then(|loader| loader.load())
-        .expect("config repository");
+        .expect("config loader");
     let running = App::new()
-        .runtime_config(RuntimeConfig::from_repository(repository).expect("runtime config"))
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -104,7 +102,7 @@ async fn dispatch_answers_503_until_the_declared_membership_forms() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_panicking_local_dispatch_answers_500_and_is_counted() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/explode", |ctx: AppCtx| async move {

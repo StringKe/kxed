@@ -1,7 +1,7 @@
 //! 长响应 handler 经 `HttpDrainSignal` 得知 HTTP 进入 drain，主动结束响应，而不是被 drain 切片强制取消。
 
+use kxed::http::HttpDrainSignal;
 use kxed::prelude::*;
-use kxed::HttpDrainSignal;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -14,7 +14,7 @@ async fn a_long_poll_handler_finishes_its_response_when_drain_begins() {
     let entered = Arc::new(Notify::new());
     let handler_entered = entered.clone();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(move |router| {
             router.get("/poll", move |ctx: AppCtx| {

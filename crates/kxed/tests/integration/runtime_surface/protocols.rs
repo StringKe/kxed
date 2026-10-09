@@ -2,9 +2,8 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn all_protocol_surfaces_and_shutdown() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .udp_idle_timeout(Duration::from_millis(80))
         .metrics_text("kxed_test_metric 7\n")
@@ -72,7 +71,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     for sequence in 0..300 {
         match app.emit(SlowEvent { sequence }) {
             Ok(()) => {}
-            Err(kxed::Reject::Busy) => busy += 1,
+            Err(Reject::Busy) => busy += 1,
             Err(other) => panic!("emit slow event: {other:?}"),
         }
     }
@@ -83,7 +82,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         &metrics,
         &format!(
             "kxed_event_drop_total{{identity=\"{}\"}}",
-            SlowEvent::IDENTITY
+            <SlowEvent as kxed::event::Event>::NAME
         ),
     );
     assert!(
@@ -115,7 +114,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .expect("tcp connect");
     let first = read_tcp_frame(&mut tcp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Notice>(&first).unwrap(),
+        kxed::__private::decode_payload::<Notice>(&first).unwrap(),
         Notice { value: 2 }
     );
     assert!(read_tcp_frame(&mut tcp_client).await.is_empty());
@@ -124,7 +123,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .expect("push tcp");
     let pushed = read_tcp_frame(&mut tcp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Notice>(&pushed).unwrap(),
+        kxed::__private::decode_payload::<Notice>(&pushed).unwrap(),
         Notice { value: 5 }
     );
 
@@ -137,7 +136,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .expect("udp send");
     let reply = read_udp(&udp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Notice>(&reply).unwrap(),
+        kxed::__private::decode_payload::<Notice>(&reply).unwrap(),
         Notice { value: 3 }
     );
     app.push(Uid(Bytes::from_static(UDP_UID)), Notice { value: 6 })
@@ -145,7 +144,7 @@ async fn all_protocol_surfaces_and_shutdown() {
         .expect("push udp");
     let pushed = read_udp(&udp_client).await;
     assert_eq!(
-        postcard::from_bytes::<Notice>(&pushed).unwrap(),
+        kxed::__private::decode_payload::<Notice>(&pushed).unwrap(),
         Notice { value: 6 }
     );
     udp_client

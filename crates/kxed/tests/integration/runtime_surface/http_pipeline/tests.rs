@@ -5,7 +5,7 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let retained = Arc::new(Mutex::new(None));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes({
             let retained = retained.clone();
@@ -126,7 +126,7 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
 async fn readiness_blocks_exactly_public_paths_and_recovers() {
     let health = Arc::new(Mutex::new(None));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/public", || async { "public" });
@@ -188,7 +188,7 @@ async fn readiness_blocks_exactly_public_paths_and_recovers() {
 async fn a_soft_unready_plugin_fails_readiness_but_keeps_admission_open() {
     let health = Arc::new(Mutex::new(None));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/public", || async { "public" });
@@ -234,7 +234,7 @@ async fn a_soft_unready_plugin_fails_readiness_but_keeps_admission_open() {
 async fn separate_websocket_graph_is_secured_without_main_route_leakage() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {

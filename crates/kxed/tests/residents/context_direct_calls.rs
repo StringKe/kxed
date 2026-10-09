@@ -23,7 +23,7 @@ struct Greeter {
     times: u32,
 }
 
-#[kxed::resident(namespace = "kxed.tests.direct-greeter", error = String, max_call = 64, max_reply = 64, idle = "0s")]
+#[kxed::resident(name = "kxed.tests.direct-greeter", error = String, max_call = 64, max_reply = 64, idle = "0s")]
 impl Resident for Greeter {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
         Ok(Greeter { times: 0 })
@@ -42,13 +42,13 @@ impl Handles<Greet> for Greeter {
     }
 }
 
-#[task(max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct GreetTwice;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for GreetTwice {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let greeter =
-            ctx.resident::<Greeter>(ResidentId::new("greeter").map_err(AppErr::internal)?)?;
+        let greeter = ctx.resident::<Greeter>("greeter");
         for _ in 0..2 {
             greeter.call(Greet).await.map_err(AppErr::internal)?;
         }
@@ -59,32 +59,29 @@ impl NormalTask for GreetTwice {
 /// 连接上下文同样直接取能力；这里只证明编译通过，WebSocket 往返由其他用例覆盖。
 #[allow(dead_code)]
 async fn from_a_connection(ctx: Ws) -> Result<(), String> {
-    ctx.submit(GreetTwice, TaskOptions::default())
+    ctx.submit(GreetTwice)
         .await
         .map_err(|error| error.to_string())?;
     ctx.emit(Greeted { times: 0 })
         .map_err(|reject| reject.to_string())?;
-    let _ = ctx.resident::<Greeter>(ResidentId::new("greeter").map_err(|error| error.to_string())?);
+    let _ = ctx.resident::<Greeter>("greeter");
     Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn task_and_resident_contexts_reach_capabilities_without_app() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::support::ephemeral())
         .start()
         .await
         .unwrap();
-    let handle = running
-        .app()
-        .submit(GreetTwice, TaskOptions::default())
+    running
+        .submit(GreetTwice)
         .await
-        .expect("submit");
-    let outcome = handle.result().await.expect("result available");
-    assert!(
-        matches!(*outcome, TaskOutcome::Succeeded(())),
-        "{outcome:?}"
-    );
+        .expect("submit")
+        .output()
+        .await
+        .expect("the task succeeds");
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while SEEN.load(Ordering::SeqCst) != 2 {
         assert!(

@@ -5,11 +5,12 @@ use super::support::{
     wait_convergence, ScriptedPeer,
 };
 use super::FanoutPage;
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::livecell::{LivecellFanout, LivecellLimits, LivecellPlugin, RuntimeError};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-fn clustered(seed: String) -> kxed::RuntimeConfig {
+fn clustered(seed: String) -> kxed::config::ConfigLoader {
     config_with(&[
         ("fabric.seeds", json!([seed])),
         ("fabric.placement.quorum", json!(2)),

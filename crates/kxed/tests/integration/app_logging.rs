@@ -3,13 +3,12 @@
 
 use kxed::logging::Logging;
 use kxed::prelude::*;
-use kxed::RuntimeConfig;
 
 const CHILD: &str = "KXED_TEST_APP_LOGGING_CHILD";
 
 fn app() -> App {
     App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
 }
 

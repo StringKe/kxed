@@ -5,6 +5,7 @@ use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
 use kxed::axum::response::{IntoResponse, Response};
 use kxed::axum::routing::get;
+use kxed::identity::{GuardName, Identity};
 use kxed::plugin::{HttpStage, Plugin, PluginHealth, PluginResult, PluginRun, PublicHttpGraphs};
 use std::sync::{Arc, Mutex};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -33,7 +34,7 @@ fn recorded_layer(
                 if authenticate {
                     context
                         .set_identity(Arc::new(
-                            Identity::new(kxed::GuardName::new("user").unwrap(), "user-7", "test")
+                            Identity::new(GuardName::new("user").unwrap(), "user-7", "test")
                                 .unwrap(),
                         ))
                         .expect("identity is unset");
@@ -83,7 +84,7 @@ impl Plugin for MainRoutePlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
             graphs.merge_main(
-                kxed::AxumRouter::new().route("/plugin-only", get(|| async { "plugin-main" })),
+                kxed::axum::Router::new().route("/plugin-only", get(|| async { "plugin-main" })),
             )
         })
     }

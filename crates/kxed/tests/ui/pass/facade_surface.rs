@@ -18,11 +18,12 @@ struct PreludeSerde {
     value: u32,
 }
 
-#[task(output = (), max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Work {
     value: u32,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Work {
     async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
         Ok(())
@@ -52,44 +53,11 @@ async fn observe_fallibly(_event: Ping) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
-/// 按能力分组的模块与根路径指向同一个类型。
-fn grouped_paths(
-    service: kxed::task::TaskService,
-    emit: kxed::event::EmitDurableError,
-    call: kxed::resident::ResidentCallError<AppErr>,
-) -> (
-    kxed::TaskService,
-    kxed::EmitDurableError,
-    kxed::ResidentCallError<AppErr>,
-) {
-    (service, emit, call)
-}
-
-/// 只依赖 kxed 的应用能写出取消、键校验与触发错误的类型。
-fn task_surface(
-    key: kxed::task::TaskKeyError,
-    _: Option<(
-        kxed::task::TriggerError,
-        kxed::task::ParseTaskIdError,
-        kxed::task::TaskSettingsError,
-    )>,
-    _: Option<(
-        kxed::task::MapChildOutcome<u32, AppErr>,
-        kxed::task::TaskResult<Work>,
-    )>,
-    _: Option<kxed::task::TaskPlugin>,
-) -> TaskOptions {
-    let _ = matches!(key, kxed::task::TaskKeyError::Empty);
-    TaskOptions::default().with_cancellation(kxed::task::CancellationToken::new())
-}
-
 #[test]
 fn compiles_and_runs() {
-    let _ = grouped_paths;
-    let _ = task_surface;
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = ctx.emit(Ping { value: 1 });
-    let _ = ctx.submit(Work { value: 1 }, TaskOptions::default());
+    let _ = ctx.submit(Work { value: 1 });
     let _ = add(&ctx, 1, 2);
     let _ = scale(&ctx, 1);
     let _ = ExplicitSerde { value: 1 };

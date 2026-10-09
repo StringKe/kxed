@@ -14,9 +14,15 @@ mod ws_read_ahead;
 
 use futures_util::StreamExt;
 use helpers::*;
+use kxed::bytes::BytesMut;
+use kxed::config::ConfigRepository;
+use kxed::error::Reject;
+use kxed::http::RequestContext;
 use kxed::limits::{MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD};
+use kxed::net::codec::{Decoder, Encoder};
+use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
-use kxed::{BytesMut, ConfigRepository, RequestContext, TaskService};
+use kxed::task::TaskService;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -34,20 +40,20 @@ static UDP_HANDLER_RELEASE: AtomicBool = AtomicBool::new(false);
 static UDP_HANDLER_HITS: AtomicUsize = AtomicUsize::new(0);
 static PANIC_EVENT_HITS: AtomicUsize = AtomicUsize::new(0);
 
-fn test_runtime_config(public: bool, jobs: bool, cron: bool) -> RuntimeConfig {
-    load_test_runtime_config(public, jobs, cron, None)
+fn test_config(public: bool, jobs: bool, cron: bool) -> ConfigLoader {
+    load_test_config(public, jobs, cron, None)
 }
 
-fn test_runtime_config_with_http_limit(max_in_flight: usize) -> RuntimeConfig {
-    load_test_runtime_config(true, true, true, Some(max_in_flight))
+fn test_config_with_http_limit(max_in_flight: usize) -> ConfigLoader {
+    load_test_config(true, true, true, Some(max_in_flight))
 }
 
-fn load_test_runtime_config(
+fn load_test_config(
     public: bool,
     jobs: bool,
     cron: bool,
     http_max_in_flight: Option<usize>,
-) -> RuntimeConfig {
+) -> ConfigLoader {
     let loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
@@ -67,14 +73,12 @@ fn load_test_runtime_config(
         .unwrap()
         .with_override("tasks.scheduling.enabled", cron)
         .unwrap();
-    let loader = match http_max_in_flight {
+    match http_max_in_flight {
         Some(value) => loader
             .with_override("server.http.max_in_flight", value)
             .unwrap(),
         None => loader,
-    };
-    let repository = loader.load().unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
+    }
 }
 
 #[event]
@@ -124,17 +128,12 @@ async fn panic_then_continue(_event: PanicThenContinue) {
     }
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 struct GatewayTask;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for GatewayTask {
-    async fn run(self, _: &kxed::TaskCtx) -> std::result::Result<(), String> {
+    async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         Ok(())
     }
 }
@@ -221,7 +220,7 @@ async fn panicking_tcp(socket: Tcp) -> Result<(), AppErr> {
 /// 大端 `u32` 长度前缀；写端拒绝 `[0xee]`，用来验证 codec 编码失败的处置。
 struct BigEndianCodec;
 
-impl kxed::codec::Decoder for BigEndianCodec {
+impl Decoder for BigEndianCodec {
     type Item = BytesMut;
     type Error = AppErr;
 
@@ -244,7 +243,7 @@ impl kxed::codec::Decoder for BigEndianCodec {
     }
 }
 
-impl kxed::codec::Encoder<Bytes> for BigEndianCodec {
+impl Encoder<Bytes> for BigEndianCodec {
     type Error = AppErr;
 
     fn encode(&mut self, payload: Bytes, destination: &mut BytesMut) -> Result<(), AppErr> {

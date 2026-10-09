@@ -2,9 +2,8 @@ use super::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_only_exposes_probe_http() {
-    let runtime = test_runtime_config(false, true, true);
     let running = App::new()
-        .runtime_config(runtime)
+        .config(test_config(false, true, true))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/context", with_context);
@@ -26,9 +25,8 @@ async fn background_only_exposes_probe_http() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn public_only_exposes_transports_and_task_service() {
-    let runtime = test_runtime_config(true, false, false);
     let running = App::new()
-        .runtime_config(runtime)
+        .config(test_config(true, false, false))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp("main", TcpService::new(tcp))
         .udp("main", UdpService::new(udp))
@@ -44,9 +42,8 @@ async fn public_only_exposes_transports_and_task_service() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tcp_and_udp_listeners_need_a_registered_handler() {
-    let runtime = test_runtime_config(true, false, false);
     let running = App::new()
-        .runtime_config(runtime)
+        .config(test_config(true, false, false))
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -61,9 +58,8 @@ async fn tcp_and_udp_listeners_need_a_registered_handler() {
 async fn connection_context_does_not_cross_app_lifetimes() {
     let (context_tx, context_rx) = tokio::sync::oneshot::channel();
     let context_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(context_tx)));
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let first = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
@@ -89,9 +85,8 @@ async fn connection_context_does_not_cross_app_lifetimes() {
     let old_context = context_rx.await.expect("connection context");
     first.shutdown().await.expect("first shutdown");
 
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let second = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -100,16 +95,15 @@ async fn connection_context_does_not_cross_app_lifetimes() {
         old_context
             .push(Uid(Bytes::from_static(b"next-app")), Notice { value: 10 })
             .await,
-        Err(kxed::PushError::Rejected(Reject::Closed))
+        Err(kxed::presence::PushError::Rejected(Reject::Closed))
     );
     second.shutdown().await.expect("second shutdown");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let tracked = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/healthz", || async { "user health" });
@@ -125,11 +119,10 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     };
     assert!(error.to_string().contains("/healthz is reserved by kxed"));
 
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let opaque = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
-        .axum_router(kxed::AxumRouter::new().route("/metrics", get(|| async { "user metrics" })))
+        .axum_router(kxed::axum::Router::new().route("/metrics", get(|| async { "user metrics" })))
         .start()
         .await;
     let error = match opaque {
@@ -141,9 +134,8 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
     };
     assert!(error.to_string().contains("reserved by kxed"));
 
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .start()
         .await
@@ -153,14 +145,13 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn axum_router_merges_with_routes_in_either_order() {
-    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()
-        .runtime_config(runtime)
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.get("/before", || async { "before" });
         })
-        .axum_router(kxed::AxumRouter::new().route("/native", get(|| async { "native" })))
+        .axum_router(kxed::axum::Router::new().route("/native", get(|| async { "native" })))
         .routes(|router| {
             router.get("/after", || async { "after" });
         })

@@ -35,7 +35,7 @@ fn listed(catalog: &str, family: &str) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_exported_family_is_in_the_design_catalog() {
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .start()
         .await
         .expect("start");

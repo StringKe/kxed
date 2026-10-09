@@ -6,7 +6,7 @@ use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LiveError,
     LivecellPlugin, MountContext, QueryContext, RenderContext,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::App;
 use serde_json::{json, Value};
 
 use crate::support::{event, http, ws_send, Mounted};
@@ -46,15 +46,13 @@ async fn the_capability_endpoint_reports_the_configured_limits() {
     .unwrap()
     .page("/counter", Counter::default)
     .unwrap();
-    let config = kxed::ConfigLoader::testing()
+    let config = kxed::config::ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("livecell.recovery.max_store_bytes", 4096)
-        .unwrap()
-        .load()
         .unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::from_repository(config).unwrap())
+        .config(config)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -74,7 +72,7 @@ async fn the_capability_endpoint_reports_the_configured_limits() {
 async fn component_failures_never_reach_the_browser_verbatim() {
     let plugin = LivecellPlugin::new().page("/leaky", || LeakyPage).unwrap();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()
@@ -163,7 +161,7 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
         .expect("register counter page");
     let livecell = plugin.runtime();
     let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .plugin(plugin)
         .start()

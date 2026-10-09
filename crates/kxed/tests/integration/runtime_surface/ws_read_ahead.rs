@@ -16,7 +16,7 @@ async fn recv_after_release(mut socket: Ws, release: Arc<Notify>) -> Result<(), 
 async fn ping_behind_an_untaken_data_frame_is_answered_after_recv() {
     let release = Arc::new(Notify::new());
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .ws("/socket", {
             let release = release.clone();

@@ -1,4 +1,8 @@
+use kxed::error::Reject;
+use kxed::event::Event;
+use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
+use kxed::presence::{BroadcastError, PushError};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -7,10 +11,10 @@ const UID: &[u8] = b"event-boundary-user";
 const TOPIC: &str = "event-boundary-topic";
 static EVENT_HITS: AtomicUsize = AtomicUsize::new(0);
 
-/// 跨进程 Event 帧的 identity 加 version 信封占同一个帧预算，`emit` 的 body 上限
-/// 因此收窄为 `MAX_TCP_PAYLOAD - 13 - identity.len()`；push 与 broadcast 的 codec id
-/// 在 Fabric header 上，不占 payload，仍携带完整 `MAX_TCP_PAYLOAD` body。
-const EVENT_ENVELOPE_HEAD: usize = 13;
+/// 跨进程 Event 帧的 name 信封占同一个帧预算，`emit` 的 body 上限因此收窄为
+/// `MAX_TCP_PAYLOAD - 8 - name.len()`；push 与 broadcast 的 codec id 在 Fabric header 上，
+/// 不占 payload，仍携带完整 `MAX_TCP_PAYLOAD` body。
+const EVENT_ENVELOPE_HEAD: usize = 8;
 
 #[event]
 #[derive(Clone)]
@@ -31,12 +35,14 @@ async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     Ok(())
 }
 
-fn event_with_postcard_len(target: usize) -> BoundaryEvent {
+fn event_with_encoded_len(target: usize) -> BoundaryEvent {
     for payload_len in target.saturating_sub(16)..=target {
         let event = BoundaryEvent {
             payload: vec![7_u8; payload_len],
         };
-        if postcard::to_allocvec(&event).unwrap().len() == target {
+        let mut encoded = Vec::new();
+        ciborium::ser::into_writer(&event, &mut encoded).unwrap();
+        if encoded.len() == target {
             return event;
         }
     }
@@ -58,15 +64,14 @@ async fn assert_no_frame(stream: &mut tokio::net::TcpStream) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broadcast() {
     EVENT_HITS.store(0, Ordering::Release);
-    let exact = event_with_postcard_len(kxed::limits::MAX_TCP_PAYLOAD);
-    let oversized = event_with_postcard_len(kxed::limits::MAX_TCP_PAYLOAD + 1);
-    let emit_limit = kxed::limits::MAX_TCP_PAYLOAD
-        - EVENT_ENVELOPE_HEAD
-        - <BoundaryEvent as Event>::IDENTITY.len();
-    let emit_exact = event_with_postcard_len(emit_limit);
-    let emit_oversized = event_with_postcard_len(emit_limit + 1);
+    let exact = event_with_encoded_len(kxed::limits::MAX_TCP_PAYLOAD);
+    let oversized = event_with_encoded_len(kxed::limits::MAX_TCP_PAYLOAD + 1);
+    let emit_limit =
+        kxed::limits::MAX_TCP_PAYLOAD - EVENT_ENVELOPE_HEAD - <BoundaryEvent as Event>::NAME.len();
+    let emit_exact = event_with_encoded_len(emit_limit);
+    let emit_oversized = event_with_encoded_len(emit_limit + 1);
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp("main", TcpService::new(tcp))
         .start()
@@ -103,7 +108,7 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     assert_eq!(
         app.push(Uid(Bytes::from_static(UID)), oversized.clone())
             .await,
-        Err(kxed::PushError::Rejected(Reject::TooLarge))
+        Err(PushError::Rejected(Reject::TooLarge))
     );
     assert_no_frame(&mut stream).await;
 

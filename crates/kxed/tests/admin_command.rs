@@ -2,22 +2,25 @@
 //! 都不执行，也不写服务进程的地址文件；随后启动的服务进程执行它们，证明这些记录一直可以领取。
 
 use kxed::prelude::*;
-use kxed::{
-    CronOccurrenceCursor, InstanceTrigger, ResultReadError, RuntimeConfig, TaskHandle, TaskOutcome,
-    TaskService, TaskSpec, TaskStatus,
+use kxed::task::{
+    CronOccurrenceCursor, ResultReadError, TaskHandle, TaskOutputError, TaskService, TaskSpec,
+    TaskStatus,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
+
 static PENDING_RUNS: AtomicU64 = AtomicU64::new(0);
 static TICKS: AtomicU64 = AtomicU64::new(0);
 static DECLARED_TICKS: AtomicU64 = AtomicU64::new(0);
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Pending;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Pending {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         PENDING_RUNS.fetch_add(1, Ordering::SeqCst);
@@ -25,9 +28,10 @@ impl NormalTask for Pending {
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Tick;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Tick {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         TICKS.fetch_add(1, Ordering::SeqCst);
@@ -35,9 +39,10 @@ impl NormalTask for Tick {
     }
 }
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Declared;
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Declared {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         DECLARED_TICKS.fetch_add(1, Ordering::SeqCst);
@@ -81,13 +86,15 @@ fn deployment(directory: &Path, clustered: bool) -> ConfigLoader {
 }
 
 /// 单次读取超时返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读。
-async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> kxed::TaskResult<T> {
+async fn settled<T: TaskSpec>(
+    handle: &TaskHandle<T>,
+) -> Result<T::Output, TaskOutputError<T::Error>> {
     use kxed::task::storage::TaskStoreError;
     loop {
-        match handle.result().await {
-            Err(ResultReadError::Storage(
+        match handle.output().await {
+            Err(TaskOutputError::Read(ResultReadError::Storage(
                 TaskStoreError::Unavailable | TaskStoreError::Overloaded,
-            )) => {
+            ))) => {
                 kxed::tokio::time::sleep(Duration::from_millis(10)).await;
             }
             result => return result,
@@ -100,15 +107,11 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
     let directory = tempfile::tempdir().unwrap();
     let (task_id, schedule_id) = App::new()
         .without_logging()
-        .cron(Declared, every_second(), TaskOptions::default())
-        .run_command(deployment(directory.path(), true), |ctx| async move {
-            let service = ctx.require_state::<TaskService>()?;
-            let pending = service
-                .submit(Pending, InstanceTrigger::Now, TaskOptions::default())
-                .await?;
-            let cron = service
-                .schedule_cron(Tick, every_second(), TaskOptions::default())
-                .await?;
+        .config(deployment(directory.path(), true))
+        .cron(every_second(), Declared)
+        .run_command(|ctx| async move {
+            let pending = ctx.submit(Pending).await?;
+            let cron = ctx.schedule_cron(every_second(), Tick).await?;
             // 跨过两个 Cron 秒边界与多轮存储轮询；执行面没关时这段时间里 Task 已被领取、Cron 已触发。
             kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
             assert_eq!(pending.status().await?, TaskStatus::Queued);
@@ -128,24 +131,21 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
         "the admin command wrote the service address file"
     );
 
-    let config =
-        RuntimeConfig::from_repository(deployment(directory.path(), false).load().unwrap())
-            .unwrap();
-    let running = App::new().runtime_config(config).start().await.unwrap();
+    let running = App::new()
+        .config(deployment(directory.path(), false))
+        .start()
+        .await
+        .unwrap();
     assert!(
         addr_file(directory.path()).exists(),
         "the service process writes its address file when ready"
     );
     let service = running.state::<TaskService>().unwrap();
     let pending = service.lookup::<Pending>(task_id).await.unwrap();
-    let outcome = kxed::tokio::time::timeout(EVENT_LIMIT, settled(&pending))
+    let output = kxed::tokio::time::timeout(EVENT_LIMIT, settled(&pending))
         .await
-        .expect("the service process runs the queued task")
-        .unwrap();
-    assert!(
-        matches!(outcome.as_ref(), TaskOutcome::Succeeded(())),
-        "{outcome:?}"
-    );
+        .expect("the service process runs the queued task");
+    assert_eq!(output, Ok(()));
     assert_eq!(PENDING_RUNS.load(Ordering::SeqCst), 1);
     let ticking = async {
         while TICKS.load(Ordering::SeqCst) < 2 {
@@ -186,9 +186,8 @@ async fn the_check_variable_reports_the_rewritten_configuration_without_running_
         };
         let result = App::new()
             .without_logging()
-            .run_command(loader, |_| async {
-                Err::<(), _>("the check ran the command".into())
-            })
+            .config(loader)
+            .run_command(|_| async { Err::<(), _>("the check ran the command".into()) })
             .await;
         panic!("KXED_CONFIG_CHECK must exit before startup, got {result:?}");
     }
@@ -197,7 +196,7 @@ async fn the_check_variable_reports_the_rewritten_configuration_without_running_
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "the_check_variable_reports_the_rewritten_configuration_without_running_the_command", "--nocapture"])
             .current_dir(directory.path())
-            .env(kxed::CONFIG_CHECK_VARIABLE, "1")
+            .env(CONFIG_CHECK_VARIABLE, "1")
             .env(CHECK_CASE, case)
             .env(CHECK_DIRECTORY, directory.path())
             .output()

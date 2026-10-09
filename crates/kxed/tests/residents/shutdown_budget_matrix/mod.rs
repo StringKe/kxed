@@ -3,9 +3,10 @@
 
 mod remote_caller;
 
+use kxed::app::Running;
+use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
-use kxed::DeactivateReason;
-use kxed::ResidentService;
+use kxed::resident::{DeactivateReason, ResidentId, ResidentService};
 use remote_caller::RemoteCaller;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -47,12 +48,11 @@ struct Unit;
 struct Ledger(String);
 
 #[kxed::resident(
-    namespace = "kxed.tests.shutdown-budget-matrix",
+    name = "kxed.tests.shutdown-budget-matrix",
     error = String,
     max_call = 64,
     max_reply = 64,
     idle = "0s",
-    version = 1,
 )]
 impl Resident for Ledger {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
@@ -73,9 +73,10 @@ impl Handles<Unit> for Ledger {
     }
 }
 
-#[kxed::task(mode = "normal", output = u32, error = String, max_input = 64, max_result = 128)]
+#[derive(Serialize, Deserialize)]
 struct Stuck;
 
+#[kxed::task(max_input = 64, max_result = 128)]
 impl NormalTask for Stuck {
     async fn run(self, _ctx: &TaskCtx) -> Result<u32, String> {
         enter(Phase::Task);
@@ -106,7 +107,7 @@ fn endless_events() -> kxed::axum::body::Body {
 async fn start(phases: &[Phase]) -> Running {
     let any = "127.0.0.1:0".parse().unwrap();
     let mut app = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::support::ephemeral())
         .http_bind(any)
         .routes(|router| {
             router.get("/events", || async {
@@ -181,13 +182,11 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
                 .unwrap(),
         )),
         Phase::Task => {
-            let options = TaskOptions::default().with_max_result(128);
-            let handle = running.app().submit(Stuck, options).await;
-            drop(handle.expect("submit"));
+            drop(running.submit(Stuck).await.expect("submit"));
             None
         }
         Phase::Event => {
-            running.app().emit(Stall).expect("emit");
+            running.emit(Stall).expect("emit");
             None
         }
         Phase::Dispatch => {

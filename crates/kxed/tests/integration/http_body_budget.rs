@@ -1,6 +1,7 @@
 //! `server.http.max_in_flight_body_bytes`：已读入、尚未随请求结束的请求体合计受进程预算约束，
 //! 超出的请求得到 503 与 code `request_body_budget_exhausted`，持有预算的请求结束后预算归还。
 
+use kxed::app::Running;
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
@@ -29,9 +30,8 @@ async fn start(arrived: Arc<AtomicUsize>, gate: Arc<Semaphore>) -> Running {
     ] {
         loader = loader.with_override(path, value).expect("override");
     }
-    let config = RuntimeConfig::from_repository(loader.load().expect("load")).expect("config");
     App::new()
-        .runtime_config(config)
+        .config(loader)
         .http_bind("127.0.0.1:0".parse().unwrap())
         .routes(|router| {
             router.post("/hold", move |body: Bytes| async move {

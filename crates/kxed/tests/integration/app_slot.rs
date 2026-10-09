@@ -1,5 +1,6 @@
+use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun};
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::App;
 
 struct RefuseStart;
 
@@ -23,8 +24,8 @@ fn free_ports() -> (u16, u16) {
     ports
 }
 
-fn fixed_port_config(cluster: u16, gossip: u16) -> RuntimeConfig {
-    let repository = ConfigLoader::testing()
+fn fixed_port_config(cluster: u16, gossip: u16) -> ConfigLoader {
+    ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .unwrap()
         .with_override("fabric.cluster.bind", format!("127.0.0.1:{cluster}"))
@@ -37,9 +38,6 @@ fn fixed_port_config(cluster: u16, gossip: u16) -> RuntimeConfig {
         .unwrap()
         .with_override("server.udp.bind", "127.0.0.1:0")
         .unwrap()
-        .load()
-        .unwrap();
-    RuntimeConfig::from_repository(repository).unwrap()
 }
 
 /// APP_SLOT 必须覆盖到 FabricKernel 真正停机之后：提前释放会让下一个 App 在旧进程的
@@ -50,7 +48,7 @@ async fn a_restart_on_fixed_fabric_ports_does_not_race_the_previous_kernel() {
 
     for _ in 0..3 {
         let running = App::new()
-            .runtime_config(fixed_port_config(cluster, gossip))
+            .config(fixed_port_config(cluster, gossip))
             .start()
             .await
             .expect("an App must start once the previous kernel released its ports");
@@ -65,7 +63,7 @@ async fn a_restart_after_a_failed_start_on_fixed_fabric_ports_does_not_race_the_
 
     for _ in 0..3 {
         let error = App::new()
-            .runtime_config(fixed_port_config(cluster, gossip))
+            .config(fixed_port_config(cluster, gossip))
             .plugin(RefuseStart)
             .start()
             .await
@@ -74,7 +72,7 @@ async fn a_restart_after_a_failed_start_on_fixed_fabric_ports_does_not_race_the_
         assert!(error.to_string().contains("start refused"), "{error}");
     }
     let running = App::new()
-        .runtime_config(fixed_port_config(cluster, gossip))
+        .config(fixed_port_config(cluster, gossip))
         .start()
         .await
         .expect("an App must start once the rolled back kernel released its ports");

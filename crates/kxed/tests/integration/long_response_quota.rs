@@ -3,9 +3,9 @@
 
 use super::transport_limits::{http_get, metric, transport_config};
 use futures_util::stream;
+use kxed::http::sse::{Event as SseEvent, KeepAlive, Sse};
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::sse::{Event as SseEvent, KeepAlive, Sse};
 use kxed_core::testing::EVENT_LIMIT;
 use std::convert::Infallible;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use std::time::Duration;
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn one_source_cannot_hold_more_event_streams_than_its_quota() {
     let running = App::new()
-        .runtime_config(transport_config(&[
+        .config(transport_config(&[
             ("server.connections.max_per_source", json!(2)),
             ("server.connections.exempt_sources", json!([])),
             ("server.http.max_in_flight", json!(4)),
@@ -112,7 +112,7 @@ mod grpc {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn one_source_cannot_hold_more_grpc_streams_than_its_quota() {
         let running = App::new()
-            .runtime_config(transport_config(&[
+            .config(transport_config(&[
                 ("server.http.h2.enabled", json!(true)),
                 ("server.http.h2.h2c", json!(true)),
                 ("server.http.grpc.streaming", json!(true)),

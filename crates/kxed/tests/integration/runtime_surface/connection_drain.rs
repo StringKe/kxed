@@ -10,7 +10,7 @@ async fn open_connections(http: std::net::SocketAddr) -> u64 {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn frames_queued_before_the_handler_returns_are_drained_in_order() {
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
@@ -55,7 +55,7 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
     let (returned_tx, returned_rx) = tokio::sync::oneshot::channel();
     let returned_tx = std::sync::Arc::new(std::sync::Mutex::new(Some(returned_tx)));
     let running = App::new()
-        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .config(crate::ephemeral::config())
         .http_bind("127.0.0.1:0".parse().unwrap())
         .tcp(
             "main",
