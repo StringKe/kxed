@@ -11,7 +11,6 @@ mod cause;
 mod config;
 mod connect;
 mod dialect;
-mod error;
 pub mod fence;
 mod health;
 mod memory;
@@ -23,7 +22,6 @@ mod release;
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, SqliteJournalMode};
 pub use dialect::dialect;
-pub use error::{DbError, DbResultExt};
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 #[cfg(feature = "migration")]

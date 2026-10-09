@@ -1,7 +1,7 @@
 use super::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
 use crate::SecurityPlugin;
 use kxed_core::testing::PluginHarness;
-use kxed_core::{AppErr, CallFailure, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::time::Duration;
 
 fn quota(name: &'static str, burst: u32) -> RateQuota {
@@ -126,14 +126,15 @@ fn limited_maps_to_429_with_retry_after_and_unavailable_to_503() {
     let limited = RateLimitError::Limited {
         retry_after: Duration::from_millis(1_500),
     };
-    assert!(!limited.is_retryable() && !limited.may_have_executed());
+    assert_eq!(limited.class(), FailureClass::Settled);
+    assert!(!limited.may_have_executed());
     let error = AppErr::from(limited);
     assert_eq!(error.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(error.code(), Some("rate_limited"));
     assert_eq!(error.retry_after(), Some(Duration::from_secs(2)));
 
     let unavailable = RateLimitError::Unavailable;
-    assert!(unavailable.is_retryable());
+    assert_eq!(unavailable.class(), FailureClass::NotExecuted);
     let error = AppErr::from(unavailable);
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error.code(), Some("rate_limit_unavailable"));

@@ -126,7 +126,7 @@ mod tests {
             let response = AppErr::from(error);
             assert_eq!(response.status(), status);
             assert_eq!(response.code(), Some(code));
-            assert_eq!(response.retry_class(), class);
+            assert_eq!(response.class(), class);
             assert!(!response.to_string().contains("secret-bucket"));
             assert!(!response.to_string().contains("s3.internal"));
         }

@@ -186,23 +186,24 @@ mod tests {
         assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
         assert_eq!(invalid.code(), Some("search_invalid_request"));
         assert_eq!(invalid.to_string(), "limit must be between 1 and 1000");
-        assert_eq!(invalid.retry_class(), FailureClass::Settled);
+        assert_eq!(invalid.class(), FailureClass::Settled);
 
         let engine = SearchError::Engine("index users_v3 at 10.0.0.7 failed".to_owned());
-        assert!(!engine.is_retryable() && !engine.may_have_executed());
+        assert_eq!(engine.class(), FailureClass::Settled);
+        assert!(!engine.may_have_executed());
         let engine = AppErr::from(engine);
         assert_eq!(engine.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(engine.code(), Some("search_failed"));
         assert_eq!(engine.to_string(), "internal error");
-        assert_eq!(engine.retry_class(), FailureClass::Settled);
+        assert_eq!(engine.class(), FailureClass::Settled);
         let handler = || -> Result<(), AppErr> { Err(SearchError::Engine("x".to_owned()))? };
-        assert_eq!(handler().unwrap_err().retry_class(), FailureClass::Settled);
+        assert_eq!(handler().unwrap_err().class(), FailureClass::Settled);
 
         let unsupported = AppErr::from(SearchError::unsupported("alias swap"));
         assert_eq!(unsupported.status(), StatusCode::NOT_IMPLEMENTED);
         assert_eq!(unsupported.code(), Some("search_unsupported"));
 
-        assert!(SearchError::Unavailable.is_retryable());
+        assert_eq!(SearchError::Unavailable.class(), FailureClass::NotExecuted);
         let unavailable = AppErr::from(SearchError::Unavailable);
         assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(unavailable.code(), Some("search_unavailable"));

@@ -1,12 +1,6 @@
-use crate::DbError;
-use kxed_core::{AppErr, CallFailure, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use sea_orm::{sqlx, ConnAcquireErr, ConnectOptions, ConnectionTrait, Database, DbErr, RuntimeErr};
 use std::sync::Arc;
-
-fn respond(error: DbErr) -> (DbError, AppErr) {
-    let wrapped = DbError::from(error.clone());
-    (wrapped, AppErr::from(DbError::from(error)))
-}
 
 fn sqlx_query(error: sqlx::Error) -> DbErr {
     DbErr::Query(RuntimeErr::SqlxError(Arc::new(error)))
@@ -20,12 +14,12 @@ fn unreachable_database_is_a_retryable_503() {
         DbErr::Conn(RuntimeErr::Internal("postgres://user:secret@db/app".into())),
         sqlx_query(sqlx::Error::PoolTimedOut),
     ] {
-        let (wrapped, response) = respond(error);
-        assert!(wrapped.is_retryable());
+        let response = AppErr::from(error);
+        assert_eq!(response.class(), FailureClass::NotExecuted);
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(response.code(), Some("database_unavailable"));
         assert!(!response.to_string().contains("secret"));
-        assert!(!format!("{wrapped:?}").contains("secret"));
+        assert!(!format!("{response:?}").contains("secret"));
     }
 }
 
@@ -33,51 +27,38 @@ fn unreachable_database_is_a_retryable_503() {
 #[test]
 fn execution_time_disconnect_is_indeterminate_not_503() {
     let reset = std::io::Error::from(std::io::ErrorKind::ConnectionReset);
-    let (wrapped, response) = respond(sqlx_query(sqlx::Error::Io(reset)));
-    assert!(wrapped.may_have_executed());
-    assert!(!wrapped.is_retryable());
+    let response = AppErr::from(sqlx_query(sqlx::Error::Io(reset)));
+    assert_eq!(response.class(), FailureClass::Indeterminate);
+    assert!(response.may_have_executed());
     assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(response.code(), Some("database_connection_lost"));
 }
 
+/// 未归类的库错误分不出语句是否已生效，只在幂等时重发；记录缺失是已定结论。
 #[test]
 fn missing_records_are_404_and_other_errors_hide_their_text() {
     for error in [
         DbErr::RecordNotFound("notes".into()),
         DbErr::RecordNotUpdated,
     ] {
-        let (_, response) = respond(error);
+        let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(response.code(), Some("database_not_found"));
+        assert_eq!(response.class(), FailureClass::Settled);
+        assert!(!response.may_have_executed());
     }
-    let (wrapped, response) = respond(DbErr::Custom("table secret_notes is broken".into()));
-    assert!(!wrapped.is_retryable());
-    assert!(wrapped.may_have_executed());
+    let response = AppErr::from(DbErr::Custom("table secret_notes is broken".into()));
+    assert_eq!(response.class(), FailureClass::Indeterminate);
+    assert!(response.may_have_executed());
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(response.code(), Some("database_error"));
     assert!(!response.to_string().contains("secret"));
 }
 
-/// 直接返回 `DbError` 与先 `?` 成 `AppErr` 的持久重试与「可能已执行」结论相同：未归类的库错误按退避重试。
-#[test]
-fn unclassified_errors_keep_the_retry_class_through_app_err() {
-    use kxed_core::FailureClass;
-    let (wrapped, response) = respond(DbErr::Custom("broken".into()));
-    assert_eq!(wrapped.class(), FailureClass::Settled);
-    assert_eq!(wrapped.retry_class(), FailureClass::Indeterminate);
-    assert_eq!(response.retry_class(), FailureClass::Indeterminate);
-    assert!(wrapped.may_have_executed() && response.may_have_executed());
-    let (wrapped, response) = respond(DbErr::RecordNotFound("notes".into()));
-    assert_eq!(wrapped.retry_class(), FailureClass::Settled);
-    assert_eq!(response.retry_class(), FailureClass::Settled);
-    assert!(!wrapped.may_have_executed() && !response.may_have_executed());
-}
-
 #[test]
 fn db_results_convert_with_question_mark_into_app_err() {
-    use crate::DbResultExt;
     fn lookup(result: Result<u8, DbErr>) -> Result<u8, AppErr> {
-        Ok(result.db()?)
+        Ok(result?)
     }
     assert_eq!(lookup(Ok(7)).unwrap(), 7);
     let missing = lookup(Err(DbErr::RecordNotFound("notes".into()))).unwrap_err();
@@ -103,8 +84,8 @@ async fn real_constraint_violations_are_409() {
         .execute_unprepared("INSERT INTO owners (id) VALUES (1)")
         .await
         .unwrap_err();
-    let (wrapped, response) = respond(duplicate);
-    assert!(!wrapped.is_retryable());
+    let response = AppErr::from(duplicate);
+    assert_eq!(response.class(), FailureClass::Settled);
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert_eq!(response.code(), Some("database_duplicate"));
 
@@ -112,7 +93,7 @@ async fn real_constraint_violations_are_409() {
         .execute_unprepared("INSERT INTO notes (id, owner) VALUES (1, 2)")
         .await
         .unwrap_err();
-    let (_, response) = respond(orphan);
+    let response = AppErr::from(orphan);
     assert_eq!(response.status(), StatusCode::CONFLICT);
     assert_eq!(response.code(), Some("database_foreign_key"));
 }
@@ -144,8 +125,8 @@ async fn a_real_sqlite_busy_is_a_retryable_503() {
         .unwrap_err();
     transaction.rollback().await.unwrap();
 
-    let (wrapped, response) = respond(DbErr::Exec(RuntimeErr::SqlxError(Arc::new(busy))));
-    assert!(wrapped.is_retryable());
+    let response = AppErr::from(DbErr::Exec(RuntimeErr::SqlxError(Arc::new(busy))));
+    assert_eq!(response.class(), FailureClass::NotExecuted);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(response.code(), Some("database_busy"));
 }

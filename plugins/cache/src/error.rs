@@ -96,7 +96,10 @@ mod tests {
         ];
         for (error, status, code) in cases {
             assert!(!error.may_have_executed(), "{error:?}");
-            assert_eq!(error.is_retryable(), error == CacheError::Unavailable);
+            assert_eq!(
+                error.class() == FailureClass::NotExecuted,
+                error == CacheError::Unavailable
+            );
             let response = AppErr::from(error);
             assert_eq!(response.status(), status, "{error:?}");
             assert_eq!(response.code(), Some(code));
@@ -108,8 +111,8 @@ mod tests {
     fn an_unknown_write_outcome_is_not_resent_and_not_503() {
         let error = CacheError::Indeterminate;
         assert!(error.may_have_executed());
-        assert!(!error.is_retryable());
         assert_eq!(error.class(), FailureClass::Indeterminate);
+        assert!(!error.class().can_retry(false));
         let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
         assert_eq!(response.code(), Some("cache_indeterminate"));
