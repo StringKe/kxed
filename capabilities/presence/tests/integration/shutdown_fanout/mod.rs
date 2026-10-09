@@ -88,7 +88,7 @@ async fn a_rejecting_peer_cannot_cancel_cleanup_on_a_recovering_peer() {
         Err(_) => shutdown.await,
     };
     let refused = broken.mailbox.refused.load(Ordering::Relaxed);
-    let converged = tokio::time::timeout(Duration::from_secs(1), async {
+    let converged = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while owns(&healthy, &uid, owner) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

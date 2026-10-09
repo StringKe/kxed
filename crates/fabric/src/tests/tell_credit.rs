@@ -30,7 +30,7 @@ async fn acked_tell_completes_when_remote_mailbox_accepts() {
     let peer = b.local_id();
     b.pause_all_peers(true);
     let result = tokio::time::timeout(
-        Duration::from_secs(1),
+        kxed_core::testing::EVENT_LIMIT,
         a.tell_acked(
             Dest::Node(peer),
             40,

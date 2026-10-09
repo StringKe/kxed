@@ -1,6 +1,7 @@
 use super::session::message;
 use super::*;
 use crate::{ComponentFuture, Html};
+use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::sync::{Notify, Semaphore};
 
@@ -72,7 +73,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
     }
 
     let rejected = tokio::time::timeout(
-        Duration::from_secs(1),
+        EVENT_LIMIT,
         runtime.handle(event(&mounted, "rejected"), &viewer),
     )
     .await
@@ -87,7 +88,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
 
     let mut forged = event(&mounted, "forged");
     forged.csrf = "forged".to_string();
-    let forged = tokio::time::timeout(Duration::from_secs(1), runtime.handle(forged, &viewer))
+    let forged = tokio::time::timeout(EVENT_LIMIT, runtime.handle(forged, &viewer))
         .await
         .expect("a forged command is refused without waiting on the page lock");
     assert_eq!(forged, Err(RuntimeError::Unauthorized));
@@ -103,7 +104,7 @@ async fn a_slow_page_rejects_commands_beyond_its_queue_before_waiting_on_the_pag
     let mut next = event(&mounted, "next");
     next.revision = mounted.revision + 1;
     slow.release.add_permits(1);
-    let next = tokio::time::timeout(Duration::from_secs(1), runtime.handle(next, &viewer))
+    let next = tokio::time::timeout(EVENT_LIMIT, runtime.handle(next, &viewer))
         .await
         .expect("released queue slots admit the next command");
     assert!(next.is_ok(), "{next:?}");
@@ -142,7 +143,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
         slow.entered.notified().await;
     }
     let rejected = tokio::time::timeout(
-        Duration::from_secs(1),
+        EVENT_LIMIT,
         runtime.handle(event(&third, "retried"), &viewer),
     )
     .await
@@ -156,7 +157,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
     assert_eq!(runtime.stats().command_busy_rejected, 1);
 
     parked.push(spawn_handle(&runtime, event(&other, "admitted"), &viewer));
-    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, slow.entered.notified())
+    tokio::time::timeout(EVENT_LIMIT, slow.entered.notified())
         .await
         .expect("another session's command reaches its handler");
 
@@ -166,7 +167,7 @@ async fn a_session_at_its_command_quota_is_busy_while_another_session_is_admitte
         assert!(response.is_ok(), "{response:?}");
     }
     let retried = tokio::time::timeout(
-        Duration::from_secs(1),
+        EVENT_LIMIT,
         runtime.handle(event(&third, "retried"), &viewer),
     )
     .await

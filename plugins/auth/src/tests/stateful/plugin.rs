@@ -278,7 +278,7 @@ async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
         .body(Body::empty())
         .unwrap();
     let response = tokio::time::timeout(
-        Duration::from_secs(3),
+        kxed_core::testing::EVENT_LIMIT,
         running.http().unwrap().oneshot(request),
     )
     .await

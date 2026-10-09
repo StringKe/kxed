@@ -51,7 +51,7 @@ impl FakeClockServer {
             .expect("published port")
             .trim()
             .to_owned();
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + EVENT_LIMIT;
         while !docker_ok(&["exec", &server.name, "valkey-cli", "ping"]) {
             assert!(
                 Instant::now() < deadline,

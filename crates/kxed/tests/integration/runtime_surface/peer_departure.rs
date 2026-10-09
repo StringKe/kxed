@@ -93,10 +93,10 @@ async fn push_only(socket: Ws) -> Result<(), AppErr> {
 type Client =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-async fn next_within_a_second(socket: &mut Client) -> Message {
-    tokio::time::timeout(Duration::from_secs(1), socket.next())
+async fn next_frame(socket: &mut Client) -> Message {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
-        .expect("server answers within 1s")
+        .expect("server answers")
         .expect("open stream")
         .expect("valid frame")
 }
@@ -114,24 +114,15 @@ async fn a_push_only_handler_still_answers_ping_and_close() {
     let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}/socket", running.http))
         .await
         .expect("WebSocket connect");
-    assert_eq!(
-        next_within_a_second(&mut socket).await,
-        Message::text("ready")
-    );
+    assert_eq!(next_frame(&mut socket).await, Message::text("ready"));
     let heartbeat = bytes::Bytes::from_static(b"heartbeat");
     socket
         .send(Message::Ping(heartbeat.clone()))
         .await
         .expect("send ping");
-    assert_eq!(
-        next_within_a_second(&mut socket).await,
-        Message::Pong(heartbeat)
-    );
+    assert_eq!(next_frame(&mut socket).await, Message::Pong(heartbeat));
     socket.send(Message::Close(None)).await.expect("send close");
-    assert!(matches!(
-        next_within_a_second(&mut socket).await,
-        Message::Close(_)
-    ));
+    assert!(matches!(next_frame(&mut socket).await, Message::Close(_)));
     running.shutdown().await.expect("shutdown");
 }
 

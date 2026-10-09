@@ -7,6 +7,7 @@ use kxed::axum::Extension;
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::AxumRouter;
+use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -67,7 +68,7 @@ async fn exchange(addr: SocketAddr, head: &str, body_chunks: &[&[u8]]) -> String
         stream.write_all(chunk).await.expect("body chunk");
     }
     let mut response = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+    tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response))
         .await
         .expect("response in time")
         .expect("response");

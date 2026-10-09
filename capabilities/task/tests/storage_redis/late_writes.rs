@@ -3,6 +3,9 @@ use fred::interfaces::ClientLike;
 use kxed_task::storage::{Inspection, TaskStore, TaskStoreError};
 use std::time::Duration;
 
+/// 单次健康探测的上限；外层 `until` 才是等待恢复的事件期限。
+const HEALTH_PROBE: Duration = Duration::from_secs(1);
+
 fn docker(args: &[&str]) {
     let status = std::process::Command::new("docker")
         .args(args)
@@ -44,7 +47,7 @@ async fn admissions_abandoned_during_a_blackhole_are_not_written_after_it_lifts(
         }
     }
     let healthy = async || {
-        let probe = tokio::time::timeout(Duration::from_secs(1), fixture.store.health());
+        let probe = tokio::time::timeout(HEALTH_PROBE, fixture.store.health());
         matches!(probe.await, Ok(Ok(())))
     };
     until(healthy).await;
@@ -79,7 +82,7 @@ async fn admissions_abandoned_while_redis_is_down_are_not_written_after_reconnec
     }
     docker(&["start", &container]);
     let healthy = async || {
-        let probe = tokio::time::timeout(Duration::from_secs(1), fixture.store.health());
+        let probe = tokio::time::timeout(HEALTH_PROBE, fixture.store.health());
         matches!(probe.await, Ok(Ok(())))
     };
     until(healthy).await;

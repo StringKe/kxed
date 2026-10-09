@@ -45,7 +45,7 @@ async fn foreign_upload_runs_the_handler_locally_and_commits_with_the_owner() {
 
     let foreign_page = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
     let body = "png-bytes";
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let response = loop {
         let response = request(running.http, &upload_request(&foreign_page, body)).await;
         if response.status == 200 {
@@ -121,7 +121,7 @@ async fn a_non_200_upload_commit_verdict_reaches_the_client() {
     .await;
 
     let foreign_page = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let response = loop {
         let response = request(running.http, &upload_request(&foreign_page, "png-bytes")).await;
         if response.status != 503 {
@@ -166,7 +166,7 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
     .await;
 
     let foreign_page = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let response = loop {
         let response = request(running.http, &upload_request(&foreign_page, "png-bytes")).await;
         if response.status != 503 {
@@ -185,7 +185,7 @@ async fn a_failed_foreign_upload_releases_the_owner_ticket() {
 }
 
 async fn eventually(mut condition: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while !condition() {
         assert!(
             tokio::time::Instant::now() < deadline,

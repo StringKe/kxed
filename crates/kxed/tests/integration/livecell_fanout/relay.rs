@@ -184,7 +184,7 @@ async fn a_retire_tell_removes_the_page_this_node_still_holds() {
 
     // 每轮换一个 event_id：重放缓存按 (page, event_id) 命中，复用同一个 id 只会
     // 拿回作废前那次的成功响应，证明不了 page 是否还在。
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     for attempt in 0.. {
         let (status, body) = post_event(running.http, &mounted, &format!("retry-{attempt}")).await;
         if status == 404 || body.contains("\"kind\":\"remount\"") {

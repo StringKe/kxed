@@ -148,7 +148,7 @@ async fn hooks_of_a_plugin_without_services_see_a_cancelled_stop_token() {
     let mut manager = PluginManager::new();
     manager.register(StopObserver(observed.clone())).unwrap();
     manager.boot().await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(5), manager.shutdown())
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, manager.shutdown())
         .await
         .expect("shutdown hook waited on a stop token that was never cancelled")
         .unwrap();

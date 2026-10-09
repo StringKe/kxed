@@ -11,7 +11,7 @@ fn config(seeds: Vec<String>) -> FabricConfig {
 }
 
 async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while !predicate() {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -79,7 +79,7 @@ async fn ownership_is_unavailable_below_quorum_and_unique_once_the_cluster_agree
 /// 收敛到 `unreachable == 0` 需要多久取决于 mesh session 什么时候建立，不取决于
 /// 重试了多少次：用 deadline 收口，不用次数。
 async fn settled_round(round: impl Fn() -> CronRoundFuture, kind: &str) -> CronRound {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let attempt = round().await;
         if attempt.unreachable == 0 {
@@ -227,7 +227,7 @@ async fn announce_overlaps_stalled_members_and_still_collects_live_replies() {
         "three peers joining the mesh and the scheduling projection",
     )
     .await;
-    let warm = tokio::time::Instant::now() + Duration::from_secs(10);
+    let warm = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while placement
         .announce_schedule(Bytes::from_static(b"warm"), Duration::from_millis(200))
         .await

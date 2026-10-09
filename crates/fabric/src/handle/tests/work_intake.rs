@@ -16,7 +16,7 @@ fn loads_contain(handle: &FabricHandle, node: NodeId) -> bool {
 }
 
 async fn wait_until(what: &str, ready: impl Fn() -> bool) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     while !ready() {
         assert!(tokio::time::Instant::now() < deadline, "{what}");
         tokio::time::sleep(Duration::from_millis(20)).await;

@@ -168,7 +168,7 @@ fn app_config(seed: String) -> RuntimeConfig {
 }
 
 async fn wait_until(what: &str, ready: impl Fn() -> bool) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while !ready() {
         assert!(tokio::time::Instant::now() < deadline, "{what}");
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -265,7 +265,7 @@ async fn a_draining_peer_stops_receiving_new_dispatch_and_affine_tasks() {
         "the peer owns the affinity key before its drain"
     );
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let mut round = 0;
     while peer.probe.dispatch_rejects.load(Ordering::Acquire) == 0 {
         assert!(

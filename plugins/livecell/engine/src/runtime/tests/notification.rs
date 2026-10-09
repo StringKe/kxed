@@ -122,7 +122,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
         );
         tokio::spawn(async move { connect_attached(&runtime, connect, &bob).await.page })
     };
-    let unblocked = tokio::time::timeout(Duration::from_secs(1), async {
+    let unblocked = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         (other_notify.await, other_connect.await)
     })
     .await;

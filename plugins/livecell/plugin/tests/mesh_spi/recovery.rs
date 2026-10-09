@@ -94,7 +94,7 @@ async fn a_retire_only_drops_a_page_registered_in_the_named_session() {
 
     retire(&forward, &victim.page, &attacker.session);
     retire(&forward, &forked.page, &forked.session);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while alive(&runtime, &forked) {
         assert!(
             tokio::time::Instant::now() < deadline,

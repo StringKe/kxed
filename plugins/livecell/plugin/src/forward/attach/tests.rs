@@ -146,7 +146,7 @@ async fn a_relay_learns_its_reaped_attachment_within_one_keepalive() {
         .clone()
         .on_socket_tell(MeshInbound::new(Some(OWNER), notice, Bytes::new()))
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), receiver.vacated.notified())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receiver.vacated.notified())
         .await
         .expect("the proxied session is told to close");
 }

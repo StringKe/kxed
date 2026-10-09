@@ -8,6 +8,9 @@ use kxed_core::testing::EVENT_LIMIT;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+/// 观察窗口跨过三个 1s 读空闲期限，只推送的连接在窗口内必须一直开着。
+const PAST_READ_IDLE: Duration = Duration::from_secs(3);
+
 async fn echo_tcp(mut socket: Tcp) -> Result<(), AppErr> {
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame)?;
@@ -81,10 +84,10 @@ async fn a_push_only_tcp_handler_is_not_bound_by_read_deadlines() {
     let mut stream = tokio::net::TcpStream::connect(running.tcp_addr("main").unwrap())
         .await
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PAST_READ_IDLE;
     let mut buffer = [0_u8; 64];
     while Instant::now() < deadline {
-        let read = tokio::time::timeout(Duration::from_secs(1), stream.read(&mut buffer))
+        let read = tokio::time::timeout(EVENT_LIMIT, stream.read(&mut buffer))
             .await
             .expect("frames keep arriving")
             .expect("read");
@@ -148,10 +151,10 @@ async fn a_reading_websocket_client_answers_pings_and_stays_open() {
     let (mut client, _) = tokio_tungstenite::connect_async(format!("ws://{}/push", running.http))
         .await
         .expect("connect");
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + PAST_READ_IDLE;
     let mut texts = 0;
     while Instant::now() < deadline {
-        let message = tokio::time::timeout(Duration::from_secs(1), client.next())
+        let message = tokio::time::timeout(EVENT_LIMIT, client.next())
             .await
             .expect("frames keep arriving")
             .expect("stream open")

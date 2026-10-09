@@ -187,7 +187,7 @@ mod tests {
             stop,
         ));
 
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
         while fabric.queue_depth() < 3 {
             assert!(
                 tokio::time::Instant::now() < deadline,

@@ -224,7 +224,7 @@ async fn a_websocket_closes_once_its_self_contained_credential_expires() {
         .expect("connect ack")
         .expect("ack frame");
     assert!(ack.is_text(), "{ack:?}");
-    let closed = tokio::time::timeout(Duration::from_secs(2), async {
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut last = Value::Null;
         loop {
             match socket.next().await {

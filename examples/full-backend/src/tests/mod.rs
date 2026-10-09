@@ -180,7 +180,7 @@ fn room_scores_settle_through_the_keyed_retrying_task() {
             let body = format!(r#"{{"points":{points}}}"#);
             let accepted = post_json(address, "/rooms/alpha/score", &body, Some(&operator)).await;
             assert_eq!(accepted.status, 200, "{}", accepted.body);
-            let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(20);
+            let deadline = kxed::tokio::time::Instant::now() + kxed::testing::EVENT_LIMIT;
             loop {
                 let snapshot = get(address, "/rooms/alpha", Some(&operator)).await;
                 if snapshot.body.starts_with(sealed) {
@@ -239,7 +239,7 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         let (status, _socket) = upgrade(address, "/ws", Some(&user)).await;
         assert_eq!(status, 101);
         let operator = token::operator();
-        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(5);
+        let deadline = kxed::tokio::time::Instant::now() + kxed::testing::EVENT_LIMIT;
         loop {
             let pushed =
                 post_json(address, "/push/1001", &text_body("hello"), Some(&operator)).await;

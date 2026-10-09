@@ -307,7 +307,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
     let identity = auth.authenticate_session(&session).await.unwrap().unwrap();
     cookies.stalled.store(true, Ordering::SeqCst);
     let result = tokio::time::timeout(
-        std::time::Duration::from_secs(3),
+        kxed_core::testing::EVENT_LIMIT,
         auth.validate_identity(&identity),
     )
     .await

@@ -2,6 +2,7 @@
 
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -30,7 +31,7 @@ pub(crate) async fn http_get(addr: SocketAddr, path: &str, headers: &str) -> Str
         format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Connection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.expect("request");
     let mut response = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await;
+    let _ = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response)).await;
     String::from_utf8_lossy(&response).into_owned()
 }
 
@@ -98,7 +99,7 @@ async fn wait_open(running: &Running, open: u64) {
 async fn closed_by_server(stream: &mut tokio::net::TcpStream) -> bool {
     let mut byte = [0_u8; 1];
     matches!(
-        tokio::time::timeout(Duration::from_secs(5), stream.read(&mut byte)).await,
+        tokio::time::timeout(EVENT_LIMIT, stream.read(&mut byte)).await,
         Ok(Ok(0) | Err(_))
     )
 }

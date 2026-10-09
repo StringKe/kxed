@@ -186,7 +186,7 @@ fn executed(reply: &[u8]) -> Option<u32> {
 
 /// session 建立与放置视图达成一致之前，对端可能回 PeerDead、Busy 或 NotOwner，重发 Echo 是安全的。
 async fn echo_until_served(caller: &FabricHandle, target: NodeId, id: &str, value: u32) -> u32 {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let frame = call_frame(id, &Step::Echo(value));
         match caller
@@ -252,9 +252,12 @@ async fn an_active_resident_keeps_serving_remote_callers_until_resident_drain() 
     .expect("the held call reached its handler");
 
     let shutdown = tokio::spawn(app.shutdown());
-    let entered = tokio::time::timeout(Duration::from_secs(5), window.drain_entered.notified())
-        .await
-        .is_ok();
+    let entered = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        window.drain_entered.notified(),
+    )
+    .await
+    .is_ok();
     let echo = caller
         .ask(
             Dest::Node(target),

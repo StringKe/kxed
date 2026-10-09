@@ -83,12 +83,12 @@ async fn a_saturated_peer_rejects_asks_instead_of_queueing_them() {
         }
     }
     let rejected = tokio::time::timeout(
-        Duration::from_secs(1),
+        kxed_core::testing::EVENT_LIMIT,
         a.ask(
             Dest::Node(peer),
             40,
             Bytes::from_static(b"ping"),
-            Duration::from_secs(30),
+            kxed_core::testing::UNTESTED_DEADLINE,
         ),
     )
     .await

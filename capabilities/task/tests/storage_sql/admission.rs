@@ -6,6 +6,9 @@ use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
+/// 带期限准入的被测参数，不是等待事件的上限。
+const LOCKED_ADMISSION_DEADLINE: Duration = Duration::from_secs(8);
+
 #[tokio::test]
 async fn admission_survives_reconnection_and_preserves_bytes() {
     let fixture = DatabaseFixture::new().await;
@@ -234,7 +237,7 @@ async fn a_statement_failing_inside_a_deadline_admission_returns_unavailable() {
         .and_where(Expr::col("id").eq(task.id.to_string()))
         .to_owned();
     lock.execute(&hold).await.unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(8);
+    let deadline = tokio::time::Instant::now() + LOCKED_ADMISSION_DEADLINE;
     let admitted = fixture.store.admit_within(task.clone(), deadline).await;
     lock.rollback().await.unwrap();
     assert_eq!(admitted, Err(TaskStoreError::Unavailable));

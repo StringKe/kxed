@@ -82,7 +82,7 @@ async fn a_failed_managed_task_is_logged_with_its_plugin_task_and_panic_message(
     manager.register(Exploding).unwrap();
     manager.boot().await.unwrap();
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + crate::testing::EVENT_LIMIT;
     let event = loop {
         if let Some(event) = logs.find("plugin managed task") {
             break event;

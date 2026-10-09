@@ -87,7 +87,7 @@ async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled(
 
     // mount 只同步摘除过期 page，不等一个卡住的 drop_component。
     tokio::time::timeout(
-        Duration::from_secs(1),
+        kxed_core::testing::EVENT_LIMIT,
         runtime.mount("/slow", None, viewer.clone()),
     )
     .await

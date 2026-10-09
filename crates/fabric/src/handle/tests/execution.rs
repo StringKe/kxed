@@ -19,7 +19,7 @@ impl MailboxHandler for IndependentTasks {
         Box::pin(async move {
             tasks.lock().push(tokio::task::id());
             entered.fetch_or(u64::from(envelope.payload[0]), Ordering::Release);
-            let deadline = Instant::now() + Duration::from_secs(2);
+            let deadline = Instant::now() + EVENT_LIMIT;
             while entered.load(Ordering::Acquire) != 3 && Instant::now() < deadline {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }

@@ -2,7 +2,7 @@
 
 use super::tls_support::{client_config, connect, identity, runtime, CertFiles};
 use kxed::prelude::*;
-use std::time::Duration;
+use kxed_core::testing::EVENT_LIMIT;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -34,8 +34,7 @@ async fn length_prefixed_frames_round_trip_over_tls() {
         .expect("write frame");
     stream.flush().await.expect("flush");
     let mut received = Vec::new();
-    let read =
-        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut received)).await;
+    let read = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut received)).await;
     running.shutdown().await.expect("shutdown");
     assert!(matches!(read, Ok(Ok(_))), "{read:?}");
     assert_eq!(received, b"\x05\x00\x00\x00hello\x03\x00\x00\x00BYE");
@@ -70,7 +69,7 @@ async fn a_plaintext_client_on_a_tls_tcp_listener_never_reaches_the_handler() {
         .await
         .expect("write");
     let mut buf = Vec::new();
-    let closed = tokio::time::timeout(Duration::from_secs(5), plain.read_to_end(&mut buf)).await;
+    let closed = tokio::time::timeout(EVENT_LIMIT, plain.read_to_end(&mut buf)).await;
     running.shutdown().await.expect("shutdown");
     assert!(
         closed.is_ok(),

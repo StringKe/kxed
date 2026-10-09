@@ -138,7 +138,7 @@ async fn an_absurd_stream_chunk_count_is_rejected_before_it_is_allocated() {
     )
     .await;
     let foreign = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let response = post_message(running.http, &event_body(&foreign, "c", "s", 1)).await;
         let metrics = get_metrics(running.http).await;

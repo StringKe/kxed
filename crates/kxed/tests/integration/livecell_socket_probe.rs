@@ -10,7 +10,6 @@ use kxed::{App, RuntimeConfig};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 #[derive(Clone, Default)]
@@ -39,7 +38,7 @@ async fn next_json<S>(socket: &mut S) -> Value
 where
     S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
-    match tokio::time::timeout(Duration::from_secs(5), socket.next()).await {
+    match tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next()).await {
         Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str(&text).unwrap(),
         other => panic!("expected a text frame, got {other:?}"),
     }

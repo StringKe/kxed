@@ -100,7 +100,7 @@ async fn a_task_that_outlives_drain_is_released_before_its_business_service_stop
     })
     .await
     .unwrap();
-    let shutdown = tokio::time::timeout(Duration::from_secs(16), running.shutdown())
+    let shutdown = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .unwrap();
     assert!(

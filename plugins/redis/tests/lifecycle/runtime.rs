@@ -216,7 +216,7 @@ async fn blackholed_connections_are_replaced_by_unresponsive_detection() {
     })
     .await;
     for client in pool.clients() {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + kxed_core::testing::EVENT_LIMIT;
         while client.ping::<String>(None).await.is_err() {
             assert!(
                 Instant::now() < deadline,

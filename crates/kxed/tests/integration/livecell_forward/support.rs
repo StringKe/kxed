@@ -289,7 +289,7 @@ pub(crate) async fn ask_until_ready(
     header: Bytes,
     payload: Bytes,
 ) -> ReplyParts {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let mut last = String::new();
     while tokio::time::Instant::now() < deadline {
         match peer
@@ -335,7 +335,7 @@ pub(crate) async fn wait_convergence(peer: &FabricHandle, running: &kxed::Runnin
     let converged = |handle: &FabricHandle| {
         handle.live_nodes().len() == 2 && handle.placement_agreement().holds()
     };
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         if converged(peer) && converged(&app) {
             return;

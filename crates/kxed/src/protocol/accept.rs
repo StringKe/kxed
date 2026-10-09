@@ -235,7 +235,7 @@ mod tests {
             .unwrap();
         drop(reset);
 
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
         while !peer_failed(&served_reset) {
             assert!(
                 tokio::time::Instant::now() < deadline,

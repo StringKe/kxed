@@ -59,7 +59,7 @@ pub async fn an_unversioned_write_in_flight_keeps_its_lease_through_stop(fixture
         now + Duration::from_secs(1),
     );
     signal.cancel();
-    tokio::time::timeout(Duration::from_secs(2), task)
+    tokio::time::timeout(crate::support::EVENT_LIMIT, task)
         .await
         .expect("stop is bounded by the grace")
         .unwrap()

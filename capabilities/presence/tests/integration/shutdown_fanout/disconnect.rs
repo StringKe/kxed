@@ -112,7 +112,7 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
         result.is_err() && elapsed >= window && elapsed < Duration::from_secs(1) && retry.is_ok()
     };
     wait_for(|| peers.iter().all(|peer| peer.fabric.session_count() == 1)).await;
-    let converged = tokio::time::timeout(Duration::from_secs(1), async {
+    let converged = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while owns(&healthy, &uid, NodeId(1)) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }

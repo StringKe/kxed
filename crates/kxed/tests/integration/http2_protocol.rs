@@ -5,7 +5,6 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 fn plaintext_runtime(overrides: &[(&str, &str)]) -> RuntimeConfig {
     let mut loader = ConfigLoader::testing();
@@ -155,7 +154,7 @@ async fn drain_cancels_in_flight_h2_streams() {
     let url = format!("http://{}/stuck", running.http_addr());
     let request = tokio::spawn(async move { client.get(url).send().await });
     started.notified().await;
-    let shutdown = tokio::time::timeout(Duration::from_secs(30), running.shutdown())
+    let shutdown = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .expect("shutdown must not wait for a stuck h2 stream forever");
     request.abort();

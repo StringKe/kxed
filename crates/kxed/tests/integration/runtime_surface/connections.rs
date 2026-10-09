@@ -45,11 +45,11 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
         .expect("writer did not saturate")
         .expect("handler stopped before saturation");
 
-    tokio::time::timeout(Duration::from_secs(2), running.shutdown())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .expect("hung connection exceeded the shutdown bound")
         .expect("hung connection shutdown");
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut buffer = [0_u8; 64 * 1024];
         loop {
             match client.read(&mut buffer).await {
@@ -94,7 +94,7 @@ async fn websocket_request_cancellation_lasts_until_the_connection_ends() {
     assert_eq!(message.to_text().unwrap(), "cancelled:false");
     let request = observed.lock().unwrap().take().expect("observed context");
     tokio::time::timeout(
-        Duration::from_secs(2),
+        kxed_core::testing::EVENT_LIMIT,
         request.cancellation().unwrap().cancelled(),
     )
     .await

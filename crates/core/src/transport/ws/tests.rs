@@ -174,7 +174,7 @@ async fn a_dropped_ws_does_not_stop_the_pump_from_reading() {
     ];
     let (pump, receiver) = pump::ReadPump::new(futures_util::stream::iter(events), None);
     drop(receiver);
-    tokio::time::timeout(std::time::Duration::from_secs(5), pump.run())
+    tokio::time::timeout(crate::testing::EVENT_LIMIT, pump.run())
         .await
         .expect("the pump reads to the end of the stream without a receiver");
 }

@@ -63,13 +63,10 @@ async fn generated_request_ids_carry_a_per_process_prefix() {
         .await
         .unwrap();
     let mut frame = Vec::new();
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        tcp.read_to_end(&mut frame),
-    )
-    .await
-    .expect("TCP frame in time")
-    .expect("TCP frame");
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, tcp.read_to_end(&mut frame))
+        .await
+        .expect("TCP frame in time")
+        .expect("TCP frame");
     first_app.shutdown().await.expect("shutdown");
     let tcp_id = String::from_utf8_lossy(&frame[4..]).into_owned();
 

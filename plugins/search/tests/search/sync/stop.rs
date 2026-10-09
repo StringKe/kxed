@@ -38,7 +38,7 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
     tokio::time::sleep(Duration::from_millis(50)).await;
     let now = Instant::now();
     relay.stop_by(now, now + Duration::from_millis(200));
-    tokio::time::timeout(Duration::from_secs(2), task)
+    tokio::time::timeout(crate::support::EVENT_LIMIT, task)
         .await
         .expect("surrender is bounded")
         .unwrap()
@@ -75,7 +75,7 @@ pub async fn a_manual_round_past_its_deadline_is_surrendered_at_stop(fixture: &F
     let now = Instant::now();
     relay.stop_by(now, now + Duration::from_secs(1));
     signal.cancel();
-    tokio::time::timeout(Duration::from_secs(2), task)
+    tokio::time::timeout(crate::support::EVENT_LIMIT, task)
         .await
         .expect("stop is bounded by the release deadline")
         .unwrap()

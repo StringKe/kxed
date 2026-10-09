@@ -85,7 +85,7 @@ async fn task_and_resident_contexts_reach_capabilities_without_app() {
         matches!(*outcome, TaskOutcome::Succeeded(())),
         "{outcome:?}"
     );
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while SEEN.load(Ordering::SeqCst) != 2 {
         assert!(
             tokio::time::Instant::now() < deadline,

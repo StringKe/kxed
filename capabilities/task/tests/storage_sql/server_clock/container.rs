@@ -2,6 +2,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
+/// faketime 镜像首次初始化数据目录要跑完整的 initdb，远长于事件等待上限。
+const CONTAINER_BOOT: Duration = Duration::from_secs(120);
+
 #[derive(Clone, Copy)]
 pub enum Engine {
     Postgres,
@@ -89,7 +92,7 @@ impl FakeClockDatabase {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
         };
-        tokio::time::timeout(Duration::from_secs(120), ready)
+        tokio::time::timeout(CONTAINER_BOOT, ready)
             .await
             .unwrap_or_else(|_| panic!("{} never accepted connections", self.name));
     }

@@ -4,9 +4,9 @@ use crate::transport_limits::transport_config;
 use kxed::extract::Multipart;
 use kxed::prelude::*;
 use kxed::serde_json::json;
+use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[derive(Default)]
@@ -109,8 +109,7 @@ async fn a_stalled_upload_is_408_at_body_idle_timeout() {
     );
     stream.write_all(head.as_bytes()).await.expect("send head");
     let mut response = Vec::new();
-    let read =
-        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await;
+    let read = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response)).await;
     running.shutdown().await.expect("shutdown");
     assert!(read.is_ok(), "the stalled upload was never answered");
     let response = String::from_utf8_lossy(&response);

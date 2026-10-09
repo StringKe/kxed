@@ -69,7 +69,7 @@ async fn an_upgraded_connection_releases_its_lingering_close_before_shutdown_ret
 
     runtime.begin_shutdown();
     let started = Instant::now();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
     runtime.stop_tasks(deadline, deadline).await;
 
     assert!(

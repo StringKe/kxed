@@ -43,7 +43,7 @@ async fn login_survives_an_anonymous_session_flood() {
         anonymous.save().await.unwrap();
     }
     let unknown = Id::default();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while cookies.anonymous_evicted() < 62 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         records.load(&unknown).await.unwrap();

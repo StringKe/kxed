@@ -126,7 +126,7 @@ async fn a_hung_store_answers_503_within_the_operation_timeout() {
     let timeouts = UnavailableCause::StoreTimeout.count();
     let started = Instant::now();
     let response = tokio::time::timeout(
-        Duration::from_secs(5),
+        kxed_core::testing::EVENT_LIMIT,
         running.http().unwrap().oneshot(request),
     )
     .await

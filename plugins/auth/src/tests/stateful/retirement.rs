@@ -113,6 +113,9 @@ async fn a_store_timeout_inside_the_retirement_retry_counts_as_background() {
     fixture.running.shutdown().await.unwrap();
 }
 
+/// start_paused 下的虚拟时间，紧贴重试总时限 60s，远短于 backend_timeout 5m。
+const PAST_RETRY_WINDOW: Duration = Duration::from_secs(61);
+
 /// 旧 ID 删除挂住时重试在总时限 60s 内放弃、归还名额，与重试用尽同样计入 `cookie_store`。
 #[tokio::test(start_paused = true)]
 async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
@@ -126,7 +129,7 @@ async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
     fixture.delete_held.store(true, Ordering::SeqCst);
 
     let failures = UnavailableCause::CookieStore.count();
-    tokio::time::timeout(Duration::from_secs(61), async {
+    tokio::time::timeout(PAST_RETRY_WINDOW, async {
         while fixture.admin.idle_retry_slots() < RETRY_LIMIT {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

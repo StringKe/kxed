@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE};
 use kxed_task::storage::{
     Inspection, TaskAdmission, TaskClaim, TaskLease, TaskStore, TaskStoreError,
 };
@@ -17,6 +18,8 @@ const VERIFY: Duration = Duration::from_secs(5);
 const RETENTION: Duration = Duration::from_secs(300);
 const MAX_CANCEL_BUDGET_MILLIS: u64 = 500;
 const MAX_SETTLED_BATCH: u64 = 256;
+/// 恢复期间单次健康探测可能挂住，逐次封顶后重试。
+const HEALTH_PROBE: Duration = Duration::from_secs(5);
 
 /// 容器会被 `docker pause`，只接受专用前缀的名字，避免冻结共享实例。
 pub fn container(variable: &str, prefix: &str) -> String {
@@ -237,7 +240,7 @@ pub async fn finished(
         store.admit(admission()).await.unwrap();
     }
     let mut leases = Vec::with_capacity(TASKS);
-    tokio::time::timeout(Duration::from_secs(30), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while leases.len() < TASKS {
             for task in store.claim(claim.clone()).await.unwrap() {
                 let lease = task.lease.unwrap();
@@ -308,9 +311,9 @@ async fn cancelling(
 
 /// 恢复后先等一次健康检查成功，把服务端重新可达与读错位区分开。
 async fn recovered(store: &dyn TaskStore) {
-    tokio::time::timeout(Duration::from_secs(60), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !matches!(
-            tokio::time::timeout(Duration::from_secs(5), store.health()).await,
+            tokio::time::timeout(HEALTH_PROBE, store.health()).await,
             Ok(Ok(()))
         ) {
             tokio::time::sleep(Duration::from_millis(100)).await;
@@ -331,7 +334,7 @@ async fn verify(store: Arc<dyn TaskStore>, ids: Arc<Vec<TaskId>>) -> Tally {
                 while tokio::time::Instant::now() < deadline {
                     let id = ids[rng.below(ids.len() as u64)];
                     // 只防止挂死；超时计为失败，不作为取消。
-                    let outcome = tokio::time::timeout(Duration::from_secs(30), store.inspect(id))
+                    let outcome = tokio::time::timeout(UNTESTED_DEADLINE, store.inspect(id))
                         .await
                         .unwrap_or(Err(TaskStoreError::Unavailable));
                     tally.inspected(id, outcome);

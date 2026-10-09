@@ -121,7 +121,7 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
 
     release.notify_waiters();
     assert_eq!(blocked.await.expect("streaming request task").0, 200);
-    tokio::time::timeout(Duration::from_secs(2), shutdown)
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, shutdown)
         .await
         .expect("shutdown did not finish after response body drop")
         .expect("shutdown task")
@@ -174,7 +174,7 @@ async fn full_outbound_queue_and_retained_context_do_not_keep_writer_alive() {
         retained.send_bytes(Bytes::from_static(b"after-close")),
         Err(Reject::Closed)
     );
-    tokio::time::timeout(Duration::from_secs(2), running.shutdown())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .expect("retained context delayed shutdown")
         .expect("retained context shutdown");

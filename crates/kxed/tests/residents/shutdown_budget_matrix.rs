@@ -216,7 +216,7 @@ async fn shutdown_with(case: &str, phases: &[Phase]) -> (Duration, String) {
     }
 
     let started = Instant::now();
-    let shutdown = tokio::time::timeout(Duration::from_secs(20), running.shutdown())
+    let shutdown = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .expect("shutdown returns");
     let elapsed = started.elapsed();

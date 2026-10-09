@@ -1,6 +1,5 @@
 use kxed::prelude::*;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 #[dispatch]
@@ -36,7 +35,7 @@ async fn get(addr: SocketAddr, path: &str) -> String {
         .expect("HTTP request");
     let mut response = String::new();
     tokio::time::timeout(
-        Duration::from_secs(10),
+        kxed_core::testing::EVENT_LIMIT,
         stream.read_to_string(&mut response),
     )
     .await

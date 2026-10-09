@@ -172,7 +172,7 @@ async fn remote_reads_report_not_found_once_owner_retention_clears_the_record() 
     let spare = follower.lookup::<EchoTask>(id).await.unwrap();
     let first = remote.result().await.unwrap();
 
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while follower.lookup::<EchoTask>(id).await.is_ok() {
         assert!(Instant::now() < deadline, "owner retention never cleared");
         tokio::time::sleep(Duration::from_millis(20)).await;

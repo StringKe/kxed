@@ -2,8 +2,8 @@
 
 use kxed::axum::extract::Request;
 use kxed::prelude::*;
+use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -52,7 +52,7 @@ async fn exchange(addr: SocketAddr, head: String, body: Vec<u8>) -> String {
     // 服务端可能在读完之前就回 413 并关闭，写失败不算测试失败。
     let _ = stream.write_all(&body).await;
     let mut response = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+    let _ = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response))
         .await
         .expect("the server must answer and close");
     String::from_utf8_lossy(&response).into_owned()

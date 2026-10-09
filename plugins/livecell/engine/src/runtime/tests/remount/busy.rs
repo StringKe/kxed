@@ -126,7 +126,7 @@ async fn a_remount_that_finds_the_old_page_busy_retires_it_once_the_command_ends
 
     parked.release.notify_one();
     let _ = command.await.unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while runtime.stats().pages != 1 {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -204,9 +204,12 @@ async fn the_window_end_cancels_an_old_page_still_in_its_deferred_drop() {
         .shutdown_until(std::future::ready(()))
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(1), template.cancelled.notified())
-        .await
-        .expect("the deferred drop_component kept running after the shutdown window");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        template.cancelled.notified(),
+    )
+    .await
+    .expect("the deferred drop_component kept running after the shutdown window");
 }
 
 #[tokio::test]
@@ -232,7 +235,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
         .remount(remount, &viewer, Some(&old.session))
         .await
         .unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while runtime.stats().command_lock_timeouts != 1 {
         assert!(
             tokio::time::Instant::now() < deadline,

@@ -200,13 +200,13 @@ mod tests {
         assert!(tokio::time::timeout(Duration::from_millis(50), close)
             .await
             .is_err());
-        for _ in 0..100 {
-            if first.load(Ordering::Acquire) && second.load(Ordering::Acquire) {
-                return;
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+            while !(first.load(Ordering::Acquire) && second.load(Ordering::Acquire)) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-        panic!("a connection task outlived the dropped close");
+        })
+        .await
+        .expect("a connection task outlived the dropped close");
     }
 
     #[tokio::test]
@@ -224,7 +224,7 @@ mod tests {
             connections,
         });
 
-        tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
             while !(first.load(Ordering::Acquire) && second.load(Ordering::Acquire)) {
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }

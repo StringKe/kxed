@@ -84,7 +84,7 @@ async fn default_assembly_installs_the_resident_plugin_and_activates_on_first_ca
 
     assert!(room.stop().await.unwrap());
     // `stop` 只请求停用，实际收尾在 actor 任务里异步完成。
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while service.active() != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -147,7 +147,7 @@ async fn default_assembly_exposes_resident_metrics_on_http_with_real_value_chang
     assert_eq!(metric_line(&after_call, call_ok), call_ok_before + 1);
 
     assert!(room.stop().await.unwrap());
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let (_, after_stop) = http_get(running.http, "/metrics").await;
         if metric_line(&after_stop, stopped) == stopped_before + 1 {

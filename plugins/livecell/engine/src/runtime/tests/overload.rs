@@ -119,7 +119,7 @@ async fn a_drop_that_never_returns_is_abandoned_at_its_deadline() {
         .unwrap();
     age_out(&runtime, &idle);
 
-    let expired = tokio::time::timeout(Duration::from_secs(2), runtime.sweep_expired())
+    let expired = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, runtime.sweep_expired())
         .await
         .expect("the sweep does not wait on a drop that never returns");
     assert_eq!(expired, 1);
@@ -172,7 +172,7 @@ async fn a_command_past_its_deadline_retires_the_page_and_answers_busy() {
     let mounted = runtime.mount("/p", None, viewer.clone()).await.unwrap();
 
     let answered = tokio::time::timeout(
-        Duration::from_secs(2),
+        kxed_core::testing::EVENT_LIMIT,
         runtime.handle(message(&mounted), &viewer),
     )
     .await
@@ -207,7 +207,7 @@ async fn a_mount_past_its_deadline_fails_as_a_retryable_timeout() {
         &stuck,
     );
     let mounted = tokio::time::timeout(
-        Duration::from_secs(2),
+        kxed_core::testing::EVENT_LIMIT,
         runtime.mount("/p", None, Viewer::anonymous()),
     )
     .await

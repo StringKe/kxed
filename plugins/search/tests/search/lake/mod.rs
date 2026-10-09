@@ -237,7 +237,7 @@ async fn dropped_caller_kills_the_submitted_query() {
     let caller = lake.search(&schema, &request);
     let dropped = tokio::time::timeout(Duration::from_millis(300), caller).await;
     assert!(dropped.is_err());
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + crate::support::EVENT_LIMIT;
     while !stub.paths().ends_with("/v1/query/q-slow/kill") {
         assert!(tokio::time::Instant::now() < deadline, "{}", stub.paths());
         tokio::time::sleep(Duration::from_millis(20)).await;

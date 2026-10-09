@@ -4,7 +4,7 @@ use crate::{AuthorizationMetrics, AuthorizationOutcome, AuthorizationService};
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::routing::get;
 use axum::Router;
-use std::time::Duration;
+use kxed_core::testing::EVENT_LIMIT;
 
 #[tokio::test]
 async fn hanging_guard_access_returns_unavailable_within_operation_timeout() {
@@ -19,7 +19,7 @@ async fn hanging_guard_access_returns_unavailable_within_operation_timeout() {
     hanging
         .headers_mut()
         .insert(&GUARD, HeaderValue::from_static("admin"));
-    let response = tokio::time::timeout(Duration::from_secs(5), send(harness.http(), hanging))
+    let response = tokio::time::timeout(EVENT_LIMIT, send(harness.http(), hanging))
         .await
         .expect("authorization must not wait on a hanging GuardAccess");
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);

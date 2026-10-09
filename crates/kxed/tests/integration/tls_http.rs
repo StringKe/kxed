@@ -94,7 +94,7 @@ async fn a_replaced_certificate_reaches_new_connections_while_old_ones_keep_work
     );
 
     files.write(&second.cert_pem, &second.key_pem);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while served_certificate(addr, &[&first, &second]).await != second.der.as_ref() {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -124,7 +124,7 @@ async fn a_mismatched_replacement_keeps_the_previous_certificate() {
     let management = running.management_addr().expect("management");
     let errors = metric(management, "kxed_tls_reload_total{result=\"error\"}").await;
     files.write(&first.cert_pem, &other.key_pem);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while metric(management, "kxed_tls_reload_total{result=\"error\"}").await == errors {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -173,7 +173,7 @@ async fn a_client_that_never_says_hello_is_closed_at_the_handshake_timeout() {
         .await
         .expect("connect");
     let mut buf = [0_u8; 1];
-    let closed = tokio::time::timeout(Duration::from_secs(5), silent.read(&mut buf)).await;
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, silent.read(&mut buf)).await;
     let after = metric(
         management,
         "kxed_tls_handshake_failures_total{listener=\"http\"}",

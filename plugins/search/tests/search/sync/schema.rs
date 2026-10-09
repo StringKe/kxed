@@ -1,8 +1,8 @@
+use crate::support::EVENT_LIMIT;
 use crate::sync::fixture::{Fixture, Item};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
 use kxed_plugin_search::sync;
 use kxed_plugin_search::Searchable;
-use std::time::Duration;
 
 /// 结构已完整时 migrate 只读目录：业务事务持有 outbox 写锁期间启动的进程不排队、不阻塞写入。
 pub async fn migrate_skips_ddl_while_writers_hold_the_outbox(fixture: &Fixture) {
@@ -12,7 +12,7 @@ pub async fn migrate_skips_ddl_while_writers_hold_the_outbox(fixture: &Fixture) 
         .record_change(&writer, Item::INDEX, "1")
         .await
         .unwrap();
-    let migrated = tokio::time::timeout(Duration::from_secs(3), sync::migrate(&fixture.db)).await;
+    let migrated = tokio::time::timeout(EVENT_LIMIT, sync::migrate(&fixture.db)).await;
     assert!(matches!(migrated, Ok(Ok(()))), "{migrated:?}");
     writer.rollback().await.unwrap();
 }
@@ -34,7 +34,7 @@ pub async fn blocked_migration_fails_closed(fixture: &Fixture) {
         .record_change(&writer, Item::INDEX, "1")
         .await
         .unwrap();
-    let migrated = tokio::time::timeout(Duration::from_secs(20), sync::migrate(&fixture.db))
+    let migrated = tokio::time::timeout(EVENT_LIMIT, sync::migrate(&fixture.db))
         .await
         .expect("the migration must not wait for writers indefinitely");
     assert!(migrated.is_err(), "{migrated:?}");

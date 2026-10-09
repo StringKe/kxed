@@ -56,7 +56,7 @@ impl WsOwner {
     }
 
     pub(crate) async fn wait_for(&self, op: &str, minimum: usize) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
         while self.count(op) < minimum {
             assert!(
                 tokio::time::Instant::now() < deadline,

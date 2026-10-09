@@ -26,7 +26,7 @@ async fn wait_for(
     what: &str,
     done: impl Fn(&StatusSnapshot) -> bool,
 ) -> StatusSnapshot {
-    let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = kxed::tokio::time::Instant::now() + kxed::testing::EVENT_LIMIT;
     loop {
         let snapshot = state.snapshot();
         if done(&snapshot) {
@@ -34,7 +34,7 @@ async fn wait_for(
         }
         assert!(
             kxed::tokio::time::Instant::now() < deadline,
-            "{what} within 5s"
+            "{what} within EVENT_LIMIT"
         );
         kxed::tokio::time::sleep(Duration::from_millis(5)).await;
     }

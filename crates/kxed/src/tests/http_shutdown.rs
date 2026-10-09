@@ -108,7 +108,7 @@ pub(super) async fn read_until(client: &mut tokio::net::TcpStream, needle: &str)
 /// 被取消的连接可能还有已经写进内核缓冲的 chunk 尾巴，单次 read 命中它会误判成未关闭；
 /// 只有读到 EOF 或错误才算 socket 真的释放。
 async fn probe_socket_is_released(client: &mut tokio::net::TcpStream) -> bool {
-    let released = tokio::time::timeout(Duration::from_secs(2), async {
+    let released = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let mut buffer = [0_u8; 512];
         loop {
             match tokio::io::AsyncReadExt::read(client, &mut buffer).await {
@@ -290,11 +290,15 @@ async fn finished_responses_do_not_hold_the_shutdown_drain() {
 
     runtime.begin_shutdown();
     let started = Instant::now();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
     runtime.stop_tasks(deadline, deadline).await;
 
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed()
+            < kxed_core::testing::geometric_midpoint(
+                crate::protocol::LINGER_TIME,
+                kxed_core::testing::UNTESTED_DEADLINE
+            ),
         "an idle keep-alive connection must not hold the drain until the deadline"
     );
     runtime.shutdown().await.expect("shutdown");

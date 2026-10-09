@@ -4,7 +4,6 @@ use kxed::codec::LengthDelimitedCodec;
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn handler_panics(addr: std::net::SocketAddr) -> u64 {
@@ -63,13 +62,16 @@ async fn a_panicking_codec_factory_closes_only_its_connection() {
         .await
         .expect("first connect");
     let mut leftover = Vec::new();
-    let closed =
-        tokio::time::timeout(Duration::from_secs(5), first.read_to_end(&mut leftover)).await;
+    let closed = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        first.read_to_end(&mut leftover),
+    )
+    .await;
 
     let mut second = tokio::net::TcpStream::connect(tcp)
         .await
         .expect("second connect");
-    let greeting = tokio::time::timeout(Duration::from_secs(5), async {
+    let greeting = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         let length = second.read_u32_le().await.expect("frame length") as usize;
         let mut body = vec![0; length];
         second.read_exact(&mut body).await.expect("frame body");

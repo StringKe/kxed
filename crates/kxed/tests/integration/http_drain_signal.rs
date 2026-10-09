@@ -7,6 +7,8 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::Notify;
 
+const FAR_BEYOND_DRAIN: Duration = Duration::from_secs(60);
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_long_poll_handler_finishes_its_response_when_drain_begins() {
     let entered = Arc::new(Notify::new());
@@ -22,7 +24,7 @@ async fn a_long_poll_handler_finishes_its_response_when_drain_begins() {
                     assert!(!signal.is_draining());
                     entered.notify_one();
                     // 远长于 drain 切片：只有 drain 信号能让它及时返回。
-                    match tokio::time::timeout(Duration::from_secs(60), signal.draining()).await {
+                    match tokio::time::timeout(FAR_BEYOND_DRAIN, signal.draining()).await {
                         Ok(()) => "drained",
                         Err(_) => "timed out",
                     }
@@ -41,7 +43,7 @@ async fn a_long_poll_handler_finishes_its_response_when_drain_begins() {
     let shutdown = tokio::spawn(running.shutdown());
     let mut response = String::new();
     tokio::time::timeout(
-        Duration::from_secs(10),
+        kxed_core::testing::EVENT_LIMIT,
         client.read_to_string(&mut response),
     )
     .await

@@ -1,5 +1,6 @@
 mod comments;
 mod limits;
+mod waits;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
@@ -39,7 +40,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     }
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines and shared test limits are not copied",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, shared test limits are not copied and tests do not wait under literal durations",
             files.len()
         );
         return Ok(());
@@ -130,6 +131,7 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
     }
     failures.extend(comments::failures(&shown, &lines, MAX_COMMENT_LINES));
     failures.extend(limits::failures(&shown, &lines));
+    failures.extend(waits::failures(&shown, &lines));
     Ok(failures)
 }
 

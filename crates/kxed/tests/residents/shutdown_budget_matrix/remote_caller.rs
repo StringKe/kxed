@@ -90,7 +90,7 @@ pub(super) async fn hang(running: &Running, started: impl Fn() -> bool) -> Remot
         kxed::__private::postcard_bytes(&()).expect("argument encoding"),
     )
     .expect("dispatch envelope");
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let caller = fabric.clone();
         let frame = payload.clone();

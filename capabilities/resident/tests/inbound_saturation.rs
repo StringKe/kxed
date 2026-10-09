@@ -147,7 +147,7 @@ fn ids_owned_by(owner: NodeId, other: NodeId) -> impl Iterator<Item = ResidentId
 }
 
 async fn activate(owner: &Arc<ResidentService>, id: &ResidentId) {
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while owner.of::<Pace>(id.clone()).call(0).await.is_err() {
         assert!(
             Instant::now() < deadline,

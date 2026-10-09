@@ -138,7 +138,7 @@ pub async fn a_dropped_unversioned_import_still_requeues_overwritten_rows(fixtur
     }
     assert!(titled(fixture, "renamed").await.is_empty());
     fixture.engine.resume();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while pending(fixture).await == 0 {
         assert!(
             Instant::now() < deadline,

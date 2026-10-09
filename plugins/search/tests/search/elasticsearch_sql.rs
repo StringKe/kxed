@@ -60,7 +60,7 @@ async fn a_failed_page_still_closes_the_open_cursor() {
     let (engine, stub) = engine(1, StatusCode::OK, Duration::ZERO).await;
     let query = RawQuery::new("SELECT n FROM docs").limit(10);
     assert_eq!(engine.raw(&query).await, Err(SearchError::Unavailable));
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     loop {
         let closed = stub.closed.lock().unwrap().clone();
         if !closed.is_empty() {
@@ -132,7 +132,7 @@ async fn empty_engine(advance: bool) -> (ElasticsearchEngine, Arc<AtomicUsize>) 
 async fn an_empty_page_that_keeps_the_cursor_is_an_engine_error() {
     let (engine, pages) = empty_engine(false).await;
     let query = RawQuery::new("SELECT n FROM docs").limit(10);
-    let result = tokio::time::timeout(Duration::from_secs(5), engine.raw(&query)).await;
+    let result = tokio::time::timeout(crate::support::EVENT_LIMIT, engine.raw(&query)).await;
     assert!(
         matches!(result, Ok(Err(SearchError::Engine(_)))),
         "{result:?}"
@@ -145,7 +145,7 @@ async fn an_empty_page_that_keeps_the_cursor_is_an_engine_error() {
 async fn paging_stops_at_the_page_limit() {
     let (engine, pages) = empty_engine(true).await;
     let query = RawQuery::new("SELECT n FROM docs").limit(2_500);
-    let result = tokio::time::timeout(Duration::from_secs(5), engine.raw(&query)).await;
+    let result = tokio::time::timeout(crate::support::EVENT_LIMIT, engine.raw(&query)).await;
     assert!(
         matches!(result, Ok(Err(SearchError::Engine(_)))),
         "{result:?}"
@@ -162,7 +162,7 @@ async fn a_caller_cancelled_during_the_close_request_still_closes_the_cursor() {
         cancelled.is_err(),
         "the close request must still be in flight"
     );
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while stub.closed.lock().unwrap().len() < 2 {
         assert!(
             Instant::now() < deadline,

@@ -3,7 +3,7 @@ use kxed_core::ConfigLoader;
 use kxed_plugin_redis::fred::prelude::{Expiration, KeysInterface, ListInterface};
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 async fn booted() -> PluginManager {
     let url = std::env::var("KXED_TEST_REDIS_URL").expect("KXED_TEST_REDIS_URL is required");
@@ -77,11 +77,11 @@ async fn list_values_shaped_like_pubsub_frames_keep_replies_paired() {
         let _: i64 = client.rpush(&key, shape.to_vec()).await.unwrap();
         let _: bool = client.expire(&key, 60, None).await.unwrap();
         let listed = tokio::time::timeout(
-            Duration::from_secs(2),
+            kxed_core::testing::EVENT_LIMIT,
             client.lrange::<Vec<String>, _>(&key, 0, -1),
         );
         let marked = tokio::time::timeout(
-            Duration::from_secs(2),
+            kxed_core::testing::EVENT_LIMIT,
             client.get::<Option<String>, _>(&marker),
         );
         let (listed, marked) = tokio::join!(listed, marked);

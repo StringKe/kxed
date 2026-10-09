@@ -105,7 +105,7 @@ async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_ag
 
     // 视图恢复：续约后的调用一律是冷激活，残留状态不会被续用。
     fabric.set_resident_hosting(true);
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let reply = loop {
         match counter.call(Call::Increment).await {
             Err(ResidentCallError::Unavailable) if tokio::time::Instant::now() < deadline => {

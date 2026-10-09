@@ -158,7 +158,7 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
         .to_string();
     let peer = join_as_peer(seed).await;
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while degraded(&app) != (true, true) {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -182,7 +182,7 @@ async fn a_seedless_process_turns_degraded_once_a_peer_joins_it() {
     // Departing 只有 50ms 发送预算，负载下可能丢失；此时 app 要等 membership 判死对端，
     // 否则 Presence 的最终快照会一直重试到 shutdown deadline。
     let fabric = app.state::<FabricHandle>().expect("FabricHandle state");
-    let gone = tokio::time::Instant::now() + Duration::from_secs(30);
+    let gone = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while fabric.live_node_generation(NodeId(0x70B0)).is_some()
         && !fabric.peer_departed(NodeId(0x70B0))
     {

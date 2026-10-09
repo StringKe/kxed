@@ -120,7 +120,7 @@ async fn a_dispatch_refused_by_its_target_is_rerouted_to_another_executor() {
         .expect("caller start");
     let fabric = caller.state::<FabricHandle>().expect("FabricHandle state");
     let candidates = [first.local_id(), second.local_id()];
-    let converged = tokio::time::Instant::now() + Duration::from_secs(30);
+    let converged = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while fabric
         .eligible_task_load_snapshot()
         .iter()
@@ -135,7 +135,7 @@ async fn a_dispatch_refused_by_its_target_is_rerouted_to_another_executor() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while !refusing.hit.load(Ordering::SeqCst) {
         assert!(
             tokio::time::Instant::now() < deadline,

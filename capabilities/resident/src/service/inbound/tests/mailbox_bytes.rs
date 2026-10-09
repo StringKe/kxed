@@ -32,7 +32,7 @@ pub(super) fn owner(settings: ResidentSettings) -> (Arc<ResidentService>, Arc<Pr
 
 /// 许可证在 actor 收尾时归还，可能晚于调用方拿到结局，所以轮询到期望值。
 pub(super) async fn settle(service: &ResidentService, expected: usize) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let in_use = service.metrics_snapshot().mailbox_bytes;
         if in_use == expected {

@@ -29,10 +29,13 @@ async fn frames_queued_before_the_handler_returns_are_drained_in_order() {
             .await
             .expect("TCP connect");
     let mut received = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), client.read_to_end(&mut received))
-        .await
-        .expect("drained socket did not close")
-        .expect("read drained frames");
+    tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        client.read_to_end(&mut received),
+    )
+    .await
+    .expect("drained socket did not close")
+    .expect("read drained frames");
     let (frames, rest) = received.as_chunks::<8>();
     assert!(rest.is_empty());
     let sequence: Vec<u32> = frames
@@ -99,7 +102,7 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
         "drain still owns the stalled connection"
     );
 
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while open_connections(running.http).await != baseline {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }

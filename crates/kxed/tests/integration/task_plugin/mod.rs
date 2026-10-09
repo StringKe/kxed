@@ -189,7 +189,7 @@ async fn default_assembly_runs_at_after_and_cron() {
         )
         .await
         .unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let occurrence = loop {
         let page = cron
             .occurrences(kxed::CronOccurrenceCursor::Start, 8)
@@ -260,7 +260,7 @@ async fn default_assembly_exposes_task_metrics_on_http() {
         &TaskOutcome::Succeeded(42)
     );
     // 持久任务在存储 finish 胜出后才计终态，结果可读与计数之间允许一个提交返回的间隔。
-    let after = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+    let after = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             let (status, after) = http_get(running.http, "/metrics").await;
             assert_eq!(status, 200);

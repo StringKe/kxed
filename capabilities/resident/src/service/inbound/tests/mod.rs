@@ -204,7 +204,7 @@ async fn routing_a_stale_local_slot_to_a_foreign_owner_relocates_it() {
         Ok(RouteTarget::Foreign(_))
     ));
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while service.active() != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

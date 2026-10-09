@@ -30,7 +30,7 @@ async fn a_cancelled_shutdown_reports_the_forced_stop_to_later_calls() {
         .await
         .expect("local inbound handler did not start");
 
-    let far = Instant::now() + Duration::from_secs(30);
+    let far = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
     assert!(
         tokio::time::timeout(Duration::from_millis(50), handle.shutdown_by(far))
             .await

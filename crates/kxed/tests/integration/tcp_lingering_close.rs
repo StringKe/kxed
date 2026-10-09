@@ -1,6 +1,7 @@
 //! 服务端先结束的业务 TCP 连接，对端在关闭前后继续发送，也不能让 RST 冲掉已经排队写出的尾帧。
 
 use kxed::prelude::*;
+use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -31,7 +32,7 @@ async fn data_in_flight_when_the_server_closes_does_not_reset_the_final_frame() 
     tokio::time::sleep(Duration::from_millis(300)).await;
     let after = stream.write_all(&vec![b'x'; TRAILING_BYTES]).await;
     let mut received = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut received))
+    let read = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut received))
         .await
         .expect("the server must close the connection");
     running.shutdown().await.expect("shutdown");

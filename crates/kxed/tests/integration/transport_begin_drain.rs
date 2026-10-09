@@ -57,6 +57,8 @@ impl Plugin for ObserveDuringBeginDrain {
     }
 }
 
+const UNREFUSED_WINDOW: Duration = Duration::from_secs(2);
+
 /// 被拒的新连接由 accept 循环立刻丢弃，客户端读到 EOF；没被拒时连接会一直挂着，
 /// 读超时因此是「未被拒」的证据。
 async fn tcp_connection_is_refused(addr: SocketAddr) -> bool {
@@ -64,7 +66,7 @@ async fn tcp_connection_is_refused(addr: SocketAddr) -> bool {
         return true;
     };
     let mut byte = [0_u8; 1];
-    match tokio::time::timeout(Duration::from_secs(2), stream.read(&mut byte)).await {
+    match tokio::time::timeout(UNREFUSED_WINDOW, stream.read(&mut byte)).await {
         Ok(Ok(0)) => true,
         Ok(_) => false,
         Err(_) => false,
@@ -161,7 +163,7 @@ async fn begin_drain_stops_admission_while_established_connections_stay_writable
         DRAIN_FRAME,
         "the established connection stopped delivering during begin_drain"
     );
-    let closed = tokio::time::timeout(Duration::from_secs(10), stream.read_u32_le())
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stream.read_u32_le())
         .await
         .expect("drain closes the connection");
     assert!(

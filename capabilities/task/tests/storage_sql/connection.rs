@@ -120,8 +120,9 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
         .await
         .unwrap();
     for _ in 0..2 {
+        // 会话锁等待上限 5s 与 MySQL 默认 innodb_lock_wait_timeout 50s 之间取几何中点。
         let cancelled = tokio::time::timeout(
-            Duration::from_secs(15),
+            kxed_core::testing::geometric_midpoint(Duration::from_secs(5), Duration::from_secs(50)),
             store.cancel(
                 id,
                 "cancelled".into(),

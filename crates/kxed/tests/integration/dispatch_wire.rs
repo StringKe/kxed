@@ -119,7 +119,7 @@ async fn ask_until_routed(
     target: NodeId,
     payload: Bytes,
 ) -> Result<Bytes, AskErr> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let result = caller
             .ask(

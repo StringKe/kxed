@@ -140,14 +140,14 @@ async fn shutdown_reports_resident_cleanup_failure_if_a_handler_still_owns_resou
         .await
         .unwrap();
 
-    let shutdown = tokio::time::timeout(Duration::from_secs(16), running.shutdown())
+    let shutdown = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .unwrap();
     let released_at_return = observed.dropped.load(Ordering::Acquire);
     let active_at_return = service.active();
     let state_released_at_return = context.state::<Observed>().is_none();
     observed.release.notify_one();
-    let _call = tokio::time::timeout(Duration::from_secs(2), call)
+    let _call = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, call)
         .await
         .unwrap()
         .unwrap();
@@ -183,7 +183,7 @@ async fn drain_lets_an_in_flight_handle_finish_and_deactivate() {
         .await
         .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(16), running.shutdown())
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.shutdown())
         .await
         .unwrap()
         .expect("drain covers the in-flight handle");

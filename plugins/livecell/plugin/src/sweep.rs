@@ -75,7 +75,7 @@ mod tests {
         );
 
         signal.cancel();
-        tokio::time::timeout(Duration::from_secs(2), sweep)
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, sweep)
             .await
             .expect("the sweep observes stop while a drop is in flight")
             .expect("sweep task");

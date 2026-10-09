@@ -41,7 +41,7 @@ fn titles(results: &Value) -> Vec<&str> {
 
 /// relay 异步投递，写入后要等它把变更送进索引。
 async fn search_until(address: SocketAddr, path: &str, expected: &[&str]) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + kxed::testing::EVENT_LIMIT;
     loop {
         let (status, results) = request(address, "GET", path, None).await;
         assert_eq!(status, 200, "{results}");

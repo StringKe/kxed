@@ -144,7 +144,7 @@ pub async fn a_reindex_cancelled_after_the_switch_still_drops_the_previous_index
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
     fixture.engine.resume();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while fixture.engine.drops().is_empty() {
         assert!(
             Instant::now() < deadline,
@@ -175,7 +175,7 @@ pub async fn a_reindex_cancelled_during_the_swap_still_finishes_the_switch(fixtu
     task.abort();
     assert!(task.await.unwrap_err().is_cancelled());
     fixture.engine.resume();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while fixture.engine.drops().is_empty() {
         assert!(
             Instant::now() < deadline,
@@ -218,7 +218,7 @@ async fn a_reindex_dropped_while_writing_done_still_drops_the_previous_index() {
     assert!(fixture.engine.drops().is_empty());
 
     holder.rollback().await.unwrap();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while fixture.engine.drops().is_empty() {
         assert!(
             Instant::now() < deadline,

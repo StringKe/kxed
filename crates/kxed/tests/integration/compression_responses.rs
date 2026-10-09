@@ -60,7 +60,7 @@ async fn websocket_echo(addr: std::net::SocketAddr) -> String {
         .await
         .expect("WebSocket handshake");
     socket.send(Message::text("ping")).await.expect("send");
-    let reply = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+    let reply = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("echo in time")
         .expect("frame")

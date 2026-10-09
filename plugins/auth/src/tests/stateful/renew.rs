@@ -58,6 +58,10 @@ async fn a_failed_renewal_after_a_valid_read_still_authenticates() {
     database.close().await.unwrap();
 }
 
+/// 两个上界都要短于驱动的 busy 等待：续期若一直等写锁，用例在这里失败。
+const RENEWAL_GIVE_UP: Duration = Duration::from_secs(3);
+const READ_CONNECTION: Duration = Duration::from_secs(1);
+
 /// 写锁被占住时，超时的续期不能把连接池占满：认证读取仍在 1 秒内拿到连接。
 #[tokio::test]
 async fn stalled_renewals_leave_pool_connections_for_reads() {
@@ -91,12 +95,12 @@ async fn stalled_renewals_leave_pool_connections_for_reads() {
         let store = store.clone();
         wave.spawn(async move { store.load(&id, issued + 10, true).await });
     }
-    let loaded = tokio::time::timeout(Duration::from_secs(3), wave.join_all())
+    let loaded = tokio::time::timeout(RENEWAL_GIVE_UP, wave.join_all())
         .await
         .expect("renewals give up within their budget");
     assert!(loaded.iter().all(|record| matches!(record, Ok(Some(_)))));
     let (id, issued) = &ids[0];
-    let read = tokio::time::timeout(Duration::from_secs(1), store.load(id, issued + 20, false))
+    let read = tokio::time::timeout(READ_CONNECTION, store.load(id, issued + 20, false))
         .await
         .expect("a read still gets a pool connection while renewals are stalled");
     assert!(matches!(read, Ok(Some(_))));

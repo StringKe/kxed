@@ -7,7 +7,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -87,7 +87,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     for (cookie, op) in [(None, "create"), (Some(cookie.as_str()), "load")] {
         let started = Instant::now();
         let pending = router.clone().oneshot(request(cookie));
-        let response = tokio::time::timeout(Duration::from_secs(5), pending)
+        let response = tokio::time::timeout(EVENT_LIMIT, pending)
             .await
             .expect("a hung backend must not hold the request past its timeout")
             .unwrap();
@@ -97,7 +97,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         assert!(elapsed < Duration::from_secs(2), "{op}: {elapsed:?}");
         assert_eq!(metrics.backend_errors(op), 1, "{op}");
     }
-    let read = tokio::time::timeout(Duration::from_secs(5), handle.read(&id, "seen"))
+    let read = tokio::time::timeout(EVENT_LIMIT, handle.read(&id, "seen"))
         .await
         .expect("a hung backend must not hold a store handle read past its timeout");
     assert!(read.is_err());
@@ -189,7 +189,7 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
     oversized.store(true, Ordering::SeqCst);
     let (loaded, deleted) = (loads.load(Ordering::SeqCst), deletes.load(Ordering::SeqCst));
     let pending = router.oneshot(request(Some(&cookie)));
-    let response = tokio::time::timeout(Duration::from_secs(5), pending)
+    let response = tokio::time::timeout(EVENT_LIMIT, pending)
         .await
         .expect("a stuck delete must not hold the request past its timeout")
         .unwrap();

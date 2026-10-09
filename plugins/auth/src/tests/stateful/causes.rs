@@ -106,7 +106,7 @@ async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
         Arc::new(HangingValidator),
     );
     let result = tokio::time::timeout(
-        Duration::from_secs(3),
+        kxed_core::testing::EVENT_LIMIT,
         auth.issue_token(AuthPrincipal::new("alice"), LoginOptions::default()),
     )
     .await

@@ -150,7 +150,7 @@ async fn a_ticket_whose_grant_was_lost_in_transit_is_released_by_its_nonce() {
         name: "b.txt".to_string(),
         content_type: "text/plain".to_string(),
     };
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         match owner_runtime
             .upload_authorize(&credentials, &Viewer::anonymous(), 3)

@@ -70,7 +70,7 @@ async fn each_message_returns_its_own_reply_type() {
     let count: u64 = room.call(Say("hello".to_owned())).await.unwrap();
     assert_eq!(count, 1);
     room.notify(Say("world".to_owned())).await.unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let snapshot = loop {
         let snapshot: RoomSnapshot = room.call(Snapshot).await.unwrap();
         if snapshot.lines.len() == 2 || tokio::time::Instant::now() >= deadline {

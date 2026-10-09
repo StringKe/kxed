@@ -36,7 +36,7 @@ async fn nodes_form_a_cluster_freeze_resume_and_restart_in_place() {
     let stalled = tokio::time::timeout(Duration::from_millis(500), healthz(frozen)).await;
     assert!(stalled.is_err(), "a stopped node must not answer");
     cluster.resume(0).expect("SIGCONT node 0");
-    let answered = tokio::time::timeout(Duration::from_secs(10), healthz(frozen)).await;
+    let answered = tokio::time::timeout(EVENT_LIMIT, healthz(frozen)).await;
     assert!(answered
         .expect("resumed node answers")
         .expect("healthz")

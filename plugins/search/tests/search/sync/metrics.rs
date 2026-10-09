@@ -203,6 +203,9 @@ async fn relay_round_failures_and_last_success_are_exported() {
     );
 }
 
+/// 统计退避轮数的观察窗口；循环在窗口结束时仍在运行。
+const ROUND_WINDOW: Duration = Duration::from_secs(1);
+
 /// 数据库持续故障时托管循环按连续失败轮数退避：一秒内只重试个位数次，而不是每个轮询间隔一次。
 #[tokio::test]
 async fn failing_rounds_back_off_in_the_managed_loop() {
@@ -222,7 +225,7 @@ async fn failing_rounds_back_off_in_the_managed_loop() {
         fixture.registry.clone(),
     ));
     let (_signal, stop) = PluginStopSignal::new();
-    let running = tokio::time::timeout(Duration::from_secs(1), relay.clone().run(stop)).await;
+    let running = tokio::time::timeout(ROUND_WINDOW, relay.clone().run(stop)).await;
     assert!(running.is_err(), "the loop runs until stopped");
     let failures = sample_plain(&handle, "kxed_search_sync_relay_round_failures_total").unwrap();
     assert!((1.0..=12.0).contains(&failures), "{failures}");
@@ -281,7 +284,7 @@ async fn a_dropped_import_page_still_counts_its_rows() {
     }
     fixture.engine.resume();
     let index = "index=\"sync_items\"";
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while sample(&handle, "kxed_search_import_rows_total", index) != Some(2.0) {
         assert!(
             Instant::now() < deadline,

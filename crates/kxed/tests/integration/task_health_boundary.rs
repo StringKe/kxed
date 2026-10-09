@@ -57,7 +57,7 @@ async fn a_stopped_task_service_cannot_leave_the_app_ready() {
             .await,
         Err(TaskSubmitError::Closed)
     );
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let status = loop {
         let status = ready_status(running.http).await;
         if status == 503 || tokio::time::Instant::now() >= deadline {

@@ -91,7 +91,7 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
     };
 
     proxy.swallow.store(true, Ordering::SeqCst);
-    let created = tokio::time::timeout(Duration::from_secs(30), store.create(&id, &record))
+    let created = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, store.create(&id, &record))
         .await
         .expect("a dropped connection must end the create");
     assert!(created.is_err(), "{created:?}");

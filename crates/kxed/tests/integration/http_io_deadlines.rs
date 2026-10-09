@@ -2,6 +2,7 @@
 
 use kxed::axum::body::Body;
 use kxed::prelude::*;
+use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -43,7 +44,7 @@ async fn start() -> Running {
 
 async fn read_response(stream: &mut TcpStream) -> String {
     let mut response = Vec::new();
-    let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+    let _ = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response))
         .await
         .expect("the server must answer and close within the body deadline");
     String::from_utf8_lossy(&response).into_owned()
@@ -94,7 +95,7 @@ async fn a_trickled_request_body_is_bounded_by_the_total_deadline() {
         }
     });
     let mut response = Vec::new();
-    let answered = tokio::time::timeout(Duration::from_secs(5), read.read_to_end(&mut response))
+    let answered = tokio::time::timeout(EVENT_LIMIT, read.read_to_end(&mut response))
         .await
         .is_ok();
     trickle.abort();
@@ -123,14 +124,14 @@ async fn a_peer_that_stops_reading_the_response_releases_the_request_slot() {
         head.extend_from_slice(&chunk[..read]);
     }
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     let mut alive = get(running.http, "/alive").await;
     while !alive.starts_with("HTTP/1.1 200") && tokio::time::Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(100)).await;
         alive = get(running.http, "/alive").await;
     }
     let mut drained = Vec::new();
-    let closed = tokio::time::timeout(Duration::from_secs(10), unread.read_to_end(&mut drained))
+    let closed = tokio::time::timeout(EVENT_LIMIT, unread.read_to_end(&mut drained))
         .await
         .is_ok();
     running.shutdown().await.expect("shutdown");

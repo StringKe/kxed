@@ -5,6 +5,7 @@ use crate::protocol::http::serve as http_serve;
 use crate::runtime::{HttpConnectionLimit, HTTP_CONNECTION_BUFFER_BYTES, HTTP_HEADER_READ_TIMEOUT};
 use crate::AxumRouter;
 use axum::routing::get;
+use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -73,6 +74,8 @@ async fn wait_closed(stream: &mut TcpStream) {
 }
 
 const SHORT_HEADER_READ: Duration = Duration::from_millis(300);
+/// 必须短于 HTTP_HEADER_READ_TIMEOUT（30s），否则被错误保留的连接会由请求头超时关闭，用例照样通过。
+const BEFORE_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(5);
 
 async fn read_response(stream: &mut TcpStream) {
     let mut response = Vec::new();
@@ -119,10 +122,13 @@ async fn one_request_until_close(addr: SocketAddr, path: &str) -> Vec<u8> {
     let request = format!("GET {path} HTTP/1.1\r\nHost: kxed\r\n\r\n");
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = Vec::new();
-    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
-        .await
-        .expect("a probe-reserve connection was kept alive")
-        .unwrap();
+    tokio::time::timeout(
+        BEFORE_HEADER_READ_TIMEOUT,
+        stream.read_to_end(&mut response),
+    )
+    .await
+    .expect("a probe-reserve connection was kept alive")
+    .unwrap();
     response
 }
 
@@ -145,7 +151,7 @@ async fn request_heads_up_to_the_connection_buffer_are_served_and_one_byte_more_
         let mut stream = TcpStream::connect(served.addr).await.unwrap();
         stream.write_all(&request_of(total)).await.unwrap();
         let mut response = Vec::new();
-        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+        tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response))
             .await
             .expect("the connection stayed open after the response")
             .unwrap();
@@ -172,14 +178,14 @@ async fn a_full_listener_closes_new_connections_until_one_is_released() {
     let first = TcpStream::connect(served.addr).await.unwrap();
     let _second = TcpStream::connect(served.addr).await.unwrap();
     let mut rejected = TcpStream::connect(served.addr).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), wait_closed(&mut rejected))
+    tokio::time::timeout(BEFORE_HEADER_READ_TIMEOUT, wait_closed(&mut rejected))
         .await
         .expect("the connection over the limit was kept open");
     assert_eq!(served.busy.load(Ordering::Relaxed), 1);
 
     drop(first);
     // 服务端读到 EOF、连接 future 结束之后 permit 才归还。
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + EVENT_LIMIT;
     loop {
         let mut stream = TcpStream::connect(served.addr).await.unwrap();
         stream

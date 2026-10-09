@@ -43,7 +43,7 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
         now,
     );
     placement.publish(view);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
 
     let fence = FenceSource::new();
     let cleared = resolve_predecessor(

@@ -97,9 +97,12 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
     navigate.event_id = "nav-1".to_string();
     navigate.target = "/slow".to_string();
     navigate.calls.clear();
-    let answered = tokio::time::timeout(Duration::from_secs(2), runtime.handle(navigate, &viewer))
-        .await
-        .expect("the navigation mount is cut off at the command deadline");
+    let answered = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        runtime.handle(navigate, &viewer),
+    )
+    .await
+    .expect("the navigation mount is cut off at the command deadline");
     assert_eq!(answered, Err(RuntimeError::Navigation(MountError::Timeout)));
     let stats = runtime.stats();
     assert_eq!((stats.mount_timeouts, stats.command_timeouts), (1, 0));
@@ -138,10 +141,13 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
     navigate.event_id = "nav-1".to_string();
     navigate.target = "/next".to_string();
     navigate.calls.clear();
-    let response = tokio::time::timeout(Duration::from_secs(2), runtime.handle(navigate, &viewer))
-        .await
-        .expect("the stalled old drop is cut off at the command deadline")
-        .expect("the navigation answers with the new page");
+    let response = tokio::time::timeout(
+        kxed_core::testing::EVENT_LIMIT,
+        runtime.handle(navigate, &viewer),
+    )
+    .await
+    .expect("the stalled old drop is cut off at the command deadline")
+    .expect("the navigation answers with the new page");
     assert_ne!(response.page, mounted.page);
     assert!(
         response.error.is_some(),

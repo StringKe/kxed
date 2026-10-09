@@ -102,7 +102,7 @@ async fn active_entities_keep_serving_until_the_resident_drain_begins() {
         .unwrap();
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while room(&service).call(Ping).await.is_err() {
         assert!(
             tokio::time::Instant::now() < deadline,

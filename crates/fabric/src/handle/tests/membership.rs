@@ -75,7 +75,7 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
     let lookup_available = available.clone();
     let lookup_attempts = attempts.clone();
     let second = tokio::time::timeout(
-        Duration::from_secs(1),
+        EVENT_LIMIT,
         boot_inner_with_seed_lookup(
             second_config,
             CountingHandler::new(),
@@ -101,7 +101,7 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
     .expect("unresolved hostname must not block boot")
     .unwrap();
 
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while attempts.load(Ordering::SeqCst) < 3 {
             tokio::task::yield_now().await;
         }

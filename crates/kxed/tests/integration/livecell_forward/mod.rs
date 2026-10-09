@@ -153,7 +153,7 @@ async fn clustered_forward_sends_foreign_messages_to_the_owner_node() {
     assert!(metric_value(&metrics, "kxed_livecell_locate_total{result=\"local\"}") >= Some(1));
 
     let foreign_token = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let mut forwarded = None;
     while tokio::time::Instant::now() < deadline {
         let response =
@@ -201,7 +201,7 @@ async fn unknown_pinned_tags_are_retryable_then_remountable() {
 
     // 等本机视图消化掉 peer 的加入并走完 gone_grace：缺席 tag 最终判 Gone，
     // 且中间过程永远停留在可重试的 503 上，绝不提前洗成重挂。
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let gone = post_message(running.http, &event_body(&ghost, "conn", "csrf", 7)).await;
         if gone.status == 200 {

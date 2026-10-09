@@ -96,7 +96,7 @@ async fn a_relocate_signal_wins_over_a_mailbox_that_still_has_queued_work() {
         .expect("gated call task")
         .expect("the gated call still gets its reply");
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while service.active() != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,
@@ -229,7 +229,7 @@ async fn queued_call_after_lease_lapse_is_rejected_not_executed() {
         1,
         "租约失效后不得再执行已排队的调用"
     );
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while service.active() != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

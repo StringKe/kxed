@@ -4,7 +4,6 @@ use kxed_plugin_redis::fred::prelude::{ErrorKind, KeysInterface, MetricsInterfac
 use kxed_plugin_redis::RedisPool;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 const LARGE_VALUE_BYTES: usize = 1024 * 1024;
 
@@ -56,7 +55,7 @@ async fn backpressure_rejections_leave_the_connection_flushing_later_commands() 
 
     assert_eq!(client.command_queue_len(), 0);
     let recovered = tokio::time::timeout(
-        Duration::from_secs(2),
+        kxed_core::testing::EVENT_LIMIT,
         client.set::<(), _, _>("after", "small", None, None, false),
     )
     .await;

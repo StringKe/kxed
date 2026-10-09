@@ -104,7 +104,7 @@ async fn cluster_push_relays_to_live_peers() {
         .unwrap();
     assert_eq!(pushed, 0, "no local subscribers on the app node");
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         if handler
             .tells

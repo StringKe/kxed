@@ -4,6 +4,7 @@
 
 use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
     Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
@@ -147,7 +148,7 @@ async fn one_notify_activates_a_cold_key_behind_the_claim_handshake() {
     manager.boot().await.unwrap();
     let owner = manager.app_state().require::<ResidentService>().unwrap();
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     while {
         let hosts = owner_fabric.resident_hosts();
         hosts.len() != 2 || hosts.degraded()
@@ -167,7 +168,7 @@ async fn one_notify_activates_a_cold_key_behind_the_claim_handshake() {
         .notify(Unit)
         .await
         .expect("notify 在重试预算内等到握手清除并投递");
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     while HANDLED.load(Ordering::SeqCst) == 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

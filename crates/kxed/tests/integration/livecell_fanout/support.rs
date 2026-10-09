@@ -128,7 +128,7 @@ pub(crate) async fn wait_convergence(
     peer: &kxed_fabric::FabricHandle,
     app: &kxed_fabric::FabricHandle,
 ) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let converged = |handle: &kxed_fabric::FabricHandle| {
         handle.live_nodes().len() == 2 && handle.placement_agreement().holds()
     };
@@ -195,7 +195,7 @@ pub(crate) async fn connect_ws(addr: SocketAddr, mounted: &Mounted) -> Ws {
     ws_send(&mut socket, &connect).await;
     // connect ack 必须先被消费：它是后续推送帧流里的第一帧。
     use futures_util::StreamExt;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     tokio::time::timeout_at(deadline, socket.next())
         .await
         .expect("connect ack before deadline")
@@ -206,7 +206,7 @@ pub(crate) async fn connect_ws(addr: SocketAddr, mounted: &Mounted) -> Ws {
 
 pub(crate) async fn next_push(socket: &mut Ws) -> Value {
     use futures_util::StreamExt;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let frame = tokio::time::timeout_at(deadline, socket.next())
             .await

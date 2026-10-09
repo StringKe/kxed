@@ -122,6 +122,9 @@ async fn isolated_cleanup_failures_do_not_degrade_readiness() {
     running.shutdown().await.unwrap();
 }
 
+/// 若恢复也要连续成功达到阈值，按 1s 间隔要约 3s，上界必须短于它。
+const BEFORE_THREE_INTERVALS: Duration = Duration::from_millis(2_500);
+
 /// 存储整体不可用时，清理与探测连续失败达到 `health_failure_threshold` 才降级，一次成功即恢复。
 #[tokio::test]
 async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
@@ -144,7 +147,7 @@ async fn consecutive_store_failures_reach_the_threshold_before_degrading() {
     assert!(failed >= 3, "degraded after {failed} failures");
 
     store.down.store(false, Ordering::SeqCst);
-    tokio::time::timeout(Duration::from_millis(2_500), async {
+    tokio::time::timeout(BEFORE_THREE_INTERVALS, async {
         while !running.status::<AuthPlugin>().unwrap().ready {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -4,7 +4,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
-use kxed_core::testing::PluginHarness;
+use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
 use serde_json::json;
 use time::OffsetDateTime;
 use tower::ServiceExt;
@@ -40,7 +40,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     }
     // moka 在后续读写的维护步骤里才结算淘汰；只读请求推动维护，不再新建 session。
     let peek = format!("id={}", record(OffsetDateTime::now_utc()).id);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + EVENT_LIMIT;
     while metrics.anonymous_evicted() < 60 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         let mut read = request(Some(&peek));

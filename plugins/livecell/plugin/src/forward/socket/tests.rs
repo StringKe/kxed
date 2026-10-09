@@ -172,7 +172,7 @@ async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
     };
     runtime.push("room", effect).await.unwrap();
     let series = "kxed_livecell_push_dropped_total{reason=\"tell\"}";
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while sample(&metrics.render(), series) != Some(1) {
         assert!(
             tokio::time::Instant::now() < deadline,

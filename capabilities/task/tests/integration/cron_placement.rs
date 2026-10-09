@@ -302,7 +302,7 @@ async fn unavailable_ownership_backs_off_instead_of_spinning() {
 
     // 先等第一次判定发生（并行构建下调度器可能迟迟拿不到 CPU），再在一个固定
     // 窗口里量重判频率：退避成立时这个窗口里只该有个位数次重判。
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while calls.load(Ordering::Acquire) == 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

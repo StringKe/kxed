@@ -315,7 +315,7 @@ async fn a_cancelled_probe_connect_aborts_the_router_task() {
         _ = connect => panic!("a server that never answers PING must not complete the probe connection"),
     };
     let mut buffer = [0u8; 256];
-    let closed = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while matches!(socket.read(&mut buffer).await, Ok(read) if read > 0) {}
     })
     .await;

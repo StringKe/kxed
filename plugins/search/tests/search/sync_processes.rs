@@ -282,7 +282,7 @@ async fn relays_survive_kill_and_stop() {
             resumed = true;
         }
     }
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     loop {
         let status = search.sync_status(Item::INDEX).await.unwrap();
         if status.pending == 0 {

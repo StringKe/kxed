@@ -224,7 +224,7 @@ async fn shutdown_releases_websocket_handlers_and_closes_the_socket() {
         1,
         "the WebSocket handler must be dropped once shutdown returns"
     );
-    let closed = tokio::time::timeout(Duration::from_secs(1), socket.next())
+    let closed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, socket.next())
         .await
         .expect("the WebSocket client observes the close");
     assert!(

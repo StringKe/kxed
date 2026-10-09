@@ -74,7 +74,7 @@ async fn an_unanswered_write_is_outcome_unknown_while_an_unanswered_query_stays_
     wait_convergence(&peer, &running).await;
     let foreign = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
 
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     let unknown = loop {
         let response = post_message(running.http, &event_body(&foreign, "conn", "csrf", 3)).await;
         if response.status == 409 {

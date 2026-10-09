@@ -206,7 +206,7 @@ pub async fn an_abandoned_preparing_target_is_dropped_after_the_caller_leaves(fi
     );
 
     fixture.engine.resume();
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + crate::support::EVENT_LIMIT;
     while fixture.engine.served(&target).await.is_some() {
         assert!(
             Instant::now() < deadline,

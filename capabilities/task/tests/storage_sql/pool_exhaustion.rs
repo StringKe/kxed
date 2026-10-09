@@ -12,6 +12,8 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 const STRESS: Duration = Duration::from_secs(3);
+const FLOOD: Duration = Duration::from_secs(2);
+const FLOOD_ADMISSION_DEADLINE: Duration = Duration::from_secs(1);
 const GRAPH_OPERATIONS: &str = "kxed_task_storage_operations_total{operation=\"graph\"} ";
 
 /// 连接池用例只在真实库轮次运行；变量缺失或指向 SQLite 都是轮次配置错误。
@@ -82,13 +84,13 @@ async fn lease_renewals_meet_control_deadline_under_an_admission_flood() {
         fixture.namespace, blocked.id
     );
     lock.execute_unprepared(&statement).await.unwrap();
-    let stop = Instant::now() + Duration::from_secs(2);
+    let stop = Instant::now() + FLOOD;
     let flood: Vec<_> = (0..16)
         .map(|_| {
             let (store, blocked) = (store.clone(), blocked.clone());
             tokio::spawn(async move {
                 while Instant::now() < stop {
-                    let deadline = Instant::now() + Duration::from_secs(1);
+                    let deadline = Instant::now() + FLOOD_ADMISSION_DEADLINE;
                     let admitted = store.admit_within(blocked.clone(), deadline).await;
                     assert!(
                         matches!(

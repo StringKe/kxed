@@ -1,5 +1,5 @@
 use super::{audit_path, is_owned, is_source_file, validate_args};
-use crate::code_shape::{comments, limits};
+use crate::code_shape::{comments, limits, waits};
 use std::path::Path;
 use tempfile::tempdir;
 
@@ -240,6 +240,53 @@ fn literal_timeouts_around_settled_waits_are_rejected_in_test_directories() {
     assert!(failures[0].contains(":1: waits for a task outcome under a literal timeout"));
     assert!(failures[1].contains(":2: waits for a task outcome under a literal timeout"));
     assert!(limits::failures(Path::new("capabilities/x/src/linked.rs"), &lines).is_empty());
+}
+
+#[test]
+fn literal_wait_durations_are_rejected_in_test_directories() {
+    let lines = [
+        "    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);",
+        "let gone = Instant::now() + std::time::Duration::from_millis(1_500);",
+        "let reply = tokio::time::timeout(Duration::from_secs(5), socket.next())",
+        "match timeout(std::time::Duration::from_millis(2_500), task).await {",
+        "let rejected = tokio::time::timeout(",
+        "    Duration::from_secs(1),",
+        "let deadline = tokio::time::Instant::now() + EVENT_LIMIT;",
+        "let quiet = Instant::now() + Duration::from_millis(300);",
+        "let probe = tokio::time::timeout(Duration::from_millis(200), socket.next())",
+        "let reply = tokio::time::timeout(EVENT_LIMIT, socket.next())",
+        "let bounded = timeout(geometric_midpoint(fast, slow), task)",
+        "let closed = tokio::time::timeout(QUIET_WINDOW, socket.next())",
+        "    .shutdown_by(Instant::now() + Duration::from_secs(1))",
+        "manager.set_shutdown_timeout(Duration::from_secs(3));",
+        "let options = options().with_timeout(Duration::from_secs(1));",
+        "let event = receiver.recv_timeout(Duration::from_secs(2));",
+    ];
+    for path in [
+        "crates/x/tests/integration/wait.rs",
+        "crates/x/src/runtime/tests.rs",
+        "crates/x/src/storage/gate_tests.rs",
+    ] {
+        let failures = waits::failures(Path::new(path), &lines);
+        let flagged: Vec<_> = failures
+            .iter()
+            .map(|failure| failure.split(':').nth(1).unwrap())
+            .collect();
+        assert_eq!(flagged, ["1", "2", "3", "4", "5"], "{path}: {failures:?}");
+        assert!(failures[0]
+            .contains("waits under a literal duration; use kxed_core::testing::EVENT_LIMIT"));
+    }
+    for path in [
+        "crates/x/src/runtime.rs",
+        "crates/x/src/contests.rs",
+        "tests/repo/fixtures/consumer/tests/serve.rs",
+        "crates/x/tests/fixture.toml",
+    ] {
+        assert!(
+            waits::failures(Path::new(path), &lines).is_empty(),
+            "{path}"
+        );
+    }
 }
 
 #[test]

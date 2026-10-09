@@ -63,12 +63,12 @@ async fn a_stalled_ask_class_leaves_room_for_other_classes() {
     hold(&caller, peer, 40, SESSION_ASK_HANDLERS);
     settle_at(&handler, SESSION_ASK_CLASS_HANDLERS).await;
     let reply = tokio::time::timeout(
-        Duration::from_secs(2),
+        EVENT_LIMIT,
         caller.ask(
             Dest::Node(peer),
             KIND_RESIDENT_CALL,
             Bytes::from_static(b"go"),
-            Duration::from_secs(2),
+            kxed_core::testing::UNTESTED_DEADLINE,
         ),
     )
     .await

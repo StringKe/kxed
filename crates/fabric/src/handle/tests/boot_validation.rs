@@ -129,7 +129,7 @@ async fn a_configured_retire_deadline_bounds_replaced_session_cleanup() {
     assert_eq!(left.inner.retire_deadline, Duration::from_millis(200));
     connect_direct(&left, &right).await.unwrap();
     connect_direct(&left, &right).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), async {
+    tokio::time::timeout(EVENT_LIMIT, async {
         while !left.inner.retired_sessions.lock().is_empty() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

@@ -2,6 +2,9 @@ use super::*;
 
 use std::sync::atomic::AtomicUsize;
 
+/// 串行解析时可解析的 seed 要等挂起的那个超时（seed.rs 的 SEED_LOOKUP_TIMEOUT，5s）才轮到。
+const BEFORE_SEED_LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
+
 async fn boot_with_lookup<Lookup, LookupFuture>(seeds: &[&str], lookup: Lookup) -> FabricHandle
 where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
@@ -86,7 +89,7 @@ async fn a_hung_seed_lookup_does_not_hold_back_other_seeds() {
         Ok(vec![address])
     };
     let isolated = boot_with_lookup(&["hung.invalid:7901", "pods.invalid:7901"], lookup).await;
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(BEFORE_SEED_LOOKUP_TIMEOUT, async {
         while received.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

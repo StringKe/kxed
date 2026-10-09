@@ -85,7 +85,7 @@ pub async fn a_blocked_claim_is_bounded_by_the_lease(fixture: &Fixture) {
         .unwrap();
     let relay = SyncRelay::new(fixture.handle(short), fixture.registry.clone());
     let started = Instant::now();
-    let result = tokio::time::timeout(Duration::from_secs(4), relay.run_once())
+    let result = tokio::time::timeout(crate::support::EVENT_LIMIT, relay.run_once())
         .await
         .expect("the round is bounded by its lease");
     assert_eq!(result, Err(SearchError::Unavailable));

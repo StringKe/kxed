@@ -2,6 +2,7 @@
 
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
+use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -40,7 +41,7 @@ async fn a_request_body_arriving_after_an_early_response_does_not_reset_the_conn
     tokio::time::sleep(Duration::from_millis(300)).await;
     let sent = stream.write_all(&vec![b'x'; BODY_BYTES]).await;
     let mut response = Vec::new();
-    let read = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+    let read = tokio::time::timeout(EVENT_LIMIT, stream.read_to_end(&mut response))
         .await
         .expect("the server must close the connection");
     running.shutdown().await.expect("shutdown");

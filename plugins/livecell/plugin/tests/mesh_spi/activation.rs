@@ -30,7 +30,7 @@ fn event(page: &MountedPage) -> Request<Body> {
 
 /// 激活在后台任务里完成，按铸造结果等它生效。
 async fn wait_for_pinned_token(runtime: &LivecellRuntime) -> MountedPage {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     loop {
         let page = mount(runtime).await;
         if page.page.len() == 48 {

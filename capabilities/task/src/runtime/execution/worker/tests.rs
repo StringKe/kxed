@@ -40,7 +40,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
         actor: kxed_core::audit::Actor::system(),
         trace: Default::default(),
     };
-    let deadline = Instant::now() + Duration::from_secs(1);
+    let deadline = Instant::now() + kxed_core::testing::UNTESTED_DEADLINE;
     let entry = admit_encoded_root(shared, root, deadline)
         .await
         .unwrap()

@@ -167,7 +167,7 @@ impl Uploads {
     }
 
     async fn discarded_eventually(&self, token: &str) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
         while !self
             .discarded
             .lock()
@@ -246,7 +246,7 @@ async fn an_upload_beyond_the_inflight_byte_budget_is_refused_before_its_body_is
 
     uploads.release.notify_one();
     uploads.discarded_eventually("stored/stall.txt").await;
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
     while uploads.runtime.stats().upload_inflight_bytes != 0 {
         assert!(
             tokio::time::Instant::now() < deadline,

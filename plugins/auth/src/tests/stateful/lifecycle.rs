@@ -243,6 +243,9 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
     running.shutdown().await.unwrap();
 }
 
+/// 按 1s 间隔逐批消化 9 批要约 9s，上界必须明显短于它。
+const BEFORE_NINE_INTERVALS: Duration = Duration::from_secs(3);
+
 /// 删满一批时立即清理下一批，积压不按每个间隔一批消化。
 #[tokio::test]
 async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
@@ -255,7 +258,7 @@ async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
         .boot()
         .await
         .unwrap();
-    tokio::time::timeout(Duration::from_secs(3), async {
+    tokio::time::timeout(BEFORE_NINE_INTERVALS, async {
         while store.cleanups.load(Ordering::SeqCst) < 9 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
