@@ -6,6 +6,7 @@ use config::{Config, Environment};
 use serde::Serialize;
 use std::path::PathBuf;
 
+#[derive(Clone)]
 pub struct ConfigLoader {
     root: PathBuf,
     config_dir: Option<PathBuf>,

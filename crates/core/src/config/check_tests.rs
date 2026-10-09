@@ -26,34 +26,73 @@ impl Plugin for OtherOwner {}
 
 crate::config_section!(Owned, plugins = [OwnerPlugin, OtherOwner]);
 
+#[derive(serde::Deserialize)]
+struct Required {
+    max_text_bytes: usize,
+}
+
+impl ConfigSection for Required {
+    const NAMESPACE: &'static str = "check_tests_required";
+}
+
+crate::config_section!(Required);
+
 fn repository(limit: u32) -> crate::ConfigRepository {
     ConfigLoader::testing()
         .with_override("check_tests_owned.limit", limit)
+        .unwrap()
+        .with_override("check_tests_required.max_text_bytes", 256)
         .unwrap()
         .load()
         .unwrap()
 }
 
-/// 有 owner 的 section 只在任一 owner 注册时被读取与认领，否则留在未认领里。
+fn errors_of(errors: &[crate::ConfigError], namespace: &str) -> Vec<String> {
+    errors
+        .iter()
+        .map(ToString::to_string)
+        .filter(|error| error.contains(namespace))
+        .collect()
+}
+
+/// 编入 binary 就认领 namespace；有 owner 的 section 只在任一 owner 注册时读取校验。
 #[test]
-fn an_owned_section_is_claimed_only_when_an_owner_is_registered() {
+fn an_owned_section_is_read_only_when_an_owner_is_registered() {
     let unregistered: [PluginId; 0] = [];
     let config = repository(0);
     assert!(check_registered_sections(&config, &unregistered).is_empty());
-    assert_eq!(config.unclaimed_namespaces(), ["check_tests_owned"]);
+    assert!(config.unclaimed_namespaces().is_empty());
 
     let registered = [PluginId::of::<OtherOwner>()];
     let errors = check_registered_sections(&config, &registered);
     assert!(
-        errors
+        errors_of(&errors, "check_tests_owned")
             .iter()
-            .any(|error| error.to_string().contains("limit")),
+            .any(|error| error.contains("limit")),
         "{errors:?}"
     );
 
     let valid = repository(5);
     assert!(check_registered_sections(&valid, &registered).is_empty());
-    assert!(valid.unclaimed_namespaces().is_empty());
+    assert_eq!(valid.section::<Required>().unwrap().max_text_bytes, 256);
+}
+
+/// 应用自己的 section 没有配置值也要检查，缺必填项时报错直接给出配置文件与环境变量两种写法。
+#[test]
+fn an_application_section_without_values_fails_closed_with_the_fix() {
+    let empty = ConfigLoader::testing().load().unwrap();
+    let errors = errors_of(
+        &check_registered_sections(&empty, &[]),
+        "check_tests_required",
+    );
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains(
+            "`check_tests_required.max_text_bytes` is required: set it in config/check_tests_required.toml or KXED__CHECK_TESTS_REQUIRED__MAX_TEXT_BYTES"
+        ),
+        "{errors:?}"
+    );
+    assert!(empty.unclaimed_namespaces().is_empty());
 }
 
 struct Probing(Arc<Mutex<Option<bool>>>);

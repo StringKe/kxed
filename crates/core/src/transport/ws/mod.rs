@@ -111,11 +111,6 @@ impl Ws {
             .is_some_and(|context| context.identity_unavailable_for(guard))
     }
 
-    /// 升级请求的应用上下文：取依赖、配置与跨能力出站调用都从这里发起。
-    pub fn app(&self) -> &AppCtx {
-        &self.app
-    }
-
     pub async fn recv(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
         if self.sink.is_terminated() {
             tokio::task::yield_now().await;
@@ -147,8 +142,8 @@ impl Ws {
         self.sink.send_text_wait(text.into()).await
     }
 
-    pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
-        self.sink.bind(uid)
+    pub fn bind(&self, uid: impl Into<Uid>) -> std::result::Result<(), Reject> {
+        self.sink.bind(uid.into())
     }
 
     pub fn unbind(&self) -> std::result::Result<(), Reject> {
@@ -168,7 +163,7 @@ impl Ws {
     }
 }
 
-/// 让 `ws.submit(..)`、`ws.emit(..)`、`ws.push(..)` 等能力扩展方法直接作用在连接句柄上。
+/// 让 `ws.require_state(..)`、`ws.submit(..)`、`ws.push(..)` 等扩展方法直接作用在连接句柄上。
 impl AsRef<AppCtx> for Ws {
     fn as_ref(&self) -> &AppCtx {
         &self.app

@@ -1,3 +1,7 @@
+mod access;
+
+pub use access::AppCtxAccess;
+
 use crate::access::{Grants, GuardAccessRegistry};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
@@ -62,7 +66,7 @@ impl AppCtx {
         match self.state::<T>() {
             Some(state) => Ok(state),
             None => Err(AppErr::internal(format_args!(
-                "state {} is not installed",
+                "state {} is not installed; provide it with App::new().provide(value) or a Plugin that calls PluginRun::provide",
                 std::any::type_name::<T>()
             ))
             .with_code("state_missing")),
@@ -166,8 +170,7 @@ impl AppCtx {
     }
 }
 
-/// 各能力的扩展 trait（提交 Task、发布 Event、取 Resident、推送）对 `AsRef<AppCtx>` 实现，
-/// 任何上下文都能直接调用，不必先取 `.app()`。
+/// [`AppCtxAccess`] 与各能力的扩展 trait 都对 `AsRef<AppCtx>` 实现，任何上下文都能直接调用。
 impl AsRef<AppCtx> for AppCtx {
     fn as_ref(&self) -> &AppCtx {
         self

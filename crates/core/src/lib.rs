@@ -47,10 +47,14 @@ pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
 pub use garde;
+/// SeaORM 错误分类：`DbErr` 经 `From<DbErr> for AppErr` 直接 `?`，[`database::ErrorCause`] 给日志用。
+#[cfg(feature = "sea-orm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
+pub use handler::database;
 pub use handler::{
-    app_err_of, call_failure_status, validation_message_key, AppCtx, AppErr, AppErrCode,
-    Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Guard, Retried,
-    ValidationMessages, CUSTOM_RULE,
+    app_err_of, call_failure_status, validation_message_key, AppCtx, AppCtxAccess, AppErr,
+    AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Guard,
+    Retried, ValidationMessages, CUSTOM_RULE,
 };
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
@@ -59,6 +63,8 @@ pub use handler::{validation_error, Valid, ValidationRejection, VALIDATION_FAILE
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use kind::key_of;
+/// trait 与 derive 同名：只依赖 kxed-core 的 plugin 也写 `#[derive(ConfigSection)]` 加 `#[config(owner = P)]`。
+pub use kxed_macros::ConfigSection;
 pub use request::{
     canonical_path, forwarded_client, is_path_rule, source_prefix, DeadlineSetCookie, GuardName,
     GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError, PathPrefixTable,
@@ -67,6 +73,10 @@ pub use request::{
     MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
     RESERVED_ACTOR_TYPES,
 };
+#[doc(hidden)]
+pub use serde as __serde;
+#[doc(hidden)]
+pub use serde_json as __serde_json;
 #[doc(hidden)]
 pub use transport::{
     catch_handler_panic, catch_handler_panic_sync, install_handler_panic_hook, peer_departed_io,

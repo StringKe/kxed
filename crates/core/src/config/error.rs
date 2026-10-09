@@ -16,13 +16,12 @@ pub enum ConfigError {
     MissingEnvironment { environment: String, path: PathBuf },
     #[error("{name} in {path} cannot select the configuration environment")]
     EnvironmentSelector { path: PathBuf, name: &'static str },
-    /// `namespaces` 是全部未认领的 namespace；其中有登记 schema、只是 owner plugin 没注册的另列在
-    /// `unregistered_owners`（`<namespace> (<plugin>)`），文案把两类分开给出处理办法。
-    #[error("{}", unclaimed_message(.namespaces, .unregistered_owners))]
-    UnclaimedNamespaces {
-        namespaces: Vec<String>,
-        unregistered_owners: Vec<String>,
-    },
+    /// 编入 binary 的 `ConfigSection` 都认领自己的 namespace，剩下的多半是拼错的键。
+    #[error(
+        "config namespaces have no ConfigSection: {}; fix the key, or declare the section with #[derive(ConfigSection)]",
+        .namespaces.join(", ")
+    )]
+    UnclaimedNamespaces { namespaces: Vec<String> },
     #[error("cannot read config file {path}: {source}")]
     Read {
         path: PathBuf,
@@ -59,7 +58,8 @@ pub enum ConfigError {
 }
 
 impl ConfigError {
-    pub(crate) fn section(namespace: &'static str, message: impl Into<String>) -> Self {
+    /// `ConfigSection` 校验失败；`#[config(check = ..)]` 返回的文案经这里带上 namespace。
+    pub fn section(namespace: &'static str, message: impl Into<String>) -> Self {
         Self::Section {
             namespace,
             message: message.into(),
@@ -103,36 +103,6 @@ impl ConfigError {
             ))
         }
     }
-}
-
-/// 两类都不建议关 strict：那会让这段配置与之后拼错的键一起被静默忽略。
-fn unclaimed_message(namespaces: &[String], unregistered_owners: &[String]) -> String {
-    let owned = |namespace: &String| {
-        unregistered_owners.iter().any(|entry| {
-            entry
-                .strip_prefix(namespace.as_str())
-                .is_some_and(|rest| rest.starts_with(" ("))
-        })
-    };
-    let unknown: Vec<&str> = namespaces
-        .iter()
-        .filter(|namespace| !owned(namespace))
-        .map(String::as_str)
-        .collect();
-    let mut parts = Vec::new();
-    if !unknown.is_empty() {
-        parts.push(format!(
-            "config namespaces have no schema owner: {}; fix the key, or register the application's own section with kxed::config_section! (or read it before run())",
-            unknown.join(", ")
-        ));
-    }
-    if !unregistered_owners.is_empty() {
-        parts.push(format!(
-            "config sections are read by plugins this App does not register: {}; register the plugin with App::plugin or App::plugins_with, or remove the section",
-            unregistered_owners.join(", ")
-        ));
-    }
-    parts.join("; ")
 }
 
 pub(crate) fn sanitized(error: &config::ConfigError) -> String {
@@ -201,7 +171,13 @@ pub(crate) fn field_diagnostic(message: &str, key: &str, origin: Option<&str>) -
     let (head, expected) = message
         .rsplit_once(", expected ")
         .unwrap_or((message, "valid configuration"));
-    if head.starts_with("missing field `") || head.starts_with("unknown field `") {
+    if let Some(field) = head
+        .strip_prefix("missing field `")
+        .and_then(|rest| rest.strip_suffix('`'))
+    {
+        return required(&format!("{key}.{field}"));
+    }
+    if head.starts_with("unknown field `") {
         return diagnostic(head, expected, Some(key), origin);
     }
     let kind = if head.starts_with("invalid type") {
@@ -210,6 +186,13 @@ pub(crate) fn field_diagnostic(message: &str, key: &str, origin: Option<&str>) -
         "invalid value"
     };
     diagnostic(kind, expected, Some(key), origin)
+}
+
+/// 必填项缺失时直接给出两种写法：配置文件按第一段 namespace 命名，环境变量按 `KXED__` 加 `__` 分隔。
+fn required(key: &str) -> String {
+    let file = key.split('.').next().unwrap_or(key);
+    let variable = key.replace('.', "__").to_ascii_uppercase();
+    format!("`{key}` is required: set it in config/{file}.toml or KXED__{variable}")
 }
 
 fn diagnostic(kind: &str, expected: &str, key: Option<&str>, origin: Option<&str>) -> String {

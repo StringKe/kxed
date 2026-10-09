@@ -66,10 +66,10 @@ impl ConfigSection for AuditConfig {
         if (1..=255).contains(&self.actor_id_length) {
             Ok(())
         } else {
-            Err(ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "actor_id_length must be between 1 and 255".to_owned(),
-            })
+            Err(ConfigError::section(
+                Self::NAMESPACE,
+                "actor_id_length must be between 1 and 255",
+            ))
         }
     }
 }

@@ -2,7 +2,7 @@ use axum::body::to_bytes;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use kxed_core::{AppErr, Reject};
+use kxed_core::{AppErr, CallFailure, FailureClass, Reject};
 
 const CASES: [(Reject, StatusCode, &str, bool, &str); 6] = [
     (
@@ -55,11 +55,9 @@ fn every_reject_has_one_status_code_retry_class_and_message() {
         assert_eq!(AppErr::from(reject).status(), status, "{reject:?}");
         assert_eq!(AppErr::from(reject).code(), Some(code), "{reject:?}");
         assert_eq!(reject.code(), code);
-        assert_eq!(reject.is_retryable(), retryable, "{reject:?}");
-        assert_eq!(
-            reject.is_retryable(),
-            status == StatusCode::SERVICE_UNAVAILABLE
-        );
+        let not_executed = CallFailure::class(&reject) == FailureClass::NotExecuted;
+        assert_eq!(not_executed, retryable, "{reject:?}");
+        assert_eq!(not_executed, status == StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(reject.to_string(), message);
         assert_eq!(AppErr::from(reject).to_string(), message);
     }

@@ -19,6 +19,7 @@ struct SectionCache {
 }
 
 /// 一个配置 namespace 的 typed schema：`defaults` 是优先级最低的一层，未知字段与 `validate` 失败都让读取失败。
+/// 应用与 plugin 用 `#[derive(ConfigSection)]` 生成实现并登记预检；下例的手写实现只说明 trait 的含义。
 /// ```
 /// use kxed_core::{ConfigError, ConfigLoader, ConfigSection};
 /// use serde::Deserialize;
@@ -142,16 +143,15 @@ impl ConfigRepository {
         })
     }
 
-    /// 列出没有 `ConfigSection` 认领、也没被 `get` 读过的 namespace。unknown-field fail-closed 只在
-    /// section 内部生效，拼错第一段（`KXED__SERVR__HTTP__BIND`）的配置无人读取也无人报错。owners
-    /// 在首次读取时登记，因此调用点必须在全部 plugin 完成 boot 之后。
+    /// 列出没有 `ConfigSection` 认领的 namespace：编入 binary 的登记、读过的 section 与 `get` 读过的路径都算认领。
+    /// unknown-field fail-closed 只在 section 内部生效，拼错第一段（`KXED__SERVR__HTTP__BIND`）的配置靠这里报出。
     pub fn unclaimed_namespaces(&self) -> Vec<String> {
         let cache = self.inner.sections.read();
         let reads = self.inner.raw_reads.read();
-        let owners = cache
-            .owners
-            .keys()
-            .map(|owner| &owner[..])
+        let owners = super::section_checks()
+            .into_iter()
+            .map(|check| check.namespace)
+            .chain(cache.owners.keys().copied())
             .chain(reads.iter().map(String::as_str))
             .collect::<Vec<_>>();
         super::unclaimed::unclaimed(&self.inner.values, &owners)

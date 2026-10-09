@@ -6,6 +6,18 @@ use bytes::Bytes;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Uid(pub Bytes);
 
+impl From<&str> for Uid {
+    fn from(value: &str) -> Self {
+        Self(Bytes::copy_from_slice(value.as_bytes()))
+    }
+}
+
+impl From<String> for Uid {
+    fn from(value: String) -> Self {
+        Self(Bytes::from(value))
+    }
+}
+
 /// 一次投递没有被接纳的原因。每个变体都表示该路径的有界发送 queue 没有接纳这一帧，
 /// 目标 handler 未执行；broadcast 的部分投递不用 `Reject` 表达，见 `BroadcastError::PartiallyDelivered`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -45,23 +57,21 @@ impl Reject {
         }
     }
 
-    /// 原样重发可能成功的拒绝，与映射为 503 的集合一致。
-    pub const fn is_retryable(self) -> bool {
-        matches!(self, Self::Busy | Self::Closed | Self::PeerDead)
+    const fn failure_class(self) -> crate::FailureClass {
+        match self {
+            Self::Busy | Self::Closed | Self::PeerDead => crate::FailureClass::NotExecuted,
+            Self::NoRoute | Self::TooLarge | Self::Encode => crate::FailureClass::Settled,
+        }
     }
 }
 
-/// 每个变体都表示目标 handler 未执行。
+/// 每个变体都表示目标 handler 未执行；重发可能成功的映射为 503。
 impl crate::CallFailure for Reject {
     fn code(&self) -> &'static str {
         Reject::code(*self)
     }
 
     fn class(&self) -> crate::FailureClass {
-        if Reject::is_retryable(*self) {
-            crate::FailureClass::NotExecuted
-        } else {
-            crate::FailureClass::Settled
-        }
+        self.failure_class()
     }
 }

@@ -1,9 +1,9 @@
-use super::call_failure::{CallFailure, FailureClass};
+use super::call_failure::CallFailure;
 use std::future::Future;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-/// 按 [`FailureClass`] 重发跨进程调用：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，
+/// 按 [`FailureClass::can_retry`](crate::FailureClass::can_retry) 重发跨进程调用：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，
 /// `Settled` 不重发。第 n 次失败后等 `backoff × n` 再发下一次。
 /// ```
 /// use kxed_core::{CallFailure, CallRetry, FailureClass};
@@ -69,10 +69,10 @@ impl CallRetry {
         self
     }
 
-    /// 调用重复执行不改变结果时设为 true，`Indeterminate` 的失败才会重发。
+    /// 声明调用重复执行不改变结果，`Indeterminate` 的失败也会重发。
     #[must_use]
-    pub const fn idempotent(mut self, idempotent: bool) -> Self {
-        self.idempotent = idempotent;
+    pub const fn idempotent(mut self) -> Self {
+        self.idempotent = true;
         self
     }
 
@@ -89,12 +89,7 @@ impl CallRetry {
                 Ok(value) => return Ok(Retried { value, attempts }),
                 Err(error) => error,
             };
-            let again = match error.class() {
-                FailureClass::NotExecuted => true,
-                FailureClass::Indeterminate => self.idempotent,
-                FailureClass::Settled => false,
-            };
-            if !again || attempts >= self.attempts.get() {
+            if !error.class().can_retry(self.idempotent) || attempts >= self.attempts.get() {
                 return Err(Retried {
                     value: error,
                     attempts,
@@ -108,6 +103,7 @@ impl CallRetry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FailureClass;
     use std::cell::Cell;
 
     #[derive(Debug)]
@@ -180,7 +176,7 @@ mod tests {
 
         let calls = Cell::new(0);
         let resent = CallRetry::new(3)
-            .idempotent(true)
+            .idempotent()
             .run(flaky(FailureClass::Indeterminate, 1, &calls))
             .await;
         assert_eq!(
@@ -196,7 +192,7 @@ mod tests {
     async fn settled_failures_are_never_resent() {
         let calls = Cell::new(0);
         let settled = CallRetry::new(3)
-            .idempotent(true)
+            .idempotent()
             .run(flaky(FailureClass::Settled, 5, &calls))
             .await;
         assert_eq!(settled.expect_err("settled").attempts, 1);

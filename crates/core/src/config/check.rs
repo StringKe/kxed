@@ -1,8 +1,8 @@
 use super::{ConfigError, ConfigRepository};
 use crate::plugin::PluginId;
 
-/// 一个 typed section 的启动前检查登记。`config_section!` 在声明处提交，`check_sections` 一次跑完全部登记，
-/// 让配置错误在 bind 端口与连接外部服务之前一次性报出来，而不是等到读取它的 plugin 启动时逐个暴露。
+/// 一个 typed section 的启动前检查登记，由 `#[derive(ConfigSection)]` 在声明处提交。编入 binary 即认领它的 namespace；
+/// `check_sections` 一次跑完全部登记，让配置错误在 bind 端口与连接外部服务之前一次性报出来。
 pub struct SectionCheck {
     pub namespace: &'static str,
     pub type_name: &'static str,
@@ -17,13 +17,19 @@ pub struct SectionCheck {
 inventory::collect!(SectionCheck);
 
 impl SectionCheck {
-    /// 本 App 是否认领这个 section：没有 owner，或至少一个 owner 已注册。
-    pub fn claimed_by(&self, registered: &[PluginId]) -> bool {
+    /// 本 App 是否读取这个 section：没有 owner，或至少一个 owner 已注册。
+    pub fn read_by(&self, registered: &[PluginId]) -> bool {
         self.owners.is_empty()
             || self
                 .owners
                 .iter()
                 .any(|owner| registered.contains(&owner()))
+    }
+
+    /// 应用自己的 section 总是检查，缺必填项就在启动前失败；plugin 的 section 没有配置值时
+    /// 只有默认值，不在这里报缺省必填项，留给 plugin 启动时判定。
+    fn checked(&self, repository: &ConfigRepository) -> bool {
+        self.owners.is_empty() || repository.contains(self.namespace).unwrap_or(true)
     }
 }
 
@@ -36,31 +42,29 @@ pub fn section_checks() -> Vec<&'static SectionCheck> {
     checks
 }
 
-/// 逐个读取有配置值的已登记 section，返回所有失败（不在第一个失败处停下）。没有任何配置值的
-/// section 只有默认值，它属于未使用的 plugin 时缺省必填项不算错误，由 plugin 启动时自己判定。
+/// 读取全部登记的 section，返回所有失败（不在第一个失败处停下）。
 pub fn check_sections(repository: &ConfigRepository) -> Vec<ConfigError> {
     section_checks()
         .into_iter()
-        .filter(|check| repository.contains(check.namespace).unwrap_or(true))
+        .filter(|check| check.checked(repository))
         .filter_map(|check| (check.check)(repository).err())
         .collect()
 }
 
-/// 同 [`check_sections`]，但只读并认领本 App 的 section：owner 都没注册的 section 不读，留在未认领里。
+/// 同 [`check_sections`]，但跳过 owner 都没注册的 plugin section。
 pub fn check_registered_sections(
     repository: &ConfigRepository,
     registered: &[PluginId],
 ) -> Vec<ConfigError> {
     section_checks()
         .into_iter()
-        .filter(|check| check.claimed_by(registered))
-        .filter(|check| repository.contains(check.namespace).unwrap_or(true))
+        .filter(|check| check.read_by(registered) && check.checked(repository))
         .filter_map(|check| (check.check)(repository).err())
         .collect()
 }
 
-/// 为 `ConfigSection` 类型登记启动前检查；`plugins = [..]` 列出读取它的 plugin，
-/// 这些 plugin 都没注册时 section 不算认领。
+/// `#[derive(ConfigSection)]` 展开时的登记入口，应用与 plugin 不直接调用；`plugins = [..]` 列出读取它的 plugin，
+/// 这些 plugin 都没注册时预检不读它。
 /// ```
 /// use kxed_core::{config_section, ConfigSection};
 /// use serde::Deserialize;
@@ -84,6 +88,7 @@ pub fn check_registered_sections(
 /// config_section!(Billing, plugins = [BillingPlugin], cluster_consistent = ["currency"]);
 /// assert!(kxed_core::section_checks().iter().any(|check| check.namespace == "billing"));
 /// ```
+#[doc(hidden)]
 #[macro_export]
 macro_rules! config_section {
     ($section:ty $(, plugins = [$($plugin:ty),+ $(,)?])? $(, cluster_consistent = [$($key:literal),* $(,)?])? $(,)?) => {

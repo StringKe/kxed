@@ -52,7 +52,7 @@ mod tests {
         let error = PushError::Unconfirmed;
         assert_eq!(error.class(), FailureClass::Indeterminate);
         assert!(error.may_have_executed());
-        assert!(!error.is_retryable());
+        assert!(!error.class().can_retry(false));
         let app = AppErr::from(error);
         assert_eq!(app.status(), StatusCode::GATEWAY_TIMEOUT);
         assert_eq!(app.code(), Some("push_unconfirmed"));

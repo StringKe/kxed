@@ -1,3 +1,5 @@
+#[cfg(feature = "sea-orm")]
+pub mod database;
 mod response;
 mod status;
 #[cfg(test)]
@@ -71,14 +73,9 @@ impl AppErr {
     }
 
     /// 记下 `failure` 的 `class()` 与 `may_have_executed()`，此后 `CallFailure for AppErr` 用它们而不按状态码推导，跨进程传输时一并保留。
-    /// 分类与状态码矛盾时不记录，debug 构建 panic；`failure` 本身没有记录分类（`retry_class` 与 `class` 不同）时也不记录，
-    /// 结果仍按状态码判定，`AppErr::internal` 包一层再转换不会从持久重试变成死信。
+    /// 分类与状态码矛盾（只有 `NotExecuted` 是 503）时不记录，debug 构建 panic。
     #[must_use]
     pub fn with_failure(mut self, failure: &dyn CallFailure) -> Self {
-        if failure.retry_class() != failure.class() {
-            self.failure = None;
-            return self;
-        }
         let failure = Failure {
             class: failure.class(),
             executed: failure.may_have_executed(),
@@ -90,11 +87,6 @@ impl AppErr {
         );
         self.failure = failure.fits(self.status).then_some(failure);
         self
-    }
-
-    /// [`Self::with_failure`] 记下的分类；`AppErr::new` 构造的错误没有记录，`CallFailure::class` 按状态码推导。
-    pub fn recorded_class(&self) -> Option<FailureClass> {
-        self.failure.map(|failure| failure.class)
     }
 
     /// 字段级校验错误，JSON 响应体按字段聚合为 `fields: {field: [message, ..]}`；同一字段可多次调用。
@@ -216,9 +208,8 @@ impl std::error::Error for AppErr {}
 /// 没有 `'static` code 的 `AppErr`（未设置，或从 wire 解码）共用的 code。
 const UNCODED: &str = "app_error";
 
-/// 经 [`AppErr::with_failure`]（`app_err_of` 等框架转换都经过它）记下的分类优先；没有时按状态码断言：
-/// 503 未执行，502/504 结果未知，其余按 `CallRetry` 不重发的 `Settled` 处理；其中的 5xx 在持久重试与
-/// `may_have_executed` 上按结果未知处理，因为 500 分不出确定性错误与已提交副作用后的瞬时故障。
+/// 经 [`AppErr::with_failure`] 记下的分类优先；没有时按 [`FailureClass::of_status`]。
+/// 500 分不出确定性错误与已提交副作用后的瞬时故障，所以 `AppErr::internal` 是 `Indeterminate`。
 impl CallFailure for AppErr {
     fn code(&self) -> &'static str {
         match self.code {
@@ -228,30 +219,15 @@ impl CallFailure for AppErr {
     }
 
     fn class(&self) -> FailureClass {
-        if let Some(failure) = self.failure {
-            return failure.class;
-        }
-        match self.status {
-            StatusCode::SERVICE_UNAVAILABLE => FailureClass::NotExecuted,
-            StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => FailureClass::Indeterminate,
-            _ => FailureClass::Settled,
-        }
+        self.failure.map_or_else(
+            || FailureClass::of_status(self.status),
+            |failure| failure.class,
+        )
     }
 
-    /// 没有记录分类的 5xx 多是 `.map_err(AppErr::internal)?` 传出的瞬时故障，持久重试按 `Indeterminate` 处理。
-    fn retry_class(&self) -> FailureClass {
-        match self.class() {
-            FailureClass::Settled if self.failure.is_none() && self.status.is_server_error() => {
-                FailureClass::Indeterminate
-            }
-            class => class,
-        }
-    }
-
-    /// 与 [`Self::retry_class`] 同一结论：没有记录分类的 5xx（503 除外）结果未知，按可能已执行处理。
     fn may_have_executed(&self) -> bool {
         self.failure.map_or_else(
-            || self.retry_class() == FailureClass::Indeterminate,
+            || self.class() == FailureClass::Indeterminate,
             |failure| failure.executed,
         )
     }

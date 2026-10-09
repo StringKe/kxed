@@ -99,7 +99,7 @@ fn app_errors_classify_by_their_status() {
     assert_eq!(CallFailure::code(&busy), "busy");
     let unconfirmed = AppErr::from(PushError::Unconfirmed);
     assert_eq!(unconfirmed.class(), FailureClass::Indeterminate);
-    assert!(unconfirmed.may_have_executed() && !unconfirmed.is_retryable());
+    assert!(unconfirmed.may_have_executed() && !unconfirmed.class().can_retry(false));
     let conflict = AppErr::new(StatusCode::CONFLICT, "order is already paid");
     assert_eq!(conflict.class(), FailureClass::Settled);
     assert_eq!(CallFailure::code(&conflict), "app_error");
@@ -167,7 +167,7 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
         assert_eq!(decoded.may_have_executed(), failure.1, "{failure:?}");
     }
     let plain = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "x");
-    assert_eq!(plain.class(), FailureClass::Settled);
+    assert_eq!(plain.class(), FailureClass::Indeterminate);
     assert!(plain.may_have_executed());
     let rejected = AppErr::new(StatusCode::CONFLICT, "x");
     assert!(!rejected.may_have_executed());
@@ -195,8 +195,13 @@ async fn an_indeterminate_500_is_resent_only_when_the_call_is_idempotent() {
     use std::cell::Cell;
     let run = |idempotent: bool| async move {
         let calls = Cell::new(0);
-        let outcome = CallRetry::new(3)
-            .idempotent(idempotent)
+        let retry = CallRetry::new(3);
+        let retry = if idempotent {
+            retry.idempotent()
+        } else {
+            retry
+        };
+        let outcome = retry
             .run(|| {
                 calls.set(calls.get() + 1);
                 let first = calls.get() == 1;
