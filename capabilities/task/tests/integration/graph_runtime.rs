@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    CancelOutcome, IdempotencyKey, InstanceTrigger, MapReport, RetryPolicy, TaskFailure,
-    TaskOptions, TaskOutcome, TaskService, TaskSettings, TaskStatus,
+    CancelOutcome, MapReport, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSettings,
+    TaskStatus,
 };
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
@@ -41,10 +41,6 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn options(bytes: usize) -> TaskOptions {
-    TaskOptions::default().with_max_result(bytes)
-}
-
 fn register_map(service: &TaskService) {
     service.register_normal::<GraphChild>().unwrap();
     service.register_map::<MapPlan>().unwrap();
@@ -70,28 +66,22 @@ fn plan(children: Vec<(&str, ChildBehavior)>) -> MapPlan {
 async fn empty_and_all_success_map_settle_with_exact_reports() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
-    let empty = service
-        .submit(plan(vec![]), InstanceTrigger::Now, options(512))
-        .await
-        .unwrap();
+    let empty = service.submit(plan(vec![])).max_result(512).await.unwrap();
     assert_eq!(
-        empty.result().await.unwrap().as_ref(),
+        empty.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(MapReport::default())
     );
     let all = service
-        .submit(
-            plan(vec![
-                ("a", ChildBehavior::Ok(1)),
-                ("b", ChildBehavior::Ok(2)),
-            ]),
-            InstanceTrigger::Now,
-            options(512),
-        )
+        .submit(plan(vec![
+            ("a", ChildBehavior::Ok(1)),
+            ("b", ChildBehavior::Ok(2)),
+        ]))
+        .max_result(512)
         .await
         .unwrap();
     let report = MapReport::checked(2, 0, 0, 0, 0, 0, 2).unwrap();
     assert_eq!(
-        all.result().await.unwrap().as_ref(),
+        all.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
     );
     service.shutdown().await.unwrap();
@@ -104,20 +94,17 @@ async fn mixed_map_is_children_failure_and_counts_every_terminal() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
     let handle = service
-        .submit(
-            plan(vec![
-                ("ok", ChildBehavior::Ok(1)),
-                ("business", ChildBehavior::Err),
-                ("panic", ChildBehavior::Panic),
-            ]),
-            InstanceTrigger::Now,
-            options(512),
-        )
+        .submit(plan(vec![
+            ("ok", ChildBehavior::Ok(1)),
+            ("business", ChildBehavior::Err),
+            ("panic", ChildBehavior::Panic),
+        ]))
+        .max_result(512)
         .await
         .unwrap();
     let report = MapReport::checked(1, 1, 1, 0, 0, 0, 3).unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Children { report })
     );
     service.shutdown().await.unwrap();
@@ -130,45 +117,39 @@ async fn map_reduce_runs_once_for_empty_and_mixed_children_in_ordinal_order() {
     let service = TaskService::new(settings()).unwrap();
     register_reduce(&service);
     let empty = service
-        .submit(
-            ReducePlan {
-                children: vec![],
-                seal: true,
-                fail_mapper: false,
-            },
-            InstanceTrigger::Now,
-            options(4_096),
-        )
+        .submit(ReducePlan {
+            children: vec![],
+            seal: true,
+            fail_mapper: false,
+        })
+        .max_result(4_096)
         .await
         .unwrap();
     assert_eq!(
-        empty.result().await.unwrap().as_ref(),
+        empty.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(ReduceSummary {
             keys: vec![],
             states: vec![],
         })
     );
     let mixed = service
-        .submit(
-            ReducePlan {
-                children: vec![
-                    ("first".to_owned(), ChildBehavior::Gate(91, 1)),
-                    ("second".to_owned(), ChildBehavior::Err),
-                    ("third".to_owned(), ChildBehavior::Panic),
-                ],
-                seal: true,
-                fail_mapper: false,
-            },
-            InstanceTrigger::Now,
-            options(4_096),
-        )
+        .submit(ReducePlan {
+            children: vec![
+                ("first".to_owned(), ChildBehavior::Gate(91, 1)),
+                ("second".to_owned(), ChildBehavior::Err),
+                ("third".to_owned(), ChildBehavior::Panic),
+            ],
+            seal: true,
+            fail_mapper: false,
+        })
+        .max_result(4_096)
         .await
         .unwrap();
     wait_for(&mixed, TaskStatus::WaitingChildren).await;
     settle().await;
     gate(91).open();
     assert_eq!(
-        mixed.result().await.unwrap().as_ref(),
+        mixed.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(ReduceSummary {
             keys: vec!["first".to_owned(), "second".to_owned(), "third".to_owned()],
             states: vec!["ok".to_owned(), "failed".to_owned(), "failed".to_owned()],
@@ -187,35 +168,29 @@ async fn mapper_must_seal_and_mapper_failure_never_reduces() {
     service.register_map::<MapPlan>().unwrap();
     service.register_map_reduce::<ReducePlan>().unwrap();
     let unsealed = service
-        .submit(
-            MapPlan {
-                children: vec![],
-                seal: false,
-                fail_mapper: false,
-            },
-            InstanceTrigger::Now,
-            options(512),
-        )
+        .submit(MapPlan {
+            children: vec![],
+            seal: false,
+            fail_mapper: false,
+        })
+        .max_result(512)
         .await
         .unwrap();
     assert_eq!(
-        unsealed.result().await.unwrap().as_ref(),
+        unsealed.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::MapNotSealed)
     );
     let failed = service
-        .submit(
-            ReducePlan {
-                children: vec![],
-                seal: true,
-                fail_mapper: true,
-            },
-            InstanceTrigger::Now,
-            options(4_096),
-        )
+        .submit(ReducePlan {
+            children: vec![],
+            seal: true,
+            fail_mapper: true,
+        })
+        .max_result(4_096)
         .await
         .unwrap();
     assert_eq!(
-        failed.result().await.unwrap().as_ref(),
+        failed.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Map("mapper-error".to_owned()))
     );
     assert_eq!(REDUCE_CALLS.load(Ordering::Acquire), 0);
@@ -229,13 +204,10 @@ async fn duplicate_key_is_rejected_before_second_child_serialization() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<CountingChild>().unwrap();
     service.register_map::<DuplicateMap>().unwrap();
-    let handle = service
-        .submit(DuplicateMap, InstanceTrigger::Now, options(512))
-        .await
-        .unwrap();
+    let handle = service.submit(DuplicateMap).max_result(512).await.unwrap();
     let report = MapReport::checked(1, 0, 0, 0, 0, 0, 1).unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
     );
     assert_eq!(CHILD_SERIALIZATIONS.load(Ordering::Acquire), 1);
@@ -247,28 +219,23 @@ async fn duplicate_key_is_rejected_before_second_child_serialization() {
 async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
-    let retry = RetryPolicy::fixed(2, Duration::from_secs(1))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
-    let task_options = options(512)
-        .with_retry(retry)
-        .with_idempotency_key(IdempotencyKey::new("graph-retry").unwrap());
+    let retry = RetryPolicy::fixed(2, Duration::from_secs(1)).idempotent();
     let handle = service
-        .submit(
-            plan(vec![
-                ("first", ChildBehavior::FailFirst(1)),
-                ("second", ChildBehavior::Ok(2)),
-                ("third", ChildBehavior::Ok(3)),
-            ]),
-            InstanceTrigger::Now,
-            task_options,
-        )
+        .submit(plan(vec![
+            ("first", ChildBehavior::FailFirst(1)),
+            ("second", ChildBehavior::Ok(2)),
+            ("third", ChildBehavior::Ok(3)),
+        ]))
+        .max_result(512)
+        .retry(retry)
+        .key("graph-retry")
         .await
         .unwrap();
     settle().await;
     tokio::time::advance(Duration::from_millis(1_250)).await;
     let report = MapReport::checked(3, 0, 0, 0, 0, 0, 4).unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
     );
     service.shutdown().await.unwrap();
@@ -278,22 +245,21 @@ async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
 async fn a_permanent_child_error_is_not_retried() {
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
-    let retry = RetryPolicy::fixed(3, Duration::ZERO)
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
-    let task_options = options(512)
-        .with_retry(retry)
-        .with_idempotency_key(IdempotencyKey::new("graph-permanent").unwrap());
+    let retry = RetryPolicy::fixed(3, Duration::ZERO).idempotent();
     let children = vec![
         ("bad", ChildBehavior::Permanent),
         ("ok", ChildBehavior::Ok(1)),
     ];
     let handle = service
-        .submit(plan(children), InstanceTrigger::Now, task_options)
+        .submit(plan(children))
+        .max_result(512)
+        .retry(retry)
+        .key("graph-permanent")
         .await
         .unwrap();
     let report = MapReport::checked(1, 1, 0, 0, 0, 0, 2).unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Children { report })
     );
     service.shutdown().await.unwrap();
@@ -304,11 +270,8 @@ async fn graph_cancel_and_deadline_are_single_terminal_winners_with_late_childre
     let service = TaskService::new(settings()).unwrap();
     register_map(&service);
     let cancelled = service
-        .submit(
-            plan(vec![("wait", ChildBehavior::Gate(92, 1))]),
-            InstanceTrigger::Now,
-            options(512),
-        )
+        .submit(plan(vec![("wait", ChildBehavior::Gate(92, 1))]))
+        .max_result(512)
         .await
         .unwrap();
     wait_for(&cancelled, TaskStatus::WaitingChildren).await;
@@ -316,21 +279,19 @@ async fn graph_cancel_and_deadline_are_single_terminal_winners_with_late_childre
     gate(92).open();
     settle().await;
     assert_eq!(
-        cancelled.result().await.unwrap().as_ref(),
+        cancelled.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
     let deadline = service
-        .submit(
-            plan(vec![("wait", ChildBehavior::Gate(93, 1))]),
-            InstanceTrigger::Now,
-            options(512).with_deadline(SystemTime::now() + Duration::from_secs(5)),
-        )
+        .submit(plan(vec![("wait", ChildBehavior::Gate(93, 1))]))
+        .max_result(512)
+        .deadline(SystemTime::now() + Duration::from_secs(5))
         .await
         .unwrap();
     wait_for(&deadline, TaskStatus::WaitingChildren).await;
     tokio::time::advance(Duration::from_secs(5)).await;
     assert_eq!(
-        deadline.result().await.unwrap().as_ref(),
+        deadline.outcome().await.unwrap().as_ref(),
         &TaskOutcome::DeadlineExceeded
     );
     gate(93).open();

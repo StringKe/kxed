@@ -1,9 +1,6 @@
 use crate::support;
 
-use kxed_task::{
-    IdempotencyKey, InstanceTrigger, TaskOptions, TaskOutcome, TaskService, TaskSettings,
-    TaskStatus, TaskSubmitError,
-};
+use kxed_task::{TaskOutcome, TaskService, TaskSettings, TaskStatus, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use support::{
@@ -26,12 +23,6 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn keyed(value: &str, limit: usize) -> TaskOptions {
-    TaskOptions::default()
-        .with_max_result(limit)
-        .with_idempotency_key(IdempotencyKey::new(value).unwrap())
-}
-
 #[tokio::test(start_paused = true)]
 async fn pending_records_ignore_ttl_and_terminal_expiry_releases_item_capacity() {
     let _serial = SERIAL_TEST.lock().await;
@@ -46,21 +37,22 @@ async fn pending_records_ignore_ttl_and_terminal_expiry_releases_item_capacity()
         cooperative: false,
     };
     let first = service
-        .submit(task.clone(), InstanceTrigger::Now, keyed("a", 128))
+        .submit(task.clone())
+        .key("a")
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&first, TaskStatus::Running).await;
     tokio::time::advance(Duration::from_secs(3)).await;
-    let duplicate = service
-        .submit(task, InstanceTrigger::Now, keyed("a", 128))
-        .await
-        .unwrap();
+    let duplicate = service.submit(task).key("a").max_result(128).await.unwrap();
     assert_eq!(duplicate.id(), first.id());
     let waiting = tokio::spawn({
         let service = service.clone();
         async move {
             service
-                .submit(CountingTask(1), InstanceTrigger::Now, keyed("b", 128))
+                .submit(CountingTask(1))
+                .key("b")
+                .max_result(128)
                 .await
         }
     });
@@ -74,11 +66,13 @@ async fn pending_records_ignore_ttl_and_terminal_expiry_releases_item_capacity()
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
     let fresh = service
-        .submit(CountingTask(1), InstanceTrigger::Now, keyed("b", 128))
+        .submit(CountingTask(1))
+        .key("b")
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        fresh.result().await.unwrap().as_ref(),
+        fresh.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(1)
     );
     service.shutdown().await.unwrap();
@@ -95,7 +89,9 @@ async fn key_byte_limit_rejects_after_one_encode_without_running() {
     service.register_normal::<CountingTask>().unwrap();
     assert!(matches!(
         service
-            .submit(CountingTask(2), InstanceTrigger::Now, keyed("ab", 128),)
+            .submit(CountingTask(2))
+            .key("ab")
+            .max_result(128)
             .await,
         Err(TaskSubmitError::TooLarge)
     ));
@@ -113,26 +109,21 @@ async fn failed_fresh_admission_rolls_back_and_releases_ordered_capacity() {
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let held = service
-        .submit(
-            EchoTask(vec![1]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        held.result().await.unwrap().as_ref(),
+        held.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![1])
     );
     let blocked = tokio::spawn({
         let service = service.clone();
         async move {
             service
-                .submit(
-                    EchoTask(vec![2]),
-                    InstanceTrigger::Now,
-                    keyed("rollback", 128),
-                )
+                .submit(EchoTask(vec![2]))
+                .key("rollback")
+                .max_result(128)
                 .await
         }
     });
@@ -145,15 +136,13 @@ async fn failed_fresh_admission_rolls_back_and_releases_ordered_capacity() {
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
     let retry = service
-        .submit(
-            EchoTask(vec![2]),
-            InstanceTrigger::Now,
-            keyed("rollback", 128),
-        )
+        .submit(EchoTask(vec![2]))
+        .key("rollback")
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        retry.result().await.unwrap().as_ref(),
+        retry.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![2])
     );
     service.shutdown().await.unwrap();
@@ -166,23 +155,29 @@ async fn terminal_record_reuses_until_ttl_then_allows_a_fresh_id() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<CountingTask>().unwrap();
     let first = service
-        .submit(CountingTask(3), InstanceTrigger::Now, keyed("ttl", 128))
+        .submit(CountingTask(3))
+        .key("ttl")
+        .max_result(128)
         .await
         .unwrap();
-    first.result().await.unwrap();
+    first.outcome().await.unwrap();
     let duplicate = service
-        .submit(CountingTask(3), InstanceTrigger::Now, keyed("ttl", 128))
+        .submit(CountingTask(3))
+        .key("ttl")
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(duplicate.id(), first.id());
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
     let fresh = service
-        .submit(CountingTask(3), InstanceTrigger::Now, keyed("ttl", 128))
+        .submit(CountingTask(3))
+        .key("ttl")
+        .max_result(128)
         .await
         .unwrap();
     assert_ne!(fresh.id(), first.id());
-    fresh.result().await.unwrap();
+    fresh.outcome().await.unwrap();
     assert_eq!(COUNTING_RUNS.load(Ordering::Acquire), 2);
     service.shutdown().await.unwrap();
 }

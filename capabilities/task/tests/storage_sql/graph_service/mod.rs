@@ -1,8 +1,6 @@
 use super::service_support::until;
 use super::support::DatabaseFixture;
-use kxed_task::{
-    CancelOutcome, InstanceTrigger, RetryPolicy, TaskFailure, TaskOptions, TaskOutcome,
-};
+use kxed_task::{CancelOutcome, RetryPolicy, TaskFailure, TaskOutcome};
 use settle::settle_while_progressing;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -16,10 +14,6 @@ pub(super) mod settle;
 pub(super) mod support;
 mod triggers;
 mod wake;
-
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(512)
-}
 
 #[tokio::test]
 async fn concurrent_graphs_make_progress_with_one_database_connection() {
@@ -45,7 +39,8 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     for _ in 0..8 {
         handles.push(
             host.service
-                .submit(Fold::new(16), InstanceTrigger::Now, options())
+                .submit(Fold::new(16))
+                .max_result(512)
                 .await
                 .unwrap(),
         );
@@ -100,7 +95,8 @@ async fn one_execution_ready_and_result_slot_completes_map_and_map_reduce() {
     let host = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
     let fold = host
         .service
-        .submit(Fold::new(3), InstanceTrigger::Now, options())
+        .submit(Fold::new(3))
+        .max_result(512)
         .await
         .unwrap();
     assert_eq!(
@@ -112,20 +108,14 @@ async fn one_execution_ready_and_result_slot_completes_map_and_map_reduce() {
     );
     let map = host
         .service
-        .submit(
-            Batch {
-                children: 3,
-                failures: 1,
-                seal: true,
-            },
-            InstanceTrigger::Now,
-            options()
-                .with_idempotency_key(kxed_task::IdempotencyKey::new("batch-retry").unwrap())
-                .with_retry(
-                    RetryPolicy::fixed(2, Duration::from_millis(10))
-                        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-                ),
-        )
+        .submit(Batch {
+            children: 3,
+            failures: 1,
+            seal: true,
+        })
+        .max_result(512)
+        .key("batch-retry")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
         .await
         .unwrap();
     let outcome = result(&map).await;
@@ -147,11 +137,7 @@ async fn mapper_replay_reuses_children_before_and_after_seal() {
         let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
         let mut task = Fold::new(3);
         task.pause = pause;
-        let handle = first
-            .service
-            .submit(task, InstanceTrigger::Now, options())
-            .await
-            .unwrap();
+        let handle = first.service.submit(task).max_result(512).await.unwrap();
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
         first.service.shutdown().await.unwrap();
         let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
@@ -188,11 +174,7 @@ async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
     let first = Host::new(Arc::new(fixture.store.clone()), 1, settings.clone()).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Map;
-    let handle = first
-        .service
-        .submit(task, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let handle = first.service.submit(task).max_result(512).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
     let root = fixture
@@ -219,11 +201,7 @@ async fn reducer_restart_restores_post_map_state_and_replays_already_read_childr
     let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Reduce;
-    let handle = first
-        .service
-        .submit(task, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let handle = first.service.submit(task).max_result(512).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
@@ -247,15 +225,12 @@ async fn unsealed_and_oversized_mapper_states_have_distinct_terminal_failures() 
     let host = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
     let unsealed = host
         .service
-        .submit(
-            Batch {
-                children: 2,
-                failures: 0,
-                seal: false,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Batch {
+            children: 2,
+            failures: 0,
+            seal: false,
+        })
+        .max_result(512)
         .await
         .unwrap();
     assert_eq!(
@@ -264,11 +239,7 @@ async fn unsealed_and_oversized_mapper_states_have_distinct_terminal_failures() 
     );
     let mut growing = Fold::new(2);
     growing.grow = true;
-    let growing = host
-        .service
-        .submit(growing, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let growing = host.service.submit(growing).max_result(512).await.unwrap();
     assert_eq!(
         result(&growing).await.as_ref(),
         &TaskOutcome::Failed(TaskFailure::MapperStateTooLarge { limit: 256 })
@@ -283,11 +254,7 @@ async fn another_instance_cancels_a_mapping_root_and_its_pending_children() {
     let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Sealed;
-    let handle = first
-        .service
-        .submit(task, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let handle = first.service.submit(task).max_result(512).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
     let remote = second.service.lookup::<Fold>(handle.id()).await.unwrap();

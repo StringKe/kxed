@@ -1,6 +1,6 @@
 use super::gate::GateStore;
 use super::spec::{Call, Cursor, Record, Seen, Sem, View};
-use crate::service_support::{options, Probe};
+use crate::service_support::Probe;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
@@ -114,7 +114,7 @@ impl Process {
         let expression = if sem == Sem::Five { FIVE } else { SEVEN };
         let expression = super::cron(expression);
         self.service
-            .schedule_cron(self.probe.clone(), expression, options())
+            .schedule_cron(expression, self.probe.clone())
             .await
     }
 

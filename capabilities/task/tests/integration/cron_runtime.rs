@@ -1,15 +1,14 @@
 use crate::support;
 
 use kxed_task::{
-    CancellationToken, CronCancelOutcome, CronLookupError, CronOccurrence, CronOccurrenceCursor,
-    CronSchedule, CronScheduleError, InstanceTrigger, TaskOptionsError, TaskOrigin, TaskOutcome,
-    TaskService, TaskSettings, TaskSpec, TaskStatus,
+    CronCancelOutcome, CronLookupError, CronOccurrence, CronOccurrenceCursor, CronSchedule,
+    TaskOrigin, TaskOutcome, TaskService, TaskSettings, TaskSpec, TaskStatus,
 };
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 use support::{
-    options, settle, wait_for, CountingTask, EchoTask, GateTask, OriginTask, COUNTING_RUNS,
-    SERIALIZATIONS, SERIAL_TEST,
+    settle, wait_for, CountingTask, EchoTask, GateTask, OriginTask, COUNTING_RUNS, SERIALIZATIONS,
+    SERIAL_TEST,
 };
 
 fn settings() -> TaskSettings {
@@ -91,31 +90,6 @@ fn cron_contract_normalizes_utc_fields_and_round_trips_ids() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn cron_options_reject_absolute_deadline_and_linked_token() {
-    let service = TaskService::new(settings()).unwrap();
-    service.register_normal::<EchoTask>().unwrap();
-    let absolute = options(128).with_deadline(SystemTime::now() + Duration::from_secs(60));
-    assert!(matches!(
-        service
-            .schedule_cron(EchoTask(vec![1]), every_second(), absolute)
-            .await,
-        Err(CronScheduleError::InvalidOptions(
-            TaskOptionsError::CronAbsoluteDeadline
-        ))
-    ));
-    let linked = options(128).with_cancellation(CancellationToken::new());
-    assert!(matches!(
-        service
-            .schedule_cron(EchoTask(vec![1]), every_second(), linked)
-            .await,
-        Err(CronScheduleError::InvalidOptions(
-            TaskOptionsError::CronLinkedCancellation
-        ))
-    ));
-    service.shutdown().await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
 async fn template_is_encoded_once_and_occurrences_have_cron_origin() {
     let _serial = SERIAL_TEST.lock().await;
     SERIALIZATIONS.store(0, Ordering::Release);
@@ -124,30 +98,30 @@ async fn template_is_encoded_once_and_occurrences_have_cron_origin() {
     service.register_normal::<CountingTask>().unwrap();
     service.register_normal::<OriginTask>().unwrap();
     let counting = service
-        .schedule_cron(CountingTask(7), every_second(), options(128))
+        .schedule_cron(every_second(), CountingTask(7))
         .await
         .unwrap();
     let origin = service
-        .schedule_cron(OriginTask, every_second(), options(256))
+        .schedule_cron(every_second(), OriginTask)
         .await
         .unwrap();
 
     tokio::time::advance(Duration::from_secs(1)).await;
     let first = wait_occurrences(&counting, 1).await.remove(0);
     assert_eq!(
-        first.handle().result().await.unwrap().as_ref(),
+        first.handle().outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(7)
     );
     let origin_occurrence = wait_occurrences(&origin, 1).await.remove(0);
     assert_eq!(
-        origin_occurrence.handle().result().await.unwrap().as_ref(),
+        origin_occurrence.handle().outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(TaskOrigin::Cron(origin_occurrence.occurrence_id()))
     );
     tokio::time::advance(Duration::from_secs(1)).await;
     let occurrences = wait_occurrences(&counting, 2).await;
     assert_ne!(occurrences[0].task_id(), occurrences[1].task_id());
     assert_eq!(
-        occurrences[1].handle().result().await.unwrap().as_ref(),
+        occurrences[1].handle().outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(7)
     );
     assert_eq!(SERIALIZATIONS.load(Ordering::Acquire), 1);
@@ -162,12 +136,12 @@ async fn cancel_retains_history_until_result_ttl() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<OriginTask>().unwrap();
     let handle = service
-        .schedule_cron(OriginTask, every_second(), options(256))
+        .schedule_cron(every_second(), OriginTask)
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
     let occurrence = wait_occurrences(&handle, 1).await.remove(0);
-    occurrence.handle().result().await.unwrap();
+    occurrence.handle().outcome().await.unwrap();
     assert!(matches!(
         service.lookup_schedule::<EchoTask>(handle.id()).await,
         Err(CronLookupError::TypeMismatch { .. })
@@ -205,20 +179,17 @@ async fn occurrence_stays_scheduled_while_ready_capacity_is_owned() {
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let blocker = service
-        .submit(
-            GateTask {
-                id: 9_800,
-                padding: Vec::new(),
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            options(128),
-        )
+        .submit(GateTask {
+            id: 9_800,
+            padding: Vec::new(),
+            cooperative: false,
+        })
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&blocker, TaskStatus::Running).await;
     let cron = service
-        .schedule_cron(EchoTask(vec![9]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![9]))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
@@ -229,7 +200,7 @@ async fn occurrence_stays_scheduled_while_ready_capacity_is_owned() {
     );
     blocker.cancel().await.unwrap();
     assert_eq!(
-        occurrence.handle().result().await.unwrap().as_ref(),
+        occurrence.handle().outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![9])
     );
     cron.cancel().await.unwrap();

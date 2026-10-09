@@ -4,8 +4,8 @@ use bytes::Bytes;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_LEASE};
 use kxed_task::{
     InstanceTrigger, RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest,
-    RemoteRejection, TaskAffinity, TaskFailure, TaskId, TaskOptions, TaskOrigin, TaskOutcome,
-    TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
+    RemoteRejection, TaskAffinity, TaskFailure, TaskId, TaskOrigin, TaskOutcome, TaskRoute,
+    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -22,7 +22,7 @@ fn settings(concurrency: usize, ready_bytes: usize) -> TaskSettings {
 }
 
 fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
-    let mut payload = postcard::to_allocvec(task).unwrap();
+    let mut payload = crate::support::payload(task).to_vec();
     payload.extend(std::iter::repeat_n(0_u8, payload_padding));
     let request = RemoteExecuteRequest {
         kind: T::KEY,
@@ -178,15 +178,12 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<GateTask>().unwrap();
     let handle = service
-        .submit(
-            GateTask {
-                id: 9_105,
-                padding: Vec::new(),
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            support::options(128),
-        )
+        .submit(GateTask {
+            id: 9_105,
+            padding: Vec::new(),
+            cooperative: false,
+        })
+        .max_result(128)
         .await
         .unwrap();
     support::wait_for(&handle, kxed_task::TaskStatus::Running).await;
@@ -258,16 +255,15 @@ async fn an_affine_target_that_is_busy_does_not_fall_back_locally() {
     let adapter = Arc::new(BusyAffineAdapter::default());
     let service = TaskService::with_adapter(TaskSettings::default(), adapter.clone()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let options = TaskOptions::default()
-        .with_max_result(128)
-        .with_affinity(TaskAffinity::new("kxed.room", b"room-7".to_vec()).unwrap());
     let handle = service
-        .submit(EchoTask(vec![7]), InstanceTrigger::Now, options)
+        .submit(EchoTask(vec![7]))
+        .max_result(128)
+        .affinity(TaskAffinity::new("kxed.room", b"room-7".to_vec()).unwrap())
         .await
         .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::NotExecuted { attempt: 0 }),
     );
     assert_eq!(adapter.0.load(Ordering::Acquire), 1);

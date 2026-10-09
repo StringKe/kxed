@@ -5,18 +5,14 @@ use kxed_core::audit::{as_actor, Actor};
 use kxed_task::{
     CronOccurrence, CronOccurrenceCursor, CronSchedule, InstanceTrigger, RemoteExecuteError,
     RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, TaskAffinity, TaskId,
-    TaskOptions, TaskOrigin, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings,
-    TaskSpec,
+    TaskOrigin, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
+use std::future::IntoFuture;
 use std::sync::Arc;
 use std::time::Duration;
 use support::actor::{
     admin, mapped_as, view, ActorTree, ActorView, MapScope, WhoRuns, ACTOR_TREE_VIEWS,
 };
-
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(1_024)
-}
 
 fn both(actor: &Actor) -> TaskOutcome<(ActorView, ActorView), String> {
     TaskOutcome::Succeeded((view(actor), view(actor)))
@@ -58,18 +54,15 @@ async fn a_local_handler_runs_as_its_submitter_and_an_unscoped_submission_as_sys
 
     let scoped = as_actor(
         admin(),
-        service.submit(WhoRuns, InstanceTrigger::Now, options()),
+        service.submit(WhoRuns).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
-    let unscoped = service
-        .submit(WhoRuns, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let unscoped = service.submit(WhoRuns).max_result(1_024).await.unwrap();
 
-    assert_eq!(scoped.result().await.unwrap().as_ref(), &both(&admin()));
+    assert_eq!(scoped.outcome().await.unwrap().as_ref(), &both(&admin()));
     assert_eq!(
-        unscoped.result().await.unwrap().as_ref(),
+        unscoped.outcome().await.unwrap().as_ref(),
         &both(&Actor::system())
     );
     service.shutdown().await.unwrap();
@@ -83,17 +76,16 @@ async fn map_reduce_stages_and_children_inherit_the_submitter() {
 
     let handle = as_actor(
         admin(),
-        service.submit(
-            ActorTree::default(),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(4_096),
-        ),
+        service
+            .submit(ActorTree::default())
+            .max_result(4_096)
+            .into_future(),
     )
     .await
     .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![view(&admin()); ACTOR_TREE_VIEWS])
     );
     service.shutdown().await.unwrap();
@@ -108,13 +100,13 @@ async fn a_map_mapper_runs_as_the_submitter() {
 
     let handle = as_actor(
         admin(),
-        service.submit(MapScope, InstanceTrigger::Now, options()),
+        service.submit(MapScope).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &mapped_as(&admin())
     );
     service.shutdown().await.unwrap();
@@ -139,18 +131,15 @@ async fn a_cron_occurrence_runs_as_cron_rather_than_its_registrant() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<WhoRuns>().unwrap();
     let every_second = CronSchedule::parse("* * * * * * *").unwrap();
-    let schedule = as_actor(
-        admin(),
-        service.schedule_cron(WhoRuns, every_second, options()),
-    )
-    .await
-    .unwrap();
+    let schedule = as_actor(admin(), service.schedule_cron(every_second, WhoRuns))
+        .await
+        .unwrap();
 
     tokio::time::advance(Duration::from_secs(1)).await;
     let occurrence = first_occurrence(&schedule).await;
 
     assert_eq!(
-        occurrence.handle().result().await.unwrap().as_ref(),
+        occurrence.handle().outcome().await.unwrap().as_ref(),
         &both(&Actor::cron())
     );
     schedule.cancel().await.unwrap();
@@ -170,17 +159,17 @@ async fn a_remote_handler_runs_as_the_submitter_carried_by_the_frame() {
 
     let handle = as_actor(
         admin(),
-        source.submit(WhoRuns, InstanceTrigger::Now, options()),
+        source.submit(WhoRuns).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
 
-    assert_eq!(handle.result().await.unwrap().as_ref(), &both(&admin()));
+    assert_eq!(handle.outcome().await.unwrap().as_ref(), &both(&admin()));
     source.shutdown().await.unwrap();
     dest.as_ref().shutdown().await.unwrap();
 }
 
-/// 升级窗口内旧 coordinator 的帧没有操作者尾字段；接收端按 `system` 执行，不沿用调用方的作用域。
+/// 帧里没有操作者时接收端按 `system` 执行，不沿用调用方的作用域。
 #[tokio::test]
 async fn a_frame_without_an_actor_runs_as_system() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
@@ -195,31 +184,25 @@ async fn a_frame_without_an_actor_runs_as_system() {
         context_deadline_unix_millis: None,
         idempotency_key: None,
         result_limit: 1_024,
-        payload: Bytes::from(postcard::to_allocvec(&WhoRuns).unwrap()),
+        payload: support::payload(&WhoRuns),
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: None,
         trace: None,
     };
-    let mut legacy = postcard::to_allocvec(&request).unwrap();
-    assert_eq!(legacy.pop(), Some(0));
-    assert_eq!(legacy.pop(), Some(0));
-
-    let reply = as_actor(
-        admin(),
-        service.accept_remote_execution(Bytes::from(legacy)),
-    )
-    .await
-    .unwrap();
+    let frame = Bytes::from(postcard::to_allocvec(&request).unwrap());
+    let reply = as_actor(admin(), service.accept_remote_execution(frame))
+        .await
+        .unwrap();
 
     let RemoteExecuteReply::Success(result) =
         postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap()
     else {
-        panic!("a legacy frame must still execute");
+        panic!("a frame without an actor must still execute");
     };
     let system = view(&Actor::system());
     assert_eq!(
-        postcard::from_bytes::<(ActorView, ActorView)>(&result).unwrap(),
+        support::read_payload::<(ActorView, ActorView)>(&result),
         (system.clone(), system)
     );
     service.shutdown().await.unwrap();

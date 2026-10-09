@@ -1,10 +1,8 @@
-use super::service_support::{options, settings, settled, until, Host, Probe};
+use super::service_support::{settings, settled, until, Host, Probe};
 use super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use kxed_task::storage::TaskStore;
-use kxed_task::{
-    CancelOutcome, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskOutcome, TaskStatus,
-    TaskSubmitError,
-};
+use kxed_task::{CancelOutcome, RetryPolicy, TaskOutcome, TaskStatus, TaskSubmitError};
+use std::future::IntoFuture;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -15,14 +13,12 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
     let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let handle = first
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_millis(300),
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     let id = handle.id();
@@ -44,7 +40,7 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
             .lookup::<Probe>(id)
             .await
             .unwrap()
-            .result()
+            .outcome()
             .await
             .unwrap()
             .as_ref(),
@@ -58,22 +54,15 @@ async fn scheduled_task_and_result_survive_service_and_connection_replacement() 
 async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     let fixture = DatabaseFixture::new().await;
     let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
-    let options = options()
-        .with_idempotency_key(IdempotencyKey::new("retry").unwrap())
-        .with_retry(
-            RetryPolicy::fixed(2, Duration::from_millis(900))
-                .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-        );
     let task = first
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 1,
-            },
-            InstanceTrigger::Now,
-            options,
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 1,
+        })
+        .max_result(128)
+        .key("retry")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(900)).idempotent())
         .await
         .unwrap();
     let due = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
@@ -123,14 +112,11 @@ async fn shutdown_interrupting_a_running_attempt_hands_the_same_attempt_to_the_n
     let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let task = first
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| !first.state.attempts.lock().unwrap().is_empty()).await;
@@ -152,18 +138,16 @@ async fn shutdown_releases_the_lease_of_a_task_waiting_for_retry() {
     let mut settings = settings();
     settings.storage_lease_duration = Duration::from_secs(30);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, settings).await;
-    let task = host
-        .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 1,
-            },
-            InstanceTrigger::Now,
-            retrying("release", Duration::from_secs(30)),
-        )
-        .await
-        .unwrap();
+    let task = retrying(
+        host.service.submit(Probe {
+            wait: false,
+            failures: 1,
+        }),
+        "release",
+        Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
     host.service.shutdown().await.unwrap();
     let record = fixture
@@ -183,14 +167,11 @@ async fn another_instance_can_cancel_and_the_owner_drops_its_handler() {
     let owner = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let task = owner
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| !owner.state.attempts.lock().unwrap().is_empty()).await;
@@ -200,7 +181,7 @@ async fn another_instance_can_cancel_and_the_owner_drops_its_handler() {
     until(|| owner.state.dropped.load(Ordering::Acquire) == 1).await;
     owner.state.gate.add_permits(1);
     assert_eq!(
-        task.result().await.unwrap().as_ref(),
+        task.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
     assert_eq!(owner.state.finished.load(Ordering::Acquire), 0);
@@ -213,52 +194,28 @@ async fn idempotency_is_shared_between_admitting_instances_and_survives_completi
     let fixture = DatabaseFixture::new().await;
     let first = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let second = Host::new(Arc::new(fixture.reconnect().await), 2).await;
-    let options = options().with_idempotency_key(IdempotencyKey::new("same").unwrap());
-    let probe = Probe {
-        wait: false,
-        failures: 0,
+    let same = |host: &Host, failures: u32| {
+        host.service
+            .submit(Probe {
+                wait: false,
+                failures,
+            })
+            .max_result(128)
+            .key("same")
+            .into_future()
     };
-    let (one, two) = tokio::join!(
-        first
-            .service
-            .submit(probe.clone(), InstanceTrigger::Now, options.clone()),
-        second
-            .service
-            .submit(probe, InstanceTrigger::Now, options.clone()),
-    );
+    let (one, two) = tokio::join!(same(&first, 0), same(&second, 0));
     let (one, two) = (one.unwrap(), two.unwrap());
     assert_eq!(one.id(), two.id());
     let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&one))
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(two.result().await.unwrap().as_ref(), result.as_ref());
-    let duplicate = first
-        .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options.clone(),
-        )
-        .await
-        .unwrap();
+    assert_eq!(two.outcome().await.unwrap().as_ref(), result.as_ref());
+    let duplicate = same(&first, 0).await.unwrap();
     assert_eq!(duplicate.id(), one.id());
     assert_eq!(
-        first
-            .service
-            .submit(
-                Probe {
-                    wait: false,
-                    failures: 1
-                },
-                InstanceTrigger::Now,
-                options
-            )
-            .await
-            .unwrap_err(),
+        same(&first, 1).await.unwrap_err(),
         TaskSubmitError::IdempotencyConflict
     );
     assert_eq!(
@@ -279,14 +236,11 @@ async fn durable_completion_releases_local_result_capacity_before_database_reten
     for _ in 0..3 {
         let task = host
             .service
-            .submit(
-                Probe {
-                    wait: false,
-                    failures: 0,
-                },
-                InstanceTrigger::Now,
-                options(),
-            )
+            .submit(Probe {
+                wait: false,
+                failures: 0,
+            })
+            .max_result(128)
             .await
             .unwrap();
         assert_eq!(

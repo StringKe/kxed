@@ -1,6 +1,4 @@
-use super::{
-    options, until, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome,
-};
+use super::{until, DatabaseFixture, FaultStore, Host, Probe, TaskOutcome};
 use crate::service_support::{settings, settled};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -13,14 +11,11 @@ async fn result_waiters_on_one_instance_share_one_storage_poll() {
     let executor = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let task = executor
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| executor.state.attempts.lock().unwrap().len() == 1).await;
@@ -73,14 +68,11 @@ async fn a_finish_committed_behind_an_unknown_reply_is_counted_once() {
     let host = Host::new(store.clone(), 1).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))

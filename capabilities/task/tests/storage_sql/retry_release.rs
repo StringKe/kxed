@@ -1,6 +1,6 @@
-use super::service_support::{options, settings, settled, until, Host, Probe, EVENT_LIMIT};
+use super::service_support::{settings, settled, until, Host, Probe, EVENT_LIMIT};
 use super::support::DatabaseFixture;
-use kxed_task::{IdempotencyKey, InstanceTrigger, RetryPolicy, TaskOutcome};
+use kxed_task::{RetryPolicy, TaskOutcome};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,32 +18,26 @@ async fn a_long_retry_backoff_releases_its_claim_slot_and_resumes_at_the_next_at
     config.storage_lease_duration = Duration::from_secs(30);
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     for key in ["long-retry-a", "long-retry-b"] {
-        let retry = options()
-            .with_idempotency_key(IdempotencyKey::new(key).unwrap())
-            .with_retry(
-                RetryPolicy::fixed(3, BACKOFF)
-                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-            );
         let failing = Probe {
             wait: false,
             failures: u32::MAX,
         };
         host.service
-            .submit(failing, InstanceTrigger::Now, retry)
+            .submit(failing)
+            .max_result(128)
+            .key(key)
+            .retry(RetryPolicy::fixed(3, BACKOFF).idempotent())
             .await
             .unwrap();
     }
     until(|| host.state.attempts.lock().unwrap().len() == 2).await;
     let unrelated = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&unrelated))

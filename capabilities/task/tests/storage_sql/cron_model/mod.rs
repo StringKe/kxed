@@ -5,7 +5,7 @@ mod gate;
 mod process;
 mod spec;
 
-use crate::service_support::{options, settings, Host, Probe};
+use crate::service_support::{settings, Host, Probe};
 use gate::{run_as, Event, GateStore, Lane};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{CronAdmission, StoredCronSchedule, TaskStore};
@@ -105,7 +105,7 @@ impl Explorer {
         let expression = CronSchedule::parse_normalized(SEVEN).unwrap();
         let current = self.hosts[0]
             .service
-            .schedule_cron(probe.clone(), expression, options())
+            .schedule_cron(expression, probe.clone())
             .await
             .unwrap();
         let record = self.inner.get_cron(current.id()).await.unwrap().unwrap();

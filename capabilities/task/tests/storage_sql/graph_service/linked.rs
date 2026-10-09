@@ -1,7 +1,7 @@
 use super::super::service_support::until;
 use super::super::support::DatabaseFixture;
 use super::support::{result, single_slot, Fold, Host, Pause};
-use kxed_task::{CancellationToken, InstanceTrigger, TaskOptions, TaskOutcome};
+use kxed_task::{CancellationToken, TaskOutcome};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -15,13 +15,9 @@ async fn linked_cancellation_settles_each_persisted_graph_stage() {
         fold.pause = pause;
         let handle = host
             .service
-            .submit(
-                fold,
-                InstanceTrigger::Now,
-                TaskOptions::default()
-                    .with_max_result(512)
-                    .with_cancellation(token.clone()),
-            )
+            .submit(fold)
+            .max_result(512)
+            .cancellation(token.clone())
             .await
             .unwrap();
         until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;
@@ -29,13 +25,9 @@ async fn linked_cancellation_settles_each_persisted_graph_stage() {
         assert_eq!(result(&handle).await.as_ref(), &TaskOutcome::Cancelled);
         let next = host
             .service
-            .submit(
-                Fold::new(1),
-                InstanceTrigger::Now,
-                TaskOptions::default()
-                    .with_max_result(512)
-                    .with_cancellation(CancellationToken::new()),
-            )
+            .submit(Fold::new(1))
+            .max_result(512)
+            .cancellation(CancellationToken::new())
             .await
             .unwrap();
         assert!(matches!(

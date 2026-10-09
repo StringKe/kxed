@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
+use super::service_support::{settings, settled, Host, Probe, ProbeState};
 use super::support::Fixture;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_task::storage::TaskStore;
@@ -23,14 +23,12 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
     let original = Host::new(Arc::new(fixture.store.clone()), 0).await;
     let task = original
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_millis(300),
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     original.service.shutdown().await.unwrap();

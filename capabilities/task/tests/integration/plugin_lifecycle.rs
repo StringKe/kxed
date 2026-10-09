@@ -1,10 +1,7 @@
 use crate::support;
 
 use kxed_core::testing::PluginHarness;
-use kxed_task::{
-    InstanceTrigger, ResultReadError, TaskOptions, TaskPlugin, TaskService, TaskSettings,
-    TaskStatus,
-};
+use kxed_task::{ResultReadError, TaskPlugin, TaskService, TaskSettings, TaskStatus};
 use std::time::Duration;
 use support::EchoTask;
 
@@ -21,18 +18,16 @@ async fn plugin_exposes_local_service_and_joins_scheduler_on_shutdown() {
     let service = app.require_state::<TaskService>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let scheduled = service
-        .submit(
-            EchoTask(vec![1]),
-            InstanceTrigger::after(Duration::from_secs(30)).unwrap(),
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![1]))
+        .after(Duration::from_secs(30))
+        .max_result(128)
         .await
         .unwrap();
 
     app.shutdown().await.unwrap();
     assert_eq!(scheduled.status().await.unwrap(), TaskStatus::Cancelled);
     assert_eq!(
-        scheduled.result().await,
+        scheduled.outcome().await,
         Err(ResultReadError::ResultExpired)
     );
 }

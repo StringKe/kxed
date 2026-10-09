@@ -3,9 +3,7 @@ use super::metrics::sample;
 use super::support::{admission, claim, DatabaseFixture, DATABASE_SLOTS};
 use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{Inspection, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
-use kxed_task::{
-    InstanceTrigger, TaskHandle, TaskOptions, TaskOutcome, TaskStatus, TaskStatusError,
-};
+use kxed_task::{TaskHandle, TaskOutcome, TaskStatus, TaskStatusError};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, TransactionTrait};
 use std::sync::Arc;
 use std::time::Duration;
@@ -161,8 +159,7 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     for _ in 0..roots {
         let mut fold = Fold::new(2);
         fold.hold_children = true;
-        let options = TaskOptions::default().with_max_result(512);
-        let submitted = host.service.submit(fold, InstanceTrigger::Now, options);
+        let submitted = host.service.submit(fold).max_result(512);
         handles.push(submitted.await.unwrap());
     }
     waiting_children(&handles, &host).await;

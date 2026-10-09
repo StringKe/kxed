@@ -1,8 +1,7 @@
 use super::super::cron_service::{future_once, wait_occurrences};
 use super::super::support::DatabaseFixture;
-use super::options;
 use super::support::{result, single_slot, Fold, Host, Pause};
-use kxed_task::{InstanceTrigger, TaskOrigin, TaskOutcome};
+use kxed_task::{TaskOrigin, TaskOutcome};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,12 +11,14 @@ async fn delayed_graph_and_cron_graph_use_the_same_durable_execution_path() {
     let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;
     let delayed = first
         .service
-        .submit_after(Fold::new(2), Duration::from_millis(300), options())
+        .submit(Fold::new(2))
+        .max_result(512)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     let schedule = first
         .service
-        .schedule_cron(Fold::new(2), future_once(&fixture).await, options())
+        .schedule_cron(future_once(&fixture).await, Fold::new(2))
         .await
         .unwrap();
     first.service.shutdown().await.unwrap();
@@ -55,11 +56,9 @@ async fn a_mapping_deadline_closes_the_graph_and_releases_the_execution_slot() {
     task.pause = Pause::Sealed;
     let expired = host
         .service
-        .submit(
-            task,
-            InstanceTrigger::Now,
-            options().with_timeout(Duration::from_millis(300)),
-        )
+        .submit(task)
+        .max_result(512)
+        .timeout(Duration::from_millis(300))
         .await
         .unwrap();
     assert_eq!(
@@ -68,7 +67,8 @@ async fn a_mapping_deadline_closes_the_graph_and_releases_the_execution_slot() {
     );
     let next = host
         .service
-        .submit(Fold::new(1), InstanceTrigger::Now, options())
+        .submit(Fold::new(1))
+        .max_result(512)
         .await
         .unwrap();
     assert!(matches!(

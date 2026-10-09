@@ -1,8 +1,8 @@
-use super::super::service_support::{options, settings, settled, until, Host, Probe};
+use super::super::service_support::{settings, settled, until, Host, Probe};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use kxed_task::storage::TaskStore;
-use kxed_task::{InstanceTrigger, TaskOutcome, TaskStatus};
+use kxed_task::{TaskOutcome, TaskStatus};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -14,14 +14,11 @@ async fn transient_renewal_failures_are_retried_without_abandoning_the_attempt()
     let host = Host::new(store.clone(), 1).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| store.fail_renewals.load(Ordering::Acquire) == 0).await;
@@ -55,14 +52,11 @@ async fn a_running_task_does_not_inspect_its_record_between_renewals() {
     let host = Host::new(store.clone(), 1).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
@@ -100,14 +94,11 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
     config.control_deadline = Some(Duration::from_millis(300));
     let host = Host::with_settings(store.clone(), 1, config).await;
     host.service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
@@ -136,14 +127,11 @@ async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;

@@ -6,7 +6,7 @@ use kxed_task::{CronCancelOutcome, CronOwnership, CronScheduleId, TaskService, T
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::{every_minute, every_second, service_with, PeerPlacement};
-use support::{options, EchoTask};
+use support::EchoTask;
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -32,17 +32,17 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .declare_cron("nightly", EchoTask(vec![1]), every_minute(), options(128))
+        .declare_cron("nightly", every_minute(), EchoTask(vec![1]))
         .await
         .unwrap();
     let repeated = service
-        .declare_cron("nightly", EchoTask(vec![1]), every_minute(), options(128))
+        .declare_cron("nightly", every_minute(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(repeated.id(), first.id());
 
     let changed = service
-        .declare_cron("nightly", EchoTask(vec![2]), every_second(), options(128))
+        .declare_cron("nightly", every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
     assert_eq!(
@@ -56,7 +56,7 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
     );
 
     let hourly = service
-        .declare_cron("hourly", EchoTask(vec![2]), every_second(), options(128))
+        .declare_cron("hourly", every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
     assert_ne!(
@@ -65,7 +65,7 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
         "the same content under another name is another plan"
     );
     let unnamed = service
-        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
     let mut listed = rows(&service).await;
@@ -92,7 +92,7 @@ async fn a_newer_declaration_from_another_process_retires_the_older_namesake() {
     );
     previous.register_normal::<EchoTask>().unwrap();
     let old = previous
-        .declare_cron("nightly", EchoTask(vec![1]), every_minute(), options(128))
+        .declare_cron("nightly", every_minute(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(
@@ -108,7 +108,7 @@ async fn a_newer_declaration_from_another_process_retires_the_older_namesake() {
     );
     next.register_normal::<EchoTask>().unwrap();
     let new = next
-        .declare_cron("nightly", EchoTask(vec![2]), every_minute(), options(128))
+        .declare_cron("nightly", every_minute(), EchoTask(vec![2]))
         .await
         .unwrap();
     assert_ne!(new.id(), old.id());

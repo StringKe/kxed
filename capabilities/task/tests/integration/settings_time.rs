@@ -1,12 +1,10 @@
 use crate::support;
 
 use futures_util::FutureExt;
-use kxed_task::{
-    InstanceTrigger, TaskService, TaskServiceError, TaskSettings, TaskStatus, TaskSubmitError,
-};
+use kxed_task::{TaskService, TaskServiceError, TaskSettings, TaskStatus, TaskSubmitError};
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
-use support::{options, wait_for, EchoTask, GateTask};
+use support::{wait_for, EchoTask, GateTask};
 
 async fn reject_unrepresentable_setting(field: &'static str) {
     let mut settings = TaskSettings::default();
@@ -23,7 +21,8 @@ async fn reject_unrepresentable_setting(field: &'static str) {
             let operation = AssertUnwindSafe(async {
                 if field == "admission_deadline" {
                     service
-                        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+                        .submit(EchoTask(vec![1]))
+                        .max_result(128)
                         .await
                         .unwrap();
                 } else {
@@ -56,17 +55,16 @@ async fn an_explicit_large_drain_window_closes_admission_without_overflowing() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
-    first.result().await.unwrap();
+    first.outcome().await.unwrap();
     let drained = AssertUnwindSafe(service.drain_for(Duration::MAX))
         .catch_unwind()
         .await;
     let closed = matches!(
-        service
-            .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
-            .await,
+        service.submit(EchoTask(vec![2])).max_result(128).await,
         Err(TaskSubmitError::Closed)
     );
     service.shutdown().await.unwrap();
@@ -82,15 +80,12 @@ async fn an_explicit_large_shutdown_window_still_cancels_owned_work() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<GateTask>().unwrap();
     let first = service
-        .submit(
-            GateTask {
-                id: 98_001,
-                padding: vec![],
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            options(128),
-        )
+        .submit(GateTask {
+            id: 98_001,
+            padding: vec![],
+            cooperative: false,
+        })
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&first, TaskStatus::Running).await;
@@ -115,11 +110,12 @@ async fn direct_task_settings_keep_large_representable_budgets_usable() {
     let service = TaskService::new(settings).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        first.result().await.unwrap().as_ref(),
+        first.outcome().await.unwrap().as_ref(),
         &kxed_task::TaskOutcome::Succeeded(vec![1])
     );
     service.shutdown().await.unwrap();

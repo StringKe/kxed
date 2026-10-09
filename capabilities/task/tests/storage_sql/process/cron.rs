@@ -1,6 +1,6 @@
 use super::worker::{ProcessTask, Worker};
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{options, settings, settled, until, until_async};
+use crate::service_support::{settings, settled, until, until_async};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::CronStore;
 use kxed_task::{CronOccurrenceCursor, TaskOutcome, TaskService};
@@ -29,9 +29,8 @@ async fn killed_cron_executor_recovers_the_same_occurrence_without_recreating_it
     let producer = producer(&fixture).await;
     let plan = producer
         .schedule_cron(
-            ProcessTask { delay_millis: 700 },
             future_once(&fixture).await,
-            options(),
+            ProcessTask { delay_millis: 700 },
         )
         .await
         .unwrap();
@@ -81,9 +80,8 @@ async fn another_process_triggers_a_stopped_schedulers_plan_without_duplicates_o
     let producer = producer(&fixture).await;
     let plan = producer
         .schedule_cron(
-            ProcessTask { delay_millis: 10 },
             future_once(&fixture).await,
-            options(),
+            ProcessTask { delay_millis: 10 },
         )
         .await
         .unwrap();
@@ -132,11 +130,10 @@ async fn multiple_processes_trigger_shared_schedules_once_and_distribute_their_t
         schedules.push(
             producer
                 .schedule_cron(
+                    expression.clone(),
                     ProcessTask {
                         delay_millis: 200 + index,
                     },
-                    expression.clone(),
-                    options(),
                 )
                 .await
                 .unwrap(),

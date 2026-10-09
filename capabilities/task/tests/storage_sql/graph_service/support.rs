@@ -1,5 +1,6 @@
 use super::super::service_support::{settings, settled, Probe, ProbeState};
 use kxed_core::plugin::PluginManager;
+use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, ReduceCtx, TaskMode,

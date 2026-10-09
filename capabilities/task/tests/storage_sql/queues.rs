@@ -1,6 +1,7 @@
 use super::service_support::{settings, settled, STORAGE_SETTLE};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
+use kxed_core::AppCtxAccess as _;
 use kxed_task::{NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -3,9 +3,10 @@ use crate::support;
 use kxed_core::audit::{as_actor, Actor};
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{
-    CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, InstanceTrigger,
-    TaskOptions, TaskOutcome, TaskSpec, TaskSubmitError,
+    CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, TaskOutcome, TaskSpec,
+    TaskSubmitError,
 };
+use std::future::IntoFuture;
 use std::time::Duration;
 use support::actor::{
     admin, mapped_as, view, ActorTree, ActorView, MapScope, WhoRuns, ACTOR_TREE_VIEWS,
@@ -41,21 +42,16 @@ async fn a_claimed_task_and_its_stored_graph_run_as_the_submitter() {
 
     let normal = as_actor(
         admin(),
-        service.submit(
-            WhoRuns,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(1_024),
-        ),
+        service.submit(WhoRuns).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
     let tree = as_actor(
         admin(),
-        service.submit(
-            ActorTree::default(),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(4_096),
-        ),
+        service
+            .submit(ActorTree::default())
+            .max_result(4_096)
+            .into_future(),
     )
     .await
     .unwrap();
@@ -76,11 +72,7 @@ async fn a_claimed_map_mapper_runs_as_the_submitter() {
 
     let handle = as_actor(
         admin(),
-        service.submit(
-            MapScope,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(1_024),
-        ),
+        service.submit(MapScope).max_result(1_024).into_future(),
     )
     .await
     .unwrap();
@@ -98,11 +90,7 @@ async fn a_stored_cron_occurrence_runs_as_cron_rather_than_its_registrant() {
     let service = &durable.service;
     let schedule = as_actor(
         admin(),
-        service.schedule_cron(
-            WhoRuns,
-            CronSchedule::parse("* * * * * *").unwrap(),
-            TaskOptions::default().with_max_result(1_024),
-        ),
+        service.schedule_cron(CronSchedule::parse("* * * * * *").unwrap(), WhoRuns),
     )
     .await
     .unwrap();
@@ -126,11 +114,7 @@ async fn a_submitter_that_does_not_fit_the_actor_id_column_is_rejected() {
 
     let submitted = as_actor(
         named,
-        service.submit(
-            WhoRuns,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(1_024),
-        ),
+        service.submit(WhoRuns).max_result(1_024).into_future(),
     )
     .await;
 

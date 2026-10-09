@@ -1,13 +1,14 @@
 use super::service_support::{
-    options, settings, settled, until, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
+    settings, settled, until, until_async, Host, Probe, EVENT_LIMIT, UNTESTED_LEASE,
 };
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use chrono::{Datelike, Timelike};
 use kxed_task::storage::{CronStore, TaskStore, TaskStoreError};
 use kxed_task::{
     CronCancelOutcome, CronHandle, CronOccurrence, CronOccurrenceCursor, CronReadError,
-    CronSchedule, RetryPolicy, TaskOrigin, TaskOutcome, TaskSpec,
+    CronSchedule, NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskOrigin, TaskOutcome, TaskSpec,
 };
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -61,12 +62,11 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
     let handle = original
         .service
         .schedule_cron(
+            every_second(),
             Probe {
                 wait: false,
                 failures: 0,
             },
-            every_second(),
-            options().with_timeout(Duration::from_secs(1)),
         )
         .await
         .unwrap();
@@ -128,12 +128,11 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     let old = left
         .service
         .schedule_cron(
+            every_second(),
             Probe {
                 wait: true,
                 failures: 0,
             },
-            every_second(),
-            options(),
         )
         .await
         .unwrap();
@@ -145,12 +144,11 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     let duplicate = right
         .service
         .schedule_cron(
+            every_second(),
             Probe {
                 wait: true,
                 failures: 0,
             },
-            every_second(),
-            options(),
         )
         .await
         .unwrap();
@@ -163,19 +161,18 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     .await;
     assert_eq!(other.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     assert!(
-        tokio::time::timeout(Duration::from_millis(50), accepted[0].handle().result())
+        tokio::time::timeout(Duration::from_millis(50), accepted[0].handle().outcome())
             .await
             .is_err()
     );
     let rebuilt = left
         .service
         .schedule_cron(
+            every_second(),
             Probe {
                 wait: true,
                 failures: 0,
             },
-            every_second(),
-            options(),
         )
         .await
         .unwrap();
@@ -210,24 +207,42 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     right.service.shutdown().await.unwrap();
 }
 
+/// Cron occurrence 的重试只取声明，计划本身不带选项。
+#[derive(Clone, Serialize, Deserialize)]
+struct RetriedProbe(Probe);
+
+impl TaskSpec for RetriedProbe {
+    type Output = (u32, u32);
+    type Error = String;
+    const KEY: u64 = 44_302;
+    const IDENTITY: &'static str = "test.stored-probe.retried";
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+    const RETRY: RetryPolicy = RetryPolicy::fixed(2, Duration::from_millis(30)).idempotent();
+}
+
+impl NormalTask for RetriedProbe {
+    async fn run(self, context: &TaskCtx) -> Result<(u32, u32), String> {
+        self.0.run(context).await
+    }
+}
+
 #[tokio::test]
 async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_queryable() {
     let fixture = DatabaseFixture::new().await;
     let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    host.service.register_normal::<RetriedProbe>().unwrap();
     let expression = future_once(&fixture).await;
-    let retry = RetryPolicy::fixed(2, Duration::from_millis(30))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
-    let options = options().with_retry(retry);
+    let probe = || {
+        RetriedProbe(Probe {
+            wait: false,
+            failures: 1,
+        })
+    };
     let schedule = host
         .service
-        .schedule_cron(
-            Probe {
-                wait: false,
-                failures: 1,
-            },
-            expression.clone(),
-            options.clone(),
-        )
+        .schedule_cron(expression.clone(), probe())
         .await
         .unwrap();
     let occurrences = wait_occurrences(&schedule, 1).await;
@@ -247,14 +262,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
     assert!(!stored.cancelled);
     let repeated = host
         .service
-        .schedule_cron(
-            Probe {
-                wait: false,
-                failures: 1,
-            },
-            expression,
-            options,
-        )
+        .schedule_cron(expression, probe())
         .await
         .unwrap();
     assert_eq!(repeated.id(), schedule.id());

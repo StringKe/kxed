@@ -1,10 +1,9 @@
-use crate::service_support::{options, settings, until_async};
+use crate::service_support::{settings, until_async};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    key_of, InstanceTrigger, NormalTask, TaskCtx, TaskId, TaskMode, TaskPlugin, TaskService,
-    TaskSpec, TaskStatus,
+    key_of, NormalTask, TaskCtx, TaskId, TaskMode, TaskPlugin, TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -74,10 +73,7 @@ async fn leave_old_records(store: &Arc<dyn TaskStore>, seeds: &[u64]) -> Vec<Tas
     before.register_normal::<Before>().unwrap();
     let mut ids = Vec::new();
     for seed in seeds {
-        let handle = before
-            .submit(Before(*seed), InstanceTrigger::Now, options())
-            .await
-            .unwrap();
+        let handle = before.submit(Before(*seed)).max_result(128).await.unwrap();
         ids.push(handle.id());
     }
     before.shutdown().await.unwrap();

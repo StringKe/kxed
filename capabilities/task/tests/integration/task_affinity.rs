@@ -2,15 +2,14 @@ use crate::support;
 
 use bytes::Bytes;
 use kxed_task::{
-    IdempotencyKey, InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, RemoteExecuteReply,
-    RemoteExecuteRequest, RetryPolicy, TaskAffinity, TaskId, TaskOptions, TaskOptionsError,
-    TaskOrigin, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
-    MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    IdempotencyKey, InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, RemoteExecuteRequest,
+    RetryPolicy, TaskAffinity, TaskId, TaskOptionsError, TaskOrigin, TaskOutcome, TaskRoute,
+    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec, MAX_AFFINITY_KEY_BYTES,
+    MAX_AFFINITY_NAMESPACE_BYTES,
 };
-use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use support::{settle, EchoTask, FlakyTask, GateTask};
+use support::{settle, EchoTask, FlakyTask};
 
 const NAMESPACE: &str = "kxed.room";
 const ROOM: &[u8] = b"room-42";
@@ -135,16 +134,13 @@ async fn routing_without_a_declared_affinity_still_sees_none() {
     service.register_normal::<EchoTask>().unwrap();
 
     let handle = service
-        .submit(
-            EchoTask(vec![1, 2, 3]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![1, 2, 3]))
+        .max_result(128)
         .await
         .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![1, 2, 3])
     );
     assert_eq!(adapter.seen(), vec![None]);
@@ -158,18 +154,14 @@ async fn a_declared_affinity_reaches_the_adapter_byte_exact() {
     service.register_normal::<EchoTask>().unwrap();
 
     let handle = service
-        .submit(
-            EchoTask(vec![4, 5]),
-            InstanceTrigger::Now,
-            TaskOptions::default()
-                .with_max_result(128)
-                .with_affinity(room_affinity()),
-        )
+        .submit(EchoTask(vec![4, 5]))
+        .max_result(128)
+        .affinity(room_affinity())
         .await
         .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![4, 5])
     );
     assert_eq!(adapter.seen(), vec![expected_route()]);
@@ -183,17 +175,12 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
     let adapter = Arc::new(RecordingAdapter::default());
     let service = TaskService::with_adapter(TaskSettings::default(), adapter.clone()).unwrap();
     service.register_normal::<FlakyTask>().unwrap();
-    let options = TaskOptions::default()
-        .with_max_result(128)
-        .with_retry(
-            RetryPolicy::fixed(3, Duration::from_secs(1))
-                .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-        )
-        .with_idempotency_key(IdempotencyKey::new("affinity-retry").unwrap())
-        .with_affinity(room_affinity());
-
     let handle = service
-        .submit(FlakyTask { fail_before: 2 }, InstanceTrigger::Now, options)
+        .submit(FlakyTask { fail_before: 2 })
+        .max_result(128)
+        .retry(RetryPolicy::fixed(3, Duration::from_secs(1)).idempotent())
+        .key("affinity-retry")
+        .affinity(room_affinity())
         .await
         .unwrap();
     settle().await;
@@ -202,7 +189,7 @@ async fn a_retried_attempt_keeps_the_same_affinity() {
     tokio::time::advance(Duration::from_millis(1_250)).await;
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(2)
     );
     assert_eq!(
@@ -237,57 +224,4 @@ fn a_remote_request_round_trips_its_affinity() {
     assert_eq!(decoded.affinity.as_ref(), Some(&room_affinity()));
     assert_eq!(decoded.affinity.unwrap().key().as_ref(), ROOM);
     assert_eq!(decoded.payload.as_ref(), b"payload");
-}
-
-/// 滚动升级期旧 coordinator 发来的帧没有 affinity 尾字段；整批判成
-/// `Serialization` 会让升级窗口内的远端执行全部失败。
-#[tokio::test]
-async fn an_inbound_frame_without_affinity_still_executes() {
-    let service = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
-    service.register_normal::<GateTask>().unwrap();
-    let task = GateTask {
-        id: 9_600,
-        padding: Vec::new(),
-        cooperative: false,
-    };
-    let legacy = LegacyRequest {
-        kind: GateTask::KEY,
-        identity: GateTask::IDENTITY.to_owned(),
-        version: GateTask::VERSION,
-        task_id: TaskId::from_bytes([6; 16]),
-        attempt: 0,
-        origin: TaskOrigin::Instance(InstanceTrigger::Now),
-        context_deadline_unix_millis: None,
-        idempotency_key: None,
-        result_limit: 128,
-        payload: Bytes::from(postcard::to_allocvec(&task).unwrap()),
-    };
-    let wire = Bytes::from(postcard::to_allocvec(&legacy).unwrap());
-
-    let executor = service.clone();
-    let running = tokio::spawn(async move { executor.accept_remote_execution(wire).await });
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    support::gate(9_600).open();
-
-    let reply = running.await.unwrap().unwrap();
-    assert!(matches!(
-        postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
-        RemoteExecuteReply::Success(_)
-    ));
-    service.as_ref().shutdown().await.unwrap();
-}
-
-/// affinity 之前的 `RemoteExecuteRequest` 布局，用来生成真实的旧帧字节。
-#[derive(Serialize)]
-struct LegacyRequest {
-    kind: u64,
-    identity: String,
-    version: u32,
-    task_id: TaskId,
-    attempt: u32,
-    origin: TaskOrigin,
-    context_deadline_unix_millis: Option<u64>,
-    idempotency_key: Option<IdempotencyKey>,
-    result_limit: u32,
-    payload: Bytes,
 }

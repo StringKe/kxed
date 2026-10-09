@@ -1,12 +1,11 @@
 use super::routing::ReceiverOnly;
-use super::service_support::{options, settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
+use super::service_support::{settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::testing::{geometric_midpoint, PluginHarness, RunningPluginHarness};
 use kxed_task::{
-    InstanceTrigger, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
-    TaskControlFuture, TaskControlOp, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService,
-    TaskSettings,
+    LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout, TaskControlFuture,
+    TaskControlOp, TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSettings,
 };
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
@@ -102,14 +101,11 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
     *destination_link.destination.lock().unwrap() = Arc::downgrade(&submitter);
     tokio::time::sleep(Duration::from_millis(100)).await;
     let task = submitter
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let state = destination.require_state::<ProbeState>().unwrap();
@@ -169,10 +165,7 @@ async fn full_claims_relay_the_admission_hint_to_the_next_process() {
             wait: true,
             failures: 0,
         };
-        services[0]
-            .submit(probe, InstanceTrigger::Now, options())
-            .await
-            .unwrap();
+        services[0].submit(probe).max_result(128).await.unwrap();
     }
     let hint = links[0].captured.lock().unwrap().last().unwrap().clone();
     *links[1].destination.lock().unwrap() = Arc::downgrade(&services[2]);
@@ -219,14 +212,11 @@ async fn dropped_storage_notifications_fall_back_to_shared_state_polling() {
     let mut destination = host(&fixture, 2, Arc::new(Link::default()), poll).await;
     let service = source.require_state::<TaskService>().unwrap();
     let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let result = tokio::time::timeout(EVENT_LIMIT, settled(&task))

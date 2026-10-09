@@ -3,8 +3,8 @@ use crate::support;
 use bytes::Bytes;
 use kxed_task::{
     InstanceTrigger, RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, RetryPolicy,
-    TaskAffinity, TaskId, TaskOptions, TaskOrigin, TaskRoute, TaskRouteAdapter, TaskService,
-    TaskSettings, TaskSpec, TaskStatus,
+    TaskAffinity, TaskId, TaskOrigin, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings,
+    TaskSpec, TaskStatus,
 };
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -51,12 +51,11 @@ async fn attempt_timeout_becomes_the_remote_deadline() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let retry = RetryPolicy::none().with_attempt_timeout(Duration::from_millis(100));
-    let options = TaskOptions::default()
-        .with_max_result(128)
-        .with_retry(retry);
     let before = unix_millis(SystemTime::now());
     let handle = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options)
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .retry(retry)
         .await
         .unwrap();
     wait_for(&handle, TaskStatus::Succeeded).await;
@@ -85,11 +84,8 @@ async fn undeclared_timeout_falls_back_to_settings_default() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .submit(
-            EchoTask(vec![2]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![2]))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&handle, TaskStatus::Succeeded).await;
@@ -127,7 +123,7 @@ fn execute_request(
         context_deadline_unix_millis: deadline_unix_millis,
         idempotency_key: None,
         result_limit: 128,
-        payload: Bytes::from(postcard::to_allocvec(&task).unwrap()),
+        payload: crate::support::payload(&task),
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis,

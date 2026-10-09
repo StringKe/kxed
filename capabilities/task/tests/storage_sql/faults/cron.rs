@@ -1,6 +1,6 @@
 use super::FaultStore;
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{options, settings, settled, Host, Probe};
+use crate::service_support::{settings, settled, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronStore, TaskStoreError};
 use kxed_task::{CronOccurrenceCursor, CronScheduleError, TaskOutcome};
@@ -20,12 +20,11 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
     let error = host
         .service
         .schedule_cron(
+            expression.clone(),
             Probe {
                 wait: false,
                 failures: 0,
             },
-            expression.clone(),
-            options(),
         )
         .await
         .unwrap_err();
@@ -36,12 +35,11 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
     let repeated = host
         .service
         .schedule_cron(
+            expression,
             Probe {
                 wait: false,
                 failures: 0,
             },
-            expression,
-            options(),
         )
         .await
         .unwrap();
@@ -83,12 +81,11 @@ async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
     let schedule = host
         .service
         .schedule_cron(
+            future_once(&fixture).await,
             Probe {
                 wait: false,
                 failures: 0,
             },
-            future_once(&fixture).await,
-            options(),
         )
         .await
         .unwrap();
@@ -116,12 +113,11 @@ async fn occurrence_timeout_is_not_shortened_by_a_lagging_database_clock() {
     let schedule = host
         .service
         .schedule_cron(
+            future_once(&fixture).await,
             Probe {
                 wait: false,
                 failures: 0,
             },
-            future_once(&fixture).await,
-            options().with_timeout(Duration::from_secs(30)),
         )
         .await
         .unwrap();
@@ -161,7 +157,7 @@ async fn a_failing_schedule_does_not_starve_the_rest_of_its_scan_page() {
         };
         let schedule = host
             .service
-            .schedule_cron(probe, expression.clone(), options())
+            .schedule_cron(expression.clone(), probe)
             .await
             .unwrap();
         schedules.push(schedule);
@@ -185,12 +181,11 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
     let schedule = host
         .service
         .schedule_cron(
+            future_once(&fixture).await,
             Probe {
                 wait: false,
                 failures: 0,
             },
-            future_once(&fixture).await,
-            options(),
         )
         .await
         .unwrap();

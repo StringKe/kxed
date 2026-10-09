@@ -1,8 +1,8 @@
-use super::service_support::{options, settled, until, until_async, Host, Probe};
+use super::service_support::{settled, until, until_async, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
-    CancelOutcome, InstanceTrigger, ResultReadError, TaskLookupError, TaskOutcome, TaskService,
-    TaskStatus, TaskStatusError,
+    CancelOutcome, ResultReadError, TaskLookupError, TaskOutcome, TaskService, TaskStatus,
+    TaskStatusError,
 };
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,33 +30,28 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
     let host = Host::new(Arc::new(fixture.store.clone()), 7).await;
     let delayed = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::after(Duration::from_secs(60)).unwrap(),
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .after(Duration::from_secs(60))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(delayed.cancel().await.unwrap(), CancelOutcome::Cancelled);
     assert_eq!(delayed.cancel().await.unwrap(), CancelOutcome::Cancelled);
     assert_eq!(
-        delayed.result().await.unwrap().as_ref(),
+        delayed.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
 
     let completed = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
@@ -93,11 +88,7 @@ async fn a_stored_result_past_its_retention_reads_as_expired() {
         wait: false,
         failures: 0,
     };
-    let task = host
-        .service
-        .submit(probe, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(probe).max_result(128).await.unwrap();
     assert!(matches!(
         settled(&task).await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
@@ -110,7 +101,7 @@ async fn a_stored_result_past_its_retention_reads_as_expired() {
     .await;
     assert_eq!(task.status().await, Err(TaskStatusError::Expired));
     assert_eq!(
-        task.result().await.err(),
+        task.outcome().await.err(),
         Some(ResultReadError::ResultExpired)
     );
     let expired = "kxed_task_result_read_total{outcome=\"expired\"} ";
@@ -131,14 +122,11 @@ async fn durable_storage_calls_expose_successes_and_cumulative_time() {
     let host = Host::new(Arc::new(fixture.store.clone()), 5).await;
     let completed = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
@@ -189,14 +177,16 @@ async fn durable_terminal_counts_only_settlements_the_store_accepted() {
     let probe = |wait| Probe { wait, failures: 0 };
     let running = host
         .service
-        .submit(probe(true), InstanceTrigger::Now, options())
+        .submit(probe(true))
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     assert_eq!(running.cancel().await.unwrap(), CancelOutcome::Cancelled);
     let completed = host
         .service
-        .submit(probe(false), InstanceTrigger::Now, options())
+        .submit(probe(false))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(

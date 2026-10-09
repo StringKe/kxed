@@ -1,12 +1,9 @@
 use crate::support;
 
-use kxed_task::{
-    IdempotencyKey, InstanceTrigger, RetryPolicy, TaskControlError, TaskOutcome, TaskService,
-    TaskSettings,
-};
+use kxed_task::{RetryPolicy, TaskControlError, TaskOutcome, TaskService, TaskSettings};
 use std::sync::Arc;
 use std::time::Duration;
-use support::{gate, options, settle, FlakyTask, GateTask};
+use support::{gate, settle, FlakyTask, GateTask};
 
 /// `control_deadline` 故意收得很紧：它只该约束无参 `drain` / `shutdown`，
 /// 不该二次截断 lifecycle 传进来的退出窗口。
@@ -32,7 +29,8 @@ async fn drain_uses_the_lifecycle_window_not_the_control_timeout() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<GateTask>().unwrap();
     let handle = service
-        .submit(gate_task(9_200), InstanceTrigger::Now, options(128))
+        .submit(gate_task(9_200))
+        .max_result(128)
         .await
         .unwrap();
     settle().await;
@@ -47,7 +45,7 @@ async fn drain_uses_the_lifecycle_window_not_the_control_timeout() {
         .expect("drain 必须用调用方给的窗口等待在跑的 Task");
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(0)
     );
     service.as_ref().shutdown().await.unwrap();
@@ -60,19 +58,15 @@ async fn scheduled_work_inside_the_window_still_runs_and_beyond_it_is_cancelled(
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<GateTask>().unwrap();
     let soon = service
-        .submit(
-            gate_task(9_201),
-            InstanceTrigger::after(Duration::from_millis(200)).unwrap(),
-            options(128),
-        )
+        .submit(gate_task(9_201))
+        .after(Duration::from_millis(200))
+        .max_result(128)
         .await
         .unwrap();
     let far = service
-        .submit(
-            gate_task(9_202),
-            InstanceTrigger::after(Duration::from_secs(30)).unwrap(),
-            options(128),
-        )
+        .submit(gate_task(9_202))
+        .after(Duration::from_secs(30))
+        .max_result(128)
         .await
         .unwrap();
     settle().await;
@@ -84,12 +78,12 @@ async fn scheduled_work_inside_the_window_still_runs_and_beyond_it_is_cancelled(
     service.drain_for(Duration::from_secs(3)).await.unwrap();
 
     assert_eq!(
-        soon.result().await.unwrap().as_ref(),
+        soon.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(0),
         "窗口内到期的定时项必须照常执行"
     );
     assert_eq!(
-        far.result().await.unwrap().as_ref(),
+        far.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled,
         "越过退出窗口才到期的定时项必须在 drain 时就结算掉"
     );
@@ -102,16 +96,12 @@ async fn scheduled_work_inside_the_window_still_runs_and_beyond_it_is_cancelled(
 async fn a_retry_scheduled_before_drain_still_runs_during_drain() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<FlakyTask>().unwrap();
-    let retry = RetryPolicy::fixed(2, Duration::from_millis(300))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
+    let retry = RetryPolicy::fixed(2, Duration::from_millis(300)).idempotent();
     let handle = service
-        .submit(
-            FlakyTask { fail_before: 1 },
-            InstanceTrigger::Now,
-            options(128)
-                .with_retry(retry)
-                .with_idempotency_key(IdempotencyKey::new("drain-retry").unwrap()),
-        )
+        .submit(FlakyTask { fail_before: 1 })
+        .max_result(128)
+        .retry(retry)
+        .key("drain-retry")
         .await
         .unwrap();
     settle().await;
@@ -119,7 +109,7 @@ async fn a_retry_scheduled_before_drain_still_runs_during_drain() {
     service.drain_for(Duration::from_secs(3)).await.unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(1),
         "drain 期间 retry 必须继续被接纳并执行"
     );
@@ -131,16 +121,12 @@ async fn a_retry_scheduled_before_drain_still_runs_during_drain() {
 async fn a_retry_due_after_the_window_is_cancelled_when_the_drain_starts() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<FlakyTask>().unwrap();
-    let retry = RetryPolicy::fixed(2, Duration::from_secs(30))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
+    let retry = RetryPolicy::fixed(2, Duration::from_secs(30)).idempotent();
     let handle = service
-        .submit(
-            FlakyTask { fail_before: 1 },
-            InstanceTrigger::Now,
-            options(128)
-                .with_retry(retry)
-                .with_idempotency_key(IdempotencyKey::new("drain-late-retry").unwrap()),
-        )
+        .submit(FlakyTask { fail_before: 1 })
+        .max_result(128)
+        .retry(retry)
+        .key("drain-late-retry")
         .await
         .unwrap();
     settle().await;
@@ -151,7 +137,7 @@ async fn a_retry_due_after_the_window_is_cancelled_when_the_drain_starts() {
         .expect("窗口外的 retry 不能占住 drain");
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
     service.as_ref().shutdown().await.unwrap();
@@ -166,7 +152,8 @@ async fn a_drain_timeout_logs_the_work_still_in_flight() {
     let service = Arc::new(TaskService::new(settings()).unwrap());
     service.register_normal::<GateTask>().unwrap();
     service
-        .submit(gate_task(9_203), InstanceTrigger::Now, options(128))
+        .submit(gate_task(9_203))
+        .max_result(128)
         .await
         .unwrap();
     settle().await;

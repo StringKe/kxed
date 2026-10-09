@@ -6,7 +6,7 @@ use std::time::Duration;
 use support::cron::{
     accepted_total, every_second, fence_total, service_with, FixedPlacement, PeerPlacement,
 };
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 fn settings() -> TaskSettings {
     sized_settings(4, 32)
@@ -38,7 +38,7 @@ async fn a_stalled_owner_revalidates_before_firing_after_resume() {
     stalled.register_normal::<EchoTask>().unwrap();
 
     let handle = stalled
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     // 先正常跑两拍：心跳武装之后，下一次超长间隔才算得上一次真的停摆。
@@ -93,7 +93,7 @@ async fn a_sole_member_confirms_its_suspects_without_peers() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
     settle().await;
@@ -150,7 +150,7 @@ async fn a_stalled_owner_adopts_the_generation_the_cluster_moved_to() {
     stalled.register_normal::<EchoTask>().unwrap();
 
     let handle = stalled
-        .schedule_cron(EchoTask(vec![7]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![7]))
         .await
         .unwrap();
     // 对端按同样内容取消后重建：id 不变，代次前进一代。
@@ -160,7 +160,7 @@ async fn a_stalled_owner_adopts_the_generation_the_cluster_moved_to() {
         .expect("宣告过的 schedule 必须落在对端");
     assert_eq!(landed.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     holder
-        .schedule_cron(EchoTask(vec![7]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![7]))
         .await
         .unwrap();
 
@@ -196,7 +196,7 @@ async fn a_stalled_owner_keeps_a_schedule_no_peer_knows() {
     let stalled = service_with(settings(), placement.clone());
     stalled.register_normal::<EchoTask>().unwrap();
     stalled
-        .schedule_cron(EchoTask(vec![8]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![8]))
         .await
         .unwrap();
     placement.attach(peer.clone());
@@ -234,7 +234,7 @@ async fn an_unreachable_peer_leaves_the_fence_unresolved_until_it_answers() {
     let stalled = service_with(settings(), placement.clone());
     stalled.register_normal::<EchoTask>().unwrap();
     stalled
-        .schedule_cron(EchoTask(vec![9]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![9]))
         .await
         .unwrap();
 
@@ -282,7 +282,7 @@ async fn every_suspect_is_revalidated_even_beyond_one_batch() {
     service.register_normal::<EchoTask>().unwrap();
     for seed in 0..5u8 {
         service
-            .schedule_cron(EchoTask(vec![seed]), every_second(), options(128))
+            .schedule_cron(every_second(), EchoTask(vec![seed]))
             .await
             .unwrap();
     }

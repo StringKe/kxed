@@ -1,15 +1,13 @@
-use super::super::service_support::{
-    options, settings, settled, until, Probe, ProbeState, EVENT_LIMIT,
-};
+use super::super::service_support::{settings, settled, until, Probe, ProbeState, EVENT_LIMIT};
 use super::super::support::{submit_idempotently, DatabaseFixture};
 use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    IdempotencyKey, InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest,
-    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin,
-    TaskOutcome, TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
+    InstanceTrigger, LocalTaskControlAdapter, RemoteExecuteRequest, TaskControlAdapter,
+    TaskControlFanout, TaskControlFuture, TaskControlOp, TaskId, TaskOrigin, TaskOutcome,
+    TaskOwnerTag, TaskPlugin, TaskService, TaskSpec, TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -60,7 +58,7 @@ fn blocking_remote_request() -> Bytes {
             context_deadline_unix_millis: None,
             idempotency_key: None,
             result_limit: 128,
-            payload: Bytes::from(postcard::to_allocvec(&probe).unwrap()),
+            payload: super::super::support::payload(&probe),
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
@@ -116,10 +114,7 @@ async fn a_claim_closed_by_the_drain_while_awaiting_admission_is_not_a_rejection
         wait: false,
         failures: 0,
     };
-    let task = service
-        .submit(probe, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = service.submit(probe).max_result(128).await.unwrap();
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
     service.close_external();
     state.gate.add_permits(1);
@@ -178,8 +173,7 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
         wait: false,
         failures: 0,
     };
-    let key = IdempotencyKey::new("rejected-claim").unwrap();
-    let task = submit_idempotently(&service, probe, options().with_idempotency_key(key)).await;
+    let task = submit_idempotently(&service, probe, "rejected-claim").await;
     let observed = async {
         while store.claimed_at.lock().unwrap().len() < REJECTED_CLAIMS {
             if keep_submitting {
@@ -188,7 +182,7 @@ async fn rejected_claims_back_off(keep_submitting: bool) {
                     failures: 0,
                 };
                 // 提交写入同样受 100ms 准入时限约束，数据库忙时得到 CommitUnknown 属合同内结果；这里只需要接纳提示。
-                match service.submit(probe, InstanceTrigger::Now, options()).await {
+                match service.submit(probe).max_result(128).await {
                     Ok(_) | Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}
                     Err(error) => panic!("{error:?}"),
                 }

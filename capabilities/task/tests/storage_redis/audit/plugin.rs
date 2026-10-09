@@ -1,10 +1,11 @@
-use super::super::service_support::{options, settings, Probe};
+use super::super::service_support::{settings, Probe};
 use super::super::support::Fixture;
 use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_task::storage::{RedisTaskStoreConfig, TaskStore, TaskStoreError};
 use kxed_task::{TaskId, TaskPlugin, TaskService, TaskSubmitError};
+use std::future::IntoFuture;
 use std::time::Duration;
 
 /// `RedisTaskStoreConfig.actor_id` 保持默认 bigint，actor id 类型只能来自 TaskPlugin 读到的 `[audit]`。
@@ -33,8 +34,13 @@ async fn submit_as(manager: &PluginManager, actor: Actor) -> Result<TaskId, Task
         wait: false,
         failures: 0,
     };
-    let submitted = service.submit_after(probe, Duration::from_secs(60), options());
-    as_actor(actor, submitted).await.map(|handle| handle.id())
+    let submitted = service
+        .submit(probe)
+        .max_result(128)
+        .after(Duration::from_secs(60));
+    as_actor(actor, submitted.into_future())
+        .await
+        .map(|handle| handle.id())
 }
 
 #[tokio::test]

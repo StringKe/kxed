@@ -1,50 +1,51 @@
 use crate::support;
 
 use kxed_task::{
-    InstanceTrigger, RetryPolicy, TaskFailure, TaskOptions, TaskOptionsError, TaskOutcome,
-    TaskService, TaskSettings, TaskSubmitError, MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT,
+    RetryPolicy, TaskFailure, TaskOptionsError, TaskOutcome, TaskService, TaskSettings,
+    TaskSubmitError, MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT,
 };
 use std::time::{Duration, SystemTime};
-use support::{options, EchoTask};
+use support::EchoTask;
 
 #[tokio::test]
 async fn execution_and_attempt_timeouts_accept_24h_and_reject_zero_or_longer() {
-    let over = MAX_EXECUTION_TIMEOUT + Duration::from_nanos(1);
     assert_eq!(MAX_EXECUTION_TIMEOUT, Duration::from_secs(24 * 60 * 60));
-    let accepted = options(128).with_timeout(MAX_EXECUTION_TIMEOUT);
-    assert_eq!(accepted.timeout(), Some(MAX_EXECUTION_TIMEOUT));
-    assert_eq!(accepted.validate(), Ok(()));
+    assert_eq!(MAX_ATTEMPT_TIMEOUT, Duration::from_secs(24 * 60 * 60));
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    for invalid in [Duration::ZERO, over] {
-        let rejected_options = options(128).with_timeout(invalid);
-        assert_eq!(
-            rejected_options.validate(),
-            Err(TaskOptionsError::InvalidExecutionTimeout)
-        );
+    for invalid in [
+        Duration::ZERO,
+        MAX_EXECUTION_TIMEOUT + Duration::from_nanos(1),
+    ] {
         let result = service
-            .submit(EchoTask(vec![0]), InstanceTrigger::Now, rejected_options)
+            .submit(EchoTask(vec![0]))
+            .max_result(128)
+            .timeout(invalid)
             .await;
         assert_eq!(rejected(result), TaskOptionsError::InvalidExecutionTimeout);
     }
-    service.shutdown().await.unwrap();
 
-    let over = MAX_ATTEMPT_TIMEOUT + Duration::from_nanos(1);
-    assert_eq!(MAX_ATTEMPT_TIMEOUT, Duration::from_secs(24 * 60 * 60));
     let retry = RetryPolicy::fixed(2, Duration::ZERO);
     let accepted = retry.with_attempt_timeout(MAX_ATTEMPT_TIMEOUT);
     assert_eq!(accepted.attempt_timeout(), Some(MAX_ATTEMPT_TIMEOUT));
-    assert_eq!(options(128).with_retry(accepted).validate(), Ok(()));
-    let service = TaskService::new(TaskSettings::default()).unwrap();
-    service.register_normal::<EchoTask>().unwrap();
-    for invalid in [Duration::ZERO, over] {
-        let rejected_options = options(128).with_retry(retry.with_attempt_timeout(invalid));
-        assert_eq!(
-            rejected_options.validate(),
-            Err(TaskOptionsError::InvalidAttemptTimeout)
-        );
+    let handle = service
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .retry(accepted)
+        .await
+        .unwrap();
+    assert_eq!(
+        handle.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded(vec![1])
+    );
+    for invalid in [
+        Duration::ZERO,
+        MAX_ATTEMPT_TIMEOUT + Duration::from_nanos(1),
+    ] {
         let result = service
-            .submit(EchoTask(vec![0]), InstanceTrigger::Now, rejected_options)
+            .submit(EchoTask(vec![0]))
+            .max_result(128)
+            .retry(retry.with_attempt_timeout(invalid))
             .await;
         assert_eq!(rejected(result), TaskOptionsError::InvalidAttemptTimeout);
     }
@@ -64,78 +65,72 @@ fn rejected(result: Result<impl Sized, TaskSubmitError>) -> TaskOptionsError {
 async fn admission_runs_a_24h_timeout_and_rejects_conflicting_or_unreachable_deadlines() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let longest = options(128).with_timeout(MAX_EXECUTION_TIMEOUT);
     let handle = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, longest)
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .timeout(MAX_EXECUTION_TIMEOUT)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![1])
     );
 
     let now = SystemTime::now();
-    let conflicting = options(128)
-        .with_deadline(now + Duration::from_secs(60))
-        .with_timeout(Duration::from_secs(1));
-    assert_eq!(
-        conflicting.validate(),
-        Err(TaskOptionsError::ConflictingDeadlines)
-    );
     let result = service
-        .submit(EchoTask(vec![2]), InstanceTrigger::Now, conflicting)
+        .submit(EchoTask(vec![2]))
+        .max_result(128)
+        .deadline(now + Duration::from_secs(60))
+        .timeout(Duration::from_secs(1))
         .await;
     assert_eq!(rejected(result), TaskOptionsError::ConflictingDeadlines);
 
-    let past = options(128).with_deadline(now - Duration::from_secs(1));
     let result = service
-        .submit(EchoTask(vec![3]), InstanceTrigger::Now, past)
+        .submit(EchoTask(vec![3]))
+        .max_result(128)
+        .deadline(now - Duration::from_secs(1))
         .await;
     assert_eq!(rejected(result), TaskOptionsError::DeadlineNotFuture);
 
-    let before_trigger = options(128).with_deadline(SystemTime::now() + Duration::from_secs(10));
-    let later = InstanceTrigger::after(Duration::from_secs(100)).unwrap();
     let result = service
-        .submit(EchoTask(vec![4]), later, before_trigger)
+        .submit(EchoTask(vec![4]))
+        .after(Duration::from_secs(100))
+        .max_result(128)
+        .deadline(SystemTime::now() + Duration::from_secs(10))
         .await;
     assert_eq!(rejected(result), TaskOptionsError::DeadlineBeforeTrigger);
 
-    let recovery = options(128).with_deadline(SystemTime::now() + Duration::from_secs(60));
     let handle = service
-        .submit(EchoTask(vec![5]), InstanceTrigger::Now, recovery)
+        .submit(EchoTask(vec![5]))
+        .max_result(128)
+        .deadline(SystemTime::now() + Duration::from_secs(60))
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![5])
     );
     service.shutdown().await.unwrap();
 }
 
-/// 默认 options 的结果上限跟随声明，不必再写一遍；显式 `new(limit)` 仍可收紧。
+/// 不写 `.max_result` 时结果上限跟随声明；写了只能收紧。
 #[tokio::test]
 async fn default_options_follow_the_declared_result_limit_and_new_tightens_it() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let payload = vec![7; 3_000];
-    let handle = service
-        .submit(
-            EchoTask(payload.clone()),
-            InstanceTrigger::Now,
-            TaskOptions::default(),
-        )
-        .await
-        .unwrap();
+    let handle = service.submit(EchoTask(payload.clone())).await.unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(payload.clone())
     );
     let tight = service
-        .submit(EchoTask(payload), InstanceTrigger::Now, options(64))
+        .submit(EchoTask(payload))
+        .max_result(64)
         .await
         .unwrap();
     assert_eq!(
-        tight.result().await.unwrap().as_ref(),
+        tight.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::ResultTooLarge { limit: 64 })
     );
     service.shutdown().await.unwrap();

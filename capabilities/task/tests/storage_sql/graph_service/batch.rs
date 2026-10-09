@@ -1,9 +1,10 @@
 use super::super::service_support::{until, Probe, ProbeState};
 use super::super::support::DatabaseFixture;
 use super::support::{result, single_slot, Host, Stages};
+use kxed_core::AppCtxAccess as _;
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapEmitError, MapReduceTask, ReduceCtx,
-    TaskMode, TaskOptions, TaskOutcome, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapEmitError, MapReduceTask, ReduceCtx, TaskMode,
+    TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -114,15 +115,7 @@ async fn rejected_batches_write_nothing_and_admitted_batches_replay_after_restar
     let mut task = Spread::new(6, 3);
     task.pause = true;
     task.duplicate = true;
-    let handle = first
-        .service
-        .submit(
-            task,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(1024),
-        )
-        .await
-        .unwrap();
+    let handle = first.service.submit(task).max_result(1024).await.unwrap();
     until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
     first.service.shutdown().await.unwrap();
     let second = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;

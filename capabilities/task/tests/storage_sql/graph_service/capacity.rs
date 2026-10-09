@@ -1,9 +1,8 @@
-use super::super::service_support::{options as probe_options, until, Probe};
+use super::super::service_support::{until, Probe};
 use super::super::support::DatabaseFixture;
-use super::options;
 use super::support::{result, single_slot, Fold, Host, Pause};
 use kxed_task::storage::TaskStore;
-use kxed_task::{CronSchedule, CronScheduleError, InstanceTrigger, TaskOutcome, TaskSubmitError};
+use kxed_task::{CronSchedule, CronScheduleError, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,18 +22,15 @@ async fn graph_capacity_is_checked_before_instance_and_cron_admission() {
     let host = Host::new(Arc::new(fixture.store.clone()), 1, bounded(1024)).await;
     assert_eq!(
         host.service
-            .submit(Fold::new(1), InstanceTrigger::Now, options())
+            .submit(Fold::new(1))
+            .max_result(512)
             .await
             .unwrap_err(),
         TaskSubmitError::TooLarge
     );
     assert_eq!(
         host.service
-            .schedule_cron(
-                Fold::new(1),
-                CronSchedule::parse("* * * * * *").unwrap(),
-                options()
-            )
+            .schedule_cron(CronSchedule::parse("* * * * * *").unwrap(), Fold::new(1))
             .await
             .unwrap_err(),
         CronScheduleError::TooLarge
@@ -50,15 +46,12 @@ async fn coordinator_memory_is_reserved_before_claiming_another_graph() {
     let host = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
     let mut waiting = Fold::new(1);
     waiting.pause = Pause::Sealed;
-    let first = host
-        .service
-        .submit(waiting, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let first = host.service.submit(waiting).max_result(512).await.unwrap();
     until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;
     let second = host
         .service
-        .submit(Fold::new(1), InstanceTrigger::Now, options())
+        .submit(Fold::new(1))
+        .max_result(512)
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -88,7 +81,8 @@ async fn a_process_without_scheduling_admits_graphs_for_another_process_to_coord
     let producer = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
     let task = producer
         .service
-        .submit(Fold::new(1), InstanceTrigger::Now, options())
+        .submit(Fold::new(1))
+        .max_result(512)
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(100)).await;
@@ -117,11 +111,7 @@ async fn paused_graph(fixture: &DatabaseFixture, children: usize) -> kxed_task::
     let opener = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Sealed;
-    let handle = opener
-        .service
-        .submit(task, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let handle = opener.service.submit(task).max_result(512).await.unwrap();
     until(|| opener.stages.paused.load(Ordering::Acquire) == 1).await;
     opener.service.shutdown().await.unwrap();
     handle.id()
@@ -236,14 +226,11 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
     assert!(claims[1].1 - claims[0].1 >= lease_duration / 2);
     let probe = small
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            probe_options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     assert!(matches!(

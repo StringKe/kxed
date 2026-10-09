@@ -120,6 +120,7 @@ mod tests {
     fn settings(queues: Vec<QueueSettings>, default: Option<usize>) -> TaskSettings {
         TaskSettings {
             running_concurrency: 8,
+            graph_per_root_in_flight: 8,
             queues,
             default_queue_concurrency: default,
             ..TaskSettings::default()

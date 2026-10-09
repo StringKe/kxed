@@ -1,5 +1,5 @@
 use super::cron_service::wait_occurrences;
-use super::service_support::{options, settings, Host, Probe};
+use super::service_support::{settings, Host, Probe};
 use super::support::DatabaseFixture;
 use chrono::{Datelike, Timelike};
 use kxed_core::audit::Actor;
@@ -21,9 +21,7 @@ async fn schedule(host: &Host, expression: &str) -> Result<CronHandle<Probe>, Cr
         failures: 0,
     };
     let expression = cron(expression);
-    host.service
-        .schedule_cron(probe, expression, options())
-        .await
+    host.service.schedule_cron(expression, probe).await
 }
 
 async fn stored(fixture: &DatabaseFixture, id: CronScheduleId) -> StoredCronSchedule {

@@ -1,8 +1,8 @@
-use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
+use super::{until, DatabaseFixture, FaultStore, Host, Probe};
 use crate::service_support::{settings, settled, EVENT_LIMIT};
 use crate::support::wake_driven;
 use kxed_task::storage::{TaskStore, TaskStoreError};
-use kxed_task::{CancellationToken, InstanceTrigger, TaskOutcome, TaskSubmitError};
+use kxed_task::{CancellationToken, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -15,14 +15,13 @@ async fn an_unknown_admission_does_not_lose_its_linked_cancellation() {
     let token = CancellationToken::new();
     let error = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap_err();
     let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error else {
@@ -54,14 +53,14 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
     let host = Host::with_settings(store.clone(), 1, config).await;
     let token = CancellationToken::new();
     let submit = |token: CancellationToken| {
-        host.service.submit_after(
-            Probe {
+        host.service
+            .submit(Probe {
                 wait: false,
                 failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token),
-        )
+            })
+            .max_result(128)
+            .cancellation(token)
+            .after(Duration::from_secs(60))
     };
     let error = submit(token.clone()).await.unwrap_err();
     let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error else {
@@ -89,14 +88,13 @@ async fn a_confirmed_linked_watch_does_not_poll_its_record() {
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     let inspections = |id: kxed_task::TaskId| {
@@ -113,14 +111,13 @@ async fn a_confirmed_linked_watch_does_not_poll_its_record() {
     store.drop_admission.store(true, Ordering::Release);
     let error = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(CancellationToken::new()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(CancellationToken::new())
+        .after(Duration::from_secs(60))
         .await
         .unwrap_err();
     let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(witness)) = error else {
@@ -154,14 +151,13 @@ async fn abandoning_the_submission_future_does_not_abandon_the_link() {
     let pending_token = token.clone();
     let submit = tokio::spawn(async move {
         service
-            .submit_after(
-                Probe {
-                    wait: false,
-                    failures: 0,
-                },
-                Duration::from_secs(60),
-                options().with_cancellation(pending_token),
-            )
+            .submit(Probe {
+                wait: false,
+                failures: 0,
+            })
+            .max_result(128)
+            .cancellation(pending_token)
+            .after(Duration::from_secs(60))
             .await
     });
     until(|| store.admitted.lock().unwrap().is_some()).await;
@@ -190,14 +186,13 @@ async fn transient_cancellation_failure_and_lost_reply_are_retried() {
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     token.cancel();
@@ -233,14 +228,13 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     token.cancel();
@@ -272,14 +266,13 @@ async fn a_linked_cancellation_raised_before_shutdown_is_committed() {
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     token.cancel();
@@ -309,11 +302,10 @@ async fn a_corrupt_linked_record_stops_only_its_own_watch() {
     };
     let token = CancellationToken::new();
     host.service
-        .submit_after(
-            probe(),
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(probe())
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     token.cancel();
@@ -324,11 +316,7 @@ async fn a_corrupt_linked_record_stops_only_its_own_watch() {
             .contains("kxed_task_storage_errors_total{operation=\"record\"} 1\n")
     })
     .await;
-    let other = host
-        .service
-        .submit(probe(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let other = host.service.submit(probe()).max_result(128).await.unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&other))
         .await
         .unwrap()

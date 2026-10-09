@@ -1,5 +1,5 @@
 use super::cron_service::{every_second, future_once, wait_occurrences};
-use super::service_support::{options, settings, until_async, Host, Probe, UNTESTED_LEASE};
+use super::service_support::{settings, until_async, Host, Probe, UNTESTED_LEASE};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::storage::{CronStore, TaskStoreError};
 use kxed_task::{
@@ -48,7 +48,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
     let schedule = every_second().with_misfire(CronMisfire::Latest);
     let handle = original
         .service
-        .schedule_cron(probe(false), schedule, options())
+        .schedule_cron(schedule, probe(false))
         .await
         .unwrap();
     let first = cursor(&fixture, handle.id()).await.unwrap();
@@ -79,16 +79,12 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     let once = future_once(&fixture).await;
     let skipping = original
         .service
-        .schedule_cron(
-            probe(false),
-            once.clone().with_misfire(CronMisfire::Skip),
-            options(),
-        )
+        .schedule_cron(once.clone().with_misfire(CronMisfire::Skip), probe(false))
         .await
         .unwrap();
     let catching_up = original
         .service
-        .schedule_cron(probe(false), once, options())
+        .schedule_cron(once, probe(false))
         .await
         .unwrap();
     assert_ne!(skipping.id(), catching_up.id());
@@ -127,7 +123,7 @@ async fn overlap_skip_and_queue_hold_back_occurrences_while_the_previous_one_run
     let mut handles = Vec::new();
     for overlap in [CronOverlap::Skip, CronOverlap::Queue, CronOverlap::Allow] {
         let schedule = every_second().with_overlap(overlap);
-        let handle = host.service.schedule_cron(probe(true), schedule, options());
+        let handle = host.service.schedule_cron(schedule, probe(true));
         handles.push(handle.await.unwrap());
     }
     let [skip, queue, witness] = &handles[..] else {

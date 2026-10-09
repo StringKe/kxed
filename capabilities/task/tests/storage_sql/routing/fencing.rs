@@ -13,21 +13,18 @@ async fn a_request_from_the_previous_attempt_cannot_execute_under_the_same_owner
         wire: Mutex::new(None),
     });
     let mut source = host(Some(&fixture), 1, forward.clone()).await;
-    let retry = kxed_task::RetryPolicy::fixed(2, Duration::from_millis(30))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
+    let retry = kxed_task::RetryPolicy::fixed(2, Duration::from_millis(30)).idempotent();
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: true,
-                failures: 1,
-            },
-            InstanceTrigger::Now,
-            affine_options()
-                .with_retry(retry)
-                .with_idempotency_key(kxed_task::IdempotencyKey::new("remote-retry").unwrap()),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 1,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
+        .retry(retry)
+        .key("remote-retry")
         .await
         .unwrap();
     until(|| state.attempts.lock().unwrap().len() == 2).await;
@@ -66,14 +63,12 @@ async fn affine_execution_without_the_shared_lease_never_runs_a_handler() {
         let task = source
             .require_state::<TaskService>()
             .unwrap()
-            .submit(
-                Probe {
-                    wait: false,
-                    failures: 0,
-                },
-                InstanceTrigger::Now,
-                affine_options(),
-            )
+            .submit(Probe {
+                wait: false,
+                failures: 0,
+            })
+            .max_result(128)
+            .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
             .await
             .unwrap();
         // 没有存储的目标按声明不符拒绝，确定没运行；另一份存储上的目标验租约失败后中止，结果按未知收尾。
@@ -121,14 +116,12 @@ async fn persisted_cancellation_drops_the_remote_handler_even_when_it_ignores_it
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            affine_options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| state.attempts.lock().unwrap().len() == 1).await;
@@ -137,7 +130,7 @@ async fn persisted_cancellation_drops_the_remote_handler_even_when_it_ignores_it
     state.gate.add_permits(1);
     assert_eq!(state.finished.load(Ordering::Acquire), 0);
     assert_eq!(
-        task.result().await.unwrap().as_ref(),
+        task.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
     source.shutdown().await.unwrap();
@@ -157,14 +150,12 @@ async fn remote_observation_does_not_renew_a_retired_coordinator_lease() {
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            affine_options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| state.attempts.lock().unwrap().len() == 1).await;

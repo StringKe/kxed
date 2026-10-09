@@ -1,7 +1,8 @@
 use super::super::service_support::{settings, Probe, ProbeState, EVENT_LIMIT};
 use super::super::support::wake_driven;
 use super::support::{Host, Stages};
-use super::{options, until, DatabaseFixture, InstanceTrigger};
+use super::{until, DatabaseFixture};
+use kxed_core::AppCtxAccess as _;
 use kxed_task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -52,7 +53,8 @@ async fn admitted_graph_child_wakes_an_idle_local_executor_before_the_next_poll(
     host.service.register_map::<WakeGraph>().unwrap();
     let root = host
         .service
-        .submit(WakeGraph, InstanceTrigger::Now, options())
+        .submit(WakeGraph)
+        .max_result(512)
         .await
         .unwrap();
     until(|| host.stages.maps.load(Ordering::Acquire) == 1).await;

@@ -1,7 +1,7 @@
-use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
+use super::{until, DatabaseFixture, FaultStore, Host, Probe};
 use crate::service_support::settings;
 use kxed_task::storage::TaskStore;
-use kxed_task::{CancellationToken, InstanceTrigger, TaskStatus, TaskSubmitError};
+use kxed_task::{CancellationToken, TaskStatus, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -15,14 +15,11 @@ async fn an_aborted_dispatcher_releases_its_leases_before_shutdown_returns() {
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| !host.state.attempts.lock().unwrap().is_empty()).await;
@@ -60,11 +57,10 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            probe(),
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(probe())
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     token.cancel();
@@ -74,11 +70,10 @@ async fn a_stopped_dispatcher_still_commits_a_linked_cancellation_already_raised
     until(|| !host.service.render_metrics().contains(stopped)).await;
     let late = host
         .service
-        .submit_after(
-            probe(),
-            Duration::from_secs(60),
-            options().with_cancellation(CancellationToken::new()),
-        )
+        .submit(probe())
+        .max_result(128)
+        .cancellation(CancellationToken::new())
+        .after(Duration::from_secs(60))
         .await;
     assert_eq!(late.err(), Some(TaskSubmitError::Closed));
     store.block_cancel.store(false, Ordering::Release);

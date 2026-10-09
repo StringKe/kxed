@@ -1,10 +1,8 @@
-use super::service_support::{options, settings, settled, Host, Probe, EVENT_LIMIT};
+use super::service_support::{settings, settled, Host, Probe, EVENT_LIMIT};
 use super::support::Fixture;
 use kxed_core::AppErr;
 use kxed_task::storage::TaskStore;
-use kxed_task::{
-    IdempotencyKey, InstanceTrigger, ResultReadError, TaskLookupError, TaskOutcome, TaskStatusError,
-};
+use kxed_task::{ResultReadError, TaskLookupError, TaskOutcome, TaskStatusError};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -111,17 +109,14 @@ async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_end
     let mut configured = settings();
     configured.result_ttl = RESULT_TTL;
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, configured).await;
-    let key = IdempotencyKey::new("clock-jump").unwrap();
     let submit = || {
-        let options = options().with_idempotency_key(key.clone());
-        host.service.submit(
-            Probe {
+        host.service
+            .submit(Probe {
                 wait: false,
                 failures: 0,
-            },
-            InstanceTrigger::Now,
-            options,
-        )
+            })
+            .max_result(128)
+            .key("clock-jump")
     };
     let handle = submit().await.unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&handle))
@@ -134,7 +129,7 @@ async fn a_wall_clock_jump_past_the_result_ttl_reads_as_gone_until_the_grace_end
     server.jump_to(RESULT_TTL + Duration::from_secs(100));
     let jumped = fixture.store.clock().await.unwrap() - before;
     assert!(jumped >= 400_000, "server clock moved only {jumped}ms");
-    let read = handle.result().await.unwrap_err();
+    let read = handle.outcome().await.unwrap_err();
     assert!(matches!(read, ResultReadError::ResultExpired), "{read:?}");
     assert_eq!(status_of(read), 410);
     let status = handle.status().await.unwrap_err();

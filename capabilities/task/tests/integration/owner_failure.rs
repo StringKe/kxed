@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use support::metrics::{gauge, wait_for_gauge};
-use support::{options, wait_for, EchoTask, GateTask};
+use support::{wait_for, EchoTask, GateTask};
 use tokio::sync::Notify;
 
 static TRACKED_RUNS: AtomicUsize = AtomicUsize::new(0);
@@ -75,9 +75,8 @@ fn faulty_service(settings: TaskSettings) -> (TaskService, Arc<SchedulerFault>) 
 async fn arm_fault(service: &TaskService, fault: &SchedulerFault) {
     service
         .schedule_cron(
-            EchoTask(vec![2]),
             CronSchedule::parse("* * * * * * *").unwrap(),
-            options(128),
+            EchoTask(vec![2]),
         )
         .await
         .unwrap();
@@ -88,15 +87,12 @@ async fn arm_fault(service: &TaskService, fault: &SchedulerFault) {
 
 async fn running_gate(service: &TaskService, id: u64) -> TaskHandle<GateTask> {
     let running = service
-        .submit(
-            GateTask {
-                id,
-                padding: vec![1],
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            options(128),
-        )
+        .submit(GateTask {
+            id,
+            padding: vec![1],
+            cooperative: false,
+        })
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&running, TaskStatus::Running).await;
@@ -113,9 +109,7 @@ async fn failed_service(id: u64) -> (TaskService, TaskHandle<GateTask>) {
 #[tokio::test]
 async fn a_dead_scheduler_cannot_accept_another_root() {
     let (service, _running) = failed_service(99_010).await;
-    let accepted = service
-        .submit(EchoTask(vec![3]), InstanceTrigger::Now, options(128))
-        .await;
+    let accepted = service.submit(EchoTask(vec![3])).max_result(128).await;
     let closed = matches!(accepted, Err(TaskSubmitError::Closed));
     let observed = accepted.as_ref().ok().map(|handle| handle.id());
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;
@@ -128,7 +122,7 @@ async fn a_dead_scheduler_cannot_accept_another_root() {
 #[tokio::test]
 async fn a_root_whose_scheduler_failed_does_not_wait_forever_for_its_result() {
     let (service, running) = failed_service(99_011).await;
-    let settled = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result()).await;
+    let settled = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.outcome()).await;
     let status = running.status().await;
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;
     let settled = settled.expect("result stayed pending after the scheduler failed");
@@ -141,15 +135,12 @@ async fn a_root_whose_scheduler_failed_does_not_wait_forever_for_its_result() {
 async fn a_dead_scheduler_publishes_lost_without_replaying_business() {
     let (service, fault) = faulty_service(TaskSettings::default());
     service.register_normal::<TrackedTask>().unwrap();
-    let running = service
-        .submit(TrackedTask, InstanceTrigger::Now, options(128))
-        .await
-        .unwrap();
+    let running = service.submit(TrackedTask).max_result(128).await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, TRACKED_STARTED.notified())
         .await
         .unwrap();
     arm_fault(&service, &fault).await;
-    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.outcome())
         .await
         .expect("result stayed pending after the scheduler failed");
     let late = running.cancel().await;
@@ -170,16 +161,17 @@ async fn a_dead_scheduler_publishes_lost_without_replaying_business() {
 async fn results_published_before_the_fault_survive_and_stay_readable() {
     let (service, fault) = faulty_service(TaskSettings::default());
     let done = service
-        .submit(EchoTask(vec![7]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![7]))
+        .max_result(128)
         .await
         .unwrap();
-    let before = done.result().await;
+    let before = done.outcome().await;
     let running = running_gate(&service, 99_015).await;
     arm_fault(&service, &fault).await;
-    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
+    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.outcome())
         .await
         .expect("result stayed pending after the scheduler failed");
-    let after = done.result().await;
+    let after = done.outcome().await;
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;
     assert_eq!(before.unwrap().as_ref(), &TaskOutcome::Succeeded(vec![7]));
     assert_eq!(
@@ -199,14 +191,14 @@ async fn a_dead_scheduler_still_expires_results_and_returns_quota() {
     let (service, fault) = faulty_service(settings);
     let running = running_gate(&service, 99_016).await;
     arm_fault(&service, &fault).await;
-    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.result())
+    let lost = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.outcome())
         .await
         .expect("result stayed pending after the scheduler failed");
     let published = gauge(&service.render_metrics(), "kxed_task_results_items");
     let reclaimed = wait_for_gauge(&service, "kxed_task_results_items", 0).await
         && wait_for_gauge(&service, "kxed_task_results_bytes", 0).await;
     let snapshot = service.render_metrics();
-    let expired = running.result().await;
+    let expired = running.outcome().await;
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;
     assert_eq!(lost.unwrap().as_ref(), &TaskOutcome::Lost);
     assert!(
@@ -238,9 +230,7 @@ fn dropping_a_runtime_before_the_scheduler_is_polled_closes_the_service() {
         .unwrap();
     observer.block_on(async {
         service.register_normal::<EchoTask>().unwrap();
-        let result = service
-            .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
-            .await;
+        let result = service.submit(EchoTask(vec![1])).max_result(128).await;
         assert!(matches!(result, Err(TaskSubmitError::Closed)));
         assert_eq!(
             service.shutdown_for(Duration::from_secs(1)).await,
@@ -262,7 +252,7 @@ async fn a_dead_scheduler_closes_remote_execution_admission() {
         context_deadline_unix_millis: None,
         idempotency_key: None,
         result_limit: 128,
-        payload: postcard::to_allocvec(&EchoTask(vec![4])).unwrap().into(),
+        payload: crate::support::payload(&EchoTask(vec![4])),
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: None,
@@ -298,29 +288,24 @@ async fn a_task_stuck_in_promotion_is_settled_when_the_owner_fails() {
         padding: vec![9; 32],
         cooperative: false,
     };
-    let payload = postcard::to_allocvec(&blocker).unwrap().len();
-    assert_eq!(payload, postcard::to_allocvec(&stalled).unwrap().len());
+    let payload = crate::support::payload(&blocker).len();
+    assert_eq!(payload, crate::support::payload(&stalled).len());
     let mut settings = TaskSettings::default();
     settings.ready_bytes = payload;
     let (service, fault) = faulty_service(settings);
-    let running = service
-        .submit(blocker, InstanceTrigger::Now, options(128))
-        .await
-        .unwrap();
+    let running = service.submit(blocker).max_result(128).await.unwrap();
     wait_for(&running, TaskStatus::Running).await;
     let stuck = service
-        .submit(
-            stalled,
-            InstanceTrigger::after(Duration::from_millis(20)).unwrap(),
-            options(128),
-        )
+        .submit(stalled)
+        .after(Duration::from_millis(20))
+        .max_result(128)
         .await
         .unwrap();
     // 两份 ready item 但只有一份 byte 额度：promotion 已经拿到 item，还在等 bytes。
     let entered = wait_for_gauge(&service, "kxed_task_ready_items", 2).await;
     let phase = stuck.status().await;
     arm_fault(&service, &fault).await;
-    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stuck.result())
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, stuck.outcome())
         .await
         .expect("a Task stuck in promotion never settled after the owner failed");
     let cleanup = service.shutdown_for(Duration::from_millis(100)).await;

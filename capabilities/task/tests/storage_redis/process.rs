@@ -1,5 +1,5 @@
 use super::graph_service::support::{Fold, Host as GraphHost, Pause};
-use super::service_support::{options, settings, settled, Host, Probe};
+use super::service_support::{settings, settled, Host, Probe};
 use super::support::{until, Fixture};
 use kxed_task::storage::RedisTaskStore;
 use kxed_task::TaskOutcome;
@@ -101,14 +101,12 @@ async fn killed_and_paused_workers_lose_their_lease_and_replacement_returns_the_
         let producer = Host::new(Arc::new(fixture.store.clone()), 0).await;
         let task = producer
             .service
-            .submit_after(
-                Probe {
-                    wait: true,
-                    failures: 0,
-                },
-                Duration::from_millis(300),
-                options(),
-            )
+            .submit(Probe {
+                wait: true,
+                failures: 0,
+            })
+            .max_result(128)
+            .after(Duration::from_millis(300))
             .await
             .unwrap();
         producer.service.shutdown().await.unwrap();
@@ -152,11 +150,9 @@ async fn graph_workers_recover_after_kill_or_pause_at_map_seal_and_reduce() {
             input.pause = pause;
             let task = producer
                 .service
-                .submit_after(
-                    input,
-                    Duration::from_millis(300),
-                    kxed_task::TaskOptions::default().with_max_result(512),
-                )
+                .submit(input)
+                .max_result(512)
+                .after(Duration::from_millis(300))
                 .await
                 .unwrap();
             producer.service.shutdown().await.unwrap();
@@ -185,7 +181,7 @@ async fn graph_workers_recover_after_kill_or_pause_at_map_seal_and_reduce() {
                 worker.signal("-CONT");
                 until(async || directory.path().join("finished").exists()).await;
                 assert!(worker.0.wait().unwrap().success());
-                assert_eq!(task.result().await.unwrap().as_ref(), outcome.as_ref());
+                assert_eq!(task.outcome().await.unwrap().as_ref(), outcome.as_ref());
             } else {
                 let _ = worker.0.wait().unwrap();
             }

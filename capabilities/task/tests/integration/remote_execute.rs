@@ -1,8 +1,7 @@
 use crate::support;
 
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteError, TaskLookupError, TaskOptions, TaskOutcome, TaskService,
-    TaskSettings,
+    InstanceTrigger, RemoteExecuteError, TaskLookupError, TaskOutcome, TaskService, TaskSettings,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -22,15 +21,12 @@ async fn remote_adapter_keeps_coordinator_on_the_admitter() {
     .unwrap();
     source.register_normal::<EchoTask>().unwrap();
     let handle = source
-        .submit(
-            EchoTask(vec![9, 8, 7]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![9, 8, 7]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![9, 8, 7])
     );
     assert!(matches!(
@@ -52,16 +48,15 @@ async fn remote_context_carries_the_coordinator_identity() {
     .unwrap();
     source.register_normal::<support::IdentityTask>().unwrap();
     let key = kxed_task::IdempotencyKey::new("remote-identity").unwrap();
-    let options = TaskOptions::default()
-        .with_max_result(512)
-        .with_idempotency_key(key.clone())
-        .with_timeout(Duration::from_secs(30));
     let handle = source
-        .submit(support::IdentityTask, InstanceTrigger::Now, options)
+        .submit(support::IdentityTask)
+        .max_result(512)
+        .key(key.as_str())
+        .timeout(Duration::from_secs(30))
         .await
         .unwrap();
     let id = handle.id();
-    let TaskOutcome::Succeeded(observed) = handle.result().await.unwrap().as_ref().clone() else {
+    let TaskOutcome::Succeeded(observed) = handle.outcome().await.unwrap().as_ref().clone() else {
         panic!("remote execution must succeed");
     };
     assert_eq!(
@@ -117,15 +112,12 @@ async fn declaration_version_mismatch_is_rejected_and_falls_back_to_local() {
     .unwrap();
     source.register_normal::<EchoTask>().unwrap();
     let handle = source
-        .submit(
-            EchoTask(vec![4, 5]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![4, 5]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![4, 5])
     );
     assert_eq!(
@@ -150,15 +142,12 @@ async fn a_remote_that_never_ran_the_handler_falls_back_to_local_execution() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .submit(
-            EchoTask(vec![1]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![1]),
         "瞬时远端不可用不得把 Task 折成终态"
     );
@@ -178,17 +167,15 @@ async fn an_indeterminate_remote_result_is_retried_instead_of_being_lost() {
     )
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let retry = kxed_task::RetryPolicy::fixed(3, Duration::from_millis(1))
-        .with_retryable_failures(&[kxed_task::RetryableFailure::Indeterminate]);
-    let options = TaskOptions::default()
-        .with_max_result(128)
-        .with_retry(retry)
-        .with_idempotency_key(kxed_task::IdempotencyKey::new("indeterminate").unwrap());
+    let retry = kxed_task::RetryPolicy::fixed(3, Duration::from_millis(1)).idempotent();
     let handle = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options)
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .retry(retry)
+        .key("indeterminate")
         .await
         .unwrap();
-    let outcome = handle.result().await.unwrap();
+    let outcome = handle.outcome().await.unwrap();
     assert!(
         !matches!(outcome.as_ref(), TaskOutcome::Lost),
         "结果未知的传输失败不是 Lost，实际是 {:?}",
@@ -213,15 +200,12 @@ async fn a_remote_handler_panic_is_reported_as_a_panic_failure() {
     .unwrap();
     source.register_normal::<support::PanicTask>().unwrap();
     let handle = source
-        .submit(
-            support::PanicTask,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(support::PanicTask)
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(kxed_task::TaskFailure::Panic)
     );
     let metric = "kxed_task_panic_total{stage=\"normal\"}";
@@ -270,16 +254,9 @@ async fn remote_map_child_runs_on_destination() {
     .unwrap();
     source.register_normal::<GraphChild>().unwrap();
     source.register_map::<MapPlan>().unwrap();
-    let handle = source
-        .submit(
-            map_plan(7),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    let handle = source.submit(map_plan(7)).max_result(512).await.unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(one_child_report())
     );
     assert!(matches!(
@@ -303,16 +280,9 @@ async fn a_map_child_whose_remote_never_ran_falls_back_to_local_execution() {
     .unwrap();
     service.register_normal::<GraphChild>().unwrap();
     service.register_map::<MapPlan>().unwrap();
-    let handle = service
-        .submit(
-            map_plan(1),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    let handle = service.submit(map_plan(1)).max_result(512).await.unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(one_child_report())
     );
     service.shutdown().await.unwrap();

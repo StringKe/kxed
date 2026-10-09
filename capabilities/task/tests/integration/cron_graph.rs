@@ -66,6 +66,7 @@ async fn cron_runs_map_root_and_preserves_children_failure_report() {
     service.register_map::<MapPlan>().unwrap();
     let cron = service
         .schedule_cron(
+            schedule(),
             MapPlan {
                 children: vec![
                     ("ok".to_owned(), ChildBehavior::Ok(1)),
@@ -74,13 +75,11 @@ async fn cron_runs_map_root_and_preserves_children_failure_report() {
                 seal: true,
                 fail_mapper: false,
             },
-            schedule(),
-            support::options(512),
         )
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
-    let result = occurrence(&cron).await.handle().result().await.unwrap();
+    let result = occurrence(&cron).await.handle().outcome().await.unwrap();
     let report = MapReport::checked(1, 1, 0, 0, 0, 0, 2).unwrap();
     assert_eq!(
         result.as_ref(),
@@ -99,6 +98,7 @@ async fn cron_runs_mixed_map_reduce_exactly_once_in_ordinal_order() {
     service.register_map_reduce::<ReducePlan>().unwrap();
     let cron = service
         .schedule_cron(
+            schedule(),
             ReducePlan {
                 children: vec![
                     ("first".to_owned(), ChildBehavior::Err),
@@ -107,13 +107,11 @@ async fn cron_runs_mixed_map_reduce_exactly_once_in_ordinal_order() {
                 seal: true,
                 fail_mapper: false,
             },
-            schedule(),
-            support::options(1_024),
         )
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
-    let result = occurrence(&cron).await.handle().result().await.unwrap();
+    let result = occurrence(&cron).await.handle().outcome().await.unwrap();
     assert_eq!(
         result.as_ref(),
         &TaskOutcome::Succeeded(ReduceSummary {
@@ -136,25 +134,23 @@ async fn empty_cron_graphs_follow_map_and_reduce_contracts() {
     service.register_map_reduce::<ReducePlan>().unwrap();
     let map = service
         .schedule_cron(
+            schedule(),
             MapPlan {
                 children: Vec::new(),
                 seal: true,
                 fail_mapper: false,
             },
-            schedule(),
-            support::options(512),
         )
         .await
         .unwrap();
     let reduce = service
         .schedule_cron(
+            schedule(),
             ReducePlan {
                 children: Vec::new(),
                 seal: true,
                 fail_mapper: false,
             },
-            schedule(),
-            support::options(1_024),
         )
         .await
         .unwrap();
@@ -163,7 +159,7 @@ async fn empty_cron_graphs_follow_map_and_reduce_contracts() {
         occurrence(&map)
             .await
             .handle()
-            .result()
+            .outcome()
             .await
             .unwrap()
             .as_ref(),
@@ -173,7 +169,7 @@ async fn empty_cron_graphs_follow_map_and_reduce_contracts() {
         occurrence(&reduce)
             .await
             .handle()
-            .result()
+            .outcome()
             .await
             .unwrap()
             .as_ref(),

@@ -1,8 +1,7 @@
-use super::service_support::{options, settings, settled, until, Host, Probe, STORAGE_SETTLE};
+use super::service_support::{settings, settled, until, Host, Probe, STORAGE_SETTLE};
 use super::support::{DatabaseFixture, UNTESTED_DEADLINE};
 use kxed_task::{
-    CancellationToken, IdempotencyKey, InstanceTrigger, QueueSettings, TaskOutcome, TaskStatus,
-    TaskSubmitError, DEFAULT_TASK_QUEUE,
+    CancellationToken, QueueSettings, TaskOutcome, TaskStatus, TaskSubmitError, DEFAULT_TASK_QUEUE,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -19,11 +18,10 @@ async fn linked_cancel_survives_handle_drop_and_is_visible_after_reconnect() {
     let token = CancellationToken::new();
     let handle = host
         .service
-        .submit_after(
-            probe(false),
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     let id = handle.id();
@@ -54,7 +52,8 @@ async fn linked_cancel_reaches_a_handler_running_on_another_instance() {
     let submitter = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let root = submitter
         .service
-        .submit(probe(true), InstanceTrigger::Now, options())
+        .submit(probe(true))
+        .max_result(128)
         .await
         .unwrap();
     until(|| submitter.state.attempts.lock().unwrap().len() == 1).await;
@@ -62,11 +61,9 @@ async fn linked_cancel_reaches_a_handler_running_on_another_instance() {
     let token = CancellationToken::new();
     let queued = submitter
         .service
-        .submit(
-            probe(true),
-            InstanceTrigger::Now,
-            options().with_cancellation(token.clone()),
-        )
+        .submit(probe(true))
+        .max_result(128)
+        .cancellation(token.clone())
         .await
         .unwrap();
     until(|| executor.state.attempts.lock().unwrap().len() == 1).await;
@@ -91,25 +88,15 @@ async fn duplicate_admission_cannot_replace_the_first_cancellation_token() {
     let host = Host::new(Arc::new(fixture.store.clone()), 1).await;
     let first = CancellationToken::new();
     let other = CancellationToken::new();
-    let keyed = options().with_idempotency_key(IdempotencyKey::new("linked-canonical").unwrap());
-    let task = host
-        .service
-        .submit(
-            probe(true),
-            InstanceTrigger::Now,
-            keyed.clone().with_cancellation(first.clone()),
-        )
-        .await
-        .unwrap();
-    let duplicate = host
-        .service
-        .submit(
-            probe(true),
-            InstanceTrigger::Now,
-            keyed.with_cancellation(other.clone()),
-        )
-        .await
-        .unwrap();
+    let keyed = |token: &CancellationToken| {
+        host.service
+            .submit(probe(true))
+            .max_result(128)
+            .key("linked-canonical")
+            .cancellation(token.clone())
+    };
+    let task = keyed(&first).await.unwrap();
+    let duplicate = keyed(&other).await.unwrap();
     assert_eq!(task.id(), duplicate.id());
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     other.cancel();
@@ -117,11 +104,10 @@ async fn duplicate_admission_cannot_replace_the_first_cancellation_token() {
     let witness_token = CancellationToken::new();
     let witness = host
         .service
-        .submit_after(
-            probe(false),
-            Duration::from_secs(60),
-            options().with_cancellation(witness_token.clone()),
-        )
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(witness_token.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     witness_token.cancel();
@@ -157,19 +143,19 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     let first = CancellationToken::new();
     let task = host
         .service
-        .submit_after(
-            probe(false),
-            Duration::from_secs(60),
-            options().with_cancellation(first.clone()),
-        )
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(first.clone())
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     let waiting = CancellationToken::new();
-    let admission = host.service.submit_after(
-        probe(false),
-        Duration::from_secs(60),
-        options().with_cancellation(waiting.clone()),
-    );
+    let admission = host
+        .service
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(waiting.clone())
+        .after(Duration::from_secs(60));
     let cancel = async {
         tokio::task::yield_now().await;
         waiting.cancel();
@@ -190,11 +176,9 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     );
     let next = host
         .service
-        .submit(
-            probe(false),
-            InstanceTrigger::Now,
-            options().with_cancellation(CancellationToken::new()),
-        )
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(CancellationToken::new())
         .await
         .unwrap();
     assert!(matches!(
@@ -218,11 +202,10 @@ async fn stopping_the_submitter_does_not_cancel_its_durable_task() {
     let token = CancellationToken::new();
     let task = host
         .service
-        .submit_after(
-            probe(false),
-            Duration::from_millis(300),
-            options().with_cancellation(token.clone()),
-        )
+        .submit(probe(false))
+        .max_result(128)
+        .cancellation(token.clone())
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     host.service.shutdown().await.unwrap();

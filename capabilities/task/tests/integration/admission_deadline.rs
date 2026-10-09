@@ -27,13 +27,17 @@ fn blocked(id: u64) -> GateTask {
     }
 }
 
-fn poll_pending<F: Future>(future: Pin<&mut F>) {
+fn poll_pending<F: Future + ?Sized>(future: Pin<&mut F>) {
     assert!(future
         .poll(&mut Context::from_waker(Waker::noop()))
         .is_pending());
 }
 
-fn submit<T: TaskSpec>(service: &TaskService, task: T, delay: Option<Duration>) -> Submit<'_, T> {
+fn submit<T: TaskSpec>(
+    service: &TaskService,
+    task: T,
+    delay: Option<Duration>,
+) -> Submit<'static, T> {
     let submit = service.submit(task).max_result(128);
     match delay {
         Some(delay) => submit.after(delay),

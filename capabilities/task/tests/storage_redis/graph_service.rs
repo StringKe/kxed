@@ -1,6 +1,6 @@
 use super::service_support::{settings, until, Probe};
 use super::support::Fixture;
-use kxed_task::{InstanceTrigger, RetryPolicy, TaskOptions, TaskOutcome};
+use kxed_task::{RetryPolicy, TaskOutcome};
 use std::sync::{atomic::Ordering, Arc};
 use std::time::Duration;
 
@@ -31,11 +31,8 @@ async fn map_and_map_reduce_complete_with_one_slot_and_one_connection() {
     let host = Host::new(Arc::new(store.clone()), 1, single_slot()).await;
     let fold = host
         .service
-        .submit(
-            Fold::new(3),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(3))
+        .max_result(512)
         .await
         .unwrap();
     let outcome = result(&fold).await;
@@ -46,21 +43,14 @@ async fn map_and_map_reduce_complete_with_one_slot_and_one_connection() {
     assert_eq!(summary.children.len(), 3);
     let batch = host
         .service
-        .submit(
-            Batch {
-                children: 3,
-                failures: 1,
-                seal: true,
-            },
-            InstanceTrigger::Now,
-            TaskOptions::default()
-                .with_max_result(512)
-                .with_idempotency_key(kxed_task::IdempotencyKey::new("batch-retry").unwrap())
-                .with_retry(
-                    RetryPolicy::fixed(2, Duration::from_millis(10))
-                        .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-                ),
-        )
+        .submit(Batch {
+            children: 3,
+            failures: 1,
+            seal: true,
+        })
+        .max_result(512)
+        .key("batch-retry")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
         .await
         .unwrap();
     let outcome = result(&batch).await;
@@ -84,15 +74,7 @@ async fn map_seal_and_reduce_recovery_restore_children_and_mutated_mapper_state(
         let first = Host::new(Arc::new(fixture.store.clone()), 1, settings()).await;
         let mut input = Fold::new(4);
         input.pause = pause;
-        let handle = first
-            .service
-            .submit(
-                input,
-                InstanceTrigger::Now,
-                TaskOptions::default().with_max_result(512),
-            )
-            .await
-            .unwrap();
+        let handle = first.service.submit(input).max_result(512).await.unwrap();
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
         children_committed(&first, if matches!(pause, Pause::Map) { 1 } else { 4 }).await;
         first.service.shutdown().await.unwrap();

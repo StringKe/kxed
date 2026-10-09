@@ -1,4 +1,5 @@
 use super::worker::{append, HostState, ProcessTask};
+use kxed_core::AppCtxAccess as _;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskMode, TaskOutcome, TaskSpec,
 };

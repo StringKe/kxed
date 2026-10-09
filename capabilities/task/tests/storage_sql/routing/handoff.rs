@@ -45,14 +45,12 @@ async fn a_stopped_affine_target_hands_the_durable_attempt_back_to_storage() {
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            affine_options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| forward.wire.lock().unwrap().is_some()).await;
@@ -73,14 +71,12 @@ async fn an_affine_handler_interrupted_by_receiver_shutdown_does_not_consume_the
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            affine_options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| state.attempts.lock().unwrap().len() == 1).await;

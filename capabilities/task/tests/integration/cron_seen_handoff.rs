@@ -6,7 +6,7 @@ use kxed_task::{
 use std::time::Duration;
 use support::cron::scripted::TogglePlacement;
 use support::cron::{every_second, metric_value, seen_transfer_total, FixedPlacement};
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -68,11 +68,11 @@ async fn owner_to_foreign_migration_hands_off_the_seen_window_to_the_peer() {
         .unwrap_or_else(|_| panic!("peer already set"));
 
     let handle_a = service_a
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     let handle_b = service_b
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(
@@ -130,7 +130,7 @@ async fn unreachable_peer_marks_the_handoff_failed_without_blocking_takeover() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -191,11 +191,11 @@ async fn shutdown_hands_the_seen_window_to_the_successor() {
         .set(service_b.clone())
         .unwrap_or_else(|_| panic!("peer already set"));
     service_a
-        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
     service_b
-        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
 
@@ -245,11 +245,11 @@ async fn seen_handoff_from_another_incarnation_is_stale() {
         .unwrap_or_else(|_| panic!("peer already set"));
 
     let handle_a = service_a
-        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![4]))
         .await
         .unwrap();
     let handle_b = service_b
-        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![4]))
         .await
         .unwrap();
     assert_eq!(handle_a.id(), handle_b.id());
@@ -269,7 +269,7 @@ async fn seen_handoff_from_another_incarnation_is_stale() {
         CronCancelOutcome::Cancelled
     );
     let rebuilt = service_b
-        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![4]))
         .await
         .unwrap();
     assert_eq!(rebuilt.id(), handle_b.id());

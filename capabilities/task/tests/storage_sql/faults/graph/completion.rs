@@ -4,8 +4,7 @@ use crate::service_support::{settings, settled, until, Probe};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::geometric_midpoint;
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapReduceTask, ReduceCtx, TaskMode,
-    TaskOptions, TaskOutcome, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskMode, TaskOutcome, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -73,11 +72,8 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
     host.service.register_map_reduce::<GatedGraph>().unwrap();
     let root = host
         .service
-        .submit(
-            GatedGraph,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(GatedGraph)
+        .max_result(512)
         .await
         .unwrap();
     until(|| store.graph_pending_reads.load(Ordering::Acquire) > 0).await;

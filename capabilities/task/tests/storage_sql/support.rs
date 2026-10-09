@@ -152,6 +152,13 @@ pub fn retrying<'a, T: kxed_task::TaskSpec>(
         .retry(kxed_task::RetryPolicy::fixed(2, backoff).idempotent())
 }
 
+/// 业务载荷按 CBOR 编码，与 Task 接纳路径一致。
+pub fn payload<T: serde::Serialize>(value: &T) -> bytes::Bytes {
+    let mut bytes = Vec::new();
+    ciborium::ser::into_writer(value, &mut bytes).expect("test payload encodes");
+    bytes.into()
+}
+
 pub use kxed_core::testing::UNTESTED_DEADLINE;
 /// idle poll 长于用例寿命时只有唤醒和短退避能推进；时限只防挂起，不用耗时预算区分唤醒与轮询。
 pub const NO_IDLE_POLL: Duration = Duration::from_secs(1_200);
@@ -166,17 +173,13 @@ pub fn wake_driven(mut config: kxed_task::TaskSettings) -> kxed_task::TaskSettin
 pub async fn submit_idempotently<T: kxed_task::TaskSpec + Clone>(
     service: &kxed_task::TaskService,
     task: T,
-    options: kxed_task::TaskOptions,
+    key: &str,
 ) -> kxed_task::TaskHandle<T> {
     use kxed_task::storage::TaskStoreError;
-    use kxed_task::{InstanceTrigger, TaskSubmitError};
-    assert!(
-        options.idempotency_key().is_some(),
-        "resubmission needs an idempotency key"
-    );
+    use kxed_task::TaskSubmitError;
     let submit = async {
         loop {
-            let submitted = service.submit(task.clone(), InstanceTrigger::Now, options.clone());
+            let submitted = service.submit(task.clone()).max_result(128).key(key);
             match submitted.await {
                 Ok(handle) => return handle,
                 Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(_))) => {}

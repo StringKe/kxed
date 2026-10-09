@@ -1,12 +1,10 @@
 use super::FaultStore;
 use crate::cron_service::{every_second, wait_occurrences};
 use crate::graph_service::support::{single_slot, Fold, Host as GraphHost};
-use crate::service_support::{options, settings, settled, until, Host, Probe};
+use crate::service_support::{settings, settled, until, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronOccurrenceQuery, CronStore, TaskStore};
-use kxed_task::{
-    InstanceTrigger, NormalTask, TaskCtx, TaskHandle, TaskMode, TaskOptions, TaskOutcome, TaskSpec,
-};
+use kxed_task::{NormalTask, TaskCtx, TaskHandle, TaskMode, TaskOutcome, TaskSpec};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use serde::{Deserialize, Serialize};
@@ -54,7 +52,7 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
     released.service.register_normal::<Released>().unwrap();
     let stale = released
         .service
-        .schedule_cron(Released("x".repeat(16)), every_second(), options())
+        .schedule_cron(every_second(), Released("x".repeat(16)))
         .await
         .unwrap()
         .id();
@@ -64,12 +62,11 @@ async fn an_uninterpretable_cron_schedule_is_skipped_without_stopping_the_others
     let healthy = upgraded
         .service
         .schedule_cron(
+            every_second(),
             Probe {
                 wait: false,
                 failures: 0,
             },
-            every_second(),
-            options(),
         )
         .await
         .unwrap();
@@ -118,12 +115,12 @@ async fn a_corrupt_cron_row_is_skipped_until_repaired_while_the_others_keep_firi
     };
     let healthy = host
         .service
-        .schedule_cron(probe(0), every_second(), options())
+        .schedule_cron(every_second(), probe(0))
         .await
         .unwrap();
     let victim = host
         .service
-        .schedule_cron(probe(1), every_second(), options())
+        .schedule_cron(every_second(), probe(1))
         .await
         .unwrap();
     let stored = fixture.store.get_cron(victim.id()).await.unwrap().unwrap();
@@ -186,14 +183,11 @@ async fn a_normal_record_that_cannot_finish_holds_only_its_own_lease() {
     let (fixture, store, host) = corrupt_host().await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     retried_after_its_lease(&fixture, &store, &host, &task).await;
@@ -204,11 +198,8 @@ async fn a_graph_root_that_cannot_finish_holds_only_its_own_lease() {
     let (fixture, store, host) = corrupt_host().await;
     let task = host
         .service
-        .submit(
-            Fold::new(0),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(0))
+        .max_result(512)
         .await
         .unwrap();
     retried_after_its_lease(&fixture, &store, &host, &task).await;
@@ -237,14 +228,11 @@ async fn retried_after_its_lease<T: TaskSpec>(
     assert!(held.lease.is_some());
     let other = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&other))

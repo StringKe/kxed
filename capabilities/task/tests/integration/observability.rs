@@ -5,11 +5,10 @@ mod panics;
 use crate::support;
 
 use kxed_task::{
-    CancelOutcome, InstanceTrigger, ResultReadError, TaskOptions, TaskOutcome, TaskService,
-    TaskSettings, TaskStatus,
+    CancelOutcome, ResultReadError, TaskOutcome, TaskService, TaskSettings, TaskStatus,
 };
 use std::time::Duration;
-use support::{gate, options, settle, wait_for, EchoTask, GateTask};
+use support::{gate, settle, wait_for, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -49,22 +48,19 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
     // 用 gate 把 handler 停在中间再推进虚拟时钟：`start_paused` 下不消耗时间的
     // Task 会让 duration 恒为 0，测不出「有没有写入点」。
     let handle = service
-        .submit(
-            GateTask {
-                id: 9_501,
-                padding: Vec::new(),
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            options(128),
-        )
+        .submit(GateTask {
+            id: 9_501,
+            padding: Vec::new(),
+            cooperative: false,
+        })
+        .max_result(128)
         .await
         .unwrap();
     settle().await;
     tokio::time::advance(Duration::from_millis(50)).await;
     gate(9_501).open();
     assert!(matches!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
     ));
 
@@ -91,7 +87,7 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
     assert_eq!(
-        handle.result().await.unwrap_err(),
+        handle.outcome().await.unwrap_err(),
         ResultReadError::ResultExpired
     );
     assert!(
@@ -112,27 +108,21 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
     service.register_normal::<GateTask>().unwrap();
 
     let published_handle = service
-        .submit(
-            EchoTask(vec![7]),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(4_096),
-        )
+        .submit(EchoTask(vec![7]))
+        .max_result(4_096)
         .await
         .unwrap();
     assert!(matches!(
-        published_handle.result().await.unwrap().as_ref(),
+        published_handle.outcome().await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
     ));
     let running_handle = service
-        .submit(
-            GateTask {
-                id: 9_502,
-                padding: Vec::new(),
-                cooperative: false,
-            },
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(4_096),
-        )
+        .submit(GateTask {
+            id: 9_502,
+            padding: Vec::new(),
+            cooperative: false,
+        })
+        .max_result(4_096)
         .await
         .unwrap();
     wait_for(&running_handle, TaskStatus::Running).await;
@@ -148,7 +138,7 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
 
     gate(9_502).open();
     assert!(matches!(
-        running_handle.result().await.unwrap().as_ref(),
+        running_handle.outcome().await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
     ));
     let metrics = service.render_metrics();
@@ -172,7 +162,9 @@ async fn cancelling_a_scheduled_task_counts_one_cancelled_terminal() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .submit_after(EchoTask(vec![1]), Duration::from_secs(60), options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     assert_eq!(handle.cancel().await.unwrap(), CancelOutcome::Cancelled);

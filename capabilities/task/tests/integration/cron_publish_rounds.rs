@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use support::cron::scripted::RoundRobinPlacement;
 use support::cron::{service_with, FixedPlacement, PeerPlacement};
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -28,7 +28,7 @@ fn hourly() -> CronSchedule {
 async fn bump_to(service: &TaskService, generations: u64) {
     for _ in 0..generations {
         let handle = service
-            .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+            .schedule_cron(hourly(), EchoTask(vec![1]))
             .await
             .unwrap();
         assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
@@ -51,7 +51,7 @@ async fn publishing_adopts_a_higher_generation_the_cluster_already_holds() {
     let holder = peer();
     bump_to(&holder, 1).await;
     holder
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -59,7 +59,7 @@ async fn publishing_adopts_a_higher_generation_the_cluster_already_holds() {
     let creator = service_with(settings(), placement.clone());
     creator.register_normal::<EchoTask>().unwrap();
     let handle = creator
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .expect("采纳集群代次之后必须发布成功");
     settle().await;
@@ -89,7 +89,7 @@ async fn publishing_skips_past_a_generation_the_cluster_cancelled() {
     let creator = service_with(settings(), placement.clone());
     creator.register_normal::<EchoTask>().unwrap();
     let handle = creator
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .expect("跳过被取消的代次之后必须发布成功");
     settle().await;
@@ -121,7 +121,7 @@ async fn publishing_gives_up_when_the_cluster_cancelled_the_last_generation() {
     }
     let holder = peer();
     let id = holder
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .unwrap()
         .id();
@@ -136,7 +136,7 @@ async fn publishing_gives_up_when_the_cluster_cancelled_the_last_generation() {
     let creator = service_with(settings(), placement.clone());
     creator.register_normal::<EchoTask>().unwrap();
     let error = creator
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .expect_err("最后一个代次已被取消时不能发布");
     assert_eq!(error, CronScheduleError::AdmissionTimeout);
@@ -162,7 +162,7 @@ async fn publishing_gives_up_after_the_round_budget_is_spent() {
     creator.register_normal::<EchoTask>().unwrap();
 
     let error = creator
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .expect_err("每一轮都被更高代次的取消挡住时必须放弃");
     assert_eq!(error, CronScheduleError::AdmissionTimeout);

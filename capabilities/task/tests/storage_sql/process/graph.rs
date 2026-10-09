@@ -2,7 +2,7 @@ use super::super::service_support::{settled, until};
 use super::super::support::DatabaseFixture;
 use super::graph_task::{Pause, ProcessFold};
 use super::worker::{ProcessTask, Worker};
-use kxed_task::{TaskHandle, TaskOptions, TaskOutcome, TaskService, TaskSettings};
+use kxed_task::{TaskHandle, TaskOutcome, TaskService, TaskSettings};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,15 +18,13 @@ async fn submit(fixture: &DatabaseFixture, pause: Pause, children: u8) -> TaskHa
     producer.register_normal::<ProcessTask>().unwrap();
     producer.register_map_reduce::<ProcessFold>().unwrap();
     let task = producer
-        .submit_after(
-            ProcessFold {
-                children,
-                offset: 10,
-                pause,
-            },
-            Duration::from_millis(300),
-            TaskOptions::default().with_max_result(1024),
-        )
+        .submit(ProcessFold {
+            children,
+            offset: 10,
+            pause,
+        })
+        .max_result(1024)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     producer.shutdown().await.unwrap();

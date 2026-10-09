@@ -10,7 +10,7 @@ use support::cron::{
     accepted_total, cancel_total, every_minute, every_second, service_with, FixedPlacement,
     PeerPlacement,
 };
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 /// 取消用例都在暂停时钟下按秒推进，`cron_resume_fence` 调大让停摆探测不参与：
 /// 这些用例证明的是取消传播本身，fence 有自己的用例。
@@ -36,7 +36,7 @@ async fn cancel_on_the_creator_stops_the_foreign_owner() {
     creator.register_normal::<EchoTask>().unwrap();
 
     let handle = creator
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     let landed = owner
@@ -89,7 +89,7 @@ async fn a_re_announced_cancelled_incarnation_is_rejected_and_the_announcer_canc
     holder.register_normal::<EchoTask>().unwrap();
 
     let announced = holder
-        .schedule_cron(EchoTask(vec![2]), every_minute(), options(128))
+        .schedule_cron(every_minute(), EchoTask(vec![2]))
         .await
         .unwrap();
     let owned = owner
@@ -130,7 +130,7 @@ async fn a_re_announced_cancelled_incarnation_is_rejected_and_the_announcer_canc
         "宣告方收到取消应答后必须停掉自己那一份"
     );
     owner
-        .schedule_cron(EchoTask(vec![3]), every_minute(), options(128))
+        .schedule_cron(every_minute(), EchoTask(vec![3]))
         .await
         .expect("被拒绝的重宣告不得占用 owner 仅有的 schedule 槽位");
 
@@ -149,7 +149,7 @@ async fn rebuild_after_cancel_survives_the_stale_cancel_and_the_old_handle() {
     creator.register_normal::<EchoTask>().unwrap();
 
     let old_handle = creator
-        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![4]))
         .await
         .unwrap();
     assert_eq!(
@@ -159,7 +159,7 @@ async fn rebuild_after_cancel_survives_the_stale_cancel_and_the_old_handle() {
     let stale_cancel = placement.last_cancel();
 
     let rebuilt = creator
-        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![4]))
         .await
         .unwrap();
     assert_eq!(rebuilt.id(), old_handle.id(), "内容相同必须复用同一个 id");
@@ -221,7 +221,7 @@ async fn unreachable_member_leaves_the_cancel_unavailable_until_a_retry_settles(
     creator.register_normal::<EchoTask>().unwrap();
 
     let handle = creator
-        .schedule_cron(EchoTask(vec![5]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![5]))
         .await
         .unwrap();
     assert!(holder
@@ -286,7 +286,7 @@ async fn the_background_round_settles_a_cancel_the_caller_left_pending() {
     creator.register_normal::<EchoTask>().unwrap();
 
     let handle = creator
-        .schedule_cron(EchoTask(vec![6]), every_minute(), options(128))
+        .schedule_cron(every_minute(), EchoTask(vec![6]))
         .await
         .unwrap();
     settle().await;

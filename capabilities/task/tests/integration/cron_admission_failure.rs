@@ -1,11 +1,10 @@
 use crate::support;
 
 use kxed_task::{
-    CronCancelOutcome, CronOccurrenceCursor, CronSchedule, InstanceTrigger, TaskOutcome,
-    TaskService, TaskSettings,
+    CronCancelOutcome, CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskService, TaskSettings,
 };
 use std::time::Duration;
-use support::{gate, options, settle, EchoTask, GateTask};
+use support::{gate, settle, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -67,11 +66,13 @@ async fn admission_timeout_defers_the_occurrence() {
     assert_eq!(occurrence_total(&service.render_metrics(), "deferred"), 0);
 
     let blocker = service
-        .submit_after(EchoTask(vec![9]), Duration::from_secs(60), options(128))
+        .submit(EchoTask(vec![9]))
+        .max_result(128)
+        .after(Duration::from_secs(60))
         .await
         .unwrap();
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .schedule_cron(schedule(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -116,7 +117,7 @@ async fn permanent_admission_failure_deactivates_schedule() {
 
     let before = occurrence_total(&service.render_metrics(), "cancelled");
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), schedule(), options(4_096))
+        .schedule_cron(schedule(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -150,13 +151,12 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
     service.register_normal::<EchoTask>().unwrap();
     let blocking = service
         .schedule_cron(
+            schedule(),
             GateTask {
                 id: 9_300,
                 padding: Vec::new(),
                 cooperative: false,
             },
-            schedule(),
-            options(128),
         )
         .await
         .unwrap();
@@ -190,12 +190,13 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
         "槽位争用不得让 cursor 越过这次 occurrence"
     );
     let echo = service
-        .submit(EchoTask(vec![5]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![5]))
+        .max_result(128)
         .await
         .unwrap();
     settle().await;
     assert_eq!(
-        echo.result().await.unwrap().as_ref(),
+        echo.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![5]),
         "cron 侧的槽位争用不得阻塞调度器主循环"
     );

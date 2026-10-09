@@ -1,7 +1,7 @@
-use super::service_support::{options, until, Host, Probe};
+use super::service_support::{until, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
-use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskStatus};
+use kxed_task::{TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
 

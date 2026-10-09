@@ -238,6 +238,11 @@ impl TaskService {
         self.inner.registry.register_map_reduce::<T>()
     }
 
+    /// 不经 `AppCtx` 直接持有 service 的独立 assembly 用它提交，builder 与 `ctx.submit` 相同。
+    pub fn submit<T: TaskSpec>(&self, task: T) -> crate::Submit<'static, T> {
+        crate::Submit::new(Some(Arc::new(self.clone())), task)
+    }
+
     /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
     /// 一个 `lookup` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
     pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {

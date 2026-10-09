@@ -1,11 +1,11 @@
-use super::super::service_support::{options, settings, settled, until, Probe, ProbeState};
+use super::super::service_support::{settings, settled, until, Probe, ProbeState};
 use super::{DatabaseFixture, FaultStore};
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskFailure,
-    TaskOutcome, TaskPlugin, TaskRoute, TaskRouteAdapter, TaskService,
+    RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskFailure, TaskOutcome, TaskPlugin,
+    TaskRoute, TaskRouteAdapter, TaskService,
 };
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -109,14 +109,12 @@ async fn run_with_failed_observations(during_execution: bool) {
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: during_execution,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
-        )
+        .submit(Probe {
+            wait: during_execution,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     if during_execution {
@@ -152,14 +150,12 @@ async fn a_running_remote_handler_observes_its_lease_at_the_renewal_cadence() {
     let task = source
         .require_state::<TaskService>()
         .unwrap()
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| state.attempts.lock().unwrap().len() == 1).await;
@@ -242,14 +238,12 @@ async fn run_against_unreadable_lease(
     let mut source = host(Arc::new(fixture.store.clone()), 1, forward).await;
     let service = source.require_state::<TaskService>().unwrap();
     let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     // 8 次交还按 20ms 倍增共延后约 5.1s。

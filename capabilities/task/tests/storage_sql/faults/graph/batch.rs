@@ -3,7 +3,7 @@ use crate::graph_service::batch::{keys, Spread};
 use crate::graph_service::support::{result, single_slot, Host};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::GRAPH_APPEND_BATCH;
-use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
+use kxed_task::TaskOutcome;
 use std::sync::atomic::Ordering;
 
 #[tokio::test]
@@ -18,11 +18,8 @@ async fn chunked_batch_retries_a_lost_reply_without_duplicate_children() {
     host.service.register_map_reduce::<Spread>().unwrap();
     let task = host
         .service
-        .submit(
-            Spread::new(count as u8, 0),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(1024),
-        )
+        .submit(Spread::new(count as u8, 0))
+        .max_result(1024)
         .await
         .unwrap();
     assert_eq!(

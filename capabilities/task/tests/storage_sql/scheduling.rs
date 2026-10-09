@@ -1,6 +1,6 @@
-use super::service_support::{options, settings, settled, until, Host, Probe, EVENT_LIMIT};
+use super::service_support::{settings, settled, until, Host, Probe, EVENT_LIMIT};
 use super::support::{wake_driven, DatabaseFixture};
-use kxed_task::{InstanceTrigger, TaskOutcome};
+use kxed_task::TaskOutcome;
 use std::sync::Arc;
 
 #[tokio::test]
@@ -12,27 +12,21 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 7, wake_driven(config)).await;
     let blocked = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     let queued = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     host.state.gate.add_permits(1);

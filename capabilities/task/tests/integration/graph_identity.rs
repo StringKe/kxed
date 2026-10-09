@@ -1,6 +1,6 @@
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, InstanceTrigger, MapCtx, MapReduceTask, NormalTask, ReduceCtx,
-    TaskCtx, TaskMode, TaskOptions, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
+    TaskOutcome, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 
@@ -76,30 +76,16 @@ async fn map_child_context_ids_never_collide_with_root_task_ids() {
     service.register_normal::<IdProbe>().unwrap();
     service.register_map_reduce::<IdMap>().unwrap();
 
-    let root = service
-        .submit(
-            IdMap(8),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(2_048),
-        )
-        .await
-        .unwrap();
-    let TaskOutcome::Succeeded(child_ids) = root.result().await.unwrap().as_ref().clone() else {
+    let root = service.submit(IdMap(8)).max_result(2_048).await.unwrap();
+    let TaskOutcome::Succeeded(child_ids) = root.outcome().await.unwrap().as_ref().clone() else {
         panic!("map-reduce root must succeed");
     };
 
     let mut root_ids = vec![root.id().to_string()];
     for _ in 0..8 {
-        let handle = service
-            .submit(
-                IdProbe,
-                InstanceTrigger::Now,
-                TaskOptions::default().with_max_result(128),
-            )
-            .await
-            .unwrap();
+        let handle = service.submit(IdProbe).max_result(128).await.unwrap();
         assert!(matches!(
-            handle.result().await.unwrap().as_ref(),
+            handle.outcome().await.unwrap().as_ref(),
             TaskOutcome::Succeeded(_)
         ));
         root_ids.push(handle.id().to_string());

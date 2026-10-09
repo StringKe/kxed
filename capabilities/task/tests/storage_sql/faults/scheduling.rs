@@ -1,6 +1,4 @@
-use super::{
-    options, until, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome,
-};
+use super::{until, DatabaseFixture, FaultStore, Host, Probe, TaskOutcome};
 use crate::service_support::{settings, settled, EVENT_LIMIT};
 use crate::support::wake_driven;
 use kxed_core::testing::geometric_midpoint;
@@ -18,14 +16,12 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
         handles.push(
             producer
                 .service
-                .submit_at(
-                    Probe {
-                        wait: true,
-                        failures: 0,
-                    },
-                    due,
-                    options(),
-                )
+                .submit(Probe {
+                    wait: true,
+                    failures: 0,
+                })
+                .max_result(128)
+                .at(due)
                 .await
                 .unwrap(),
         );
@@ -87,14 +83,11 @@ async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(released, settled(&task))
@@ -127,14 +120,11 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     store.slow_claim_millis.store(0, Ordering::Release);
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
@@ -159,14 +149,11 @@ async fn a_claim_that_never_returns_stops_its_lane_for_at_most_one_lease() {
     store.slow_claim_millis.store(0, Ordering::Release);
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(lease * 3, settled(&task))
@@ -214,28 +201,22 @@ async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
     let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     store.fail_claims.store(1, Ordering::Release);
     let queued = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     host.state.gate.add_permits(1);
@@ -265,14 +246,11 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
     let host = Host::with_settings(store.clone(), 7, wake_driven(config)).await;
     let blocked = host
         .service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
@@ -294,14 +272,11 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
         for _ in 0..16 {
             let task = host
                 .service
-                .submit(
-                    Probe {
-                        wait: false,
-                        failures: 0,
-                    },
-                    InstanceTrigger::Now,
-                    options(),
-                )
+                .submit(Probe {
+                    wait: false,
+                    failures: 0,
+                })
+                .max_result(128)
                 .await
                 .unwrap();
             assert_eq!(

@@ -1,11 +1,9 @@
 use super::super::cron_service::{every_second, wait_occurrences};
-use super::super::service_support::{options, settings, settled, until, Host, Probe, ProbeState};
+use super::super::service_support::{settings, settled, until, Host, Probe, ProbeState};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use kxed_core::plugin::PluginManager;
-use kxed_task::{
-    InstanceTrigger, TaskControlError, TaskOutcome, TaskPlugin, TaskService, TaskSubmitError,
-};
+use kxed_task::{TaskControlError, TaskOutcome, TaskPlugin, TaskService, TaskSubmitError};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -21,10 +19,7 @@ async fn first_rejection(service: &TaskService) -> TaskSubmitError {
     };
     let rejection = async {
         loop {
-            match service
-                .submit(probe(), InstanceTrigger::Now, options())
-                .await
-            {
+            match service.submit(probe()).max_result(128).await {
                 Ok(_) => tokio::time::sleep(Duration::from_millis(5)).await,
                 Err(error) => return error,
             }
@@ -70,7 +65,8 @@ async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurren
     for _ in 0..3 {
         tasks.push(
             host.service
-                .submit(probe(true), InstanceTrigger::Now, options())
+                .submit(probe(true))
+                .max_result(128)
                 .await
                 .unwrap(),
         );
@@ -110,7 +106,8 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
     until(|| !host.service.render_metrics().contains(healthy)).await;
     let task = host
         .service
-        .submit(probe(false), InstanceTrigger::Now, options())
+        .submit(probe(false))
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
@@ -120,7 +117,7 @@ async fn a_corrupt_cron_scan_pauses_cron_without_stopping_task_claims() {
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
     let cron = host
         .service
-        .schedule_cron(probe(false), every_second(), options())
+        .schedule_cron(every_second(), probe(false))
         .await
         .unwrap();
     store.corrupt_cron_scan.store(false, Ordering::Release);
@@ -155,7 +152,8 @@ async fn a_corrupt_queued_row_is_isolated_while_later_tasks_still_run() {
     for _ in 0..2 {
         let task = host
             .service
-            .submit(probe(false), InstanceTrigger::Now, options())
+            .submit(probe(false))
+            .max_result(128)
             .await
             .unwrap();
         let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))
@@ -187,7 +185,8 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
     let host = Host::with_settings(store.clone(), 1, single).await;
     let blocker = host
         .service
-        .submit(probe(true), InstanceTrigger::Now, options())
+        .submit(probe(true))
+        .max_result(128)
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
@@ -195,7 +194,8 @@ async fn claim_rows_beyond_the_limit_are_released_instead_of_overfilling_the_lan
     for _ in 0..3 {
         queued.push(
             host.service
-                .submit(probe(false), InstanceTrigger::Now, options())
+                .submit(probe(false))
+                .max_result(128)
                 .await
                 .unwrap(),
         );
@@ -268,7 +268,8 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
     let config = settings();
     let host = Host::with_settings(store.clone(), 1, config.clone()).await;
     host.service
-        .submit(probe(false), InstanceTrigger::Now, options())
+        .submit(probe(false))
+        .max_result(128)
         .await
         .unwrap();
     store.fail_claims.store(1, Ordering::Release);
@@ -290,7 +291,8 @@ async fn failed_and_overdue_claims_are_logged_with_their_cause() {
         Ordering::Release,
     );
     host.service
-        .submit(probe(false), InstanceTrigger::Now, options())
+        .submit(probe(false))
+        .max_result(128)
         .await
         .unwrap();
     let overdue = "Task store claim exceeded the control deadline; its leases are released and the claim counts as Unavailable";

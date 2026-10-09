@@ -6,8 +6,7 @@ use crate::support::DatabaseFixture;
 use kxed_core::testing::PluginHarness;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
-    TaskPlugin, TaskService, TaskSpec,
+    ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskOutcome, TaskPlugin, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -72,14 +71,7 @@ async fn a_draining_process_hands_back_a_root_that_waits_for_unclaimed_children(
     service.register_normal::<Probe>().unwrap();
     service.register_map::<Gated>().unwrap();
     let first_children = first.require_state::<ProbeState>().unwrap();
-    let task = service
-        .submit(
-            Gated,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    let task = service.submit(Gated).max_result(512).await.unwrap();
     until(|| first_children.attempts.lock().unwrap().len() == 1).await;
     let root = task.id();
     let store = fixture.store.clone();
@@ -139,10 +131,8 @@ async fn a_retry_due_after_the_drain_window_is_released_when_the_drain_starts() 
         wait: false,
         failures: 1,
     };
-    let retry = retrying("drain-releases-retry", Duration::from_secs(30));
-    let task = host
-        .service
-        .submit(failing, InstanceTrigger::Now, retry)
+    let submit = host.service.submit(failing);
+    let task = retrying(submit, "drain-releases-retry", Duration::from_secs(30))
         .await
         .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
@@ -176,11 +166,8 @@ async fn a_graph_root_claimed_across_the_drain_start_is_handed_back() {
     let first = Host::new(store.clone(), 1, config).await;
     let task = first
         .service
-        .submit(
-            Fold::new(1),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(1))
+        .max_result(512)
         .await
         .unwrap();
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;

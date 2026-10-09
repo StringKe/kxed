@@ -1,8 +1,8 @@
 use crate::support;
 
 use kxed_task::{
-    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
-    TaskService, TaskSettings, TaskSpec,
+    ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskOutcome, TaskService, TaskSettings,
+    TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use support::graph::GraphChild;
@@ -57,14 +57,11 @@ async fn run(settings: TaskSettings, steps: Vec<(Vec<String>, Option<String>)>) 
     service.register_normal::<GraphChild>().unwrap();
     service.register_map::<BatchPlan>().unwrap();
     let handle = service
-        .submit(
-            BatchPlan { steps },
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(BatchPlan { steps })
+        .max_result(512)
         .await
         .unwrap();
-    let outcome = handle.result().await.unwrap();
+    let outcome = handle.outcome().await.unwrap();
     service.shutdown().await.unwrap();
     match outcome.as_ref() {
         TaskOutcome::Succeeded(report) => *report,

@@ -1,4 +1,4 @@
-use super::{options, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome};
+use super::{DatabaseFixture, FaultStore, Host, Probe, TaskOutcome};
 use crate::service_support::{settings, settled};
 use std::sync::atomic::Ordering;
 
@@ -11,14 +11,11 @@ async fn a_partial_claim_cut_short_by_a_later_round_still_counts_a_claim_error()
     let host = Host::with_settings(store.clone(), 1, settings()).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))

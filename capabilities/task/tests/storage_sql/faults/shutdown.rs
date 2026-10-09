@@ -1,9 +1,9 @@
-use super::super::service_support::{options, settings, until, Host, Probe, ProbeState};
+use super::super::service_support::{settings, until, Host, Probe, ProbeState};
 use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use super::FaultStore;
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
-use kxed_task::{InstanceTrigger, TaskPlugin, TaskService, TaskStatus};
+use kxed_task::{TaskPlugin, TaskService, TaskStatus};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -25,17 +25,16 @@ async fn plugin_shutdown_releases_a_retry_due_after_the_drain_window_without_a_t
     let service = manager.app_state().require::<TaskService>().unwrap();
     service.register_normal::<Probe>().unwrap();
     manager.ready().await.unwrap();
-    let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 1,
-            },
-            InstanceTrigger::Now,
-            retrying("drain-window", Duration::from_secs(30)),
-        )
-        .await
-        .unwrap();
+    let task = retrying(
+        service.submit(Probe {
+            wait: false,
+            failures: 1,
+        }),
+        "drain-window",
+        Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
     manager
         .shutdown()
@@ -64,14 +63,11 @@ async fn shutdown_commits_a_result_that_is_already_in_hand() {
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
@@ -103,7 +99,8 @@ async fn shutdown_commits_a_graph_result_that_is_already_in_hand() {
     let host = GraphHost::new(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(Fold::new(0), InstanceTrigger::Now, options())
+        .submit(Fold::new(0))
+        .max_result(128)
         .await
         .unwrap();
     until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
@@ -135,14 +132,11 @@ async fn shutdown_keeps_a_started_attempt_when_the_result_in_hand_is_not_committ
     let host = Host::with_settings(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
@@ -175,7 +169,8 @@ async fn shutdown_keeps_a_started_reducer_when_the_graph_result_in_hand_is_not_c
     let host = GraphHost::new(store.clone(), 1, config).await;
     let task = host
         .service
-        .submit(Fold::new(0), InstanceTrigger::Now, options())
+        .submit(Fold::new(0))
+        .max_result(128)
         .await
         .unwrap();
     until(|| store.finish_calls.load(Ordering::Acquire) >= 1).await;
@@ -225,14 +220,11 @@ async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_bu
     manager.ready().await.unwrap();
     let state = manager.app_state().require::<ProbeState>().unwrap();
     let task = service
-        .submit(
-            Probe {
-                wait: true,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: true,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     until(|| !state.attempts.lock().unwrap().is_empty()).await;

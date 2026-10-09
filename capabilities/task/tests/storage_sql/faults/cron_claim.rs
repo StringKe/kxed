@@ -1,6 +1,6 @@
 use super::FaultStore;
 use crate::cron_upgrade::{cron, plant_pre_conversion, replant};
-use crate::service_support::{options, settings, Host, Probe};
+use crate::service_support::{settings, Host, Probe};
 use crate::support::{admission, DatabaseFixture};
 use chrono::Datelike;
 use kxed_core::audit::Actor;
@@ -24,9 +24,7 @@ async fn schedule(host: &Host, expression: &str) -> Result<CronHandle<Probe>, Cr
         failures: 0,
     };
     let expression = cron(expression);
-    host.service
-        .schedule_cron(probe, expression, options())
-        .await
+    host.service.schedule_cron(expression, probe).await
 }
 
 /// 认领的替换已提交而确认丢失，调用方得到待确认；计划不停在已取消状态，重试相同调用返回已提交的新代次。

@@ -1,8 +1,7 @@
 use bytes::Bytes;
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskCtx, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskService, TaskSettings, TaskSpec,
-    TaskSubmitError,
+    TaskCtx, TaskId, TaskMode, TaskOrigin, TaskService, TaskSettings, TaskSpec, TaskSubmitError,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -56,17 +55,11 @@ fn request(payload: Bytes, result_limit: u32) -> Bytes {
 async fn remote_admission_enforces_the_receivers_declaration_before_execution() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<LimitedTask>().unwrap();
-    let payload = Bytes::from(postcard::to_allocvec(&LimitedTask(vec![1; 15])).unwrap());
+    let payload = crate::support::payload(&LimitedTask(vec![1; 15]));
     assert_eq!(payload.len(), LimitedTask::MAX_ENCODED_INPUT_BYTES);
-    let oversized = Bytes::from(postcard::to_allocvec(&LimitedTask(vec![1; 16])).unwrap());
+    let oversized = crate::support::payload(&LimitedTask(vec![1; 16]));
     assert!(matches!(
-        service
-            .submit(
-                LimitedTask(vec![1; 16]),
-                InstanceTrigger::Now,
-                TaskOptions::default()
-            )
-            .await,
+        service.submit(LimitedTask(vec![1; 16])).await,
         Err(TaskSubmitError::TooLarge)
     ));
 

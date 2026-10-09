@@ -2,10 +2,7 @@ use super::super::FaultStore;
 use crate::graph_service::support::{result, single_slot, Host};
 use crate::service_support::Probe;
 use crate::support::DatabaseFixture;
-use kxed_task::{
-    ChildKey, InstanceTrigger, MapCtx, MapReport, MapTask, TaskMode, TaskOptions, TaskOutcome,
-    TaskSpec,
-};
+use kxed_task::{ChildKey, MapCtx, MapReport, MapTask, TaskMode, TaskOutcome, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -58,15 +55,7 @@ async fn an_emit_dropped_after_its_append_committed_keeps_the_mapper_consistent(
     store.hold_child_reply_millis.store(300, Ordering::Release);
     let host = Host::new(store.clone(), 1, single_slot()).await;
     host.service.register_map::<Hasty>().unwrap();
-    let task = host
-        .service
-        .submit(
-            Hasty,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    let task = host.service.submit(Hasty).max_result(512).await.unwrap();
     let outcome = result(&task).await;
     let TaskOutcome::Succeeded(report) = outcome.as_ref() else {
         panic!("{outcome:?}")

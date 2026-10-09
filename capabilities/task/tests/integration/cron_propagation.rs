@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use support::cron::scripted::StallFirstAnnounce;
 use support::cron::{every_second, service_with, PeerPlacement};
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 fn skipped_total(metrics: &str) -> u64 {
     support::cron::metric_value(
@@ -36,7 +36,7 @@ async fn a_new_schedule_lands_on_the_peer_and_fires_there() {
     source.register_normal::<EchoTask>().unwrap();
 
     let handle = source
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     let landed = peer
@@ -74,7 +74,7 @@ async fn re_announcing_the_same_template_consumes_no_extra_capacity() {
     let source = service_with(settings(2), placement.clone());
     source.register_normal::<EchoTask>().unwrap();
     let handle = source
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -84,7 +84,7 @@ async fn re_announcing_the_same_template_consumes_no_extra_capacity() {
     }
 
     assert!(peer.lookup_schedule::<EchoTask>(handle.id()).await.is_ok());
-    peer.schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+    peer.schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .expect("重复宣告不得占用第二个 schedule 槽位");
     source.shutdown().await.unwrap();
@@ -107,7 +107,7 @@ async fn a_schedule_no_process_can_own_fails_closed() {
 
     for _ in 0..2 {
         let error = source
-            .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+            .schedule_cron(every_second(), EchoTask(vec![1]))
             .await
             .expect_err("没有任何进程能拥有这条 schedule 时必须报错");
         assert!(
@@ -132,12 +132,12 @@ async fn a_retry_after_an_abandoned_publish_still_fails_closed() {
 
     let abandoned = tokio::time::timeout(
         Duration::from_millis(100),
-        source.schedule_cron(EchoTask(vec![1]), every_second(), options(128)),
+        source.schedule_cron(every_second(), EchoTask(vec![1])),
     )
     .await;
     assert!(abandoned.is_err(), "第一次发布必须卡在扇出里被丢弃");
     let error = source
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .expect_err("重试必须补做发布并 fail-closed");
     assert!(
@@ -165,7 +165,7 @@ async fn scheduling_disabled_never_triggers_but_still_advances() {
     let before = skipped_total(&source.render_metrics());
 
     let handle = source
-        .schedule_cron(EchoTask(vec![3]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![3]))
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(1_200)).await;

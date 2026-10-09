@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::{every_second, FixedPlacement};
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 const BACKOFF_WINDOW: Duration = Duration::from_millis(500);
 
@@ -79,7 +79,7 @@ async fn local_placement_triggers_exactly_like_before() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -102,7 +102,7 @@ async fn foreign_ownership_never_triggers_but_advances_and_counts_skipped() {
     service.register_normal::<EchoTask>().unwrap();
     let before = occurrence_total(&service.render_metrics(), "skipped");
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -128,7 +128,7 @@ async fn foreign_records_jump_past_a_backlog_in_one_scan() {
     service.register_normal::<EchoTask>().unwrap();
     let before = occurrence_total(&service.render_metrics(), "skipped");
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -157,7 +157,7 @@ async fn unavailable_ownership_neither_triggers_nor_advances() {
     let before_unavailable = placement_unavailable_total(&service.render_metrics());
     let before_skipped = occurrence_total(&service.render_metrics(), "skipped");
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -190,7 +190,7 @@ async fn owner_catch_up_jumps_instead_of_replaying_every_backlogged_instant() {
     // 头（后者会非常接近 `registered_at`，前者应该在 4 秒之后）。
     let registered_at = std::time::SystemTime::now();
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -241,11 +241,11 @@ async fn same_schedule_id_triggers_only_on_the_owning_process() {
     non_owner.register_normal::<EchoTask>().unwrap();
 
     let owner_handle = owner
-        .schedule_cron(EchoTask(vec![7]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![7]))
         .await
         .unwrap();
     let non_owner_handle = non_owner
-        .schedule_cron(EchoTask(vec![7]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![7]))
         .await
         .unwrap();
     assert_eq!(owner_handle.id(), non_owner_handle.id());
@@ -298,7 +298,7 @@ async fn unavailable_ownership_backs_off_instead_of_spinning() {
     .unwrap();
     service.register_normal::<EchoTask>().unwrap();
     service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 

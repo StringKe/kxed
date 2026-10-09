@@ -8,11 +8,12 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use kxed_task::storage::{CronStore, SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
 use kxed_task::{
-    CancelOutcome, CancellationToken, CronCancelOutcome, CronSchedule, TaskOptions, TaskOutcome,
-    TaskPlugin, TaskService, TaskSubmitError,
+    CancelOutcome, CancellationToken, CronCancelOutcome, CronSchedule, TaskOutcome, TaskPlugin,
+    TaskService, TaskSubmitError,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
+use std::future::IntoFuture;
 use std::time::Duration;
 use support::actor::{admin, WhoRuns};
 use support::durable::{connect, durable, settings, settled, sqlite_url, Durable};
@@ -35,10 +36,6 @@ fn by(id: i64, actor_type: &str) -> By {
 
 fn operator() -> Actor {
     Actor::new("operator", "7").unwrap()
-}
-
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(1_024)
 }
 
 async fn recorded(durable: &Durable, table: &'static str, id: String) -> Recorded {
@@ -92,7 +89,10 @@ async fn cancelling_a_handle_records_the_calling_actor_rather_than_the_submitter
         admin(),
         durable
             .service
-            .submit_after(WhoRuns, Duration::from_secs(60), options()),
+            .submit(WhoRuns)
+            .max_result(1_024)
+            .after(Duration::from_secs(60))
+            .into_future(),
     )
     .await
     .unwrap();
@@ -115,12 +115,9 @@ async fn cancelling_a_handle_records_the_calling_actor_rather_than_the_submitter
 async fn registering_and_cancelling_a_cron_record_each_caller() {
     let durable = durable().await;
     let yearly = CronSchedule::parse("0 0 0 1 1 * *").unwrap();
-    let schedule = as_actor(
-        admin(),
-        durable.service.schedule_cron(WhoRuns, yearly, options()),
-    )
-    .await
-    .unwrap();
+    let schedule = as_actor(admin(), durable.service.schedule_cron(yearly, WhoRuns))
+        .await
+        .unwrap();
     let key = schedule.id().to_string();
 
     let registered = durable
@@ -160,11 +157,13 @@ async fn a_linked_cancellation_records_the_submitter_frozen_at_admission() {
     let token = CancellationToken::new();
     let handle = as_actor(
         admin(),
-        durable.service.submit_after(
-            WhoRuns,
-            Duration::from_secs(60),
-            options().with_cancellation(token.clone()),
-        ),
+        durable
+            .service
+            .submit(WhoRuns)
+            .max_result(1_024)
+            .cancellation(token.clone())
+            .after(Duration::from_secs(60))
+            .into_future(),
     )
     .await
     .unwrap();
@@ -220,8 +219,13 @@ async fn submit_as(
     actor: Actor,
 ) -> Result<kxed_task::TaskId, TaskSubmitError> {
     let service = manager.app_state().require::<TaskService>().unwrap();
-    let submitted = service.submit_after(WhoRuns, Duration::from_secs(60), options());
-    as_actor(actor, submitted).await.map(|handle| handle.id())
+    let submitted = service
+        .submit(WhoRuns)
+        .max_result(1_024)
+        .after(Duration::from_secs(60));
+    as_actor(actor, submitted.into_future())
+        .await
+        .map(|handle| handle.id())
 }
 
 #[tokio::test]

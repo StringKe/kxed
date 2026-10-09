@@ -1,8 +1,6 @@
 use crate::support;
 
-use kxed_task::{
-    InstanceTrigger, MapReport, TaskFailure, TaskOptions, TaskOutcome, TaskService, TaskSettings,
-};
+use kxed_task::{MapReport, TaskFailure, TaskOutcome, TaskService, TaskSettings};
 use std::time::Duration;
 use support::graph::{ChildBehavior, GraphChild, MapPlan};
 use support::settle;
@@ -36,10 +34,6 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(512)
-}
-
 fn map(children: Vec<(&str, ChildBehavior)>) -> MapPlan {
     MapPlan {
         children: children
@@ -62,20 +56,17 @@ fn service(limits: TaskSettings) -> TaskService {
 async fn per_root_child_capacity_backpressures_until_admission_deadline() {
     let service = service(settings());
     let handle = service
-        .submit(
-            map(vec![
-                ("held", ChildBehavior::Gate(101, 1)),
-                ("blocked", ChildBehavior::Ok(2)),
-            ]),
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(map(vec![
+            ("held", ChildBehavior::Gate(101, 1)),
+            ("blocked", ChildBehavior::Ok(2)),
+        ]))
+        .max_result(512)
         .await
         .unwrap();
     settle().await;
     tokio::time::advance(Duration::from_secs(2)).await;
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Map("Map child admission timed out".to_owned()))
     );
     service.shutdown().await.unwrap();
@@ -91,22 +82,19 @@ async fn per_root_children_caps_the_lifetime_accepted_count() {
     limits.graph_per_root_in_flight = 1;
     let service = service(limits);
     let handle = service
-        .submit(
-            map(vec![
-                ("one", ChildBehavior::Ok(1)),
-                ("two", ChildBehavior::Ok(2)),
-                ("three", ChildBehavior::Ok(3)),
-                ("four", ChildBehavior::Ok(4)),
-                ("five", ChildBehavior::Ok(5)),
-            ]),
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(map(vec![
+            ("one", ChildBehavior::Ok(1)),
+            ("two", ChildBehavior::Ok(2)),
+            ("three", ChildBehavior::Ok(3)),
+            ("four", ChildBehavior::Ok(4)),
+            ("five", ChildBehavior::Ok(5)),
+        ]))
+        .max_result(512)
         .await
         .unwrap();
     settle().await;
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Map(
             "Map child exceeds graph capacity".to_owned()
         )),
@@ -121,15 +109,12 @@ async fn per_root_graph_bytes_fail_before_accepting_an_oversized_child() {
     limits.graph_per_root_bytes = 128;
     let service = service(limits);
     let handle = service
-        .submit(
-            map(vec![("too-large", ChildBehavior::Ok(1))]),
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(map(vec![("too-large", ChildBehavior::Ok(1))]))
+        .max_result(512)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Map(
             "Map child exceeds graph capacity".to_owned()
         ))
@@ -140,15 +125,10 @@ async fn per_root_graph_bytes_fail_before_accepting_an_oversized_child() {
 async fn all_succeed(service: &TaskService, plans: Vec<MapPlan>) {
     let mut handles = Vec::new();
     for plan in plans {
-        handles.push(
-            service
-                .submit(plan, InstanceTrigger::Now, options())
-                .await
-                .unwrap(),
-        );
+        handles.push(service.submit(plan).max_result(512).await.unwrap());
     }
     for handle in handles {
-        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.result())
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handle.outcome())
             .await
             .unwrap()
             .unwrap();
@@ -205,15 +185,12 @@ async fn terminal_graph_releases_every_child_capacity_layer() {
     let service = service(limits);
     for key in ["first", "second"] {
         let handle = service
-            .submit(
-                map(vec![(key, ChildBehavior::Ok(1))]),
-                InstanceTrigger::Now,
-                options(),
-            )
+            .submit(map(vec![(key, ChildBehavior::Ok(1))]))
+            .max_result(512)
             .await
             .unwrap();
         assert_eq!(
-            handle.result().await.unwrap().as_ref(),
+            handle.outcome().await.unwrap().as_ref(),
             &TaskOutcome::Succeeded(MapReport::checked(1, 0, 0, 0, 0, 0, 1).unwrap())
         );
     }

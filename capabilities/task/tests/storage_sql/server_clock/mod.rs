@@ -1,11 +1,11 @@
-use super::service_support::{options, settings, settled, until_async, Host, Probe, EVENT_LIMIT};
+use super::service_support::{settings, settled, until_async, Host, Probe, EVENT_LIMIT};
 use super::store_contract::{advance, occurrences, schedule};
 use super::support::{admission, claim, DatabaseFixture};
 use bytes::Bytes;
 use container::{Engine, FakeClockDatabase};
 use kxed_core::AppErr;
 use kxed_task::storage::{CronScan, CronStore, SqlTaskStore, TaskClaim, TaskStore};
-use kxed_task::{InstanceTrigger, TaskLookupError, TaskOutcome, TaskStatus};
+use kxed_task::{TaskLookupError, TaskOutcome, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -117,11 +117,7 @@ async fn a_forward_jump_past_the_result_ttl_reads_gone_then_not_found(engine: En
         wait: false,
         failures: 0,
     };
-    let handle = host
-        .service
-        .submit(probe, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let handle = host.service.submit(probe).max_result(128).await.unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&handle))
         .await
         .expect("the Task settles before the clock jumps")

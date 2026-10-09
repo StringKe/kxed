@@ -3,7 +3,7 @@ use crate::graph_service::settle::settle_while_progressing;
 use crate::graph_service::support::{result, single_slot, Batch, Fold, Host};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::MAX_STORE_CLAIM_BATCH;
-use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
+use kxed_task::TaskOutcome;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -18,15 +18,12 @@ async fn map_reports_read_bounded_pages_without_omitting_children() {
         let host = Host::new(store.clone(), 1, settings).await;
         let task = host
             .service
-            .submit(
-                Batch {
-                    children: count,
-                    failures: 0,
-                    seal: true,
-                },
-                InstanceTrigger::Now,
-                TaskOptions::default().with_max_result(512),
-            )
+            .submit(Batch {
+                children: count,
+                failures: 0,
+                seal: true,
+            })
+            .max_result(512)
             .await
             .unwrap();
         let children = host.children.clone();
@@ -69,11 +66,8 @@ async fn reducer_consumes_prefetched_children_in_emission_order() {
     let host = Host::new(store.clone(), 1, single_slot()).await;
     let task = host
         .service
-        .submit(
-            Fold::new(8),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(8))
+        .max_result(512)
         .await
         .unwrap();
     let outcome = result(&task).await;

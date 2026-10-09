@@ -56,7 +56,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
     .expect("the unreadable record must settle after the claim limit");
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Unreadable)
     );
     // 计数在结算提交之后才加，读到 Failed 时可能还没加上。

@@ -1,11 +1,11 @@
-use super::service_support::{options, settings, STORAGE_SETTLE};
+use super::service_support::{settings, STORAGE_SETTLE};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
+use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{Inspection, TaskStore};
 use kxed_task::{
-    DeadLetterQuery, IdempotencyKey, InstanceTrigger, NormalTask, RetryPolicy, RetryableFailure,
-    TaskControlError, TaskCtx, TaskFailure, TaskHandle, TaskMode, TaskOutcome,
-    TaskRegistrationError, TaskService, TaskSpec, TaskStatus,
+    DeadLetterQuery, NormalTask, RetryPolicy, TaskControlError, TaskCtx, TaskFailure, TaskHandle,
+    TaskMode, TaskOutcome, TaskRegistrationError, TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,15 +72,6 @@ async fn host(fixture: &DatabaseFixture) -> (TaskService, Arc<Cure>, PluginManag
     (service, cure, manager)
 }
 
-fn exhausting(key: &str) -> kxed_task::TaskOptions {
-    options()
-        .with_idempotency_key(IdempotencyKey::new(key).unwrap())
-        .with_retry(
-            RetryPolicy::fixed(2, Duration::from_millis(10))
-                .with_retryable_failures(&[RetryableFailure::Business]),
-        )
-}
-
 async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> Arc<TaskOutcome<T::Output, T::Error>> {
     tokio::time::timeout(STORAGE_SETTLE, super::service_support::settled(handle))
         .await
@@ -95,11 +86,17 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
     let fixture = DatabaseFixture::new().await;
     let (service, cure, _manager) = host(&fixture).await;
     let doomed = service
-        .submit(Doomed, InstanceTrigger::Now, exhausting("doomed"))
+        .submit(Doomed)
+        .max_result(128)
+        .key("doomed")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
         .await
         .unwrap();
     let plain = service
-        .submit(Plain, InstanceTrigger::Now, exhausting("plain"))
+        .submit(Plain)
+        .max_result(128)
+        .key("plain")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
         .await
         .unwrap();
     assert!(matches!(
@@ -142,7 +139,10 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         &TaskOutcome::Succeeded(())
     );
     let resubmitted = service
-        .submit(Doomed, InstanceTrigger::Now, exhausting("doomed"))
+        .submit(Doomed)
+        .max_result(128)
+        .key("doomed")
+        .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
         .await
         .unwrap();
     assert_eq!(resubmitted.id(), requeued);

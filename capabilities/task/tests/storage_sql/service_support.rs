@@ -1,8 +1,9 @@
 use kxed_core::plugin::PluginManager;
+use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    NormalTask, ResultReadError, TaskCtx, TaskHandle, TaskMode, TaskOptions, TaskResult,
-    TaskService, TaskSettings, TaskSpec,
+    NormalTask, ResultReadError, TaskCtx, TaskHandle, TaskMode, TaskResult, TaskService,
+    TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -117,14 +118,10 @@ pub fn settings() -> TaskSettings {
     settings
 }
 
-pub fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(128)
-}
-
 /// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 与等连接超时的 `Overloaded` 按合同重读，持续失败由调用方的总时限暴露。
 pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     loop {
-        match handle.result().await {
+        match handle.outcome().await {
             Err(ResultReadError::Storage(
                 TaskStoreError::Unavailable | TaskStoreError::Overloaded,
             )) => {

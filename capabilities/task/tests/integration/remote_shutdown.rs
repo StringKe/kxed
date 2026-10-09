@@ -2,8 +2,7 @@ use bytes::Bytes;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginStop};
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskCtx, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService, TaskSettings,
-    TaskSpec,
+    TaskCtx, TaskId, TaskMode, TaskOrigin, TaskPlugin, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -107,7 +106,7 @@ fn request(pending: bool) -> Bytes {
             context_deadline_unix_millis: None,
             idempotency_key: None,
             result_limit: 128,
-            payload: Bytes::from(postcard::to_allocvec(&PendingTask(pending)).unwrap()),
+            payload: crate::support::payload(&PendingTask(pending)),
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
@@ -213,11 +212,8 @@ async fn plugin_drain_stops_local_work_before_business_resources_close() {
     reset_observers();
     let (mut manager, service) = booted_plugin_service(Duration::from_millis(50)).await;
     let running = service
-        .submit(
-            PendingTask(true),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(PendingTask(true))
+        .max_result(128)
         .await
         .unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
@@ -250,14 +246,11 @@ async fn zero_budget_cleanup_joins_local_and_remote_handlers_before_resource_shu
                     .unwrap();
             } else {
                 let handle = executor
-                    .submit(
-                        PendingTask(true),
-                        InstanceTrigger::Now,
-                        TaskOptions::default().with_max_result(128),
-                    )
+                    .submit(PendingTask(true))
+                    .max_result(128)
                     .await
                     .unwrap();
-                let _ = handle.result().await;
+                let _ = handle.outcome().await;
             }
         });
         tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())
@@ -288,11 +281,8 @@ async fn a_timed_out_plugin_drain_leaves_budget_for_later_plugins() {
     let service = manager.app_state().require::<TaskService>().unwrap();
     service.register_normal::<PendingTask>().unwrap();
     let _running = service
-        .submit(
-            PendingTask(true),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(PendingTask(true))
+        .max_result(128)
         .await
         .unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, STARTED.notified())

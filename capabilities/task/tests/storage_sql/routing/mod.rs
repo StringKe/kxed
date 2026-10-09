@@ -1,13 +1,13 @@
 mod fencing;
 mod handoff;
 
-use super::service_support::{options, settings, settled, until, Probe, ProbeState};
+use super::service_support::{settings, settled, until, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskOptions,
-    TaskOutcome, TaskPlugin, TaskRoute, TaskRouteAdapter, TaskService,
+    RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskOutcome, TaskPlugin, TaskRoute,
+    TaskRouteAdapter, TaskService,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -84,10 +84,6 @@ async fn host(
     harness
 }
 
-fn affine_options() -> TaskOptions {
-    options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
-}
-
 #[tokio::test]
 async fn sql_claims_execute_locally_without_a_second_dispatch() {
     let fixture = DatabaseFixture::new().await;
@@ -100,14 +96,11 @@ async fn sql_claims_execute_locally_without_a_second_dispatch() {
     let mut source = host(Some(&fixture), 1, forward.clone()).await;
     let service = source.require_state::<TaskService>().unwrap();
     let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
@@ -142,14 +135,12 @@ async fn affine_execution_uses_the_remote_host_and_cannot_replay_a_terminal_leas
     let mut source = host(Some(&fixture), 1, forward.clone()).await;
     let service = source.require_state::<TaskService>().unwrap();
     let task = service
-        .submit(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            InstanceTrigger::Now,
-            affine_options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     assert_eq!(

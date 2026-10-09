@@ -100,7 +100,7 @@ mod paging;
 async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeating_handlers() {
     use super::super::graph_service::support::{result, single_slot, Fold, Host};
     use super::super::support::DatabaseFixture;
-    use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
+    use kxed_task::TaskOutcome;
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store.lose_child_reply.store(true, Ordering::Release);
@@ -110,11 +110,8 @@ async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeati
     let host = Host::new(store, 1, single_slot()).await;
     let task = host
         .service
-        .submit(
-            Fold::new(3),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(3))
+        .max_result(512)
         .await
         .unwrap();
     let outcome = result(&task).await;
@@ -134,7 +131,7 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
     use super::super::graph_service::support::{Fold, Host};
     use super::super::service_support::{settings, settled, EVENT_LIMIT};
     use super::super::support::{wake_driven, DatabaseFixture};
-    use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
+    use kxed_task::TaskOutcome;
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     store
@@ -143,11 +140,8 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
     let host = Host::new(store.clone(), 1, wake_driven(settings())).await;
     let task = host
         .service
-        .submit(
-            Fold::new(3),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
+        .submit(Fold::new(3))
+        .max_result(512)
         .await
         .unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, settled(&task))
@@ -167,7 +161,7 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
     use super::super::graph_service::support::{Fold, Host, Pause};
     use super::super::service_support::{settings, until};
     use super::super::support::DatabaseFixture;
-    use kxed_task::{InstanceTrigger, TaskOptions};
+
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let mut settings = settings();
@@ -180,14 +174,7 @@ async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
     let host = Host::new(store.clone(), 1, settings).await;
     let mut task = Fold::new(3);
     task.pause = Pause::Map;
-    host.service
-        .submit(
-            task,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    host.service.submit(task).max_result(512).await.unwrap();
     until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;
     store.fail_renewals.store(2, Ordering::Release);
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {

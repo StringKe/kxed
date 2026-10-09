@@ -1,10 +1,8 @@
-use super::super::service_support::{
-    options, settings, settled, until, Host, Probe, STORAGE_SETTLE,
-};
+use super::super::service_support::{settings, settled, until, Host, Probe, STORAGE_SETTLE};
 use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use super::FaultStore;
 use kxed_task::storage::TaskStore;
-use kxed_task::{InstanceTrigger, TaskId, TaskOutcome, TaskSettings, TaskStatus};
+use kxed_task::{TaskId, TaskOutcome, TaskSettings, TaskStatus};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,11 +28,7 @@ async fn transient_begin_failures_are_retried_inside_the_lease_without_a_reclaim
     let store = FaultStore::new(fixture.store.clone());
     store.fail_checkpoints.store(3, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, loaded_settings()).await;
-    let task = host
-        .service
-        .submit(probe(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(probe()).max_result(128).await.unwrap();
     let outcome = tokio::time::timeout(STORAGE_SETTLE, settled(&task))
         .await
         .unwrap()
@@ -55,11 +49,7 @@ async fn a_committed_begin_whose_reply_is_lost_does_not_count_as_a_takeover() {
         .lose_first_begin_replies
         .store(true, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, loaded_settings()).await;
-    let task = host
-        .service
-        .submit(probe(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(probe()).max_result(128).await.unwrap();
     let outcome = tokio::time::timeout(STORAGE_SETTLE, settled(&task))
         .await
         .unwrap()
@@ -78,11 +68,7 @@ async fn shutdown_during_a_committed_begin_does_not_count_as_a_takeover() {
     let store = FaultStore::new(fixture.store.clone());
     *store.hold_reply.lock().unwrap() = Some(TaskStatus::Running);
     let host = Host::new(store.clone(), 1).await;
-    let task = host
-        .service
-        .submit(probe(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(probe()).max_result(128).await.unwrap();
     until(|| store.first_begin_lease.lock().unwrap().is_some()).await;
     host.service
         .shutdown_for(Duration::from_secs(3))
@@ -106,10 +92,8 @@ async fn shutdown_during_an_unconfirmed_retry_keeps_the_next_attempt() {
         wait: false,
         failures: 1,
     };
-    let retry = retrying("unconfirmed-retry", Duration::from_millis(200));
-    let task = host
-        .service
-        .submit(failing, InstanceTrigger::Now, retry)
+    let submit = host.service.submit(failing);
+    let task = retrying(submit, "unconfirmed-retry", Duration::from_millis(200))
         .await
         .unwrap();
     retry_checkpoint(&fixture.store, task.id()).await;
@@ -133,11 +117,7 @@ async fn an_attempt_interrupted_by_shutdown_returns_to_queued() {
         wait: true,
         failures: 0,
     };
-    let task = host
-        .service
-        .submit(running, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(running).max_result(128).await.unwrap();
     until(|| !host.state.attempts.lock().unwrap().is_empty()).await;
     host.service
         .shutdown_for(Duration::from_secs(3))
@@ -175,11 +155,7 @@ async fn a_begin_that_stays_unavailable_does_not_reclaim_in_a_hot_loop() {
     let store = FaultStore::new(fixture.store.clone());
     store.fail_checkpoints.store(usize::MAX, Ordering::Release);
     let host = Host::with_settings(store.clone(), 1, loaded_settings()).await;
-    let task = host
-        .service
-        .submit(probe(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = host.service.submit(probe()).max_result(128).await.unwrap();
     until(|| store.claimed.load(Ordering::Acquire) >= 1).await;
     // 租期 4500ms，存储退避 20ms：修复前每次 begin 失败都立即释放并重领。
     tokio::time::sleep(Duration::from_millis(2500)).await;

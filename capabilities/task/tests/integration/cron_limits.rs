@@ -2,10 +2,10 @@ use crate::support;
 
 use kxed_task::{
     CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError,
-    RetryPolicy, TaskOutcome, TaskService, TaskServiceError, TaskSettings, TaskSpec,
+    TaskService, TaskServiceError, TaskSettings, TaskSpec,
 };
 use std::time::Duration;
-use support::{options, settle, EchoTask, FlakyTask, TimeoutTask};
+use support::{settle, EchoTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -120,61 +120,18 @@ async fn explicit_memory_mode_rejects_misfire_and_overlap_policies() {
     let latest = schedule().with_misfire(kxed_task::CronMisfire::Latest);
     let queued = schedule().with_overlap(kxed_task::CronOverlap::Queue);
     assert!(rejected(
-        service
-            .schedule_cron(EchoTask(vec![1]), latest, options(128))
-            .await
+        service.schedule_cron(latest, EchoTask(vec![1])).await
     ));
     assert!(rejected(
         service
-            .declare_cron("nightly", EchoTask(vec![1]), queued, options(128))
+            .declare_cron("nightly", queued, EchoTask(vec![1]))
             .await
     ));
     let accepted = service
-        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .schedule_cron(schedule(), EchoTask(vec![1]))
         .await
         .unwrap();
     accepted.cancel().await.unwrap();
-    service.shutdown().await.unwrap();
-}
-
-#[tokio::test(start_paused = true)]
-async fn relative_timeout_and_retry_apply_per_occurrence() {
-    let service = TaskService::new(settings()).unwrap();
-    service.register_normal::<TimeoutTask>().unwrap();
-    service.register_normal::<FlakyTask>().unwrap();
-    let timed = service
-        .schedule_cron(
-            TimeoutTask,
-            schedule(),
-            options(128).with_timeout(Duration::from_secs(2)),
-        )
-        .await
-        .unwrap();
-    let retried = service
-        .schedule_cron(
-            FlakyTask { fail_before: 1 },
-            schedule(),
-            options(128).with_retry(
-                RetryPolicy::fixed(2, Duration::ZERO)
-                    .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-            ),
-        )
-        .await
-        .unwrap();
-    tokio::time::advance(Duration::from_secs(1)).await;
-    let timed_occurrence = wait_occurrences(&timed, 1).await.remove(0);
-    let retried_occurrence = wait_occurrences(&retried, 1).await.remove(0);
-    assert_eq!(
-        retried_occurrence.handle().result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(1)
-    );
-    tokio::time::advance(Duration::from_secs(2)).await;
-    assert_eq!(
-        timed_occurrence.handle().result().await.unwrap().as_ref(),
-        &TaskOutcome::DeadlineExceeded
-    );
-    timed.cancel().await.unwrap();
-    retried.cancel().await.unwrap();
     service.shutdown().await.unwrap();
 }
 
@@ -185,12 +142,12 @@ async fn retained_occurrence_owns_capacity_until_ttl() {
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let cron = service
-        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .schedule_cron(schedule(), EchoTask(vec![1]))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
     let first = wait_occurrences(&cron, 1).await.remove(0);
-    first.handle().result().await.unwrap();
+    first.handle().outcome().await.unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
     let retained = cron
@@ -203,7 +160,7 @@ async fn retained_occurrence_owns_capacity_until_ttl() {
     tokio::time::advance(Duration::from_secs(5)).await;
     let replacement = wait_replacement(&cron, first.occurrence_id()).await;
     assert_ne!(replacement.occurrence_id(), first.occurrence_id());
-    replacement.handle().result().await.unwrap();
+    replacement.handle().outcome().await.unwrap();
     cron.cancel().await.unwrap();
     service.shutdown().await.unwrap();
 }
@@ -215,13 +172,13 @@ async fn active_schedule_capacity_times_out_and_cancel_prevents_future_occurrenc
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .schedule_cron(schedule(), EchoTask(vec![1]))
         .await
         .unwrap();
     let contender_service = service.clone();
     let contender = tokio::spawn(async move {
         contender_service
-            .schedule_cron(EchoTask(vec![2]), schedule(), options(128))
+            .schedule_cron(schedule(), EchoTask(vec![2]))
             .await
     });
     tokio::task::yield_now().await;

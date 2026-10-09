@@ -1,8 +1,7 @@
 use bytes::Bytes;
 use kxed_task::{
-    InstanceTrigger, NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskCtx,
-    TaskFailure, TaskMode, TaskOptions, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService,
-    TaskSettings, TaskSpec,
+    NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskCtx, TaskFailure,
+    TaskMode, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -86,16 +85,13 @@ async fn an_undecodable_reply_never_reruns_the_handler_locally() {
     service.register_normal::<CountedTask>().unwrap();
 
     let handle = service
-        .submit(
-            CountedTask(3),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(CountedTask(3))
+        .max_result(128)
         .await
         .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 }),
         "结果未知必须交给 RetryPolicy 收尾，不能当成远端从未尝试"
     );
@@ -117,16 +113,13 @@ async fn a_process_without_execution_capability_never_falls_back_to_local() {
     service.register_normal::<CountedTask>().unwrap();
 
     let handle = service
-        .submit(
-            CountedTask(5),
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
+        .submit(CountedTask(5))
+        .max_result(128)
         .await
         .unwrap();
 
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::NoExecutor)
     );
     assert_eq!(LOCAL_RUNS.load(Ordering::Acquire), 0);

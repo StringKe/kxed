@@ -1,10 +1,9 @@
-use super::service_support::{options, settings, settled, Probe, ProbeState};
+use super::service_support::{settings, settled, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
-    CancellationToken, IdempotencyKey, InstanceTrigger, TaskOptionsError, TaskOutcome, TaskService,
-    TaskSettings, TaskSubmitError,
+    CancellationToken, TaskOptionsError, TaskOutcome, TaskService, TaskSettings, TaskSubmitError,
 };
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::sync::Arc;
@@ -44,7 +43,9 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
     let transaction = fixture.database.begin().await.unwrap();
     let handle = host
         .service
-        .submit_in(&transaction, probe(), InstanceTrigger::Now, options())
+        .submit(probe())
+        .max_result(128)
+        .within(&transaction)
         .await
         .unwrap();
     transaction.rollback().await.unwrap();
@@ -66,17 +67,15 @@ async fn a_committed_transaction_runs_the_task_once_with_the_business_write() {
         .await
         .unwrap();
     let transaction = database.begin().await.unwrap();
-    let keyed = options().with_idempotency_key(IdempotencyKey::new("outbox-order").unwrap());
-    let handle = host
-        .service
-        .submit_in(&transaction, probe(), InstanceTrigger::Now, keyed.clone())
-        .await
-        .unwrap();
-    let again = host
-        .service
-        .submit_in(&transaction, probe(), InstanceTrigger::Now, keyed)
-        .await
-        .unwrap();
+    let keyed = || {
+        host.service
+            .submit(probe())
+            .max_result(128)
+            .key("outbox-order")
+            .within(&transaction)
+    };
+    let handle = keyed().await.unwrap();
+    let again = keyed().await.unwrap();
     assert_eq!(again.id(), handle.id());
     let insert = format!(
         "INSERT INTO kxed_test_outbox (id) VALUES ('{}')",
@@ -99,7 +98,9 @@ async fn transaction_submission_rejects_memory_storage_and_linked_cancellation()
     let memory = TaskService::new(TaskSettings::default()).unwrap();
     memory.register_normal::<Probe>().unwrap();
     let result = memory
-        .submit_in(&fixture.database, probe(), InstanceTrigger::Now, options())
+        .submit(probe())
+        .max_result(128)
+        .within(&fixture.database)
         .await;
     assert!(matches!(
         result,
@@ -108,10 +109,12 @@ async fn transaction_submission_rejects_memory_storage_and_linked_cancellation()
     memory.shutdown().await.unwrap();
 
     let host = outbox(&fixture).await;
-    let linked = options().with_cancellation(CancellationToken::new());
     let result = host
         .service
-        .submit_in(&fixture.database, probe(), InstanceTrigger::Now, linked)
+        .submit(probe())
+        .max_result(128)
+        .cancellation(CancellationToken::new())
+        .within(&fixture.database)
         .await;
     assert!(matches!(
         result,

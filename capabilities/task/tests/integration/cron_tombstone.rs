@@ -6,7 +6,7 @@ use kxed_task::{
 use std::sync::Arc;
 use std::time::Duration;
 use support::cron::{service_with, tombstone_evicted, FixedPlacement, PeerPlacement};
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
 /// tombstone 容量与 `cron_schedules` 同源：两条 schedule 的进程只记得住两条
 /// 取消记录，第三条取消必须逐出一条旧的。
@@ -27,7 +27,7 @@ fn hourly() -> CronSchedule {
 
 async fn cancel_seed(service: &TaskService, seed: u8) {
     let handle = service
-        .schedule_cron(EchoTask(vec![seed]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![seed]))
         .await
         .unwrap();
     assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
@@ -50,7 +50,7 @@ async fn a_full_store_evicts_settled_tombstones_before_pending_ones() {
     // 第一条取消送不到对端，留下一条 pending tombstone。
     placement.set_reachable(false);
     let pending = service
-        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(
@@ -89,7 +89,7 @@ async fn an_evicted_tombstone_lets_the_same_generation_land_again() {
     service.register_normal::<EchoTask>().unwrap();
 
     let handle = service
-        .schedule_cron(EchoTask(vec![4]), hourly(), options(128))
+        .schedule_cron(hourly(), EchoTask(vec![4]))
         .await
         .unwrap();
     let template = placement.last_announced();

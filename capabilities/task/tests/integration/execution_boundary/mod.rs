@@ -3,19 +3,13 @@ mod probe;
 
 use bytes::Bytes;
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest, TaskId, TaskOptions, TaskOrigin,
-    TaskOutcome, TaskService, TaskSettings, TaskSpec,
+    InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest, TaskId, TaskOrigin, TaskOutcome,
+    TaskService, TaskSettings, TaskSpec,
 };
 use probe::{observed, GraphProbe, Probe, Stage};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-fn options() -> TaskOptions {
-    TaskOptions::default()
-        .with_max_result(128)
-        .with_timeout(Duration::from_secs(1))
-}
 
 fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
     Bytes::from(
@@ -31,14 +25,11 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
             ),
             idempotency_key: None,
             result_limit: 128,
-            payload: Bytes::from(
-                postcard::to_allocvec(&Probe {
-                    id,
-                    wait,
-                    record: true,
-                })
-                .unwrap(),
-            ),
+            payload: crate::support::payload(&Probe {
+                id,
+                wait,
+                record: true,
+            }),
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
@@ -90,19 +81,17 @@ async fn normal_work_is_not_resumed_after_its_deadline() {
     service.register_normal::<Probe>().unwrap();
     let id = 15_002;
     let handle = service
-        .submit(
-            Probe {
-                id,
-                wait: true,
-                record: true,
-            },
-            InstanceTrigger::Now,
-            options(),
-        )
+        .submit(Probe {
+            id,
+            wait: true,
+            record: true,
+        })
+        .max_result(128)
+        .timeout(Duration::from_secs(1))
         .await
         .unwrap();
     wake_after_deadline(id).await;
-    let outcome = handle.result().await.unwrap();
+    let outcome = handle.outcome().await.unwrap();
     service.shutdown().await.unwrap();
     assert_eq!(observed(id).effects.load(Ordering::Relaxed), 0);
     assert!(
@@ -116,11 +105,13 @@ async fn graph_stops_before_resuming(id: u64, stage: Stage) {
     service.register_normal::<Probe>().unwrap();
     service.register_map_reduce::<GraphProbe>().unwrap();
     let handle = service
-        .submit(GraphProbe { id, stage }, InstanceTrigger::Now, options())
+        .submit(GraphProbe { id, stage })
+        .max_result(128)
+        .timeout(Duration::from_secs(1))
         .await
         .unwrap();
     wake_after_deadline(id).await;
-    let outcome = handle.result().await.unwrap();
+    let outcome = handle.outcome().await.unwrap();
     service.shutdown().await.unwrap();
     assert_eq!(observed(id).effects.load(Ordering::Relaxed), 0);
     assert!(

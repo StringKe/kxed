@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, Host, Probe};
+use super::service_support::{settings, Host, Probe};
 use super::support::{declaration, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
@@ -51,13 +51,13 @@ async fn adding_the_app_marker_keeps_the_cursor() {
     let idle = host(&fixture, 1, false).await;
     let unmarked = idle
         .service
-        .declare_cron("probe", probe(), every_minute(), options())
+        .declare_cron("probe", every_minute(), probe())
         .await
         .unwrap();
     let before = idle.service.cron_schedules::<Probe>(None, 8).await.unwrap();
     let marked = idle
         .service
-        .declare_app_cron("probe", probe(), every_minute(), options(), 1)
+        .declare_app_cron("probe", every_minute(), probe(), 1)
         .await
         .unwrap();
     assert_eq!(marked.id(), unmarked.id());
@@ -83,7 +83,7 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
         let generation = if index < 500 { 1 } else { 2 };
         let service = &idle.service;
         let handle = service
-            .declare_app_cron(name, probe(), every_minute(), options(), generation)
+            .declare_app_cron(name, every_minute(), probe(), generation)
             .await
             .unwrap();
         if !(100..500).contains(&index) {
@@ -92,7 +92,7 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     }
     let runtime = idle
         .service
-        .declare_cron("runtime", probe(), every_minute(), options())
+        .declare_cron("runtime", every_minute(), probe())
         .await
         .unwrap();
     kept.push(runtime.id());

@@ -1,12 +1,11 @@
 use super::cron_service::every_second;
-use super::service_support::{options, settings, Host, Probe};
+use super::service_support::{settings, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
     CronCancelOutcome, CronHandle, CronSchedule, CronScheduleError, CronScheduleId,
     CronScheduleInfo, TaskService, TaskSpec, MAX_CRON_NAME_BYTES,
 };
 use std::sync::Arc;
-use std::time::Duration;
 
 fn every_minute() -> CronSchedule {
     CronSchedule::parse("0 * * * * * *").unwrap()
@@ -39,12 +38,12 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
     let host = idle_host(&fixture, 1).await;
     let first = host
         .service
-        .declare_cron("probe", probe(), every_second(), options())
+        .declare_cron("probe", every_second(), probe())
         .await
         .unwrap();
     let repeated = host
         .service
-        .declare_cron("probe", probe(), every_second(), options())
+        .declare_cron("probe", every_second(), probe())
         .await
         .unwrap();
     assert_eq!(repeated.id(), first.id());
@@ -56,12 +55,7 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
 
     let changed = host
         .service
-        .declare_cron(
-            "probe",
-            probe(),
-            every_two_seconds(),
-            options().with_timeout(Duration::from_secs(5)),
-        )
+        .declare_cron("probe", every_two_seconds(), probe())
         .await
         .unwrap();
     assert_eq!(changed.id(), first.id());
@@ -80,7 +74,7 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
     let restarted = idle_host(&fixture, 2).await;
     let redeclared = restarted
         .service
-        .declare_cron("probe", probe(), every_second(), options())
+        .declare_cron("probe", every_second(), probe())
         .await
         .unwrap();
     assert_eq!(redeclared.id(), first.id());
@@ -95,7 +89,7 @@ async fn a_changed_declaration_replaces_the_plan_with_the_same_name() {
 
     let rebuilt = restarted
         .service
-        .declare_cron("probe", probe(), every_second(), options())
+        .declare_cron("probe", every_second(), probe())
         .await
         .unwrap();
     assert_eq!(
@@ -123,13 +117,13 @@ async fn adding_the_app_marker_keeps_the_cursor() {
     let host = idle_host(&fixture, 1).await;
     let unmarked = host
         .service
-        .declare_cron("probe", probe(), every_minute(), options())
+        .declare_cron("probe", every_minute(), probe())
         .await
         .unwrap();
     let before = listed(&host.service).await;
     let marked = host
         .service
-        .declare_app_cron("probe", probe(), every_minute(), options(), 0)
+        .declare_app_cron("probe", every_minute(), probe(), 0)
         .await
         .unwrap();
     assert_eq!(marked.id(), unmarked.id());
@@ -151,22 +145,22 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
     let idle = idle_host(&fixture, 1).await;
     let kept = idle
         .service
-        .declare_app_cron("kept", probe(), every_minute(), options(), 0)
+        .declare_app_cron("kept", every_minute(), probe(), 0)
         .await
         .unwrap();
     let dropped = idle
         .service
-        .declare_app_cron("dropped", probe(), every_minute(), options(), 0)
+        .declare_app_cron("dropped", every_minute(), probe(), 0)
         .await
         .unwrap();
     let runtime = idle
         .service
-        .declare_cron("runtime", probe(), every_minute(), options())
+        .declare_cron("runtime", every_minute(), probe())
         .await
         .unwrap();
     let content = idle
         .service
-        .schedule_cron(probe(), every_minute(), options())
+        .schedule_cron(every_minute(), probe())
         .await
         .unwrap();
     let declared = [(Probe::IDENTITY, "kept")];
@@ -262,7 +256,7 @@ async fn declare_at(
 ) -> CronHandle<Probe> {
     let service = &host.service;
     service
-        .declare_app_cron(name, probe(), schedule, options(), generation)
+        .declare_app_cron(name, schedule, probe(), generation)
         .await
         .unwrap()
 }
@@ -279,17 +273,17 @@ async fn named_plans_coexist_with_other_names_and_unnamed_schedules() {
     let host = idle_host(&fixture, 1).await;
     let nightly = host
         .service
-        .declare_cron("nightly", probe(), every_second(), options())
+        .declare_cron("nightly", every_second(), probe())
         .await
         .unwrap();
     let hourly = host
         .service
-        .declare_cron("hourly", probe(), every_second(), options())
+        .declare_cron("hourly", every_second(), probe())
         .await
         .unwrap();
     let unnamed = host
         .service
-        .schedule_cron(probe(), every_second(), options())
+        .schedule_cron(every_second(), probe())
         .await
         .unwrap();
     assert_ne!(nightly.id(), hourly.id());
@@ -330,14 +324,14 @@ async fn named_plans_coexist_with_other_names_and_unnamed_schedules() {
     for name in [String::new(), "n".repeat(MAX_CRON_NAME_BYTES + 1)] {
         let rejected = host
             .service
-            .declare_cron(&name, probe(), every_second(), options())
+            .declare_cron(&name, every_second(), probe())
             .await;
         assert!(matches!(rejected, Err(CronScheduleError::InvalidName)));
     }
     let longest = "n".repeat(MAX_CRON_NAME_BYTES);
     let accepted = host
         .service
-        .declare_cron(&longest, probe(), every_second(), options())
+        .declare_cron(&longest, every_second(), probe())
         .await
         .unwrap();
     let row = listed(&host.service)

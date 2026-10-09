@@ -1,5 +1,5 @@
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed_core::ConfigSection;
+use kxed_core::{AppCtxAccess as _, ConfigSection};
 use kxed_task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx,
     TaskCtx, TaskMode, TaskOrigin, TaskOutcome, TaskPlugin, TaskSpec,

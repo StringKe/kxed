@@ -1,6 +1,7 @@
 use super::super::service_support::settings;
 use super::super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
+use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::SqlTaskStore;
 use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskPlugin, TaskService, TaskSpec};
 use sea_orm::DbBackend;

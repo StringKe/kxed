@@ -1,6 +1,6 @@
 use super::super::routing::ReceiverOnly;
 use super::worker::{HostState, ProcessTask, Worker};
-use super::{options, settings, settled, until, DatabaseFixture};
+use super::{settings, settled, until, DatabaseFixture};
 use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::PluginHarness;
@@ -117,11 +117,9 @@ async fn a_paused_remote_executor_cannot_resume_an_expired_coordinator_lease() {
     let service = coordinator.require_state::<TaskService>().unwrap();
     service.register_normal::<ProcessTask>().unwrap();
     let task = service
-        .submit(
-            ProcessTask { delay_millis: 700 },
-            kxed_task::InstanceTrigger::Now,
-            options().with_affinity(TaskAffinity::new("room", &b"one"[..]).unwrap()),
-        )
+        .submit(ProcessTask { delay_millis: 700 })
+        .max_result(128)
+        .affinity(TaskAffinity::new("room", &b"one"[..]).unwrap())
         .await
         .unwrap();
     until(|| remote.log().contains(&format!("started:{}", task.id()))).await;

@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, settled, until_async, Host, Probe, ProbeState};
+use super::service_support::{settings, settled, until_async, Host, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use futures_util::FutureExt;
 use kxed_core::plugin::{
@@ -42,12 +42,11 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     let plan = original
         .service
         .schedule_cron(
+            super::cron_service::future_once(&fixture).await,
             Probe {
                 wait: false,
                 failures: 0,
             },
-            super::cron_service::future_once(&fixture).await,
-            options(),
         )
         .await
         .unwrap();
@@ -61,14 +60,12 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .unwrap();
     let task = original
         .service
-        .submit_after(
-            Probe {
-                wait: false,
-                failures: 0,
-            },
-            Duration::from_millis(300),
-            options(),
-        )
+        .submit(Probe {
+            wait: false,
+            failures: 0,
+        })
+        .max_result(128)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     let task_due = unix_now_millis() + 300;
@@ -204,14 +201,12 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
         } else {
             manager.ready().await.unwrap();
             let task = service
-                .submit_after(
-                    Probe {
-                        wait: false,
-                        failures: 0,
-                    },
-                    Duration::from_secs(60),
-                    options(),
-                )
+                .submit(Probe {
+                    wait: false,
+                    failures: 0,
+                })
+                .max_result(128)
+                .after(Duration::from_secs(60))
                 .await
                 .unwrap();
             let id = task.id();

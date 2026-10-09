@@ -76,7 +76,7 @@ pub async fn connect(url: &str) -> DatabaseConnection {
 pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
-            match handle.result().await {
+            match handle.outcome().await {
                 Err(ResultReadError::Storage(
                     TaskStoreError::Unavailable | TaskStoreError::Overloaded,
                 )) => {

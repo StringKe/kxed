@@ -4,16 +4,12 @@ use bytes::Bytes;
 use kxed_core::plugin::{Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun};
 use kxed_task::{
     CronSchedule, CronScheduleError, InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest,
-    RemoteRejection, TaskId, TaskOptions, TaskOrigin, TaskOutcome, TaskPlugin, TaskService,
-    TaskSettings, TaskSpec, TaskSubmitError,
+    RemoteRejection, TaskId, TaskOrigin, TaskOutcome, TaskPlugin, TaskService, TaskSettings,
+    TaskSpec, TaskSubmitError,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use support::{CountingTask, COUNTING_RUNS, SERIALIZATIONS, SERIAL_TEST};
-
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(64)
-}
 
 fn schedule() -> CronSchedule {
     CronSchedule::parse("0 0 * * * * *").unwrap()
@@ -31,7 +27,7 @@ fn remote_request() -> Bytes {
             context_deadline_unix_millis: None,
             idempotency_key: None,
             result_limit: 64,
-            payload: Bytes::from(postcard::to_allocvec(&7_u8).unwrap()),
+            payload: crate::support::payload(&7_u8),
             affinity: None,
             actor: None,
             attempt_deadline_unix_millis: None,
@@ -42,12 +38,8 @@ fn remote_request() -> Bytes {
 }
 
 async fn root_and_cron_rejected(service: &TaskService) -> bool {
-    let root = service
-        .submit(CountingTask(1), InstanceTrigger::Now, options())
-        .await;
-    let cron = service
-        .schedule_cron(CountingTask(2), schedule(), options())
-        .await;
+    let root = service.submit(CountingTask(1)).max_result(64).await;
+    let cron = service.schedule_cron(schedule(), CountingTask(2)).await;
     matches!(root, Err(TaskSubmitError::Closed)) && matches!(cron, Err(CronScheduleError::Closed))
 }
 
@@ -152,15 +144,16 @@ async fn committed_plugin_and_standalone_services_are_immediately_available() {
     for service in [service.as_ref(), &standalone] {
         service.register_normal::<CountingTask>().unwrap();
         let handle = service
-            .submit(CountingTask(3), InstanceTrigger::Now, options())
+            .submit(CountingTask(3))
+            .max_result(64)
             .await
             .unwrap();
         assert_eq!(
-            handle.result().await.unwrap().as_ref(),
+            handle.outcome().await.unwrap().as_ref(),
             &TaskOutcome::Succeeded(3)
         );
         let cron = service
-            .schedule_cron(CountingTask(4), schedule(), options())
+            .schedule_cron(schedule(), CountingTask(4))
             .await
             .unwrap();
         cron.cancel().await.unwrap();

@@ -1,6 +1,6 @@
 use super::worker::{ProcessTask, Worker};
 use crate::faults::FaultStore;
-use crate::service_support::{options, settings, settled, until};
+use crate::service_support::{settings, settled, until};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::TaskStore;
 use kxed_task::{TaskHandle, TaskOutcome, TaskService};
@@ -20,13 +20,11 @@ async fn exhaust_takeovers(fixture: &DatabaseFixture) -> TaskHandle<ProcessTask>
     .unwrap();
     producer.register_normal::<ProcessTask>().unwrap();
     let task = producer
-        .submit_after(
-            ProcessTask {
-                delay_millis: 5_000,
-            },
-            Duration::from_millis(300),
-            options(),
-        )
+        .submit(ProcessTask {
+            delay_millis: 5_000,
+        })
+        .max_result(128)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     producer.shutdown().await.unwrap();

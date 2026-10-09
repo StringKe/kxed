@@ -5,7 +5,7 @@ mod lost;
 mod remote;
 mod worker;
 
-use super::service_support::{options, settings, settled, until};
+use super::service_support::{settings, settled, until};
 use super::support::DatabaseFixture;
 use kxed_task::{TaskOutcome, TaskService};
 use std::collections::HashSet;
@@ -25,11 +25,9 @@ async fn fault_recovery(signal: &str) {
     .unwrap();
     producer.register_normal::<ProcessTask>().unwrap();
     let task = producer
-        .submit_after(
-            ProcessTask { delay_millis: 500 },
-            Duration::from_millis(300),
-            options(),
-        )
+        .submit(ProcessTask { delay_millis: 500 })
+        .max_result(128)
+        .after(Duration::from_millis(300))
         .await
         .unwrap();
     producer.shutdown().await.unwrap();
@@ -56,7 +54,7 @@ async fn fault_recovery(signal: &str) {
         !first.log().contains("finished:"),
         "expired owner polled its business future after takeover"
     );
-    assert_eq!(task.result().await.unwrap().as_ref(), outcome.as_ref());
+    assert_eq!(task.outcome().await.unwrap().as_ref(), outcome.as_ref());
 }
 
 #[tokio::test]
@@ -85,11 +83,9 @@ async fn extra_processes_claim_pending_work_without_changing_the_task_api() {
     for _ in 0..12 {
         tasks.push(
             producer
-                .submit_after(
-                    ProcessTask { delay_millis: 200 },
-                    Duration::from_secs(2),
-                    options(),
-                )
+                .submit(ProcessTask { delay_millis: 200 })
+                .max_result(128)
+                .after(Duration::from_secs(2))
                 .await
                 .unwrap(),
         );

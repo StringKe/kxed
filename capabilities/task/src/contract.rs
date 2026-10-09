@@ -11,7 +11,7 @@ pub type ChildOutcomeOf<C> = MapChildOutcome<<C as TaskSpec>::Output, <C as Task
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a task",
     label = "`{Self}` is not declared with `#[kxed::task]`",
-    note = "add `#[kxed::task]` or `#[kxed::task(..)]` with arguments to the struct declaration of `{Self}`"
+    note = "derive `Serialize` and `Deserialize` on `{Self}` and write `#[kxed::task]` on its `impl NormalTask for {Self}` block"
 )]
 pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
