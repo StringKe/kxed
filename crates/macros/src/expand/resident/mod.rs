@@ -144,7 +144,6 @@ fn render(
     crate_path: &CratePath,
     args: RenderArgs<'_>,
 ) -> proc_macro2::TokenStream {
-    let resident = &crate_path.tokens;
     let private = &crate_path.private;
     let RenderArgs {
         self_ty,
@@ -160,7 +159,7 @@ fn render(
     // KEY 只从 NAMESPACE 派生：namespace 才是实体类别的身份，把类型移到别的
     // module 不能悄悄改变键，否则滚动升级期间新旧进程互相 NotRegistered。
     let generated: ItemImpl = syn::parse_quote! {
-        impl #resident::Resident for #self_ty {
+        impl #private::Resident for #self_ty {
             type Call = #private::ResidentCall;
             type Reply = #private::ResidentReply;
             type Error = #error;
@@ -175,7 +174,7 @@ fn render(
             async fn handle(
                 &mut self,
                 call: #private::ResidentCall,
-                ctx: &#resident::ResidentCtx,
+                ctx: &#private::ResidentCtx,
             ) -> ::core::result::Result<#private::ResidentReply, #error> {
                 #private::dispatch_message::<Self>(self, call, ctx).await
             }
@@ -198,15 +197,15 @@ fn render(
 
         #private::__inventory::submit! {
             #private::ResidentDecl {
-                key: <#self_ty as #resident::Resident>::KEY,
-                namespace: <#self_ty as #resident::Resident>::NAMESPACE,
+                key: <#self_ty as #private::Resident>::KEY,
+                namespace: <#self_ty as #private::Resident>::NAMESPACE,
                 // 重复 key / namespace 的启动期错误只有类型路径能定位到具体
                 // 声明：省略 namespace 的同名类型两条记录其余字段完全相同。
                 type_path: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#self_ty)),
-                version: <#self_ty as #resident::Resident>::VERSION,
-                max_call_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_CALL_BYTES,
-                max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,
-                idle_timeout: <#self_ty as #resident::Resident>::IDLE_TIMEOUT,
+                version: <#self_ty as #private::Resident>::VERSION,
+                max_call_bytes: <#self_ty as #private::Resident>::MAX_ENCODED_CALL_BYTES,
+                max_reply_bytes: <#self_ty as #private::Resident>::MAX_ENCODED_REPLY_BYTES,
+                idle_timeout: <#self_ty as #private::Resident>::IDLE_TIMEOUT,
                 erased: #private::erased_resident::<#self_ty>,
             }
         }
@@ -214,8 +213,8 @@ fn render(
         #private::__inventory::submit! {
             #private::__WireShape {
                 surface: #private::__WireSurface::Resident,
-                identity: <#self_ty as #resident::Resident>::NAMESPACE,
-                version: <#self_ty as #resident::Resident>::VERSION,
+                identity: <#self_ty as #private::Resident>::NAMESPACE,
+                version: <#self_ty as #private::Resident>::VERSION,
                 shape: <#self_ty>::__KXED_RESIDENT_SHAPE,
             }
         }

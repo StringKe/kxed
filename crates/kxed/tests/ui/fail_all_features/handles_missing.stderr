@@ -4,7 +4,7 @@ error[E0277]: `impl Handles<Ping> for Room` is missing `#[kxed::handles]`
 19 | impl Handles<Ping> for Room {
    |                        ^^^^ add `#[kxed::handles]` to this impl block
    |
-help: the trait `kxed_resident::HandlesRegistered<Ping>` is not implemented for `Room`
+help: the trait `kxed_resident::HandlesAttribute<Ping>` is not implemented for `Room`
   --> tests/ui/fail_all_features/handles_missing.rs:9:1
    |
  9 | struct Room;
@@ -13,8 +13,8 @@ help: the trait `kxed_resident::HandlesRegistered<Ping>` is not implemented for 
 note: required by a bound in `kxed::Handles`
   --> $WORKSPACE/capabilities/resident/src/message/mod.rs
    |
-   | pub trait Handles<M>: Resident + HandlesRegistered<M> {
-   |                                  ^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles`
+   | pub trait Handles<M>: Resident + HandlesAttribute<M> {
+   |                                  ^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles`
 
 error[E0277]: `Room` does not handle `Pong`
   --> tests/ui/fail_all_features/handles_missing.rs:29:29

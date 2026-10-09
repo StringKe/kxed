@@ -36,7 +36,6 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
     }
     let shape = fingerprint("event", &struct_body(&input));
     let input = add_serde_derives(input, &capability);
-    let event = &capability.tokens;
     let private = &capability.private;
     let name = &input.ident;
     let version = args.version.unwrap_or(FIRST_VERSION);
@@ -53,7 +52,7 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
     let json_fn = format_ident!("__kxed_json_{name}");
     let expanded = quote! {
         #input
-        impl #event::Event for #name {
+        impl #private::Event for #name {
             const IDENTITY: &'static str = #identity;
             const KIND: &'static str = #kind;
             const VERSION: u32 = #version;
@@ -62,27 +61,27 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
             #[doc(hidden)]
             pub const __KXED_EVENT_SHAPE: u64 = #shape;
         }
-        fn #json_fn(bytes: &[u8]) -> ::std::result::Result<#event::Bytes, #event::EventJsonError> {
+        fn #json_fn(bytes: &[u8]) -> ::std::result::Result<#private::Bytes, #private::EventJsonError> {
             let value = #private::postcard_from::<#name>(bytes)
-                .ok_or(#event::EventJsonError::Decode)?;
-            #private::event_json_result(<#name as #event::Event>::KIND, &value)
+                .ok_or(#private::EventJsonError::Decode)?;
+            #private::event_json_result(<#name as #private::Event>::KIND, &value)
         }
         #private::__inventory::submit! {
             #private::EventCodecReg {
-                identity: <#name as #event::Event>::IDENTITY,
+                identity: <#name as #private::Event>::IDENTITY,
                 explicit: #explicit,
                 source: #source,
-                kind: <#name as #event::Event>::KIND,
-                version: <#name as #event::Event>::VERSION,
-                codec: #private::__event_codec(<#name as #event::Event>::IDENTITY),
+                kind: <#name as #private::Event>::KIND,
+                version: <#name as #private::Event>::VERSION,
+                codec: #private::__event_codec(<#name as #private::Event>::IDENTITY),
                 json: #json_fn,
             }
         }
         #private::__inventory::submit! {
             #private::__WireShape {
                 surface: #private::__WireSurface::Event,
-                identity: <#name as #event::Event>::IDENTITY,
-                version: <#name as #event::Event>::VERSION,
+                identity: <#name as #private::Event>::IDENTITY,
+                version: <#name as #private::Event>::VERSION,
                 shape: #name::__KXED_EVENT_SHAPE,
             }
         }

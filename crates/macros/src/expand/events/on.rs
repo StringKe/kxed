@@ -14,7 +14,6 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(path) => path,
         Err(error) => return error,
     };
-    let event = &capability.tokens;
     let private = &capability.private;
     let args = match parse_on_args(attr) {
         Ok(args) => args,
@@ -143,7 +142,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     });
     let expanded = quote! {
         #input
-        fn #reg_fn<'a>(bytes: #event::Bytes, __kxed_ctx: &'a #private::__AppCtx) -> #private::OnFut<'a> {
+        fn #reg_fn<'a>(bytes: #private::Bytes, __kxed_ctx: &'a #private::__AppCtx) -> #private::OnFut<'a> {
             Box::pin(async move {
                 let _ = __kxed_ctx;
                 match #private::postcard_from::<#ev>(&bytes) {
@@ -154,8 +153,8 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         #private::__inventory::submit! {
             #private::EventOn {
-                identity: <#ev as #event::Event>::IDENTITY,
-                version: <#ev as #event::Event>::VERSION,
+                identity: <#ev as #private::Event>::IDENTITY,
+                version: <#ev as #private::Event>::VERSION,
                 handler: #handler,
                 delivery: #delivery,
                 call: #reg_fn,

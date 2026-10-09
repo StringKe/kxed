@@ -43,7 +43,7 @@ type Outcomes<'a> = [(&'a Variant, Outcome)];
 pub(crate) fn expand(item: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(item as DeriveInput);
     let core = match core_path() {
-        Ok(path) => path.tokens,
+        Ok(path) => path.private,
         Err(error) => return error,
     };
     match generate(&input, &core) {

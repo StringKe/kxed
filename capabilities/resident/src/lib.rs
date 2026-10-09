@@ -31,7 +31,7 @@ pub use message::{
     accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
     resident_wire_shape, MessageHandlerReg, ResidentCall, ResidentReply,
 };
-pub use message::{Handles, HandlesRegistered, ResidentMessage};
+pub use message::{Handles, HandlesAttribute, ResidentMessage};
 pub use metrics::ResidentMetricsSnapshot;
 pub use ownership::OwnershipToken;
 pub use placement::{PlacementMetricsSnapshot, PlacementWatch};

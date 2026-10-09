@@ -20,8 +20,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(path) => path,
         Err(error) => return error,
     };
-    let kxed = &facade.tokens;
-    let private = quote! { #kxed::__private };
+    let private = &facade.private;
     let input = parse_macro_input!(item as ItemFn);
     let vis = &input.vis;
     let sig = &input.sig;

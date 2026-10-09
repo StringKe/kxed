@@ -14,14 +14,14 @@ pub use registry::{
     validate_handlers, MessageHandlerReg,
 };
 
-/// Resident 处理一种消息 `M`。实现块必须标 `#[kxed::handles]`：它登记消息键、做自描述类型检查并实现 `HandlesRegistered`。
+/// Resident 处理一种消息 `M`。实现块必须标 `#[kxed::handles]`：它登记消息键、做自描述类型检查并实现 `HandlesAttribute`。
 /// 同一实体的全部 `handle` 调用严格串行执行，`&mut self` 的独占性与单一入口时相同。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not handle `{M}`",
     label = "no `Handles<{M}>` implementation for this Resident",
     note = "add `#[kxed::handles] impl Handles<{M}> for {Self} {{ type Reply = ..; async fn handle(..) }}`"
 )]
-pub trait Handles<M>: Resident + HandlesRegistered<M> {
+pub trait Handles<M>: Resident + HandlesAttribute<M> {
     type Reply: Serialize + DeserializeOwned + Send + 'static;
 
     fn handle(
@@ -39,7 +39,7 @@ pub trait Handles<M>: Resident + HandlesRegistered<M> {
     label = "add `#[kxed::handles]` to this impl block",
     note = "`#[kxed::handles]` registers the message key and handler; without it `{Self}` cannot receive `{M}`"
 )]
-pub trait HandlesRegistered<M> {}
+pub trait HandlesAttribute<M> {}
 
 /// `#[resident]` 生成的 `Resident::Call`：消息键加 postcard 编码的消息体。
 #[doc(hidden)]

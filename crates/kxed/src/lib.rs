@@ -225,23 +225,27 @@ pub mod __private {
     pub use crate::serialization::{postcard_bytes, postcard_bytes_prefixed};
     pub use bytes::Bytes;
     pub use inventory;
-    pub use kxed_core::{key_of, AppCtx, WireShape, WireSurface};
+    pub use kxed_core::{key_of, AppCtx, AppErr, CallFailure, FailureClass, WireShape, WireSurface};
     pub use kxed_core::{
         AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape,
         WireSurface as __WireSurface,
     };
     pub use kxed_event::__inventory;
     pub use kxed_event::{
-        __event_codec, event_json_result, postcard_from, DurableOnName, EventCodecReg,
-        EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
+        __event_codec, event_json_result, postcard_from, DurableOnName, Event, EventCodecReg,
+        EventJsonError, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{
         accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-        erased_resident, resident_wire_shape, validate_residents, HandlesRegistered,
-        MessageHandlerReg, ResidentCall, ResidentDecl, ResidentReply,
+        erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
+        MessageHandlerReg, Resident, ResidentCall, ResidentCtx, ResidentDecl, ResidentMessage,
+        ResidentReply,
     };
-    pub use kxed_task::{DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES};
+    pub use kxed_task::{
+        MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority,
+        TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+    };
     pub use serde as __serde;
 }
 pub(crate) use kxed_event::{__event_codec, event_json_result, postcard_from};
