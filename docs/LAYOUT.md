@@ -109,11 +109,11 @@ plugins/                   optional facade feature 选入的官方 integration p
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
   full-backend/            全协议、Task 三种 mode、四种 trigger、Event、Presence
-  http-features/           SSE、multipart、静态文件、TLS 与 HTTP/2
-  grpc/                    .proto 生成的 tonic service 与业务路由共用公网端口，service 方法从请求扩展取 AppCtx
+  http-features/           SSE、multipart、静态文件、TLS、HTTP/2、多语言、请求校验与服务端模板
+  grpc/                    .proto 生成的 tonic service 与业务路由共用公网端口，service 方法从请求扩展取 AppCtx、提交 Task，错误经 kxed::grpc::status 转成 gRPC 状态
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
-  plugin-stack/            Config、request hooks 和官方 integration 组合
+  plugin-stack/            Config、request hooks、官方 integration 组合与 handler 内按账户限流
   livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘、交互组件
   livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
@@ -283,6 +283,7 @@ capabilities/task/src/
     sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
   task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
+  app_access.rs            TaskCtx、MapCtx、ReduceCtx 的 state 与 require_state
   app_ext.rs               AppCtxTasks：从 AppCtx 提交 Task 与 Cron
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode，拒绝剩余字节
@@ -336,6 +337,7 @@ crates/kxed/src/
   app/                     App builder、Running、startup、shutdown 与 run_blocking
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
+  grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
   plugin/                  kxed-core Plugin SPI re-export
@@ -363,7 +365,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 
-`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查，`conflicts.rs` 是预检与 start 共用的监听地址去重；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
 `kxed::prelude` 导出 `TaskCtx`、`MapCtx`、`ReduceCtx`（Task handler 上下文）、`DispatchError`、`PushError` 与 `EmitDurableError`，并匿名引入从上下文发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`）与失败分类 trait `CallFailure`，具名路径仍在 `kxed::` 根下；`FailureClass` 与 `CallRetry` 只在根路径，不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 

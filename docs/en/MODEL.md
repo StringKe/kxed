@@ -14,7 +14,7 @@ This page explains how to choose a capability and where its boundaries lie. It i
 | Split work into parallel subtasks | Map | Waits for the subtasks to finish and returns a count summary |
 | Split and then aggregate results | MapReduce | Consumes a bounded result stream by ordinal and runs reduce |
 | Compute on an executing process and get a typed result back | Result dispatch | Waits for the function result or an explicit error |
-| Notify subscribers on every live process | Event | Each subscriber attempts the work once, with no durable replay; `durable` subscribers each get a persistent Task through `emit_durable` and run at least once |
+| Notify subscribers on every live process | Event | A default `#[on(E)]` subscriber attempts the work once on every live process, with no durable replay; a `once` subscriber runs only on the emitting process, at most once; `durable` subscribers each get a persistent Task through `emit_durable` and run at least once |
 | Operate on one account, room or other stateful entity | Resident | Locates the owner by business ID; calls to one entity run serially |
 | Send messages to online connections | Presence, push, broadcast | Locates connections and writes into bounded send queues; not a business acknowledgement |
 
@@ -23,6 +23,8 @@ Task, Event and Resident have different lifecycles. Work that must survive resta
 ## One process and many processes
 
 A plain request runs its handler on the process that accepted it. Adding processes adds ingress and execution capacity; it does not split the serial computation inside one handler. Data that needs parallel processing is sharded explicitly by the business with Map or MapReduce.
+
+A default `#[on(E)]` subscription scales with the process count: N processes run it N times. A side effect that must happen once goes into a `once` or `durable` subscriber; the criteria are in the [scaling guide](../SCALING.md#one-按进程数放大).
 
 The default Task assembly uses durable storage. Instances sharing a database and namespace pick up work automatically, and Cron schedules and graph execution state are coordinated in the shared storage too. The data source is configured by the user and does not depend on the number of processes. Explicit in-memory execution keeps the same task API but offers no recovery after the whole group of processes stops. Detailed limits are in the [Task storage protocol](../../capabilities/task/STORAGE.md).
 

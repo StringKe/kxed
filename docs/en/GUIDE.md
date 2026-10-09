@@ -515,7 +515,7 @@ Every parameter can be omitted. The shortest form is `#[task] struct SendEmail {
 | Parameter | Values | When omitted |
 |---|---|---|
 | `mode` | `"normal"`, `"map"`, `"map_reduce"` | `normal` without `child`; `map` with only `child`; `map_reduce` with both `child` and `output` |
-| `error` | Error type, `Serialize + DeserializeOwned + Send + Sync` | `AppErr` |
+| `error` | Error type, `Serialize + DeserializeOwned + Send + Sync`; with `retry = "at_least_once"` it must also implement `CallFailure` (`AppErr` or `#[derive(kxed::CallFailure)]`), otherwise compilation fails | `AppErr` |
 | `output` | Output type; forbidden in `map` mode, which is fixed to `MapReport` | `()` for `normal`; required for `map_reduce` |
 | `child` | Child Task type, used by `map` and `map_reduce` | None |
 | `max_input`, `max_result` | usize byte limits of the encoded input and result | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` and `kxed::limits::DEFAULT_TASK_RESULT_BYTES`, both 16 KiB |
@@ -544,11 +544,11 @@ The cross-process names of each kind of declaration and their defaults:
 | `#[event]` | `identity`, plus the WebSocket envelope name `name` | identity as above; `name` is the type name | Old and new processes drop each other's Events of that kind; when `name` changes, clients see a new `kind` |
 | `#[resident]` | `namespace` | The type name | A new namespace is a new kind of entity; pin it with `namespace = "OldName"` |
 | `#[handles]` | Message name | The last segment of the message type name | It becomes a different message, and the old owner rejects it with `NotRegistered` |
-| `#[on(E, durable)]` | Persistent identity `identity` | `module_path::function_name`, which also changes when the module moves | In-flight delivery records no longer find their subscriber, retry with backoff and then move to the dead letters; bring them back with `aliases`, then `requeue_dead` |
+| `#[on(E, durable)]` | Persistent identity `identity` | `<crate name>::function_name` | In-flight delivery records no longer find their subscriber, retry with backoff and then move to the dead letters; bring them back with `aliases`, then `requeue_dead` |
 
 Before a release, run `KXED_CONFIG_CHECK=1` once with the old binary and once with the new one and compare the `identity:` part of the reports. All six declarations in the table above are there: a Resident is a `resident <namespace>` line, a message is a `message <namespace>/<message name>` line, and a durable subscriber is a `durable <persistent identity>` line. A Task or durable line that disappears or changes name is a declaration whose old durable records will no longer find a handler, so bring it back with `aliases`; when a Resident or message line changes, follow the last column of the table.
 
-Renaming or moving a durable subscriber takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the `durable` line of the check report into `aliases`, and after the release replay the deliveries that went to the dead letters during the rename with `requeue_dead`:
+The default persistent identity of a durable subscriber follows the same rule as `#[task]`, so moving it to another module of the same crate does not change it; two durable subscribers with the same function name in different modules of one crate fail at startup, the error names both declaring paths, and an explicit `identity` on one of them resolves it. Renaming the function or the crate takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the `durable` line of the check report into `aliases`, and after the release replay the deliveries that went to the dead letters during the rename with `requeue_dead`:
 
 <!-- not compiled: shows only the attribute; OrderPaid and the subscriber body are in section 6 -->
 ```rust,ignore
@@ -583,7 +583,7 @@ impl NormalTask for Heartbeat {
 
 In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `MapCtx` produces children with `emit_child(key, child)` and `emit_children`; `emit` always publishes an Event. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
 
-Task handlers read services provided by business plugins through `ctx.app().require_state::<YourService>()?` and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler.
+Task handlers read services provided by business plugins through `ctx.require_state::<YourService>()?`, the same spelling as in an HTTP handler and in `ResidentCtx`, and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change. A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler.
 
 The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`. In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
 
@@ -605,7 +605,7 @@ Pick the form by what you want:
 | You want | Write |
 |---|---|
 | A failure ends the Task, no retries | Nothing; this is the default |
-| Business errors and 500s are retried too, and what is left goes to a person (sending mail, calling an external API) | Declare `#[task(dead_letter, retry = "at_least_once")]` and give every submission `with_idempotency_key`; 4xx and `Settled` errors are never retried and go straight to the dead letters |
+| Business errors and 500s are retried too, and what is left goes to a person (sending mail, calling an external API) | Declare `#[task(dead_letter, retry = "at_least_once")]` and give every submission `with_idempotency_key`; the error type is the default `AppErr` or a `#[derive(kxed::CallFailure)]` enum (any other type fails to compile), and 4xx and `Settled` errors are not retried and go straight to the dead letters |
 | Retry only attempts that certainly did not run, or choose your own count and interval | `with_retry(RetryPolicy::fixed(..))` or `exponential(..)` at submission, plus `with_retryable_failures(&[..])` as needed |
 
 The details follow; the full map of the class names is in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
@@ -621,7 +621,7 @@ There are no retries by default. `#[task(retry = "at_least_once")]` makes `Retry
 | `Panic` | The handler panicked | Not retried |
 | `Codec` | Encoding or decoding the input or result failed | Not retried |
 
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails; the same holds for a policy written on the declaration, and the submission returns `RetryRequiresIdempotency`. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; error types that do not implement `CallFailure` are always retried, whereas a durable subscription with such an error type does not compile, so add `#[derive(kxed::CallFailure)]` when a Task must tell a rejection from a transient failure. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
+Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails; the same holds for a policy written on the declaration, and the submission returns `RetryRequiresIdempotency`. Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`. The default calls the same decision as [durable subscriptions](#event-subscriptions), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried; a Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure` just like a durable subscription, otherwise it does not compile; when only the submission opts `Business` in with `with_retry`, the macro cannot see the policy and error types that do not implement `CallFailure` are always retried, so add `#[derive(kxed::CallFailure)]` when a Task must tell a rejection from a transient failure. Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../GLOSSARY.md#失败分类).
 
 ### Errors from submitting and reading results
 
@@ -857,20 +857,27 @@ Both policies are stored in the schedule template in the database, and every pro
 
 Schedules have two kinds of id. `App::cron` and `TaskService::declare_cron(name, task, schedule, options)` create named schedules, whose id is derived from the Task's `identity`, `version` and the schedule name, independent of the content: after you change the expression, payload or options and redeploy, startup atomically replaces the old schedule with the new one under the same id, the old schedule stops firing, and there is no cancelled intermediate state; when the content is unchanged nothing is written, so declaring on every startup is safe. The new schedule starts from the first trigger after the replacement, and occurrences the old expression had backlogged are not caught up. During a rolling deployment of old and new versions, the content declared by the most recently started process wins. A changed `version` is a separate schedule namespace: schedules of the old version are no longer scanned by any process, so they never fire. Explicit in-memory mode without storage replaces by name as well, but its id is derived from the name together with the content: changed content gets a new id, and the old schedule with the same name is cancelled after the new one is published; with several processes, each keeps only the most recently declared schedule of a name.
 
-After you remove an `App::cron` or `App::cron_named` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts. This startup reconciliation only touches named schedules created by `App::cron`; schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` are left alone, and admin commands and processes with `tasks.scheduling.enabled` turned off do not reconcile. If the storage is unavailable during reconciliation, it writes one warn and does not block startup; the next startup reconciles again. A cancelled named schedule is recreated on the next startup by an `App::cron` line that is still there. During a rolling deployment an old-version process that restarts reconciles against its old declarations; to keep it from cancelling an `App::cron` the new version just added, raise the deployment setting `tasks.cron.generation` (environment variable `KXED__TASKS__CRON__GENERATION`) on every release, for example to the release number: a process of an older generation neither rewrites nor cancels schedules of a higher generation. Rolling back to the previous artifact needs no rebuild: with the old generation, the schedules the new version declared keep firing unchanged and the old processes do not overwrite them with the old plans; to make the old declarations take effect again and retire the schedules the new version added, give the rolled-back processes a generation higher than the current one. Without it the generation is 0 and within one generation the most recently started process wins, so after a release that adds an `App::cron`, check with `ctx.cron_schedules` in a service process that the new schedule is still there and roll the new-version processes once more if it is not, see [SPEC section 7.5](../SPEC.md#75-trigger-和-cron-occurrence). Reconciliation treats the `App::cron` lines of the starting process as the complete set: when two different binaries share one Task store and both compile in the same Task type, they cancel each other's schedules, so give them different `tasks.storage.namespace` values. Explicit in-memory mode without storage does not reconcile: during a rolling deployment of several processes, an old process that is still running announces the removed schedule to the new processes and it keeps firing; after removing an `App::cron` line, start again only after every process has stopped, or list the schedules with `ctx.cron_schedules` in a service process and `cancel` each one through `ctx.lookup_schedule`. Admin commands do not join the cluster and cannot see these schedules.
+After you remove an `App::cron` or `App::cron_named` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts. This startup reconciliation only touches named schedules created by `App::cron`; schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` are left alone, and admin commands and processes with `tasks.scheduling.enabled` turned off do not reconcile. If the storage is unavailable during reconciliation, it writes one warn and does not block startup; the next startup reconciles again. A cancelled named schedule is recreated on the next startup by an `App::cron` line that is still there. During a rolling deployment an old-version process that restarts reconciles against its old declarations; to keep it from cancelling an `App::cron` the new version just added, raise the deployment setting `tasks.cron.generation` (environment variable `KXED__TASKS__CRON__GENERATION`) on every release, for example to the release number: a process of an older generation neither rewrites nor cancels schedules of a higher generation. Rolling back to the previous artifact needs no rebuild: with the old generation, the schedules the new version declared keep firing unchanged and the old processes do not overwrite them with the old plans; to make the old declarations take effect again and retire the schedules the new version added, give the rolled-back processes a generation higher than the current one. Without it the generation is 0 and within one generation the most recently started process wins, so after a release that adds an `App::cron`, check with `ctx.cron_schedules` in a service process that the new schedule is still there and roll the new-version processes once more if it is not, see [SPEC section 7.5](../SPEC.md#75-trigger-和-cron-occurrence). Reconciliation writes one warn carrying the current generation when it cancels schedules; the reference deployments only carry the placeholder generation `1`, and the release and rollback steps for each of them are in [EC2](../../deploy/ec2/README.md), [Kubernetes](../../deploy/k8s/README.md) and [Compose](../../deploy/compose/README.md). Reconciliation treats the `App::cron` lines of the starting process as the complete set: when two different binaries share one Task store and both compile in the same Task type, they cancel each other's schedules, so give them different `tasks.storage.namespace` values. Explicit in-memory mode without storage does not reconcile: during a rolling deployment of several processes, an old process that is still running announces the removed schedule to the new processes and it keeps firing; after removing an `App::cron` line, start again only after every process has stopped, or list the schedules with `ctx.cron_schedules` in a service process and `cancel` each one through `ctx.lookup_schedule`. Admin commands do not join the cluster and cannot see these schedules.
 
 `ctx.schedule_cron(task, schedule, options)` creates content schedules, whose id is derived from `identity`, `version`, the normalized expression, the payload and the options. Calling it again with the same content gives the same schedule; changed content makes a different schedule, the old one is still in the database and fires alongside the new one, so cancel it to stop it. `CronHandle` has `id()` and `cancel()`; after a restart, when the old handle is gone, call `ctx.lookup_schedule::<T>(id)` with the saved id to get the handle back and then `cancel()`. After a named schedule is replaced, `cancel()` on a handle obtained before the replacement returns `Superseded`; to cancel the current schedule, call `ctx.declare_cron` or `ctx.lookup_schedule` again.
 
-`ctx.cron_schedules::<T>(after, limit)` lists the schedules under `T`'s current declaration that will still fire, paged in ascending id order with `limit` in 1..=256; each row is a `CronScheduleInfo` with `id`, `name` (named schedules only), `expression` and `next_due`. Content schedules that `App::cron` created before it switched to named schedules are not cancelled automatically; find them with it, then `lookup_schedule` and `cancel()`. The example below cancels every content schedule of `Heartbeat`:
+`ctx.cron_schedules::<T>(after, limit)` lists the schedules under `T`'s current declaration that will still fire, paged in ascending id order with `limit` in 1..=256; each row is a `CronScheduleInfo` with `id`, `name` (named schedules only), `expression` and `next_due`. Content schedules that `App::cron` created before it switched to named schedules are not cancelled automatically; find them with it, then `lookup_schedule` and `cancel()`. The example below walks the pages with the `after` cursor until a page comes back empty and cancels every content schedule of `Heartbeat`:
 
 ```rust
 async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
-    for schedule in ctx.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
-        if schedule.name.is_none() {
-            ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+    let mut after = None;
+    loop {
+        let page = ctx.cron_schedules::<jobs::Heartbeat>(after, 256).await?;
+        let Some(last) = page.last() else {
+            return Ok(());
+        };
+        after = Some(last.id);
+        for schedule in page {
+            if schedule.name.is_none() {
+                ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+            }
         }
     }
-    Ok(())
 }
 ```
 
@@ -1205,7 +1212,7 @@ A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `
 
 A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service. The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form.
 
-Delivery records find their subscriber by its persistent identity, which defaults to `module_path::function_name`, so moving the module or renaming the function leaves in-flight records without a subscriber. Pin the identity of a durable subscriber already in production with `#[on(E, durable, identity = "billing.on_paid")]`; the rename procedure is in the rename table of section 4.
+Delivery records find their subscriber by its persistent identity, which defaults to `<crate name>::function_name`, the same rule as `#[task]`: moving it to another module of the same crate keeps it, while renaming the function or the crate leaves in-flight records without a subscriber. Pin the identity of a durable subscriber already in production with `#[on(E, durable, identity = "billing.on_paid")]`; the rename procedure is in the rename table of section 4.
 
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
@@ -2686,9 +2693,9 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ### gRPC
 
-gRPC services are served on the same public HTTP port and share admission, connection slots and shutdown with the business routes, as long as HTTP/2 is on: a plaintext deployment sets `server.http.h2.enabled` and `server.http.h2.h2c`, a TLS deployment enables `tls` as in the HTTP/2 and TLS subsection. The chat backend of this guide does not use gRPC; the complete project, compiled and tested, is the [grpc example](../../examples/grpc/README.md). The three steps are below.
+gRPC services are served on the same public HTTP port and share admission, connection slots and shutdown with the business routes, as long as HTTP/2 is on: a plaintext deployment sets `server.http.h2.enabled` and `server.http.h2.h2c`, a TLS deployment enables `tls` as in the HTTP/2 and TLS subsection. The chat backend of this guide does not use gRPC; the complete project, compiled and tested, is the [grpc example](../../examples/grpc/README.md). The four steps are below.
 
-First, generate code from the `.proto`. The example's build script compiles the `.proto` with protox, a pure Rust compiler, and hands the result to `tonic_prost_build::compile_fds`, which generates the messages, the server and the client, so the build needs no local protoc. The dependencies are `tonic` 0.14 (with `codegen` and `router`), `tonic-prost` and `prost` 0.14; the build dependencies are `protox` and `tonic-prost-build`.
+First, dependencies and code generation. The kxed dependency enables the facade feature `grpc`, which implies `http2` and provides `kxed::grpc::status`. The example's build script compiles the `.proto` with protox, a pure Rust compiler, and hands the result to `tonic_prost_build::compile_fds`, which generates the messages, the server and the client, so the build needs no local protoc. The dependencies are `tonic` 0.14 (with `codegen` and `router`), `tonic-prost` and `prost` 0.14; the build dependencies are `protox` and `tonic-prost-build`.
 
 Second, turn the generated server into an axum router and mount it with `App::axum_router`:
 
@@ -2698,30 +2705,82 @@ let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_
 let app = App::new().runtime_config(runtime).axum_router(grpc);
 ```
 
-Third, get `AppCtx` inside the service method. A generated trait method receives only `tonic::Request<T>` and has no axum extractors; the framework puts `RequestContext` into the request extensions at admission and tonic carries the extensions into `tonic::Request`, so take it from there:
+Third, get `AppCtx` inside the service method. A generated trait method receives only `tonic::Request<T>` and has no axum extractors; the framework puts `RequestContext` into the request extensions at admission and tonic carries the extensions into `tonic::Request`, so `AppCtx::from_extensions(request.extensions())` gets it in one line; outside the framework pipeline it returns 503 with code `request_context_unavailable`:
 
 <!-- not compiled: the method signature comes from the trait tonic generates -->
 ```rust,ignore
-async fn say_hello(&self, request: Request<HelloRequest>) -> Result<Response<HelloReply>, Status> {
-    let ctx = request
-        .extensions()
-        .get::<RequestContext>()
-        .cloned()
-        .map(AppCtx::with_request)
-        .ok_or_else(|| Status::internal("request context is missing"))?;
-    let greeted = ctx.require_state::<Greeted>().map_err(|_| Status::internal("counter is not provided"))?;
-    let request_id = ctx.request_context().map(|scope| scope.request_id().to_owned()).unwrap_or_default();
-    Ok(Response::new(HelloReply {
-        message: format!("Hello, {}", request.into_inner().name),
-        greeted: greeted.0.fetch_add(1, Ordering::Relaxed) + 1,
-        request_id,
-    }))
+use kxed::grpc::status;
+
+async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<ArchiveReply>, Status> {
+    let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+    let name = request.into_inner().name;
+    let handle = ctx.submit(ArchiveGreeting { name }, TaskOptions::default()).await.map_err(status)?;
+    Ok(Response::new(ArchiveReply { task_id: handle.id().to_string() }))
 }
 ```
 
 This `AppCtx` is the same one an HTTP handler receives: it carries the request id and identity of this request, reads the state put in by `App::provide` and by plugins, and can submit Tasks, publish Events, call Residents and push. The service struct does not hold an `AppCtx`: state is ready only after startup, and the identity differs per request.
 
+Fourth, turn errors into gRPC statuses. `?` cannot convert `AppErr` or `TaskSubmitError` into `tonic::Status` directly, so write `.map_err(kxed::grpc::status)?`. `status` accepts any error that converts into `AppErr`; the message is the same as in the HTTP response, the code goes into the metadata key `kxed-error`, `Retry-After` into `retry-after` (1 for a 503 without an explicit backoff), each `with_detail` field into `kxed-<key>` (underscores become hyphens, for example `kxed-task-id`), and field errors as JSON into `kxed-fields`; a value that is not visible ASCII is written as binary metadata under the same name plus `-bin`. The gRPC code is decided by the `CallFailure` class first and then by the HTTP status:
+
+| `AppErr` | gRPC code | What the client does |
+|---|---|---|
+| Class `NotExecuted` (503, for example `task_storage_unavailable`, `authentication_unavailable`) | `UNAVAILABLE` | Certainly not executed; back off by `retry-after` and resend unchanged |
+| Class `Indeterminate` (502, 504, for example `commit_unknown` when the submit outcome is unknown; also a 500 that recorded this class) | `UNKNOWN` | May have executed; look it up by `kxed-task-id` or `kxed-schedule-id` first instead of resubmitting. `DEADLINE_EXCEEDED` is not used because clients often resend it as a plain timeout |
+| 400, 422 | `INVALID_ARGUMENT` | Fix the request |
+| 401, 403 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | Sign in again or use another identity |
+| 404 | `NOT_FOUND` | |
+| 409 | `ABORTED` | Tell a duplicate submit from a state conflict by `kxed-error` |
+| 412 | `FAILED_PRECONDITION` | |
+| 413, 429 | `RESOURCE_EXHAUSTED` | For 429, back off by `retry-after` |
+| 408, a settled 504 | `DEADLINE_EXCEEDED` | |
+| 501 | `UNIMPLEMENTED` | |
+| Other 4xx | `FAILED_PRECONDITION` | |
+| Other 5xx (including `AppErr::internal` and io errors) | `INTERNAL` | The message is fixed to `internal error`; the original text stays in the server log |
+
 By default `server.http.grpc.streaming = false`: the whole request body stays within `server.http.grpc.max_message_bytes` and `handler_timeout` applies as usual, which suits unary calls and short server streams. Client streams, bidirectional streams and long server streams need `server.http.grpc.streaming = true`; then `handler_timeout` does not apply, each message is checked against the limit frame by frame, and an oversized one gets `RESOURCE_EXHAUSTED`. The full rules are in the gRPC row of [SPEC section 1.1](../SPEC.md#11-能力边界).
+
+### Server-side templates
+
+To render HTML pages or mail bodies on the server, enable the facade feature `templates` and register `TemplatesPlugin`. At startup it loads MiniJinja templates from `templates.dir` (default `templates`; a relative path resolves against the process working directory), and a missing directory fails both the config check and startup.
+
+A handler imports `AppCtxTemplates` and calls `render_template`; the returned `Rendered` is the response:
+
+<!-- not compiled: TemplatesPlugin needs the templates directory to exist; the complete project is the http-features example -->
+```rust,ignore
+use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
+
+async fn welcome(ctx: AppCtx, Query(query): Query<WelcomeQuery>) -> Result<Rendered, AppErr> {
+    ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": query.name }))
+}
+
+let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
+    router.route("/welcome", get(welcome));
+});
+```
+
+`.html`, `.htm` and `.xml` templates are HTML-escaped automatically, and the response `Content-Type` follows the same template name; a render failure returns 500 and the template name and error details go only to the log. The runnable version is `GET /welcome` in the [http-features example](../../examples/http-features/README.md); filters, development hot reload and the extension rules are in the [templates README](../../plugins/templates/README.md).
+
+### Per-account rate limits
+
+`security.rate_limit` counts by source before authentication. When an expensive endpoint such as an export or an SMS send needs a limit per signed-in account, use the `RateLimiter` that `SecurityPlugin` publishes, inside the handler: define the quota as a process-wide constant, take the key from the authenticated identity's subject, and `?` turns an exceeded limit into 429 with code `rate_limited` and `Retry-After`:
+
+<!-- not compiled: needs the security and auth features; the complete project is the plugin-stack example -->
+```rust,ignore
+use kxed::plugins::security::{RateLimiter, RateQuota};
+use std::sync::LazyLock;
+
+static EXPORT_QUOTA: LazyLock<RateQuota> =
+    LazyLock::new(|| RateQuota::new("notes-export", 1, 2).expect("valid export quota"));
+
+async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    ctx.require_state::<RateLimiter>()?.check(&EXPORT_QUOTA, identity.subject()).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+```
+
+The counting backend is the same as the HTTP layer's; across processes only the Redis backend gives one global quota. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../examples/plugin-stack/README.md), and the rules are in [per-principal limits in handlers](../../plugins/security/README.md#handler-内按主体限流).
 
 ## 13. Troubleshooting
 

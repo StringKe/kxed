@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-Plugin start 发布 `Templates`。handler 引入 `AppCtxTemplates` 后调用 `ctx.render_template(name, context)`，返回 `Result<Rendered, AppErr>`。`Rendered` 实现 `IntoResponse`，`body()` 与 `into_body()` 取渲染文本，`content_type()` 给出响应类型。
+Plugin start 发布 `Templates`。handler 引入 `AppCtxTemplates` 后调用 `ctx.render_template(name, context)`，返回 `Result<Rendered, AppErr>`。`Rendered` 实现 `IntoResponse`，`body()` 与 `into_body()` 取渲染文本，`content_type()` 给出响应类型。可运行、带测试的接线是 [http-features 示例](../../examples/http-features/README.md) 的 `GET /welcome`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};

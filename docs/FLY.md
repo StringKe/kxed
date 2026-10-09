@@ -45,7 +45,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。通知由 host 的渲染器输出，Fly 不替应用注册：engine 自带的默认渲染器只有英文，多语言应用还要把 SDUI 的 `notification_renderer()` 交给 `LivecellPlugin::notification_renderer`，通知关闭键才按 page locale 显示。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
 Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示。转成 `RecordError` 时 key 随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
@@ -118,7 +118,7 @@ service 必须承担以下持久化与并发合同：
 | --- | --- |
 | 密码 | argon2id，默认 `PasswordParams::default()`，`password_params` 可替换；最多 4 个哈希并发，在阻塞线程执行；用户名不存在时校验占位哈希 |
 | 登录限流 | 窗口 300 s；同一来源对同一用户名 5 次，同一来源对全部账户 20 次，全部来源对同一账户 50 次；账户满额后只放行窗口内第一次尝试这个账户的来源，并写 `account-wide login failures reached the limit` warn；成功登录清掉账户计数，来源计数只退回这一次；来源按 IPv4 地址或 IPv6 /64 计。剩余风险：控制 K 个来源的攻击者每个窗口能对一个账户猜约 50 + K 次，入口按 IPv4 地址段与 IPv6 /48 限流可以压低 K；满额期间真实用户从同一来源输错一次后要等窗口过去 |
-| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口内最多失败 5 次，成功校验后清零；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
+| 二次验证 | 挑战码、TOTP 确认码与停用 TOTP 的验证码共用每账户计数，窗口 300 s 内最多失败 5 次，成功校验后清零，重新用密码登录不清零；满额时写 `second-factor failures reached the limit` warn。剩余风险：已知密码的攻击者每个窗口能猜 5 次，30 天累计命中约 12%，见 [SECURITY.md](../SECURITY.md)；改密码与启停 TOTP 的密码复核另有一个 5 次的桶，不计入账户总数，分散来源撞满账户额度时已登录会话照常复核 |
 | TOTP | RFC 6238，HMAC-SHA1、30 s、6 位，前后容忍一步；码按 step 单调消费，同一个码只能用一次 |
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |

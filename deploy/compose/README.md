@@ -39,6 +39,7 @@ docker compose -f deploy/compose/n1/compose.yaml down
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。
+- host 环境变量 `KXED_CRON_GENERATION` 注入 `KXED__TASKS__CRON__GENERATION`，即 `App::cron` 声明的代次，未设置时取占位值 `1`。同代次的进程以最后启动的为准，`split` 这类多进程拓扑里先后重启的新旧版本容器会互相取消或改写 `App::cron` 计划，所以每次换 image 发布都设一个比上一次大的发布序号，例如 `KXED_CRON_GENERATION="$(date -u +%Y%m%d%H%M)" docker compose -f ... up --wait`。回退到旧 image 时不要沿用当前值：要保留新版本加的计划，用旧版本发布时的值；要让旧版本的声明重新生效，设一个更大的新序号。
 
 拓扑运行期间，用启动时写下的 `$key_file` 签发调用受保护路由的 token：
 
@@ -47,11 +48,10 @@ curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key
   -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/broadcast/lobby
 ```
 
-同一时刻运行多个拓扑时，通过环境变量修改 host 端口：
+同一时刻运行多个拓扑时，通过环境变量修改 host 端口。`KXED_MANAGEMENT_PORT` 只对发布运维端口的 `n1` 与 `split` 生效，代理拓扑只认另外三个：
 
 ```bash
 KXED_HTTP_PORT=18080 \
-KXED_MANAGEMENT_PORT=19090 \
 KXED_TCP_PORT=19443 \
 KXED_UDP_PORT=19444 \
 docker compose -f deploy/compose/caddy/compose.yaml up --build --wait

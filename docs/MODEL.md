@@ -14,7 +14,7 @@ kxed 在同一份 Rust 业务代码里组合网络服务、后台任务、事件
 | 拆分并行子任务 | Map | 等待子任务终态，返回计数摘要 |
 | 拆分后聚合结果 | MapReduce | 按 ordinal 消费有界结果流并执行 reduce |
 | 在执行进程计算并取回 typed result | Result dispatch | 等待函数结果或明确错误 |
-| 通知每个活进程的订阅者 | Event | 每个订阅者各尝试处理，不持久回放；`durable` 订阅者经 `emit_durable` 各得到一个持久 Task，至少执行一次 |
+| 通知每个活进程的订阅者 | Event | 缺省 `#[on(E)]` 在每个活进程各尝试处理一次，不持久回放；`once` 订阅者只在 emit 所在进程执行一次，至多一次；`durable` 订阅者经 `emit_durable` 各得到一个持久 Task，至少执行一次 |
 | 操作同一个账号、房间或其他有状态实体 | Resident | 按业务 ID 定位 owner，同一实体的调用串行执行 |
 | 向在线连接发送消息 | Presence、push、broadcast | 定位连接并写入有界发送队列，不是业务确认 |
 
@@ -23,6 +23,8 @@ Task、Event 和 Resident 使用不同生命周期。需要重启恢复的工作
 ## 一个进程与多个进程
 
 普通请求在哪里接入，handler 就在哪里运行。增加进程会增加接入和执行能力，不自动把一个 handler 内部的串行计算拆开。需要并行处理的数据由业务使用 Map 或 MapReduce 显式分片。
+
+缺省 `#[on(E)]` 订阅随进程数放大：N 个进程各执行一次。只该发生一次的副作用写在 `once` 或 `durable` 订阅里，判据见 [扩容指南](SCALING.md#one-按进程数放大)。
 
 默认 Task assembly 使用持久存储。共享数据库与 namespace 的实例自动领取工作，Cron 计划和图执行状态也在共享存储中协调。数据源由使用者配置，与进程数量无关。显式内存执行保留相同任务 API，但不提供整组进程停止后的恢复。详细限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 

@@ -513,7 +513,7 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 | 参数 | 取值 | 省略时 |
 |---|---|---|
 | `mode` | `"normal"`、`"map"`、`"map_reduce"` | 没有 `child` 为 `normal`；只有 `child` 为 `map`；`child` 与 `output` 都有为 `map_reduce` |
-| `error` | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync` | `AppErr` |
+| `error` | 错误类型，需 `Serialize + DeserializeOwned + Send + Sync`；写了 `retry = "at_least_once"` 时还需实现 `CallFailure`（`AppErr` 或 `#[derive(kxed::CallFailure)]`），否则编译失败 | `AppErr` |
 | `output` | 输出类型，`map` 模式禁止，固定为 `MapReport` | `normal` 为 `()`；`map_reduce` 必填 |
 | `child` | child Task 类型，`map` 与 `map_reduce` 用 | 无 |
 | `max_input`、`max_result` | usize，输入与结果编码后的字节上限 | `kxed::limits::DEFAULT_TASK_INPUT_BYTES` 与 `kxed::limits::DEFAULT_TASK_RESULT_BYTES`，都是 16 KiB |
@@ -542,11 +542,11 @@ wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消�
 | `#[event]` | `identity`，另有 WebSocket 信封名 `name` | identity 同上；`name` 取类型名 | 新旧进程互相丢弃这类 Event；`name` 变化时客户端看到新的 `kind` |
 | `#[resident]` | `namespace` | 类型名 | 换 namespace 等于换一类实体，用 `namespace = "旧名"` 固定 |
 | `#[handles]` | 消息名 | 消息类型名的最后一段 | 等于换一种消息，旧 owner 按 `NotRegistered` 拒绝 |
-| `#[on(E, durable)]` | 持久身份 `identity` | `module_path::函数名`，搬 module 也会变 | 旧投递记录找不到订阅者，退避重试用尽后进死信；用 `aliases` 接回，再 `requeue_dead` |
+| `#[on(E, durable)]` | 持久身份 `identity` | `<crate 名>::函数名` | 旧投递记录找不到订阅者，退避重试用尽后进死信；用 `aliases` 接回，再 `requeue_dead` |
 
 上线前用新旧两个 binary 各跑一次 `KXED_CONFIG_CHECK=1`，对比报告的 `identity:` 段，上表六种声明都在里面，Resident 是 `resident <namespace>` 行，消息是 `message <namespace>/<消息名>` 行，durable 订阅者是 `durable <持久身份>` 行。消失或改名的 Task 行与 durable 行是旧持久记录会找不到 handler 的声明，用 `aliases` 接回；Resident 与消息行变了就按上表最后一列处理。
 
-durable 订阅者改名或搬 module 按三步走：先给它写 `identity = ".."` 固定持久身份，再把预检里旧的 `durable` 行名字写进 `aliases`，上线后用 `requeue_dead` 重放改名期间进了死信的投递：
+durable 订阅者的缺省持久身份与 `#[task]` 同口径，搬到同一 crate 的别的 module 不改变它；同一 crate 不同 module 里同名的两个 durable 订阅者启动失败，错误写出两处声明路径，给其中一个写 `identity` 即可。改函数名或 crate 名按三步走：先给它写 `identity = ".."` 固定持久身份，再把预检里旧的 `durable` 行名字写进 `aliases`，上线后用 `requeue_dead` 重放改名期间进了死信的投递：
 
 <!-- 不编译：只示意属性写法，OrderPaid 与订阅者正文见第 6 节 -->
 ```rust,ignore
@@ -581,7 +581,7 @@ impl NormalTask for Heartbeat {
 
 测试里用 `Running::app()` 取 `&AppCtx`，要所有权时再 `.clone()`。`MapCtx` 产出 child 用 `emit_child(key, child)` 与 `emit_children`，`emit` 始终是发布 Event。prelude 以匿名方式引入这几个扩展 trait，具名路径 `kxed::AppCtxTasks` 等仍可用。进程没有安装 `TaskPlugin`、启动屏障之前或 drain 之后，提交返回 `TaskSubmitError::Closed`。
 
-Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plugin 提供的服务，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
+Task handler 通过 `ctx.require_state::<YourService>()?` 读取业务 plugin 提供的服务，与 HTTP handler 同一写法，`ResidentCtx` 也一样，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
 
 提交时写 `TaskOptions::default()`，结果上限跟随该 Task 声明的 `max_result`，不必在调用点重复这个数字。只有这次提交要把结果上限收得比声明更紧时才追加 `with_max_result(bytes)`，参数不得小于 `64`，也不得大于声明的 `max_result`，越界在提交时返回 `TaskOptionsError`。其余可选项同样用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`、`with_priority`。
 
@@ -601,7 +601,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | 想要 | 写法 |
 |---|---|
 | 失败就结束，不重试 | 什么都不写，缺省就是这样 |
-| 业务错误与 500 也重试，用尽后留给人工处理（发信、调外部接口） | 声明 `#[task(dead_letter, retry = "at_least_once")]`，每次提交带 `with_idempotency_key`；4xx 与 `Settled` 的错误自动不重试，直接进死信 |
+| 业务错误与 500 也重试，用尽后留给人工处理（发信、调外部接口） | 声明 `#[task(dead_letter, retry = "at_least_once")]`，每次提交带 `with_idempotency_key`；错误类型用缺省的 `AppErr` 或 `#[derive(kxed::CallFailure)]` 的枚举（其他类型编译失败），4xx 与 `Settled` 的错误不重试，直接进死信 |
 | 只重试确定没执行过的 attempt，或自定次数与间隔 | 提交时 `with_retry(RetryPolicy::fixed(..))` 或 `exponential(..)`，再按需 `with_retryable_failures(&[..])` |
 
 下面是这几样东西的细节，各个分类名字的完整对照在 [术语表的失败分类](GLOSSARY.md#失败分类)。
@@ -617,7 +617,7 @@ Task handler 通过 `ctx.app().require_state::<YourService>()?` 读取业务 plu
 | `Panic` | handler panic | 不重试 |
 | `Codec` | 输入或结果编解码失败 | 不重试 |
 
-选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败；策略写在声明上时同样如此，提交返回 `RetryRequiresIdempotency`。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；没有实现 `CallFailure` 的错误类型一律重试，而 durable 订阅用这样的错误类型编译不过，所以 Task 要区分拒绝与瞬时故障时给错误加 `#[derive(kxed::CallFailure)]`。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
+选入 `NotExecuted` 以外任一类别且 `max_attempts > 1` 时，必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败；策略写在声明上时同样如此，提交返回 `RetryRequiresIdempotency`。选入 `Business` 后，哪些业务错误重试由 `NormalTask::should_retry(&error)` 决定，返回 `false` 表示永久失败，结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认实现与 [durable 订阅](#event-订阅)调用同一个判定 `CallFailure::retry_class()`：缺省的 `AppErr` 与 `#[derive(CallFailure)]` 的错误枚举里，`Settled`（4xx、业务拒绝）不重试，503、502、504、带重试分类的框架错误和没有记录分类的 500（`AppErr::internal`，包括 `transparent` 变体里包着的）重试；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅一样要求错误类型实现 `CallFailure`，否则编译失败；只在提交点用 `with_retry` 选入 `Business` 时宏看不到策略，没有实现 `CallFailure` 的错误类型一律重试，所以 Task 要区分拒绝与瞬时故障时给错误加 `#[derive(kxed::CallFailure)]`。要换判定就覆写 `should_retry`，其余情况交回 `error.retry_class() != FailureClass::Settled`；`class()`、`retry_class()` 与 `may_have_executed()` 各自回答什么，两道闸门与同名变体的对照见 [术语表的失败分类](GLOSSARY.md#失败分类)。
 
 ### 提交与读取结果的错误
 
@@ -853,20 +853,27 @@ pub(crate) fn render_metrics() -> String {
 
 计划有两种 id。`App::cron` 与 `TaskService::declare_cron(name, task, schedule, options)` 建的是命名计划，id 由 Task 的 `identity`、`version` 与计划名派生，与内容无关：改了表达式、payload 或 options 后重新部署，启动时在同一个 id 上原子地把旧计划换成新计划，旧计划不再触发，也没有已取消的中间状态；内容没变时什么都不写，每次启动都声明一次是安全的。新计划从替换时刻之后的首个触发点起算，旧计划按旧表达式积压的 occurrence 不再补跑。新旧版本滚动部署期间，以最后一次启动的进程声明的内容为准。改了 `version` 是另一个计划名空间：旧版本的计划不再被任何进程扫描，也就不会触发。未安装存储的显式内存模式同样按名字替换，只是 id 由名字与内容共同派生：改了内容得到新 id，新计划发布之后同名的旧计划被取消；多进程时每个进程按声明时刻只保留同名计划里最新的一条。
 
-删掉一行 `App::cron` 或 `App::cron_named` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。启动对账只处理 `App::cron` 建的命名计划，运行期 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不受影响；管理命令和关掉 `tasks.scheduling.enabled` 的进程不对账。对账时存储不可用只写一条 warn，不阻止启动，下次启动再对账。已取消的命名计划在下次启动时由仍然存在的 `App::cron` 重新建立。滚动发布期间一个旧版本进程重启，会按旧声明对账；为了不让它取消新版本刚加的 `App::cron`，部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`）每次发布递增，例如取发布序号：旧代次的进程不改写、不取消更高代次的计划。回退到上一版产物不必重新构建：沿用旧代次回退时，新版本声明的计划保持原样继续触发，旧进程不会用旧计划覆盖它们；要让旧声明重新生效、撤掉新版本加的计划，给回退的进程配一个比当前更高的代次。不设时代次为 0，同代次之间以最后启动的进程为准，这时发布新增 `App::cron` 后要在服务进程里用 `ctx.cron_schedules` 核对新计划还在，不在时把新版本进程再滚动重启一次，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。对账以本进程登记的 `App::cron` 为全集：两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。未安装存储的显式内存模式不对账：多进程滚动发布时，仍在运行的旧进程会把删掉的计划宣告给新进程，计划继续触发；删掉 `App::cron` 后要在全部进程停掉之后再启动，或在服务进程里用 `ctx.cron_schedules` 列出后经 `ctx.lookup_schedule` 逐个 `cancel`。管理命令不加入集群，看不到这些计划。
+删掉一行 `App::cron` 或 `App::cron_named` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。启动对账只处理 `App::cron` 建的命名计划，运行期 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不受影响；管理命令和关掉 `tasks.scheduling.enabled` 的进程不对账。对账时存储不可用只写一条 warn，不阻止启动，下次启动再对账。已取消的命名计划在下次启动时由仍然存在的 `App::cron` 重新建立。滚动发布期间一个旧版本进程重启，会按旧声明对账；为了不让它取消新版本刚加的 `App::cron`，部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`）每次发布递增，例如取发布序号：旧代次的进程不改写、不取消更高代次的计划。回退到上一版产物不必重新构建：沿用旧代次回退时，新版本声明的计划保持原样继续触发，旧进程不会用旧计划覆盖它们；要让旧声明重新生效、撤掉新版本加的计划，给回退的进程配一个比当前更高的代次。不设时代次为 0，同代次之间以最后启动的进程为准，这时发布新增 `App::cron` 后要在服务进程里用 `ctx.cron_schedules` 核对新计划还在，不在时把新版本进程再滚动重启一次，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。对账取消计划时写一条带当前代次的 warn；参考部署里的代次只是占位值 `1`，各部署方式的发布与回退步骤见 [EC2](../deploy/ec2/README.md)、[Kubernetes](../deploy/k8s/README.md) 与 [Compose](../deploy/compose/README.md)。对账以本进程登记的 `App::cron` 为全集：两个不同的 binary 共用一个 Task 存储且都编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。未安装存储的显式内存模式不对账：多进程滚动发布时，仍在运行的旧进程会把删掉的计划宣告给新进程，计划继续触发；删掉 `App::cron` 后要在全部进程停掉之后再启动，或在服务进程里用 `ctx.cron_schedules` 列出后经 `ctx.lookup_schedule` 逐个 `cancel`。管理命令不加入集群，看不到这些计划。
 
 `ctx.schedule_cron(task, schedule, options)` 建的是内容计划，id 由 `identity`、`version`、规范化后的表达式、payload 与 options 共同派生。同样内容再调一次得到同一个计划；改了内容就是另一个计划，旧计划仍在数据库里，和新计划一起触发，要停掉旧计划就取消它。`CronHandle` 有 `id()` 与 `cancel()`；进程重启后手里没有旧 handle，就用保存下来的 id 调 `ctx.lookup_schedule::<T>(id)` 取回 handle 再 `cancel()`。命名计划被替换后，替换前拿到的 handle `cancel()` 返回 `Superseded`，要取消当前计划需重新 `ctx.declare_cron` 或 `ctx.lookup_schedule`。
 
-`ctx.cron_schedules::<T>(after, limit)` 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`limit` 取 1..=256，每行是 `CronScheduleInfo`：`id`、`name`（命名计划才有）、`expression` 与 `next_due`。`App::cron` 改为命名计划之前建的内容计划不会被自动取消，用它找出来再 `lookup_schedule` 加 `cancel()`。下面的例子取消 `Heartbeat` 的全部内容计划：
+`ctx.cron_schedules::<T>(after, limit)` 列出 `T` 当前声明下仍会触发的计划，按 id 升序分页，`limit` 取 1..=256，每行是 `CronScheduleInfo`：`id`、`name`（命名计划才有）、`expression` 与 `next_due`。`App::cron` 改为命名计划之前建的内容计划不会被自动取消，用它找出来再 `lookup_schedule` 加 `cancel()`。下面的例子按 `after` 游标逐页取到空页，取消 `Heartbeat` 的全部内容计划：
 
 ```rust
 async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
-    for schedule in ctx.cron_schedules::<jobs::Heartbeat>(None, 256).await? {
-        if schedule.name.is_none() {
-            ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+    let mut after = None;
+    loop {
+        let page = ctx.cron_schedules::<jobs::Heartbeat>(after, 256).await?;
+        let Some(last) = page.last() else {
+            return Ok(());
+        };
+        after = Some(last.id);
+        for schedule in page {
+            if schedule.name.is_none() {
+                ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+            }
         }
     }
-    Ok(())
 }
 ```
 
@@ -1199,7 +1206,7 @@ kxed_placement_primed 1
 
 durable 订阅至少执行一次，副作用要能去重。订阅者带上 `ctx: &AppCtx` 参数后，`ctx.durable_delivery_key()` 返回这次投递的稳定键：同一事件、同一订阅者的每次重试都相同，可以作为去重表的主键或下游服务的幂等键。发布方也可能需要重发：`emit_durable` 每次调用都是一个新事件，遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发会让已接纳的订阅者再执行一次。事件有业务上的稳定标识（如订单号）时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)`，同一 key、同一内容的重发不会重复投递，事务里对应 `emit_durable_in_with_key`。
 
-投递记录按订阅者的持久身份找回它，缺省是 `module_path::函数名`，搬 module 或改函数名都会让在途记录找不到订阅者。已上线的 durable 订阅者写 `#[on(E, durable, identity = "billing.on_paid")]` 固定身份，改名流程见第 4 节的改名后果表。
+投递记录按订阅者的持久身份找回它，缺省是 `<crate 名>::函数名`，与 `#[task]` 同口径：搬到同一 crate 的别的 module 不变，改函数名或 crate 名会让在途记录找不到订阅者。已上线的 durable 订阅者写 `#[on(E, durable, identity = "billing.on_paid")]` 固定身份，改名流程见第 4 节的改名后果表。
 
 `ChatPosted` 多了 `seq` 字段，形状变了，所以显式写 `version = 2`：滚动升级期新旧进程会拒收对方版本的这类 Event，而不是按旧字段错位解码。
 
@@ -2679,9 +2686,9 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ### gRPC
 
-gRPC 服务挂在同一个公网 HTTP 端口上，与业务路由共用准入、连接名额与停机收尾，前提是打开 HTTP/2：明文部署设 `server.http.h2.enabled` 与 `server.http.h2.h2c`，TLS 部署按「HTTP/2 与 TLS」小节开 `tls`。本教程的聊天后端不接 gRPC，可编译、带测试的完整工程在 [grpc 示例](../examples/grpc/README.md)，下面说明接入的三步。
+gRPC 服务挂在同一个公网 HTTP 端口上，与业务路由共用准入、连接名额与停机收尾，前提是打开 HTTP/2：明文部署设 `server.http.h2.enabled` 与 `server.http.h2.h2c`，TLS 部署按「HTTP/2 与 TLS」小节开 `tls`。本教程的聊天后端不接 gRPC，可编译、带测试的完整工程在 [grpc 示例](../examples/grpc/README.md)，下面说明接入的四步。
 
-第一步，从 `.proto` 生成代码。示例的 build script 用纯 Rust 的 protox 编译 `.proto`，再交给 `tonic_prost_build::compile_fds` 生成消息与 server、client，构建不需要本机装 protoc；依赖是 `tonic` 0.14（开 `codegen` 与 `router`）、`tonic-prost`、`prost` 0.14，build 依赖是 `protox` 与 `tonic-prost-build`。
+第一步，依赖与代码生成。kxed 依赖开 facade feature `grpc`，它隐含 `http2` 并提供 `kxed::grpc::status`。示例的 build script 用纯 Rust 的 protox 编译 `.proto`，再交给 `tonic_prost_build::compile_fds` 生成消息与 server、client，构建不需要本机装 protoc；依赖是 `tonic` 0.14（开 `codegen` 与 `router`）、`tonic-prost`、`prost` 0.14，build 依赖是 `protox` 与 `tonic-prost-build`。
 
 第二步，把生成的 server 转成 axum router，经 `App::axum_router` 挂进应用：
 
@@ -2691,30 +2698,82 @@ let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_
 let app = App::new().runtime_config(runtime).axum_router(grpc);
 ```
 
-第三步，在 service 方法里取 `AppCtx`。生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor；框架在准入时把 `RequestContext` 放进请求扩展，tonic 把扩展原样带进 `tonic::Request`，所以这样取：
+第三步，在 service 方法里取 `AppCtx`。生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor；框架在准入时把 `RequestContext` 放进请求扩展，tonic 把扩展原样带进 `tonic::Request`，所以用 `AppCtx::from_extensions(request.extensions())` 一行取得，没经过框架 pipeline 时它返回 503、code `request_context_unavailable`：
 
 <!-- 不编译：方法签名由 tonic 生成的 trait 决定 -->
 ```rust,ignore
-async fn say_hello(&self, request: Request<HelloRequest>) -> Result<Response<HelloReply>, Status> {
-    let ctx = request
-        .extensions()
-        .get::<RequestContext>()
-        .cloned()
-        .map(AppCtx::with_request)
-        .ok_or_else(|| Status::internal("request context is missing"))?;
-    let greeted = ctx.require_state::<Greeted>().map_err(|_| Status::internal("counter is not provided"))?;
-    let request_id = ctx.request_context().map(|scope| scope.request_id().to_owned()).unwrap_or_default();
-    Ok(Response::new(HelloReply {
-        message: format!("Hello, {}", request.into_inner().name),
-        greeted: greeted.0.fetch_add(1, Ordering::Relaxed) + 1,
-        request_id,
-    }))
+use kxed::grpc::status;
+
+async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<ArchiveReply>, Status> {
+    let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+    let name = request.into_inner().name;
+    let handle = ctx.submit(ArchiveGreeting { name }, TaskOptions::default()).await.map_err(status)?;
+    Ok(Response::new(ArchiveReply { task_id: handle.id().to_string() }))
 }
 ```
 
 拿到的 `AppCtx` 与 HTTP handler 收到的相同：带本次请求的 request id 与 identity，能读 `App::provide` 与 plugin 注入的 state，也能提交 Task、发布 Event、调用 Resident 与推送。service 结构体不持有 `AppCtx`：state 在启动后才就绪，identity 每次请求都不同。
 
+第四步，把错误转成 gRPC 状态。`?` 不能把 `AppErr` 或 `TaskSubmitError` 直接转成 `tonic::Status`，写 `.map_err(kxed::grpc::status)?`：`status` 收任何能转成 `AppErr` 的错误，message 与 HTTP 响应相同，code 写进元数据 `kxed-error`，`Retry-After` 写进 `retry-after`（503 没有显式退避时为 1），`with_detail` 字段写进 `kxed-<key>`（下划线换成连字符，例如 `kxed-task-id`），字段错误按 JSON 写进 `kxed-fields`；值不是可见 ASCII 时改写成同名加 `-bin` 的二进制元数据。gRPC code 先按 `CallFailure` 分类定，再按 HTTP 状态定：
+
+| `AppErr` | gRPC code | 客户端怎么做 |
+|---|---|---|
+| 分类 `NotExecuted`（503，例如 `task_storage_unavailable`、`authentication_unavailable`） | `UNAVAILABLE` | 确定没有执行，按 `retry-after` 退避后原样重发 |
+| 分类 `Indeterminate`（502、504，例如提交结果未知的 `commit_unknown`；也包括记录了该分类的 500） | `UNKNOWN` | 可能已经执行，先按 `kxed-task-id` 或 `kxed-schedule-id` 查询，不要直接重提；不用 `DEADLINE_EXCEEDED`，因为客户端常把它当超时直接重发 |
+| 400、422 | `INVALID_ARGUMENT` | 改请求 |
+| 401、403 | `UNAUTHENTICATED`、`PERMISSION_DENIED` | 重新登录或换身份 |
+| 404 | `NOT_FOUND` | |
+| 409 | `ABORTED` | 按 `kxed-error` 区分重复提交与状态冲突 |
+| 412 | `FAILED_PRECONDITION` | |
+| 413、429 | `RESOURCE_EXHAUSTED` | 429 按 `retry-after` 退避 |
+| 408、结局已定的 504 | `DEADLINE_EXCEEDED` | |
+| 501 | `UNIMPLEMENTED` | |
+| 其余 4xx | `FAILED_PRECONDITION` | |
+| 其余 5xx（含 `AppErr::internal` 与 io 错误） | `INTERNAL` | message 固定为 `internal error`，原文只在服务端日志 |
+
 默认 `server.http.grpc.streaming = false`：整个请求体不超过 `server.http.grpc.max_message_bytes`，`handler_timeout` 照常计时，适合一元调用与短的服务端流。客户端流、双向流或长时间的服务端流要设 `server.http.grpc.streaming = true`，此时不计 `handler_timeout`，按帧检查单条消息上限，超限回 `RESOURCE_EXHAUSTED`，完整规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 gRPC 一行。
+
+### 服务端模板
+
+要在服务端渲染 HTML 页面或邮件正文时开 facade feature `templates`，注册 `TemplatesPlugin`，它在启动时从 `templates.dir`（默认 `templates`，相对路径按进程工作目录解析）加载 MiniJinja 模板，目录不存在时预检与启动都失败。
+
+handler 引入 `AppCtxTemplates` 后调用 `render_template`，返回的 `Rendered` 直接作响应：
+
+<!-- 不编译：TemplatesPlugin 要求 templates 目录存在，完整工程见 http-features 示例 -->
+```rust,ignore
+use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
+
+async fn welcome(ctx: AppCtx, Query(query): Query<WelcomeQuery>) -> Result<Rendered, AppErr> {
+    ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": query.name }))
+}
+
+let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
+    router.route("/welcome", get(welcome));
+});
+```
+
+`.html`、`.htm` 与 `.xml` 模板自动 HTML 转义，响应的 `Content-Type` 按同一模板名决定；渲染失败回 500，模板名与错误细节只写日志。可运行的版本是 [http-features 示例](../examples/http-features/README.md) 的 `GET /welcome`，过滤器、开发期热加载与扩展名规则见 [templates README](../plugins/templates/README.md)。
+
+### 按账户限流
+
+`security.rate_limit` 在认证之前按来源计数。导出、发短信这类昂贵接口要按登录账户限额时，在 handler 里用 `SecurityPlugin` 发布的 `RateLimiter`：配额定义成进程级常量，key 取已认证身份的 subject，超限时 `?` 转成 429、code `rate_limited` 并带 `Retry-After`：
+
+<!-- 不编译：需要 security 与 auth feature，完整工程见 plugin-stack 示例 -->
+```rust,ignore
+use kxed::plugins::security::{RateLimiter, RateQuota};
+use std::sync::LazyLock;
+
+static EXPORT_QUOTA: LazyLock<RateQuota> =
+    LazyLock::new(|| RateQuota::new("notes-export", 1, 2).expect("valid export quota"));
+
+async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    ctx.require_state::<RateLimiter>()?.check(&EXPORT_QUOTA, identity.subject()).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+```
+
+计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../plugins/security/README.md#handler-内按主体限流)。
 
 ## 13. 排查
 

@@ -13,8 +13,8 @@
 | task-mysql-group-commit-throughput | MySQL group commit 每 Task 的 redo fsync 降到基线的 0.54 至 0.62 倍，但 Normal N=1 吞吐只有基线的 0.65 至 0.76 倍：批次至多占连接池的一半（默认 4 条连接用 2 条通道，`capabilities/task/src/storage/sql/group/mod.rs`），同一批次内的语句在一条连接上依次执行，本机上限制 N=1 的是按批次串行的往返而不是提交 fsync。记录见 [2026-10-06 本机 `3d7190e5`](verification/2026-10-06-d841b260-perf-local.md)。AWS 参考环境的 `e3868034` 上 N>1 的情况：Normal N=1 与 N=10 与 `cb9cede9` 持平，不受限；MapReduce N=4 与 N=10 降到 `cb9cede9` 的 0.70 与 0.74 倍，同时行锁等待减少（461 个采样中 37 个有等待、合计 52 行，上次 140 至 148 行），瓶颈是否为批次通道排队没有逐批计时证据，UNKNOWN，见 [2026-10-07 AWS 记录](verification/2026-10-07-aws-e386.md#mysql-group-commit-后的-n1-与-n10) | MySQL 后端的 N=1 Task 提交吞吐（本机）与 N>1 的 MapReduce 吞吐 | 增大连接池让批次通道随之增加。解除 MapReduce 归因的条件：在同一 MySQL 实例上用增大连接池的配置交替运行 MapReduce N=4 与 N=10，并记录逐批计时 |
 | livecell-s16-residual-cost | S16（Livecell 事件往返）在 `cc4cbfa9` 修复后每操作指令仍比 `bcbec996` 多 9.8%，AWS 参考环境 ssh 放置的 S16 N=1 仍低于 21,000/s 下限，[细节](#livecell-s16-residual-cost) | Livecell 每个 WebSocket 事件的服务端 CPU；perf-smoke 的 75µs 预算拦不住 `4a0a9df6` 的 71.1µs 一级（[BENCH 第 3.9 节](BENCH.md#39-性能面)） | 无需规避，合同与回执字节不变。解除条件：在 AWS 参考环境按 ANALYSIS 的流程复测 S16 N=1 并达到下限；仍低于下限且剩余部分只剩功能补齐与 UNKNOWN 段时，以该次实测重定下限后删除本行 |
 | dispatch-1vcpu-regression | AWS 参考环境 c7gd.medium（1 vCPU）上 1 线程 App 的轻量 `#[dispatch]` 调用低于 `cb9cede9`：`d12a3841` 的 N=1 为 228,239 次/s，是 `cb9cede9` 302,796 次/s 的 0.754 倍，N=10 为 0.769 倍，同轮 Tokio 对照为 0.992 倍，主机本身没有变慢；`e3868034` 起各次复测都在 0.71 至 0.75 倍之间，见 [2026-10-08 AWS 记录](verification/2026-10-08-aws-d12a.md#dispatch)。OrbStack 容器限 1 个 CPU 的同机二分只测到 0.93 倍，来源没有定位（[ANALYSIS](../benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退)）；AWS 上多出的部分是否与 S4 同样来自 Graviton3 的前端停顿为 UNKNOWN | 1 vCPU 主机上的本机 dispatch 调用吞吐；多核主机上 dispatch 为 Tokio 的 0.78 至 0.82 倍，见 [BENCH 第 1.1 节](BENCH.md#11-证据边界)的 dispatch 一行。perf-smoke 的 S15（Tokio / dispatch）上限 4.127 按本机多核校准，拦不住这一级 | 无需规避，合同不变；计算量远大于每次约 2us 调用开销的任务不受影响。解除条件：在 c7gd.medium 上用 `benchmark/aws/run.sh` 同机交替运行 `cb9cede9` 与 HEAD 的 `multi <label> dispatch --local-breakdown` 各 3 次并采 PMU 计数，定位并修复后 AWS 轻量 dispatch N=1 回到 `cb9cede9` 的 0.95 倍以上；或在 ANALYSIS 写明来源属于已接受的功能补齐后删除本行 |
-| http-1vcpu-fixed-cost | AWS 参考环境 1 vCPU 上单实例 HTTP 的固定成本仍高于 `cb9cede9`：`d12a3841` 的 `--http-control` 中 kxed 为 Axum 的 76.3% 与 75.2%（1 与 16 连接，`cb9cede9` 为 81.4% 与 79.1%），kxed 单实例 QPS 是 `cb9cede9` 的 0.953 与 0.957 倍，S3 N=1 是 0.977 倍，见 [2026-10-08 AWS 记录](verification/2026-10-08-aws-d12a.md#http-对照)。`c32bea97` 收回了大部分下降，剩余差距在前端停顿与 iTLB 缺失（S3 每请求用户态 iTLB 缺失 104 对 84 次），归属见 [ANALYSIS](../benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退) | 1 vCPU 主机上单实例 HTTP 的吞吐上限；N=10 倍率不受影响（10.044 与 10.071 倍） | 容量规划按 `d12a3841` 的单实例数字，不使用 `cb9cede9` 的数字。解除条件：AWS 参考环境 `--http-control` 的 kxed 单实例回到 `cb9cede9` 的 0.98 倍以上（同轮 Axum 对照与 `cb9cede9` 相差 2% 以内）；或在 ANALYSIS「框架开销的取舍」写明剩余部分来自已接受的功能补齐并给出逐项归属后删除本行 |
-| durable-handler-missing-at-startup | durable 订阅者改名或搬 module 而没有写 `aliases` 时，启动不告警：指向旧名的在途投递与死信要等投递时才发现，表现为每进程每 10 秒一条 warn，重试用完后以 `RetryExhausted { last: HandlerMissing }` 进死信 | 改了 durable 订阅者名字的滚动发布 | 上线前用新旧 binary 各跑一次 `KXED_CONFIG_CHECK=1` 并对比 `identity:` 段的 `durable` 行；改名时写 `identity = ".."` 或 `aliases`。解除条件：Task 存储提供按 identity 列举未结束记录（含输入）的 API，durable 投递在 TaskPlugin 就绪后扫描在途与死信，按持久身份、别名与声明处路径找不回订阅者时按组告警 |
+| http-1vcpu-fixed-cost | AWS 参考环境 1 vCPU 上单实例 HTTP 的固定成本仍高于 `cb9cede9`：`d12a3841` 的 `--http-control` 中 kxed 为 Axum 的 76.3% 与 75.2%（1 与 16 连接，`cb9cede9` 为 81.4% 与 79.1%），kxed 单实例 QPS 是 `cb9cede9` 的 0.953 与 0.957 倍，S3 N=1 是 0.977 倍，见 [2026-10-08 AWS 记录](verification/2026-10-08-aws-d12a.md#http-对照)。`c32bea97` 收回了大部分下降，剩余差距在前端停顿与 iTLB 缺失（S3 每请求用户态 iTLB 缺失 104 对 84 次），归属见 [ANALYSIS](../benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退)。`d12a3841` 之后 `f44105c8`（提交说明见 `3f9ce0ca`）、`c558e69b` 与 `7bda5753` 给每个请求与响应加了工作，改后只有本机 S3 与 S25 的同轮比值（`6366f964`），AWS 参考环境的 `--http-control`、S3 与 S4 为 UNKNOWN，见 [BENCH 第 1.1 节](BENCH.md#11-证据边界)的 S4 一行 | 1 vCPU 主机上单实例 HTTP 的吞吐上限；N=10 倍率不受影响（10.044 与 10.071 倍） | 容量规划按 `d12a3841` 的单实例数字，不使用 `cb9cede9` 的数字。解除条件：AWS 参考环境 `--http-control` 的 kxed 单实例回到 `cb9cede9` 的 0.98 倍以上（同轮 Axum 对照与 `cb9cede9` 相差 2% 以内）；或在 ANALYSIS「框架开销的取舍」写明剩余部分来自已接受的功能补齐并给出逐项归属后删除本行 |
+| durable-handler-missing-at-startup | durable 订阅者改函数名或 crate 名而没有写 `aliases` 时，启动不告警：指向旧名的在途投递与死信要等投递时才发现，表现为每进程每 10 秒一条 warn，重试用完后以 `RetryExhausted { last: HandlerMissing }` 进死信 | 改了 durable 订阅者名字的滚动发布 | 上线前用新旧 binary 各跑一次 `KXED_CONFIG_CHECK=1` 并对比 `identity:` 段的 `durable` 行；改名时写 `identity = ".."` 或 `aliases`。解除条件：Task 存储提供按 identity 列举未结束记录（含输入）的 API，durable 投递在 TaskPlugin 就绪后扫描在途与死信，按持久身份、别名与声明处路径找不回订阅者时按组告警 |
 
 #### task-result-404-after-redis-stop
 
@@ -65,13 +65,44 @@ perf-smoke 的 75µs 预算拦得住 86.6µs 一级。AWS 参考环境 ssh 放�
 
 | 编号 | 现象 | 影响范围 | 规避方法 |
 |---|---|---|---|
-| clock-sensitive-tests-under-load | 约四十个用例仍按本机真实时钟的期限或固定等待判定，期限取放宽后的值，逐文件清单见[细节](#clock-sensitive-tests-under-load) | 这些用例证明因果与合同，不证明负载下的时延上界；固定窗口下的否定断言在负载高时可能在迟到写发生之前就通过 | 时延上界以 [BENCH](BENCH.md) 的性能门禁为准，不从这些用例推断。以后放宽真实时钟期限的提交同时登记进细节清单；全部改为公开 API 立即触发加 `until_async` 轮询（见 `.claude/rules/testing-contract.md` 的时序约定）后删除本行 |
+| clock-sensitive-tests-under-load | 约七十个用例仍按本机真实时钟的期限或固定等待判定，期限取放宽后的值，收录标准与逐文件清单见[细节](#clock-sensitive-tests-under-load) | 这些用例证明因果与合同，不证明负载下的时延上界；固定窗口下的否定断言在负载高时可能在迟到写发生之前就通过 | 时延上界以 [BENCH](BENCH.md) 的性能门禁为准，不从这些用例推断。以后放宽真实时钟期限的提交同时登记进细节清单；全部改为公开 API 立即触发加 `until_async` 轮询（见 `.claude/rules/testing-contract.md` 的时序约定）后删除本行 |
 
 ### clock-sensitive-tests-under-load
 
-下列用例仍按本机真实时钟的期限或等待判定，期限取的是放宽后的值。
+下列用例仍按本机真实时钟的期限或等待判定，期限取的是放宽后的值。收录标准：`crates`、`capabilities`、`plugins` 下测试代码（含内联 `mod tests`）里测试体顶层的固定 sleep 或固定期限，随后断言某件事没有发生（固定窗口否定断言），或断言后台工作已在这段时间里完成（固定正向等待）；只为让本机时钟越过一个期限的 sleep 在负载下只会等得更久，不收录。`elapsed() <` 上界另见下文「缺少运行记录的验证项」的「测试里其余的耗时上界」一行。
 
-本机：
+本机，固定窗口否定断言：
+
+- `capabilities/resident/src/actor/run_loop/tests/mod.rs`：tick 间隔为零时 120ms 内没有 tick；超出 `Instant` 表示范围的 idle 与 tick 间隔在 50ms 后仍常驻且没有 tick；让出信号之后 100ms 内 tick 计数不变。
+- `crates/core/src/plugin/task_group/tests.rs`：20ms 后 shutdown 仍未结束。
+- `crates/kxed/tests/integration/runtime_surface/lifecycle.rs`：流式响应体未释放时 20ms 后 shutdown 仍未结束。
+- `crates/kxed/tests/integration/runtime_surface/protocols.rs`：`once` 订阅者命中一次后 20ms 内没有第二次。
+- `crates/kxed/tests/integration/runtime_surface/udp.rs`：已绑定来源收到回复后 100ms，放大拒绝计数仍为 1。
+- `crates/kxed/tests/integration/listener_backoff.rs`：描述符耗尽时 200ms 内没有接受连接。
+- `crates/kxed/tests/integration/livecell_fanout/mod.rs`：500ms 内入站 relay 没有回声。
+- `crates/fabric/src/handle/tests/ask_lanes.rs`：在途 ask 达到上限后 100ms 内没有多出一个开始执行。
+- `crates/fabric/src/handle/tests/user_convergence/push.rs` 与 `crates/fabric/src/handle/tests/user_convergence/mod.rs`：owner 收到推送后 20ms（`mod.rs` 为 10ms）内没有重复投递。
+- `crates/fabric/src/handle/tests/user_fanout_limits.rs`：20ms 后 tell 数仍等于 `FANOUT_BURST`。
+- `crates/fabric/src/handle/tests/seed_refresh.rs`：成员组建后 300ms 内 seed 查询次数不变；隔离进程再等 50ms 后 Syn 数不超过查询次数。
+- `crates/fabric/src/handle/tests/psk_cluster.rs`：PSK 不同的外来进程 2s 后仍只认识自己。
+- `crates/fabric/src/handle/tests/mesh_contract.rs`：250ms 后编号大的一方没有拨号、编号小的一方没有接受连接。
+- `plugins/auth/src/tests/stateful/retirement.rs`：500ms 后 shutdown 仍在等调用方已丢弃的 rebind。
+- `plugins/auth/src/tests/stateful/lifecycle.rs`：shutdown 之后 1.1s 内清理次数不变。
+- `plugins/seaorm/src/log_tests.rs`：健康检查间隔 1s，1.2s 内降级 warn 只写一次。
+- `plugins/seaorm/src/sqlite_tests.rs`：3.5s 后表与行仍在，用例以连接已在这段时间里被回收为前提，回收没有发生时同样通过。
+- `plugins/redis/tests/lifecycle/runtime.rs`：连接被扣住 2.5s 后仍为 ready。
+- `plugins/livecell/plugin/src/sweep.rs`（内联 `mod tests`）：100ms 后 sweep 仍未结束。
+- `plugins/livecell/plugin/tests/mesh_spi/activation.rs`：对端加入 100ms 后 forward 仍关闭。
+- `plugins/livecell/plugin/tests/mesh_spi/recovery.rs`：forked 页面回收后再等 100ms，伪造的 retire 没有回收 victim 页面。
+- `plugins/search/tests/search/sync/switch.rs`：写锁下的 reindex 等 100ms 后取消，旧索引没有被删除。
+
+本机，固定正向等待：
+
+- `capabilities/presence/src/tests/snapshots.rs`：先等 500ms 让初始快照完成，与下面 `recovery.rs`、`reconcile.rs` 的写法相同。
+- `plugins/session/src/tests/store.rs`：满载后等 500ms 让内存 store 完成淘汰，再断言只剩容量内的最新 session。
+- `plugins/search/src/plugin.rs`（内联 `mod tests`）：被撤销的慢查询之后等 600ms，再断言新查询在 1s 内拿到连接。
+
+本机，其余：
 
 - `crates/fabric/src/handle/tests/settlement.rs` 以 500ms 内未结算作为重复会话不影响在途 ask 的见证（`1f0d2c00`）。
 - `.config/nextest.toml` 的 trybuild UI 用例单用例上限 180s（60s 周期 × 3，`0c2087e3`）。
@@ -110,6 +141,7 @@ perf-smoke 的 75µs 预算拦得住 86.6µs 一级。AWS 参考环境 ssh 放�
 
 - `capabilities/task/tests/storage_redis/integrity.rs` 把保留期设为 10ms 后本机 sleep 20ms 再 prune。
 - `plugins/search/tests/search/sync/lease.rs` 按本机 sleep 1.1s 等 relay 租约到期、1.5s 持锁越过回表等锁。
+- `plugins/auth/src/tests/stateful/sql_lifecycle.rs` 的跨连接 token 用例按本机 sleep 3.1s 等数据库里的 token 过期。
 
 图 root 接管、接纳期限、子结果保留期、持久结果保留期、`claim_locking`、Cron 重启补跑与未就绪进程的 Cron 激活等待、Redis cache 的 `time_to_live`、`time_to_idle` 与跨进程 generation 失效已改为公开 API 立即触发或按存储时钟加 `until_async` 轮询，`capabilities/task/tests/storage_sql/linked.rs` 改为独立 token 见证与 `consume = false` 指定执行者，都不在本清单。
 
@@ -127,5 +159,7 @@ perf-smoke 的 75µs 预算拦得住 86.6µs 一级。AWS 参考环境 ssh 放�
 | 命名 Cron、串行迁移与 search 子进程入口在其余后端上的运行 | UNKNOWN | [`83eece5a` 定向轮次](verification/2026-10-09-83eece5a-round13-rounds.md)在 PostgreSQL（seaorm、fly、plugin-stack、task-sql）、MySQL（seaorm）与 Redis（task-kv、cache）上全部 PASS；[`6366f964` 定向轮次](verification/2026-10-09-6366f964-round14-s25-rounds.md)在 PostgreSQL 与 MySQL（seaorm、task-sql）、Redis 与 Valkey（cache）上全部 PASS，覆盖 `migrate_serialized` 的失败与 abort 释放锁、带 App 标记的命名计划、启动对账与 Cache 原子原语；[`14870a4f` 定向轮次](verification/2026-10-09-14870a4f-round15-rounds.md)在 Redis 与 Valkey（task-kv 的 `cron_named::` 三条用例）、PostgreSQL 与 MySQL（task-sql 的旧代次反向对账与 `kxed_cron_declared` 索引）上全部 PASS | TiDB 上同一连接 `GET_LOCK` 加事务内 DDL 的 `migrate_serialized` 与失败释放锁、TiDB 上的 `cron_named`、`cron_policy`、`status_census` 与 SQL `list_cron`、PostgreSQL、MySQL 与 TiDB 上 `list_cron` 实际选用 `kxed_cron_declared` 的执行计划、`search-engines` 轮次跳过 `sync_processes::child_relay` 之后的整轮，都没有运行记录 | 依次运行 `cargo xtask services rounds --sql tidb --only seaorm`、`--sql tidb --only task-sql` 与 `--only search-engines`（先启动 `search` profile），并在三种 SQL 后端上对 `list_cron` 的查询执行 `EXPLAIN` 确认走 `kxed_cron_declared`，全部 PASS 后按 revision 存档到 `docs/verification/` 并登记索引，删除本行 |
 | facade 改名 consumer 与官方 plugin consumer 在本轮改动后的编译与运行 | UNKNOWN | [`tests/repo/fixtures/renamed-facade-consumer`](../tests/repo/fixtures/renamed-facade-consumer) 改为经 `Running::app()` 返回的 `AppCtx` 发起 Event、Task 与 dispatch，[`official-plugin-consumer`](../tests/repo/fixtures/official-plugin-consumer) 的 `SqlAuthStore::migrate` 改为从 `AuditConfig` 取审计 id 类型；它们只由 `cargo xtask package` 用刚打出的 tarball 构建，不在 workspace 内 | 改动后没有运行 `cargo xtask package` | 运行 `cargo xtask package`，`tests/repo/fixtures/` 下的全部 fixture consumer `cargo run --locked` 通过后删除本行 |
 | Fly 登录限流按用户名摘要计数在 MySQL 与 TiDB 上的运行 | UNKNOWN | 参考账户服务的（用户名, 来源）桶按小写用户名的 SHA-256 摘要计，摘要是为 MySQL 默认的大小写不敏感排序规则而取；[`e156d49b` 第 16 轮定向轮次](verification/2026-10-09-e156d49b-round16-rounds.md)只在 PostgreSQL 上运行 fly 轮次，SQLite 由 nextest 运行，全部 PASS | MySQL 与 TiDB 上的 fly 轮次没有运行记录 | 依次运行 `cargo xtask services rounds --sql mysql --only fly` 与 `--sql tidb --only fly`，全部 PASS 后按 revision 存档到 `docs/verification/` 并登记索引，删除本行 |
-| 测试里其余的耗时上界 | UNKNOWN | cache、auth、Cron 与 Task 存储的真实存储用例已改为公开 API 立即触发加 `until_async` 轮询；`capabilities`、`crates`、`plugins` 与 `tools` 下仍有约 50 处 `elapsed() <` 断言没有逐条审计 | 每处是否在区分相差 5 倍以上的两个期限、上界是否取几何中点，没有逐条结论 | 按 `.claude/rules/testing-contract.md` 的时序约定逐条改为断言因果，或确认它区分两个相差 5 倍以上的期限并取几何中点；全部处理后删除本行 |
+| 代理拓扑连接上限、固定子网与来源豁免的容器运行 | UNKNOWN | `e069bc90` 给 `deploy/compose` 的 n1、nginx、caddy、split、full-stack 五个拓扑与 `deploy/ec2` 加了固定 subnet、`EXEMPT_SOURCES`、`KXED__TASKS__CRON__GENERATION`，给 compose 与 ec2 的 `nginx.conf` 加了 http 与 stream 两处 `limit_conn_zone`、`limit_conn` 与 `limit_conn_status 429`，并改了 `deploy/k8s/app`、`deploy/k8s/split`、`deploy/k8s/ingress` 与 `deploy/k8s/forwarded-headers`；改动后只有 `tests/deploy/static-proxy.sh` 的文本匹配。最近一次 compose 五拓扑、container 与 ec2-proxy smoke 全部 PASS 是改动之前的 [`d12a3841` verify-all](verification/2026-10-08-d12a3841-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md#deploy)，`deploy/k8s/app` 的 kind 滚动发布是改动之前的 [`305083b7` 记录](verification/2026-10-08-305083b7-k8s-rolling.md)；[`9558da75` 第 17 轮记录](verification/2026-10-09-9558da75-round17-rounds.md)的 compose 契约 PASS，deploy-static 经同 digest 镜像源运行 PASS（nginx 容器接受 `limit_conn` 指令），直接运行因 Docker Hub 拉取鉴权失败 | 包含 `e069bc90` 的 revision 上没有 verify-all 的 deploy 阶段与 `cargo xtask k8s-rolling` 的运行记录：固定子网是否与本机 docker 地址池冲突、豁免网段内的 HTTP、WebSocket 与 TCP 连接能否建立，都没有在容器里验证；本机构建 full-backend image 要从 Docker Hub 拉 `rust` 与 `docker/dockerfile`，鉴权失败 | 在 Docker Hub 拉取可用的主机上运行 `cargo xtask release --only deploy-static` 与 `cargo xtask verify-all --only deploy`（compose-n1、compose-nginx、compose-caddy、compose-split、compose-full-stack、container、ec2-proxy），再运行 `cargo xtask k8s-rolling`；全部 PASS 后按 revision 存档到 `docs/verification/` 并登记索引，删除本行 |
+| 大积压下 `TaskService::backlog()` 的耗时 | UNKNOWN | `backlog()` 按页普查全部未结束记录，整次受 `tasks.storage.startup_timeout` 约束，超时返回 `TaskControlError::Timeout`；SQL 与 Redis 的真实库用例只覆盖跨一页的积压 | 10^6 条未结束记录下单次 `backlog()` 的耗时在 SQLite、PostgreSQL、MySQL 与 Redis 上都没有测量，默认 `startup_timeout` 是否够用没有结论 | 在 [BENCH 第 3.6 节](BENCH.md#36-共享数据源的持久-task-门禁) 的共享数据源上写入 10^6 条未结束记录，分别测量 `backlog()` 的耗时，结果按 revision 存档到 `docs/verification/` 并把预算写进 BENCH 后删除本行 |
+| 测试里其余的耗时上界 | UNKNOWN | cache、auth、Cron 与 Task 存储的真实存储用例已改为公开 API 立即触发加 `until_async` 轮询，例外登记在 [clock-sensitive-tests-under-load](#clock-sensitive-tests-under-load)；`capabilities`、`crates`、`plugins` 与 `tools` 下仍有约 50 处 `elapsed() <` 断言没有逐条审计 | 每处是否在区分相差 5 倍以上的两个期限、上界是否取几何中点，没有逐条结论 | 按 `.claude/rules/testing-contract.md` 的时序约定逐条改为断言因果，或确认它区分两个相差 5 倍以上的期限并取几何中点；全部处理后删除本行 |
 | 测试等待期限改写后的其余真实库轮次 | UNKNOWN | 第 15 轮把 tests 目录、`tests.rs` 与 `*_tests.rs` 文件以及内联 `mod tests` 里的字面量等待期限改为 `EVENT_LIMIT`、`UNTESTED_DEADLINE`、`geometric_midpoint` 或具名常量（`cargo xtask code-shape` 的 waits 守卫扫描 tests 目录、`tests.rs` 与 `*_tests.rs`，不扫描内联 `mod tests`）；默认 nextest 与 [`14870a4f` 定向轮次](verification/2026-10-09-14870a4f-round15-rounds.md)的 cache、task-kv、task-sql、fly 全部 PASS；[`e156d49b` 第 16 轮定向轮次](verification/2026-10-09-e156d49b-round16-rounds.md)在 PostgreSQL 与 MySQL 上跑过 `storage::sql::transaction::tests` 全部用例 | 只在真实环境运行的 `storage_sql` 的 `pause_scenario`、`server_clock`，session 的 `redis_blackhole`，redis plugin 的 `real_server` 与 lifecycle，search 的 sync 与引擎用例改写后没有运行记录 | 依次运行 `cargo xtask services rounds --sql pg --only task-sql-pause`、`--sql pg --only task-sql-clock`、`--only session`、`--only redis`、`--sql pg --only search-sync` 与 `--only search-engines`，全部 PASS 后按 revision 存档并删除本行 |

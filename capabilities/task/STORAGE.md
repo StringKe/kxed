@@ -19,7 +19,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节，必须对应已编译驱动 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查同样使用这个预算（`TaskSettings::storage_startup_deadline`） |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的 identity 普查与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
 
 facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。URL 的 scheme 受支持而对应 feature 没有打开时返回 `TaskStoreError::FeatureDisabled`，错误文本同时写出 `kxed-task` feature 与 facade feature 名；不认识的 scheme 返回 `UnsupportedBackend`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储，也不要求配置它。
@@ -192,7 +192,7 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 
 PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环：领取按 child 行 -> 图行加锁，两步都不等待。打开图、接纳 child、封口、map 检查点与进入 reduce 仍通过阻塞的 root 任务行锁遵循 root -> 图行 -> child 锁序，锁等待后重新核对租约与 fence；它们写图行时才与领取者互斥。这些图事务与结束、取消事务在 MySQL 与 TiDB 上同样使用 READ COMMITTED：锁等待后的租约核对、图记录与 child 列表必须读到等待期间其他事务的提交，TiDB 的 REPEATABLE READ 普通读停在事务开始时的快照，会放过已被接管或已结束的 root，结束事务也会漏关刚提交的 child。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁，不与 emit、检查点和续租互相排队。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁。两者都先在控制面闸门取许可再开事务，许可持有到事务结束，慢读占不满连接池，见[连接与 schema](#连接与-schema) 的控制面闸门。
 
-ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替；按声明统计的未完成积压由 `TaskService::backlog()` 读出。
+ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替；按声明统计的未完成积压由 `TaskService::backlog()` 读出，整次普查受 `tasks.storage.startup_timeout` 约束，不受 `tasks.control_timeout` 约束。
 
 `kxed_task_graph_phase_seconds_total{phase}` 和 `kxed_task_graph_phase_observations_total{phase}` 记录持久图各阶段已结束执行的累计墙钟时间与次数。固定阶段为 `prepare`、`map`、`children`、`reduce` 和 `settle`，依次覆盖恢复和容量检查、Mapper 与接纳及检查点、等待子任务终态、Map 汇总或 Reducer、根结果持久提交。阶段包含自身的容量等待与存储往返，失败或取消也计入已开始阶段；不同图可以重叠，累计时间不能当作进程 CPU 时间或整批耗时。
 

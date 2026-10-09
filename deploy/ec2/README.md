@@ -38,6 +38,14 @@ sudo systemctl restart kxed
 
 上一版能否直接回退取决于新版本是否改了存储格式或 wire，先按 [`deploy/README.md`](../README.md#数据层运维) 的对照表确认。
 
+环境文件里的 `KXED__TASKS__CRON__GENERATION=1` 只是占位。它是 `App::cron` 声明的代次：同代次的进程以最后启动的为准，滚动发布中重启的旧版本进程会取消或改写新版本声明的计划，所以 N>1 时每次发布都要换成比上一次大的整数，同一次发布的全部实例用同一个值：
+
+1. 发布前取一个单调递增的发布序号，例如 `generation="$(date -u +%Y%m%d%H%M)"`，记在本次 release 的发布记录里。
+2. 逐台实例把 `/etc/kxed/kxed.env` 里的 `KXED__TASKS__CRON__GENERATION` 改成 `$generation`，再按「发布和退出」一节重启。
+3. 回退到上一版 binary 时，不要沿用当前值：要保留新版本加的计划，改回上一版发布时的代次；要让上一版的 `App::cron` 声明重新生效，设一个比当前更大的新序号。
+
+N=1 只有一个进程，不会有旧版本进程与新版本并存，代次可以保持不变。取消计划时进程写一条 warn 并带上当时的代次，判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+
 选择拓扑和入口后，把下表对应的环境文件安装为 `/etc/kxed/kxed.env`：
 
 | 拓扑 | 进程职责 | 环境文件 | 公网入口 |

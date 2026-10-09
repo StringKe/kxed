@@ -15,8 +15,8 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
 | 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
 | 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status) |
-| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing) |
+| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-retry-call-failure](#task-retry-call-failure) |
+| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-default-identity](#durable-default-identity) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
 | Presence | [topic-members-busy](#topic-members-busy) |
@@ -608,7 +608,7 @@ impl Handles<Say> for Room {
 
 引入提交：`7bc03d0a`（2026-10-03）、`17ed30c5`（2026-10-03）、`13e7bcaf`（2026-10-05）、`7eafd1f2`（2026-10-06）
 
-`Plugin` 收敛为 7 个方法与 3 种上下文。`dependencies(&mut PluginDependencies)` 与 `cleanup_barrier()` 合并为 `declare(&mut PluginDeclaration)`；`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，`build` 拿 `&mut PluginBuild`。`PluginStart`、`PluginReady`、`PluginDrain`、`PluginShutdown` 删除。hook 写 `async fn`，`PluginFuture` 删除；上下文的 `state::<T>()` 改名 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`。`provide` 与 `seal_http_pipeline` 在错误阶段返回 `PluginError::WrongPhase`。停止阶段超时先取消 `stop_token()`，宽限后丢弃 future，被丢弃的阶段经 `shutdown` 里的 `ctx.abandoned()` 报告。`kxed::PluginRoutes` 删除，统一用 `kxed::WsRoutes`。
+`Plugin` 收敛为 7 个 lifecycle hook 与 3 种上下文，另有 `process_local_surfaces`、`check_config`、`check_type_config` 三个只读配置的判定方法，后两者让 `KXED_CONFIG_CHECK` 预检与 `start` 给出同一结论。`dependencies(&mut PluginDependencies)` 与 `cleanup_barrier()` 合并为 `declare(&mut PluginDeclaration)`；`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，`build` 拿 `&mut PluginBuild`。`PluginStart`、`PluginReady`、`PluginDrain`、`PluginShutdown` 删除。hook 写 `async fn`，`PluginFuture` 删除；上下文的 `state::<T>()` 改名 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`。`provide` 与 `seal_http_pipeline` 在错误阶段返回 `PluginError::WrongPhase`。停止阶段超时先取消 `stop_token()`，宽限后丢弃 future，被丢弃的阶段经 `shutdown` 里的 `ctx.abandoned()` 报告。`kxed::PluginRoutes` 删除，统一用 `kxed::WsRoutes`。
 
 ```bash
 rg -n 'PluginDependencies|PluginStart|PluginReady|PluginDrain|PluginShutdown|PluginFuture|fn dependencies|fn cleanup_barrier|\.state::<' -g '*.rs'
@@ -2373,7 +2373,7 @@ rg -n 'impl CronStore for|CronAdvance \{' -g '*.rs'
 | `TaskStore` 新增必需方法 `status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>` | 自定义 store 实现它；包装 store 转发给内层 store |
 | `TaskBacklog` 新增 `scheduled`、`queued`、`running`、`mapping`、`waiting_children`、`reducing`，`unfinished` 是它们之和 | 只读字段的代码不用改；用结构体字面量构造或穷尽解构的地方补上新字段，或改用 `..` |
 
-Redis 存储的 `backlog()` 按每页 512 条逐条读记录状态，耗时随积压线性增长，采样间隔按分钟级设置。
+`backlog()` 整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，超过返回 `TaskControlError::Timeout`。Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，积压很大时调大这个期限或拉长采样间隔。
 
 ```bash
 rg -n 'impl TaskStore for|TaskBacklog \{' -g '*.rs'
@@ -2383,7 +2383,7 @@ rg -n 'impl TaskStore for|TaskBacklog \{' -g '*.rs'
 
 引入提交：`0019c02f`（2026-10-09）
 
-预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增一行 `durable <持久身份> v<Event 版本> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`；`IdentityKind` 新增变体 `Durable`。持久身份缺省是声明处的 `module_path::fn`，`#[on(E, durable, identity = "..", aliases = [..])]` 显式固定并接回旧名。
+预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增一行 `durable <持久身份> v<Event 版本> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`；`IdentityKind` 新增变体 `Durable`。`#[on(E, durable, identity = "..", aliases = [..])]` 显式固定持久身份并接回旧名，缺省值见 [durable-default-identity](#durable-default-identity)。
 
 ```bash
 rg -n 'IdentityKind|identity: ' -g '*.rs' -g '*.sh'
@@ -2459,3 +2459,35 @@ rg -n 'NotificationRenderer|\.render\(&' -g '*.rs'
 ```
 
 迁移：直接调用 `NotificationRenderer::render` 的代码补上 locale 参数（没有 page 时传 `Locale::en()` 或 runtime 的 `default_locale()`）；要按语言渲染的自定义渲染器改用 `NotificationRenderer::localized`。
+
+## durable-default-identity
+
+引入提交：`cdd457ce`（2026-10-09）
+
+`#[on(E, durable)]` 不写 `identity` 时，持久身份由声明处的 `module_path::fn` 改为 `<crate 名>::fn`（取 `CARGO_CRATE_NAME`），与 `#[task]`、`#[event]` 同口径，函数搬到同一 crate 的别的 module 不再改变它。
+
+| 变化 | 处理 |
+|---|---|
+| 旧版本写下的投递记录存的是 `module_path::fn` | 不用改：查找按持久身份、别名、声明处路径的顺序，声明处路径没变时旧记录照常接回 |
+| 升级的同时搬 module 或改函数名 | 把旧的 `module_path::fn` 写进 `aliases` |
+| 同一 crate 不同 module 有两个同名 durable 订阅函数 | 启动失败，错误写出两处声明路径；给其中一个写 `identity = ".."` |
+| 预检 `identity:` 段的 `durable <名字> v<n> derived` 行 | 名字变为 `<crate 名>::fn`；按行比对预检输出的脚本更新基线 |
+| 投递幂等键与 `durable_delivery_key()` 由 `blake3(event_id + 持久身份)` 派生 | 持久身份变了，键也变：升级窗口内（含新旧进程并存）用同一 key 经 `emit_durable_with_key` 重发会再接纳一条记录，订阅者多执行一次；下游按 `durable_delivery_key()` 去重在升级前后失效一次。依赖这两种去重的订阅者，升级前先写 `identity = "<旧 module_path::fn>"` 固定原身份 |
+
+```bash
+rg -n '#\[on\([^)]*durable' -g '*.rs'
+```
+
+迁移：上线前用新 binary 跑一次 `KXED_CONFIG_CHECK=1`，核对 `identity:` 段的 durable 行；同名函数撞名时给其中一个写 `identity`；依赖 keyed 重发或 `durable_delivery_key()` 去重的订阅者写 `identity = "<旧 module_path::fn>"` 再升级。
+
+## task-retry-call-failure
+
+引入提交：`cdd457ce`（2026-10-09）
+
+`#[task(retry = "at_least_once")]` 要求 `error` 类型实现 `CallFailure`，否则编译失败，报错落在 error 类型上，与 `#[on(E, durable)]` 同一要求。缺省的 `AppErr` 已实现它；`retry = "none"` 与只在提交点调用 `with_retry` 的 Task 不受影响。
+
+```bash
+rg -n 'retry = "at_least_once"' -g '*.rs'
+```
+
+迁移：给错误枚举加 `#[derive(kxed::CallFailure)]` 并按变体标注分类，或把错误转成 `AppErr`。

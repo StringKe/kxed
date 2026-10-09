@@ -8,6 +8,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-09 第 17 轮定向轮次 9558da75](2026-10-09-9558da75-round17-rounds.md) | `9558da75` 加第 17 轮未提交改动 | task-sql（pg 331 个、mysql 325 个）与 task-kv（redis）PASS，覆盖超过一页的 backlog 普查；advisory 与 release 的 compose PASS，deploy-static 直接运行因 Docker Hub 鉴权 FAIL、经同 digest 镜像源 PASS；TiDB、Valkey、task-sql-pause、task-sql-clock、task-sql-blackhole、部署运行时 smoke 与 k8s-rolling 未运行，UNKNOWN |
 | [2026-10-09 第 16 轮定向轮次 e156d49b](2026-10-09-e156d49b-round16-rounds.md) | `e156d49b` 加第 16 轮未提交改动 | `cargo xtask services rounds` 的 task-sql（pg 330 个、mysql 324 个）、task-kv（redis、valkey 各 99 个）、fly（pg）全部 PASS，覆盖 Cron misfire 与 overlap 策略、`status_census`、Redis Cron 索引分批回填与 SQL 空闲事务用例的轮询改写；TiDB、task-sql-pause、task-sql-clock、task-sql-blackhole、session、redis、search 轮次未运行，UNKNOWN |
 | [2026-10-09 第 15 轮定向轮次 14870a4f](2026-10-09-14870a4f-round15-rounds.md) | `14870a4f` 加第 15 轮未提交改动 | `cargo xtask services rounds` 的 cache 与 task-kv（redis、valkey）、task-sql（pg 324 个、mysql 318 个）、fly（pg）全部 PASS，覆盖 Cache `Indeterminate`、Redis Cron id 索引分页、`App::cron` 代次与 SQL `kxed_cron_declared` 索引；TiDB、task-sql-pause、task-sql-clock、task-sql-blackhole、session、redis、search 轮次未运行，UNKNOWN |
 | [2026-10-09 本机 S25 对照与第 14 轮定向轮次 6366f964](2026-10-09-6366f964-round14-s25-rounds.md) | `6366f964` 加第 14 轮未提交改动 | 请求体预算改为原子计数后连续 3 次只跑 S3、S25 的 `kxed-surfaces`：S25 比值中位数 1.0372、S3 1.0373，均在上限内，3 次 `SURFACES PASS`；`services rounds` 的 seaorm（pg、mysql）、cache（redis、valkey）、task-sql（pg 323 个、mysql 317 个）全部 PASS；task-kv 与 TiDB 未运行，UNKNOWN |

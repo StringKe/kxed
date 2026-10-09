@@ -77,7 +77,7 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 ## handler 内按主体限流
 
-Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `ctx.require_state::<RateLimiter>()?` 取得，构造 `RateQuota::new(name, requests_per_second, burst)`，再调用 `limiter.check(&quota, key).await?`。
+Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `ctx.require_state::<RateLimiter>()?` 取得，构造 `RateQuota::new(name, requests_per_second, burst)`，再调用 `limiter.check(&quota, key).await?`。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是进程级常量，key 取登录身份的 subject。
 
 | 项目 | 行为 |
 |---|---|

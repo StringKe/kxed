@@ -52,11 +52,13 @@ facade 的 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转�
 
 `#[on]` 的函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递。`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`，没有实现时编译失败，E0277 指向返回类型，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，标签是 `` `E2` has no failure class ``，note 提示给错误枚举加 `#[derive(kxed::CallFailure)]` 或改返回 `AppErr`；`Settled` 直接进死信，其余分类与没有记录分类的 `AppErr` 5xx 按退避重试。签名不符时报 ``#[on(Notice)] handler takes an optional `&AppCtx` and the event``，其中 `Notice` 代表事件类型。
 
-未知参数、重复参数和非法取值都在编译期报错，报错同时给出改法，例如 map 模式缺少 `child` 时提示 `child = MyChild`。
+未知参数、重复参数和非法取值都在编译期报错，报错首行写出宏名并给出改法，例如 map 模式缺少 `child` 时提示 `child = MyChild`，`#[on]` 未知参数时列出可用参数，`#[on]` 的 `once` 与 `durable` 同写时说明二者各自的投递方式，重复参数时提示只保留一个。
+
+E0277 类报错（漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、durable 订阅或 `#[task(retry = "at_least_once")]` 的错误类型没有实现 `CallFailure`）由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息，宏控制不了：`help: the trait .. is not implemented` 与 `required by a bound in ..` 会写出内部 crate 路径（如 `kxed_resident::HandlesRegistered<Ping>`）、capability 源码里的 bound 与 rustc 生成的名字（如 `AppCtxTasks::submit::{anon_assoc#0}`）；`CallFailure` 报错还会列出依赖图里其他实现了它的类型（如 `AuthError`、`CronControlError`），其中与应用相关的只有 `AppErr`。这些行可以忽略。
 
 ## identity 与 Event 名字
 
-`#[task]`、`#[dispatch]` 与 `#[event]` 的 identity 缺省是 `<crate 名>::类型名或函数名`（crate 名取 `CARGO_CRATE_NAME`），`identity = ".."` 可显式固定。移动同一 crate 内的 module 不改变缺省 identity；`#[resident]` 的 identity 是 `NAMESPACE`，缺省取类型名，与 crate 和 module 都无关；`#[handles]` 的消息名缺省取消息类型名的最后一段。
+`#[task]`、`#[dispatch]`、`#[event]` 与 `#[on(E, durable)]` 的 identity 缺省是 `<crate 名>::类型名或函数名`（crate 名取 `CARGO_CRATE_NAME`），`identity = ".."` 可显式固定。移动同一 crate 内的 module 不改变缺省 identity；`#[resident]` 的 identity 是 `NAMESPACE`，缺省取类型名，与 crate 和 module 都无关；`#[handles]` 的消息名缺省取消息类型名的最后一段。
 
 | Macro | 改 crate 名或类型名、函数名的后果 |
 |---|---|
@@ -137,7 +139,7 @@ postcard 不自描述，靠 `deserialize_any` 解码的动态值类型能编码�
 
 `#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数首参是 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，不能取 fn 指针或写 turbofish。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文；它不进入 wire payload。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>` ``。函数的错误类型需要 `From<kxed::DispatchError>`。
 
-`#[on(T)]` 的可选上下文参数是第一个参数 `ctx: &AppCtx`，取自 `EventPlugin` 所在的 `AppState`；按值写 `AppCtx` 编译失败。`#[on(T, once)]` 生成的 `EventOn` 带 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(T, durable)]` 带 `OnDelivery::Durable`，普通 `emit` 不执行它；持久身份是 `identity = ".."`，缺省为 `module_path::fn`，另登记 `DurableOnName` 记下声明处路径与 `aliases`。持久身份与别名在整个 binary 内必须唯一，投递记录按持久身份、别名、声明处路径的顺序找回订阅者。
+`#[on(T)]` 的可选上下文参数是第一个参数 `ctx: &AppCtx`，取自 `EventPlugin` 所在的 `AppState`；按值写 `AppCtx` 编译失败。`#[on(T, once)]` 生成的 `EventOn` 带 `delivery: OnDelivery::Once`，只接收 emit 所在进程的本地派发；`#[on(T, durable)]` 带 `OnDelivery::Durable`，普通 `emit` 不执行它；持久身份是 `identity = ".."`，缺省为 `<crate 名>::函数名`，与 `#[task]` 同口径，搬 module 不变，另登记 `DurableOnName` 记下声明处路径与 `aliases`。持久身份与别名在整个 binary 内必须唯一，投递记录按持久身份、别名、声明处路径的顺序找回订阅者。
 
 ## dispatch 生成代码
 

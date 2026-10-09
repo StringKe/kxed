@@ -426,8 +426,7 @@ impl PanelAccess for PublicDemoAccess {
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     let articles = articles::Articles::new(store::Store::seed());
-    let plugin = LivecellPlugin::new()
-        .layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    let plugin = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
         .brand(Brand::make("Newsroom").url("/"))
         .page("/", "Dashboard", || home::Home)
@@ -441,7 +440,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
+`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`LivecellPlugin::new()` 已装好 SDUI 的通知渲染器，`Article saved` 这类通知会自动消失、限条数并排队，关闭键按 page 语言显示；要换成自己的渲染器时调 `LivecellPlugin::notification_renderer`。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
 
 `RuntimeConfig::load()` 读取工作目录下的 `config/` 与 `KXED__*` 环境变量，零配置时 HTTP 监听 `127.0.0.1:8080`。`run()` 在启动前按 `RUST_LOG`（默认 `info`）安装日志，plugin 失败的细节与运行期 warn 都写在 stdout，见 [上手教程附录](GUIDE.md#附录进程的缺省行为)。
 
@@ -485,7 +484,7 @@ Back to Articles
 
 还没有文章时，列表位置显示 `No Articles yet` 空态和 `New Article` 入口；搜索没有结果时表格保留，空行提示 `No matching Articles` 并给出 `Clear filters`。打开不存在的 `/articles/999` 得到 404 结果页和 `Back to Articles`，无权访问得到 403 结果页，service 读取失败得到带 `Try again` 的错误结果页。
 
-按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；用 `.notification_renderer(notification_renderer())`（`kxed::plugins::livecell::sdui`）注册 SDUI 的通知渲染器，engine 自带的默认渲染器只有英文，不注册时通知关闭键读出 `Close notification`；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
+按钮、页头、通知与校验文案由 Fly 与 SDUI 的内置目录给出，有 `en` 与 `zh-CN` 两种语言。默认只协商 `en`；要按浏览器语言显示中文时做三步：把 `fly::i18n::catalog()?.build()`（`kxed::plugins::livecell::fly`，预装 SDUI 与 Fly 内置文案，不需要 Panel 实例）交给 `LivecellPlugin::new().catalog(..)`；`LivecellPlugin` 缺省装的 SDUI 通知渲染器按 page 语言显示关闭键；再在 `config/livecell.toml` 的 `[i18n]` 写 `supported = ["en", "zh-CN"]`（要让中文作默认时再写 `default_locale = "zh-CN"`）。语言清单只写在配置里，`supported` 里有目录缺的语言时启动失败。完整接线见 [fly-tenant](../examples/fly-tenant/README.md) 与 [Fly 合同](FLY.md#界面语言)。
 
 ## 5. 四个页面各自要什么
 

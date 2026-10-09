@@ -23,7 +23,7 @@
 - Cron 持久模板新增 format 5（带 `CRON_TZ=` 的计划），旧版本读到时按 `CorruptRecord` 拒绝；显式内存模式的 Cron 准入请求带时区前缀，混合版本集群里旧对端拒绝。见 [cron-time-zone](docs/UPGRADING.md#cron-time-zone)。
 - `DispatchError::NoRoute` 改名 `NoExecutor`，code 由 `dispatch_no_route` 改为 `dispatch_no_executor`，仍是 503 与 `NotExecuted`；`DispatchError` 加 `#[non_exhaustive]`。见 [dispatch-no-executor](docs/UPGRADING.md#dispatch-no-executor)。
 - 宏：`#[task]` 与 `#[resident]` 的 `error` 缺省为 `AppErr`，`kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，首参在宏里按 `#[dispatch]` 的规则校验为 `&AppCtx`；缺省 identity 改为 `<crate 名>::名字`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
-- `Plugin` 收敛为 7 个方法与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文，`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
+- `Plugin` 收敛为 7 个 lifecycle hook 与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文（另有 `process_local_surfaces`、`check_config`、`check_type_config` 三个只读配置的判定方法），`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
 - Task 与 Resident handler 改为 `async fn`，`MapReduceTask::reduce` 改为按值接收 `self`。见 [async-handlers](docs/UPGRADING.md#async-handlers)。
 - `TaskStore` 新增必需方法与 `DeadLetterStore`，`TaskAdmission` 新增 `priority` 与 `trace`，SQL 表与 Redis 布局随之变化，远端执行帧版本升到 4。见 [task-storage](docs/UPGRADING.md#task-storage)。
 - `RetryPolicy` 默认只重试确定未执行的 attempt，`TaskOptions` 的结果上限跟随声明。见 [task-retry](docs/UPGRADING.md#task-retry)。
@@ -90,13 +90,15 @@
 - examples/full-backend 在 `local` 环境且 `server.http.bind` 不是回环地址时拒绝启动（预检以 78 退出），镜像经 `.dockerignore` 不再包含 `config/environments/local`，EC2 安装步骤删除该目录。见 [full-backend-local-loopback](docs/UPGRADING.md#full-backend-local-loopback)。
 - Livecell：`NotificationRenderer::render` 新增参数 `locale: &Locale`，runtime 传入目标 page 在 mount 时协商出的 locale；新增 `NotificationRenderer::localized`，`NotificationRenderer::new` 的回调签名不变。见 [notification-renderer-locale](docs/UPGRADING.md#notification-renderer-locale)。
 - 不经 facade、直接依赖 `kxed-livecell-fly` 并开启 `seaorm-postgres` 或 `seaorm-mysql` 的应用在编译期引用 sqlx-core 补丁标记，根 `[patch.crates-io]` 漏抄 README「依赖补丁」时由静默使用上游 sqlx-core 改为编译失败。见 [fly-sqlx-patch-marker](docs/UPGRADING.md#fly-sqlx-patch-marker)。
+- `#[on(E, durable)]` 的缺省持久身份由 `module_path::fn` 改为 `<crate 名>::fn`（`CARGO_CRATE_NAME`），与 `#[task]`、`#[event]` 同口径，搬到同一 crate 的别的 module 不再改变它；旧版本写下的投递记录经声明处路径接回；同一 crate 不同 module 的两个同名 durable 订阅者启动失败，错误写出两处声明路径；预检 `identity:` 段的 durable 行随之变名；投递幂等键与 `durable_delivery_key()` 含持久身份，升级窗口内同一 key 的 `emit_durable_with_key` 重发与按投递键去重会失效一次，依赖它们的订阅者先写 `identity = "<旧 module_path::fn>"` 再升级。见 [durable-default-identity](docs/UPGRADING.md#durable-default-identity)。
+- `#[task(retry = "at_least_once")]` 要求 error 类型实现 `CallFailure`（缺省 `AppErr` 或 `#[derive(kxed::CallFailure)]`），否则编译失败，与 durable 订阅同一要求；`retry = "none"` 与只在提交点 `with_retry` 的 Task 不受影响。见 [task-retry-call-failure](docs/UPGRADING.md#task-retry-call-failure)。
 
 ### 新增
 
 - Task：`TaskService::backlog()` 按声明返回共享存储里未结束记录的条数（`TaskBacklog`）并按状态细分（`scheduled`、`queued`、`running`、`mapping`、`waiting_children`、`reducing`），SQL 存储一次 GROUP BY，Redis 存储每页 512 条分页读取记录状态，内存模式返回空列表；存储里没有队列列，队列积压是该队列下各声明之和。
 - Task：`RetryableFailure::AT_LEAST_ONCE` 是 durable 投递选入的重试类别集合；`RetryPolicy::at_least_once()` 是同款预设（10 次，500ms 起指数退避）。`#[task(retry = "at_least_once" | "none")]` 设置新增的 `TaskSpec::RETRY`（缺省 `RetryPolicy::none()`），没调 `with_retry` 的提交与 Cron occurrence 用声明值，`with_retry` 覆盖它；`with_retryable_failures` 改为 `const fn`。给已有 Task 加声明级 retry 会改变未命名 `schedule_cron` 的 `CronScheduleId`，`declare_cron` 按名替换，不受影响。
 - 持久 Cron 的错过触发与防重叠策略：`CronSchedule::with_misfire(CronMisfire::{CatchUp, Latest, Skip})` 与 `with_overlap(CronOverlap::{Allow, Skip, Queue})`，写进计划模板，共用存储的全部进程按同一份执行；`Skip` 的宽限期是新配置键 `tasks.cron.misfire_grace`（缺省 1m，登记为集群一致键）；显式内存模式收到非缺省策略时返回新增的 `TriggerError::CronPolicyNeedsStorage`。缺省行为不变。
-- durable 订阅者的持久身份：`#[on(E, durable, identity = "..", aliases = [..])]` 固定投递记录找回订阅者用的名字，并接回改名前的旧名；缺省身份仍是声明处的 `module_path::fn`，只加 `identity` 而函数没搬时旧记录按声明处路径仍能找回；持久身份与别名在整个 binary 内重名时启动失败。
+- durable 订阅者的持久身份：`#[on(E, durable, identity = "..", aliases = [..])]` 固定投递记录找回订阅者用的名字，并接回改名前的旧名；缺省身份是 `<crate 名>::fn`，只加 `identity` 而函数没搬时旧记录按声明处路径仍能找回；持久身份与别名在整个 binary 内重名时启动失败。
 - `AppErr::bad_request`、`not_found`、`conflict`、`unprocessable` 四个构造，与 `AppErr::new(对应状态码, m)` 相同；prelude 与根路径 `kxed::StatusCode` 导出 `StatusCode`。
 - examples/grpc：从 `.proto` 生成 tonic service（protox 加 `tonic-prost-build`，不需要 protoc），与业务路由共用公网端口，service 方法从请求扩展取 `AppCtx`；GUIDE 第 12 节新增 gRPC 小节。
 - SDUI：`NotificationTheme::render_in(notifications, locale)` 按 locale 取内置文案 `sdui-close-notification`，`NotificationTheme::renderer()` 按通知所在 page 的 locale 渲染关闭键，`close_label` 设定后对所有 locale 生效。
@@ -217,6 +219,10 @@
 - 示例：plugin-stack 新增 `touch-note <id>` 管理命令，演示 `App::run_command` 与 `compose()` 共用组合；task-queues 用 `App::cron_named` 为同一 Task 类型登记两份报表计划，并新增 `replay-dead-letters` 管理命令。
 - `cargo xtask docs-check` 新增规则 `fixtures`：`tests/repo/README.md` 列出的 fixture consumer 与 `tests/repo/fixtures/` 子目录双向一致；PASS 输出先打印规则数，再每条规则一行。
 - facade 的 `kxed::plugins::auth` 再导出 `install_crypto_provider`，应用自己用 `jsonwebtoken` 签发 token 前用它选定 ring。
+- facade feature `grpc`（隐含 `http2`）提供 `kxed::grpc::status`，把 `AppErr` 与能力错误转成 `tonic::Status`：可重发（`NotExecuted`）为 `UNAVAILABLE`，结果未知（`Indeterminate`，含 `commit_unknown`）为 `UNKNOWN`，其余按 HTTP 状态映射；code、`Retry-After`、detail 与字段错误写进元数据 `kxed-error`、`retry-after`、`kxed-<key>`、`kxed-fields`。grpc 示例新增提交 Task 的 `Archive` 方法。
+- `AppCtx::from_extensions(&http::Extensions)`：tonic service 用 `request.extensions()` 取得与 HTTP handler 相同的 `AppCtx`，缺请求上下文时为 503 `request_context_unavailable`；`AppErr::details()` 按添加顺序返回全部 detail。
+- prelude 新增 `CronMisfire`、`CronOverlap`；`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 新增 `state::<T>()` 与 `require_state::<T>()`，与 `AppCtx` 同名方法结论相同。
+- 示例：http-features 新增 TemplatesPlugin 的 `GET /welcome`，plugin-stack 新增按账户限流的 `POST /private/notes/export`。
 
 ### 变更
 
@@ -294,6 +300,12 @@
 - `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败。
 - 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。
 - 示例 mailer：路由要求 HS256 JWT，回执只发往 token 里必填的 `email` claim，请求体不再指定收件人；幂等键改为 `receipt:<JWT subject>:<订单号>`；SMTP 连接或读写中断返回 502 `mail_interrupted`（`Indeterminate`），只有 4xx 回复返回 503；重试选入与 durable 投递相同的五类；新增 `kxed-mailer token <uid> <email>` 本机签发演示 token。GUIDE 与 SPEC 的 Normal Task 发信写法同步为五类重试。
+- Task：`TaskService::backlog()` 整次普查的期限改为 `tasks.storage.startup_timeout`（`TaskSettings::storage_startup_deadline`，缺省 10s，上限 300s），不再受 `tasks.control_timeout`（缺省不超过 1s）约束，大积压下不再恒返回 `Timeout`；超过期限仍返回 `TaskControlError::Timeout`。
+- Task：`App::cron` 启动对账取消计划的日志由 info 升为 warn，并带上当前的 `generation`；部署文档补上每次发布递增 `KXED__TASKS__CRON__GENERATION` 的步骤与回滚做法。
+- Event：durable 投递遇到 Event identity 或版本不符（`VersionMismatch`）时，与 `HandlerMissing` 共用全进程每 10 秒一条的 warn，写出两边的 identity 与版本。
+- `KXED_CONFIG_CHECK` 预检一次列出全部 App 登记错误（setter 重复调用、保留路径、重复 WebSocket 路由、`cron_named` 重名等），多个判定报出的同一条只列一次；`start` 仍报第一条。
+- 开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的通知渲染器（自动消失、条数上限、排队，关闭键按 page locale 显示），之后调用 `LivecellPlugin::notification_renderer` 覆盖它；Fly 教程、fly-tenant 与 livecell-foundation 删掉手工注册。
+- Fly 参考账户服务 `SeaOrmAccountService` 在每账户第二因素失败次数满额时写 warn `second-factor failures reached the limit`（字段 `user`、`limit`）；SECURITY.md 补充第二因素固定窗口下的剩余猜测速率。
 - 进程内 cache 后端的期限改由 Moka 逐条 `Expiry` 计算，`time_to_live` 与 `time_to_idle` 的可观测语义不变。
 - 部署：自有应用 Dockerfile 模板把构建期预检移到 `USER` 之后，以运行用户执行；`deploy/compose/validate.sh` 检查 Docker Compose 不低于 2.24.4（`!reset` 与 `!override` 的最低版本）。
 - 文档：SPEC 与 BENCH 第 2.1 节写明 `emit_durable` 按订阅者依次提交的成本模型；SCALING 跨进程结局表补 `TopicMembersError::Busy`，Cache 后端对照补 `insert_if_absent` 与 `increment` 的互斥范围；术语表失败分类合成一张表；DESIGN 的 `non_exhaustive` 豁免清单补 `CancelOutcome` 与 `CronCancelOutcome`。

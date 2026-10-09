@@ -54,6 +54,7 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 |---|---|
 | `tls`、`tls-ring` | 进程内 TLS 终止，`server.tls.*`；`tls` 用 aws-lc-rs，`tls-ring` 用 ring，两者同开时固定 aws-lc-rs；证书按内容轮询热加载 |
 | `http2` | 公网 HTTP 端口的 HTTP/2，`server.http.h2.*`；TLS 下按 ALPN 协商，明文需 `h2c = true` |
+| `grpc` | 隐含 `http2`，加上 `kxed::grpc::status`：tonic service 里把 `AppErr` 与能力错误转成保留重发语义的 `tonic::Status` |
 | `compression` | 业务路由的响应压缩（gzip、br、zstd），`server.http.compression.*` |
 | `static-files` | 静态目录挂载，`static_files.mounts[]` |
 | `multipart` | `kxed::extract::Multipart` 与 `MultipartError` |

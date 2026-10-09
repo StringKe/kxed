@@ -37,6 +37,8 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 
 把 `selected_overlay` 设为本次唯一要应用的目录。Deployment 使用 `IfNotPresent`；digest 已固定内容，节点缓存不会产生同 tag 漂移。没有 `@sha256:` 的渲染结果不得用于生产。
 
+Deployment 里 `KXED__TASKS__CRON__GENERATION` 的 `"1"` 只是占位。它是 `App::cron` 声明的代次：同代次的进程以最后启动的为准，滚动更新中被重启的旧 ReplicaSet Pod 会取消或改写新版本声明的计划。每次换 digest 时，在同一个 release branch 提交里把 `app/workload/deployment.yaml`（split 拓扑是 `split/public-deployment.yaml` 与 `split/background-deployment.yaml`）的这个值改成比上一次大的发布序号，例如 `date -u +%Y%m%d%H%M`。回退到旧 digest 时不要沿用当前值：要保留新版本加的计划，改回旧版本发布时的代次；要让旧版本的 `App::cron` 声明重新生效，设一个比当前更大的新序号。`kubectl rollout undo` 会连同旧代次一起恢复 Pod 模板，效果等同前一种。
+
 ## 选择一个最终 overlay
 
 全部应用 workload 必须使用同一个 Task 存储 Secret，包含由部署方选择的共享 PostgreSQL URL。namespace 固定为 `kxed-production`；缩回 N=1 仍保留这份配置。先从 secret manager 把实际 URL 写入受保护文件，再创建 Secret：
