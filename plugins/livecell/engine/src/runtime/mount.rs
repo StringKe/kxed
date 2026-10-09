@@ -203,10 +203,13 @@ impl LivecellRuntime {
             } else if pages.contains_key(&page) {
                 Err(MountError::TokenCollision)
             } else {
-                match self
-                    .inner
-                    .register_page(session, &page, &viewer, replacing_page)
-                {
+                match self.inner.register_page(
+                    session,
+                    &page,
+                    &viewer,
+                    &turn.locale,
+                    replacing_page,
+                ) {
                     Ok((session, queued_commands)) => {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();

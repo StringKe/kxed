@@ -1,5 +1,6 @@
 use super::{Notification, NotificationDuration, NotificationTheme, DEFAULT_NOTIFICATION_LIMIT};
 use crate::actions::{Action, Button};
+use crate::i18n::Locale;
 use crate::{Color, Html};
 use kxed_livecell::{AssetDescriptor, AssetDescriptorSource, NotificationRecord};
 
@@ -146,6 +147,29 @@ fn the_close_button_names_itself_and_targets_the_runtime_command() {
         .render(&[delivered(&Notification::make("Saved"))])
         .into_string();
     assert!(localized.contains("aria-label=\"关闭通知\""));
+}
+
+#[test]
+fn the_default_close_label_follows_the_render_locale_and_an_explicit_label_wins() {
+    let records = [delivered(&Notification::make("Saved"))];
+    let label = |theme: NotificationTheme, locale: &str| {
+        let locale = Locale::parse(locale).unwrap();
+        theme.render_in(&records, &locale).into_string()
+    };
+    assert!(label(NotificationTheme::new(), "zh-CN").contains("aria-label=\"关闭通知\""));
+    assert!(label(NotificationTheme::new(), "en").contains("aria-label=\"Close notification\""));
+    assert!(
+        label(NotificationTheme::new(), "fr").contains("aria-label=\"Close notification\""),
+        "a locale without a built-in catalog falls back to English"
+    );
+    let fixed = NotificationTheme::new().close_label("Dismiss");
+    assert!(label(fixed, "zh-CN").contains("aria-label=\"Dismiss\""));
+    let registered = NotificationTheme::new().renderer();
+    let zh = Locale::parse("zh-CN").unwrap();
+    assert!(registered
+        .render(&records, &zh)
+        .into_string()
+        .contains("aria-label=\"关闭通知\""));
 }
 
 #[test]

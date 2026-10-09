@@ -3,6 +3,7 @@
 
 use super::payload::{decode, NotificationPayload};
 use super::style::NOTIFICATION_STYLE;
+use crate::i18n::Locale;
 use crate::schema::ElementKind;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlP, HtmlSection, HtmlSpan, ToHtml};
 use kxed_livecell::{NotificationRecord, NotificationRenderer};
@@ -10,28 +11,30 @@ use serde_json::json;
 
 /// `kxedNotification` 到点后点击带这个标记的关闭键，自动关闭与手动关闭发出的报文完全一致。
 const DISMISS_MARKER: &str = "kxed-notification-dismiss";
+const CLOSE_KEY: &str = "sdui-close-notification";
 
 /// 同时显示的通知条数，与 Mantine Notifications 的 `limit` 默认值一致。
 pub const DEFAULT_NOTIFICATION_LIMIT: usize = 5;
 
-/// 通知列表的渲染配置。关闭键的可访问名由应用设定，每个 theme 一种文案，不随 page locale 变化；
+/// 通知列表的渲染配置。关闭键的可访问名默认按渲染所用的 locale 取 SDUI 内置目录；
 /// 同时显示的条数可调，其余外观全部由 `ElementKind` 槽位与样式表决定。
 #[derive(Clone, Debug)]
 pub struct NotificationTheme {
-    close_label: String,
+    close_label: Option<String>,
     limit: usize,
 }
 
 impl NotificationTheme {
     pub fn new() -> Self {
         Self {
-            close_label: "Close notification".to_string(),
+            close_label: None,
             limit: DEFAULT_NOTIFICATION_LIMIT,
         }
     }
 
+    /// 应用自定的关闭键文案，设定后所有 locale 都用这一种。
     pub fn close_label(mut self, label: impl Into<String>) -> Self {
-        self.close_label = label.into();
+        self.close_label = Some(label.into());
         self
     }
 
@@ -42,14 +45,23 @@ impl NotificationTheme {
         self
     }
 
+    /// 按英文渲染，等同 `render_in(notifications, &Locale::en())`。
+    pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
+        self.render_in(notifications, &Locale::en())
+    }
+
     /// 两个 live region 始终渲染，哪怕当前没有通知：读屏只播报已存在区域内部的变化，
     /// 区域跟内容一起插入等于不播报。空区域没有子元素，因此也不占高度。
-    pub fn render(&self, notifications: &[NotificationRecord]) -> Html {
+    pub fn render_in(&self, notifications: &[NotificationRecord], locale: &Locale) -> Html {
+        let close_label = match &self.close_label {
+            Some(label) => label.clone(),
+            None => crate::i18n::builtin().catalog().message(locale, CLOSE_KEY),
+        };
         let mut alert = region("alert", "assertive");
         let mut status = region("status", "polite");
         for record in notifications.iter().take(self.limit) {
             let payload = decode(&record.message);
-            let item = self.item(record, &payload);
+            let item = item(record, &payload, &close_label);
             if payload.assertive {
                 alert = alert.child(item);
             } else {
@@ -65,49 +77,52 @@ impl NotificationTheme {
             .style(NOTIFICATION_STYLE)
     }
 
+    /// 关闭键文案按通知所在 page 的 locale 取。
     pub fn renderer(self) -> NotificationRenderer {
-        NotificationRenderer::new(move |notifications| self.render(notifications))
+        NotificationRenderer::localized(move |notifications, locale| {
+            self.render_in(notifications, locale)
+        })
     }
+}
 
-    /// 两个子元素的顺序就是 `.kxed-notification` 两列网格的顺序：正文占第一列，关闭键占第二列。
-    fn item(&self, record: &NotificationRecord, payload: &NotificationPayload) -> Html {
-        let id = safe_id(&record.id);
-        let mut item = HtmlDiv::new()
-            .class(ElementKind::NOTIFICATION.default_classes())
-            .data("livecell-key", format!("notification:{id}"))
-            .data("notification-id", &record.id)
-            .data("level", &record.level)
-            .data("read", record.read.to_string());
-        if let Some(color) = &payload.color {
-            item = item.class(color);
-        }
-        for class in &payload.classes {
-            item = item.class(class);
-        }
-        item = timer(item, &id, payload);
-        item = item.child(content(payload));
-        if !id.is_empty() {
-            item = item.child(self.close_button(&id));
-        }
-        item.to_html()
+/// 两个子元素的顺序就是 `.kxed-notification` 两列网格的顺序：正文占第一列，关闭键占第二列。
+fn item(record: &NotificationRecord, payload: &NotificationPayload, close_label: &str) -> Html {
+    let id = safe_id(&record.id);
+    let mut item = HtmlDiv::new()
+        .class(ElementKind::NOTIFICATION.default_classes())
+        .data("livecell-key", format!("notification:{id}"))
+        .data("notification-id", &record.id)
+        .data("level", &record.level)
+        .data("read", record.read.to_string());
+    if let Some(color) = &payload.color {
+        item = item.class(color);
     }
+    for class in &payload.classes {
+        item = item.class(class);
+    }
+    item = timer(item, &id, payload);
+    item = item.child(content(payload));
+    if !id.is_empty() {
+        item = item.child(close_button(&id, close_label));
+    }
+    item.to_html()
+}
 
-    fn close_button(&self, id: &str) -> Html {
-        HtmlButton::new()
-            .r#type("button")
-            .class(ElementKind::NOTIFICATION_CLOSE.default_classes())
-            .data(DISMISS_MARKER, "")
-            .aria("label", &self.close_label)
-            .data("livecell-click", "$notifications.close")
-            .data("livecell-params", json!([{ "id": id }]).to_string())
-            .child(
-                HtmlSpan::new()
-                    .aria("hidden", "true")
-                    .child(Html::text("×"))
-                    .to_html(),
-            )
-            .to_html()
-    }
+fn close_button(id: &str, label: &str) -> Html {
+    HtmlButton::new()
+        .r#type("button")
+        .class(ElementKind::NOTIFICATION_CLOSE.default_classes())
+        .data(DISMISS_MARKER, "")
+        .aria("label", label)
+        .data("livecell-click", "$notifications.close")
+        .data("livecell-params", json!([{ "id": id }]).to_string())
+        .child(
+            HtmlSpan::new()
+                .aria("hidden", "true")
+                .child(Html::text("×"))
+                .to_html(),
+        )
+        .to_html()
 }
 
 impl Default for NotificationTheme {

@@ -47,6 +47,7 @@ impl LivecellRuntime {
             &mounted.session,
             old_page,
             &mounted.page,
+            &mounted.locale,
             Vec::new(),
             |effect| {
                 let response =

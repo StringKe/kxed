@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package kxed.example.greeter;
+
+service Greeter {
+  rpc SayHello(HelloRequest) returns (HelloReply);
+  rpc Countdown(CountdownRequest) returns (stream CountdownReply);
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloReply {
+  string message = 1;
+  uint64 greeted = 2;
+  string request_id = 3;
+}
+
+message CountdownRequest {
+  uint32 from = 1;
+}
+
+message CountdownReply {
+  uint32 value = 1;
+}

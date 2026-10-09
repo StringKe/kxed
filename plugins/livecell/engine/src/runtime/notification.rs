@@ -23,6 +23,16 @@ impl RuntimeInner {
         Ok((Arc::clone(&state.notifications), state.channel.clone()))
     }
 
+    /// 已摘除的 page 不再接收推送，取不到时按默认语言渲染。
+    fn page_locale(&self, session: &str, page: &str) -> crate::Locale {
+        let sessions = self.sessions.lock().expect("Livecell sessions");
+        sessions
+            .get(session)
+            .and_then(|state| state.pages.get(page))
+            .map(|lease| lease.locale.clone())
+            .unwrap_or_else(|| self.default_locale())
+    }
+
     fn visible_pages(&self, session: &str) -> Result<HashSet<String>, RuntimeError> {
         let sessions = self.sessions.lock().expect("Livecell sessions");
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
@@ -38,6 +48,7 @@ impl RuntimeInner {
         session: &str,
         old_page: &str,
         new_page: &str,
+        locale: &crate::Locale,
         drafts: Vec<NotificationDraft>,
         validate: F,
     ) -> Result<EffectDelivery, RuntimeError>
@@ -63,13 +74,13 @@ impl RuntimeInner {
             notification.visible_pages.remove(old_page);
         }
         next.retain(|notification| !notification.visible_pages.is_empty());
-        let delivery = self.notification_effect_from(&next, new_page)?;
+        let delivery = self.notification_effect_from(&next, new_page, locale)?;
         validate(&delivery)?;
         let pushes = if added {
             visible_pages
                 .iter()
                 .filter(|target| target.as_str() != old_page && target.as_str() != new_page)
-                .map(|target_page| self.page_push(&next, target_page))
+                .map(|target_page| self.page_push(session, &next, target_page))
                 .collect::<Result<Vec<_>, RuntimeError>>()?
         } else {
             Vec::new()
@@ -105,12 +116,13 @@ impl RuntimeInner {
         while next.len() > self.config.max_notifications_per_session {
             next.pop_front();
         }
-        let current = self.notification_effect_from(&next, page)?;
+        let locale = self.page_locale(session, page);
+        let current = self.notification_effect_from(&next, page, &locale)?;
         self.check_delivery(&current)?;
         let pushes = visible_pages
             .iter()
             .filter(|target| target.as_str() != page)
-            .map(|target_page| self.page_push(&next, target_page))
+            .map(|target_page| self.page_push(session, &next, target_page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
         *committed = next;
         assets.extend(&current.assets);
@@ -122,10 +134,12 @@ impl RuntimeInner {
 
     fn page_push(
         &self,
+        session: &str,
         notifications: &VecDeque<SessionNotification>,
         page: &str,
     ) -> Result<PagePush, RuntimeError> {
-        let delivery = self.notification_effect_from(notifications, page)?;
+        let locale = self.page_locale(session, page);
+        let delivery = self.notification_effect_from(notifications, page, &locale)?;
         let bytes = self.delivery_bytes(&delivery)?;
         Ok((page.to_string(), Arc::new(delivery), bytes))
     }
@@ -160,6 +174,7 @@ impl RuntimeInner {
         &self,
         notifications: &VecDeque<SessionNotification>,
         page: &str,
+        locale: &crate::Locale,
     ) -> Result<EffectDelivery, RuntimeError> {
         let notifications: Vec<_> = notifications
             .iter()
@@ -172,7 +187,7 @@ impl RuntimeInner {
             .expect("Livecell notification renderer")
             .clone();
         let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            renderer.render(&notifications)
+            renderer.render(&notifications, locale)
         }))
         .map_err(|_| {
             RuntimeError::Component(crate::LiveError::internal("notification renderer panicked"))
@@ -215,7 +230,7 @@ impl LivecellRuntime {
         }
         let pushes = visible_pages
             .iter()
-            .map(|page| self.inner.page_push(&next, page))
+            .map(|page| self.inner.page_push(session, &next, page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
         *committed = next;
         self.inner.send_page_pushes(&channel, pushes);
@@ -253,13 +268,14 @@ impl LivecellRuntime {
         } else {
             notification.notification.read = true;
         }
-        let current = self.inner.notification_effect_from(&next, page)?;
+        let locale = self.inner.page_locale(session, page);
+        let current = self.inner.notification_effect_from(&next, page, &locale)?;
         self.inner.check_delivery(&current)?;
         let visible_pages = self.inner.visible_pages(session)?;
         let pushes = visible_pages
             .iter()
             .filter(|target| target.as_str() != page)
-            .map(|target_page| self.inner.page_push(&next, target_page))
+            .map(|target_page| self.inner.page_push(session, &next, target_page))
             .collect::<Result<Vec<_>, RuntimeError>>()?;
         *committed = next;
         self.inner.register_delivery(&current);

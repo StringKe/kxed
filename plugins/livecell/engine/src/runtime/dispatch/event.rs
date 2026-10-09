@@ -169,6 +169,7 @@ impl LivecellRuntime {
                             &session,
                             &old_page,
                             &mounted.page,
+                            &mounted.locale,
                             notifications.as_ref().expect("event notifications").clone(),
                             |effect| {
                                 let response = navigation_response(

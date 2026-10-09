@@ -26,6 +26,13 @@ impl RuntimeInner {
             None => Locale::en(),
         }
     }
+
+    pub(super) fn default_locale(&self) -> Locale {
+        self.i18n
+            .get()
+            .map(|setup| setup.default_locale().clone())
+            .unwrap_or_default()
+    }
 }
 
 impl LivecellRuntime {
@@ -45,11 +52,7 @@ impl LivecellRuntime {
     }
 
     pub fn default_locale(&self) -> Locale {
-        self.inner
-            .i18n
-            .get()
-            .map(|setup| setup.default_locale().clone())
-            .unwrap_or_default()
+        self.inner.default_locale()
     }
 
     pub fn supported_locales(&self) -> Vec<Locale> {

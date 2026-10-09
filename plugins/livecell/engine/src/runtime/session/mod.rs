@@ -165,10 +165,11 @@ impl LivecellRuntime {
         {
             None
         } else {
-            Some(
-                self.inner
-                    .notification_effect_from(&notifications, &message.page)?,
-            )
+            Some(self.inner.notification_effect_from(
+                &notifications,
+                &message.page,
+                &page_state.locale,
+            )?)
         };
         let (effects, assets) = match &notification {
             Some(delivery) => (

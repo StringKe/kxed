@@ -3,6 +3,7 @@
 sdui-loading = 加载中
 sdui-search = 搜索
 sdui-close = 关闭
+sdui-close-notification = 关闭通知
 sdui-copy = 复制
 sdui-cancel = 取消
 sdui-confirm = 确定

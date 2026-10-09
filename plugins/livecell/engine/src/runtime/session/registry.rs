@@ -25,6 +25,7 @@ impl RuntimeInner {
         requested: Option<&str>,
         page: &str,
         viewer: &Viewer,
+        locale: &crate::Locale,
         replacing_page: Option<&str>,
     ) -> Result<(String, Arc<AtomicUsize>), RuntimeError> {
         let mut sessions = self.sessions.lock().expect("Livecell sessions");
@@ -47,7 +48,7 @@ impl RuntimeInner {
             let claimed = replacing_page
                 .and_then(|old| state.pages.get(old))
                 .is_some_and(|lease| lease.claimed);
-            let mut lease = PageLease::new(self.config.unconnected_ttl);
+            let mut lease = PageLease::new(self.config.unconnected_ttl, locale.clone());
             lease.claimed = claimed;
             state.pages.insert(page.to_string(), lease);
             return Ok((session.to_string(), Arc::clone(&state.queued_commands)));
@@ -63,7 +64,7 @@ impl RuntimeInner {
         let mut pages = HashMap::new();
         pages.insert(
             page.to_string(),
-            PageLease::new(self.config.unconnected_ttl),
+            PageLease::new(self.config.unconnected_ttl, locale.clone()),
         );
         let queued_commands = Arc::new(AtomicUsize::new(0));
         let previous = sessions.insert(

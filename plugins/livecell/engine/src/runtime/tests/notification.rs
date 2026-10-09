@@ -43,6 +43,64 @@ async fn notification_actions_render_each_target_page_visibility() {
 }
 
 #[tokio::test]
+async fn each_page_renders_notifications_in_its_own_locale() {
+    let runtime = LivecellRuntime::default();
+    let (en, zh) = (crate::Locale::en(), crate::Locale::parse("zh-CN").unwrap());
+    let catalog = crate::Catalog::builder()
+        .add_ftl("en", "greeting = Hello")
+        .unwrap()
+        .add_ftl("zh-CN", "greeting = 你好")
+        .unwrap()
+        .build();
+    runtime
+        .i18n(catalog, en.clone(), vec![en.clone(), zh.clone()])
+        .unwrap();
+    runtime.page("/notifications", || Subscribed).unwrap();
+    runtime.notification_renderer(crate::NotificationRenderer::localized(|_, locale| {
+        Html::text(&format!("lang={}", locale.as_str()))
+    }));
+    let viewer = Viewer::authenticated("alice");
+    let english = runtime
+        .mount_localized("/notifications", None, viewer.clone(), None, en)
+        .await
+        .unwrap();
+    let chinese = runtime
+        .mount_localized(
+            "/notifications",
+            None,
+            viewer.clone(),
+            Some(&english.session),
+            zh,
+        )
+        .await
+        .unwrap();
+    for (mounted, event) in [(&english, "connect-en"), (&chinese, "connect-zh")] {
+        let expected = format!("lang={}", mounted.locale.as_str());
+        let mut connection = connect_attached(
+            &runtime,
+            message(mounted, ClientKind::Connect, event),
+            &viewer,
+        )
+        .await;
+        runtime.notify(&mounted.session, "info", "saved").unwrap();
+        let rendered = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+            loop {
+                let push = connection.receiver.recv().await.unwrap();
+                if !push.applies_to(&mounted.page) {
+                    continue;
+                }
+                if let Some(Effect::Morph { html, .. }) = push.effect() {
+                    break html.clone();
+                }
+            }
+        })
+        .await
+        .expect("the page receives its notification push");
+        assert!(rendered.contains(&expected), "{rendered}");
+    }
+}
+
+#[tokio::test]
 async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_runtime() {
     let runtime = LivecellRuntime::default();
     runtime.page("/notifications", || Subscribed).unwrap();

@@ -1,0 +1,28 @@
+[package]
+name = "kxed-example-grpc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-grpc"
+path = "src/main.rs"
+
+[dependencies]
+futures-util.workspace = true
+kxed = { workspace = true, features = ["http2"] }
+prost = { version = "0.14.4", default-features = false, features = ["std", "derive"] }
+tonic = { version = "0.14.6", default-features = false, features = ["codegen", "router"] }
+tonic-prost = { version = "0.14.6", default-features = false }
+
+[build-dependencies]
+protox = { version = "0.10.0", default-features = false }
+tonic-prost-build = { version = "0.14.6", default-features = false }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tonic = { version = "0.14.6", default-features = false, features = ["channel"] }
+
+[lints]
+workspace = true

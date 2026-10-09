@@ -9,17 +9,20 @@ pub(in crate::runtime) struct PageLease {
     /// 浏览器是否出示过本页凭据（WS 握手或带 connection 与 CSRF 的 HTTP 命令）。
     /// 从未出示过的 page 只按 `unconnected_ttl` 保留，降级为 HTTP-only 的页面不受它限制。
     pub(in crate::runtime) claimed: bool,
+    /// 推给这个 page 的通知按它渲染：通知推送不持有目标 page 的锁，取不到 `PageState::locale`。
+    pub(in crate::runtime) locale: crate::Locale,
     unconnected_ttl: Duration,
 }
 
 impl PageLease {
-    pub(in crate::runtime) fn new(unconnected_ttl: Duration) -> Self {
+    pub(in crate::runtime) fn new(unconnected_ttl: Duration, locale: crate::Locale) -> Self {
         let now = Instant::now();
         Self {
             last_seen: now,
             active_connections: 0,
             connection_seen: now,
             claimed: false,
+            locale,
             unconnected_ttl,
         }
     }
